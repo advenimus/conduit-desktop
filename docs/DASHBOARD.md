@@ -33,7 +33,7 @@ Four builders implement it in parallel from the commit that adds this file. Sect
 | IPC | `electron/preload.cts` exposes a generic `invoke(channel, args)`; no preload change is needed for new channels. Handlers register in `electron/ipc/index.ts` |
 | Renderer and main type mirror | Pattern of `src/types/sync.ts` and `electron/services/sync/app-sync-dto.ts` with a test that compares the MIRROR blocks |
 | Password history | `password_history(entry_id, changed_at, ...)` in the vault; `ConduitVault.recordPasswordHistory` stores the old password when it changes; only a per-entry list IPC exists |
-| MCP audit log | `mcp/src/audit.ts` appends JSON lines to `~/.config/conduit/audit.log` for every environment; fields `timestamp, tool, client, parameters (redacted by key name), result, duration_ms` |
+| Agent activity log | The main process writes one encrypted record per agent request (`electron/services/action-log/`); see 7.4 |
 | Data dir | `electron/services/env-config.ts` `getDataDir()` (separate for dev and prod) |
 | Proxies and jump hosts | `src/types/entry.ts` has no proxy or jump host fields for any entry type |
 
@@ -361,12 +361,9 @@ GROUP BY e.id
 
 ### 7.4 AI activity
 
-- **Log**: `path.join(os.homedir(), '.config', 'conduit', 'audit.log')`, the same path as `mcp/src/audit.ts` `defaultAuditLogPath` [V].
-- **New field**: `mcp/src/audit.ts` adds `env` to every new line: `'preview'` when `process.env.CONDUIT_ENV === 'preview'`, else `'production'` (the rule of `mcp/src/ipc-client.ts` [V]). Existing fields and redaction do not change, so the MCP live suite still reads its three lines.
-- **Read**: stat the file; missing gives `{ items: [], logFound: false }`. Read at most `AI_ACTIVITY_TAIL_BYTES` (512 KiB) from the end; when the read starts after byte 0, drop the first partial line. Parse each line in `try`; skip lines that are not objects with a string `timestamp`, a `tool` matching `^[a-z0-9_]{1,64}$` and a `result.type` in the outcome list.
-- **Environment filter**: keep lines whose `env` equals `getEnvConfig().environment`. Lines without `env` (written before this change) are kept only when the app runs as `production`.
-- **Fields out**: `at`, `tool`, `outcome`, `durationMs` (`duration_ms`, 0 when missing), `entryId` from `parameters.entry_id` (or `parameters.id` for tools whose name starts with `entry_`, `credential_` or `document_`), `sessionId` from `parameters.session_id`. An id is kept only when it matches `^[A-Za-z0-9_-]{1,64}$`. No other parameter and no error text leaves the main process.
-- Newest first, `limit` clamped to 1..`AI_ACTIVITY_MAX`. A read error logs a warning and returns `{ items: [], logFound: false }`. No file watching; the renderer polls.
+- **Source**: the agent activity log (`electron/services/action-log/`, `docs/FEATURES.md` Agent activity), read through `readAgentActivity` with the same rules as Settings > Agent activity: the signed-in account's records, a locked vault's records hidden. The MCP process's `~/.config/conduit/audit.log` is no longer written or read.
+- **Fields out** (`aiActivityItemOf` in `electron/services/dashboard/ai-activity.ts`): `at` (ISO), `tool` (kept only when it matches `^[a-z0-9_]{1,64}$`), `outcome` (ran is `success`, failed is `error`, denied and refused are `access_denied`; `rate_limited` no longer occurs because rate-limited calls stop in the MCP process), `durationMs`, `entryId` and `sessionId` from the record's asset when they match `^[A-Za-z0-9_-]{1,64}$`. No other field and no text leaves the main process.
+- Newest first, `limit` clamped to 1..`AI_ACTIVITY_MAX`. `logFound` is false when no record is shown. No file watching; the renderer polls.
 - While no vault is active (locked, or soft-locked because another device took it over), the channel answers `{ items: [], logFound: false }` without reading the log.
 
 ### 7.5 Reachability check

@@ -138,7 +138,7 @@ Supported agents:
 - Per-tool and per-category approval with color-coded badges (read, execute, write, credential)
 - Sensitive argument masking (passwords and tokens redacted in prompts)
 - 120-second auto-deny timeout for unattended prompts
-- Rate limiting and full audit logging
+- Rate limiting and an encrypted agent activity log (Settings > Agent activity)
 
 <img src="readme/mcp-approval-dialog.gif" alt="MCP approval dialog" width="600">
 
