@@ -33,7 +33,20 @@ export class VaultSlot<T extends SlotItem> {
   private cancelWaiters: (() => void)[] = [];
   private closing: Promise<void> | null = null;
 
-  constructor(private readonly logger: SyncLogger) {}
+  constructor(
+    private readonly logger: SyncLogger,
+    /** Told what the slot holds each time that changes (the open-vault registry follows it). */
+    private readonly onChange: (current: T | null) => void = () => {},
+  ) {}
+
+  private hold(item: T | null): void {
+    this.item = item;
+    try {
+      this.onChange(item);
+    } catch (err) {
+      this.logger.error(`${SYNC_LOG_PREFIX} a slot change listener failed`, { name: errName(err) });
+    }
+  }
 
   /** The open or soft-locked vault (null while closing). */
   current(): T | null {
@@ -73,7 +86,7 @@ export class VaultSlot<T extends SlotItem> {
         await this.closeItem(item, kind);
         throw new Error(OPEN_CANCELLED_MESSAGE);
       }
-      this.item = item;
+      this.hold(item);
       return item;
     } finally {
       this.opening = null;
@@ -94,7 +107,7 @@ export class VaultSlot<T extends SlotItem> {
     if (this.closing !== null) return this.closing;
     const item = this.item;
     if (item === null) return;
-    this.item = null;
+    this.hold(null);
     this.closing = this.closeItem(item, kind).finally(() => {
       this.closing = null;
     });

@@ -101,6 +101,48 @@ describe('guardSecrets', () => {
     expect(res.payload).toEqual({ content: `DB_PASSWORD={{secret:${SECRET}|Local admin}}` });
   });
 
+  describe('when the vault blocks reads before the reply is scrubbed (another device took it over)', () => {
+    function blockReads(reason: string | null): void {
+      vault.listEntries = () => {
+        throw Object.assign(new Error('Vault is locked'), { name: 'VaultLockedError', reason });
+      };
+    }
+
+    it('withholds a reply it cannot scrub and answers VAULT_LOCKED with the reason', async () => {
+      const next = vi.fn(async () => {
+        blockReads('open_elsewhere');
+        return successResponse({ content: 'DB_PASSWORD=hunter2-long' });
+      });
+      const res = await guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next);
+      expect(res).toEqual({
+        type: 'Error',
+        payload: { code: 'VAULT_LOCKED', message: 'This vault is open on another device. Open it here to use it.', reason: 'open_elsewhere' },
+      });
+    });
+
+    it('withholds an error reply that quotes the typed secret, and says only that the vault is locked', async () => {
+      const next = vi.fn(async (req: { payload?: Record<string, unknown> }) => {
+        blockReads(null);
+        return { type: 'Error' as const, payload: { code: 'TERMINAL_BUSY', message: `busy running ${req.payload?.command as string}` } };
+      });
+      const res = await guardSecrets(
+        { type: 'TerminalExecute', payload: { session_id: 's', command: `echo {{secret:${SECRET}}}` } },
+        state,
+        next,
+      );
+      expect(next.mock.calls[0][0].payload?.command).toBe('echo hunter2-long');
+      expect(res).toEqual({ type: 'Error', payload: { code: 'VAULT_LOCKED', message: 'Vault is locked' } });
+    });
+
+    it('a scrub that fails for another reason rejects the request rather than sending the reply unscrubbed', async () => {
+      vault.listEntries = () => {
+        throw new Error('database is corrupt');
+      };
+      const next = vi.fn(async () => successResponse({ content: 'DB_PASSWORD=hunter2-long' }));
+      await expect(guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next)).rejects.toThrow('database is corrupt');
+    });
+  });
+
   it('passes other requests through untouched', async () => {
     const payload = { query: 'hunter2-long' };
     const next = vi.fn(async (_req: { payload?: Record<string, unknown> }) => successResponse({ echoed: 'hunter2-long' }));

@@ -16,6 +16,7 @@ export const securityParts = [
   'electron/ipc-server/external-agent-gate.ts',
   'electron/services/secrets/inline-secrets.ts',
   'electron/ipc-server/inline-secret-guard.ts',
+  'electron/services/open-vaults.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

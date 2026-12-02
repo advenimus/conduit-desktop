@@ -23,6 +23,8 @@ import {
   type DestinationView,
 } from './secret-destination.js';
 import type { AgentIdentity } from './session-claims.js';
+import { VAULT_LOCKED_CODE, vaultFailure } from './vault-guard.js';
+import { VAULT_LOCKED_MESSAGE } from '../services/vault/vault-sync-bridge.js';
 
 type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked(): boolean };
 
@@ -274,5 +276,18 @@ export async function guardSecrets(
   // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).
   if (response.type === 'Success' && !SCRUBBED.has(request.type)) return response;
   const vault = unlockedVault(state);
-  return vault ? { ...response, payload: scrubber.scrubDeep(vault, response.payload) } : response;
+  return vault ? scrubbed(vault, response) : response;
+}
+
+/**
+ * A vault that blocks reads (another device took it over) can't list the values to scrub, so the
+ * reply is withheld: the agent gets the locked error, which carries nothing from the request.
+ */
+function scrubbed(vault: GuardVault, response: IpcResponse): IpcResponse {
+  try {
+    return { ...response, payload: scrubber.scrubDeep(vault, response.payload) };
+  } catch (e) {
+    if ((e as Error | null)?.name !== 'VaultLockedError') throw e;
+    return (e as { reason?: unknown }).reason ? vaultFailure(VAULT_LOCKED_CODE, e) : errorResponse(VAULT_LOCKED_CODE, VAULT_LOCKED_MESSAGE);
+  }
 }

@@ -126,3 +126,35 @@ describe('VaultSlot (spec 6.3, 6.4)', () => {
     expect(opened.runtime.calls).toEqual(['quit']);
   });
 });
+
+describe('VaultSlot change notices', () => {
+  it('tells the listener what it holds after every open, replace and close, and never for a failed or cancelled open', async () => {
+    const held: (string | null)[] = [];
+    const slot = new VaultSlot<Item>(new MemoryLogger(), (current) => held.push(current?.name ?? null));
+    const a = item('A');
+    await slot.open(async () => a);
+    a.runtime.soft = true;
+    await expect(slot.open(async () => Promise.reject(new Error('Invalid master password')))).rejects.toThrow();
+    await slot.open(async () => item('B'));
+    await slot.close('lock');
+    await slot.close('lock');
+
+    const done = deferred<Item>();
+    const cancelled = slot.open(() => done.promise).catch((e: Error) => e);
+    const quit = slot.close('quit');
+    done.resolve(item('C'));
+    await quit;
+    await cancelled;
+
+    expect(held).toEqual(['A', 'B', null]);
+  });
+
+  it('a listener that throws does not fail the open or the close', async () => {
+    const slot = new VaultSlot<Item>(new MemoryLogger(), () => {
+      throw new Error('boom');
+    });
+    await expect(slot.open(async () => item('A'))).resolves.toMatchObject({ name: 'A' });
+    await expect(slot.close('lock')).resolves.toBeUndefined();
+    expect(slot.isBusy()).toBe(false);
+  });
+});
