@@ -1,0 +1,19 @@
+# 044: Codex chats stream a reply
+
+**What to build:** Design decision needed from the owner first: Which Claude Code and Codex versions are supported, and how that is shown to the user. (Decision D4 in the build README.) Conduit finds the user's own Codex, checks its version, and runs one app-server that serves many chats. Each chat is attached to Conduit's tools under a name that cannot collide with the user's own entry, and the reply streams into the middle pane.
+
+**Blocked by:** 033 (Provider stand-ins), 034 (Live suite skeleton: chats), 035 (Claude install check and sign-in method)
+
+**Status:** needs-owner-decision
+
+**Phase:** Phase 3: Native Claude and Codex chats
+
+**Type:** AFK
+
+- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [ ] Integration (provider stand-ins): one app-server serves two chats at once; Conduit's tools are attached per chat and re-sent on resume and fork; the user's own config is ignored; the tool timeout is set explicitly; built-in shell tools are removed as the spike found possible.
+- [ ] Unit: install and version check for Codex with install help when none is found.
+- [ ] Live suite `chats`: a Codex chat replies.
+- [ ] Conduit never writes into the user's project config, unlike today's terminal Codex.
+- [ ] Conduit never shows an OpenAI login screen and never touches provider credentials.
+- [ ] Merged to the private integration branch, tests green, type check and build pass.

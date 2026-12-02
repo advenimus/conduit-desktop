@@ -1,0 +1,18 @@
+# 072: Running from the tray (macOS)
+
+**What to build:** Design decision needed from the owner first: Whether the window shows that trusted vaults stay open after window close and screen lock (today only the tray says how many vaults are open). (Decision D11 in the build README.) Conduit keeps chats and sessions running from the tray with no window. The tray shows a count of waiting questions and how many vaults are open; its menu lists only chats that need you or are working, plus Show Conduit and New chat. It can start at login, and Quit says what it will stop. Desktop notifications tell you when an agent needs you.
+
+**Blocked by:** 039 ("Needs you" view and in-app notices), 066 (Trusted vaults stay open on window close and screen lock)
+
+**Status:** needs-owner-decision
+
+**Phase:** Phase 4: Trusted vaults and running from the tray
+
+**Type:** AFK
+
+- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [ ] Unit: the tray count matches waiting questions; a normal question's notification offers Once, Deny and Open chat; an always-ask notification offers only "Open to answer"; a newly opened window lists live sessions and waiting questions.
+- [ ] Live suite `trust`: chats keep running with the window closed.
+- [ ] Live suite `approvals`: a question with no window open is answered from a notification.
+- [ ] Questions are never auto-denied for lack of a window.
+- [ ] Merged to the private integration branch, tests green, type check and build pass.

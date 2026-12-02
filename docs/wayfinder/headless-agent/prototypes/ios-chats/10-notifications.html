@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>10 Notifications (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  .lockfoot { position: absolute; bottom: 40px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 46px; }
+  .lockfoot span { width: 50px; height: 50px; border-radius: 50%; background: rgb(255 255 255 / .16); backdrop-filter: blur(20px); display: inline-flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; }
+  .stack { position: absolute; left: 0; right: 0; bottom: 120px; }
+  .fetched { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / .09); font-size: 15px; line-height: 20px; }
+  .fetched .h { font-size: 13px; opacity: .7; display: flex; gap: 6px; align-items: center; }
+  .fetched b { font-size: 16px; margin: 4px 0 2px; }
+  .lock .tip { text-align: center; font-size: 13px; color: rgb(255 255 255 / .6); margin-top: 10px; }
+  .xblur { position: absolute; inset: 0; backdrop-filter: blur(18px); background: rgb(0 0 0 / .35); }
+  .xwrap { position: absolute; left: 0; right: 0; top: 150px; z-index: 5; }
+</style>
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script>
+const { I, phone, nav, chips, chatNav, faceHud, composer } = Ph;
+
+const wall = (inner) => `<div class="lock">
+  <div class="clock"><div class="d">Wednesday, December 2</div><div class="tm">10:18</div></div>${inner}
+  <div class="lockfoot"><span>${I("sun")}</span><span>${I("camera")}</span></div></div>`;
+const n = (body, when, go) => `<div class="notif" ${go ? `data-go="${go}" style="cursor:pointer"` : ""}><img src="app-icon.png" alt=""><span class="t">Conduit</span><span class="when">${when}</span><span class="m">${body}</span></div>`;
+
+function expanded(kind) {
+  const top = `<div class="top"><img src="app-icon.png" alt="">Conduit<span class="spacer"></span>now</div>`;
+  if (kind === "normal") return `<div class="xwrap"><div class="notif-x">${top}<div class="content"><b>Your agent needs you</b>
+      <div class="fetched"><div class="h">${I("laptop")}Studio Mac, Patch Harbor domain controller</div><b style="display:block">Restart hd-dc01?</b>Click Restart now in the Updates window. In Northwind IT.</div></div></div>
+    <div class="notif-acts"><button data-go="answered"><span>Once</span>${I("check")}</button><button class="d" data-go="answered-deny"><span>Deny</span>${I("x")}</button><button data-go="opening"><span>Open chat</span>${I("messages")}</button></div></div>`;
+  if (kind === "always") return `<div class="xwrap"><div class="notif-x">${top}<div class="content"><b>Your agent needs you</b>
+      <div class="fetched"><div class="h">${I("laptop")}Studio Mac, Why is nas-01 slow</div><b style="display:block">Show the agent a password?</b>Always asks. Answer in the chat with Face ID.</div></div></div>
+    <div class="notif-acts"><button data-go="opening"><span>Open to answer</span>${I("scan-face")}</button></div></div>`;
+  return `<div class="xwrap"><div class="notif-x">${top}<div class="content"><b>Your agent needs you</b>
+      <div class="fetched"><div class="h">${I("laptop")}Studio Mac, Patch Harbor domain controller</div><b style="display:block">Already answered</b>Answered on Studio Mac at 10:18: Once. Nothing left to do.</div></div></div>
+    <div class="notif-acts"><button data-go="opening"><span>Open chat</span>${I("messages")}</button></div></div>`;
+}
+
+function screen(s) {
+  if (s === "lock") return wall(`<div class="stack">${n("Your agent needs you", "now", "expanded")}${n("Your agent replied", "9:58 am")}<div class="tip">Press and hold to answer. Tap to open.</div></div>`);
+  if (s === "expanded" || s === "always" || s === "stale") return wall(`<div class="xblur"></div>${expanded(s === "expanded" ? "normal" : s)}`);
+  if (s === "answered" || s === "answered-deny") return wall(`<div class="stack">${n("Your agent replied", "9:58 am")}</div>`) + `<div class="toast" style="top:64px;bottom:auto">${I("circle-check")}<span>${s === "answered" ? "Allowed once" : "Denied"}. Studio Mac carries on.</span></div>`;
+  const gate = `${nav({ left: `<a class="nbtn bold" href="#">Done</a>` })}<div class="center-stack" style="padding-bottom:80px"><img src="app-icon.png" alt="" width="72" height="72" style="border-radius:16px;margin-bottom:8px"><h2>Chats are locked</h2><p>Opening the chat from the notification.</p></div>`;
+  if (s === "opening") return gate + faceHud("scan");
+  // opened
+  return `${chatNav({ sub: `<span style="color:var(--orange)">Needs you on Studio Mac</span>`, backHref: "05-chat-list.html" })}${chips()}
+    <div class="scroll"><div class="transcript">
+      <div class="msg-agent"><p>All three updates are installed. hd-dc01 needs a restart to finish.</p></div>
+      <div class="approval"><h3>${I("hand")}Restart hd-dc01?</h3>
+        <dl><dt>Action</dt><dd>Click <b>Restart now</b> in the Updates window</dd><dt>Asset</dt><dd><span style="color:var(--rdp)">${I("monitor")}</span> hd-dc01 (RDP)</dd><dt>Vault</dt><dd>Northwind IT</dd><dt>Why</dt><dd>This chat is in Ask for changes, so clicks need your OK.</dd></dl>
+        <div class="choices"><a class="btn fill" href="07-approval.html?state=once">Once</a><a class="btn gray" href="07-approval.html?state=once">This asset in this chat</a><a class="btn gray" style="color:var(--red)" href="07-approval.html?state=deny">Deny</a></div></div>
+      <div class="sysline">${I("bell")}Opened from a notification, at the question</div>
+    </div></div>${composer("")}`;
+}
+
+Ph.page({
+  title: "10 Notifications",
+  hint: "The push says nothing about the work. Press and hold, and the phone fetches the question from the host.",
+  when: "Later, 10:18, Patch Harbor asks to restart",
+  states: [{ id: "lock", label: "Lock screen" }, { id: "expanded", label: "Press and hold" }, { id: "answered", label: "Answered" }, { id: "always", label: "Always asks" },
+    { id: "stale", label: "Answered on host" }, { id: "opening", label: "Tap: Face ID" }, { id: "opened", label: "Chat at the question" }],
+  render: (s) => `${phone(screen(s), { clock: "10:18", lightStatus: ["lock", "expanded", "always", "stale", "answered", "answered-deny"].includes(s) })}
+    <div class="side">
+      <h2>Generic pushes</h2>
+      <p class="faint">A few minutes after the other screens: at 10:18 Patch Harbor has installed its updates and asks to restart hd-dc01.</p>
+      <p>The push itself carries no details. Proposed wording, one per event:</p>
+      <ul><li>"Your agent needs you": a question is waiting, normal or always-ask, including a scheduled run.</li><li>"Your agent replied": a new reply while Conduit is closed.</li><li>"Your agent is done": a chat finished.</li></ul>
+      <p><b>Press and hold</b> (phone already unlocked): Conduit fetches the question live from the host, end to end encrypted, and shows it with Once, Deny and Open chat. Nothing about it passed through Apple.</p>
+      <p>Always-ask questions only offer "Open to answer". If the host already answered, the expanded view says so, and the push is cleared when the phone next hears from the host.</p>
+      <p class="faint">Tapping opens Chats. Face ID is asked if Conduit was away more than a minute, then the chat opens at the question.</p>
+    </div>`,
+  after: (s, set) => {
+    if (s === "opening") setTimeout(() => { if (new URLSearchParams(location.search).get("state") === "opening") set("opened"); }, 1300);
+    if (s === "opened") { const sc = document.querySelector(".screen .scroll"); sc.scrollTop = sc.scrollHeight; }
+  },
+});
+</script>
+</body>
+</html>

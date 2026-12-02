@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>9 Terminal chat (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .termpane { flex: 1; min-height: 0; position: relative; background: #0b0c0d; }
+  .termpane .term { font-size: 13px; line-height: 19px; padding: 16px 18px; height: 100%; white-space: pre-wrap; }
+  .diff { display: flex; gap: 18px; padding: 8px 16px; border-bottom: 1px solid var(--stroke); font-size: 12px; color: var(--ink-muted); flex-wrap: wrap; }
+  .diff span { display: inline-flex; gap: 5px; align-items: center; }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. The terminal text is a rough stand-in, not the real program's look.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div></div>
+    <div data-slot="chats" data-active="c9" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs" id="tabs"></div></div>
+    <div class="chat-head">
+      <span style="display:inline-flex"><i data-i="terminal"></i></span><h1>Claude Code in a terminal</h1>
+      <span class="status running"><i data-i="loader-circle" class="sm spin"></i>Running</span>
+      <span class="pill" style="border-style:dashed"><i data-i="terminal" class="sm"></i>Terminal chat</span>
+      <span class="spacer"></span>
+      <span class="pill"><i data-logo="claude" data-size="13"></i>Claude</span>
+      <span class="pill" title="Terminal chats are checked like external agents"><i data-i="shield-check" class="sm"></i>Ask for changes</span>
+      <span class="pill"><span class="k">Can reach</span><span class="vchip team">Northwind IT</span></span>
+      <button class="btn"><i data-i="message-square" class="sm"></i>Open as a normal chat</button>
+    </div>
+    <div class="diff">
+      <span><i data-i="x" class="sm"></i>No rewind</span>
+      <span><i data-i="x" class="sm"></i>No session cards; sessions open as tabs</span>
+      <span><i data-i="info" class="sm"></i>Approvals pop up over the window, not in the chat</span>
+      <span><i data-i="info" class="sm"></i>History is kept by Claude Code, not by Conduit</span>    </div>
+    <div class="termpane"><div class="term"><span class="d">~/work $</span> claude
+<span class="d">Connected to Conduit tools (Northwind IT).</span>
+
+<span class="y">&gt;</span> check free space on hd-files and clear old temp files if it is over 90%
+
+<span class="b">*</span> Using conduit: connection_open_entry  hd-files
+<span class="b">*</span> Using conduit: terminal_execute  df -h /srv
+  /dev/sda2   900G  842G   58G  94% /srv
+<span class="b">*</span> hd-files is at 94%. I'll delete temp files older than 30 days in /srv/tmp.
+<span class="b">*</span> Using conduit: terminal_execute  find /srv/tmp -mtime +30 -delete
+<span class="d">  waiting for approval in Conduit ...</span>
+<span class="caret" style="width:8px;height:15px"></span></div></div>
+  </main>
+  <aside class="vaults" data-slot="vaults"></aside>
+  <div class="scrim" data-state-show="approval">
+    <div class="dialog" role="dialog" aria-label="Approval from a terminal chat">
+      <div class="dh"><i data-i="hand" class="lg" style="color:var(--warning)"></i><h2>Run a command on hd-files?</h2></div>
+      <div class="db">
+        <div class="box" style="font-size:12px"><span class="mono">find /srv/tmp -mtime +30 -delete</span></div>
+        <div style="font-size:12px;display:grid;grid-template-columns:90px 1fr;gap:3px 10px"><span class="faint">From</span><span>Terminal chat "Claude Code in a terminal"</span><span class="faint">Asset</span><span>hd-files (SSH)</span><span class="faint">Vault</span><span>Northwind IT</span></div>
+        <div class="faint" style="font-size:12px">This chat runs in a terminal, so Conduit asks here instead of inside the chat.</div>
+        <div class="note" style="display:none;gap:6px" id="note"><input placeholder="Optional: tell the agent why" style="flex:1;height:26px;border-radius:4px;border:1px solid var(--stroke-dim);background:var(--input-bg);padding:0 8px"></div>
+      </div>
+      <div class="df"><button class="btn" onclick="document.getElementById('note').style.display='flex'">Deny</button><button class="btn" onclick="P.set('plain')">This asset in this chat</button><button class="btn primary" onclick="P.set('plain')">Once</button></div>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("tabs").innerHTML = Proto.tabStrip([{ label: "Claude Code in a terminal", kind: "chat", active: true }, { sep: true }, { label: "hd-files", kind: "ssh", agent: "Claude Code in a terminal" }]);
+  window.P = Proto.protoBar([{ id: "plain", label: "Terminal chat" }, { id: "approval", label: "Its approval pop-up" }]);
+});
+</script>
+</body>
+</html>

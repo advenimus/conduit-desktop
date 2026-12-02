@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>7 New chat (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .newchat { max-width: 680px; margin: 0 auto; padding: 48px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
+  .newchat h1 { font-size: 22px; line-height: 28px; margin: 0; font-weight: 600; }
+  .q { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: start; }
+  .q > .lab { padding-top: 6px; color: var(--ink-muted); }
+  .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .opt { border: 1px solid var(--stroke-dim); border-radius: 8px; padding: 8px 10px; text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 150px; flex: 1; }
+  .opt:hover { background: var(--hover); }
+  .opt[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .opt b { display: flex; gap: 6px; align-items: center; font-weight: 600; }
+  .opt small { color: var(--ink-faint); font-size: 11px; line-height: 15px; }
+  .tag { font-size: 10px; border-radius: 3px; padding: 0 4px; background: var(--hover); color: var(--ink-muted); font-weight: 400; }
+  .vpick { display: flex; flex-direction: column; border: 1px solid var(--stroke-dim); border-radius: 8px; }
+  .vpick label { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-bottom: 1px solid var(--stroke); }
+  .vpick label:last-child { border-bottom: 0; }
+  .vpick label.off { color: var(--ink-disabled); }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. Pick options; they are live in this mockup.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div></div>
+    <div data-slot="chats" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs"><a class="tab" data-active><i data-i="plus"></i><span class="l">New chat</span></a><span class="tab-sep"></span></div></div>
+    <div class="scroll"><div class="newchat">
+      <h1>What should the agent do?</h1>
+      <div class="q"><span class="lab">Provider</span>
+        <div><div class="opts" data-group="prov">
+          <button class="opt" aria-pressed="true"><b><i data-logo="claude"></i>Claude</b><small>Uses Claude Code on this computer, signed in with your own account.</small></button>
+          <button class="opt" aria-pressed="false"><b><i data-logo="codex"></i>Codex</b><small>Uses Codex on this computer, signed in with your own account.</small></button>
+        </div><div class="faint" style="font-size:11px;margin-top:6px">You can change the model later. To switch provider, start a new chat.</div></div>
+      </div>
+      <div class="q"><span class="lab">Approval mode</span>
+        <div><div class="opts" data-group="mode">
+          <button class="opt" aria-pressed="false"><b><i data-i="hand" class="sm"></i>Ask</b><small>Every action needs your OK.</small></button>
+          <button class="opt" aria-pressed="false"><b><i data-i="eye" class="sm"></i>Ask for changes</b><small>Looking is free. Changing needs your OK.</small></button>
+          <button class="opt" aria-pressed="true"><b><i data-i="sparkles" class="sm"></i>Full auto <span class="tag">Last used</span></b><small>Acts freely. Still asks before showing a password, deleting an entry, or typing a password somewhere else.</small></button>
+        </div><div class="faint" style="font-size:11px;margin-top:6px" id="modeNote">Starts in the mode you used last. Full auto means no prompts except the always-ask ones.</div></div>
+      </div>
+      <div class="q"><span class="lab">Can reach</span>
+        <div class="vpick">
+          <label><input type="checkbox" checked data-all> <b>All open vaults</b><span class="spacer"></span><span class="faint" style="font-size:11px">Includes vaults you open later</span></label>
+          <label><input type="checkbox" checked disabled data-v> Personal <span class="trust"><i data-i="shield-check" class="sm"></i>Trusted</span></label>
+          <label><input type="checkbox" checked disabled data-v> Northwind IT <span class="team-tag">Team</span> <span class="trust"><i data-i="shield-check" class="sm"></i>Trusted</span></label>
+          <label><input type="checkbox" checked disabled data-v> Birchwood Clinic <span class="team-tag">Team</span> <span class="faint" style="font-size:10px">Not trusted, open now</span></label>
+          <label class="off"><input type="checkbox" disabled> Old servers <i data-i="lock" class="sm"></i><span class="faint" style="font-size:10px">Locked</span></label>
+        </div>
+      </div>
+    </div></div>
+    <div class="composer-wrap"><div class="composer">
+      <textarea rows="3" placeholder="For example: check the backups on every Harbor Dental server and tell me which ones failed." aria-label="First message"></textarea>
+      <div class="cbar"><button class="iconbtn" title="Point at an asset"><i data-i="server" class="sm"></i></button><span class="faint" style="font-size:11px" id="sum">Claude, Full auto, all open vaults</span><span class="spacer"></span><button class="btn primary" onclick="location.href='02-chat.html'">Start chat</button></div>
+    </div></div>
+  </main>
+  <aside class="vaults" data-slot="vaults"></aside>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const sum = () => {
+    const p = document.querySelector('[data-group=prov] [aria-pressed=true] b').textContent.trim();
+    const m = document.querySelector('[data-group=mode] [aria-pressed=true] b').childNodes;
+    const mode = [...m].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    const all = document.querySelector("[data-all]").checked;
+    const vs = [...document.querySelectorAll("[data-v]")].filter((c) => c.checked).length;
+    document.getElementById("sum").textContent = `${p}, ${mode}, ${all ? "all open vaults" : vs + " vaults"}`;
+  };
+  document.querySelectorAll("[data-group]").forEach((g) => g.querySelectorAll(".opt").forEach((o) => o.onclick = () => {
+    g.querySelectorAll(".opt").forEach((x) => x.setAttribute("aria-pressed", x === o)); sum();
+  }));
+  const all = document.querySelector("[data-all]");
+  all.onchange = () => { document.querySelectorAll("[data-v]").forEach((c) => { c.disabled = all.checked; if (all.checked) c.checked = true; }); sum(); };
+  document.querySelectorAll("[data-v]").forEach((c) => c.onchange = sum);
+  Proto.protoBar();
+});
+</script>
+</body>
+</html>

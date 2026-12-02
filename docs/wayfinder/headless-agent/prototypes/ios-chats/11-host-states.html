@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>11 Host states (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script>
+const { I, LOGO, phone, nav, back } = Ph;
+
+function screen(s) {
+  if (s === "offline") return `${nav({ left: back("Chats", "04-hosts.html"), title: "Den Linux box", sub: "Offline" })}
+    <div class="center-stack" style="padding-bottom:110px">
+      <span class="big-ico">${I("wifi-off")}</span>
+      <h2>Den Linux box is offline</h2>
+      <p>Last seen yesterday at 11:40 pm.</p>
+      <p class="footnote" style="margin-top:8px">Its chats stay on the computer. They show here again when it is on and Conduit is running.</p>
+    </div>`;
+  if (s === "unlock") return `${nav({ left: back("Chats", "04-hosts.html"), title: "Front desk PC", sub: `<span style="color:var(--orange)">Needs unlock</span>`, right: `<button class="nbtn" disabled style="opacity:.35" aria-label="New chat, not available until unlocked">${I("square-pen")}</button>` })}
+    <div class="scroll">
+      <div class="sec"><div class="group" style="padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:color-mix(in srgb,var(--orange) 13%,var(--cell));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 55%,transparent)">
+        <div class="row" style="font-weight:600"><span style="color:var(--orange);display:inline-flex">${I("lock")}</span>Front desk PC needs unlock</div>
+        <div style="font-size:15px;line-height:20px;letter-spacing:-.24px">Conduit restarted there at 8:12 am. Someone must unlock its trusted vaults at that computer before chats can use them.</div>
+        <div class="footnote">This cannot be done from the phone. Chats that need a vault wait until then.</div></div></div>
+      <div class="sec"><div class="sec-h">Working now</div><div class="group">
+        ${Ph.chatRow({ id: "f1", t: "Check the reception printer", prov: "claude", state: "paused", sub: "Waiting for the unlock at Front desk PC" })}
+        ${Ph.chatRow({ id: "f2", t: "Daily antivirus report", prov: "claude", state: "paused", sched: true, sub: "Scheduled run due 9:00 am, waiting for the unlock" })}</div></div>
+      <div class="sec"><div class="sec-h">Yesterday</div><div class="group">
+        ${Ph.chatRow({ id: "f3", t: "Daily antivirus report", prov: "claude", state: "done", sched: true, sub: "Scheduled run, no threats found" })}</div></div>
+    </div>`;
+  return `${nav({ left: `<a class="nbtn bold" href="04-hosts.html">Done</a>`, title: "Studio Mac" })}
+    <div class="center-stack" style="padding-bottom:90px">
+      <span class="big-ico">${I("unlink")}</span>
+      <h2>This phone was removed from Studio Mac</h2>
+      <p>Removed today at 10:09 in Studio Mac's settings. This phone can no longer see or answer its chats.</p>
+      <div style="width:100%;display:flex;flex-direction:column;gap:10px;margin-top:18px">
+        <a class="btn fill" href="03-pairing.html?state=scan">${I("qr-code")}Pair again</a>
+        <a class="btn plain" href="04-hosts.html">Remove from this list</a></div>
+      <p class="footnote">Nothing from Studio Mac's chats is left on this phone.</p>
+    </div>`;
+}
+
+Ph.page({
+  title: "11 Host offline, needs unlock, and removed",
+  hint: "What the phone shows when a host cannot serve chats, and after this phone is unpaired from the host side.",
+  states: [{ id: "offline", label: "Host offline" }, { id: "unlock", label: "Host needs unlock" }, { id: "removed", label: "Phone removed" }],
+  render: (s) => `${phone(screen(s))}
+    <div class="side">
+      <h2>When the host cannot help</h2>
+      <p><b>Offline</b>: only the host's name and when it was last seen. The phone keeps no chat history, so there is nothing else to show.</p>
+      <p><b>Needs unlock</b>: the host is on but nobody has done the start unlock since Conduit restarted. Chats still show, paused, and New chat is off. Scheduled runs that came due wait too.</p>
+      <p><b>Removed</b>: the pairing was removed on the host or from the account. The next time Chats opens, this screen explains it once, with Pair again.</p>
+      <p class="faint">Front desk PC's chats are made up for this screen. The desktop prototype only shows Studio Mac.</p>
+    </div>`,
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>7 Approval (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script>
+const { I, LOGO, phone, chips, tool, composer, chatNav, faceHud } = Ph;
+
+const needsSub = `<span style="color:var(--orange)">Needs you on Studio Mac</span>`;
+const normalLead = () => `${tool("Clicked Check for updates on hd-dc01", "Act", "click at 812, 404")}
+  ${Ph.sessionCard("rdp")}
+  <div class="msg-agent"><p>${Ph.STREAM.split("||").join("</p><p>")}</p></div>
+  <div>${tool("Installed 3 updates on hd-dc01", "Act", "<span class='lbl'>Allowed: \"This asset in this chat\", given 10:06.</span>3 of 3 installed. Restart needed.")}</div>
+  <div class="msg-agent"><p>All three updates are installed. hd-dc01 needs a restart to finish.</p></div>`;
+
+function normalCard(stage) {
+  const head = `<h3>${I("hand")}Restart hd-dc01?</h3>
+    <dl><dt>Action</dt><dd>Click <b>Restart now</b> in the Updates window</dd>
+      <dt>Asset</dt><dd><span style="color:var(--rdp)">${I("monitor")}</span> hd-dc01 (RDP)</dd>
+      <dt>Vault</dt><dd>Northwind IT</dd>
+      <dt>Why</dt><dd>This chat is in Ask for changes, so clicks need your OK.</dd></dl>`;
+  if (stage === "once") return `<div class="approval">${head}<div class="answered">${I("circle-check")}<span>You chose <b>Once</b> from this phone at 10:18. The agent carries on.</span></div></div>`;
+  if (stage === "elsewhere") return `<div class="approval" style="opacity:.75">${head}<div class="answered">${I("laptop")}<span>Answered on Studio Mac at 10:18: <b>Once</b>. The first answer counts, so there is nothing left to do here.</span></div></div>`;
+  const deny = stage === "deny"
+    ? `<div class="note"><textarea placeholder="Optional: tell the agent why, for example: restart after 6 pm" aria-label="Note for the agent">Restart after 6 pm, people are still logged in.</textarea>
+        <button class="btn redfill" data-go="denied">Deny</button><button class="btn plain" data-go="normal" style="height:36px">Cancel</button></div>`
+    : `<div class="choices"><button class="btn fill" data-go="once">Once</button>
+        <button class="btn gray" data-go="once" title="Allow clicks on hd-dc01 for the rest of this chat">This asset in this chat</button>
+        <button class="btn gray" style="color:var(--red)" data-go="deny">Deny</button></div>`;
+  return `<div class="approval" role="group" aria-label="Approval request">${head}${deny}</div>`;
+}
+
+const alwaysLead = `<div class="msg-user">nas-01 has been slow all week. Find out why.</div>
+  <div>${tool("Ran <code>iostat -x 5 3</code> on nas-01", "Act", "<span class='lbl'>Full auto: no OK needed.</span>sdc  r/s 412  w/s 3  util 98%")}</div>
+  <div class="msg-agent"><p>Disk sdc is at 98% busy. The NAS web page shows a scrub running, but the page wants the admin password again to show details.</p></div>`;
+function alwaysCard(stage) {
+  const head = `<h3>${I("eye")}Show the agent a password?</h3>
+    <dl><dt>Secret</dt><dd><span style="color:var(--cred)">${I("key-round")}</span> Password of <b>NAS admin</b></dd>
+      <dt>Vault</dt><dd>Personal, on Studio Mac</dd>
+      <dt>Why</dt><dd>The agent wants to read it in plain text.</dd></dl>
+    <div class="why">Showing a password always asks, even in Full auto. If you allow it, the agent on Studio Mac can see and repeat it. This phone never shows it.</div>`;
+  if (stage === "revealed") return `<div class="approval always">${head}<div class="answered">${I("scan-face")}<span>You chose <b>Once</b> with Face ID at 10:14. The password went to the agent on Studio Mac. It is not shown on this phone.</span></div></div>`;
+  return `<div class="approval always" role="group" aria-label="Approval request, always asks">${head}
+    <div class="choices"><button class="btn gray" data-go="faceid">${I("scan-face")}Once</button><button class="btn fill" data-go="always-denied">Deny</button>
+    <div class="footnote" style="text-align:center">Always asks, in every approval mode. Once needs Face ID.</div></div></div>`;
+}
+
+const ALWAYS = ["always", "faceid", "revealed", "always-denied"];
+function screen(s) {
+  if (ALWAYS.includes(s)) {
+    const after = s === "revealed" ? `<div>${tool("Read the password of NAS admin", "Look", `<span class="lbl">Allowed once from Sam's iPhone with Face ID.</span>Hidden. Passwords never show on a remote.`)}</div>
+      <div class="msg-agent"><p>Thanks. The NAS page shows a scrub that started Monday at 2 am and is 64% done. That is why sdc is busy. It should finish tonight, and nas-01 will be quick again after that.</p></div>`
+      : s === "always-denied" ? `<div class="sysline">You denied this at 10:14</div><div class="msg-agent"><p>Understood. I'll read the scrub status over SSH instead.</p></div>` : "";
+    return `${chatNav({ title: "Why is nas-01 slow", sub: s === "revealed" || s === "always-denied" ? `<span style="color:var(--accent)">Running on Studio Mac</span>` : needsSub })}
+      ${chips({ prov: "codex", mode: "Full auto", reach: `<span class="vchip">Personal</span>` })}
+      <div class="scroll"><div class="transcript">${alwaysLead}${s === "always-denied" ? alwaysCard("always").replace(/<div class="choices">[\s\S]*<\/div><\/div><\/div>$/, `<div class="answered">${I("x")}<span>You chose <b>Deny</b> at 10:14.</span></div></div>`) : alwaysCard(s)}${after}</div></div>
+      ${s === "always" || s === "faceid" ? `<div class="waitbar always">${I("eye")}<span>Waiting for you: always asks</span></div>` : ""}
+      ${composer("", { running: s === "revealed" })}${s === "faceid" ? faceHud("scan") : ""}`;
+  }
+  const stage = s === "denied" ? "deniedx" : s;
+  const card = s === "denied" ? `<div class="approval"><h3>${I("hand")}Restart hd-dc01?</h3><div class="answered">${I("x")}<span>You chose <b>Deny</b> at 10:18, with the note: "Restart after 6 pm, people are still logged in."</span></div></div>
+    <div class="msg-agent"><p>OK. I'll leave hd-dc01 waiting for its restart and set it for 6:15 pm instead. That will need your OK too.</p></div>` : normalCard(stage);
+  const waiting = s === "normal" || s === "deny";
+  return `${chatNav({ sub: waiting ? needsSub : `<span style="color:var(--accent)">Running on Studio Mac</span>` })}${chips()}
+    <div class="scroll"><div class="transcript">${normalLead()}${card}</div></div>
+    ${waiting ? `<div class="waitbar">${I("hand")}<span>The agent is waiting for your OK</span><span class="spacer"></span><button class="btn plain hit" style="width:auto;height:auto;padding:0 4px;font-size:14px" data-scroll>Show</button></div>` : ""}
+    ${composer(s === "deny" ? "" : "", { running: !waiting })}`;
+}
+
+Ph.page({
+  title: "7 Approval",
+  hint: "Normal approvals are one tap. Always-ask ones offer only Once or Deny, and Once needs Face ID.",
+  states: [{ id: "normal", label: "Later: Normal" }, { id: "deny", label: "Later: Deny with note" }, { id: "once", label: "Later: Answered" }, { id: "elsewhere", label: "Later: Answered on host" },
+    { id: "always", label: "Always asks" }, { id: "faceid", label: "Face ID" }, { id: "revealed", label: "Reveal result" }],
+  render: (s) => `${phone(screen(s), { clock: ALWAYS.includes(s) ? "10:14" : "10:18" })}
+    <div class="side">
+      <h2>Approvals on the phone</h2>
+      <p><b>Normal</b> (later, at 10:18, when Patch Harbor reaches its restart question): Once, This asset in this chat, or Deny. Deny opens an optional note to the agent. On a phone the three buttons stack, so the long label fits.</p>
+      <p><b>First answer wins.</b> If the host answers first, the card says so and the buttons go away.</p>
+      <p><b>Always ask</b> (red): only Once or Deny. Once asks for Face ID every time. Deny is the filled button.</p>
+      <p><b>Reveal from the phone</b>: the password goes to the agent on the host. The phone shows only that it was sent.</p>
+    </div>`,
+  after: (s, set) => {
+    const sc = document.querySelector(".screen .scroll");
+    if (sc) {
+      const card = sc.querySelector(".approval");
+      sc.scrollTop = card ? card.offsetTop - 12 : sc.scrollHeight;
+      const b = document.querySelector("[data-scroll]");
+      if (b && card) b.onclick = () => { sc.scrollTop = card.offsetTop - 12; };
+    }
+    if (s === "faceid") setTimeout(() => { if (new URLSearchParams(location.search).get("state") === "faceid") set("revealed"); }, 1300);
+  },
+});
+</script>
+</body>
+</html>

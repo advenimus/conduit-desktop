@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>4 Host list (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script src="screens.js"></script>
+<script>
+const { I, phone, nav } = Ph;
+Ph.page({
+  title: "4 Host list",
+  hint: "Chats home when the phone is paired with several hosts. Tap a host or a waiting question.",
+  states: [{ id: "several", label: "Several hosts" }, { id: "one", label: "One host" }],
+  render: (s) => `${phone(s === "several"
+      ? `${nav({ left: `<a class="nbtn bold" href="01-placement.html?state=nov">Done</a>`, right: `<a class="nbtn" href="09-new-chat.html" aria-label="New chat">${I("square-pen")}</a>` })}${Screens.hostsList()}`
+      : Screens.chatList(s === "one" ? "all" : s, { oneHost: true }))}
+    <div class="side">
+      <h2>Hosts</h2>
+      <p>One phone can pair with several hosts. Each row shows the host's state:</p>
+      <ul>
+        <li><b>Online</b>: how many chats need you or are working.</li>
+        <li><b>Needs unlock</b>: Conduit restarted on that computer and nobody has done the start unlock yet (screen 11).</li>
+        <li><b>Offline</b>: only the name and when it was last seen. The phone keeps no copy of its chats.</li>
+      </ul>
+      <p><b>Needs you</b> sits on top and covers every host, so a waiting question is never two screens away.</p>
+      <p class="faint">With only one host, Chats skips this list and opens that host's chats (the "One host" state). The host list then lives in Settings (screen 12).</p>
+    </div>`,
+});
+</script>
+</body>
+</html>

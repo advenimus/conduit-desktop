@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>9 New chat (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  .modecell { cursor: pointer; align-items: flex-start; }
+  .modecell .ico.m { font-size: 18px; margin-top: 2px; color: var(--label2); }
+  .tag { font-size: 11px; font-weight: 600; color: var(--label2); background: var(--fill); border-radius: 4px; padding: 1px 5px; margin-left: 6px; letter-spacing: 0; }
+  .msgbox { width: 100%; min-height: 88px; border: 0; outline: 0; resize: none; background: transparent; padding: 12px 16px; font-size: 17px; line-height: 22px; letter-spacing: -.41px; }
+  .vrow[data-off] { opacity: .45; }
+  .startbar { flex: none; padding: 10px 16px 34px; background: var(--barbg); box-shadow: inset 0 .5px 0 var(--sep); display: flex; flex-direction: column; gap: 8px; }
+</style>
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script>
+const { I, LOGO, phone, nav } = Ph;
+const MODES = [
+  ["Ask", "hand", "Every action needs your OK."],
+  ["Ask for changes", "eye", "Looking is free. Changing needs your OK."],
+  ["Full auto", "sparkles", "Acts freely. Still asks before showing a password, deleting an entry, or typing a password somewhere else."],
+];
+const VAULTS = [
+  ["Personal", "", `<span class="trust">${I("shield-check")}Trusted</span>`],
+  ["Northwind IT", "Team", `<span class="trust">${I("shield-check")}Trusted</span>`],
+  ["Birchwood Clinic", "Team", `<span class="footnote" style="font-size:12px">Not trusted, open now</span>`],
+];
+function screen() {
+  return `<div style="flex:1;display:flex;flex-direction:column;min-height:0">
+    ${nav({ left: `<a class="nbtn" href="05-chat-list.html">Cancel</a>`, title: "New chat" })}
+    <div class="scroll" style="padding:8px 0 24px">
+      <div class="sec"><div class="group"><a class="cell" href="#" data-toast="Pick a host. Front desk PC needs unlock and Den Linux box is offline, so they show greyed." style="--inset:16px">
+        <span class="main">Host</span><span class="val" style="display:inline-flex;align-items:center;gap:6px"><span class="dot" style="background:var(--green)"></span>Studio Mac</span><span class="chev">${I("chevron-right")}</span></a></div></div>
+      <div class="sec"><div class="group"><textarea class="msgbox" aria-label="First message" placeholder="What should the agent do?">Check the backups on every Harbor Dental server and tell me which ones failed.</textarea></div></div>
+      <div class="sec"><div class="sec-h">Provider</div><div class="seg" id="prov" style="height:36px"><button aria-pressed="true" style="height:32px">${LOGO.claude(14)}Claude</button><button aria-pressed="false" style="height:32px">${LOGO.codex(14)}Codex</button></div>
+        <div class="sec-f" id="provnote">Runs Claude Code on Studio Mac, signed in with your own account. You can change the model later. To switch provider, start a new chat.</div></div>
+      <div class="sec"><div class="sec-h">Approval mode</div><div class="group" id="modes">${MODES.map(([t, ic, d], i) => `<div class="cell modecell" data-mode="${t}" role="radio" aria-checked="${i === 2}" tabindex="0" style="--inset:52px">${I(ic, "m")}
+          <span class="main"><div>${t}${i === 2 ? `<span class="tag">Last used</span>` : ""}</div><div class="st" style="font-size:13px;line-height:18px">${d}</div></span><span class="check" ${i === 2 ? "" : "hidden"}>${I("check")}</span></div>`).join("")}</div>
+        <div class="sec-f">Starts in the mode you used last.</div></div>
+      <div class="sec"><div class="sec-h">Can reach</div><div class="group">
+        <div class="cell"><span class="main"><div>All open vaults</div><div class="st" style="font-size:13px">Includes vaults opened later on Studio Mac</div></span><button class="toggle" role="switch" aria-checked="true" id="all"></button></div>
+        ${VAULTS.map(([n, team, badge]) => `<div class="cell vrow" data-off style="--inset:16px"><span class="main" style="display:flex;align-items:center;gap:6px">${n}${team ? `<span class="footnote" style="font-size:12px">Team</span>` : ""}${badge}</span><button class="toggle" role="switch" aria-checked="true" disabled></button></div>`).join("")}
+        <div class="cell" style="opacity:.45"><span class="main" style="display:flex;align-items:center;gap:6px">Old servers ${I("lock")}<span class="footnote" style="font-size:12px">Locked on the host</span></span><button class="toggle" role="switch" aria-checked="false" disabled></button></div>
+      </div><div class="sec-f">These are the vaults on Studio Mac. Vaults on this phone are never used by chats.</div></div>
+    </div>
+    <div class="startbar"><div class="footnote" id="sum" style="text-align:center">Claude, Full auto, all open vaults</div><a class="btn fill" href="06-chat.html">Start chat</a></div>
+  </div>`;
+}
+Ph.page({
+  title: "9 New chat",
+  hint: "Started from the phone, run on the host. Pick provider, approval mode and vault reach. The choices are live.",
+  render: () => `${phone(screen(), { bg: "var(--sheet)" })}
+    <div class="side">
+      <h2>New chat from the phone</h2>
+      <p>The same three choices as the desktop's New chat, stacked as an iOS form: provider, approval mode (starts on the last one used), and which of the host's vaults the chat can reach.</p>
+      <p>The host row only matters with several hosts. A host that is offline or needs unlock cannot start a chat.</p>
+      <p class="faint">Full auto as the last used mode is again easy to miss. The "Last used" tag is the only hint, same as the desktop.</p>
+    </div>`,
+  after: () => {
+    const sum = () => {
+      const p = document.querySelector("#prov [aria-pressed=true]").textContent.trim();
+      const m = document.querySelector("#modes [aria-checked=true]").dataset.mode;
+      const all = document.getElementById("all").getAttribute("aria-checked") === "true";
+      const n = [...document.querySelectorAll(".vrow .toggle")].filter((t) => t.getAttribute("aria-checked") === "true").length;
+      document.getElementById("sum").textContent = `${p}, ${m}, ${all ? "all open vaults" : n + (n === 1 ? " vault" : " vaults")}`;
+      document.getElementById("provnote").textContent = `Runs ${p === "Claude" ? "Claude Code" : "Codex"} on Studio Mac, signed in with your own account. You can change the model later. To switch provider, start a new chat.`;
+    };
+    document.querySelectorAll("#prov button").forEach((b) => b.onclick = () => { document.querySelectorAll("#prov button").forEach((x) => x.setAttribute("aria-pressed", x === b)); sum(); });
+    document.querySelectorAll("#modes [data-mode]").forEach((c) => c.onclick = () => {
+      document.querySelectorAll("#modes [data-mode]").forEach((x) => { x.setAttribute("aria-checked", x === c); x.querySelector(".check").hidden = x !== c; }); sum();
+    });
+    const all = document.getElementById("all");
+    all.onclick = () => {
+      const on = all.getAttribute("aria-checked") !== "true";
+      all.setAttribute("aria-checked", on);
+      document.querySelectorAll(".vrow").forEach((r) => { r.toggleAttribute("data-off", on); r.querySelector(".toggle").disabled = on; });
+      sum();
+    };
+    document.querySelectorAll(".vrow .toggle").forEach((t) => t.onclick = () => { t.setAttribute("aria-checked", t.getAttribute("aria-checked") !== "true"); sum(); });
+  },
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>2 Face ID gate (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script src="screens.js"></script>
+<script>
+const { I, phone, nav, faceHud } = Ph;
+const done = `<a class="nbtn bold" href="#" data-go="picker">Done</a>`;
+const gate = `${nav({ left: done })}
+  <div class="center-stack" style="padding-bottom:80px">
+    <img src="app-icon.png" alt="Conduit" width="72" height="72" style="border-radius:16px;margin-bottom:8px">
+    <h2>Chats are locked</h2>
+    <p>Conduit was away for more than a minute. Use Face ID to see your hosts' chats.</p>
+    <div style="width:100%;margin-top:18px"><button class="btn fill" data-go="scan">${I("scan-face")}Unlock with Face ID</button></div>
+    <p class="footnote" style="margin-top:6px">No vault on this phone needs to be open. Your phone's vaults stay locked.</p>
+  </div>`;
+
+function screen(s) {
+  if (s === "picker") return Screens.vaultPicker({ chatsRow: true, chatsHref: "#\" data-go=\"locked" });
+  if (s === "locked") return gate;
+  if (s === "scan") return gate + faceHud("scan");
+  if (s === "fail") return gate.replace("Chats are locked", "Face ID did not match").replace("Unlock with Face ID", "Try Face ID again") + `<div style="position:absolute;bottom:44px;left:0;right:0;text-align:center"><button class="btn plain" style="width:auto;margin:auto">Use passcode</button></div>`;
+  return `${nav({ left: done, right: `<button class="nbtn" aria-label="New chat">${I("square-pen")}</button>` })}${Screens.hostsList()}`;
+}
+
+Ph.page({
+  title: "2 Face ID gate",
+  hint: "No vault is open on the phone. Tap Chats, then unlock. Face ID passes by itself after a moment.",
+  states: [{ id: "picker", label: "Vault picker" }, { id: "locked", label: "Locked" }, { id: "scan", label: "Face ID" }, { id: "fail", label: "No match" }, { id: "open", label: "Open" }],
+  render: (s) => `${phone(screen(s))}
+    <div class="side">
+      <h2>When Face ID is asked</h2>
+      <ul>
+        <li>Opening Chats after Conduit was closed.</li>
+        <li>Opening Chats after Conduit was in the background for more than about a minute.</li>
+        <li>Each always-ask approval (screen 7).</li>
+      </ul>
+      <p>Not for each message, each chat or each normal approval.</p>
+      <p>Chats is reachable with no vault open on the phone. Face ID here does not open any phone vault.</p>
+      <p class="faint">"No match" falls back to the phone passcode, as iOS does for any Face ID prompt. Whether the passcode is allowed is question 3 in the notes.</p>
+    </div>`,
+  after: (s, set) => { if (s === "scan") setTimeout(() => { if (new URLSearchParams(location.search).get("state") === "scan") set("open"); }, 1300); },
+});
+</script>
+</body>
+</html>

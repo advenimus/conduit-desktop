@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>1 Where Chats lives (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script src="screens.js"></script>
+<script>
+const { I, phone, nav } = Ph;
+const seg = (on, vaultState) => `<div class="seg" style="width:220px"><button aria-pressed="${on === "vaults"}" data-go="${vaultState}">Vaults</button><button aria-pressed="${on === "chats"}" data-go="chats">Chats <span class="badge sm">2</span></button></div>`;
+
+function optionA(s) {
+  if (s === "nov") return Screens.vaultPicker({ navTitle: seg("vaults", "nov") }).replace('<div class="scroll">', `<div class="scroll"><div class="largetitle" style="font-size:28px;line-height:34px">Vault</div>`);
+  if (s === "open") return `<div class="nav barline" style="display:flex;justify-content:center">${seg("vaults", "open")}</div>${Screens.workspace()}`;
+  return `<div class="nav" style="display:flex;justify-content:center">${seg("chats", "nov")}</div>${Screens.hostsList()}`;
+}
+function optionB(s) {
+  if (s === "nov") return Screens.vaultPicker({ chatsRow: true, chatsHref: "#\" data-go=\"chats" });
+  if (s === "open") return Screens.workspace({ chatsButton: true }).replace('href="02-face-id.html?state=locked"', 'href="#" data-go="chats"');
+  return `${nav({ left: `<a class="nbtn bold" href="#" data-go="nov">Done</a>`, right: `<button class="nbtn" aria-label="New chat">${I("square-pen")}</button>` })}${Screens.hostsList()}`;
+}
+
+Ph.page({
+  title: "1 Where Chats lives",
+  hint: "Two ways to place Chats in an app with no tab bar and a vault-gated shell. Tap Chats in either phone.",
+  states: [{ id: "nov", label: "No vault open" }, { id: "open", label: "Vault open" }, { id: "chats", label: "Chats open" }],
+  render: (s) => `
+    ${phone(optionA(s), { label: "A. Two areas, one switch", sub: "Vaults and Chats side by side at the top" })}
+    ${phone(optionB(s), { label: "B. Chats as a layer (recommended)", sub: "One row on the vault picker, one button in the workspace" })}
+    <div class="side">
+      <h2>Two ways in</h2>
+      <p><b>A.</b> A switch at the very top picks Vaults or Chats. It shows on the vault picker and stays above the workspace once a vault is open.</p>
+      <p><b>B.</b> The vault picker gets a Chats row at the top. The workspace tab strip gets a Chats button with the Needs you count (and the sidebar footer gets one next to Home and Settings). Chats opens full screen over whatever is showing, and Done goes back.</p>
+      <div class="rec"><b>Recommended: B.</b> The vault shell stays as it is, Chats is one tap from anywhere, a notification can open it over a live session, and Free users see one quiet row instead of a whole area they cannot use.</div>
+      <p class="faint">A costs a 44 pt strip on every workspace screen and makes the app feel like two apps. Its upside: Chats feels first class, which matches the chat-first desktop.</p>
+      <p class="faint">In both, Chats needs Face ID (screen 2) and works with no vault open on the phone.</p>
+    </div>`,
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>Conduit chat-first desktop: rough mockups</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  body { display: block; padding: 0; background: var(--canvas); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 48px 32px 96px; }
+  header { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+  header img { width: 48px; height: 48px; }
+  h1 { font-size: 24px; line-height: 30px; margin: 0; font-weight: 600; }
+  .lede { color: var(--ink-2); line-height: 20px; max-width: 64ch; margin: 12px 0 28px; }
+  ol { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--stroke); }
+  li a { display: grid; grid-template-columns: 56px 1fr auto; gap: 2px 14px; padding: 12px 8px; border-bottom: 1px solid var(--stroke); color: inherit; text-decoration: none; }
+  li a:hover { background: var(--hover); }
+  li .n { color: var(--accent-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  li b { font-weight: 600; }
+  li span.d { grid-column: 2; color: var(--ink-faint); font-size: 12px; line-height: 17px; }
+  li .st { grid-row: 1 / 3; grid-column: 3; align-self: center; font-size: 11px; color: var(--ink-faint); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 24px 0 0; font-size: 12px; color: var(--ink-muted); align-items: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="app-icon.png" alt="Conduit app icon"><div><h1>Chat-first desktop: rough mockups</h1><div class="faint">Ticket 16, Desktop chat-first layout. Throwaway prototype, not the real app.</div></div></header>
+  <p class="lede">Static, clickable pages at the real window size (1440 by 900), in Conduit's own colors, icons and type. Each page has a bar at the bottom to move between screens, switch light and dark, and step through its states. Names, servers and vaults are made up. Read <a href="NOTES.md" style="color:var(--accent-text)">NOTES.md</a> for the questions to answer.</p>
+  <ol>
+    <li><a href="01-home-a.html"><span class="n">1A</span><b>Home, vaults on the right</b><span class="st">2 states</span><span class="d">Chat list left, chat in the middle, all vaults right. Recommended. Hover a chat to pin or archive it. Search the vaults. Lock Northwind IT to see the warning.</span></a></li>
+    <li><a href="01-home-b.html"><span class="n">1B</span><b>Home, one left rail</b><span class="st">2 states</span><span class="d">The other choice: one rail that switches between Chats and Vaults, so the chat gets more room.</span></a></li>
+    <li><a href="02-chat.html"><span class="n">2</span><b>Chat view</b><span class="st">3 states</span><span class="d">Streaming reply, tool rows, session cards for an SSH terminal and a remote desktop, Take over and Hand back, and the chat header.</span></a></li>
+    <li><a href="03-approval.html"><span class="n">3</span><b>Approval prompt</b><span class="st">3 states</span><span class="d">Once, This asset in this chat, or Deny with a note. Plus the always-ask kind for showing a password and for typing one outside its own asset.</span></a></li>
+    <li><a href="04-rewind.html"><span class="n">4</span><b>Rewind</b><span class="st">4 steps</span><span class="d">Rewind on a message, the confirm step that lists what stays done, the old text back in the box, and the hidden part reopened.</span></a></li>
+    <li><a href="05-session-tab.html"><span class="n">5</span><b>Session in a full tab</b><span class="st">3 states</span><span class="d">A card opened to a tab with the chat beside it, the take-over state, and a manual session with no chat.</span></a></li>
+    <li><a href="06-unlock.html"><span class="n">6</span><b>Start unlock and granting trust</b><span class="st">3 states</span><span class="d">The one prompt at app start for trusted vaults, and the dialog that makes a vault trusted.</span></a></li>
+    <li><a href="07-new-chat.html"><span class="n">7</span><b>New chat</b><span class="st">1 state</span><span class="d">Pick provider, approval mode (starts on the last one used) and which vaults the chat can reach.</span></a></li>
+    <li><a href="08-paused.html"><span class="n">8</span><b>Paused chats</b><span class="st">2 states</span><span class="d">Paused after Conduit restarted, and paused because its vault was locked.</span></a></li>
+    <li><a href="09-terminal-chat.html"><span class="n">9</span><b>Terminal chat</b><span class="st">2 states</span><span class="d">The provider's own program in a terminal pane, what it lacks, and its approval pop-up.</span></a></li>
+    <li><a href="10-tray.html"><span class="n">10</span><b>Tray with no window</b><span class="st">3 states</span><span class="d">Tray menu with running chats and waiting approvals, and the desktop notifications.</span></a></li>
+  </ol>
+  <div class="legend" id="legend"></div>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const { I } = Proto;
+  legend.innerHTML = `<span>Chat states:</span>
+    <span class="status running">${I("loader-circle","sm spin")}Running</span>
+    <span class="status needs">${I("hand","sm")}Needs you</span>
+    <span class="status paused">${I("circle-pause","sm")}Paused</span>
+    <span class="status done">${I("check","sm")}Done</span>
+    <span class="trust">${I("shield-check","sm")}Trusted</span><span>vault agents may open</span>`;
+  Proto.protoBar();
+});
+</script>
+</body>
+</html>

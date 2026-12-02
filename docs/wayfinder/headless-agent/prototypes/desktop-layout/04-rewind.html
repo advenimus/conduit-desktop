@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>4 Rewind (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .menu { position: absolute; z-index: 20; right: calc(100% + 8px); top: 32px; width: 280px; background: var(--overlay); border: 1px solid var(--stroke-dim);
+    border-radius: 8px; padding: 4px; box-shadow: 0 0 12px rgba(0,0,0,.3); text-align: left; }
+  .menu button { display: grid; grid-template-columns: 20px 1fr; gap: 2px 8px; width: 100%; padding: 6px 8px; border-radius: 4px; text-align: left; }
+  .menu button:hover, .menu button.hl { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  .menu small { grid-column: 2; color: var(--ink-faint); font-size: 11px; line-height: 15px; }
+  .rewound { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px dashed var(--stroke-dim); border-radius: 6px; color: var(--ink-muted); font-size: 12px; }
+  .branch { border-left: 2px dashed var(--ink-disabled); padding: 8px 0 8px 14px; display: flex; flex-direction: column; gap: 12px; opacity: .62; }
+  .branch-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-muted); }
+  .undo-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .undo-list li { display: flex; gap: 8px; align-items: flex-start; }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. Step through the states in the bar below.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div><span class="spacer"></span></div>
+    <div data-slot="chats" data-active="c1" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs" data-slot="tabs" data-active="chat"></div></div>
+    <div id="head"></div>
+    <div class="scroll" id="sc"><div class="transcript" id="tr"></div></div>
+    <div id="comp"></div>
+  </main>
+  <aside class="vaults" data-slot="vaults"></aside>
+  <div class="scrim" data-state-show="confirm">
+    <div class="dialog" style="width:520px" role="dialog" aria-label="Rewind">
+      <div class="dh"><i data-i="rotate-ccw" class="lg"></i><h2>Rewind to before this message?</h2></div>
+      <div class="db">
+        <div class="box" style="font-size:12px;color:var(--ink-2)">"Also restart it tonight at 11 pm and check it came back up."</div>
+        <div><b>What goes back</b><br>The conversation. The agent forgets everything after this point, and your message returns to the box so you can change it.</div>
+        <div class="box warn"><b style="display:flex;gap:6px;align-items:center"><i data-i="triangle-alert" class="sm"></i>What stays done</b>
+          <div style="margin:4px 0 8px;font-size:12px">Rewind does not undo anything the agent did on servers or in vaults. After this point it:</div>
+          <ul class="undo-list" style="font-size:12px">
+            <li><span style="color:var(--rdp)"><i data-i="monitor" class="sm"></i></span><span>Created a scheduled task <code>Restart 23:00</code> on <b>hd-dc01</b></span></li>
+            <li><span style="color:var(--ssh)"><i data-i="square-terminal" class="sm"></i></span><span>Ran <code>systemctl restart veeam-agent</code> on <b>hd-backup</b></span></li>
+            <li><span style="color:var(--doc)"><i data-i="file-text" class="sm"></i></span><span>Changed the notes of <b>hd-dc01</b> in Northwind IT</span></li>
+          </ul>
+          <div style="margin-top:8px;font-size:12px">If you want these gone, ask the agent to reverse them after the rewind, or do it by hand.</div>
+        </div>
+        <div style="font-size:12px" class="muted">Sessions stay open: hd-dc01 and hd-backup. The part you rewind past is kept as a hidden part of this chat, and you can reopen it.</div>
+      </div>
+      <div class="df"><button class="btn" onclick="P.set('menu')">Cancel</button><button class="btn primary" onclick="P.set('after')">Rewind</button></div>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script src="chat.js"></script>
+<script>
+const { I } = Proto;
+const MSG2 = "Also restart it tonight at 11 pm and check it came back up.";
+const later = () => `
+  <div class="msg-user" id="m2" style="position:relative">
+    <span class="msg-acts"><button class="iconbtn" title="Rewind to here" data-rw>${I("rotate-ccw")}</button><button class="iconbtn" title="Copy text">${I("file-text")}</button></span>
+    ${MSG2}<span id="menuslot"></span>
+  </div>
+  <div class="toolgroup">
+    ${Chat.tool("Created a scheduled task <code>Restart 23:00</code> on hd-dc01", "Act", "<span class='lbl'>Allowed: Once, at 10:22.</span>Task created, runs once at 23:00", false)}
+    ${Chat.tool("Ran <code>systemctl restart veeam-agent</code> on hd-backup", "Act", "<span class='lbl'>Allowed: \"This asset in this chat\".</span>ok", false)}
+    ${Chat.tool("Changed the notes of <b>hd-dc01</b> in Northwind IT", "Act", "+ 2026-12-02: restart planned 23:00 after updates", false)}
+  </div>
+  <div class="msg-agent"><p>hd-dc01 will restart at 11 pm. I restarted the backup agent on hd-backup so it picks up the new schedule, and noted the plan on the hd-dc01 entry.</p></div>`;
+
+document.addEventListener("DOMContentLoaded", () => {
+  head.innerHTML = Chat.chatHeader();
+  const base = Chat.partOne() + Chat.partTwo({ streamDone: true });
+  function render(s) {
+    if (s === "menu" || s === "confirm") {
+      tr.innerHTML = base + later();
+      comp.innerHTML = Chat.composer();
+      const m2 = document.getElementById("m2");
+      m2.setAttribute("data-show-acts", "");
+      m2.querySelector("[data-rw]").onclick = () => P.set("menu");
+      if (s === "menu") {
+        document.getElementById("menuslot").innerHTML = `<div class="menu" role="menu">
+          <button class="hl" role="menuitem" onclick="P.set('confirm')">${I("rotate-ccw")}<span>Rewind to here</span><small>Go back to before this message. Your text returns to the box. Actions on servers and vaults stay done.</small></button>
+          <button role="menuitem">${I("git-branch")}<span>Start a new chat from here</span><small>Keeps this chat as it is. The new chat gets a summary.</small></button>
+          <button role="menuitem">${I("file-text")}<span>Copy text</span></button>
+        </div>`;
+      }
+      Proto.scrollInPane(m2);
+    } else if (s === "after" || s === "branch") {
+      tr.innerHTML = base + `<div class="rewound">${I("rotate-ccw","sm")}<span>Rewound at 10:31. 1 message and 3 actions are hidden. The 3 actions stay done.</span><span class="spacer"></span>
+          <button class="btn" style="height:22px" onclick="P.set('${s === "branch" ? "after" : "branch"}')">${s === "branch" ? "Hide it" : "Show hidden part"}</button></div>` +
+        (s === "branch" ? `<div class="branch-head">${I("git-branch","sm")}Hidden part, from before the rewind. Read only.<span class="spacer"></span><button class="btn" style="height:22px">Switch back to this version</button></div><div class="branch">${later().replace('id="m2"', "").replace('<span id="menuslot"></span>', "")}</div>` : "");
+      comp.innerHTML = Chat.composer(MSG2);
+      const ta = comp.querySelector("textarea");
+      ta.style.boxShadow = "inset 0 0 0 1px var(--accent)";
+      ta.focus({ preventScroll: true });
+      sc.scrollTop = sc.scrollHeight;
+    }
+  }
+  window.P = Proto.protoBar([
+    { id: "menu", label: "1 Menu" },
+    { id: "confirm", label: "2 Confirm" },
+    { id: "after", label: "3 Text back" },
+    { id: "branch", label: "4 Hidden part" },
+  ], render);
+});
+</script>
+</body>
+</html>

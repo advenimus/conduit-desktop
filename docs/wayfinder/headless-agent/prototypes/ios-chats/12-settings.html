@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>12 Settings (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  .asheet { position: absolute; z-index: 50; left: 8px; right: 8px; bottom: 34px; display: flex; flex-direction: column; gap: 8px; }
+  .asheet .g { border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--cell2) 94%, transparent); backdrop-filter: blur(20px); text-align: center; }
+  .asheet .msg { padding: 14px 16px; font-size: 13px; line-height: 18px; color: var(--label2); }
+  .asheet .msg b { display: block; color: var(--label2); font-size: 13px; margin-bottom: 2px; }
+  .asheet button { display: block; width: 100%; height: 57px; font-size: 20px; text-align: center; box-shadow: inset 0 .5px 0 var(--sep); color: var(--accent); }
+  .asheet button.d { color: var(--red); }
+  .asheet button.c { font-weight: 600; box-shadow: none; }
+</style>
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script src="screens.js"></script>
+<script>
+const { I, phone, nav, back, HOSTS } = Ph;
+const tile = (color, icon) => `<span class="tile" style="background:${color}">${I(icon)}</span>`;
+const row = (t, icon, color, val, go) => `<a class="cell" href="#" ${go ? `data-go="${go}"` : ""} style="--inset:57px">${tile(color, icon)}<span class="main">${t}</span>${val ? `<span class="val">${val}</span>` : ""}<span class="chev">${I("chevron-right")}</span></a>`;
+
+function settings() {
+  return `${nav({ title: "Settings", right: `<a class="nbtn bold" href="#">Done</a>` })}
+    <div class="scroll">
+      <div class="sec" style="margin-top:8px"><div class="group"><div class="cell" style="padding:12px 16px;--inset:72px">
+        <span style="width:44px;height:44px;border-radius:50%;background:var(--indigo);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:600">SR</span>
+        <span class="main"><div class="row" style="gap:6px">Sam Rivera <span class="tier">Pro</span></div><div class="st">sam@northwind.example</div></span><span class="chev">${I("chevron-right")}</span></div></div></div>
+      <div class="sec"><div class="sec-h">Vault</div><div class="group"><div class="cell"><span class="main" style="color:var(--label2)">No vault open</span></div></div></div>
+      <div class="sec"><div class="sec-h">Chats</div><div class="group">
+        ${row("Paired hosts", "messages", "var(--accent)", "3", "hosts")}
+        ${row("Chat notifications", "bell", "var(--red)", "On")}</div>
+        <div class="sec-f">Face ID always guards Chats. It cannot be turned off.</div></div>
+      <div class="sec"><div class="group">
+        ${row("General", "settings", "var(--gray)")}${row("Appearance", "sun", "var(--accent)")}${row("Security", "lock", "var(--green)")}</div></div>
+      <div class="sec"><div class="sec-h">Sessions</div><div class="group">
+        ${row("SSH", "square-terminal", "var(--green)")}${row("RDP", "monitor", "var(--accent)")}</div></div>
+    </div>`;
+}
+function hosts(removed) {
+  const list = HOSTS.filter((h) => !(removed && h.id === "studio"));
+  return `${nav({ left: back("Settings", "#\" data-go=\"settings"), title: "Paired hosts" })}
+    <div class="scroll">
+      <div class="sec" style="margin-top:8px"><div class="group">${list.map((h) => `<a class="cell" href="#" ${h.id === "studio" ? 'data-go="detail"' : 'data-toast="Same screen as Studio Mac\'s."'} style="--inset:62px">
+        <span class="tile" style="background:var(--fill2);color:var(--label);width:34px;height:34px;border-radius:9px;font-size:19px">${I(Screens.hostIcon(h))}</span>
+        <span class="main"><div class="tt">${h.name}</div><div class="st" style="font-size:13px;line-height:18px">${h.os}, paired ${h.paired}. Last used: ${h.used.toLowerCase() === "now" ? "now" : h.used}</div></span><span class="chev">${I("chevron-right")}</span></a>`).join("")}</div>
+        <div class="sec-f">This phone shows as "Sam's iPhone" on each host. A paired phone does not use one of your account's device slots.</div></div>
+      <div class="sec"><div class="group"><a class="cell accent" href="03-pairing.html?state=scan">${I("qr-code")}Pair another host</a></div>
+        <div class="sec-f">Lost a phone? Remove it in Settings, Remotes on the host, or under your account's devices on any signed-in device. It loses access at once.</div></div>
+    </div>`;
+}
+function detail() {
+  const kv = (k, v) => `<div class="cell"><span class="main">${k}</span><span class="val">${v}</span></div>`;
+  return `${nav({ left: back("Paired hosts", "#\" data-go=\"hosts"), title: "Studio Mac" })}
+    <div class="scroll">
+      <div class="sec" style="margin-top:8px"><div class="group">${kv("Platform", "macOS")}${kv("Paired", "Nov 12, 2026")}${kv("Last used", "Now")}${kv("This phone shows as", "Sam's iPhone")}</div></div>
+      <div class="sec"><div class="group"><button class="cell danger" data-go="confirm">Remove pairing</button></div>
+        <div class="sec-f">This phone stops seeing and answering Studio Mac's chats at once. Studio Mac keeps all its chats.</div></div>
+    </div>`;
+}
+function screen(s) {
+  if (s === "settings") return settings();
+  if (s === "hosts") return hosts();
+  if (s === "detail") return detail();
+  if (s === "confirm") return detail() + `<div class="scrim"></div><div class="asheet"><div class="g"><div class="msg"><b>Remove Studio Mac?</b>This phone can no longer see or answer its chats. To use them again, pair again at Studio Mac.</div>
+    <button class="d" data-go="removed">Remove pairing</button></div><div class="g"><button class="c" data-go="detail">Cancel</button></div></div>`;
+  return hosts(true) + `<div class="toast">${I("circle-check")}<span>Studio Mac removed</span></div>`;
+}
+
+Ph.page({
+  title: "12 Settings: paired hosts",
+  hint: "The existing Settings sheet gains a Chats section. Remove a pairing from the phone side.",
+  states: [{ id: "settings", label: "Settings" }, { id: "hosts", label: "Paired hosts" }, { id: "detail", label: "One host" }, { id: "confirm", label: "Remove" }, { id: "removed", label: "Removed" }],
+  render: (s) => `${phone(screen(s), { bg: "var(--grouped)" })}
+    <div class="side">
+      <h2>Paired hosts</h2>
+      <p>A new Chats section in the app's Settings sheet, beside the existing General, Appearance and Security rows with the same colored icons.</p>
+      <p>Each host shows its platform, when it was paired and when this phone last used it. Remove pairing asks once, then works at once.</p>
+      <p>The host lists its remotes the same way, and the account's device list can remove a lost phone from anywhere.</p>
+      <p class="faint">Account name and email are made up.</p>
+    </div>`,
+});
+</script>
+</body>
+</html>

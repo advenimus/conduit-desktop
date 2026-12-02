@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>5 Session in a full tab (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .mini { width: 52px; flex: none; background: var(--sidebar); border-right: 1px solid var(--stroke); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .mini a { position: relative; width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); }
+  .mini a:hover { background: var(--hover); }
+  .mini a[data-active] { background: var(--selected); color: var(--ink); }
+  .mini .dot { position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--sidebar); }
+  .sessbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--stroke); font-size: 12px; }
+  .sessbar.you { background: var(--warning-bg); border-bottom-color: var(--warning-border); }
+  .stage { flex: 1; min-height: 0; display: flex; }
+  .remote { flex: 1; min-width: 0; position: relative; }
+  .remote .rdp .win { font-size: 13px; }
+  .remote .rdp .win .wt { height: 26px; font-size: 12px; }
+  .remote .rdp .win .wb { padding: 18px; gap: 12px; }
+  .remote .rdp .win .row { height: 14px; }
+  .remote .rdp .taskbar { height: 34px; }
+  .remote .rdp .cursor { width: 18px; height: 24px; }
+  .side-chat { width: 380px; flex: none; border-left: 1px solid var(--stroke); display: flex; flex-direction: column; background: var(--editor); min-height: 0; }
+  .side-chat .transcript { padding: 14px 14px; gap: 10px; }
+  .side-chat .composer-wrap { padding: 0 12px 12px; }
+  .side-chat .msg-user { max-width: 92%; }
+  .agent-ghost { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--rdp); }
+  .term-full { position: absolute; inset: 0; }
+  .term-full .term { font-size: 13px; line-height: 19px; padding: 14px 16px; }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. The chat stays open on the right. Try Take over and Hand back.</span>
+<div class="window">
+  <nav class="mini" aria-label="Chats, collapsed">
+    <div class="traffic" style="flex-direction:column;height:auto;padding:12px 0 8px;gap:6px"><i></i><i></i><i></i></div>
+    <a href="07-new-chat.html" title="New chat"><i data-i="plus"></i></a>
+    <a href="01-home-a.html" title="Show the chat list"><i data-i="panel-left"></i></a>
+    <div style="width:28px;height:1px;background:var(--stroke);margin:4px 0"></div>
+    <a href="02-chat.html" title="Patch Harbor domain controller, running" data-active><i data-logo="claude"></i><span class="dot" style="background:var(--accent)"></span></a>
+    <a href="03-approval.html?state=reveal" title="Why is nas-01 slow, needs you"><i data-logo="codex"></i><span class="dot" style="background:var(--warning)"></span></a>
+    <a href="03-approval.html" title="Renew Birchwood certificate, needs you"><i data-logo="claude"></i><span class="dot" style="background:var(--warning)"></span></a>
+    <a href="09-terminal-chat.html" title="Claude Code in a terminal, running"><i data-i="terminal"></i><span class="dot" style="background:var(--accent)"></span></a>
+  </nav>
+  <main class="center">
+    <div class="bar"><div class="tabs" id="tabs"></div><button class="iconbtn" title="Show or hide the chat beside this tab" id="toggleChat"><i data-i="panel-right"></i></button></div>
+    <div class="sessbar" id="sessbar"></div>
+    <div class="stage">
+      <div class="remote" id="remote"></div>
+      <aside class="side-chat" id="side">
+        <div class="bar" style="background:var(--shell)"><i data-logo="claude"></i><span class="bar-title">Patch Harbor domain controller</span><span class="spacer"></span><a class="iconbtn" href="02-chat.html" title="Open the full chat"><i data-i="maximize-2"></i></a></div>
+        <div class="scroll"><div class="transcript" id="tr"></div></div>
+        <div id="comp"></div>
+      </aside>
+    </div>
+  </main>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script src="chat.js"></script>
+<script>
+const { I } = Proto;
+document.addEventListener("DOMContentLoaded", () => {
+  let chatOpen = true;
+  toggleChat.onclick = () => { chatOpen = !chatOpen; side.style.display = chatOpen ? "flex" : "none"; };
+  function render(s) {
+    const manual = s === "manual";
+    const tabs = Proto.DEFAULT_TABS(manual ? "nas-01" : "hd-dc01").map((t) => t.label === "hd-dc01" && s === "takeover" ? { ...t, held: true } : t);
+    document.getElementById("tabs").innerHTML = Proto.tabStrip(tabs);
+    side.style.display = manual || !chatOpen ? "none" : "flex";
+    toggleChat.style.display = manual ? "none" : "";
+    if (manual) {
+      sessbar.className = "sessbar";
+      sessbar.innerHTML = `<span style="color:var(--ssh)">${I("square-terminal","sm")}</span><b>nas-01</b><span class="faint">SSH in Personal</span><span class="faint">Manual session, opened by you. No chat owns it.</span><span class="spacer"></span><a class="btn" href="07-new-chat.html">${I("message-square","sm")}Start a chat about nas-01</a>`;
+      remote.innerHTML = `<div class="term-full"><div class="term"><span class="g">me@nas-01</span>:<span class="b">~</span>$ zpool status tank
+  pool: tank
+ state: ONLINE
+  scan: scrub in progress since Tue Dec  1 02:00:01 2026
+        3.12T scanned at 210M/s, 2.40T issued at 162M/s, 5.80T total
+        0B repaired, 41.38% done, 06:06:40 to go
+<span class="g">me@nas-01</span>:<span class="b">~</span>$ <span class="caret" style="width:8px;height:15px"></span></div></div>`;
+      return;
+    }
+    const you = s === "takeover";
+    sessbar.className = "sessbar" + (you ? " you" : "");
+    sessbar.innerHTML = you
+      ? `${I("hand","sm")}<b>You have control of hd-dc01.</b><span>The agent is paused on this session and waits for you. It can still work on other sessions.</span><span class="spacer"></span><button class="btn warn" onclick="P.set('agent')">${I("bot","sm")}Hand back</button>`
+      : `<span class="live-dot"></span>${I("bot","sm")}<b>The agent in Patch Harbor domain controller is using hd-dc01.</b><span class="faint">You can watch. Your clicks and keys do nothing until you take over.</span><span class="spacer"></span><button class="btn" onclick="P.set('takeover')">${I("hand","sm")}Take over</button>`;
+    remote.innerHTML = `<div class="rdp" style="position:absolute;inset:0">${you ? "" : `<div class="agent-ghost"></div>`}<div class="icons"><i></i><i></i><i></i><i></i></div><div class="win"><div class="wt">Updates</div><div class="wb"><div class="row hi"></div><div class="row"></div><div class="row"></div><div class="row" style="width:70%"></div><div class="row"></div><div class="row hi" style="width:30%"></div></div></div><svg class="cursor" viewBox="0 0 24 24" fill="currentColor" stroke="#000" stroke-width="1.5">${ICONS["mouse-pointer-2"]}</svg><div class="taskbar"></div></div>`;
+    tr.innerHTML = `
+      <div class="msg-agent"><p>hd-backup has 412 GB free. Opening hd-dc01 now.</p></div>
+      <div class="toolgroup">${Chat.tool("Opened a session to hd-dc01", "Look", "Connected, 1600 x 900", false)}${Chat.tool("Clicked Check for updates on hd-dc01", "Act", "click at 812, 404", false)}</div>
+      <div class="msg-agent"><p>Three updates are waiting on hd-dc01. One of them needs a restart.</p></div>
+      ${you ? `<div class="sysline">${I("hand","sm")}You took over hd-dc01 at 10:09. The agent waits.</div>
+      <div class="msg-agent"><p>Got it, I'll wait. Tell me when you're done, or press Hand back.</p></div>` : `<div class="sysline">${I("maximize-2","sm")}hd-dc01 is open in a tab. Its card in the chat shows the same session.</div>`}`;
+    comp.innerHTML = Chat.composer("", you ? "Tell the agent what you changed" : "Message the agent");
+  }
+  window.P = Proto.protoBar([
+    { id: "agent", label: "Agent is using it" },
+    { id: "takeover", label: "You took over" },
+    { id: "manual", label: "Manual session" },
+  ], render);
+});
+</script>
+</body>
+</html>

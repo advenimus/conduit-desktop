@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>Conduit iOS Chats area: rough mockups</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  html, body { overflow: auto; }
+  body { display: block; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 32px 24px; }
+  header { display: flex; gap: 16px; align-items: center; }
+  header img { width: 48px; height: 48px; border-radius: 11px; }
+  h1 { font-size: 22px; line-height: 28px; margin: 0; font-weight: 600; }
+  .lede { line-height: 20px; max-width: 76ch; margin: 12px 0 18px; }
+  .lede a { color: #38bdf8; }
+  :root.light .lede a, :root.light li .n { color: #0559a8; }
+  :root.light .rec { border-left-color: #0559a8; }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; border-top: 1px solid var(--page-line); }
+  li a { display: grid; grid-template-columns: 34px 1fr auto; gap: 1px 10px; padding: 9px 6px; border-bottom: 1px solid var(--page-line); }
+  li a:hover { background: #ffffff0d; }
+  :root.light li a:hover { background: #0000000d; }
+  li .n { color: #38bdf8; font-weight: 600; font-variant-numeric: tabular-nums; grid-row: 1 / 3; }
+  li b { font-weight: 600; }
+  li .d { grid-column: 2 / 4; color: var(--page-faint); font-size: 12px; line-height: 16px; }
+  li .st { font-size: 11px; color: var(--page-faint); }
+  .rec { margin: 16px 0 0; padding: 8px 12px; border-left: 3px solid #0a84ff; max-width: 80ch; line-height: 19px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="app-icon.png" alt="Conduit app icon"><div><h1>iOS Chats area: rough mockups</h1><div style="color:var(--page-faint)">Ticket 17, iOS Chats area. Throwaway prototype, not the real app.</div></div></header>
+  <p class="lede">Static, clickable phone screens at iPhone size (393 by 852), plus one iPad screen. They use iOS system colors and the same chats, vaults and servers as the <a href="../desktop-layout/index.html">desktop prototype</a>, so the two tell one story: Studio Mac is the host running those chats. Each page has a bar at the bottom to move between screens, switch light and dark, and step through states. Read <a href="NOTES.md">NOTES.md</a> for the questions to answer.</p>
+  <ol>
+    <li><a href="01-placement.html"><span class="n">1</span><b>Where Chats lives</b><span class="st">2 options, 3 states</span><span class="d">A: a Vaults or Chats switch at the top. B: a Chats row on the vault picker and a Chats button in the workspace. B recommended.</span></a></li>
+    <li><a href="02-face-id.html"><span class="n">2</span><b>Face ID gate</b><span class="st">5 states</span><span class="d">Into Chats with no vault open on the phone.</span></a></li>
+    <li><a href="03-pairing.html"><span class="n">3</span><b>Pairing</b><span class="st">6 states</span><span class="d">Empty, camera access, scan, code check, paired, and the Free plan gate. Host screen shown beside.</span></a></li>
+    <li><a href="04-hosts.html"><span class="n">4</span><b>Host list</b><span class="st">2 states</span><span class="d">Online, needs unlock, offline with last seen. Needs you across hosts on top.</span></a></li>
+    <li><a href="05-chat-list.html"><span class="n">5</span><b>Chat list for a host</b><span class="st">5 states</span><span class="d">Working now, Needs you with one-tap answers, scheduled chats and runs with pause, resume, run now.</span></a></li>
+    <li><a href="06-chat.html"><span class="n">6</span><b>Chat view</b><span class="st">4 states</span><span class="d">Streaming reply, tool rows, session cards as pictures, header with provider, approval mode and reach.</span></a></li>
+    <li><a href="07-approval.html"><span class="n">7</span><b>Approval</b><span class="st">7 states</span><span class="d">Normal, deny with note, answered on the host, always-ask with Face ID, and a reveal approved from the phone.</span></a></li>
+    <li><a href="08-rewind.html"><span class="n">8</span><b>Rewind</b><span class="st">4 states</span><span class="d">Long-press menu, confirm sheet with what stays done, and the hidden part after.</span></a></li>
+    <li><a href="09-new-chat.html"><span class="n">9</span><b>New chat</b><span class="st">live form</span><span class="d">Host, provider, approval mode and vault reach, started from the phone.</span></a></li>
+    <li><a href="10-notifications.html"><span class="n">10</span><b>Notifications</b><span class="st">7 states</span><span class="d">Generic push on the lock screen, press and hold to answer, always-ask, stale, and tap through Face ID to the chat.</span></a></li>
+    <li><a href="11-host-states.html"><span class="n">11</span><b>Host states</b><span class="st">3 states</span><span class="d">Host offline, host needs unlock, and this phone removed by the host.</span></a></li>
+    <li><a href="12-settings.html"><span class="n">12</span><b>Settings</b><span class="st">5 states</span><span class="d">Paired hosts in the Settings sheet, one host's details, remove pairing.</span></a></li>
+    <li><a href="13-ipad.html"><span class="n">13</span><b>iPad chat screen</b><span class="st">2 states</span><span class="d">Two columns: the host's chats and the chat, with bigger session pictures.</span></a></li>
+  </ol>
+  <p class="rec"><b>Recommendation for where Chats lives: option B.</b> Chats is a full-screen layer over the existing app, reached from a row on the vault picker and a button in the workspace tab strip. The vault-gated shell stays as it is.</p>
+</div>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+</body>
+</html>

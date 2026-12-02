@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>3 Approval prompt (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. Press a choice to see the answered state. Deny opens a note box.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div><span class="spacer"></span></div>
+    <div data-slot="chats" data-active="c1" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs" data-slot="tabs" data-active="chat"></div></div>
+    <div id="head"></div>
+    <div class="scroll" id="sc"><div class="transcript" id="tr"></div></div>
+    <div class="waitbar" id="wait"><i data-i="hand" class="sm"></i><span id="waittext">The agent is waiting for your OK. It will wait as long as needed.</span><span class="spacer"></span><button class="btn" style="height:22px" onclick="Proto.scrollInPane(document.querySelector('.approval'))">Show</button></div>
+    <div id="comp"></div>
+  </main>
+  <aside class="vaults" data-slot="vaults"></aside>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script src="chat.js"></script>
+<script>
+const { I, LOGO } = Proto;
+const PROMPTS = {
+  normal: {
+    head: () => Chat.chatHeader({ status: `<span class="status needs">${I("hand","sm")}Needs you</span>` }),
+    lead: () => Chat.partOne() + Chat.partTwo({ streamDone: true }) + `<div class="toolgroup">${Chat.tool("Installed 3 updates on hd-dc01", "Act", "<span class='lbl'>Allowed: \"This asset in this chat\", given 10:06.</span>3 of 3 installed. Restart needed.", false)}</div>
+      <div class="msg-agent"><p>All three updates are installed. hd-dc01 needs a restart to finish.</p></div>`,
+    card: `<div class="approval" role="group" aria-label="Approval request">
+      <h3>${I("hand")}Restart hd-dc01?</h3>
+      <dl><dt>Action</dt><dd>Click <b>Restart now</b> in the Updates window</dd>
+          <dt>Asset</dt><dd><span style="color:var(--rdp)">${I("monitor","sm")}</span> hd-dc01 (RDP)</dd>
+          <dt>Vault</dt><dd>Northwind IT</dd>
+          <dt>Why</dt><dd>This chat is in Ask for changes, so clicks need your OK.</dd></dl>
+      <div class="choices">
+        <button class="btn primary" data-ans="Once">Once</button>
+        <button class="btn" data-ans="This asset in this chat" title="Allow clicks on hd-dc01 for the rest of this chat">This asset in this chat</button>
+        <button class="btn" data-deny>Deny</button>
+      </div>
+      <div class="note"><input placeholder="Optional: tell the agent why, for example: restart after 6 pm" aria-label="Note for the agent"><button class="btn danger" data-ans="Deny">Deny</button></div>
+      <div class="answered"></div>
+    </div>`,
+  },
+  reveal: {
+    head: () => Chat.chatHeader({ prov: "codex", title: "Why is nas-01 slow", mode: "Full auto", reach: `<span class="vchip">Personal</span>`, status: `<span class="status needs">${I("hand","sm")}Needs you</span>` }),
+    lead: () => `<div class="msg-user">nas-01 has been slow all week. Find out why.</div>
+      <div class="toolgroup">${Chat.tool("Opened a session to nas-01", "Look", "Personal, nas-01 (SSH)", false)}${Chat.tool("Ran <code>iostat -x 5 3</code> on nas-01", "Act", "<span class='lbl'>Full auto: no OK needed.</span>sdc  r/s 412  w/s 3  util 98%", false)}</div>
+      <div class="msg-agent"><p>Disk sdc is at 98% busy. The NAS web page shows a scrub running, but the page wants the admin password again to show details.</p></div>`,
+    card: `<div class="approval always" role="group" aria-label="Approval request, always asks">
+      <h3>${I("eye")}Show the agent a password?</h3>
+      <dl><dt>Secret</dt><dd><span style="color:var(--cred)">${I("key-round","sm")}</span> Password of <b>NAS admin</b></dd>
+          <dt>Vault</dt><dd>Personal</dd>
+          <dt>Why</dt><dd>The agent wants to read it in plain text.</dd></dl>
+      <div class="why">Showing a password to the agent always asks, even in Full auto. If you allow it, the agent can see and repeat the password. Conduit keeps it out of the saved chat.</div>
+      <div class="choices">
+        <button class="btn" data-ans="Once">Once</button>
+        <button class="btn primary" data-deny>Deny</button>
+        <span class="faint" style="font-size:11px">No "allow always" for passwords.</span>
+      </div>
+      <div class="note"><input placeholder="Optional: tell the agent why, for example: use the saved login instead" aria-label="Note for the agent"><button class="btn danger" data-ans="Deny">Deny</button></div>
+      <div class="answered"></div>
+    </div>`,
+  },
+  offasset: {
+    head: () => Chat.chatHeader({ status: `<span class="status needs">${I("hand","sm")}Needs you</span>` }),
+    lead: () => `<div class="msg-agent"><p>To copy last night's backup to the NAS, I need to mount nas-01 from hd-backup.</p></div>`,
+    card: `<div class="approval always" role="group" aria-label="Approval request, always asks">
+      <h3>${I("keyboard")}Type a password outside its own asset?</h3>
+      <dl><dt>Secret</dt><dd><span style="color:var(--cred)">${I("key-round","sm")}</span> Password of <b>NAS admin</b>, in Personal</dd>
+          <dt>Belongs to</dt><dd><span style="color:var(--ssh)">${I("square-terminal","sm")}</span> nas-01</dd>
+          <dt>Typed into</dt><dd><span style="color:var(--ssh)">${I("square-terminal","sm")}</span> hd-backup (SSH), in Northwind IT</dd></dl>
+      <div class="why">A secret is only typed into the asset it belongs to without asking. hd-backup is a different server, so this always asks. The agent will not see the password, but anything running on hd-backup could read what is typed there.</div>
+      <div class="choices">
+        <button class="btn" data-ans="Once">Once</button>
+        <button class="btn primary" data-deny>Deny</button>
+        <span class="faint" style="font-size:11px">Always asks, in every approval mode.</span>
+      </div>
+      <div class="note"><input placeholder="Optional: tell the agent why" aria-label="Note for the agent"><button class="btn danger" data-ans="Deny">Deny</button></div>
+      <div class="answered"></div>
+    </div>`,
+  },
+};
+// Patch Harbor is running elsewhere; on this screen it has reached the point where it asks.
+const NOW = {
+  normal: { c1: { state: "needs", sub: "Wants to restart hd-dc01", need: "Click Restart now on hd-dc01 (Northwind IT)?" } },
+  offasset: { c1: { state: "needs", sub: "Wants to type a password on hd-backup", need: "Type the NAS admin password into hd-backup?", always: true } },
+};
+document.addEventListener("DOMContentLoaded", () => {
+  comp.innerHTML = Chat.composer();
+  Proto.hydrate(wait);
+  function render(s) {
+    const p = PROMPTS[s];
+    head.innerHTML = p.head();
+    Proto.chatList(document.querySelector("[data-slot=chats]"), { active: s === "reveal" ? "c2" : "c1", now: NOW[s] });
+    tr.innerHTML = p.lead() + p.card;
+    wait.style.display = "flex";
+    const card = tr.querySelector(".approval");
+    card.querySelector("[data-deny]").onclick = () => {
+      card.setAttribute("data-noting", "");
+      card.querySelector("input").focus({ preventScroll: true });
+      Proto.scrollInPane(card, "end");
+    };
+    card.querySelectorAll("[data-ans]").forEach((b) => b.onclick = () => {
+      const note = card.querySelector("input").value;
+      card.setAttribute("data-done", "");
+      card.querySelector(".answered").innerHTML = `You chose <b>${b.dataset.ans}</b> at 10:14${b.dataset.ans === "Deny" && note ? `, with the note: "${note}"` : ""}. The agent carries on.`;
+      wait.style.display = "none";
+    });
+    sc.scrollTop = sc.scrollHeight;
+  }
+  Proto.protoBar([
+    { id: "normal", label: "Normal" },
+    { id: "reveal", label: "Always asks: show" },
+    { id: "offasset", label: "Always asks: type" },
+  ], render);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>5 Chat list (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script src="screens.js"></script>
+<script>
+const { I, phone } = Ph;
+function screen(s) {
+  if (s === "runnow" || s === "runnow2") {
+    const name = s === "runnow" ? "Weekly backup check" : "Monthly patch report";
+    return Screens.chatList("sched") + `<div class="scrim"></div><div class="alert"><div class="ab"><b>Run ${name} now?</b>It starts on Studio Mac right away and shows up as a new chat. ${s === "runnow2" ? "The schedule stays paused." : "The next scheduled run still happens on Dec 9."}</div>
+      <div class="af"><button data-go="sched">Cancel</button><button class="b" data-go="started">Run now</button></div></div>`;
+  }
+  if (s === "started") return Screens.chatList("all", { now: {} }).replace('<div class="sec"><div class="sec-h">Working now</div><div class="group">',
+    `<div class="sec"><div class="sec-h">Working now</div><div class="group">${Ph.chatRow({ id: "c4b", t: "Weekly backup check", prov: "claude", state: "running", sub: "Scheduled run, started from this phone" }).replace('div data-toast="Not mocked on the phone. Same as desktop screen 8, Paused chats."', 'div data-toast="This new run opens like any chat."')}`);
+  if (s === "resumed") return Screens.chatList("sched", { resumed: true });
+  return Screens.chatList(s);
+}
+Ph.page({
+  title: "5 Chat list for a host",
+  hint: "Same groups as the desktop list. Answer from Needs you, or run and pause scheduled chats.",
+  states: [{ id: "all", label: "All chats" }, { id: "needs", label: "Needs you" }, { id: "sched", label: "Scheduled" }, { id: "runnow", label: "Run now" }, { id: "started", label: "Run started" }],
+  render: (s) => `${phone(screen(s))}
+    <div class="side">
+      <h2>One host's chats</h2>
+      <p><b>All chats</b>: Working now on top (needs you, running, paused), then Pinned, Today, Yesterday, Earlier, as on the desktop.</p>
+      <p><b>Needs you</b>: each waiting question. Normal ones answer with one tap (Once or Deny). Always-ask ones only offer "Open to answer", which needs Face ID in the chat.</p>
+      <p><b>Scheduled</b>: each scheduled chat with its runs. Pause, resume and run now work here. Creating and changing one happens on the host.</p>
+      <p class="faint">The terminal chat is greyed: what a phone shows of a terminal chat is not decided (question 9).</p>
+      <p class="faint">Swipe a row left for Pin and Archive, as in iOS Mail. Not drawn.</p>
+    </div>`,
+  after: (s) => {
+    document.querySelectorAll("[data-needs] [data-answer]").forEach((b) => b.onclick = () => {
+      const card = b.closest(".need");
+      card.innerHTML = `<div class="hd">${I("circle-check")}<span>${b.dataset.answer === "Once" ? "Allowed once" : "Denied"} from this phone at 10:14. The agent carries on.</span></div>`;
+      card.style.boxShadow = "none";
+      const badge = document.querySelector(".screen .seg .badge");
+      if (badge) { const left = Math.max(0, Number(badge.textContent) - 1); badge.textContent = left; badge.hidden = left === 0; }
+    });
+  },
+});
+</script>
+</body>
+</html>

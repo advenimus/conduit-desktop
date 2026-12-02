@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>8 Rewind (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  .lifted { position: absolute; z-index: 48; right: 14px; max-width: 300px; background: var(--accent); color: #fff; padding: 8px 13px; border-radius: 18px 18px 4px 18px; font-size: 16px; line-height: 22px; letter-spacing: -.3px; box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
+  .blur { position: absolute; inset: 0; z-index: 40; backdrop-filter: blur(14px); background: rgb(0 0 0 / .25); }
+  .undo { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 19px; }
+  .undo li { display: flex; gap: 8px; align-items: flex-start; }
+  .undo li .ico { margin-top: 2px; }
+  .marker { border: 1px dashed var(--sep); border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 19px; color: var(--label2); display: flex; flex-direction: column; gap: 8px; letter-spacing: -.15px; }
+  .marker .row .btn { height: 32px; font-size: 14px; border-radius: 16px; }
+</style>
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script>
+const { I, phone, nav, chips, tool, composer, chatNav } = Ph;
+const MSG2 = "Also restart it tonight at 11 pm and check it came back up.";
+const later = `<div class="msg-user" id="m2">${MSG2}</div>
+  <div>${tool("Created a scheduled task <code>Restart 23:00</code> on hd-dc01", "Act", "<span class='lbl'>Allowed: Once, at 10:22.</span>Task created, runs once at 23:00")}
+    ${tool("Ran <code>systemctl restart veeam-agent</code> on hd-backup", "Act", "<span class='lbl'>Allowed: \"This asset in this chat\".</span>ok")}
+    ${tool("Changed the notes of <b>hd-dc01</b> in Northwind IT", "Act", "+ 2026-12-02: restart planned 23:00 after updates")}</div>
+  <div class="msg-agent"><p>hd-dc01 will restart at 11 pm. I restarted the backup agent on hd-backup so it picks up the new schedule, and noted the plan on the hd-dc01 entry.</p></div>`;
+const base = () => Ph.partOne() + Ph.partTwo(true);
+
+function screen(s) {
+  const head = `${chatNav({ sub: `<span style="color:var(--green)">Done on Studio Mac</span>` })}${chips()}`;
+  if (s === "after") return `${head}<div class="scroll"><div class="transcript">${base()}
+      <div class="marker">${I("git-branch")}<span>Rewound at 10:31 from this phone. Hidden after this point: your message, 3 actions and 1 reply. They stay done on the servers.</span>
+        <div class="row"><button class="btn gray hit" style="width:auto">Show hidden part</button><button class="btn gray hit" style="width:auto">Switch back</button></div></div>
+    </div></div>${composer(MSG2)}`;
+  const chat = `${head}<div class="scroll"><div class="transcript">${base()}${later}</div></div>${composer("")}`;
+  if (s === "menu") return chat + `<div class="blur" data-go="chat"></div><div class="lifted" style="top:300px">${MSG2}</div>
+    <div class="cmenu" style="right:14px;top:380px">
+      <button data-go="confirm"><span>Rewind to here</span>${I("rotate-ccw")}</button>
+      <button data-toast="Keeps this chat as it is. The new chat gets a summary. Not mocked."><span>Start a new chat from here</span>${I("git-branch")}</button>
+      <button><span>Copy</span>${I("copy")}</button></div>`;
+  if (s === "confirm") return chat + `<div class="scrim"></div><div class="sheet"><div class="grab"></div>
+    ${nav({ left: `<a class="nbtn" href="#" data-go="chat">Cancel</a>`, title: "Rewind" })}
+    <div class="scroll" style="flex:1 1 auto;padding:4px 16px 16px"><div style="display:flex;flex-direction:column;gap:14px;font-size:15px;line-height:20px;letter-spacing:-.24px">
+      <div style="font:700 22px/28px var(--font)">Rewind to before this message?</div>
+      <div style="background:var(--cell);border-radius:12px;padding:10px 12px;color:var(--label2)">"${MSG2}"</div>
+      <div><b>What goes back</b><br>The chat. The agent forgets everything after this point, and your message returns to the box so you can change it.</div>
+      <div style="background:color-mix(in srgb,var(--orange) 13%,var(--cell));border-radius:12px;padding:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 55%,transparent)">
+        <b style="display:flex;gap:6px;align-items:center"><span style="color:var(--orange)">${I("triangle-alert")}</span>What stays done</b>
+        <div style="font-size:14px;margin-top:4px">Rewind does not undo anything the agent did on servers or in vaults. After this point it:</div>
+        <ul class="undo">
+          <li><span style="color:var(--rdp)">${I("monitor")}</span><span>Created a scheduled task <code>Restart 23:00</code> on <b>hd-dc01</b></span></li>
+          <li><span style="color:var(--ssh)">${I("square-terminal")}</span><span>Ran <code>systemctl restart veeam-agent</code> on <b>hd-backup</b></span></li>
+          <li><span style="color:var(--doc)">${I("file-text")}</span><span>Changed the notes of <b>hd-dc01</b> in Northwind IT</span></li></ul>
+        <div style="font-size:14px;margin-top:8px">To reverse these, ask the agent after the rewind, or do it at the host.</div></div>
+      <div class="group"><div class="cell"><span class="main">Also close the sessions opened after this point</span><button class="toggle" role="switch" aria-checked="false" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')"></button></div></div>
+      <div class="footnote" style="margin-top:-8px">Sessions stay open: hd-dc01 and hd-backup. The part you rewind past is kept as a hidden part of this chat, and you can reopen it.</div>
+    </div></div>
+    <div style="padding:10px 16px 34px"><button class="btn fill" data-go="after">${I("rotate-ccw")}Rewind</button></div></div>`;
+  return chat;
+}
+
+Ph.page({
+  title: "8 Rewind",
+  hint: "Long-press your own message to rewind. The confirm sheet lists what stays done.",
+  when: "Later, 10:31, after the run",
+  states: [{ id: "chat", label: "Chat" }, { id: "menu", label: "Long-press menu" }, { id: "confirm", label: "Confirm" }, { id: "after", label: "After" }],
+  render: (s) => `${phone(screen(s), { clock: "10:31" })}
+    <div class="side">
+      <h2>Rewind on the phone</h2>
+      <p>A later moment than the other screens: at 10:31 the Patch Harbor run is done, so the chat shows Done.</p>
+      <p>The same rewind as the desktop. Long-press one of your messages, the way iOS shows message actions. The confirm step is a sheet, so the list of what stays done gets the full width.</p>
+      <p>The close-sessions switch starts off, as on the desktop.</p>
+      <p>After the rewind, your old text is back in the box and a marker shows the hidden part, with Show and Switch back.</p>
+      <p class="faint">Long-press is hidden on iOS. The first time Chats opens, a one-line tip could say "Long-press your message to rewind". Question 8.</p>
+    </div>`,
+  after: (s) => {
+    const sc = document.querySelector(".screen .scroll");
+    if (!sc) return;
+    const m2 = document.getElementById("m2");
+    if (m2 && (s === "menu" || s === "chat")) { sc.scrollTop = m2.offsetTop - 240; if (s === "chat") m2.dataset.go = "menu"; m2.style.cursor = "pointer"; m2.title = "Long-press (click here) for message actions"; }
+    else if (s === "after") sc.scrollTop = sc.scrollHeight;
+  },
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+# Conduit
+
+Conduit is a remote connection manager where the user and AI agents work on the same vaults and live connections. This glossary fixes one meaning for each term, so product copy, tickets and the spec all use the same words.
+
+## Language
+
+### Vault contents
+
+**Entry**:
+Any item in a vault: a server, desktop, website, credential, document or command.
+_Avoid_: Asset, when the item is a credential, document or command
+
+**Asset**:
+An entry you can connect to (SSH, RDP, VNC or web). Every asset is an entry; a credential alone is not an asset.
+_Avoid_: Entry, when you mean only the connectable kind; connection
+
+**Trusted vault**:
+A vault that agents may open without asking. The user sets trust per vault.
+_Avoid_: Unlocked vault, approved vault
+
+### Conversations and connections
+
+**Chat**:
+One conversation with an agent.
+_Avoid_: Session, thread
+
+**Agent**:
+The AI working inside one Conduit chat.
+_Avoid_: Bot, assistant
+
+**External agent**:
+A tool outside Conduit (for example Claude Code or Codex in a terminal) that connects to Conduit's tools.
+_Avoid_: Outside agent
+
+**Provider**:
+Who powers an agent: Claude or Codex.
+_Avoid_: Engine
+
+**Session**:
+A live connection to an asset. Never used for a conversation with an agent.
+_Avoid_: Chat, conversation, connection
+
+### Working with sessions
+
+**Session card**:
+The small live view of a session inside a chat.
+_Avoid_: Session preview, session widget
+
+**Take over**:
+The user drives the session by hand and the agent pauses on it.
+_Avoid_: Interrupt, hijack
+
+**Hand back**:
+The user gives the session to the agent again.
+_Avoid_: Release, resume
+
+**Manual session**:
+A session opened by the user with no chat.
+_Avoid_: Plain session, user session
+
+### Approvals
+
+**Approval mode**:
+One of three settings, chosen per chat. Ask: every action needs the user's OK. Ask for changes: looking is free, changing needs the user's OK. Full auto: the agent acts freely except always-ask actions.
+_Avoid_: Permission mode, autonomy level
+
+**Always-ask action**:
+An action that needs the user's OK in every approval mode, for example deleting an entry or revealing a password.
+_Avoid_: Protected action, dangerous action
+
+### Phone and desktop
+
+**Host**:
+The desktop that runs chats.
+_Avoid_: Paired desktop, server
+
+**Remote**:
+A phone paired to a host.
+_Avoid_: Paired device, companion
+
+**Pairing**:
+The act of linking a remote to a host. One remote can pair with several hosts.
+_Avoid_: Linking, registering
+
+### Scheduled work
+
+**Scheduled chat**:
+A saved setup (instructions, timing, vaults) that runs by itself on a timer.
+_Avoid_: Automation, job
+
+**Run**:
+One firing of a scheduled chat. Each run shows up as a normal chat.
+_Avoid_: Execution
+
+### History
+
+**Rewind**:
+Going back to an earlier point in a chat. It does not undo actions already taken on assets or in vaults.
+_Avoid_: Undo, restore, roll back

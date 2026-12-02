@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>10 Tray with no window open (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .desk { position: relative; width: min(1440px, 100%); flex: 1 1 0; min-height: 560px; border-radius: 10px; overflow: hidden;
+    background: radial-gradient(1200px 700px at 30% 20%, color-mix(in srgb, var(--accent) 22%, var(--desk)), var(--desk)); }
+  .menubar { height: 28px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 14px; background: rgb(0 0 0 / .35); color: #fff; font-size: 13px; }
+  :root.light .menubar { background: rgb(255 255 255 / .55); color: #111; }
+  .trayicon { position: relative; width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; }
+  .trayicon[data-open] { background: rgb(255 255 255 / .2); }
+  .trayicon img { width: 18px; height: 18px; filter: invert(1); }
+  :root.light .trayicon img { filter: none; }
+  .badge { position: absolute; right: -2px; top: 0; min-width: 13px; height: 13px; border-radius: 7px; background: var(--warning); color: #1b1300; font-size: 9px; line-height: 13px; text-align: center; font-weight: 700; }
+  .traymenu { position: absolute; top: 32px; right: 150px; width: 340px; background: var(--overlay); border: 1px solid var(--stroke-dim); border-radius: 8px; padding: 5px; box-shadow: 0 10px 30px rgb(0 0 0 / .45); }
+  .traymenu .h { padding: 6px 10px 4px; font-size: 11px; color: var(--ink-faint); font-weight: 600; }
+  .traymenu .it { display: grid; grid-template-columns: 18px 1fr auto; gap: 2px 8px; align-items: center; padding: 5px 10px; border-radius: 4px; cursor: default; }
+  .traymenu .it:hover { background: var(--accent-strong); color: #fff; }
+  .traymenu .it small { grid-column: 2 / 4; color: var(--ink-faint); font-size: 11px; line-height: 15px; }
+  .traymenu .it:hover small { color: #ffffffcc; }
+  .traymenu .sep { height: 1px; background: var(--stroke-dim); margin: 5px 6px; }
+  .notif { position: absolute; top: 40px; right: 14px; width: 360px; background: var(--overlay); border: 1px solid var(--stroke-dim); border-radius: 12px; padding: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / .45); display: grid; grid-template-columns: 32px 1fr; gap: 4px 10px; }
+  .notif img { width: 32px; height: 32px; border-radius: 7px; }
+  .notif .acts { grid-column: 2; display: flex; gap: 6px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. Conduit is running in the tray with no window open.</span>
+<div class="desk">
+  <div class="menubar">
+    <span class="trayicon" data-open title="Conduit"><img src="tray-icon.png" alt="Conduit"><span class="badge">2</span></span>
+    <i data-i="bell" class="sm"></i>
+    <span>Wed Dec 2&nbsp;&nbsp;10:14</span>
+  </div>
+
+  <div class="traymenu" role="menu" aria-label="Conduit tray menu" data-state-show="menu">
+    <div class="h">Needs you</div>
+    <div class="it" role="menuitem"><i data-logo="codex"></i><span>Why is nas-01 slow</span><span class="status needs">Always asks</span><small>Wants to see the password of NAS admin. Open to answer.</small></div>
+    <div class="it" role="menuitem"><i data-logo="claude"></i><span>Renew Birchwood certificate</span><span class="status needs">Needs you</span><small>Run certbot renew on bw-app01?</small></div>
+    <div class="sep"></div>
+    <div class="h">Working now</div>
+    <div class="it" role="menuitem"><i data-logo="claude"></i><span>Patch Harbor domain controller</span><span class="faint" style="font-size:11px">2 sessions</span></div>
+    <div class="it" role="menuitem"><i data-i="terminal"></i><span>Claude Code in a terminal</span><span class="faint" style="font-size:11px">1 session</span></div>
+    <div class="sep"></div>
+    <div class="it" role="menuitem"><i data-i="lock-open" class="sm"></i><span>3 vaults open, 1 locked</span><span></span></div>
+    <div class="sep"></div>
+    <div class="it" role="menuitem"><span></span><span>Show Conduit</span><span class="faint" style="font-size:11px">Cmd O</span></div>
+    <div class="it" role="menuitem"><i data-i="plus" class="sm"></i><span>New chat</span><span></span></div>
+    <div class="it" role="menuitem"><span></span><span>Credential Picker</span><span></span></div>
+    <div class="it" role="menuitem"><i data-i="check" class="sm"></i><span>Start at login</span><span></span></div>
+    <div class="sep"></div>
+    <div class="it" role="menuitem"><span></span><span>Quit Conduit</span><span></span><small>Stops 2 running chats and closes 3 sessions.</small></div>
+  </div>
+
+  <div class="notif" data-state-show="notify">
+    <img src="app-icon.png" alt="">
+    <div><b>Renew Birchwood certificate needs your OK</b></div>
+    <div style="grid-column:2;font-size:12px;color:var(--ink-2)">Run a command on bw-app01, in Birchwood Clinic.</div>
+    <div class="acts"><button class="btn">Once</button><button class="btn">Deny</button><button class="btn">Open chat</button></div>
+  </div>
+  <div class="notif" data-state-show="notify-always">
+    <img src="app-icon.png" alt="">
+    <div><b>Why is nas-01 slow needs your OK</b></div>
+    <div style="grid-column:2;font-size:12px;color:var(--ink-2)">It wants to see a password. This always asks, so answer it in Conduit.</div>
+    <div class="acts"><button class="btn primary">Open to answer</button></div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  Proto.protoBar([
+    { id: "menu", label: "Tray menu" },
+    { id: "notify", label: "Notification" },
+    { id: "notify-always", label: "Notification, always asks" },
+  ], (s) => document.querySelector(".trayicon").toggleAttribute("data-open", s === "menu"));
+});
+</script>
+</body>
+</html>

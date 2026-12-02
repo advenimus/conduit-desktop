@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>1B Home, one left rail (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .rail-b { width: 300px; flex: none; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--stroke); min-height: 0; }
+  .rail-b .switch { padding: 8px 8px 0; }
+  .rail-b [data-pane] { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .rail-b .vaults { width: auto; border-left: 0; flex: 1; }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. Variant B: one left rail that switches between Chats and Vaults.</span>
+<div class="window">
+  <aside class="rail-b">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div><span class="spacer"></span><button class="iconbtn" title="Hide the rail"><i data-i="panel-left"></i></button></div>
+    <div class="switch"><div class="seg" role="group" aria-label="Rail view">
+      <button aria-pressed="true" data-rail="chats"><i data-i="message-square" class="sm"></i>Chats <span class="count">2</span></button>
+      <button aria-pressed="false" data-rail="vaults"><i data-i="lock-open" class="sm"></i>Vaults <span class="faint" style="font-size:11px">3 open</span></button>
+    </div></div>
+    <div data-pane="chats"><div data-slot="chats" data-active="c1" style="display:flex;flex-direction:column;flex:1;min-height:0"></div></div>
+    <div data-pane="vaults" hidden style="display:none"><div class="vaults" data-slot="vaults" data-nobar="1"></div></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs" data-slot="tabs" data-active="chat"></div></div>
+    <div id="head"></div>
+    <div class="scroll"><div class="transcript" id="tr"></div></div>
+    <div id="comp"></div>
+  </main>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script src="chat.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  head.innerHTML = Chat.chatHeader();
+  tr.innerHTML = Chat.partOne() + Chat.partTwo({ streamDone: true });
+  comp.innerHTML = Chat.composer();
+  Chat.wireCards(tr);
+  const show = (which) => {
+    document.querySelectorAll("[data-rail]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.rail === which));
+    document.querySelectorAll("[data-pane]").forEach((p) => p.style.display = p.dataset.pane === which ? "flex" : "none");
+  };
+  document.querySelectorAll("[data-rail]").forEach((b) => b.onclick = () => show(b.dataset.rail));
+  Proto.protoBar([{ id: "chats", label: "Rail on Chats" }, { id: "vaults", label: "Rail on Vaults" }], show);
+});
+</script>
+</body>
+</html>

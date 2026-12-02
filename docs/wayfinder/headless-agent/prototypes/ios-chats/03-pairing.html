@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>3 Pairing (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  .cam { position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 45%, #3a3d44 0%, #15171b 70%); }
+  .cam .shot { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%) rotate(-4deg) skewX(3deg); background: #2b2d31; padding: 26px 30px; border-radius: 6px; box-shadow: 0 10px 40px rgb(0 0 0 / .5); opacity: .92; }
+  .cam .shot .qrbg { background: #f4f4f4; padding: 8px; border-radius: 4px; }
+  .finder { position: absolute; left: 50%; top: 44%; width: 236px; height: 236px; transform: translate(-50%, -50%); }
+  .finder i { position: absolute; width: 44px; height: 44px; border: 5px solid #ffd60a; }
+  .finder i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 14px 0 0 0; }
+  .finder i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 14px 0 0; }
+  .finder i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 14px; }
+  .finder i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 14px 0; }
+  .code { font: 600 44px/52px var(--mono); letter-spacing: 8px; margin: 6px 0; color: var(--label); }
+  .plist { text-align: left; width: 100%; display: flex; flex-direction: column; gap: 10px; margin: 8px 0 4px; font-size: 15px; line-height: 20px; }
+  .plist div { display: flex; gap: 10px; align-items: flex-start; }
+  .plist .ico { color: var(--accent); margin-top: 2px; }
+</style>
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script>
+const { I, phone, nav, qr } = Ph;
+const done = `<a class="nbtn bold" href="01-placement.html?state=nov">Done</a>`;
+const empty = `${nav({ left: done })}<div class="largetitle">Chats</div>
+  <div class="center-stack" style="padding-bottom:70px">
+    <span class="big-ico">${I("qr-code")}</span>
+    <h2>Pair with a host</h2>
+    <p>A host is a computer running Conduit. Its chats stay there. This phone shows them live and answers for you.</p>
+    <div style="width:100%;margin-top:18px"><button class="btn fill" data-go="camera">${I("camera")}Scan the host's code</button></div>
+    <p class="footnote" style="margin-top:6px">On the host, open Settings, then Remotes, then Pair a remote. Both must be signed in to the same Conduit account.</p>
+  </div>`;
+
+function screen(s) {
+  if (s === "empty") return empty;
+  if (s === "camera") return empty + `<div class="scrim"></div><div class="alert"><div class="ab"><b>"Conduit" Would Like to Access the Camera</b>Conduit uses the camera only to scan the pairing code shown on your computer.</div>
+    <div class="af"><button data-go="empty">Don't Allow</button><button class="b" data-go="scan">Allow</button></div></div>`;
+  if (s === "scan") return `<div class="cam"><div class="shot"><div class="qrbg">${qr(150)}</div></div><div class="finder"><i></i><i></i><i></i><i></i></div></div>
+    <div style="position:relative;z-index:5;color:#fff">${nav({ left: `<a class="nbtn" href="#" data-go="empty" style="color:#fff">Cancel</a>`, title: "Scan the host's code" })}</div>
+    <div style="position:absolute;z-index:5;left:24px;right:24px;bottom:96px;text-align:center;color:#fff">
+      <div style="font-weight:600">Point at the code on the host</div>
+      <div style="font-size:15px;opacity:.75;margin-top:4px">The code works for a few minutes. It does not work on another Conduit account.</div>
+      <button class="btn sm" style="margin:18px auto 0;background:rgb(255 255 255 / .18);color:#fff" data-go="codes">Simulate a scan</button></div>`;
+  if (s === "codes") return `${nav({ left: `<a class="nbtn" href="#" data-go="empty">Cancel</a>`, title: "Pairing" })}
+    <div class="center-stack" style="padding-bottom:60px">
+      <span class="big-ico" style="color:var(--accent)">${I("laptop")}</span>
+      <h2>Check the code</h2>
+      <p>Studio Mac shows a code too. Make sure both match, then confirm on both.</p>
+      <div class="code" aria-label="Code 4 1 8 2 0 7">418 207</div>
+      <div style="width:100%;display:flex;flex-direction:column;gap:10px"><button class="btn fill" data-go="paired">Codes match</button><button class="btn red" data-go="empty">They differ</button></div>
+      <p class="footnote">If they differ, nothing is paired. Start again from the host.</p>
+    </div>`;
+  if (s === "paired") return `${nav({ left: done })}
+    <div class="center-stack" style="padding-bottom:50px">
+      <span class="big-ico" style="color:var(--green);background:color-mix(in srgb,var(--green) 16%,transparent)">${I("circle-check")}</span>
+      <h2>Paired with Studio Mac</h2>
+      <p>This phone can now read and answer Studio Mac's chats. It never sees passwords and cannot take over a session.</p>
+      <div style="width:100%;display:flex;flex-direction:column;gap:10px;margin-top:16px">
+        <a class="btn fill" href="05-chat-list.html">Open Studio Mac's chats</a>
+        <button class="btn tint" data-toast="iOS asks next. Notifications say only that the agent needs you or is done.">${I("bell")}Turn on notifications</button></div>
+      <p class="footnote">Notifications never show what the agent is doing. They only wake you up.</p>
+    </div>`;
+  // free plan
+  return empty + `<div class="scrim"></div><div class="sheet" style="height:560px"><div class="grab"></div>
+    <div style="padding:22px 22px 30px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;flex:1">
+      <span class="big-ico" style="color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)">${I("messages")}</span>
+      <h2 style="margin:0;font-size:22px;line-height:28px">Chats on your phone need Pro</h2>
+      <p class="footnote" style="font-size:15px;line-height:20px">Pairing a phone with a host is part of Pro and Team. Chats on the desktop stay free on every plan.</p>
+      <div class="plist">
+        <div>${I("messages")}<span>Read and send messages to your agents from anywhere.</span></div>
+        <div>${I("hand")}<span>Approve or deny with one tap, from the app or a notification.</span></div>
+        <div>${I("image")}<span>See session pictures and scheduled runs.</span></div>
+      </div>
+      <div class="footnote">Your plan: <span class="tier" style="background:var(--gray)">Free</span></div>
+      <div class="spacer"></div>
+      <button class="btn fill">See plans</button>
+      <button class="btn plain" data-go="empty">Not now</button>
+    </div></div>`;
+}
+
+function host(s) {
+  const win = (title, body) => `<div><div class="hostwin"><div class="hb"><i></i><i></i><i></i>${title}</div><div class="hbody">${body}</div></div><div class="under-host">The host, Studio Mac, for context. Desktop look from the desktop prototype.</div></div>`;
+  if (s === "empty" || s === "camera") return win("Settings: Remotes", `<div style="font-weight:600;font-size:15px">No remotes paired yet</div><div class="faint">A paired remote can read and answer this computer's chats.</div><span class="hbtn p">Pair a remote</span>`);
+  if (s === "scan") return win("Pair a remote", `<div class="qr">${qr(160)}</div><div>Scan this with Conduit on your phone.</div><div class="faint">Signed in as sam@northwind.example. The code expires in 4:32.</div><span class="hbtn">Cancel</span>`);
+  if (s === "codes") return win("Pair a remote", `<div>Check the code</div><div class="code">418 207</div><div class="faint">Does your phone show the same code?</div><div style="display:flex;gap:8px"><span class="hbtn">They differ</span><span class="hbtn p">Codes match</span></div>`);
+  if (s === "paired") return win("Settings: Remotes", `<div style="font-weight:600;font-size:15px">Sam's iPhone is paired</div><div class="faint">Paired just now. Last used just now. Remove it here any time.</div><span class="hbtn">Remove</span>`);
+  return "";
+}
+
+Ph.page({
+  title: "3 Pairing",
+  hint: "Both are signed in to the same account. The host shows a code picture, the phone scans it, both show a short code to compare.",
+  states: [{ id: "empty", label: "Empty" }, { id: "camera", label: "Camera access" }, { id: "scan", label: "Scan" }, { id: "codes", label: "Codes match?" }, { id: "paired", label: "Paired" }, { id: "free", label: "Other case: Free plan user" }],
+  render: (s) => `${phone(screen(s), { lightStatus: s === "scan" })}${host(s)}
+    <div class="side" style="width:250px">
+      <h2>Pairing</h2>
+      <p>Signed in to the same Conduit account on both. The host shows a code picture that expires after a few minutes. The phone scans it. Both show a 6-digit code, and you confirm it matches.</p>
+      <p>The app has no camera access today, so pairing adds the camera prompt.</p>
+      <p class="faint">Free plan user, a different account from Sam (who is on Pro in Settings): the Chats row still shows, and tapping it opens this sheet. Desktop chats stay free.</p>
+    </div>`,
+});
+</script>
+</body>
+</html>

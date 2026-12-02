@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>13 iPad chat (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  .split { flex: 1; min-height: 0; display: flex; }
+  .split .left { width: 340px; flex: none; display: flex; flex-direction: column; background: var(--grouped); box-shadow: inset -.5px 0 0 var(--sep); }
+  .split .right { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .split .crow[data-id="c1"] { background: color-mix(in srgb, var(--accent) 22%, var(--cell)); }
+  .split .transcript { max-width: 720px; margin: 0 auto; width: 100%; padding: 16px 24px; }
+  .split .scard .pic { height: 260px; }
+  .split .term { font-size: 12px; line-height: 17px; }
+  .split .composer { padding: 10px 24px 30px; }
+  .split .left .scroll { padding-bottom: 28px; }
+  .split .composer .field { max-width: 640px; }
+  .split .approval { max-width: 560px; }
+  .split .approval .choices { flex-direction: row; }
+  .split .approval .choices .btn { width: auto; flex: 1; }
+  .ipad-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 16px 0; }
+  .ipad-head h1 { margin: 0; font: 600 17px/22px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script src="screens.js"></script>
+<script>
+const { I, LOGO, phone, nav, chips, tool, composer } = Ph;
+function screen(s) {
+  const now = s === "approval" ? { c1: { state: "needs", sub: "Wants to restart hd-dc01" } } : {};
+  const left = `<div class="left">
+    ${nav({ left: `<a class="nbtn bold" href="01-placement.html?state=nov">Done</a>`, title: `<button style="display:inline-flex;gap:4px;align-items:center;font-weight:600">Studio Mac${I("chevron-down")}</button>`, sub: `<span style="color:var(--green)">Online, 2 more hosts</span>`, right: `<a class="nbtn" href="09-new-chat.html" aria-label="New chat">${I("square-pen")}</a>` })}
+    <div style="padding:4px 16px 12px"><div class="seg"><button aria-pressed="true">All chats</button><button>Needs you <span class="badge sm">${s === "approval" ? 3 : 2}</span></button><button>Scheduled</button></div></div>
+    <div class="scroll">${Ph.chatGroups(now)}</div></div>`;
+  const status = s === "approval" ? `<span class="status needs">${I("hand")}Needs you</span>` : `<span class="status running">${I("loader-circle", "spin")}Running</span>`;
+  const tail = s === "approval"
+    ? `<div class="msg-agent"><p>${Ph.STREAM.split("||").join("</p><p>")}</p></div>
+       <div>${tool("Installed 3 updates on hd-dc01", "Act", "<span class='lbl'>Allowed: \"This asset in this chat\", given 10:06.</span>3 of 3 installed. Restart needed.")}</div>
+       <div class="msg-agent"><p>All three updates are installed. hd-dc01 needs a restart to finish.</p></div>
+       <div class="approval"><h3>${I("hand")}Restart hd-dc01?</h3>
+         <dl><dt>Action</dt><dd>Click <b>Restart now</b> in the Updates window</dd><dt>Asset</dt><dd><span style="color:var(--rdp)">${I("monitor")}</span> hd-dc01 (RDP)</dd><dt>Vault</dt><dd>Northwind IT</dd><dt>Why</dt><dd>This chat is in Ask for changes, so clicks need your OK.</dd></dl>
+         <div class="choices"><a class="btn fill" href="07-approval.html?state=once">Once</a><a class="btn gray" href="07-approval.html?state=once">This asset in this chat</a><a class="btn gray" style="color:var(--red)" href="07-approval.html?state=deny">Deny</a></div></div>`
+    : "";
+  const right = `<div class="right">
+    <div class="ipad-head"><h1>Patch Harbor domain controller</h1>${status}<span class="spacer"></span><button class="nbtn" aria-label="More">${I("ellipsis")}</button></div>
+    ${chips()}
+    <div class="scroll"><div class="transcript">${Ph.partOne()}${s === "approval" ? Ph.partTwo(false).replace('<div class="msg-agent" data-stream></div>', "") : Ph.partTwo(false)}${tail}</div></div>
+    ${s === "approval" ? `<div class="waitbar" style="margin:0 24px 8px">${I("hand")}<span>The agent is waiting for your OK</span></div>` : ""}
+    ${composer("", { running: s !== "approval" })}</div>`;
+  return `<div class="split">${left}${right}</div>`;
+}
+Ph.page({
+  title: "13 iPad: the chat screen",
+  hint: "Chats on iPad, landscape. Host's chat list on the left, the chat on the right, as in the desktop layout without the vault panel.",
+  states: [{ id: "chat", label: "Streaming" }, { id: "approval", label: "Later: waiting for OK" }],
+  render: (s) => `${phone(screen(s), { ipad: true, clock: s === "approval" ? "10:18" : "10:14", bg: "var(--bg)" })}
+    <div class="side" style="width:230px">
+      <h2>iPad</h2>
+      <p>A two-column split, like the desktop's 1A layout minus the vaults panel: the phone has no host vault tree to show.</p>
+      <p>The host name at the top is a menu to switch hosts.</p>
+      <p>Session pictures get more room. The approval buttons sit in one row.</p>
+      <p class="faint">"Later: waiting for OK" is at 10:18, when Patch Harbor asks to restart, so Needs you shows 3 there.</p>
+      <p class="faint">Portrait and Split View fall back to the iPhone layout.</p>
+    </div>`,
+  after: (s) => {
+    const sc = document.querySelector(".right .scroll"); sc.scrollTop = sc.scrollHeight;
+    if (s === "chat") Ph.stream(document.querySelector("[data-stream]"));
+  },
+});
+</script>
+</body>
+</html>

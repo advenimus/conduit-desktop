@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>2 Chat view (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. Click a tool row to open it. Click Take over on a card.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div><span class="spacer"></span><button class="iconbtn" title="Hide the chat list"><i data-i="panel-left"></i></button></div>
+    <div data-slot="chats" data-active="c1" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs" data-slot="tabs" data-active="chat"></div></div>
+    <div id="head"></div>
+    <div class="scroll" id="sc"><div class="transcript" id="tr"></div></div>
+    <div id="comp"></div>
+  </main>
+  <aside class="vaults" data-slot="vaults"></aside>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script src="chat.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  head.innerHTML = Chat.chatHeader();
+  comp.innerHTML = Chat.composer();
+  Chat.wireCards(tr);
+  const list = document.querySelector("[data-slot=chats]");
+  const tabs = document.querySelector("[data-slot=tabs]");
+  function render(s) {
+    if (s === "codex") {
+      Proto.chatList(list, { active: "c7" });
+      tabs.innerHTML = Proto.tabStrip([{ label: "Move the printer share", kind: "chat", active: true }, { sep: true }, { label: "nas-01", kind: "ssh", href: "05-session-tab.html?state=manual", title: "Manual session, opened by you" }]);
+      head.innerHTML = Chat.chatHeader({ prov: "codex", title: "Move the printer share", mode: "Full auto", reach: `<span class="vchip team">Northwind IT</span>`, status: `<span class="status done">${Proto.I("check","sm")}Done</span>` });
+      tr.innerHTML = `<div class="msg-user">Move the Harbor Dental printer share from hd-dc01 to hd-files, and note it on the hd-files entry.</div>
+        <div class="msg-agent"><p>Done. The printer share now lives on hd-files and the printers point to it. I added a line to the notes of hd-files.</p></div>
+        <div class="toolgroup">${Chat.tool("Changed the notes of <b>hd-files</b> in Northwind IT", "Act", "<span class='lbl'>Every change names its vault.</span>Northwind IT / Harbor Dental / hd-files", true)}</div>
+        <div class="sysline">${Proto.I("info","sm")}Codex chat. The header shows the provider; it cannot change in this chat.</div>`;
+      sc.scrollTop = 0;
+      return;
+    }
+    Proto.chatList(list, { active: "c1" });
+    tabs.innerHTML = Proto.tabStrip(Proto.DEFAULT_TABS("chat"));
+    head.innerHTML = Chat.chatHeader();
+    if (s === "stream") {
+      tr.innerHTML = Chat.partOne() + Chat.partTwo();
+      Chat.stream(tr.querySelector("[data-stream]"));
+      sc.scrollTop = sc.scrollHeight;
+    } else if (s === "expanded") {
+      tr.innerHTML = Chat.partOne({ expanded: true }) + Chat.partTwo({ streamDone: true });
+      Proto.scrollInPane(tr.querySelector(".tool[open]"));
+    }
+  }
+  Proto.protoBar([
+    { id: "stream", label: "Streaming reply" },
+    { id: "expanded", label: "Tool row open" },
+    { id: "codex", label: "Codex chat" },
+  ], render);
+});
+</script>
+</body>
+</html>

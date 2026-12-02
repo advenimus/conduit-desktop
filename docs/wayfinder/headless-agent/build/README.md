@@ -1,0 +1,265 @@
+# Build tickets: chat-first agent rework
+
+Private plan. Do not push, publish or open issues from this folder. The repo is public, and this plan describes an unfixed secret leak.
+
+101 tickets in six phases, built from the approved breakdown of 2026-12-02 and the [spec](../chat-first-agent-rework.md). Updated the same day for the owner's switch decision: one "Allow external agents" setting, off by default, replaces approving each program (see the addendum in [External agents](../issues/14-outside-agents-under-the-new-trust-model.md)). The identification spike and the Windows and Linux identification ticket were removed and later tickets renumbered. Terms follow the [glossary](../../../GLOSSARY.md).
+
+## How to read the tickets
+
+- One ticket per file in `issues/`, numbered in dependency order: a ticket only waits on lower numbers.
+- **Blocked by** lists the tickets that must be done first. "None" means it can start now.
+- **Status** is `ready-for-agent`, or `needs-owner-decision` when the owner must decide something first. The decision is the first line of What to build.
+- **Type** is AFK (an agent can do it alone) or HITL (a human or hardware is needed; the brackets say what).
+- Acceptance criteria list the tests first, then the behaviours, then the mutation mark if any, and always end with: merged to the private integration branch, tests green, type check and build pass.
+- Spike and check tickets list questions to answer instead of tests. Their findings are written up and linked from the tickets they gate.
+
+Test layers named in the criteria:
+
+| Name in a ticket | Meaning |
+|---|---|
+| Unit | Vitest in the desktop repo, written test-first with the `mattpocock-skills:tdd` skill |
+| Unit (fake clock) | Unit tests that move time by hand |
+| Characterisation | Unit tests that pin today's behaviour before a refactor |
+| MCP | Tests in the MCP package |
+| Server | Backend unit tests (`npm run test:server`) |
+| Integration (provider stand-ins) | Tests against recorded Claude and Codex streams replayed by a fake program |
+| Live suite `name` | A live verify suite against the real app and local Appwrite |
+| Windows test path | A written check run on a real Windows machine, since the live harness does not run there |
+| iOS package tests | Swift package tests in the iOS repo |
+| Check, Soak, Load, Real-provider suite, Mutation | Hands-on runs in setup and final check tickets |
+
+**Mutation mark.** A ticket that touches a security part has a criterion that the mutation run on those parts reaches 80 percent, with every surviving mutant killed by a new test or noted harmless with a reason. StrykerJS on the desktop, Muter on iOS. The draft called these [M80].
+
+## Phases
+
+| Phase | Tickets | Count |
+|---|---|---|
+| Phase 1: Secret rule fix and external agent approval | 001 to 010 | 10 |
+| Phase 2: Multi-vault app and the new layout | 011 to 028 | 18 |
+| Phase 3: Native Claude and Codex chats | 029 to 055 | 27 |
+| Phase 4: Trusted vaults and running from the tray | 056 to 076 | 21 |
+| Phase 5: Scheduled chats | 077 to 082 | 6 |
+| Phone phase: Relay service, pairing, iOS Chats, push | 083 to 101 | 19 |
+| Total | | 101 |
+
+## Frontier: startable now
+
+These have no blockers. Tickets marked needs-owner-decision still wait on that decision.
+
+AFK:
+
+- 002 Prefactor: every session records where it came from
+- 005 Live suite skeletons: approvals and external-agents
+- 011 Characterisation tests for today's single-vault behaviour
+- 012 Spike: server heartbeat and release with several vaults on one device
+- 025 New shell layout (needs owner decision)
+- 029 Remove the six other terminal agents
+- 030 Prefactor: move every stored-secret caller to the async OS secure-store API
+- 056 Prefactor: one main window reference
+- 062 Live suite skeleton: trust
+- 085 Spike: Noise-style handshake library for Node and Swift
+- 087 Live suite skeleton: pairing
+
+HITL:
+
+- 001 Set up desktop mutation testing: a native arm64 shell on the Mac; the agent shell runs Rosetta x64
+- 031 Spike: Claude provider checks: provider sign-in: Claude Code signed in on the test Mac
+- 032 Spike: Codex provider checks: provider sign-in: Codex signed in on the test Mac
+- 057 Spike: Windows without a window: Windows machine
+- 058 Spike: Linux without a window: Linux machine, X11 and Wayland
+- 059 Spike: VNC in the main process: real VNC servers: macOS Screen Sharing, a Windows VNC server, a Linux VNC server
+- 060 Spike: Windows Hello and TPM prompts: Windows machine with Windows Hello
+- 061 Check: macOS Keychain gap and team vaults on window close: packaged, signed macOS build
+- 083 Set up iOS mutation testing: a native arm64 shell on the Mac; the agent shell runs Rosetta x64
+- 084 Spike: lean relay check: a server sized like production
+- 086 Spike: push on iOS: Apple push certificates, iOS device
+
+## Every ticket
+
+| # | Title | Phase | Type | Status | Blocked by |
+|---|---|---|---|---|---|
+| [001](issues/001-set-up-desktop-mutation-testing.md) | Set up desktop mutation testing | 1 | HITL | ready-for-agent | None |
+| [002](issues/002-prefactor-every-session-records-where-it-came-from.md) | Prefactor: every session records where it came from | 1 | AFK | ready-for-agent | None |
+| [003](issues/003-prefactor-one-tool-class-map.md) | Prefactor: one tool class map | 1 | AFK | ready-for-agent | 001 |
+| [004](issues/004-prefactor-one-approval-queue-with-no-timeout.md) | Prefactor: one approval queue with no timeout | 1 | AFK | ready-for-agent | 001 |
+| [005](issues/005-live-suite-skeletons-approvals-and-external-agents.md) | Live suite skeletons: approvals and external-agents | 1 | AFK | ready-for-agent | None |
+| [006](issues/006-secret-typing-rule-the-leak-fix.md) | Secret typing rule (the leak fix) | 1 | AFK | ready-for-agent | 001, 002, 004, 005 |
+| [007](issues/007-the-allow-external-agents-switch.md) | The "Allow external agents" switch | 1 | AFK | ready-for-agent | 004, 005 |
+| [008](issues/008-external-agent-approval-mode-and-tool-classes.md) | External agent approval mode and tool classes | 1 | AFK | ready-for-agent | 003, 004, 007 |
+| [009](issues/009-remove-the-startup-hold-after-automatic-unlock.md) | Remove the startup hold after automatic unlock | 1 | AFK | ready-for-agent | 008 |
+| [010](issues/010-desktop-action-log.md) | Desktop action log | 1 | AFK | needs-owner-decision | 002, 008 |
+| [011](issues/011-characterisation-tests-for-today-s-single-vault-behaviour.md) | Characterisation tests for today's single-vault behaviour | 2 | AFK | ready-for-agent | None |
+| [012](issues/012-spike-server-heartbeat-and-release-with-several-vaults-on-on.md) | Spike: server heartbeat and release with several vaults on one device | 2 | AFK | ready-for-agent | None |
+| [013](issues/013-expand-a-set-of-open-vaults-beside-the-single-vault.md) | Expand: a set of open vaults beside the single vault | 2 | AFK | ready-for-agent | 011 |
+| [014](issues/014-expand-the-renderer-vault-store-holds-several-open-vaults.md) | Expand: the renderer vault store holds several open vaults | 2 | AFK | ready-for-agent | 013 |
+| [015](issues/015-migrate-locking-works-per-vault.md) | Migrate: locking works per vault | 2 | AFK | ready-for-agent | 002, 013 |
+| [016](issues/016-migrate-open-several-vaults-at-once-sync-slot-and-leases.md) | Migrate: open several vaults at once (sync slot and leases) | 2 | AFK | ready-for-agent | 012, 013, 015 |
+| [017](issues/017-migrate-startup-vault-automatic-unlock-and-touch-id-per-vaul.md) | Migrate: startup vault, automatic unlock and Touch ID per vault | 2 | AFK | ready-for-agent | 016 |
+| [018](issues/018-migrate-backups-per-vault.md) | Migrate: backups per vault | 2 | AFK | ready-for-agent | 016 |
+| [019](issues/019-migrate-mcp-entry-and-credential-tools-name-their-vault.md) | Migrate: MCP entry and credential tools name their vault | 2 | AFK | needs-owner-decision | 006, 013 |
+| [020](issues/020-migrate-mcp-document-and-knowledge-base-tools-name-their-vau.md) | Migrate: MCP document and knowledge base tools name their vault | 2 | AFK | needs-owner-decision | 019 |
+| [021](issues/021-migrate-mcp-session-tools-name-their-vault.md) | Migrate: MCP session tools name their vault | 2 | AFK | needs-owner-decision | 019 |
+| [022](issues/022-migrate-in-app-screens-act-on-a-named-vault.md) | Migrate: in-app screens act on a named vault | 2 | AFK | ready-for-agent | 014 |
+| [023](issues/023-migrate-manual-sessions-record-their-vault.md) | Migrate: manual sessions record their vault | 2 | AFK | ready-for-agent | 002, 014 |
+| [024](issues/024-contract-remove-the-single-active-vault.md) | Contract: remove the single active vault | 2 | AFK | ready-for-agent | 015, 016, 017, 018, 019, 020, 021, 022, 023 |
+| [025](issues/025-new-shell-layout.md) | New shell layout | 2 | AFK | needs-owner-decision | None |
+| [026](issues/026-vault-panel.md) | Vault panel | 2 | AFK | needs-owner-decision | 014, 016, 025 |
+| [027](issues/027-tab-strip-and-open-sessions-list.md) | Tab strip and "Open sessions" list | 2 | AFK | ready-for-agent | 023, 025 |
+| [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | ready-for-agent | 016 |
+| [029](issues/029-remove-the-six-other-terminal-agents.md) | Remove the six other terminal agents | 3 | AFK | ready-for-agent | None |
+| [030](issues/030-prefactor-move-every-stored-secret-caller-to-the-async-os-se.md) | Prefactor: move every stored-secret caller to the async OS secure-store API | 3 | AFK | ready-for-agent | None |
+| [031](issues/031-spike-claude-provider-checks.md) | Spike: Claude provider checks | 3 | HITL | ready-for-agent | None |
+| [032](issues/032-spike-codex-provider-checks.md) | Spike: Codex provider checks | 3 | HITL | ready-for-agent | None |
+| [033](issues/033-provider-stand-ins.md) | Provider stand-ins | 3 | HITL | ready-for-agent | 031, 032 |
+| [034](issues/034-live-suite-skeleton-chats.md) | Live suite skeleton: chats | 3 | AFK | ready-for-agent | 025, 033 |
+| [035](issues/035-claude-install-check-and-sign-in-method.md) | Claude install check and sign-in method | 3 | AFK | needs-owner-decision | 025, 033 |
+| [036](issues/036-tracer-a-claude-chat-streams-a-reply.md) | Tracer: a Claude chat streams a reply | 3 | AFK | ready-for-agent | 034, 035 |
+| [037](issues/037-every-claude-tool-call-asks-the-user.md) | Every Claude tool call asks the user | 3 | AFK | ready-for-agent | 003, 004, 036 |
+| [038](issues/038-approval-modes-and-approval-cards.md) | Approval modes and approval cards | 3 | AFK | needs-owner-decision | 021, 037 |
+| [039](issues/039-needs-you-view-and-in-app-notices.md) | "Needs you" view and in-app notices | 3 | AFK | ready-for-agent | 038 |
+| [040](issues/040-chats-saved-encrypted-on-the-host.md) | Chats saved encrypted on the host | 3 | AFK | ready-for-agent | 030, 036 |
+| [041](issues/041-screenshots-in-saved-chats-and-the-30-day-drop.md) | Screenshots in saved chats and the 30-day drop | 3 | AFK | needs-owner-decision | 040 |
+| [042](issues/042-chat-list.md) | Chat list | 3 | AFK | ready-for-agent | 040 |
+| [043](issues/043-restart-recovery.md) | Restart recovery | 3 | AFK | ready-for-agent | 038, 040 |
+| [044](issues/044-codex-chats-stream-a-reply.md) | Codex chats stream a reply | 3 | AFK | needs-owner-decision | 033, 034, 035 |
+| [045](issues/045-codex-approvals.md) | Codex approvals | 3 | AFK | ready-for-agent | 038, 044 |
+| [046](issues/046-codex-chats-saved-and-resumed.md) | Codex chats saved and resumed | 3 | AFK | ready-for-agent | 040, 044 |
+| [047](issues/047-rewind-for-claude-chats.md) | Rewind for Claude chats | 3 | AFK | needs-owner-decision | 040 |
+| [048](issues/048-rewind-for-codex-chats.md) | Rewind for Codex chats | 3 | AFK | needs-owner-decision | 046, 047 |
+| [049](issues/049-session-cards-take-over-hand-back.md) | Session cards, Take over, Hand back | 3 | AFK | ready-for-agent | 027, 036 |
+| [050](issues/050-sessions-belong-to-one-chat.md) | Sessions belong to one chat | 3 | AFK | ready-for-agent | 042, 049 |
+| [051](issues/051-vault-reach-per-chat.md) | Vault reach per chat | 3 | AFK | needs-owner-decision | 026, 036 |
+| [052](issues/052-locking-a-vault-that-chats-are-using.md) | Locking a vault that chats are using | 3 | AFK | ready-for-agent | 015, 016, 043 |
+| [053](issues/053-terminal-chats.md) | Terminal chats | 3 | AFK | needs-owner-decision | 007, 008, 036 |
+| [054](issues/054-provider-and-model-per-chat-start-a-chat-about-this-asset.md) | Provider and model per chat; "Start a chat about this asset" | 3 | AFK | ready-for-agent | 027, 044 |
+| [055](issues/055-use-your-own-api-key.md) | Use your own API key | 3 | AFK | needs-owner-decision | 035, 044 |
+| [056](issues/056-prefactor-one-main-window-reference.md) | Prefactor: one main window reference | 4 | AFK | ready-for-agent | None |
+| [057](issues/057-spike-windows-without-a-window.md) | Spike: Windows without a window | 4 | HITL | ready-for-agent | None |
+| [058](issues/058-spike-linux-without-a-window.md) | Spike: Linux without a window | 4 | HITL | ready-for-agent | None |
+| [059](issues/059-spike-vnc-in-the-main-process.md) | Spike: VNC in the main process | 4 | HITL | ready-for-agent | None |
+| [060](issues/060-spike-windows-hello-and-tpm-prompts.md) | Spike: Windows Hello and TPM prompts | 4 | HITL | ready-for-agent | None |
+| [061](issues/061-check-macos-keychain-gap-and-team-vaults-on-window-close.md) | Check: macOS Keychain gap and team vaults on window close | 4 | HITL | ready-for-agent | None |
+| [062](issues/062-live-suite-skeleton-trust.md) | Live suite skeleton: trust | 4 | AFK | ready-for-agent | None |
+| [063](issues/063-grant-and-remove-trust.md) | Grant and remove trust | 4 | AFK | ready-for-agent | 026, 052, 062 |
+| [064](issues/064-start-unlock-macos.md) | Start unlock (macOS) | 4 | AFK | ready-for-agent | 063 |
+| [065](issues/065-trust-ending-triggers.md) | Trust-ending triggers | 4 | AFK | ready-for-agent | 063 |
+| [066](issues/066-trusted-vaults-stay-open-on-window-close-and-screen-lock.md) | Trusted vaults stay open on window close and screen lock | 4 | AFK | needs-owner-decision | 015, 056, 061, 063 |
+| [067](issues/067-web-sessions-in-a-hidden-session-host-window-macos.md) | Web sessions in a hidden session host window (macOS) | 4 | AFK | ready-for-agent | 056 |
+| [068](issues/068-agent-rdp-sessions-attach-to-a-window-opened-later.md) | Agent RDP sessions attach to a window opened later | 4 | AFK | ready-for-agent | 056 |
+| [069](issues/069-vnc-connects-and-logs-in-from-the-main-process.md) | VNC connects and logs in from the main process | 4 | AFK | ready-for-agent | 059 |
+| [070](issues/070-agent-vnc-tools-work-with-no-view.md) | Agent VNC tools work with no view | 4 | AFK | ready-for-agent | 069 |
+| [071](issues/071-vnc-view-as-a-frame-viewer.md) | VNC view as a frame viewer | 4 | AFK | ready-for-agent | 069 |
+| [072](issues/072-running-from-the-tray-macos.md) | Running from the tray (macOS) | 4 | AFK | needs-owner-decision | 039, 066 |
+| [073](issues/073-team-admin-control-of-agent-trust.md) | Team admin control of agent trust | 4 | AFK | needs-owner-decision | 063 |
+| [074](issues/074-windows-hello-start-unlock.md) | Windows Hello start unlock | 4 | HITL | needs-owner-decision | 060, 064 |
+| [075](issues/075-windows-and-linux-running-without-a-window.md) | Windows and Linux running without a window | 4 | HITL | needs-owner-decision | 007, 057, 058, 067, 072 |
+| [076](issues/076-soaks-of-30-minutes-and-2-hours-on-a-packaged-signed-macos-b.md) | Soaks of 30 minutes and 2 hours on a packaged, signed macOS build | 4 | HITL | ready-for-agent | 067, 068, 070, 071, 072 |
+| [077](issues/077-live-suite-skeleton-scheduled.md) | Live suite skeleton: scheduled | 5 | AFK | ready-for-agent | 034 |
+| [078](issues/078-scheduled-chats-on-a-timer.md) | Scheduled chats on a timer | 5 | AFK | ready-for-agent | 042, 072, 077 |
+| [079](issues/079-missed-runs-catch-up-once.md) | Missed runs catch up once | 5 | AFK | ready-for-agent | 064, 078 |
+| [080](issues/080-creating-or-changing-a-schedule-is-always-ask.md) | Creating or changing a schedule is always-ask | 5 | AFK | ready-for-agent | 038, 078 |
+| [081](issues/081-paid-plan-gate-for-scheduled-chats.md) | Paid plan gate for scheduled chats | 5 | AFK | needs-owner-decision | 078 |
+| [082](issues/082-desktop-final-integration-check.md) | Desktop final integration check | 5 | HITL | ready-for-agent | 009, 010, 024, 028, 029, 041, 045, 048, 050, 051, 053, 054, 055, 065, 073, 074, 075, 076, 079, 080, 081 |
+| [083](issues/083-set-up-ios-mutation-testing.md) | Set up iOS mutation testing | Phone | HITL | ready-for-agent | None |
+| [084](issues/084-spike-lean-relay-check.md) | Spike: lean relay check | Phone | HITL | ready-for-agent | None |
+| [085](issues/085-spike-noise-style-handshake-library-for-node-and-swift.md) | Spike: Noise-style handshake library for Node and Swift | Phone | AFK | ready-for-agent | None |
+| [086](issues/086-spike-push-on-ios.md) | Spike: push on iOS | Phone | HITL | ready-for-agent | None |
+| [087](issues/087-live-suite-skeleton-pairing.md) | Live suite skeleton: pairing | Phone | AFK | ready-for-agent | None |
+| [088](issues/088-relay-service.md) | Relay service | Phone | AFK | needs-owner-decision | 084 |
+| [089](issues/089-pair-a-remote-from-the-host.md) | Pair a remote from the host | Phone | AFK | needs-owner-decision | 085, 087, 088 |
+| [090](issues/090-pair-from-the-phone.md) | Pair from the phone | Phone | HITL | ready-for-agent | 083, 089 |
+| [091](issues/091-list-and-remove-remotes.md) | List and remove remotes | Phone | AFK | ready-for-agent | 090 |
+| [092](issues/092-host-side-of-the-remote-chat-link.md) | Host side of the remote chat link | Phone | AFK | ready-for-agent | 089 |
+| [093](issues/093-ios-chats-area-behind-face-id-or-passcode.md) | iOS Chats area behind Face ID or passcode | Phone | AFK | needs-owner-decision | 083, 090, 092 |
+| [094](issues/094-approve-from-the-phone.md) | Approve from the phone | Phone | AFK | needs-owner-decision | 093 |
+| [095](issues/095-rewind-and-session-pictures-on-the-phone.md) | Rewind and session pictures on the phone | Phone | AFK | ready-for-agent | 093 |
+| [096](issues/096-host-states-and-several-hosts-on-the-phone.md) | Host states and several hosts on the phone | Phone | AFK | ready-for-agent | 093 |
+| [097](issues/097-push-with-press-and-hold.md) | Push with press and hold | Phone | HITL | needs-owner-decision | 086, 094 |
+| [098](issues/098-paid-gate-for-pairing-and-the-free-plan-sheet.md) | Paid gate for pairing and the Free plan sheet | Phone | HITL | needs-owner-decision | 089, 093 |
+| [099](issues/099-scheduled-chats-on-the-phone.md) | Scheduled chats on the phone | Phone | AFK | ready-for-agent | 078, 093 |
+| [100](issues/100-ipad-two-columns-and-the-chats-section-in-settings.md) | iPad two columns and the Chats section in Settings | Phone | AFK | needs-owner-decision | 093 |
+| [101](issues/101-phone-phase-final-integration-check.md) | Phone phase final integration check | Phone | HITL | ready-for-agent | 091, 095, 096, 097, 098, 099, 100 |
+
+## Owner design decisions, earliest first
+
+Decided on 2026-12-02 and no longer open: several personal vaults can be open at once, as well as several team vaults. Also decided that day: one "Allow external agents" switch, off by default, replaces approving each program, so there is no program identification decision. The tickets are written that way.
+
+- **D1.** What the desktop action log records, how long it keeps it, and where it is shown. External agents' program names are self-declared, so the log can only record what each program says about itself. Gates 010.
+- **D2.** Whether a tool call names its vault with a vault parameter or with a vault-qualified entry id. Gates 019, 020, 021.
+- **D3.** The final name of the vault panel ("Vaults" in the mockups), and how a long vault name such as "Birchwood Clinic" fits instead of being cut short. Gates 025, 026.
+- **D4.** Which Claude Code and Codex versions are supported, and how that is shown to the user. Gates 035, 044.
+- **D5.** How the crowded "This asset in this chat" choice is shown (a short label with a tooltip, or a second line), and how to keep Full auto from being missed on New chat. Gates 038.
+- **D6.** How to handle, and tell the user, that saved screenshots can hold secrets that scrubbing misses. Gates 041.
+- **D7.** What to show for a session opened in a rewound part: it stays live, but its session card is gone from the chat. Gates 047, 048.
+- **D8.** The wording for a chat that reaches all open vaults, including vaults opened later. Gates 051.
+- **D9.** Whether terminal chats need "Allow external agents" on, or work with it off because Conduit starts them itself. They are treated as external agents either way, under the external agent approval mode. Recommendation: they work with the switch off. The user starts them inside Conduit, and Conduit can give them its own session token, so they are not "outside Conduit". Needing the switch would make users open Conduit to every program on the computer just to use the fallback. Gates 053.
+- **D10.** How the own-API-key option is set up, given Conduit never handles provider credentials. Gates 055.
+- **D11.** Whether the window shows that trusted vaults stay open after window close and screen lock (today only the tray says how many vaults are open). Gates 066, 072.
+- **D12.** The team admin policy for agent trust: its backend field, its screens, and how much detail the team audit log records for agent actions. Gates 073.
+- **D13.** Windows and Linux specifics for the tray, start at login and key storage. Gates 074, 075.
+- **D14.** How the scheduled chat paid gate is enforced: a client check, a server check, or both. Gates 081.
+- **D15.** How the relay service is deployed and monitored, and whether pairing records and presence use backend tables. Gates 088, 089.
+- **D16.** iOS design items: SF Symbols for each icon, the two accent colours between phone and desktop, the crowded tab strip, Full auto being easy to miss on the phone's New chat, "This asset in this chat" on iPad, and the screens not mocked (sidebar footer Chats icon, paused and archived chats, the sideways picture, swipe actions, changing mode or reach from the header chips). Gates 093, 094, 100.
+- **D17.** Notifications: a notification answered on the other device must update or vanish; clearing a phone notification the host already answered; the notification extension's limits and how it gets the pairing keys. Gates 097.
+- **D18.** How the pairing paid gate is enforced, and where "See plans" leads for Free users (within App Store rules). Gates 098.
+
+28 tickets wait on one of these decisions.
+
+## Work that needs a human or hardware
+
+- **Windows machine:** 057 Spike: Windows without a window, 060 Spike: Windows Hello and TPM prompts, 074 Windows Hello start unlock, 075 Windows and Linux running without a window (also checks the named pipe refuses other Windows users).
+- **Linux machine:** 058 Spike: Linux without a window, 075 Windows and Linux running without a window.
+- **Provider sign-in (Claude Code and Codex on the test Mac):** 031 Spike: Claude provider checks, 032 Spike: Codex provider checks, 033 Provider stand-ins, 082 Desktop final integration check.
+- **Apple push certificates:** 086 Spike: push on iOS, 097 Push with press and hold.
+- **Device (iPhone, simulator account, TestFlight):** 028 Check: the iOS app against an account whose desktop has several vaults open, 086 Spike: push on iOS, 090 Pair from the phone, 097 Push with press and hold, 101 Phone phase final integration check.
+- **App Store:** 098 Paid gate for pairing and the Free plan sheet.
+- **Native arm64 shell on the Mac:** 001 Set up desktop mutation testing, 083 Set up iOS mutation testing.
+- **Packaged, signed macOS build:** 061 Check: macOS Keychain gap and team vaults on window close, 076 Soaks of 30 minutes and 2 hours on a packaged, signed macOS build.
+- **Real VNC servers:** 059 Spike: VNC in the main process.
+- **Server sized like production:** 084 Spike: lean relay check.
+
+## Why the prefactors come first
+
+- **002 Prefactor: every session records where it came from.** The secret rule needs each session's entry, and every question must name the vault. This ticket records vault and entry using today's one open vault and routes all seven open paths through one record. The multi-vault work then only keys that record by several vaults, and the session ownership ticket adds the owning chat. The open-session list also stops guessing entries from host and port.
+- **003 Prefactor: one tool class map.** Three category maps disagree today and none has delete or always-ask. External agent approval, chat modes, Codex per-tool settings and the always-ask schedule rule all read this one table.
+- **004 Prefactor: one approval queue with no timeout.** Today's queue auto-denies after 60 seconds and when no window is open. Every later approval surface plugs into this one queue: the secret rule, external agents, chats, tray notifications and the phone.
+- **011 Characterisation tests for today's single-vault behaviour.** Expand and contract for the single vault. Characterisation tests come first. The expand tickets keep the old accessors delegating, so each migrate batch stays green alone. The contract ticket waits on every batch. Batches follow the code's seams: locking, opening (split into sync and leases, startup and unlock, backups), MCP entry and credential tools, MCP document and knowledge base tools, MCP session tools, in-app screens, manual sessions.
+- **030 Prefactor: move every stored-secret caller to the async OS secure-store API.** Saved chats are built straight on the secure-store API that survives Electron 46.
+- **056 Prefactor: one main window reference.** It must land before the hidden session host window adds a second long-lived window, or the "first window" lookups and the second-launch bug break the chat path.
+- **069 VNC connects and logs in from the main process.** VNC moves into the main process before the view changes, so agent VNC tools work with no window before the old view is replaced.
+
+## Where the order differs from the spec's steps
+
+- Session vault and entry (002) moved into phase 1. The secret rule cannot work without it.
+- The tool class map (003) and the no-timeout queue (004) moved into phase 1. The spec puts modes and the no-timeout rule in step 3, but phase 1 needs both for external agents. Doing them once avoids rework.
+- Characterisation tests (011) and the heartbeat spike (012) have no blockers, so they can run during phase 1. They still finish before any phase 2 refactor ticket.
+- The chat parts of step 2's tests moved to phase 3 (052): "pauses only its chats", "warns when a vault in use is locked" and "Free plan pauses chats". Chats do not exist until phase 3, so phase 2 covers only per-vault session closing.
+- Removing the six terminal agents (029), the secure-store prefactor (030) and the main window prefactor (056) have no blockers and can start any time.
+- Notifications are split: in-app notices in phase 3 (039); OS notifications and the tray badge in phase 4 (072), as the spec places them.
+- Windows and Linux work trails its macOS ticket as separate HITL tickets (074, 075), so the macOS path is not blocked on hardware agents lack.
+- The owner's switch decision (2026-12-02) replaced first-connect approval (draft 8) with the "Allow external agents" switch (007) and removed the identification spike (draft 7) and Windows and Linux identification (draft 12). The Windows named pipe check the spike held now sits in the switch ticket (007), with its real-machine check in 075.
+- Phone scheduled-chat controls (099) wait on desktop scheduled chats (078).
+- Where phase 1's code lives is settled by the owner: everything stays local or on the private integration branch until the whole rework is ready. The secret leak fix ships inside the rework, not as a separate hotfix.
+- Reading every typing handler that takes a secret reference is the first criterion of the secret rule ticket (006), not its own spike. It is read-only and gates only that ticket.
+- Six tickets the draft flagged as too big were split into smaller vertical slices: see the mapping below.
+- The final checks (082, 101) also wait on tickets nothing else depended on, so nothing is left out of the last check: 009, 010, 031.
+
+## Risks in this breakdown
+
+- Expand and contract assumes each migrate batch stays green alone because the old accessors still exist. Locking per vault (015) changes behaviour the opening batches (016 to 018) rely on. If it cannot land alone, those batches share the private integration branch and green is promised only at the contract ticket (024).
+- Unsure edges. Grant trust (063) waits on locking a vault in use (052) only for "Trust this vault" in a paused chat; splitting that part off would let trust start earlier. The secret rule (006) waits on the queue (004) only so the off-asset case asks instead of refusing. Running from the tray (072) may also need the windowless session tickets (067 to 071); they are inputs to the soaks (076) instead.
+- The VNC password moves out of the renderer in the frame viewer ticket (071), not in the protocol ticket, because the old view still connects by itself until then.
+- The 80 percent mutation mark on Windows Hello and the Face ID gate may give no real signal, like other Electron-only code. Expect harmless-survivor lists, or the owner accepting real-machine and live-suite cover for those parts.
+- With "Allow external agents" on, any program running as the user can connect and act under the external agent approval mode. Conduit cannot tell programs apart, and the action log (010) records only the name a program gives itself (accepted risk AR11 in the spec).
+- Conduit's own chats are told apart from outside programs by a per-session token in their environment. Another program running as the same user may be able to read that token and pass as a Conduit chat with the switch off. The switch ticket (007) checks how exposed the token is.
+- Current users who rely on external agents lose them until they turn the switch on. The update notice (007) is the only mitigation.
+- HITL work clusters on provider sign-in and on Windows and Linux machines. It can become the critical path even though most tickets are AFK.
+- Changing the MCP tool shape (019, 020, 021) changes what external agents see. Tool descriptions and agent instructions change in the same tickets, or external agents will call tools wrongly in between.
+- Real-provider runs use some of the owner's own plan. The amount is not verified.
+- Provider programs change almost daily. Recorded stand-ins fail loudly on a changed shape, but a breaking change late in the build could force design changes.
+
+## Draft to final numbering
+
+Draft numbers from the approved breakdown, mapped to the files here. The six split tickets have more than one number.
+
+1 to 001, 2 to 002, 3 to 003, 4 to 004, 5 to 005, 6 to 006, 7 removed, 8 to 007, 9 to 008, 10 to 009, 11 to 010, 12 removed, 13 to 011, 14 to 012, 15 to 013, 16 to 014, 17 to 015, 18 to 016 + 017 + 018, 19 to 019 + 020, 20 to 021, 21 to 022, 22 to 023, 23 to 024, 24 to 025, 25 to 026, 26 to 027, 27 to 028, 28 to 029, 29 to 030, 30 to 031, 31 to 032, 32 to 033, 33 to 034, 34 to 035 + 036 + 037, 35 to 038, 36 to 039, 37 to 040 + 041, 38 to 042, 39 to 043, 40 to 044 + 045 + 046, 41 to 047, 42 to 048, 43 to 049, 44 to 050, 45 to 051, 46 to 052, 47 to 053, 48 to 054, 49 to 055, 50 to 056, 51 to 057, 52 to 058, 53 to 059, 54 to 060, 55 to 061, 56 to 062, 57 to 063, 58 to 064, 59 to 065, 60 to 066, 61 to 067, 62 to 068, 63 to 069 + 070, 64 to 071, 65 to 072, 66 to 073, 67 to 074, 68 to 075, 69 to 076, 70 to 077, 71 to 078, 72 to 079, 73 to 080, 74 to 081, 75 to 082, 76 to 083, 77 to 084, 78 to 085, 79 to 086, 80 to 087, 81 to 088, 82 to 089, 83 to 090, 84 to 091, 85 to 092, 86 to 093, 87 to 094, 88 to 095, 89 to 096, 90 to 097, 91 to 098, 92 to 099, 93 to 100, 94 to 101.

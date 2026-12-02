@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>6 Chat view (prototype)</title>
+<link rel="stylesheet" href="ios.css">
+<style>
+  .viewer { position: absolute; inset: 0; background: #000; color: #fff; display: flex; flex-direction: column; padding-top: 54px; }
+  .viewer .pic { flex: 1; display: flex; align-items: center; justify-content: center; }
+  .viewer .frame { width: 100%; aspect-ratio: 16 / 9; position: relative; }
+  .viewer .frame .term { font-size: 9px; line-height: 13px; }
+  .viewer .foot { padding: 14px 20px 40px; font-size: 14px; line-height: 19px; color: rgb(255 255 255 / .75); display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+<script src="icons.js"></script>
+<script src="ios.js"></script>
+<script>
+const { I, LOGO, phone, nav, chips, tool, composer, chatNav } = Ph;
+
+function viewer(kind) {
+  const ssh = kind === "ssh";
+  return `<div class="viewer">
+    ${nav({ left: `<a class="nbtn" href="#" data-go="stream" style="color:#fff">Close</a>`, title: ssh ? "hd-backup" : "hd-dc01", sub: `<span style="color:rgb(255 255 255 / .6)">${ssh ? "SSH" : "RDP"} in Northwind IT</span>` })}
+    <div class="pic"><div class="frame">${ssh ? `<div class="term">${Ph.termLines}</div>` : Ph.rdpPic}</div></div>
+    <div class="foot">
+      <div class="row"><span class="live-dot"></span>${I("bot")}<span>The agent is using it. Picture from 3 s ago, it refreshes while you look.</span></div>
+      <div class="row">${I("eye")}<span>Picture only. To drive this session, take over at Studio Mac.</span></div>
+      <div class="row" style="color:rgb(255 255 255 / .55)">${I("info")}<span>Pinch to zoom. Turn the phone sideways for a bigger picture. No save or share: pictures can show secrets.</span></div>
+    </div></div>`;
+}
+
+function chatScreen(s) {
+  if (s === "pic") return viewer("rdp");
+  if (s === "pic-ssh") return viewer("ssh");
+  if (s === "codex") return `${chatNav({ title: "Why is nas-01 slow", sub: `<span style="color:var(--accent)">Running on Studio Mac</span>` })}
+    ${chips({ prov: "codex", mode: "Full auto", reach: `<span class="vchip">Personal</span>` })}
+    <div class="scroll"><div class="transcript">
+      <div class="sysline">Today 9:51</div>
+      <div class="msg-user">nas-01 has been slow all week. Find out why.</div>
+      <div>${tool("Opened a session to nas-01", "Look", "Personal, nas-01 (SSH)")}${tool("Ran <code>iostat -x 5 3</code> on nas-01", "Act", "<span class='lbl'>Full auto: no OK needed.</span>sdc  r/s 412  w/s 3  util 98%")}</div>
+      <div class="msg-agent"><p>Disk sdc is at 98% busy. The NAS web page shows a scrub running. I'll look at the page for details.</p></div>
+      <div>${tool("Opened the NAS web page in a web session", "Look", "Personal, the nas-01 web page")}</div>
+      <div class="msg-agent"><p>The page wants the admin password again to show scrub details.<span class="caret"></span></p></div>
+    </div></div>${composer("", { running: true })}`;
+  return `${chatNav()}${chips()}
+    <div class="scroll"><div class="transcript">${Ph.partOne()}${Ph.partTwo(false)}</div></div>${composer("", { running: true })}`;
+}
+
+Ph.page({
+  title: "6 Chat view",
+  hint: "Driven from the phone: the reply streams in, tool rows open, session cards are pictures. Tap a picture to see it full screen.",
+  states: [{ id: "stream", label: "Claude, streaming" }, { id: "codex", label: "Codex header" }, { id: "pic", label: "Picture: remote desktop" }, { id: "pic-ssh", label: "Picture: terminal" }],
+  render: (s) => `${phone(chatScreen(s), { lightStatus: s.startsWith("pic"), bg: s.startsWith("pic") ? "#000" : "var(--bg)" })}
+    <div class="side">
+      <h2>The chat on the phone</h2>
+      <p><b>Header</b>: provider and model (fixed), approval mode and vault reach as chips. The last two open menus, as on the desktop. Reach lists the host's vaults, not the phone's.</p>
+      <p><b>Tool rows</b> are folded with a Look or Act tag. Tap to see what ran and which approval allowed it.</p>
+      <p><b>Session cards</b> are pictures with the same colored rail as the desktop card. They refresh while on screen. There is no Take over: the phone cannot drive a session. The card says where to do it.</p>
+      <p class="faint">Stop (the square) halts the agent. The + button points at an asset on the host.</p>
+    </div>`,
+  after: (s) => {
+    if (s === "stream") {
+      const el = document.querySelector("[data-stream]");
+      const sc = document.querySelector(".screen .scroll");
+      sc.scrollTop = sc.scrollHeight;
+      Ph.stream(el);
+    } else {
+      const sc = document.querySelector(".screen .scroll"); if (sc) sc.scrollTop = sc.scrollHeight;
+    }
+  },
+});
+</script>
+</body>
+</html>

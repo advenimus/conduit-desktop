@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>8 Paused chats (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .paused-banner { max-width: 712px; margin: 0 auto 10px; width: calc(100% - 48px); border: 1px solid var(--stroke-dim); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--shell); }
+  .paused-banner h3 { margin: 0; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .paused-banner ul { margin: 0; padding-left: 18px; font-size: 12px; color: var(--ink-2); display: flex; flex-direction: column; gap: 3px; }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div></div>
+    <div data-slot="chats" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs" id="tabs"></div></div>
+    <div id="head"></div>
+    <div class="scroll" id="sc"><div class="transcript" id="tr"></div></div>
+    <div id="banner"></div>
+    <div id="comp"></div>
+  </main>
+  <aside class="vaults" data-slot="vaults"></aside>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script src="chat.js"></script>
+<script>
+const { I } = Proto;
+document.addEventListener("DOMContentLoaded", () => {
+  function render(s) {
+    const paused = `<span class="status paused">${I("circle-pause","sm")}Paused</span>`;
+    if (s === "restart") {
+      Proto.chatList(document.querySelector("[data-slot=chats]"), { active: "c8" });
+      tabs.innerHTML = Proto.tabStrip([{ label: "Set up router VPN", kind: "chat", active: true }, { sep: true }, { label: "nas-01", kind: "ssh", href: "05-session-tab.html?state=manual" }]);
+      head.innerHTML = Chat.chatHeader({ prov: "codex", title: "Set up router VPN", mode: "Ask for changes", reach: `<span class="vchip">Personal</span>`, status: paused });
+      tr.innerHTML = `<div class="msg-user">Set up a WireGuard VPN on the home router so I can reach nas-01 from outside.</div>
+        <div class="toolgroup">${Chat.tool("Opened a session to Router admin", "Look", "Personal, Router admin (Web)", false)}${Chat.tool("Clicked VPN in the router menu", "Act", "click", false)}</div>
+        <div class="msg-agent"><p>The router supports WireGuard. I'm filling in the server settings now.</p></div>
+        <div class="sysline">${I("circle-pause","sm")}Conduit quit at 18:42 while this chat was working.</div>`;
+      banner.innerHTML = `<div class="paused-banner" role="status">
+        <h3>${I("circle-pause")}Paused because Conduit closed</h3>
+        <ul><li>The session to Router admin closed. The agent will be told and can open a new one.</li>
+            <li>One approval was waiting: <b>Click Save on Router admin</b>. It will be asked again.</li>
+            <li>Nothing restarts by itself.</li></ul>
+        <div style="display:flex;gap:8px"><button class="btn primary">${I("play","sm")}Continue</button><span class="faint" style="font-size:12px;align-self:center">Or type a message first to change the plan.</span></div>
+      </div>`;
+    } else {
+      Proto.chatList(document.querySelector("[data-slot=chats]"), { active: "c6" });
+      tabs.innerHTML = Proto.tabStrip([{ label: "Audit admin accounts on bw-ts01", kind: "chat", active: true }]);
+      head.innerHTML = Chat.chatHeader({ title: "Audit admin accounts on bw-ts01", mode: "Ask", reach: `<span class="vchip team">Birchwood Clinic</span>`, status: paused });
+      tr.innerHTML = `<div class="msg-user">List every account with admin rights on bw-ts01 and when each last signed in.</div>
+        <div class="toolgroup">${Chat.tool("Opened a session to bw-ts01", "Look", "Birchwood Clinic, bw-ts01 (RDP)", false)}${Chat.tool("Took a screenshot of bw-ts01", "Look", "[image]", false)}</div>
+        <div class="msg-agent"><p>I found 6 admin accounts so far. Checking the last sign-in for each.</p></div>
+        <div class="sysline">${I("lock","sm")}Birchwood Clinic was locked at 14:05. The session to bw-ts01 closed.</div>`;
+      banner.innerHTML = `<div class="paused-banner" role="status">
+        <h3>${I("lock")}Paused because Birchwood Clinic is locked</h3>
+        <ul><li>This chat can only reach Birchwood Clinic, and it is locked now.</li>
+            <li>Birchwood Clinic is not trusted, so the agent cannot open it. Unlock it to carry on.</li></ul>
+        <div style="display:flex;gap:8px"><button class="btn primary">${I("lock-open","sm")}Unlock Birchwood Clinic</button><a class="btn" href="06-unlock.html?state=trust">${I("shield-check","sm")}Trust it instead</a></div>
+      </div>`;
+    }
+    comp.innerHTML = Chat.composer("", "Message the agent. It stays paused until you continue.");
+    setTimeout(() => (sc.scrollTop = sc.scrollHeight), 0);
+  }
+  Proto.protoBar([{ id: "restart", label: "After a restart" }, { id: "locked", label: "Vault was locked" }], render);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>6 Start unlock and granting trust (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .vl { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border-bottom: 1px solid var(--stroke); }
+  .vl:last-child { border-bottom: 0; }
+  .vl .how { font-size: 12px; color: var(--ink-faint); display: inline-flex; gap: 4px; align-items: center; }
+  .vl.ok .how { color: var(--success); }
+  .vl input { grid-column: 2 / 4; height: 28px; border-radius: 4px; border: 1px solid var(--stroke-dim); background: var(--input-bg); padding: 0 8px; }
+  .touch { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--stroke-dim); display: inline-flex; align-items: center; justify-content: center; color: var(--danger); }
+</style>
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div></div>
+    <div data-slot="chats" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center"><div class="bar"></div></main>
+  <aside class="vaults" data-slot="vaults"></aside>
+
+  <div class="scrim" data-state-show="start password">
+    <div class="dialog" style="width:500px" role="dialog" aria-label="Unlock your trusted vaults">
+      <div class="dh"><i data-i="shield-check" class="lg" style="color:var(--accent-text)"></i><h2>Unlock your trusted vaults</h2></div>
+      <div class="db">
+        <div>Agents can use these vaults after you unlock them. They stay open until Conduit quits.</div>
+        <div class="box" style="padding:0">
+          <div class="vl" data-v1><span><i data-i="lock" class="sm"></i></span><span><b>Personal</b></span><span class="how"><i data-i="fingerprint-pattern" class="sm"></i>Touch ID</span></div>
+          <div class="vl" data-v2><span><i data-i="lock" class="sm"></i></span><span><b>Northwind IT</b> <span class="team-tag">Team</span></span><span class="how"><i data-i="fingerprint-pattern" class="sm"></i>Touch ID</span></div>
+          <div class="vl"><span><i data-i="lock" class="sm"></i></span><span><b>Old servers</b></span><span class="how"><i data-i="key-round" class="sm"></i>Password</span>
+            <input type="password" placeholder="Master password for Old servers" aria-label="Master password for Old servers"></div>
+        </div>
+        <div data-state-show="start" style="display:flex;align-items:center;gap:12px">
+          <span class="touch"><i data-i="fingerprint-pattern" class="lg"></i></span>
+          <div><b>One Touch ID opens all.</b><div class="muted" style="font-size:12px">It opens Personal and Northwind IT. Old servers has no Touch ID set up, so it needs its password.</div></div>
+        </div>
+        <div data-state-show="password" class="box" style="font-size:12px"><span style="color:var(--success)"><i data-i="circle-check" class="sm"></i></span> Personal and Northwind IT are open. Type the password for Old servers, or skip it.</div>
+        <div class="faint" style="font-size:12px">Birchwood Clinic is not trusted, so it is not on this list. Open it from the sidebar when you need it.</div>
+      </div>
+      <div class="df">
+        <span class="faint" style="font-size:11px;margin-right:auto;max-width:200px">If you skip, chats that need a skipped vault wait. Your phone shows "host needs unlock".</span>
+        <button class="btn" onclick="P.set('trust')">Not now</button>
+        <button class="btn primary" data-state-show="start" onclick="P.set('password')"><i data-i="fingerprint-pattern" class="sm"></i>Unlock with Touch ID</button>
+        <button class="btn primary" data-state-show="password" onclick="P.set('trust')">Unlock Old servers</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim" data-state-show="trust">
+    <div class="dialog" style="width:520px" role="dialog" aria-label="Trust Birchwood Clinic">
+      <div class="dh"><i data-i="shield-check" class="lg" style="color:var(--accent-text)"></i><h2>Let agents use Birchwood Clinic?</h2></div>
+      <div class="db">
+        <div>A trusted vault can be used by agents in your chats without asking you to unlock it.</div>
+        <div class="box warn" style="font-size:12px;line-height:18px">
+          <b>What changes</b>
+          <ul style="margin-top:4px">
+            <li>You unlock it once each time Conduit starts. After that it stays open until Conduit quits, even with the window closed or the screen locked.</li>
+            <li>Agents can open sessions to its assets and type its passwords into those assets.</li>
+            <li>Anyone using this computer while Conduit runs can see its passwords.</li>
+            <li>Showing a password to an agent, deleting an entry, or typing a password anywhere else still asks you every time.</li>
+          </ul>
+        </div>
+        <div style="font-size:12px" class="muted">Trust ends by itself if you sign out, change this vault's master password, lose access to it, or no agent uses it for 30 days. You can turn it off any time with one click.</div>
+        <div class="box" style="font-size:12px;display:flex;gap:8px;align-items:center"><i data-i="users" class="sm"></i>Birchwood Clinic is a team vault. Your team admin allows agent trust. Agent actions go to the team audit log.</div>
+        <label class="field">Master password for Birchwood Clinic<input type="password" value="" placeholder="Type it to confirm"></label>
+      </div>
+      <div class="df"><button class="btn" onclick="P.set('start')">Cancel</button><button class="btn primary">Trust this vault</button></div>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  window.P = Proto.protoBar([
+    { id: "start", label: "Start unlock" },
+    { id: "password", label: "After Touch ID" },
+    { id: "trust", label: "Grant trust" },
+  ], (s) => {
+    document.querySelectorAll("[data-v1],[data-v2]").forEach((r) => {
+      r.classList.toggle("ok", s === "password");
+      r.querySelector(".how").innerHTML = s === "password" ? Proto.I("circle-check", "sm") + "Open" : Proto.I("fingerprint-pattern", "sm") + "Touch ID";
+    });
+  });
+});
+</script>
+</body>
+</html>

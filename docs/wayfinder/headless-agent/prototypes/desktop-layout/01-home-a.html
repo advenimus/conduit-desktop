@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>1A Home, vaults on the right (prototype)</title>
+<link rel="stylesheet" href="proto.css">
+</head>
+<body>
+<span class="proto-tag">Prototype, not the real app. Variant A: chats left, vaults right.</span>
+<div class="window">
+  <aside class="chats" style="display:flex;flex-direction:column">
+    <div class="bar" style="padding:0"><div class="traffic"><i></i><i></i><i></i></div><span class="spacer"></span><button class="iconbtn" title="Hide the chat list"><i data-i="panel-left"></i></button></div>
+    <div data-slot="chats" data-active="c1" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  </aside>
+  <main class="center">
+    <div class="bar"><div class="tabs" data-slot="tabs" data-active="chat"></div></div>
+    <div id="head"></div>
+    <div class="scroll"><div class="transcript" id="tr"></div></div>
+    <div id="comp"></div>
+  </main>
+  <aside class="vaults" data-slot="vaults"></aside>
+</div>
+<script src="icons.js"></script>
+<script src="proto.js"></script>
+<script src="chat.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  head.innerHTML = Chat.chatHeader();
+  tr.innerHTML = Chat.partOne() + Chat.partTwo({ streamDone: true });
+  comp.innerHTML = Chat.composer();
+  Chat.wireCards(tr);
+  Proto.protoBar([
+    { id: "all", label: "All chats" },
+    { id: "needs", label: "Needs you view" },
+  ], (s) => {
+    const el = document.querySelector("[data-slot=chats]");
+    Proto.chatList(el, { active: "c1", view: s });
+  });
+});
+</script>
+</body>
+</html>
