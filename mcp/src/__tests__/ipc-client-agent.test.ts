@@ -49,6 +49,28 @@ describe('ConduitClient agent identity', () => {
     expect(received[0]).toMatchObject({ type: 'ConnectionList', payload: {} });
   });
 
+  it('sends the session token Conduit gave the agent that started it with every request', async () => {
+    const received: Array<Record<string, unknown>> = [];
+    await stubApp(received);
+    process.env.CONDUIT_AGENT_TOKEN = 'token-from-conduit';
+    try {
+      const client = await ConduitClient.connect();
+      await client.connectionList();
+      await client.getTierInfo().catch(() => null);
+    } finally {
+      delete process.env.CONDUIT_AGENT_TOKEN;
+    }
+    expect(received.map((r) => r.token)).toEqual(['token-from-conduit', 'token-from-conduit']);
+  });
+
+  it('sends no token when started by a program outside Conduit', async () => {
+    const received: Array<Record<string, unknown>> = [];
+    await stubApp(received);
+    const client = await ConduitClient.connect();
+    await client.connectionList();
+    expect(received[0]).not.toHaveProperty('token');
+  });
+
   it('gives each MCP process its own agent id', async () => {
     await stubApp([]);
     const a = await ConduitClient.connect();

@@ -14,6 +14,7 @@ export interface PtyOptions {
   command?: string;        // if set, spawn this instead of a shell
   args?: string[];
   cwd?: string;            // if set, use instead of os.homedir()
+  env?: Readonly<Record<string, string>>; // added to this process's environment
 }
 
 export interface LocalPty {
@@ -103,7 +104,7 @@ export function createLocalPty(
     cols,
     rows,
     cwd,
-    env: process.env as Record<string, string>,
+    env: { ...(process.env as Record<string, string>), ...opts.env },
   });
 
   return {

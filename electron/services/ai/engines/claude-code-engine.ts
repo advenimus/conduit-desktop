@@ -24,6 +24,7 @@ import type {
 import type { EngineManager } from './engine-manager.js';
 import { getSocketPath, getEnvConfig } from '../../env-config.js';
 import { getClaudeCodeAppend } from '../instructions.js';
+import { agentSessionTokens, type AgentLaunchToken } from '../../agent-session-tokens.js';
 
 // ── SDK type stubs ──────────────────────────────────────────────────────────
 // We import the SDK dynamically so the app still loads if it isn't installed.
@@ -137,6 +138,7 @@ interface PersistentQuery {
   inputQueue: AsyncQueue<SdkUserMessage>;
   generator: SdkQuery;
   sdkSessionId?: string;
+  launch: AgentLaunchToken;
 }
 
 // ── Model overrides ─────────────────────────────────────────────────────────
@@ -304,7 +306,8 @@ export class ClaudeCodeEngine implements ChatEngine {
         const inputQueue = new AsyncQueue<SdkUserMessage>();
         inputQueue.push(this.makeSdkUserMessage(message, ''));
 
-        const mcpServers = this.buildMcpServers();
+        const launch = agentSessionTokens.forNewAgent();
+        const mcpServers = this.buildMcpServers(launch);
         const spawnOverride = this.getSpawnOverride();
 
         const t1 = performance.now();
@@ -340,7 +343,7 @@ export class ClaudeCodeEngine implements ChatEngine {
           }).catch(() => { /* best-effort */ });
         }
 
-        pq = { inputQueue, generator, sdkSessionId: undefined };
+        pq = { inputQueue, generator, sdkSessionId: undefined, launch };
         this.persistentQueries.set(sessionId, pq);
       }
 
@@ -355,6 +358,7 @@ export class ClaudeCodeEngine implements ChatEngine {
 
         if (done) {
           // Subprocess exited — clean up persistent state
+          pq.launch.release();
           this.persistentQueries.delete(sessionId);
           break;
         }
@@ -520,7 +524,7 @@ export class ClaudeCodeEngine implements ChatEngine {
     };
   }
 
-  private buildMcpServers(): Record<string, unknown> {
+  private buildMcpServers(launch: AgentLaunchToken): Record<string, unknown> {
     const mcpServers: Record<string, unknown> = {};
     const mcpPath = this.engineManager.getMcpServerPath();
     if (mcpPath) {
@@ -532,6 +536,7 @@ export class ClaudeCodeEngine implements ChatEngine {
           CONDUIT_SOCKET_PATH: getSocketPath(),
           CONDUIT_ENV: getEnvConfig().environment,
           CONDUIT_INTERNAL_AGENT: '1',
+          ...launch.env,
         },
       };
     }
@@ -558,6 +563,7 @@ export class ClaudeCodeEngine implements ChatEngine {
     if (pq) {
       pq.inputQueue.close();
       try { pq.generator.close(); } catch { /* already closed */ }
+      pq.launch.release();
       this.persistentQueries.delete(sessionId);
     }
   }

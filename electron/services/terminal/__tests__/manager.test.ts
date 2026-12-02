@@ -46,7 +46,7 @@ const fakes = await vi.hoisted(async () => {
     }
   }
 
-  const state = { nextFile: '/bin/zsh', lastPty: null as FakePty | null };
+  const state = { nextFile: '/bin/zsh', lastPty: null as FakePty | null, lastOpts: null as unknown };
   return { FakePty, FakeSshSession, state };
 });
 
@@ -55,6 +55,7 @@ vi.mock('../pty.js', () => ({
   parseShellType: (s?: string | null) => s ?? 'default',
   createLocalPty: (opts: { command?: string }) => {
     const pty = new fakes.FakePty();
+    fakes.state.lastOpts = opts;
     fakes.state.lastPty = pty;
     return { pty, file: opts.command ?? fakes.state.nextFile, kill: () => pty.exit(0) };
   },
@@ -274,6 +275,23 @@ describe('TerminalManager session counts', () => {
 
       manager.close(agent);
       expect(manager.countSessions()).toEqual({ connections: 1, agents: 0 });
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it('starts an agent terminal with the extra environment and reports when it ends, whether it exits or is closed', () => {
+    const manager = new TerminalManager(() => null);
+    try {
+      const ended: string[] = [];
+      manager.createAgentTerminal({ command: 'claude', env: { CONDUIT_AGENT_TOKEN: 't1' }, onExit: () => ended.push('first') });
+      expect(fakes.state.lastOpts).toMatchObject({ command: 'claude', env: { CONDUIT_AGENT_TOKEN: 't1' } });
+      fakes.state.lastPty!.exit(0);
+      expect(ended).toEqual(['first']);
+
+      const second = manager.createAgentTerminal({ command: 'codex', onExit: () => ended.push('second') });
+      manager.close(second);
+      expect(ended).toEqual(['first', 'second']);
     } finally {
       manager.dispose();
     }

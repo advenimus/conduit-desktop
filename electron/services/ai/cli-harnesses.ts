@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { EngineType } from './engines/engine.js';
+import { AGENT_TOKEN_ENV } from '../agent-session-tokens.js';
 import { approveCursorConduitServer, ensureConduitServerApproved } from './agent-mcp-approval.js';
 
 const execFileAsync = promisify(execFile);
@@ -306,8 +307,12 @@ export function projectMcpConfigFiles(
 
   // Codex never reads .mcp.json. A trusted project's .codex/config.toml overrides
   // the user's global `conduit` entry, which may point at another Conduit build.
+  // Codex hands an MCP server only the variables it lists, so the session token is named here.
   if (id === 'codex') {
-    files.push({ relativePath: '.codex/config.toml', contents: tomlProjectConfig(server) });
+    files.push({
+      relativePath: '.codex/config.toml',
+      contents: tomlProjectConfig(server, [`env_vars = [${tomlString(AGENT_TOKEN_ENV)}]`]),
+    });
   }
 
   // Grok skips .mcp.json once it has imported Claude settings; its project

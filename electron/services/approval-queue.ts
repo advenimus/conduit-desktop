@@ -4,6 +4,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { currentCaller, type Caller } from './request-caller.js';
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -70,6 +71,7 @@ export interface QuestionNotifier {
 interface Waiting {
   readonly question: Question;
   readonly settle: (answer: Answer) => void;
+  readonly caller: Caller | null;
 }
 
 export class ApprovalQueue {
@@ -84,7 +86,7 @@ export class ApprovalQueue {
     if (!input.vault.id || !input.vault.name.trim()) throw new Error('A question must name its vault');
     const question: Question = { ...input, choices: CHOICES[input.kind], request_id: randomUUID() };
     return new Promise<Answer>((settle) => {
-      this.waiting.set(question.request_id, { question, settle });
+      this.waiting.set(question.request_id, { question, settle, caller: currentCaller() });
       this.notifier?.asked(question);
     });
   }
@@ -107,5 +109,12 @@ export class ApprovalQueue {
   /** Denies everything still waiting, for example when the vault locks. */
   denyAll(note: string | null): void {
     for (const id of [...this.waiting.keys()]) this.answer(id, { choice: 'deny', note });
+  }
+
+  /** Denies what external agents are still waiting on, when "Allow external agents" is turned off. */
+  denyFromOutside(note: string | null): void {
+    for (const [id, entry] of [...this.waiting]) {
+      if (entry.caller === 'outside') this.answer(id, { choice: 'deny', note });
+    }
   }
 }

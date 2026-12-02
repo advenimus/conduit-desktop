@@ -163,6 +163,8 @@ export type SecretRequestType = 'SecretCreate' | 'SecretRotate' | 'SecretCommit'
 export class ConduitClient {
   private socketPath: string;
   private agent: AgentIdentity = { id: randomUUID(), pid: process.pid, client: null };
+  // Set only when Conduit started this agent; without it the app counts the caller as an external agent.
+  private readonly sessionToken = process.env.CONDUIT_AGENT_TOKEN || null;
 
   private constructor(socketPath: string) {
     this.socketPath = socketPath;
@@ -201,7 +203,8 @@ export class ConduitClient {
 
       socket.on('connect', () => {
         // Apps without session ownership ignore the extra field.
-        const requestJson = JSON.stringify({ ...request, agent: this.agent }) + '\n';
+        const token = this.sessionToken ? { token: this.sessionToken } : {};
+        const requestJson = JSON.stringify({ ...request, agent: this.agent, ...token }) + '\n';
         socket.write(requestJson);
       });
 

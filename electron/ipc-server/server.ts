@@ -36,6 +36,10 @@ import {
 } from './terminal-requests.js';
 import { hasConflict, lockedResponse, vaultFailure } from './vault-guard.js';
 import { isMcpHeld, mcpHeldResponse } from './mcp-hold.js';
+import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
+import { agentSessionTokens } from '../services/agent-session-tokens.js';
+import { runAsCaller } from '../services/request-caller.js';
+import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import { guardSecrets } from './secret-guard.js';
@@ -71,10 +75,19 @@ export { getSocketPath };
 
 // ---------- Request handler ----------
 
+const externalAgents: ExternalAgentsDeps = {
+  allowExternalAgents: () => readSettings().allow_external_agents,
+  tokens: agentSessionTokens,
+};
+
 export async function handleRequest(
-  request: { type: string; payload?: Record<string, unknown>; agent?: unknown },
+  request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
   state: AppState,
 ): Promise<IpcResponse> {
+  const caller = callerOf(request, externalAgents);
+  const refusal = externalAgentsRefusal(caller, externalAgents);
+  if (refusal) return refusal;
+
   const authState = state.authService?.getAuthState();
 
   // GetTierInfo is unauthenticated so the MCP server can always label its
@@ -99,8 +112,10 @@ export async function handleRequest(
   }
 
   const agent = parseAgentIdentity(request.agent);
-  return runWithAgentClaims(request, state, agent, () =>
-    guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent)),
+  return runAsCaller(caller, () =>
+    runWithAgentClaims(request, state, agent, () =>
+      guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent)),
+    ),
   );
 }
 
@@ -1891,7 +1906,8 @@ export async function startIpcServer(): Promise<void> {
       reject(err);
     });
 
-    server.listen(socketPath, () => {
+    // Never readable or writable by all users: on Windows that would add Everyone to the pipe's access list.
+    server.listen({ path: socketPath, readableAll: false, writableAll: false }, () => {
       if (!isPipe) {
         // Set permissions to owner-only (0o600) — only applies to Unix sockets
         try {

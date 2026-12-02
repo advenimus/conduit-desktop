@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalQueue, DENY_NOTE_MAX, parseAnswer, type QuestionInput } from '../approval-queue.js';
+import { runAsCaller } from '../request-caller.js';
 
 const VAULT = { id: '/vaults/work.conduit', name: 'work' };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -143,5 +144,34 @@ describe('parseAnswer', () => {
 
   it.each([[null], [undefined], ['once'], [{}], [{ choice: 'always' }], [{ choice: 'approve' }]])('refuses %j', (raw) => {
     expect(parseAnswer(raw)).toBeNull();
+  });
+});
+
+describe('questions from external agents when "Allow external agents" is turned off', () => {
+  it('denies only the questions asked while serving an outside program, with the note', async () => {
+    const queue = new ApprovalQueue();
+    const fromOutside = runAsCaller('outside', () => queue.ask(reveal({ agent_name: 'some program' })));
+    const fromConduit = runAsCaller('conduit', () => queue.ask(reveal({ agent_name: 'Claude' })));
+    const untagged = queue.ask(reveal());
+
+    queue.denyFromOutside('External agents were turned off.');
+
+    expect(await stateOf(fromOutside)).toEqual({ choice: 'deny', note: 'External agents were turned off.' });
+    expect(await stateOf(fromConduit)).toBe('waiting');
+    expect(await stateOf(untagged)).toBe('waiting');
+    expect(queue.listPending().map((q) => q.agent_name)).toEqual(['Claude', 'Claude Code']);
+  });
+
+  it("tags a question asked after an await inside the outside program's request", async () => {
+    const queue = new ApprovalQueue();
+    const answer = runAsCaller('outside', async () => {
+      await Promise.resolve();
+      return queue.ask(reveal());
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queue.listPending()).toHaveLength(1);
+    queue.denyFromOutside(null);
+    expect(queue.listPending()).toHaveLength(0);
+    expect(await answer).toEqual({ choice: 'deny', note: null });
   });
 });
