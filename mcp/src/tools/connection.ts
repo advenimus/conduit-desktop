@@ -87,7 +87,10 @@ export function connectionOpenDefinition() {
         },
         credential_id: {
           type: 'string',
-          description: 'Credential ID from the vault to use for authentication',
+          description:
+            'Credential ID from the vault to use for authentication. The host here is one you named, not a saved asset, ' +
+            'so Conduit asks the user before signing in with a stored credential; the call waits for their answer. ' +
+            'Use connection_open_entry to open a saved asset with its own login.',
         },
         username: {
           type: 'string',
