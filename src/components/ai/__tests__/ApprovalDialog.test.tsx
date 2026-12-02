@@ -87,4 +87,45 @@ describe("ApprovalDialog", () => {
     act(() => listeners.get(QUESTION_ANSWERED_EVENT)!({ payload: { request_id: "r1", answer: { choice: "once" } } }));
     expect(screen.queryByText("Local admin on web-01")).not.toBeInTheDocument();
   });
+
+  describe("typing a secret off its asset", () => {
+    const TYPE_SECRET = {
+      ...REVEAL,
+      request_id: "t1",
+      detail: {
+        type: "type_secret",
+        secrets: [
+          { secret_kind: "secret", target_id: "s1", target_name: "root", owner_name: "web-01", part: "value" },
+          { secret_kind: "credential", target_id: "c1", target_name: "db login", owner_name: null, part: "username" },
+        ],
+        destination: { kind: "session", name: "Local Shell", connection_type: "local_shell", address: null },
+      },
+    };
+
+    it("names the secrets, where they would be typed and the vault, and warns the destination could read them", () => {
+      render(<ApprovalDialog />);
+      ask(TYPE_SECRET);
+      expect(screen.getByText("Type a secret outside its asset?")).toBeInTheDocument();
+      expect(screen.getByText("root on web-01")).toBeInTheDocument();
+      expect(screen.getByText("db login (username)")).toBeInTheDocument();
+      expect(screen.getByText("Local Shell")).toBeInTheDocument();
+      expect(screen.getByText("Work")).toBeInTheDocument();
+      expect(screen.getByText(/could read what is typed/i)).toBeInTheDocument();
+      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Deny", "Allow once"]);
+    });
+
+    it("shows the address of a new connection or a web page", () => {
+      render(<ApprovalDialog />);
+      ask({ ...TYPE_SECRET, detail: { ...TYPE_SECRET.detail, destination: { kind: "new_connection", name: "SSH 203.0.113.5:22", connection_type: "ssh", address: "203.0.113.5:22" } } });
+      expect(screen.getByText("SSH 203.0.113.5:22")).toBeInTheDocument();
+      expect(screen.getByText(/a new connection/i)).toBeInTheDocument();
+    });
+
+    it("sends Deny so nothing is typed", async () => {
+      render(<ApprovalDialog />);
+      ask(TYPE_SECRET);
+      fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "t1", choice: "deny", note: "" }));
+    });
+  });
 });

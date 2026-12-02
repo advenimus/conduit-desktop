@@ -70,6 +70,7 @@ const USAGE_GUIDELINES = [
   '',
   '- You never need to see a password to use it. Secrets appear as refs: `{{secret:<id>|Label}}` in notes and knowledge articles, and `password_ref` / `totp_ref` from credential_read.',
   '- Put a ref straight into terminal_execute, terminal_send_keys, rdp_type, vnc_type, website_type, website_fill_input or connection_open. Conduit types the real value; output you read back shows the ref again.',
+  '- A secret is typed straight away only into a session of the asset it belongs to (or that signs in with that credential); for a web asset, only on a page of the site saved on it. Anywhere else, including a local shell, a server you name in connection_open, or connection_open with a credential_id, the user is asked first and the call waits for their answer.',
   '- Never paste a plain password into a command, note or article. Never put refs in website_execute_js (it is refused).',
   '- To make a new password, use secret_create with `generate` so the value is created in Conduit and never passes through you. To change one, use secret_rotate, apply `{{secret:<id>.pending}}` on the system, then secret_commit.',
   '- credential_read with `reveal: true` (or secret_reveal) asks the user to Allow or Deny showing a plain value. Use it only when the value itself must be shown to the user, and give a clear purpose.',

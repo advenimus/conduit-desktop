@@ -83,6 +83,8 @@ const externalAgents: ExternalAgentsDeps = {
 export async function handleRequest(
   request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
   state: AppState,
+  /** Fires when the caller's connection closes. */
+  signal?: AbortSignal,
 ): Promise<IpcResponse> {
   const caller = callerOf(request, externalAgents);
   const refusal = externalAgentsRefusal(caller, externalAgents);
@@ -114,7 +116,7 @@ export async function handleRequest(
   const agent = parseAgentIdentity(request.agent);
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>
-      guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent)),
+      guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent), { agent, signal }),
     ),
   );
 }
@@ -1826,6 +1828,8 @@ function keyNameToDomCode(key: string): string {
 
 function handleClient(socket: net.Socket, state: AppState): void {
   let data = '';
+  const closed = new AbortController();
+  socket.on('close', () => closed.abort());
   // Decode as a stream so multi-byte characters split across chunks stay intact.
   socket.setEncoding('utf8');
 
@@ -1850,7 +1854,7 @@ function handleClient(socket: net.Socket, state: AppState): void {
     const start = Date.now();
     console.log(`[ipc-server] Request: ${request.type}`);
 
-    handleRequest(request, state)
+    handleRequest(request, state, closed.signal)
       .then((response) => {
         const durationMs = Date.now() - start;
         if (response.type === 'Error') {

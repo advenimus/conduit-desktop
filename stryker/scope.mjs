@@ -8,6 +8,9 @@ export const securityParts = [
   'electron/ipc-server/external-agents.ts',
   'electron/services/agent-session-tokens.ts',
   'electron/services/request-caller.ts',
+  'electron/services/secrets/secret-typing-rule.ts',
+  'electron/ipc-server/secret-destination.ts',
+  'electron/ipc-server/secret-guard.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read
