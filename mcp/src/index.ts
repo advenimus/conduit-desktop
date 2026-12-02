@@ -17,7 +17,6 @@ import {
 
 import { ConduitClient, runWithCallSignal, type TierInfo } from './ipc-client.js';
 import { RateLimitManager, defaultRateLimits } from './rate-limiter.js';
-import { AuditLogger } from './audit.js';
 import { track } from './analytics.js';
 import { isTextResult } from './tool-result.js';
 import { toolErrorBody } from './tool-error.js';
@@ -88,9 +87,6 @@ async function main(): Promise<void> {
   }
 
   process.stderr.write(`Starting Conduit MCP server v${VERSION}\n`);
-
-  // Initialize audit logger
-  const auditLogger = AuditLogger.create();
 
   // Initialize rate limiter
   const rateLimiter = new RateLimitManager(defaultRateLimits());
@@ -171,7 +167,6 @@ async function main(): Promise<void> {
 
     // Check per-minute rate limit
     if (!rateLimiter.check(toolName)) {
-      auditLogger.logRateLimited(toolName, 'mcp-client', toolArgs);
       return {
         content: [
           {
@@ -208,7 +203,6 @@ async function main(): Promise<void> {
     try {
       const result = await runWithCallSignal(extra.signal, () => entry.handler(client!, toolArgs));
       const durationMs = Date.now() - start;
-      auditLogger.logSuccess(toolName, 'mcp-client', toolArgs, durationMs);
       process.stderr.write(`[mcp] Tool ${toolName} completed (${durationMs}ms)\n`);
 
       // Session-scoped rather than persistent: a per-install "first tool call
@@ -250,7 +244,6 @@ async function main(): Promise<void> {
     } catch (e) {
       const durationMs = Date.now() - start;
       const body = toolErrorBody(e);
-      auditLogger.logError(toolName, 'mcp-client', toolArgs, body.error, durationMs);
       process.stderr.write(`[mcp] Tool ${toolName} ERROR (${durationMs}ms): ${body.error}\n`);
 
       return {

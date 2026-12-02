@@ -38,6 +38,7 @@ import { registerSyncHandlers } from './sync.js';
 import { registerSyncReviewHandlers } from './sync-review.js';
 import { registerDashboardHandlers } from './dashboard.js';
 import { registerOpenTargetHandlers } from './open-target.js';
+import { registerAgentActivityHandlers } from './agent-activity.js';
 
 export function registerIpcHandlers(): void {
   const state = AppState.getInstance();
@@ -58,6 +59,7 @@ export function registerIpcHandlers(): void {
 
   // ── Approval commands ───────────────────────────────────────────────
   registerApprovalHandlers();
+  registerAgentActivityHandlers();
 
   // ── AI commands ─────────────────────────────────────────────────────
   registerAiHandlers(state);
