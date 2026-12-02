@@ -28,7 +28,11 @@ export interface Settings {
   beta_updates?: boolean;
   /** Lets programs outside Conduit use its tools; off by default. */
   allow_external_agents: boolean;
+  /** How external agents' calls are approved: one mode for all of them. */
+  external_agent_mode?: ExternalAgentMode;
 }
+
+export type ExternalAgentMode = "ask" | "ask_for_changes" | "full_auto";
 
 export { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS };
 

@@ -7,6 +7,7 @@ import { handlerAsksItself, requestClass, requestTool } from '../request-classes
 import { TOOL_CLASSES } from '../../services/ai/tool-classes.js';
 import { SECRET_REQUEST_TYPES } from '../handlers/secrets.js';
 import { KNOWLEDGE_REQUEST_TYPES } from '../handlers/knowledge.js';
+import { actingSessionId } from '../agent-requests.js';
 
 const notOwn = { isOwnSession: () => false };
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,29 @@ describe('which tool each request belongs to', () => {
     for (const type of types) {
       const tool = requestTool(type);
       expect([type, tool !== null && Object.hasOwn(TOOL_CLASSES, tool)]).toEqual([type, true]);
+    }
+  });
+});
+
+describe('approval classes and session claims', () => {
+  // Act requests that do not work in an open session: they open one, or change the vault.
+  const NO_SESSION = new Set([
+    'LocalShellCreate', 'ConnectionOpen', 'WebSessionCreate', 'CredentialCreate', 'CredentialDelete', 'EntryUpdateNotes',
+    'DocumentCreate', 'DocumentUpdate', 'SshKeyGenerate', 'CommandExecute', 'KbImportNotes',
+    'SecretCreate', 'SecretRotate', 'SecretCommit', 'SecretDiscard', 'SecretCapture',
+  ]);
+  const payload = { session_id: 's1', connection_id: 's1', id: 's1' };
+
+  it('claim-checks every request that acts in a session, so an approval never lets one agent act in another\'s', () => {
+    for (const type of handledRequestTypes()) {
+      if (requestClass({ type, payload }, notOwn) === 'look' || NO_SESSION.has(type)) continue;
+      expect([type, actingSessionId(type, payload)]).toEqual([type, 's1']);
+    }
+  });
+
+  it('keeps claim-checking the Look requests that still change what another agent sees', () => {
+    for (const type of ['RdpResize', 'WebSessionSwitchTab', 'WebSessionCloseTab', 'ConnectionClose', 'WebSessionClose']) {
+      expect([type, actingSessionId(type, payload)]).toEqual([type, 's1']);
     }
   });
 });

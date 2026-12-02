@@ -35,4 +35,19 @@ describe("AiTab", () => {
     fireEvent.click(toggle);
     expect(setSettings).toHaveBeenCalledWith({ ...settings, allow_external_agents: true });
   });
+
+  it("shows the one external agent approval mode, starting at Ask for changes, and changes it in the form", () => {
+    useAiStore.setState({ engineAvailability: {} as never, checkEngineAvailability: async () => {} });
+    const setSettings = vi.fn();
+    const settings = { default_engine: "claude-code", cli_font_size: 14, allow_external_agents: true, external_agent_mode: "ask_for_changes" };
+    render(<AiTab settings={settings as never} setSettings={setSettings} onClose={() => {}} />);
+
+    const select = screen.getByRole("combobox", { name: "External agent approval mode" }) as HTMLSelectElement;
+    expect(select.value).toBe("ask_for_changes");
+    expect([...select.options].map((o) => o.text)).toEqual(["Ask", "Ask for changes", "Full auto"]);
+    expect(screen.getByText(/One mode for every external agent\./)).toBeTruthy();
+
+    fireEvent.change(select, { target: { value: "full_auto" } });
+    expect(setSettings).toHaveBeenCalledWith({ ...settings, external_agent_mode: "full_auto" });
+  });
 });
