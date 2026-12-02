@@ -21,7 +21,7 @@ export function skipKeys(platform: string | null | undefined): string {
 }
 
 export const AUTO_UNLOCK_WARNING =
-  "Anyone who can use this computer while you are logged in to it can open this vault and see its passwords. AI agents and other programs on this computer can use it once you click or type in Conduit. Only turn this on for a computer that only you use and that locks with a password.";
+  "Anyone who can use this computer while you are logged in to it can open this vault and see its passwords. AI agents and other programs on this computer can use it as soon as Conduit starts. Only turn this on for a computer that only you use and that locks with a password.";
 
 export const AUTO_UNLOCK_SHORT_WARNING =
   "Anyone who can use this computer while you are logged in can open this vault. Locking still asks for the password, but closing or quitting Conduit and opening it again does not.";

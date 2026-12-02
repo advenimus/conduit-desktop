@@ -291,18 +291,13 @@ export function choiceFor(value: string): StartupChoice {
 }
 
 let reportersInstalled = false;
-let lastPresence = 0;
-const PRESENCE_THROTTLE_MS = 1_000;
 
 function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit"].includes(target.type));
 }
 
-/**
- * Tells main when a text field takes focus (Shift from then on is typing, not the escape hatch)
- * and when a person clicks or types (the MCP hold of spec 4.8 ends).
- */
+/** Tells main when a text field takes focus: Shift from then on is typing, not the escape hatch. */
 export function installStartupInputReporters(): void {
   if (reportersInstalled) return;
   reportersInstalled = true;
@@ -312,15 +307,6 @@ export function installStartupInputReporters(): void {
     focusReported = true;
     void invoke("startup_input_focus").catch(() => undefined);
   });
-  const present = (kind: "pointer" | "key") => (e: Event) => {
-    if (!e.isTrusted) return;
-    const now = Date.now();
-    if (now - lastPresence < PRESENCE_THROTTLE_MS) return;
-    lastPresence = now;
-    void invoke("startup_user_present", { kind }).catch(() => undefined);
-  };
-  document.addEventListener("pointerdown", present("pointer"), true);
-  document.addEventListener("keydown", present("key"), true);
 }
 
 /** The sign-in screen or onboarding is showing: Shift there is typing. */

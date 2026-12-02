@@ -39,7 +39,6 @@ export interface AutoUnlockDeps {
   /** Lock whatever is open, switch to `path`, record it as recent. */
   prepare(path: string): Promise<void>;
   open(req: PersonalOpenRequest, onRefused: OpenRefusedHook): Promise<unknown>;
-  holdMcp(): void;
 }
 
 const LOG = '[auto-unlock]';
@@ -119,8 +118,6 @@ export async function runAutoUnlock(deps: AutoUnlockDeps, a: AutoUnlockArgs): Pr
     deps.store.removeAll();
     console.info(`${LOG} the saved password no longer opens the vault; forgotten`);
   };
-  // The vault is readable before open() returns (the first sync cycle still runs), so hold MCP first.
-  deps.holdMcp();
   try {
     await deps.open(
       {

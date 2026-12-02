@@ -13,7 +13,6 @@ const SUBMIT = '[data-dialog-content] form button[type=submit]';
 export const CHECKBOX_TEXT = 'Unlock automatically at startup';
 export const KEEP_TEXT = 'Keep unlocking automatically at startup';
 export const AFTER_LOCK_LINE = 'Automatic unlock runs when Conduit starts.';
-export const HOLD_MESSAGE = 'Waiting for you to use Conduit';
 
 /** The sealed entries: {dataDir}/auto-unlock/*.auto.enc (macOS and Linux). */
 export function autoUnlockFiles(device) {

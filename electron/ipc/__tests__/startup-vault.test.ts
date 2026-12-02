@@ -20,7 +20,8 @@ const world = {
   user: 'user-a' as string | null,
 };
 
-vi.mock('electron', () => ({ ipcMain: { handle: (c: string, fn: Handler) => handlers.set(c, fn) } }));
+vi.mock('electron', () => ({ ipcMain: { handle: (c: string, fn: Handler) => handlers.set(c, fn) }, app: { getPath: () => tmp } }));
+vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => path.join(tmp, 'x.sock'), isNamedPipe: () => false }));
 vi.mock('../settings.js', () => ({
   readSettings: () => ({ last_vault_type: null, ...world.settings }),
   writeSettings: (s: Record<string, unknown>) => {
@@ -96,7 +97,7 @@ vi.mock('../vault-lock-flow.js', () => ({
 }));
 
 const sv = await import('../startup-vault.js');
-const { isMcpHeld, releaseMcpHold } = await import('../../ipc-server/mcp-hold.js');
+const { handleRequest } = await import('../../ipc-server/server.js');
 
 class FakeWindow extends EventEmitter {
   readonly sent: string[] = [];
@@ -108,6 +109,25 @@ class FakeWindow extends EventEmitter {
 
 const call = (channel: string, args?: unknown) => handlers.get(channel)!(null, args);
 const win = new FakeWindow();
+
+const serverVault = { isUnlocked: () => true, listEntries: () => [] };
+const serverState = {
+  mcpConnections: new Map(),
+  vault: serverVault,
+  currentVaultPath: WORK,
+  teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
+  getActiveVault: () => serverVault,
+  terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
+  rdpManager: { get: () => undefined },
+  vncManager: { get: () => undefined },
+  webManager: { listSessions: () => [] },
+};
+
+/** An MCP call from a program outside Conduit (no session token), with "Allow external agents" set as given. */
+async function externalAgentCall(allow: boolean) {
+  world.settings = { ...world.settings, allow_external_agents: allow, external_agent_mode: 'ask_for_changes' };
+  return handleRequest({ type: 'ConnectionList', payload: {}, agent: { id: 'a', pid: 1, client: 'some-program' } }, serverState as never);
+}
 
 beforeAll(() => {
   sv.initStartupVault({ switchSet: false });
@@ -122,18 +142,16 @@ beforeEach(() => {
   world.entries.clear();
   world.entries.set('L1', { password: 'saved', userId: 'user-a' });
   world.opened = [];
-  releaseMcpHold('test');
 });
 
-describe('startup vault runtime (docs/AUTO_UNLOCK.md 4.2 to 4.8)', () => {
-  it('plans once, unlocks automatically, holds MCP until a key press, and re-arms after a close', async () => {
+describe('startup vault runtime (docs/AUTO_UNLOCK.md 4.2 to 4.7)', () => {
+  it('plans once, unlocks automatically, lets an external agent in at once while the switch is on, and re-arms after a close', async () => {
     expect(await call('vault_startup_plan')).toEqual({ kind: 'personal', path: WORK, name: 'Work', auto: true });
     expect(await call('vault_startup_plan')).toEqual({ kind: 'none' });
     expect(await call('vault_auto_unlock', {})).toEqual({ ok: true });
     expect(world.opened).toEqual([{ source: 'auto_unlock', password: 'saved' }]);
-    expect(isMcpHeld()).toBe(true);
-    win.webContents.emit('before-input-event', {}, { type: 'keyDown', shift: false, alt: false });
-    expect(isMcpHeld()).toBe(false);
+    expect((await externalAgentCall(true)).type).toBe('Success');
+    expect((await externalAgentCall(false)).payload).toMatchObject({ code: 'EXTERNAL_AGENTS_OFF' });
     expect((await call('auto_unlock_status')) as { currentOn: boolean }).toMatchObject({ currentOn: true, savedPath: WORK });
 
     const { lockPersonalVault } = await import('../vault-lock-flow.js');
@@ -150,11 +168,10 @@ describe('startup vault runtime (docs/AUTO_UNLOCK.md 4.2 to 4.8)', () => {
     expect(await call('vault_startup_plan')).toEqual({ kind: 'none' });
   });
 
-  it('a typed unlock records the proof the checkbox needs, once, and never holds MCP', async () => {
+  it('a typed unlock records the proof the checkbox needs, once', async () => {
     fakeState.currentVaultPath = WORK;
     const { openPersonalAndFinish } = await import('../vault-unlock.js');
     await openPersonalAndFinish(fakeState as never, { path: WORK, password: 'typed', source: 'vault_unlock' });
-    expect(isMcpHeld()).toBe(false);
     world.entries.clear();
     expect(await call('auto_unlock_enable', { proof: { kind: 'recent-unlock' } })).toMatchObject({ currentOn: true });
     expect(world.entries.get('L1')).toEqual({ password: 'typed', userId: 'user-a' });
@@ -172,12 +189,5 @@ describe('startup vault runtime (docs/AUTO_UNLOCK.md 4.2 to 4.8)', () => {
     expect(world.entries.size).toBe(0);
     expect(world.settings.startup_vault).toMatchObject({ kind: 'personal', path: WORK });
     await expect(call('startup_vault_set', { kind: 'personal', path: 'relative.conduit' })).rejects.toThrow();
-  });
-
-  it('a pointer report releases the hold at once', async () => {
-    const { holdMcpUntilInput } = await import('../../ipc-server/mcp-hold.js');
-    holdMcpUntilInput();
-    await call('startup_user_present', { kind: 'pointer' });
-    expect(isMcpHeld()).toBe(false);
   });
 });
