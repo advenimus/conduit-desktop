@@ -9,6 +9,31 @@ import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import { logAudit } from '../services/audit.js';
 import { updateLastVaultContext } from './settings.js';
+import { lockTeamVault } from './vault-locks.js';
+import { lockPersonalVault } from './vault-lock-flow.js';
+
+const TEAM_VAULT_ID_REQUIRED_MESSAGE = 'Choose a team vault to open.';
+
+function requireTeamVaultId(args: unknown): string {
+  const id = (args as { teamVaultId?: unknown } | null | undefined)?.teamVaultId;
+  if (typeof id !== 'string' || id === '') throw new Error(TEAM_VAULT_ID_REQUIRED_MESSAGE);
+  return id;
+}
+
+/**
+ * The window shows one vault until it can show several, so a team vault that opened replaces
+ * the personal vault in main too, and sessions of a vault no longer open close. If the personal
+ * vault cannot be locked, the team vault closes again instead of both staying open.
+ */
+async function showOnlyTeamVault(state: AppState): Promise<void> {
+  try {
+    await lockPersonalVault(state);
+    await state.closeSessionsOf([]);
+  } catch (err) {
+    await lockTeamVault(state);
+    throw err;
+  }
+}
 
 export function registerTeamVaultHandlers(): void {
   const state = AppState.getInstance();
@@ -28,25 +53,26 @@ export function registerTeamVaultHandlers(): void {
     return result;
   });
 
-  ipcMain.handle('team_vault_open', async (_e, args: { teamVaultId: string }) => {
+  ipcMain.handle('team_vault_open', async (_e, args: unknown) => {
+    const teamVaultId = requireTeamVaultId(args);
     await state.closeAllSessions();
-    const vault = await mgr.openTeamVault(args.teamVaultId);
-    updateLastVaultContext('team', args.teamVaultId);
+    const vault = await mgr.openTeamVault(teamVaultId);
+    await showOnlyTeamVault(state);
+    updateLastVaultContext('team', teamVaultId);
 
     logAudit(state, {
       action: 'vault_access', targetType: 'vault',
-      targetId: args.teamVaultId,
+      targetId: teamVaultId,
     });
 
     return {
       filePath: vault.getFilePath(),
-      teamVaultId: args.teamVaultId,
+      teamVaultId,
     };
   });
 
   ipcMain.handle('team_vault_close', async () => {
-    await state.closeAllSessions();
-    mgr.closeTeamVault();
+    await lockTeamVault(state);
     return { success: true };
   });
 

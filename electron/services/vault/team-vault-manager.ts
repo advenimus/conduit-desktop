@@ -236,9 +236,24 @@ export class TeamVaultManager {
    * 5. Start TeamSyncService
    */
   async openTeamVault(teamVaultId: string): Promise<ConduitVault> {
-    // Close any currently open team vault first
-    this.closeTeamVault();
+    // Reopening the open vault starts over; another open vault stays open until this one is ready.
+    if (this.activeVaultId === teamVaultId) this.closeTeamVault();
+    try {
+      return await this.openAndHold(teamVaultId);
+    } catch (err) {
+      this.releaseLockOfFailedOpen(teamVaultId);
+      throw err;
+    }
+  }
 
+  private releaseLockOfFailedOpen(teamVaultId: string): void {
+    if (!this.vaultLock?.holds(teamVaultId) || this.activeVaultId === teamVaultId) return;
+    this.vaultLock.releaseCloudLock(teamVaultId).catch((err) => {
+      console.warn('[team-vault] Failed to release cloud lock after a failed open:', err);
+    });
+  }
+
+  private async openAndHold(teamVaultId: string): Promise<ConduitVault> {
     const db = this.authService.getDb();
     const userId = this.requireUserId();
 
@@ -404,9 +419,9 @@ export class TeamVaultManager {
     }
   }
 
-  /** Two opens that overlapped: the later one takes the slot, as it always has. */
+  /** The one slot: the vault it held before (or an overlapping open's) is closed, not dropped. */
   private holdOpen(vault: ConduitVault, id: string, name: string | null, teamId: string): void {
-    if (this.activeVaultId !== null) this.openVaults.close(this.activeVaultId);
+    this.closeHeld({ releaseCloudLock: this.activeVaultId !== id });
     this.openVaults.open({ id, kind: 'team', vault, name, teamId });
     this.activeVault = vault;
     this.activeVaultId = id;
@@ -421,6 +436,11 @@ export class TeamVaultManager {
 
   /** Close the currently open team vault. */
   closeTeamVault(): void {
+    this.closeHeld({ releaseCloudLock: true });
+  }
+
+  /** The same vault opened twice at once shares one cloud lock: the later open keeps it. */
+  private closeHeld(opts: { releaseCloudLock: boolean }): void {
     const wasOpen = this.activeVaultId !== null;
     if (this.activeSync) {
       this.activeSync.stop();
@@ -433,7 +453,7 @@ export class TeamVaultManager {
     }
 
     // Release any held cloud lock
-    if (this.activeVaultId && this.vaultLock) {
+    if (opts.releaseCloudLock && this.activeVaultId && this.vaultLock) {
       this.vaultLock.releaseCloudLock(this.activeVaultId).catch((err) => {
         console.warn('[team-vault] Failed to release cloud lock on close:', err);
       });

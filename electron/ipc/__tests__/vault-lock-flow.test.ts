@@ -27,6 +27,7 @@ function fakeState(flags: FakeFlags = {}) {
         unlocked = false;
       },
       setOnMutation: (cb: unknown) => calls.push(cb === null ? 'vault.setOnMutation(null)' : 'vault.setOnMutation'),
+      getFilePath: () => '/vaults/mine.conduit',
     },
     chatStore: { lock: () => calls.push('chat.lock') },
     cloudSync: { disable: () => calls.push('cloud.disable') },
@@ -41,6 +42,8 @@ function fakeState(flags: FakeFlags = {}) {
       calls.push('closeAllSessions');
       if (flags.closeFails) throw new Error('rdp stuck');
     },
+    // No other vault is open, so a lock of this one closes every session.
+    closeSessionsOf: async () => state.closeAllSessions(),
   };
   return state;
 }

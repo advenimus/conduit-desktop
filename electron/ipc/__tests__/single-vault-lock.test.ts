@@ -12,6 +12,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false, ge
 const { AppState } = await import('../../services/state.js');
 const { lockPersonalVault, softLockPersonalVault } = await import('../vault-lock-flow.js');
 const { SessionRegistry, MANUAL, externalAgent } = await import('../../services/session-record.js');
+const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
 
 const PERSONAL = { kind: 'personal' as const, path: '/vaults/mine.conduit' };
 const TEAM = { kind: 'team' as const, vaultId: 'tv-1' };
@@ -24,19 +25,22 @@ function fakeState() {
     personalLockReason: null as string | null,
     currentMasterPassword: 'pw' as string | null,
     vaultWatcher: null,
-    vault: { isUnlocked: () => unlocked, lock: () => void (unlocked = false), setOnMutation: () => undefined },
+    vault: { isUnlocked: () => unlocked, lock: () => void (unlocked = false), setOnMutation: () => undefined, getFilePath: () => PERSONAL.path },
+    openVaults: new OpenVaultRegistry<{ getFilePath(): string }>(),
     chatStore: { lock: () => undefined },
     cloudSync: { disable: () => undefined },
     localBackup: { disable: () => undefined },
     appSync: { hasSession: () => unlocked, lock: async () => undefined },
     mcpConnections: new SessionRegistry(),
     sessions: new Map<string, unknown>(),
-    terminalManager: { dispose: () => closed.push('terminals') },
-    rdpManager: { closeAll: async () => void closed.push('rdp') },
-    vncManager: { disconnectAll: () => closed.push('vnc') },
-    webManager: { destroyAll: () => closed.push('web') },
-    commandExecutor: { closeAll: () => closed.push('commands') },
+    terminalManager: { dispose: () => closed.push('terminals'), close: (id: string) => closed.push(`terminal:${id}`) },
+    rdpManager: { closeAll: async () => void closed.push('rdp'), remove: async (id: string) => void closed.push(`rdp:${id}`) },
+    vncManager: { disconnectAll: () => closed.push('vnc'), disconnect: (id: string) => closed.push(`vnc:${id}`) },
+    webManager: { destroyAll: () => closed.push('web'), closeSession: (id: string) => closed.push(`web:${id}`) },
+    commandExecutor: { closeAll: () => closed.push('commands'), close: (id: string) => closed.push(`command:${id}`) },
     closeAllSessions: (): Promise<void> => AppState.prototype.closeAllSessions.call(s as never),
+    closeSessionsOf: (locked: unknown): Promise<void> => AppState.prototype.closeSessionsOf.call(s as never, locked as never),
+    closeSessions: (ids: readonly string[]): Promise<void> => AppState.prototype.closeSessions.call(s as never, ids),
   };
   return s;
 }
@@ -90,20 +94,48 @@ describe('manual and soft lock', () => {
   });
 });
 
-describe('single-vault rule: locking is global (changes when several vaults can be open)', () => {
-  it('locking the personal vault also closes sessions recorded against a team vault or no vault', async () => {
+describe('per-vault rule: a lock closes only its own vault\'s sessions', () => {
+  function withTeamOpen(s: ReturnType<typeof fakeState>) {
+    s.openVaults.open({ id: 'lineage-1', kind: 'personal', vault: s.vault });
+    s.openVaults.open({ id: TEAM.vaultId, kind: 'team', vault: { getFilePath: () => '/team/tv-1.conduit' } });
+  }
+
+  it('locking the personal vault while a team vault stays open closes only the personal vault\'s sessions', async () => {
     const s = fakeState();
+    withTeamOpen(s);
+    open(s, 'personal', PERSONAL);
+    open(s, 'agent', PERSONAL, true);
+    open(s, 'team', TEAM);
+    open(s, 'none', null);
+    await lockPersonalVault(asFlow(s));
+    expect(s.closed).toEqual(['terminal:personal', 'terminal:agent']);
+    expect([...s.mcpConnections.values()].map((r) => r.session_id)).toEqual(['team', 'none']);
+  });
+
+  it('with no other vault left open, locking the personal vault closes every session, of any vault or none', async () => {
+    const s = fakeState();
+    s.openVaults.open({ id: 'lineage-1', kind: 'personal', vault: s.vault });
     open(s, 'personal', PERSONAL);
     open(s, 'team', TEAM);
     open(s, 'none', null);
     await lockPersonalVault(asFlow(s));
+    expect(s.closed).toEqual(['terminals', 'rdp', 'vnc', 'web', 'commands']);
     expect(s.mcpConnections.size).toBe(0);
   });
 
-  it('the lock reason is one value for the app, not one per vault', () => {
-    const s = fakeState();
-    softLockPersonalVault(asFlow(s), 'open_elsewhere');
-    softLockPersonalVault(asFlow(s), 'update_required');
-    expect(s.personalLockReason).toBe('update_required');
+  it('a soft lock records its reason on the personal vault only; an open team vault has none', () => {
+    const state = AppState.getInstance();
+    const team = { getFilePath: () => '/team/tv-1.conduit' };
+    state.openVaults.open({ id: 'tv-1', kind: 'team', vault: team as never });
+    state.openVaults.open({ id: 'lineage-1', kind: 'personal', vault: state.vault });
+    try {
+      state.personalLockReason = 'open_elsewhere';
+      expect(state.openVaults.lockReason('lineage-1')).toBe('open_elsewhere');
+      expect(state.openVaults.lockReason('tv-1')).toBeNull();
+    } finally {
+      state.openVaults.close('tv-1');
+      state.openVaults.close('lineage-1');
+      state.personalLockReason = null;
+    }
   });
 });

@@ -13,7 +13,8 @@ const lastContext: unknown[][] = [];
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: Handler) => handlers.set(channel, fn) },
   dialog: {},
-  app: { getPath: () => '/tmp' },
+  app: { getPath: () => '/tmp', isPackaged: false, getVersion: () => '0.0.0' },
+  BrowserWindow: class {},
 }));
 vi.mock('../../services/audit.js', () => ({ logAudit: () => undefined }));
 vi.mock('../settings.js', () => ({
@@ -36,6 +37,8 @@ const { registerTeamVaultHandlers } = await import('../team-vault.js');
 const { registerVaultHandlers } = await import('../vault.js');
 const { SessionRegistry, MANUAL } = await import('../../services/session-record.js');
 const { TeamVaultManager } = await import('../../services/vault/team-vault-manager.js');
+const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
+const { AppState: RealAppState } = await vi.importActual<typeof import('../../services/state.js')>('../../services/state.js');
 
 function fakeVault(name: string) {
   const v = { name, unlocked: true, isUnlocked: () => v.unlocked, lock: () => void (v.unlocked = false), setOnMutation: () => undefined, getFilePath: () => `/vaults/${name}` };
@@ -55,6 +58,7 @@ function fakeState() {
     currentMasterPassword: 'pw' as string | null,
     vaultWatcher: null,
     mcpConnections: new SessionRegistry(),
+    openVaults: new OpenVaultRegistry(),
     teamVaultManager: {
       openTeamVault: async (id: string) => {
         calls.push(`team.open:${id}`);
@@ -74,6 +78,7 @@ function fakeState() {
       calls.push('closeAllSessions');
       s.mcpConnections.clear();
     },
+    closeSessionsOf: (locked: never) => RealAppState.prototype.closeSessionsOf.call(s as never, locked),
     chatStore: { lock: () => calls.push('chat.lock') },
     cloudSync: { disable: () => calls.push('cloud.disable') },
     localBackup: { disable: () => calls.push('local.disable') },
@@ -126,47 +131,71 @@ describe('team vault open and close', () => {
   });
 });
 
-describe('single-vault rule: personal and team are kept apart (changes when several vaults can be open)', () => {
-  // The main process does not lock the personal vault here: the vault hub and switcher lock it
-  // first. Creating a team vault (CreateTeamVaultDialog) opens it without that step.
-  it('opening a team vault leaves an unlocked personal vault unlocked, with its backups running', async () => {
+describe('until the window shows several vaults, the main process keeps personal and team vaults apart', () => {
+  it('opening a team vault locks an unlocked personal vault: its lease is released and its backups stop', async () => {
     await call('team_vault_open', { teamVaultId: 'tv-1' });
-    expect(state.personal.isUnlocked()).toBe(true);
-    expect(state.calls).not.toContain('appSync.lock');
-    expect(state.calls).not.toContain('cloud.disable');
+    expect(state.personal.isUnlocked()).toBe(false);
+    expect(state.calls).toContain('appSync.lock');
+    expect(state.calls).toContain('cloud.disable');
     expect(state.getActiveVault().name).toBe('tv-1');
   });
 
-  it('after the team vault closes, a personal vault left unlocked is the active vault again', async () => {
+  it('the personal vault locks only once the team vault opened; a failed open leaves it unlocked', async () => {
+    state.teamVaultManager.openTeamVault = async () => {
+      throw new Error('Team vault not found');
+    };
+    await expect(call('team_vault_open', { teamVaultId: 'tv-1' })).rejects.toThrow('Team vault not found');
+    expect(state.personal.isUnlocked()).toBe(true);
+    expect(state.calls).not.toContain('appSync.lock');
+  });
+
+  it('if the personal vault cannot be locked, the team vault that opened closes again', async () => {
+    state.appSync.lock = async () => {
+      throw new Error('publish failed');
+    };
+    await expect(call('team_vault_open', { teamVaultId: 'tv-1' })).rejects.toThrow('publish failed');
+    expect(state.teamVaultManager.getActiveVaultId()).toBeNull();
+    expect(lastContext).toEqual([]);
+  });
+
+  it('after the team vault closes, nothing is open: the personal vault stays locked', async () => {
     await call('team_vault_open', { teamVaultId: 'tv-1' });
     await call('team_vault_close');
     expect(state.getActiveVault()).toBe(state.personal);
-    expect(state.personal.isUnlocked()).toBe(true);
+    expect(state.personal.isUnlocked()).toBe(false);
   });
 
-  it('locking (the Lock button, idle or window close) locks only the personal vault; an open team vault stays open', async () => {
+  it('a team vault open request without a vault id is refused before any session closes', async () => {
+    openSession('ssh-1');
+    await expect(call('team_vault_open')).rejects.toThrow('Choose a team vault to open.');
+    expect(state.calls).toEqual([]);
+    expect(state.mcpConnections.size).toBe(1);
+  });
+});
+
+describe('locking locks every open vault', () => {
+  it('locking (the Lock button, idle or window close) with a team vault open closes it too', async () => {
     await call('team_vault_open', { teamVaultId: 'tv-1' });
     state.calls.length = 0;
     await call('vault_lock');
-    expect(state.calls).toContain('closeAllSessions');
-    expect(state.calls).not.toContain('team.close');
+    expect(state.calls).toContain('team.close');
     expect(state.personal.isUnlocked()).toBe(false);
-    expect(state.teamVaultManager.getActiveVaultId()).toBe('tv-1');
+    expect(state.teamVaultManager.getActiveVaultId()).toBeNull();
   });
 
-  it('with only a team vault open, locking does nothing: its sessions keep running', async () => {
+  it('with only a team vault open, locking closes it and its sessions', async () => {
     state.personal.unlocked = false;
     await call('team_vault_open', { teamVaultId: 'tv-1' });
     openSession('ssh-1');
     state.calls.length = 0;
     await call('vault_lock');
-    expect(state.calls).toEqual([]);
-    expect(state.mcpConnections.size).toBe(1);
-    expect(state.teamVaultManager.getActiveVaultId()).toBe('tv-1');
+    expect(state.calls).toEqual(['closeAllSessions', 'team.close']);
+    expect(state.mcpConnections.size).toBe(0);
+    expect(state.teamVaultManager.getActiveVaultId()).toBeNull();
   });
 });
 
-describe('single-vault rule: one team vault slot (changes when several vaults can be open)', () => {
+describe('one team vault slot until several can be open', () => {
   function managerWithOpenVault() {
     const mgr = new TeamVaultManager({ getDb: () => ({}), getAuthState: () => ({ isAuthenticated: false, user: null }) } as never);
     const first = fakeVault('tv-1');
@@ -174,14 +203,21 @@ describe('single-vault rule: one team vault slot (changes when several vaults ca
     return { mgr, first };
   }
 
-  it('opening a second team vault closes the first, even when the second fails to open', async () => {
+  it('a second team vault that fails to open leaves the first open', async () => {
     const { mgr, first } = managerWithOpenVault();
     const closed = vi.fn();
     mgr.onClosed(closed);
     await expect(mgr.openTeamVault('tv-2')).rejects.toThrow('Not authenticated');
+    expect(first.isUnlocked()).toBe(true);
+    expect(mgr.getActiveVaultId()).toBe('tv-1');
+    expect(mgr.getActiveVault()).toBe(first);
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it('reopening the open team vault closes it first, as before', async () => {
+    const { mgr, first } = managerWithOpenVault();
+    await expect(mgr.openTeamVault('tv-1')).rejects.toThrow('Not authenticated');
     expect(first.isUnlocked()).toBe(false);
     expect(mgr.getActiveVaultId()).toBeNull();
-    expect(mgr.getActiveVault()).toBeNull();
-    expect(closed).toHaveBeenCalledTimes(1);
   });
 });

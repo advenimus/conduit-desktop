@@ -1,6 +1,7 @@
 /**
  * Locking the personal vault (spec 6.4, 6.6). A manual lock (tray hide,
- * idle lock, switching vaults) closes every session, publishes and releases the lease. A soft
+ * idle lock, switching vaults) closes the vault's sessions (every session once no other vault is
+ * open), publishes and releases the lease. A soft
  * lock (another device took the vault over) clears the key and stops backups but leaves open
  * terminals, RDP, VNC, web sessions and running commands alone.
  */
@@ -20,7 +21,7 @@ export type LockFlowState = Pick<
   | 'appSync'
   | 'personalLockReason'
   | 'currentMasterPassword'
-  | 'closeAllSessions'
+  | 'closeSessionsOf'
 >;
 
 export type TeardownState = Pick<LockFlowState, 'vault' | 'cloudSync' | 'localBackup' | 'vaultWatcher' | 'currentMasterPassword'>;
@@ -48,7 +49,7 @@ export function teardownBackupServices(state: TeardownState): void {
 export async function lockPersonalVault(state: LockFlowState, cause: LockCause = 'other'): Promise<boolean> {
   if (!state.vault.isUnlocked() && !state.appSync.hasSession()) return false;
   try {
-    await state.closeAllSessions();
+    await state.closeSessionsOf([{ kind: 'personal', path: state.vault.getFilePath() }]);
   } catch (err) {
     // The vault still locks: a session that fails to close must not keep the key in memory.
     console.error('[vault] closing sessions before lock failed', { name: errName(err) });

@@ -36,7 +36,8 @@ import { McpGatekeeper } from './mcp-gatekeeper.js';
 import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
-import { SessionRegistry, type SessionRecord } from './session-record.js';
+import { SessionRegistry, type SessionRecord, type SessionVault } from './session-record.js';
+import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
 
@@ -52,6 +53,18 @@ export interface Session {
 
 /** One open session, manual or agent-opened (see session-record.ts). */
 export type McpConnection = SessionRecord;
+
+type SessionManagers = Pick<AppState, 'mcpConnections' | 'rdpManager' | 'vncManager' | 'webManager' | 'commandExecutor' | 'terminalManager'>;
+
+async function closeOneSession(state: SessionManagers, id: string): Promise<void> {
+  switch (state.mcpConnections.get(id)?.connection_type) {
+    case 'rdp': return state.rdpManager.remove(id);
+    case 'vnc': return state.vncManager.disconnect(id);
+    case 'web': return state.webManager.closeSession(id);
+    case 'command': return state.commandExecutor.close(id);
+    default: return state.terminalManager.close(id);
+  }
+}
 
 // ---------- AppState ----------
 
@@ -276,6 +289,28 @@ export class AppState {
     this.commandExecutor.closeAll();
     this.mcpConnections.clear();
     this.sessions.clear();
+  }
+
+  /** Close the sessions a lock of `locked` ends; every session once no other vault is open. */
+  async closeSessionsOf(locked: readonly SessionVault[]): Promise<void> {
+    const stillOpen = this.openVaults.list().map(vaultRefOf);
+    const scope = sessionsClosedByLock(this.mcpConnections.values(), locked, stillOpen);
+    if (scope.closeEverything) return this.closeAllSessions();
+    await this.closeSessions(scope.sessionIds);
+  }
+
+  /** Closes each session in its own manager; one that fails to close keeps its record. */
+  async closeSessions(sessionIds: readonly string[]): Promise<void> {
+    const failed: unknown[] = [];
+    for (const id of sessionIds) {
+      try {
+        await closeOneSession(this, id);
+        this.mcpConnections.delete(id);
+      } catch (err) {
+        failed.push(err);
+      }
+    }
+    if (failed.length > 0) throw new AggregateError(failed, `${failed.length} session(s) did not close`);
   }
 
   /** Switch to a different vault file (callers lock the open vault first: lockVaultFromMain). */

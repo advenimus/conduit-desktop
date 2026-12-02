@@ -68,7 +68,7 @@ const fakeState = {
   currentVaultPath: path.join(tmp, 'default.conduit'),
   currentMasterPassword: null as string | null,
   vault: { isUnlocked: () => fakeState.currentMasterPassword !== null },
-  teamVaultManager: { getActiveVault: () => null },
+  teamVaultManager: { getActiveVault: () => null, getActiveVaultId: () => null },
   appSync: { lineageForPath: async () => world.lineage, currentLineageId: () => world.lineage },
   authService: {
     hasInitialized: () => true,

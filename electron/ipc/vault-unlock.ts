@@ -13,7 +13,7 @@ import type { PersonalOpenOutcome, PersonalOpenRequest } from '../services/sync/
 import { migrateToConduit } from '../services/vault/migration.js';
 import { PersonalVaultOpenError } from '../services/vault-session/open-personal-vault.js';
 import { completePersonalUnlock } from './vault-wiring.js';
-import { lockPersonalVault } from './vault-lock-flow.js';
+import { lockOpenVaults, lockTeamVault } from './vault-locks.js';
 import { updateRecentVaults } from './settings.js';
 import { emitPersonalUnlocked } from './vault-events.js';
 
@@ -103,6 +103,8 @@ export async function openPersonalAndFinish(
   } catch (err) {
     console.error('[vault] post-unlock setup failed', { source: req.source, name: errName(err) });
   }
+  // The window shows one vault until it can show several: the unlocked vault replaces a team vault.
+  await lockTeamVault(state);
   console.info('[vault] personal vault unlocked', { source: req.source, shared: outcome.shared, engine: outcome.engine });
   emitPersonalUnlocked({ source: req.source, lineageId: outcome.lineageId });
   return outcome;
@@ -129,7 +131,7 @@ export function registerPersonalUnlockHandlers(state: AppState): void {
   ipcMain.handle('vault_create', async (_e, args) => {
     const filePath = requireVaultPathArg(args);
     const password = requireMasterPassword(args);
-    await lockPersonalVault(state);
+    await lockOpenVaults(state);
     state.switchVault(filePath);
     await openPersonalAndFinish(state, { path: filePath, password, create: true, source: 'vault_create' });
     return filePath;
@@ -137,7 +139,7 @@ export function registerPersonalUnlockHandlers(state: AppState): void {
 
   ipcMain.handle('vault_open', async (_e, args) => {
     const filePath = requireVaultPathArg(args);
-    await lockPersonalVault(state);
+    await lockOpenVaults(state);
     state.switchVault(filePath);
     updateRecentVaults(filePath);
     return { filePath, exists: state.vault.exists() };
@@ -154,7 +156,7 @@ export function registerPersonalUnlockHandlers(state: AppState): void {
       newVaultPath,
       password,
     );
-    await lockPersonalVault(state);
+    await lockOpenVaults(state);
     state.switchVault(newVaultPath);
     await openPersonalAndFinish(state, { path: newVaultPath, password, source: 'migrate_legacy_vault' });
     return result;

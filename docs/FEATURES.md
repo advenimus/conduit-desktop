@@ -235,12 +235,14 @@ A structured memory that agents and the user build up about every asset. Data co
 - Markdown notes with GitHub-style Write/Preview editor, formatting toolbar, and `!!secret!!` syntax for masking sensitive inline text
 
 ### Auto-Lock
-- Manual lock via menu or Cmd+Shift+L
+- Manual lock via menu or Cmd+Shift+L; locking, closing the window to the tray, the idle lock and the screen lock all lock every open vault, personal and team
 - Optional "Lock the vault when idle" in Settings > Security: Off (default), 5, 15 or 30 minutes, or 1 hour
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
-- While it is on, the personal vault also locks when the computer's screen locks
-- Uses system idle time (checked every 30 s); applies to personal vaults only, never to an active team vault
-- An automatic lock is a normal lock: open connections close and the app returns to the locked state
+- While it is on, open vaults also lock when the computer's screen locks
+- Uses system idle time (checked every 30 s)
+- Each vault locks on its own: a lock closes the connections opened from that vault; connections not opened from a vault (a local shell, a quick connect) close once no vault is left open
+- An automatic lock is a normal lock: the app returns to the locked state
+- One vault is open at a time: opening a team vault locks the personal vault, and unlocking a personal vault closes the open team vault. A team vault that fails to open leaves the vault that was open as it was
 
 ### Quick Unlock (Biometric)
 - **Touch ID / Apple Watch unlock** (macOS): Unlock personal vaults using Touch ID, Apple Watch, or system password instead of re-entering the master password

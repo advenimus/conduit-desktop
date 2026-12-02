@@ -39,6 +39,8 @@ const personalVault = {
   getVaultId: () => 'vault-id',
   isCloudSyncEnabled: () => false,
   setOnMutation: () => undefined,
+  isUnlocked: () => false,
+  exists: () => true,
 };
 const fakeState = {
   currentVaultPath: '/vaults/Work.conduit',
@@ -47,7 +49,13 @@ const fakeState = {
   vaultWatcher: null,
   vault: personalVault,
   teamOpen: false,
-  teamVaultManager: { getActiveVault: () => (fakeState.teamOpen ? teamVault : null) },
+  teamVaultManager: {
+    getActiveVault: () => (fakeState.teamOpen ? teamVault : null),
+    getActiveVaultId: () => (fakeState.teamOpen ? 'tv-1' : null),
+    closeTeamVault: () => void (fakeState.teamOpen = false),
+  },
+  closedSessionsOf: [] as unknown[],
+  closeSessionsOf: async (locked: unknown) => void fakeState.closedSessionsOf.push(locked),
   getActiveVault: () => (fakeState.teamOpen ? teamVault : personalVault),
   chatStore: { exists: () => true, unlock: () => undefined },
   authService: { getAuthState: () => ({ isAuthenticated: false, user: null }) },
@@ -62,7 +70,9 @@ const fakeState = {
     snapshotForBackup: async () => undefined,
     lineageForPath: async () => 'L1',
     currentLineageId: () => 'L1',
+    hasSession: () => false,
   },
+  switchVault: (p: string) => void (fakeState.currentVaultPath = p),
 };
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => fakeState } }));
 
@@ -79,6 +89,7 @@ beforeEach(() => {
   fakeState.personalLockReason = 'open_elsewhere';
   fakeState.currentMasterPassword = null;
   fakeState.teamOpen = false;
+  fakeState.closedSessionsOf = [];
   registerPersonalUnlockHandlers(fakeState as never);
   registerBiometricHandlers();
 });
@@ -99,11 +110,34 @@ describe('personal unlock', () => {
   });
 });
 
-describe('single-vault rule: one selected personal vault (changes when several vaults can be open)', () => {
-  it('a personal unlock does not close an open team vault, which stays the active vault', async () => {
+describe('until the window shows several vaults, a personal unlock replaces an open team vault', () => {
+  it('a personal unlock closes an open team vault and its sessions, so the unlocked personal vault is the active vault', async () => {
     fakeState.teamOpen = true;
     await call('vault_unlock', { masterPassword: 'typed' });
     expect(opened).toHaveLength(1);
-    expect(fakeState.getActiveVault()).toBe(teamVault);
+    expect(fakeState.teamOpen).toBe(false);
+    expect(fakeState.closedSessionsOf).toEqual([[{ kind: 'team', vaultId: 'tv-1' }]]);
+    expect(fakeState.getActiveVault()).toBe(personalVault);
+  });
+
+  it('choosing another personal vault file closes an open team vault before the unlock prompt shows', async () => {
+    fakeState.teamOpen = true;
+    await call('vault_open', { filePath: '/vaults/Other.conduit' });
+    expect(fakeState.teamOpen).toBe(false);
+    fakeState.currentVaultPath = '/vaults/Work.conduit';
+  });
+
+  it('a refused personal unlock leaves the open team vault open', async () => {
+    fakeState.teamOpen = true;
+    const open = fakeState.appSync.openPersonalVault;
+    fakeState.appSync.openPersonalVault = async () => {
+      throw new Error('Invalid master password');
+    };
+    try {
+      await expect(call('vault_unlock', { masterPassword: 'wrong' })).rejects.toThrow('Invalid master password');
+      expect(fakeState.teamOpen).toBe(true);
+    } finally {
+      fakeState.appSync.openPersonalVault = open;
+    }
   });
 });

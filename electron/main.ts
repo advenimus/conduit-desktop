@@ -20,6 +20,7 @@ import { readAll, writeAll } from './ipc/ui-state.js';
 import { readSettings } from './ipc/settings.js';
 import { windowBackground } from './services/appearance-palette.js';
 import { lockVaultFromMain } from './ipc/vault.js';
+import { lockAndHideOnClose } from './ipc/window-close-lock.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
 import { devServerUrl } from './services/env-config.js';
@@ -788,17 +789,7 @@ function createWindow(): BrowserWindow {
 
     if (!isQuitting()) {
       event.preventDefault();
-      // Lock the vault (backend) before hiding, then notify renderer
-      lockVaultFromMain('window-close').then((closed) => {
-        const teamOpen = AppState.getInstance().teamVaultManager.getActiveVault() !== null;
-        if (!mainWindow.isDestroyed() && (closed || teamOpen)) {
-          mainWindow.webContents.send('vault-locked-by-system', { reason: 'window-closed' });
-        }
-        mainWindow.hide();
-      }).catch((err) => {
-        console.error('[main] Failed to lock vault on hide:', err);
-        mainWindow.hide();
-      });
+      void lockAndHideOnClose(mainWindow, { lockEveryVault: lockVaultFromMain });
     }
   });
 
