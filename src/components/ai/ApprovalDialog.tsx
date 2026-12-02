@@ -3,26 +3,9 @@ import { invoke, listenSync } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { Button, Callout, Dialog, TextInput } from "../ui";
 
-export type Choice = "once" | "asset_in_chat" | "deny";
+import { QUESTION_TITLES, QuestionBody, type Choice, type Question } from "./ApprovalQuestionBody";
 
-export interface RevealDetail {
-  type: "reveal";
-  secret_kind: "credential" | "secret";
-  target_id: string;
-  target_name: string;
-  owner_name: string | null;
-  purpose: string;
-}
-
-/** A question from the main process's approval queue (electron/services/approval-queue.ts). */
-export interface Question {
-  request_id: string;
-  kind: "normal" | "always_ask";
-  choices: Choice[];
-  vault: { id: string; name: string };
-  agent_name: string | null;
-  detail: RevealDetail;
-}
+export type { Choice, Question, RevealDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
 
 export const QUESTION_ASKED_EVENT = "mcp:approval_request";
 export const QUESTION_ANSWERED_EVENT = "mcp:approval_resolved";
@@ -76,15 +59,12 @@ export default function ApprovalDialog() {
     }
   };
 
-  const agent = current.agent_name ?? "An AI agent";
-  const { detail } = current;
-  const what = detail.owner_name ? `${detail.target_name} on ${detail.owner_name}` : detail.target_name;
   const allowChoices = current.choices.filter((c): c is Exclude<Choice, "deny"> => c !== "deny");
 
   return (
     <Dialog
       open
-      title="Show a secret to an agent?"
+      title={QUESTION_TITLES[current.detail.type]}
       icon="lock"
       tone="warn"
       width={448}
@@ -113,19 +93,7 @@ export default function ApprovalDialog() {
       }
     >
       <div className="space-y-3">
-        <p className="text-ink">
-          <span className="font-semibold">{agent}</span> wants to see the plain value of{" "}
-          <span className="font-semibold">{what}</span> in the vault{" "}
-          <span className="font-semibold">{current.vault.name}</span>.
-        </p>
-        <div className="rounded-md border border-card-border bg-well px-3 py-2">
-          <p className="text-label text-ink-faint">Reason it gave</p>
-          <p className="text-body text-ink allow-select">{detail.purpose}</p>
-        </div>
-        <p className="text-body text-ink-muted">
-          Agents can type this secret without seeing it. Allow only if the value itself must be shown. The agent waits
-          until you answer.
-        </p>
+        <QuestionBody question={current} />
         <div className="space-y-1">
           <label htmlFor={noteId} className="text-label text-ink-faint">
             Note for the agent (optional)
