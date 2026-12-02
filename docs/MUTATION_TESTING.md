@@ -1,0 +1,67 @@
+# Mutation testing (desktop)
+
+Mutation testing changes small pieces of the code (flips a `>` to `>=`, empties a string, removes a call) and reruns the tests. If a test fails, the change (a "mutant") is killed. If every test still passes, the mutant survived, which means the tests would not notice that bug. The mutation score is the share of mutants killed.
+
+The desktop app uses [StrykerJS](https://stryker-mutator.io/) with the Vitest runner. Everything lives in `stryker/`.
+
+## Two configs
+
+| Config | Command | Mutates | Fails the run |
+|---|---|---|---|
+| Security | `npm run test:mutation` | `securityParts` in `stryker/scope.mjs` | Below 80 percent |
+| Report-only | `npm run test:mutation:report` | `reportAreas` in `stryker/scope.mjs`, minus tests and security parts | Never |
+
+Security parts are the code that keeps secrets and agent actions safe: the secret typing rule, trusted vault unlock and what ends it, approval rules, pairing and its encryption, the "Allow external agents" switch and the external agent approval mode, chat storage encryption and scrubbing. A module joins `securityParts` once its tests reach 80 percent. Each surviving mutant is either killed by a new test or noted as harmless with a reason in the ticket or PR.
+
+Report-only areas start with `electron/ipc-server/` and `electron/services/secrets/`. Add an area to `reportAreas` when a ticket asks for a report-only mutation run on it. A whole-repo run is not supported: many tests read source files as text (mirror checks, drift checks, generated-file checks such as the icon packs), and they fail once Stryker instruments those files.
+
+The list starts with `electron/services/secrets/secret-resolver.ts` (85.14 percent on the first run). Measured baselines of other security code, to lift before it joins the list:
+
+| Module | Score | Survived | No coverage |
+|---|---|---|---|
+| `electron/ipc-server/secret-guard.ts` | 67.59 | 35 | 0 |
+| `electron/services/secrets/secret-scrubber.ts` | 72.97 | 19 | 1 |
+| `electron/ipc-server/vault-guard.ts` | 68.92 | 14 | 9 |
+| `electron/services/reveal-approvals.ts` | 51.61 | 5 | 10 |
+
+## Incremental and full runs
+
+Both configs run incrementally by default. Stryker keeps the last results in `reports/mutation/<config>/stryker-incremental.json` and on the next run re-tests only mutants in code or tests that changed. The first run on a machine has no results file, so it tests everything.
+
+```bash
+# Before merging a change to a security part (incremental)
+npm run test:mutation
+
+# Nightly or before a release (full: every mutant re-tested)
+npm run test:mutation -- --force
+
+# Report-only areas (incremental)
+npm run test:mutation:report
+
+# Report-only areas (full)
+npm run test:mutation:report -- --force
+```
+
+`--force` still writes the results file, so the next incremental run starts from it.
+
+For a one-off look at a single file, pass `--mutate` and a separate results file so the stored results stay intact:
+
+```bash
+npm run test:mutation:report -- --mutate electron/services/reveal-approvals.ts --incrementalFile reports/mutation/scratch.json
+```
+
+To check the setup without testing mutants, add `--dryRunOnly`. It instruments the files and runs the tests once.
+
+## Reading the results
+
+- The terminal prints a table per file: score, killed, timed out, survived, no coverage, errors. Survivors are listed above it with file, line and the change.
+- The HTML report is at `reports/mutation/<config>/mutation.html`.
+- Timed-out mutants count as killed (the change made the code hang).
+- "No coverage" mutants are in code no test runs. They count against the score.
+
+## How the runs are set up
+
+- `stryker/vitest.config.ts` extends the root `vitest.config.ts` for Stryker only. Instrumented code is several times slower, so it raises the test timeout to 60 seconds and skips wall-clock budget tests (tests named "... within budget", "... quickly", "... in reasonable time", "... in a bounded time"; see `stryker/skip-timing-tests.ts`). Those measure speed, not behaviour, and the normal suite still runs them. Name new timing tests the same way.
+- `vitest.related` is on, so each run only loads tests that import the mutated files, directly or through other modules.
+- Stryker copies the repo into `.stryker-tmp/` and deletes it after a successful run. A failed run leaves it behind; it is gitignored and the root Vitest config skips it. Delete it by hand if it gets large.
+- Stryker reruns only Vitest tests in this repo. The MCP server (`mcp/`) and the backend (`appwrite/`) are not covered by these configs.

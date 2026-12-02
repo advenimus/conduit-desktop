@@ -1,0 +1,13 @@
+// Security parts held to the 80 percent mutation mark. Add a module here once its
+// tests reach the mark; the report-only config skips every file listed here.
+export const securityParts = [
+  'electron/services/secrets/secret-resolver.ts',
+];
+
+// Areas measured report-only. A whole-repo run is not supported: tests that read
+// source files as text (mirror, drift and generated-file checks) fail once those
+// files are instrumented.
+export const reportAreas = [
+  'electron/ipc-server/**/*.ts',
+  'electron/services/secrets/**/*.ts',
+];

@@ -7,7 +7,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    // Build output holds compiled copies of the tests (tsc emits __tests__ too).
-    exclude: [...configDefaults.exclude, "dist/**", "dist-electron/**", "release/**", ".verify/**", "appwrite/**"],
+    // Build output holds compiled copies of the tests (tsc emits __tests__ too);
+    // a failed Stryker run leaves sandbox copies in .stryker-tmp.
+    exclude: [...configDefaults.exclude, "dist/**", "dist-electron/**", "release/**", ".verify/**", ".stryker-tmp/**", "appwrite/**"],
   },
 });
