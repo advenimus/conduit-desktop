@@ -10,6 +10,6 @@ export function questionVaultOf(state: QuestionVaultSource): QuestionVault | nul
   const open = openVaultOf(state);
   if (!open) return null;
   if (open.kind === 'team') return { id: open.vaultId, name: state.teamVaultManager.getActiveVaultName() || 'Team vault' };
-  const file = open.path.split(/[/\\]/).pop() ?? '';
+  const file = open.path.replace(/.*[/\\]/, '');
   return { id: open.path, name: file.replace(/\.conduit$/, '') || 'Vault' };
 }

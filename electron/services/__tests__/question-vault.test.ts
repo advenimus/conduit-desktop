@@ -16,6 +16,14 @@ describe('questionVaultOf', () => {
     expect(questionVaultOf(source({ path: 'C:\\Users\\me\\default.conduit' }))).toEqual({ id: 'C:\\Users\\me\\default.conduit', name: 'default' });
   });
 
+  it('drops only the final .conduit from the file name', () => {
+    expect(questionVaultOf(source({ path: '/data/old.conduit.copy.conduit' }))?.name).toBe('old.conduit.copy');
+  });
+
+  it('falls back to a plain name when the path has no file name', () => {
+    expect(questionVaultOf(source({ path: '/data/' }))).toEqual({ id: '/data/', name: 'Vault' });
+  });
+
   it('names an open team vault by its own name', () => {
     expect(questionVaultOf(source({ teamId: 'tv1', teamName: 'Ops team' }))).toEqual({ id: 'tv1', name: 'Ops team' });
   });
