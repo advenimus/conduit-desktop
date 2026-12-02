@@ -19,6 +19,7 @@ import {
 } from './team-crypto.js';
 import type { AuthService } from '../auth/auth-service.js';
 import type { VaultLockService } from './vault-lock.js';
+import { OpenVaultRegistry } from '../open-vaults.js';
 import { getDataDir } from '../env-config.js';
 
 // ---------- Types ----------
@@ -53,7 +54,8 @@ export class TeamVaultManager {
   private activeTeamId: string | null = null;
   private readonly closedListeners: Array<() => void> = [];
 
-  constructor(authService: AuthService) {
+  /** The single slot above stays until every caller names its vault; the registry follows it. */
+  constructor(authService: AuthService, private readonly openVaults = new OpenVaultRegistry<ConduitVault>()) {
     this.authService = authService;
   }
 
@@ -392,10 +394,7 @@ export class TeamVaultManager {
         syncService.onMutation(mutation);
       });
 
-      this.activeVault = vault;
-      this.activeVaultId = teamVaultId;
-      this.activeVaultName = typeof vaultRow.name === 'string' ? vaultRow.name : null;
-      this.activeTeamId = vaultRow.team_id as string;
+      this.holdOpen(vault, teamVaultId, typeof vaultRow.name === 'string' ? vaultRow.name : null, vaultRow.team_id as string);
       this.activeSync = syncService;
 
       return vault;
@@ -403,6 +402,16 @@ export class TeamVaultManager {
       // Zero the VEK copy (sync service has its own copy)
       vek.fill(0);
     }
+  }
+
+  /** Two opens that overlapped: the later one takes the slot, as it always has. */
+  private holdOpen(vault: ConduitVault, id: string, name: string | null, teamId: string): void {
+    if (this.activeVaultId !== null) this.openVaults.close(this.activeVaultId);
+    this.openVaults.open({ id, kind: 'team', vault, name, teamId });
+    this.activeVault = vault;
+    this.activeVaultId = id;
+    this.activeVaultName = name;
+    this.activeTeamId = teamId;
   }
 
   /** Called after an open team vault is locked and closed. */
@@ -430,6 +439,7 @@ export class TeamVaultManager {
       });
     }
 
+    if (this.activeVaultId !== null) this.openVaults.close(this.activeVaultId);
     this.activeVaultId = null;
     this.activeVaultName = null;
     this.activeTeamId = null;
@@ -970,6 +980,9 @@ export class TeamVaultManager {
       .eq('id', teamVaultId);
 
     if (error) throw new Error(`Failed to rename vault: ${error.message}`);
-    if (this.activeVaultId === teamVaultId) this.activeVaultName = trimmed;
+    if (this.activeVaultId === teamVaultId) {
+      this.activeVaultName = trimmed;
+      if (this.openVaults.get(teamVaultId) !== null) this.openVaults.rename(teamVaultId, trimmed);
+    }
   }
 }

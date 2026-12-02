@@ -37,6 +37,8 @@ import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
 import { SessionRegistry, type SessionRecord } from './session-record.js';
+import { OpenVaultRegistry } from './open-vaults.js';
+import { PersonalOpenVault } from './personal-open-vault.js';
 
 // ---------- types ----------
 
@@ -79,8 +81,19 @@ export class AppState {
   readonly vaultAccess = new VaultAccessProxy();
   /** Personal-vault sync: leases, working copies and the merge engine (team vaults never use it). */
   readonly appSync: AppSyncManager;
+  /** Every open vault, personal and team, by vault id. */
+  readonly openVaults = new OpenVaultRegistry<ConduitVault>();
+  private readonly personalOpenVault = new PersonalOpenVault(this.openVaults);
+
   /** Why the personal vault is locked when another device took it over (MCP and IPC errors). */
-  personalLockReason: LockedReason | null = null;
+  get personalLockReason(): LockedReason | null {
+    return this.personalOpenVault.lockReason;
+  }
+
+  set personalLockReason(reason: LockedReason | null) {
+    this.personalOpenVault.lockReason = reason;
+  }
+
   /** Master password held in memory while vault is unlocked (for cloud sync re-encryption). */
   private _masterPasswordBuf: Buffer | null = null;
 
@@ -142,7 +155,7 @@ export class AppState {
     this.approvalQueue = new ApprovalQueue();
     this.authService = new AuthService();
     this.teamService = new TeamService(this.authService);
-    this.teamVaultManager = new TeamVaultManager(this.authService);
+    this.teamVaultManager = new TeamVaultManager(this.authService, this.openVaults);
     this.vaultLock = new VaultLockService(this.authService);
     this.teamVaultManager.setVaultLockService(this.vaultLock);
     this.networkLock = new NetworkLockService();
@@ -193,6 +206,7 @@ export class AppState {
       },
       access: this.vaultAccess,
       onSharedPathChanged: (change) => this.followSharedFile(change),
+      onSlotChanged: (lineageId) => this.personalOpenVault.follow(lineageId, this.vault),
     });
   }
 

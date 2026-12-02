@@ -84,6 +84,8 @@ export interface AppSyncManagerDeps {
   readonly logger?: SyncLogger;
   /** The open vault's shared file moved (rebind, Locate, rename): the app's vault path follows. */
   readonly onSharedPathChanged?: (change: SharedPathChange) => void;
+  /** The slot now holds the vault with this lineage id (open or soft-locked), or none. */
+  readonly onSlotChanged?: (lineageId: string | null) => void;
 }
 
 export interface PersonalOpenRequest {
@@ -127,7 +129,7 @@ export class AppSyncManager {
 
   constructor(private readonly deps: AppSyncManagerDeps) {
     this.logger = deps.logger ?? createConsoleLogger();
-    this.slot = new VaultSlot(this.logger);
+    this.slot = new VaultSlot<OpenedPersonalVault>(this.logger, (current) => deps.onSlotChanged?.(current?.lineageId ?? null));
   }
 
   /** The open or soft-locked vault (null while opening or closing). */

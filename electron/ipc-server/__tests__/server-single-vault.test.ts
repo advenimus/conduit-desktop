@@ -142,13 +142,12 @@ describe('MCP locked errors', () => {
     });
   });
 
-  // SUSPECTED BUG, pinned as it is today. The handler maps the read that raced the displacement to
-  // VAULT_LOCKED with its reason, but error replies are then scrubbed, the scrubber reads the
-  // blocked vault, and that throw rejects the whole request. The socket sends HANDLER_ERROR
-  // instead, so the agent never learns the vault is open elsewhere until the soft lock lands.
-  it('SUSPECTED BUG: a read that races the displacement rejects the request instead of answering VAULT_LOCKED', async () => {
+  it('a read that races the displacement answers VAULT_LOCKED with its reason, even though the reply cannot be scrubbed', async () => {
     state.personal.blocked = 'open_elsewhere';
-    await expect(outside('EntryList', LIST)).rejects.toMatchObject({ name: 'VaultLockedError', reason: 'open_elsewhere' });
+    expect(await outside('EntryList', LIST)).toEqual({
+      type: 'Error',
+      payload: { code: 'VAULT_LOCKED', message: OPEN_ELSEWHERE_MESSAGE, reason: 'open_elsewhere' },
+    });
   });
 
   it('the plan check still answers with no vault open', async () => {
