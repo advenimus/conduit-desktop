@@ -229,7 +229,9 @@ describe("the delete confirm inside Recently deleted (3.12.1, B19)", () => {
   async function openConfirm(): Promise<void> {
     invoke.mockImplementation(async (channel) => (channel === "sync_recently_deleted" ? [erasable] : null));
     render(<RecentlyDeletedPanel />);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete all permanently" }));
+    // The button is there but disabled until the list loads; a click before that does nothing.
+    await screen.findByText(erasable.title);
+    fireEvent.click(screen.getByRole("button", { name: "Delete all permanently" }));
   }
 
   it("stacks above the panel on the stacked layer, without the old z-[70] wrapper", async () => {
