@@ -313,7 +313,7 @@ export class ClaudeCodeEngine implements ChatEngine {
         const t1 = performance.now();
         console.log(`[claude-code-engine] Timing: cold-start setup=${(t1 - t0).toFixed(0)}ms`);
 
-        const generator = this.queryFn({
+        const generator = this.startQuery(launch, {
           prompt: inputQueue,
           options: {
             abortController,
@@ -522,6 +522,16 @@ export class ClaudeCodeEngine implements ChatEngine {
       parent_tool_use_id: null,
       session_id: sdkSessionId,
     };
+  }
+
+  /** Ends the agent's session token when the subprocess cannot start, since nothing else will. */
+  private startQuery(launch: AgentLaunchToken, args: Parameters<QueryFn>[0]): SdkQuery {
+    try {
+      return this.queryFn!(args);
+    } catch (err) {
+      launch.release();
+      throw err;
+    }
   }
 
   private buildMcpServers(launch: AgentLaunchToken): Record<string, unknown> {

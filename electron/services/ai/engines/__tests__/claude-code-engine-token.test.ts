@@ -35,4 +35,18 @@ describe('Claude chat engine session token', () => {
     expect(validWhileRunning).toBe(true);
     expect(agentSessionTokens.isValid(token)).toBe(false);
   });
+
+  it('ends the token when the chat subprocess fails to start', async () => {
+    const engine = new ClaudeCodeEngine({ getMcpServerPath: () => '/mcp/index.js' } as never);
+    let token: string | undefined;
+    (engine as unknown as { queryFn: unknown }).queryFn = (args: QueryOptions) => {
+      token = args.options.mcpServers?.conduit?.env.CONDUIT_AGENT_TOKEN;
+      throw new Error('spawn failed');
+    };
+    const session = await engine.createSession();
+    await engine.sendMessage(session.id, 'hello', () => {}).catch(() => undefined);
+
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(agentSessionTokens.isValid(token)).toBe(false);
+  });
 });
