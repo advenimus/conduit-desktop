@@ -1,6 +1,6 @@
 /**
  * The startup vault and automatic unlock in main (docs/AUTO_UNLOCK.md 4): the one-shot startup
- * attempt, the escape hatch, the re-arm after a close, the MCP hold, the proof record for turning
+ * attempt, the escape hatch, the re-arm after a close, the proof record for turning
  * it on, and the IPC channels. The decisions live in startup-vault-core.ts, auto-unlock-open.ts,
  * auto-unlock-enable.ts and auto-unlock-lifecycle.ts; this file connects them to Electron.
  */
@@ -12,7 +12,6 @@ import { AppState } from '../services/state.js';
 import { getAutoUnlockStore } from '../services/vault/auto-unlock-electron.js';
 import { getBiometricService } from '../services/vault/biometric.js';
 import { StartupSkip, probeMacModifiers } from '../services/vault/startup-modifiers.js';
-import { holdMcpUntilInput, releaseMcpHold } from '../ipc-server/mcp-hold.js';
 import { readSettings, updateRecentVaults, writeSettings } from './settings.js';
 import { StartupAttempt, decidePlan, parseStartupVault, type StartupPlan, type StartupVault } from './startup-vault-core.js';
 import { onPersonalLocked, onPersonalUnlocked } from './vault-events.js';
@@ -99,7 +98,7 @@ export function noteLaunchUrl(): void {
   launchHasUrl = true;
 }
 
-/** The escape-hatch collector, the re-arm on show, and key presses that release the MCP hold. */
+/** The escape-hatch collector and the re-arm on show. */
 export function attachStartupWindow(win: BrowserWindow): void {
   win.on('show', () => {
     const now = Date.now();
@@ -114,8 +113,7 @@ export function attachStartupWindow(win: BrowserWindow): void {
     if (!win.isDestroyed()) win.webContents.send(STARTUP_AGAIN_EVENT);
   });
   win.webContents.on('before-input-event', (_event, input) => {
-    if (skip.noteInput(input, Date.now())) return;
-    if (input.type === 'keyDown') releaseMcpHold('key');
+    skip.noteInput(input, Date.now());
   });
 }
 
@@ -189,7 +187,6 @@ function autoUnlockDeps(state: AppState) {
       updateRecentVaults(p);
     },
     open: (req: Parameters<typeof openPersonalAndFinish>[1], onRefused: Parameters<typeof openPersonalAndFinish>[2]) => openPersonalAndFinish(state, req, onRefused),
-    holdMcp: holdMcpUntilInput,
   };
 }
 
@@ -259,12 +256,10 @@ function listenForUnlockAndLock(): void {
   onPersonalUnlocked(({ source, lineageId }) => {
     if (source === 'auto_unlock') return;
     attempt.userUnlocked();
-    releaseMcpHold('unlock');
     recentUnlock = INTERACTIVE_SOURCES.has(source) ? { lineageId, at: Date.now() } : null;
   });
   onPersonalLocked(({ cause }) => {
     attempt.locked(cause === 'window-close', true);
-    releaseMcpHold('lock');
     recentUnlock = null;
   });
 }
@@ -284,9 +279,6 @@ export function registerStartupVaultHandlers(): void {
   });
   ipcMain.handle('startup_input_focus', () => {
     skip.noteInputFocus();
-  });
-  ipcMain.handle('startup_user_present', (_e, args) => {
-    if (record(args).kind === 'pointer' || !skip.isCollecting(Date.now())) releaseMcpHold('input');
   });
   ipcMain.handle('startup_vault_get', () => buildStartupStatus(state));
   ipcMain.handle('auto_unlock_status', () => buildStartupStatus(state));

@@ -272,7 +272,7 @@ A structured memory that agents and the user build up about every asset. Data co
   - A saved password that no longer works (changed on another device) is deleted at once; the normal prompt shows with a note and a checkbox to save the new one
   - Re-saved after a password change on this device or learned through sync; follows renames and moves
   - Turned off by Remove from Recents, Clear All, Sign Out, any change of signed-in account, releasing the vault and Make my own copy (the copy becomes the startup vault)
-  - After an automatic unlock, MCP calls get the locked error until you click or type in Conduit
+  - After an automatic unlock, external agents can use the vault at once if "Allow external agents" is on, under the external agent approval mode; with it off they stay refused
   - A small open-lock icon beside the vault name while it is on, a short toast after each automatic open, and a "Startup" badge with the same icon in the Vault Hub
   - Hold Shift (or Option on a Mac) as Conduit starts, click "Go to Vault Hub" on the opening screen, or start with `--no-startup-vault` to skip it once
   - All plans; desktop only (iOS already reopens with Face ID). Uninstalling Conduit leaves the data folder, and the sealed entry, in place

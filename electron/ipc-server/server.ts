@@ -35,7 +35,6 @@ import {
   parseSendKeysRequest,
 } from './terminal-requests.js';
 import { hasConflict, lockedResponse, vaultFailure } from './vault-guard.js';
-import { isMcpHeld, mcpHeldResponse } from './mcp-hold.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
@@ -141,8 +140,6 @@ export async function handleRequest(
       authenticated: !!authState?.user,
     });
   }
-
-  if (isMcpHeld()) return mcpHeldResponse();
 
   // Defense-in-depth: block MCP tool calls for tiers without mcp_enabled.
   // Free/Pro/Team all have mcp_enabled=true; local-mode users have no profile

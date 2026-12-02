@@ -1,7 +1,7 @@
 // Startup vault and automatic unlock, live (docs/AUTO_UNLOCK.md 8.2): the saved unlock survives a
 // relaunch, a lock keeps asking, the escape hatch and "Go to Vault Hub", a stale saved password, no
 // automatic take-over, a missing file, a startup vault without automatic unlock, sign-out and an
-// account switch, the MCP hold, and a team startup vault. Each scenario has its own folder.
+// account switch, external agents right after an automatic unlock, and a team startup vault. Each scenario has its own folder.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,10 +13,10 @@ import { emitLockScreen } from '../lib/lifecycle-flows.mjs';
 import { changeMasterPassword } from '../lib/settings-flows.mjs';
 import { dialogSelector, toastLog, toastMark, waitForToast } from '../lib/ui-forms.mjs';
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
+import { askAndAnswer } from '../lib/approval-flows.mjs';
 import {
   AFTER_LOCK_LINE,
   CHECKBOX_TEXT,
-  HOLD_MESSAGE,
   KEEP_TEXT,
   autoUnlockFiles,
   closeWindow,
@@ -348,17 +348,15 @@ async function accountSwitchForgets(ctx) {
 
 async function mcpAfterAutoUnlock(ctx) {
   const { d } = await autoUnlockedVault(ctx, 'u11');
-  const r = await relaunchAutomatic(ctx, d);
+  // The app's own start for the external agent mode, with "Allow external agents" on.
+  const r = await relaunchAutomatic(ctx, d, { settings: { allow_external_agents: true, external_agent_mode: undefined } });
   const dev = r.d;
   const mcp = await ctx.connectMcp(dev);
-  const held = await mcp.callToolRaw('entry_list', {});
-  ctx.check(held.isError && held.text.includes(HOLD_MESSAGE), `before anyone uses Conduit, MCP gets the locked error (${held.text.slice(0, 160)})`);
-  await ctx.ui.pressKey(dev, 'Shift');
-  const open = await ctx.waitFor(async () => {
-    const res = await mcp.callToolRaw('entry_list', {});
-    return res.isError ? null : res;
-  }, { timeoutMs: 15_000, label: 'MCP works after a key press' });
-  ctx.check(!open.isError, 'after a key press in the window, entry_list succeeds');
+  const look = await mcp.callToolRaw('entry_list', {});
+  ctx.check(!look.isError, `before anyone uses Conduit, an external agent's entry_list runs at once (${look.text.slice(0, 160)})`);
+  const act = await askAndAnswer(dev, () => mcp.callToolRaw('local_shell_create', {}), 'Deny');
+  ctx.check(act.question !== null && act.result.isError, 'an Act call still asks under Ask for changes; Deny refuses it');
+  ctx.step('no startup hold: Look runs at once, Act asks');
   await ctx.flows.lockVault(dev);
   const locked = await mcp.callToolRaw('entry_list', {});
   ctx.check(locked.isError && /VAULT_LOCKED|locked/i.test(locked.text), `after Lock, MCP gets the locked error again (${locked.text.slice(0, 160)})`);
@@ -395,7 +393,7 @@ export default {
     { id: 'startup-without-auto', title: 'Open at Startup from the Hub menu without a saved unlock: the prompt shows at start', run: startupWithoutAuto },
     { id: 'sign-out-forgets', title: 'Sign Out forgets the saved unlock', run: signOutForgets },
     { id: 'account-switch-forgets', title: 'Another account signing in forgets the saved unlock', run: accountSwitchForgets },
-    { id: 'mcp-after-auto-unlock', title: 'After an automatic unlock MCP waits for a key press, and a Lock stops it again', run: mcpAfterAutoUnlock },
+    { id: 'mcp-after-auto-unlock', title: 'After an automatic unlock an external agent works at once under its approval mode, and a Lock stops it', run: mcpAfterAutoUnlock },
     { id: 'team-startup', title: 'A team startup vault opens at start, from an opening screen with "Go to Vault Hub"', run: teamStartup },
   ],
 };
