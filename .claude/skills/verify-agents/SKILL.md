@@ -22,6 +22,7 @@ questions"). Every suite at once is the `verify` skill.
 | `approvals` | `agent-tab-login` | runs | The user opens a web asset; a tab an outside program opens on another site gets no login filled, and a tab it opens on the site saved in the asset does. |
 | `external-agents` | `outside-program-connects` | runs | An outside program (its MCP server started by the harness, not the app) lists the vault tools and reads the vault with `entry_list`; when it disconnects its MCP server exits. |
 | `external-agents` | `switch-off-refuses` | pending | With "Allow external agents" off the program is refused with the message; turned on in Settings it connects; turned off again it is refused. |
+| `external-agents` | `activity-names-the-agent` | runs | An outside program's `entry_info` call is in the agent activity log under the name it gave itself, marked self-declared, with the mode that let it run, and Settings > Agent activity shows it as "<name> (self-declared) in Vault, <entry>". |
 | `external-agents` | `one-mode-for-all` | pending | With the switch on, one approval mode covers every external agent and starts at Ask for changes. |
 
 A pending scenario is a skeleton: it never runs, shows `PENDING` with its reason, and never counts

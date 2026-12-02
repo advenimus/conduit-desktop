@@ -1,0 +1,206 @@
+/**
+ * One record of an agent's request on the socket: who sent it, what it did and where, how it
+ * ended and what allowed it. Built from facts gathered by the logger; never holds a response,
+ * an error message or a value the request carried, except the redacted summary.
+ */
+
+import { requestTool } from '../../ipc-server/request-classes.js';
+import type { ApprovalMode } from '../ai/approval-mode.js';
+import type { ToolClass } from '../ai/tool-classes.js';
+import type { Choice } from '../approval-queue.js';
+import type { Caller } from '../request-caller.js';
+
+export const ACTION_RECORD_VERSION = 1;
+const NAME_MAX = 64;
+const TEXT_MAX = 400;
+
+export type ActionResult = 'ran' | 'denied' | 'failed' | 'refused';
+
+export type RecordedApproval =
+  | 'none_needed'
+  | 'not_asked'
+  | 'once'
+  | 'asset_in_chat'
+  | 'denied'
+  | 'mode_ask'
+  | 'mode_ask_for_changes'
+  | 'mode_full_auto';
+
+const RESULTS: readonly ActionResult[] = ['ran', 'denied', 'failed', 'refused'];
+const APPROVALS: readonly RecordedApproval[] = [
+  'none_needed', 'not_asked', 'once', 'asset_in_chat', 'denied', 'mode_ask', 'mode_ask_for_changes', 'mode_full_auto',
+];
+const TOOL_CLASSES: readonly ToolClass[] = ['look', 'act', 'always-ask'];
+const CALLERS: readonly Caller[] = ['conduit', 'outside'];
+const VAULT_KINDS = ['personal', 'team'] as const;
+
+/** Codes for a request Conduit's own rules stopped before it ran. */
+const REFUSED_CODES = new Set([
+  'EXTERNAL_AGENTS_OFF', 'TIER_RESTRICTED', 'VAULT_LOCKED', 'SESSION_IN_USE', 'DESTINATION_CHANGED', 'CALLER_GONE',
+]);
+const DENIED_CODE = 'APPROVAL_DENIED';
+const THREW_CODE = 'HANDLER_ERROR';
+const UNKNOWN_CODE = 'UNKNOWN';
+const CODE_RE = /^[A-Z_]{1,64}$/;
+
+export interface RecordVault {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: 'personal' | 'team';
+}
+
+export interface RecordAsset {
+  /** The entry acted on, when known. */
+  readonly id: string | null;
+  readonly name: string | null;
+  readonly session_id: string | null;
+}
+
+/** What let a request through, noted while it ran: a user's answer or the mode. */
+export type NotedApproval =
+  | { readonly kind: 'answer'; readonly choice: Choice }
+  | { readonly kind: 'mode'; readonly mode: ApprovalMode };
+
+export interface ActionRecord {
+  readonly v: typeof ACTION_RECORD_VERSION;
+  readonly id: string;
+  readonly at: number;
+  readonly duration_ms: number;
+  /** The signed-in account when it ran; null in local mode. */
+  readonly user_id: string | null;
+  readonly agent: { readonly caller: Caller; readonly name: string | null; readonly self_declared: boolean };
+  /** Always null until agents run inside chats. */
+  readonly chat_id: string | null;
+  readonly tool: string;
+  readonly request: string;
+  readonly tool_class: ToolClass | null;
+  readonly vault: RecordVault | null;
+  readonly asset: RecordAsset | null;
+  readonly summary: string | null;
+  readonly result: ActionResult;
+  readonly error_code: string | null;
+  readonly approval: RecordedApproval;
+}
+
+interface Response {
+  readonly type: 'Success' | 'Error';
+  readonly payload: unknown;
+}
+
+export interface ActionFacts {
+  readonly id: string;
+  readonly at: number;
+  readonly durationMs: number;
+  readonly userId: string | null;
+  readonly caller: Caller;
+  readonly agentName: string | null;
+  readonly requestType: string;
+  readonly toolClass: ToolClass | null;
+  readonly vault: RecordVault | null;
+  readonly asset: RecordAsset | null;
+  /** Already redacted. */
+  readonly summary: string | null;
+  readonly approvals: readonly NotedApproval[];
+  readonly outcome: Response | 'threw';
+}
+
+function codeOf(payload: unknown): string {
+  const code = (payload as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && CODE_RE.test(code) ? code : UNKNOWN_CODE;
+}
+
+function resultOf(outcome: ActionFacts['outcome']): { result: ActionResult; error_code: string | null } {
+  if (outcome === 'threw') return { result: 'failed', error_code: THREW_CODE };
+  if (outcome.type === 'Success') return { result: 'ran', error_code: null };
+  const code = codeOf(outcome.payload);
+  if (code === DENIED_CODE) return { result: 'denied', error_code: code };
+  return { result: REFUSED_CODES.has(code) ? 'refused' : 'failed', error_code: code };
+}
+
+function approvalOf(approvals: readonly NotedApproval[], result: ActionResult): RecordedApproval {
+  const last = approvals.at(-1);
+  if (last === undefined) return result === 'refused' ? 'not_asked' : 'none_needed';
+  if (last.kind === 'mode') return `mode_${last.mode}`;
+  return last.choice === 'deny' ? 'denied' : last.choice;
+}
+
+export function buildActionRecord(facts: ActionFacts): ActionRecord {
+  const { result, error_code } = resultOf(facts.outcome);
+  return {
+    v: ACTION_RECORD_VERSION,
+    id: facts.id,
+    at: facts.at,
+    duration_ms: facts.durationMs,
+    user_id: facts.userId,
+    agent: { caller: facts.caller, name: facts.agentName?.slice(0, NAME_MAX) ?? null, self_declared: facts.caller === 'outside' },
+    chat_id: null,
+    tool: (requestTool(facts.requestType) ?? facts.requestType).slice(0, NAME_MAX),
+    request: facts.requestType.slice(0, NAME_MAX),
+    tool_class: facts.toolClass,
+    vault: facts.vault,
+    asset: facts.asset,
+    summary: facts.summary,
+    result,
+    error_code,
+    approval: approvalOf(facts.approvals, result),
+  };
+}
+
+// ---------- Reading back ----------
+
+type Raw = Record<string, unknown>;
+
+const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isText = (v: unknown): v is string => typeof v === 'string' && v.length <= TEXT_MAX;
+const isTextOrNull = (v: unknown): v is string | null => v === null || isText(v);
+const isTime = (v: unknown): v is number => Number.isFinite(v);
+const oneOf = <T>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
+
+function parseVault(v: unknown): RecordVault | null | undefined {
+  if (v === null) return null;
+  if (!isObject(v) || !isText(v.id) || !isText(v.name) || !oneOf(VAULT_KINDS, v.kind)) return undefined;
+  return { id: v.id, name: v.name, kind: v.kind };
+}
+
+function parseAsset(v: unknown): RecordAsset | null | undefined {
+  if (v === null) return null;
+  if (!isObject(v) || !isTextOrNull(v.id) || !isTextOrNull(v.name) || !isTextOrNull(v.session_id)) return undefined;
+  return { id: v.id, name: v.name, session_id: v.session_id };
+}
+
+function parseAgent(v: unknown): ActionRecord['agent'] | undefined {
+  if (!isObject(v) || !oneOf(CALLERS, v.caller) || !isTextOrNull(v.name) || typeof v.self_declared !== 'boolean') return undefined;
+  return { caller: v.caller, name: v.name, self_declared: v.self_declared };
+}
+
+/** A record read from storage, or null when it is not one this build wrote. */
+export function parseActionRecord(raw: unknown): ActionRecord | null {
+  if (!isObject(raw) || raw.v !== ACTION_RECORD_VERSION) return null;
+  const vault = parseVault(raw.vault);
+  const asset = parseAsset(raw.asset);
+  const agent = parseAgent(raw.agent);
+  const valid =
+    isText(raw.id) && isTime(raw.at) && isTime(raw.duration_ms) && isTextOrNull(raw.user_id) &&
+    agent !== undefined && isTextOrNull(raw.chat_id) && isText(raw.tool) && isText(raw.request) &&
+    (raw.tool_class === null || oneOf(TOOL_CLASSES, raw.tool_class)) && vault !== undefined && asset !== undefined &&
+    isTextOrNull(raw.summary) && oneOf(RESULTS, raw.result) && isTextOrNull(raw.error_code) && oneOf(APPROVALS, raw.approval);
+  if (!valid) return null;
+  return {
+    v: ACTION_RECORD_VERSION,
+    id: raw.id as string,
+    at: raw.at as number,
+    duration_ms: raw.duration_ms as number,
+    user_id: raw.user_id as string | null,
+    agent,
+    chat_id: raw.chat_id as string | null,
+    tool: raw.tool as string,
+    request: raw.request as string,
+    tool_class: raw.tool_class as ToolClass | null,
+    vault,
+    asset,
+    summary: raw.summary as string | null,
+    result: raw.result as ActionResult,
+    error_code: raw.error_code as string | null,
+    approval: raw.approval as RecordedApproval,
+  };
+}

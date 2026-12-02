@@ -4,6 +4,7 @@ import { gateExternalAgentCall, type ExternalAgentGateDeps } from '../external-a
 import { ApprovalQueue } from '../../services/approval-queue.js';
 import type { ApprovalMode } from '../../services/ai/approval-mode.js';
 import type { ToolClass } from '../../services/ai/tool-classes.js';
+import { collectApprovals } from '../../services/action-log/action-context.js';
 
 const VAULT = { id: '/vaults/work.conduit', name: 'work' };
 const OK = { type: 'Success' as const, payload: { ran: true } };
@@ -225,5 +226,22 @@ describe('the external agent approval gate', () => {
       code: 'APPROVAL_DENIED',
       message: 'The user did not allow this action (terminal_execute). Do not try it another way; ask the user what to do.',
     });
+  });
+});
+
+describe('what the gate notes for the action log', () => {
+  it('notes the mode when the mode lets a call run without asking', async () => {
+    const { run } = setup({ mode: 'full_auto', toolClass: 'act' });
+    const { notes, result } = collectApprovals(() => run());
+    await result;
+    expect(notes).toEqual([{ kind: 'mode', mode: 'full_auto' }]);
+  });
+
+  it('notes nothing for an agent Conduit started, or a call it refuses', async () => {
+    const own = collectApprovals(() => setup({ mode: 'full_auto' }).run('conduit'));
+    await own.result;
+    const refused = collectApprovals(() => setup({ vault: null }).run());
+    await refused.result;
+    expect([own.notes, refused.notes]).toEqual([[], []]);
   });
 });

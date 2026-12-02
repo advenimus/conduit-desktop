@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalQueue, ASKER_GONE_NOTE, DENY_NOTE_MAX, parseAnswer, type QuestionInput } from '../approval-queue.js';
 import { runAsCaller } from '../request-caller.js';
+import { collectApprovals } from '../action-log/action-context.js';
 
 const VAULT = { id: '/vaults/work.conduit', name: 'work' };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -232,5 +233,29 @@ describe('questions with no chat to scope an answer to', () => {
     void queue.ask(reveal({ chat_scope: true }));
     void queue.ask(reveal({ chat_scope: false }));
     expect(queue.listPending().map((q) => q.choices)).toEqual([['once', 'deny'], ['once', 'deny']]);
+  });
+});
+
+describe('the answer in the action log', () => {
+  it('is noted in the request that asked, so its record can say what allowed it', async () => {
+    const queue = new ApprovalQueue();
+    const asked = collectApprovals(() => queue.ask(reveal()));
+    const other = collectApprovals(() => Promise.resolve('no question'));
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    await asked.result;
+    await other.result;
+    expect(asked.notes).toEqual([{ kind: 'answer', choice: 'once' }]);
+    expect(other.notes).toEqual([]);
+  });
+
+  it('notes a deny, including the one for an asker that already left', async () => {
+    const queue = new ApprovalQueue();
+    const denied = collectApprovals(() => queue.ask(reveal()));
+    queue.answer(queue.listPending()[0].request_id, { choice: 'deny', note: null });
+    await denied.result;
+    const left = collectApprovals(() => queue.ask(reveal(), AbortSignal.abort()));
+    await left.result;
+    expect(denied.notes).toEqual([{ kind: 'answer', choice: 'deny' }]);
+    expect(left.notes).toEqual([{ kind: 'answer', choice: 'deny' }]);
   });
 });

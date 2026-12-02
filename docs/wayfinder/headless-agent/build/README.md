@@ -89,7 +89,7 @@ HITL:
 | [007](issues/007-the-allow-external-agents-switch.md) | The "Allow external agents" switch | 1 | AFK | ready-for-agent | 004, 005 |
 | [008](issues/008-external-agent-approval-mode-and-tool-classes.md) | External agent approval mode and tool classes | 1 | AFK | ready-for-agent | 003, 004, 007 |
 | [009](issues/009-remove-the-startup-hold-after-automatic-unlock.md) | Remove the startup hold after automatic unlock | 1 | AFK | ready-for-agent | 008 |
-| [010](issues/010-desktop-action-log.md) | Desktop action log | 1 | AFK | needs-owner-decision | 002, 008 |
+| [010](issues/010-desktop-action-log.md) | Desktop action log | 1 | AFK | ready-for-agent | 002, 008 |
 | [011](issues/011-characterisation-tests-for-today-s-single-vault-behaviour.md) | Characterisation tests for today's single-vault behaviour | 2 | AFK | ready-for-agent | None |
 | [012](issues/012-spike-server-heartbeat-and-release-with-several-vaults-on-on.md) | Spike: server heartbeat and release with several vaults on one device | 2 | AFK | ready-for-agent | None |
 | [013](issues/013-expand-a-set-of-open-vaults-beside-the-single-vault.md) | Expand: a set of open vaults beside the single vault | 2 | AFK | ready-for-agent | 011 |
@@ -186,7 +186,7 @@ HITL:
 
 Decided on 2026-12-02 and no longer open: several personal vaults can be open at once, as well as several team vaults. Also decided that day: one "Allow external agents" switch, off by default, replaces approving each program, so there is no program identification decision. The tickets are written that way.
 
-- **D1.** What the desktop action log records, how long it keeps it, and where it is shown. External agents' program names are self-declared, so the log can only record what each program says about itself. Gates 010.
+- **D1.** Decided 2026-12-02: every agent action on a vault (agent, chat, tool, vault, asset, result, approval answer; self-declared names marked), kept 90 days, encrypted on this computer only, team vault actions also in the team audit log, shown on an "Agent activity" screen in Settings. Gates 010.
 - **D2.** Whether a tool call names its vault with a vault parameter or with a vault-qualified entry id. Gates 019, 020, 021.
 - **D3.** The final name of the vault panel ("Vaults" in the mockups), and how a long vault name such as "Birchwood Clinic" fits instead of being cut short. Gates 025, 026.
 - **D4.** Which Claude Code and Codex versions are supported, and how that is shown to the user. Gates 035, 044.
@@ -205,7 +205,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D17.** Notifications: a notification answered on the other device must update or vanish; clearing a phone notification the host already answered; the notification extension's limits and how it gets the pairing keys. Gates 097.
 - **D18.** How the pairing paid gate is enforced, and where "See plans" leads for Free users (within App Store rules). Gates 098.
 
-28 tickets wait on one of these decisions.
+27 tickets wait on one of these decisions.
 
 ## Work that needs a human or hardware
 

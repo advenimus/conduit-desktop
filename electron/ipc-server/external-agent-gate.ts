@@ -8,6 +8,7 @@ import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../services/approval-queue.js';
 import type { Caller } from '../services/request-caller.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
+import { noteApproval } from '../services/action-log/action-context.js';
 
 export interface GateRequest {
   readonly type: string;
@@ -48,8 +49,12 @@ export async function gateExternalAgentCall(
   if (ctx.caller !== 'outside') return next();
   const toolClass = deps.classOf(request);
   const vault = deps.openVault();
-  const outcome = decideToolCall({ mode: deps.mode(), toolClass, vaultOpen: vault !== null, covered: false });
-  if (outcome === 'run') return next();
+  const mode = deps.mode();
+  const outcome = decideToolCall({ mode, toolClass, vaultOpen: vault !== null, covered: false });
+  if (outcome === 'run') {
+    noteApproval({ kind: 'mode', mode });
+    return next();
+  }
   if (outcome === 'refuse') return deps.lockedResponse();
   if (outcome === 'ask_always' && deps.asksItself(request)) return next();
 

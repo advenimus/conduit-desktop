@@ -7,7 +7,7 @@ import { clickMenuItem, selectOption, setCheckbox } from './ui-forms.mjs';
 import { SELECTORS, clickIn, evaluateIn, existsIn, textIn } from './selectors.mjs';
 
 /** Settings dialog tab ids (src/components/settings/SettingsNav.tsx). */
-export const SETTINGS_TABS = ['general', 'appearance', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'backup', 'sync', 'mobile', 'team', 'account'];
+export const SETTINGS_TABS = ['general', 'appearance', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'ai/activity', 'backup', 'sync', 'mobile', 'team', 'account'];
 const SETTINGS_ROOT = SELECTORS.settingsRoot.hook;
 const IDLE_LOCK_SELECT = 'select[aria-label="Lock the vault when idle"]';
 const SYNC_TOOL_BUTTONS = ['Review changes', 'Recently deleted', 'Other copies'];

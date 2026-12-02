@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { currentCaller, type Caller } from './request-caller.js';
+import { approvalNoter } from './action-log/action-context.js';
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -128,11 +129,20 @@ export class ApprovalQueue {
   /** `stopped` fires when the asker no longer waits (its agent disconnected): the question is taken down. */
   ask(input: QuestionInput, stopped?: AbortSignal): Promise<Answer> {
     if (!input.vault.id || !input.vault.name.trim()) throw new Error('A question must name its vault');
-    if (stopped?.aborted) return Promise.resolve({ choice: 'deny', note: ASKER_GONE_NOTE });
+    // The answer comes from a screen; it is noted in the asker's request for the action log.
+    const note = approvalNoter();
+    if (stopped?.aborted) {
+      note({ kind: 'answer', choice: 'deny' });
+      return Promise.resolve({ choice: 'deny', note: ASKER_GONE_NOTE });
+    }
     const { chat_scope: _scope, ...asked } = input;
     const question: Question = { ...asked, choices: choicesFor(input), request_id: randomUUID() };
     stopped?.addEventListener('abort', () => this.answer(question.request_id, { choice: 'deny', note: ASKER_GONE_NOTE }), { once: true });
-    return new Promise<Answer>((settle) => {
+    return new Promise<Answer>((resolve) => {
+      const settle = (answer: Answer) => {
+        note({ kind: 'answer', choice: answer.choice });
+        resolve(answer);
+      };
       this.waiting.set(question.request_id, { question, settle, caller: currentCaller() });
       this.notifier?.asked(question);
     });

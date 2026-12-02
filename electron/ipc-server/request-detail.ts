@@ -36,11 +36,20 @@ function firstOf(payload: Payload, fields: readonly string[]): string | null {
   return null;
 }
 
-function targetOf(type: string, payload: Payload, names: DetailLookups): string | null {
+export type RequestTarget = { readonly kind: 'session' | 'entry'; readonly id: string };
+
+/** The session or entry a request acts on, by id. */
+export function requestTarget(type: string, payload: Payload): RequestTarget | null {
   const sessionId = type === 'ConnectionClose' ? str(payload.id) : firstOf(payload, SESSION_FIELDS);
-  if (sessionId !== null) return names.sessionName(sessionId);
+  if (sessionId !== null) return { kind: 'session', id: sessionId };
   const entryId = firstOf(payload, ENTRY_FIELDS);
-  return entryId === null ? null : names.entryName(entryId);
+  return entryId === null ? null : { kind: 'entry', id: entryId };
+}
+
+function targetOf(type: string, payload: Payload, names: DetailLookups): string | null {
+  const target = requestTarget(type, payload);
+  if (target === null) return null;
+  return target.kind === 'session' ? names.sessionName(target.id) : names.entryName(target.id);
 }
 
 function keysOf(data: unknown): string | null {
@@ -52,7 +61,8 @@ function keysOf(data: unknown): string | null {
   }
 }
 
-function summaryOf(type: string, payload: Payload): string | null {
+/** The command, text or address in the agent's own words, uncut. */
+export function requestSummary(type: string, payload: Payload): string | null {
   if (KEY_BYTES.has(type)) return keysOf(payload.data);
   if (type === 'ConnectionOpen') {
     const port = typeof payload.port === 'number' ? `:${payload.port}` : '';
@@ -77,6 +87,6 @@ export function describeRequest(
     tool: requestTool(request.type) ?? request.type,
     tool_class: toolClass,
     target: targetOf(request.type, payload, names),
-    summary: cut(summaryOf(request.type, payload)),
+    summary: cut(requestSummary(request.type, payload)),
   };
 }

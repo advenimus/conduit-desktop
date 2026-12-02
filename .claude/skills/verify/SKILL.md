@@ -57,7 +57,7 @@ not fail the run (unless `--strict`).
 - `writes-sync`: on Pro, MCP note and document writes show on the device and reach a second device.
 - `has-conflict`: a same-field conflict makes `entry_info` report `has_conflict: true` until it is resolved in the review panel.
 - `locked-and-elsewhere`: a locked vault returns `code: VAULT_LOCKED`; after a Free take-over from another device it returns `reason: open_elsewhere` and the device shows the locked-out dialog.
-- `audit`: every MCP call of the run is in the MCP audit log, in order, with the right outcome; secrets such as `api_key` show as `[REDACTED]`.
+- `audit`: MCP calls are in the app's encrypted agent activity log, in order, with their results; a locked vault's records are hidden; a secret such as an `api_key` value never reaches it.
 
 **ownership** (vault ownership and plan limits, `docs/PLAN_ENFORCEMENT.md`; `npm run verify:ownership`, about 3 minutes)
 - Owner and grace banners, grace ending with [Make my own copy], release and hand-over, release surviving a background re-acquire, the owner tag signed out and offline, the account device cap, the minimum app version, and the cloud backup plan gate. Details and wording: `.claude/skills/verify-ownership/SKILL.md`.

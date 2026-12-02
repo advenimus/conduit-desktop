@@ -7,7 +7,7 @@
 import path from 'node:path';
 import { app, ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import { getDataDir, getEnvConfig } from '../services/env-config.js';
+import { getDataDir } from '../services/env-config.js';
 import { VaultLockedError } from '../services/vault/vault.js';
 import {
   AI_ACTIVITY_DEFAULT,
@@ -38,7 +38,8 @@ import {
 } from '../services/dashboard/dashboard-args.js';
 import { ConnectionHistoryStore, HISTORY_FILE_NAME } from '../services/dashboard/connection-history-store.js';
 import { historyVaultKey } from '../services/dashboard/vault-key.js';
-import { auditLogPath, readAiActivity } from '../services/dashboard/ai-activity.js';
+import { aiActivityFrom } from '../services/dashboard/ai-activity.js';
+import { readAgentActivity } from '../services/action-log/agent-activity.js';
 import { ReachabilityChecker, type ReachabilityEntry } from '../services/dashboard/reachability.js';
 
 export const VAULT_LOCKED_MESSAGE = 'Vault is locked';
@@ -138,7 +139,10 @@ export function defaultDeps(state: DashboardAppState = AppState.getInstance()): 
       return store;
     },
     openedHistoryStore: () => store,
-    aiActivity: (limit) => readAiActivity({ logPath: auditLogPath(), environment: getEnvConfig().environment, limit }),
+    aiActivity: async (limit) => {
+      const { page } = readAgentActivity(AppState.getInstance(), { vaultId: null, agent: null, offset: 0, limit });
+      return aiActivityFrom(page.items);
+    },
     reachability: new ReachabilityChecker(),
     onQuit: (fn) => {
       app.on('will-quit', fn);
