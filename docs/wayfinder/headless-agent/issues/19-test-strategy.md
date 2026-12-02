@@ -32,7 +32,7 @@ Resolved 2026-12-02. The user's rules: test-first with the `mattpocock-skills:td
 | Layer | Runs | What goes in it |
 |---|---|---|
 | Vitest, root `vitest.config.ts` (about 420 test files in `electron/` and `src/`) | every change | All new logic, engines on stand-ins. Main process in `electron/services/<area>/__tests__/` (node environment, as today); UI in `src/`. |
-| MCP, `mcp/vitest.config.ts` (plain Node) | every change | Vault parameter on tools, tool classes (`mcp/src/tool-categories.ts`). |
+| MCP, `mcp/vitest.config.ts` (plain Node) | every change | Vault parameter on tools, tool classes (`mcp/src/tool-classes.ts`). |
 | Server, `appwrite/tests/unit` (`npm run test:server`) | every change | Pairing rows, relay messages, plan gates for pairing and scheduled chats. |
 | Live suites, `scripts/verify/` (real app, local Appwrite) | changed area; all for a release | End-to-end paths, below. |
 | Real-provider suite (new) | before release, and when a provider updates | Below. |

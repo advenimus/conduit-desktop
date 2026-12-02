@@ -68,6 +68,10 @@ _Avoid_: Permission mode, autonomy level
 An action that needs the user's OK in every approval mode, for example deleting an entry or revealing a password.
 _Avoid_: Protected action, dangerous action
 
+**Tool class**:
+What an approval mode looks at for each agent tool call: Look (reads, screenshots, opening a session to an asset), Act (types, clicks, runs or changes something) or Always-ask. Some calls change class with their details, for example a credential read that reveals the value is always-ask.
+_Avoid_: Tool category, risk level
+
 ### Phone and desktop
 
 **Host**:

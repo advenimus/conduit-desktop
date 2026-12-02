@@ -535,7 +535,7 @@ These sit in the research files and tickets 01 to 06. A later decision overrides
 **Tests named up front.**
 
 - Unit (Vitest, `electron/ipc-server/__tests__/` and `electron/services/secrets/__tests__/`): the secret typing rule (own asset, asset set to use the credential, matching web address, every other destination asks in every mode); tool classes and always-ask per mode.
-- MCP layer (`mcp/vitest.config.ts`): tool classes from `mcp/src/tool-categories.ts`.
+- MCP layer (`mcp/vitest.config.ts`): tool classes from `mcp/src/tool-classes.ts`.
 - External agents: switch off by default (fresh install and after the update); every outside call refused while off, with the message; calls allowed while on; Conduit's own agents pass with the switch off by their session token; locked vault stays closed; one mode for all, starting at Ask for changes; startup hold removed; log records the self-declared name.
 - Live suites (new): `approvals`, `external-agents`. Re-check the existing `mcp` suite and the `mcp-after-auto-unlock` scenario in `docs/AUTO_UNLOCK.md`, which expects the hold.
 - Mutation scope, held to 80 percent: the secret typing rule (first in line), approval rules, the "Allow external agents" switch and the external agent approval mode.
