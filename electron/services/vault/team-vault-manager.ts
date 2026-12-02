@@ -49,6 +49,7 @@ export class TeamVaultManager {
   private activeSync: TeamSyncService | null = null;
   private activeVault: ConduitVault | null = null;
   private activeVaultId: string | null = null;
+  private activeVaultName: string | null = null;
   private activeTeamId: string | null = null;
 
   constructor(authService: AuthService) {
@@ -63,6 +64,11 @@ export class TeamVaultManager {
   /** Get the currently open team vault's ID (null if none open). */
   getActiveVaultId(): string | null {
     return this.activeVaultId;
+  }
+
+  /** The open team vault's name as the user sees it (null if none open). */
+  getActiveVaultName(): string | null {
+    return this.activeVaultName;
   }
 
   /** Get the team ID for the currently open team vault (null if none open). */
@@ -387,6 +393,7 @@ export class TeamVaultManager {
 
       this.activeVault = vault;
       this.activeVaultId = teamVaultId;
+      this.activeVaultName = typeof vaultRow.name === 'string' ? vaultRow.name : null;
       this.activeTeamId = vaultRow.team_id as string;
       this.activeSync = syncService;
 
@@ -417,6 +424,7 @@ export class TeamVaultManager {
     }
 
     this.activeVaultId = null;
+    this.activeVaultName = null;
     this.activeTeamId = null;
   }
 
@@ -944,5 +952,6 @@ export class TeamVaultManager {
       .eq('id', teamVaultId);
 
     if (error) throw new Error(`Failed to rename vault: ${error.message}`);
+    if (this.activeVaultId === teamVaultId) this.activeVaultName = trimmed;
   }
 }

@@ -155,9 +155,6 @@ function getSocketPath(): string {
 
 // ---------- IPC Client ----------
 
-// Longer than the app's 60s reveal dialog timeout, so its Deny arrives before ours.
-const REVEAL_WAIT_MS = 75_000;
-
 export type KbRequestType =
   | 'KbContext' | 'KbSearch' | 'KbRead' | 'KbWrite' | 'KbLog' | 'KbVerify' | 'KbArchive' | 'KbImportNotes' | 'KbDismissMigration';
 
@@ -194,7 +191,8 @@ export class ConduitClient {
     return this.sendRequestWithTimeout(request, 30_000);
   }
 
-  private sendRequestWithTimeout(request: IpcRequest, timeoutMs: number): Promise<Record<string, unknown>> {
+  /** A null timeout waits as long as the app takes, for answers only the user can give. */
+  private sendRequestWithTimeout(request: IpcRequest, timeoutMs: number | null): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const socket = net.createConnection(this.socketPath);
       // Decode as a stream so multi-byte characters split across chunks stay intact.
@@ -231,6 +229,7 @@ export class ConduitClient {
         reject(new Error(`IPC connection error: ${err.message}`));
       });
 
+      if (timeoutMs === null) return;
       socket.setTimeout(timeoutMs, () => {
         socket.destroy();
         reject(new Error('IPC request timed out'));
@@ -321,10 +320,10 @@ export class ConduitClient {
     return this.sendRequest({ type, payload } as IpcRequest);
   }
 
-  /** With reveal, the app shows the user a dialog and answers only after Allow, Deny or its timeout. */
+  /** With reveal, the app asks the user and answers only once they do, however long that takes. */
   async credentialGet(id: string, reveal?: { purpose: string }): Promise<Record<string, unknown>> {
     if (!reveal) return this.sendRequest({ type: 'CredentialGet', payload: { id } });
-    return this.sendRequestWithTimeout({ type: 'CredentialGet', payload: { id, reveal: true, purpose: reveal.purpose } }, REVEAL_WAIT_MS);
+    return this.sendRequestWithTimeout({ type: 'CredentialGet', payload: { id, reveal: true, purpose: reveal.purpose } }, null);
   }
 
   async credentialCreate(

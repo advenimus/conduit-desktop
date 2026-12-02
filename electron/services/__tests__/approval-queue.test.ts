@@ -1,0 +1,147 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApprovalQueue, DENY_NOTE_MAX, parseAnswer, type QuestionInput } from '../approval-queue.js';
+
+const VAULT = { id: '/vaults/work.conduit', name: 'work' };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function reveal(overrides: Partial<QuestionInput> = {}): QuestionInput {
+  return {
+    kind: 'always_ask',
+    vault: VAULT,
+    agent_name: 'Claude Code',
+    detail: { type: 'reveal', secret_kind: 'secret', target_id: 's1', target_name: 'Local admin', owner_name: 'web-01', purpose: 'read it out' },
+    ...overrides,
+  };
+}
+
+/** Settles the promise's state without waiting on it: 'waiting' while it is still pending. */
+async function stateOf<T>(promise: Promise<T>): Promise<T | 'waiting'> {
+  return Promise.race([promise, Promise.resolve('waiting' as const)]);
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('ApprovalQueue', () => {
+  it('keeps a question waiting however much time passes', async () => {
+    const queue = new ApprovalQueue();
+    queue.setNotifier({ asked: vi.fn(), answered: vi.fn() });
+    const answer = queue.ask(reveal());
+    await vi.advanceTimersByTimeAsync(30 * DAY_MS);
+    expect(await stateOf(answer)).toBe('waiting');
+    expect(queue.listPending()).toHaveLength(1);
+  });
+
+  it('keeps a question waiting when nothing can show it, and lists it for a window opened later', async () => {
+    const queue = new ApprovalQueue();
+    const answer = queue.ask(reveal());
+    await vi.advanceTimersByTimeAsync(DAY_MS);
+    expect(await stateOf(answer)).toBe('waiting');
+    expect(queue.listPending()).toEqual([expect.objectContaining({ agent_name: 'Claude Code', vault: VAULT })]);
+  });
+
+  it('gives the first answer to the asker and ignores later ones', async () => {
+    const queue = new ApprovalQueue();
+    const answered = vi.fn();
+    queue.setNotifier({ asked: vi.fn(), answered });
+    const answer = queue.ask(reveal());
+    const [{ request_id }] = queue.listPending();
+
+    expect(queue.answer(request_id, { choice: 'deny', note: 'not now' })).toBe('accepted');
+    expect(queue.answer(request_id, { choice: 'once' })).toBe('not_waiting');
+
+    expect(await answer).toEqual({ choice: 'deny', note: 'not now' });
+    expect(answered).toHaveBeenCalledTimes(1);
+    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: 'not now' });
+    expect(queue.listPending()).toEqual([]);
+  });
+
+  it('offers Once, This asset in this chat, or Deny on a normal question', () => {
+    const queue = new ApprovalQueue();
+    void queue.ask(reveal({ kind: 'normal' }));
+    expect(queue.listPending()[0].choices).toEqual(['once', 'asset_in_chat', 'deny']);
+  });
+
+  it('offers only Once or Deny on an always-ask question', () => {
+    const queue = new ApprovalQueue();
+    void queue.ask(reveal({ kind: 'always_ask' }));
+    expect(queue.listPending()[0].choices).toEqual(['once', 'deny']);
+  });
+
+  it('refuses This asset in this chat on an always-ask question and keeps it waiting', async () => {
+    const queue = new ApprovalQueue();
+    const answer = queue.ask(reveal({ kind: 'always_ask' }));
+    const [{ request_id }] = queue.listPending();
+    expect(queue.answer(request_id, { choice: 'asset_in_chat' })).toBe('not_offered');
+    expect(await stateOf(answer)).toBe('waiting');
+    expect(queue.answer(request_id, { choice: 'once' })).toBe('accepted');
+    expect(await answer).toEqual({ choice: 'once' });
+  });
+
+  it('takes This asset in this chat on a normal question', async () => {
+    const queue = new ApprovalQueue();
+    const answer = queue.ask(reveal({ kind: 'normal' }));
+    expect(queue.answer(queue.listPending()[0].request_id, { choice: 'asset_in_chat' })).toBe('accepted');
+    expect(await answer).toEqual({ choice: 'asset_in_chat' });
+  });
+
+  it('shows each question, with its vault, to whatever can show it', () => {
+    const queue = new ApprovalQueue();
+    const asked = vi.fn();
+    queue.setNotifier({ asked, answered: vi.fn() });
+    void queue.ask(reveal());
+    expect(asked).toHaveBeenCalledWith(queue.listPending()[0]);
+    expect(asked.mock.calls[0][0]).toMatchObject({ vault: VAULT, kind: 'always_ask', detail: { target_name: 'Local admin' } });
+  });
+
+  it.each([
+    ['no vault id', { id: '', name: 'work' }],
+    ['no vault name', { id: '/vaults/work.conduit', name: '  ' }],
+  ])('refuses a question with %s', (_label, vault) => {
+    const queue = new ApprovalQueue();
+    expect(() => queue.ask(reveal({ vault }))).toThrow(/vault/);
+    expect(queue.listPending()).toEqual([]);
+  });
+
+  it('denies every waiting question at once, with a note, when told to (the vault locked)', async () => {
+    const queue = new ApprovalQueue();
+    const answered = vi.fn();
+    queue.setNotifier({ asked: vi.fn(), answered });
+    const first = queue.ask(reveal());
+    const second = queue.ask(reveal({ kind: 'normal' }));
+    queue.denyAll('The vault locked');
+    expect(await first).toEqual({ choice: 'deny', note: 'The vault locked' });
+    expect(await second).toEqual({ choice: 'deny', note: 'The vault locked' });
+    expect(answered).toHaveBeenCalledTimes(2);
+    expect(queue.listPending()).toEqual([]);
+  });
+
+  it('says an unknown question is not waiting', () => {
+    expect(new ApprovalQueue().answer('nope', { choice: 'once' })).toBe('not_waiting');
+  });
+});
+
+describe('parseAnswer', () => {
+  it('reads Once and This asset in this chat, dropping any note', () => {
+    expect(parseAnswer({ choice: 'once', note: 'ignored' })).toEqual({ choice: 'once' });
+    expect(parseAnswer({ choice: 'asset_in_chat' })).toEqual({ choice: 'asset_in_chat' });
+  });
+
+  it('reads Deny with its note trimmed, and no note as null', () => {
+    expect(parseAnswer({ choice: 'deny', note: '  use the ref instead  ' })).toEqual({ choice: 'deny', note: 'use the ref instead' });
+    expect(parseAnswer({ choice: 'deny', note: '   ' })).toEqual({ choice: 'deny', note: null });
+    expect(parseAnswer({ choice: 'deny', note: 42 })).toEqual({ choice: 'deny', note: null });
+    expect(parseAnswer({ choice: 'deny' })).toEqual({ choice: 'deny', note: null });
+  });
+
+  it('cuts a long note', () => {
+    expect(DENY_NOTE_MAX).toBe(500);
+    const answer = parseAnswer({ choice: 'deny', note: 'x'.repeat(600) });
+    expect(answer).toEqual({ choice: 'deny', note: 'x'.repeat(500) });
+  });
+
+  it.each([[null], [undefined], ['once'], [{}], [{ choice: 'always' }], [{ choice: 'approve' }]])('refuses %j', (raw) => {
+    expect(parseAnswer(raw)).toBeNull();
+  });
+});

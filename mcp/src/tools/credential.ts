@@ -140,7 +140,7 @@ export function credentialReadDefinition() {
       'put that ref in terminal_execute, terminal_send_keys, rdp_type, vnc_type, website_type, website_fill_input or ' +
       'connection_open and Conduit types the real value for you. You never need to see a password to use it. ' +
       'Set reveal: true only when the user truly needs the plain value shown (for example to read it out to them); ' +
-      'Conduit then asks the user to Allow or Deny, and the call fails if they deny or do not answer within a minute. ' +
+      'Conduit then asks the user and waits until they answer; the call fails with APPROVAL_DENIED, and any note they wrote, if they deny. ' +
       'has_conflict is true when devices saved different values and the conflict is not resolved yet.',
     inputSchema: {
       type: 'object' as const,

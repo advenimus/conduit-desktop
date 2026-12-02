@@ -134,7 +134,7 @@ export function secretRevealDefinition() {
     name: 'secret_reveal',
     description:
       'Ask the user to show you a secret\'s plain value. Conduit shows a dialog with your purpose; the call fails ' +
-      'with APPROVAL_DENIED if they deny or do not answer within a minute. Only use this when the value itself must ' +
+      'with APPROVAL_DENIED, and any note they wrote, if they deny; it waits until they answer. Only use this when the value itself must ' +
       'be shown to the user. To type a secret, use its ref instead.',
     inputSchema: {
       type: 'object' as const,
