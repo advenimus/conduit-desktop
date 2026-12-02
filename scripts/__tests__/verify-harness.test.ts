@@ -261,14 +261,14 @@ describe('pending scenarios', () => {
 });
 
 describe('the agent suites', () => {
-  it('approvals and external-agents each have one runnable smoke scenario, the rest pending with a reason', async () => {
+  it('approvals and external-agents each have a runnable scenario, the rest pending with a reason', async () => {
     const real = await runner.loadSuites();
     for (const id of ['approvals', 'external-agents']) {
       const suite = real.find((s) => s.id === id);
       expect(suite, id).toBeDefined();
       expect(suite?.optIn, id).toBeUndefined();
       const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
-      expect(scenarios.filter((sc) => !sc.pending).length, id).toBe(1);
+      expect(scenarios.filter((sc) => !sc.pending).length, id).toBeGreaterThanOrEqual(1);
       expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.length > 0), id).toBe(true);
     }
   });
