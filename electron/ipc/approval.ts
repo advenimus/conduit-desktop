@@ -23,6 +23,8 @@ export interface ApprovalDeps {
   queue: ApprovalQueue;
   getMainWindow(): QuestionWindow | null;
   onLocked(listener: () => void): void;
+  /** The open team vault locked or closed. */
+  onTeamVaultClosed(listener: () => void): void;
   clearScrubber(): void;
 }
 
@@ -32,6 +34,7 @@ function defaultDeps(): ApprovalDeps {
     queue: state.approvalQueue,
     getMainWindow: () => state.getMainWindow(),
     onLocked: (listener) => { onPersonalLocked(listener); },
+    onTeamVaultClosed: (listener) => { state.teamVaultManager.onClosed(listener); },
     clearScrubber: clearSecretScrubber,
   };
 }
@@ -64,9 +67,11 @@ export function registerApprovalHandlers(deps: ApprovalDeps = defaultDeps(), ipc
   // The renderer asks on mount, so a question asked before the window loaded is not lost.
   ipc.handle('approval_list_pending', async () => queue.listPending());
 
-  // A lock drops the scrubber's decrypted values and answers every waiting question with Deny.
-  deps.onLocked(() => {
+  // A lock (personal or team) drops the scrubber's decrypted values and answers every waiting question with Deny.
+  const vaultClosed = (): void => {
     queue.denyAll(LOCKED_NOTE);
     deps.clearScrubber();
-  });
+  };
+  deps.onLocked(vaultClosed);
+  deps.onTeamVaultClosed(vaultClosed);
 }

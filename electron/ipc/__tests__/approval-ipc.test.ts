@@ -23,17 +23,19 @@ function setup(win: ReturnType<typeof fakeWindow> | null) {
   const queue = new ApprovalQueue();
   const ipc = new FakeIpc();
   let lockListener: () => void = () => {};
+  let teamCloseListener: () => void = () => {};
   const clearScrubber = vi.fn();
   registerApprovalHandlers(
     {
       queue,
       getMainWindow: () => win as never,
       onLocked: (listener) => { lockListener = listener; },
+      onTeamVaultClosed: (listener) => { teamCloseListener = listener; },
       clearScrubber,
     },
     ipc,
   );
-  return { queue, ipc, lock: () => lockListener(), clearScrubber };
+  return { queue, ipc, lock: () => lockListener(), closeTeamVault: () => teamCloseListener(), clearScrubber };
 }
 
 beforeEach(() => vi.useRealTimers());
@@ -83,6 +85,15 @@ describe('approval IPC', () => {
     const answer = queue.ask(QUESTION);
     lock();
     expect(await answer).toEqual({ choice: 'deny', note: 'The vault locked.' });
+    expect(clearScrubber).toHaveBeenCalled();
+  });
+
+  it('denies every waiting question when the open team vault locks or closes, and drops the scrubber', async () => {
+    const { queue, closeTeamVault, clearScrubber } = setup(fakeWindow());
+    const answer = queue.ask({ ...QUESTION, vault: { id: 'team-v1', name: 'Clinic' } });
+    closeTeamVault();
+    expect(await answer).toEqual({ choice: 'deny', note: 'The vault locked.' });
+    expect(queue.listPending()).toEqual([]);
     expect(clearScrubber).toHaveBeenCalled();
   });
 });

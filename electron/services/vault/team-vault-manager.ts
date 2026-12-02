@@ -51,6 +51,7 @@ export class TeamVaultManager {
   private activeVaultId: string | null = null;
   private activeVaultName: string | null = null;
   private activeTeamId: string | null = null;
+  private readonly closedListeners: Array<() => void> = [];
 
   constructor(authService: AuthService) {
     this.authService = authService;
@@ -404,8 +405,14 @@ export class TeamVaultManager {
     }
   }
 
+  /** Called after an open team vault is locked and closed. */
+  onClosed(listener: () => void): void {
+    this.closedListeners.push(listener);
+  }
+
   /** Close the currently open team vault. */
   closeTeamVault(): void {
+    const wasOpen = this.activeVaultId !== null;
     if (this.activeSync) {
       this.activeSync.stop();
       this.activeSync = null;
@@ -426,6 +433,17 @@ export class TeamVaultManager {
     this.activeVaultId = null;
     this.activeVaultName = null;
     this.activeTeamId = null;
+    if (wasOpen) this.notifyClosed();
+  }
+
+  private notifyClosed(): void {
+    for (const listener of this.closedListeners) {
+      try {
+        listener();
+      } catch (err) {
+        console.error('[team-vault] a close listener failed', { name: err instanceof Error ? err.name : 'Error' });
+      }
+    }
   }
 
   /**
