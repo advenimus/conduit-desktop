@@ -2,6 +2,7 @@
 // "web-01" tab connects for real and carries believable output without touching any real machine.
 
 import { createRequire } from 'node:module';
+import { newHostKey } from './ssh-host-key.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -25,8 +26,8 @@ export function renderSession({ user, host, motd = '', history = [] }) {
  * comes from the login. Typed characters are echoed, Enter answers with a new prompt. Returns {port, close}.
  */
 export async function startMockSsh(run, { host, motd, history, typing = '' }) {
-  const { Server, utils } = require('ssh2');
-  const hostKey = utils.generateKeyPairSync('ed25519').private;
+  const { Server } = require('ssh2');
+  const hostKey = newHostKey();
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
     let user = 'deploy';
     client.on('authentication', (ctx) => {

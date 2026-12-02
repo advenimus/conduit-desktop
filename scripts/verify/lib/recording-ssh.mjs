@@ -2,13 +2,14 @@
 // can check exactly what reached a server without touching a real machine.
 
 import { createRequire } from 'node:module';
+import { newHostKey } from './ssh-host-key.mjs';
 
 const require = createRequire(import.meta.url);
 
 /** Starts the server on 127.0.0.1 with a free port. Returns {port, received(), close()}. */
 export async function startRecordingSsh() {
-  const { Server, utils } = require('ssh2');
-  const hostKey = utils.generateKeyPairSync('ed25519').private;
+  const { Server } = require('ssh2');
+  const hostKey = newHostKey();
   let received = '';
   const clients = new Set();
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
