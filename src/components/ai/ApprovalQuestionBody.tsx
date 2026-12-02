@@ -72,7 +72,7 @@ function RevealBody({ question, detail }: { question: Question; detail: RevealDe
         <p className="text-body text-ink allow-select">{detail.purpose}</p>
       </div>
       <p className="text-body text-ink-muted">
-        Agents can type this secret without seeing it. Allow only if the value itself must be shown. The agent waits
+        Agents can type this secret into its own asset without seeing it. Allow only if the value itself must be shown. The agent waits
         until you answer.
       </p>
     </>
