@@ -5,7 +5,7 @@ import { Button, Callout, Dialog, TextInput } from "../ui";
 
 import { QUESTION_TITLES, QuestionBody, type Choice, type Question } from "./ApprovalQuestionBody";
 
-export type { Choice, Question, RevealDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
+export type { Choice, Question, RevealDetail, ToolCallDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
 
 export const QUESTION_ASKED_EVENT = "mcp:approval_request";
 export const QUESTION_ANSWERED_EVENT = "mcp:approval_resolved";
