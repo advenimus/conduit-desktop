@@ -9,6 +9,13 @@ describe('tool classes', () => {
     expect(registered).toHaveLength(75);
   });
 
+  it('lets only always-ask tools say they need the user\'s approval', () => {
+    for (const [name, entry] of buildToolRegistry()) {
+      if (TOOL_CLASSES[name] === 'always-ask') continue;
+      expect([name, /requires user approval/i.test(entry.definition.description)]).toEqual([name, false]);
+    }
+  });
+
   it('stops the server from starting with a tool that has no class', () => {
     const { kb_log: _dropped, ...withoutOne } = TOOL_CLASSES;
     expect(() => buildToolRegistry(withoutOne)).toThrow('kb_log has no tool class');

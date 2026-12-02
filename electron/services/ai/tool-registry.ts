@@ -12,12 +12,9 @@ import { KB_AND_SECRET_TOOLS } from './tool-registry-kb.js';
 
 // ── Registry types ──────────────────────────────────────────────────────────
 
-export type ToolCategory = 'read' | 'execute' | 'write' | 'navigate' | 'credential' | 'connection';
-
 export interface ToolRegistryEntry {
   name: string;
   description: string;
-  category: ToolCategory;
   parameters: Record<string, unknown>;
   /** IPC request type for handleRequest(). Not needed if `execute` is provided. */
   ipcType?: string;
@@ -38,7 +35,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'terminal_execute',
-    category: 'execute',
     description:
       'Run a shell command (or multi-line script) in a terminal session and wait for it to finish. Returns the exit ' +
       'code and plain-text output; heredocs, quotes and comments run as written, and cd/exported variables persist. ' +
@@ -62,7 +58,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'terminal_read_pane',
-    category: 'read',
     description:
       'Read what the terminal shows as plain text, including scrollback — pass a higher `lines` value for more ' +
       'history. Works for full-screen programs (editors, pagers, installers) too.',
@@ -80,7 +75,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'terminal_send_keys',
-    category: 'execute',
     description:
       'Send keystrokes to a terminal session (\\r = Enter, \\x03 = Ctrl+C, \\e = Escape, \\x1b[A = arrow up) to answer ' +
       'prompts or drive REPLs and full-screen programs. Set wait_ms to get the program\'s response in the same call.',
@@ -102,7 +96,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'local_shell_create',
-    category: 'execute',
     description: 'Create a new local shell session on the machine running Conduit',
     parameters: {
       type: 'object',
@@ -120,7 +113,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'connection_list',
-    category: 'read',
     description:
       'List all connections (active and saved). Each entry includes id (session ID for terminal/RDP/VNC tools) and entry_id (vault entry ID for entry_info, entry_update_notes, entry_edit_notes, document_read tools). ' +
       'Active sessions have an owner: "you", "other_agent" (another AI agent is working in it; do not use it) or "free".',
@@ -129,7 +121,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'connection_open',
-    category: 'connection',
     description:
       'Open a new connection (SSH, RDP, or VNC) by specifying host/port/credentials manually. ' +
       'To open a saved vault connection, prefer connection_open_entry, which resolves host, port, ' +
@@ -152,7 +143,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'connection_open_entry',
-    category: 'connection',
     description:
       'Open a saved connection from the vault by its entry_id. Host, port, and credentials are resolved ' +
       'from the saved entry server-side. Works for ssh, rdp, and vnc entries. Get entry_id values from ' +
@@ -171,7 +161,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'connection_close',
-    category: 'connection',
     description: 'Close an active connection',
     parameters: {
       type: 'object',
@@ -188,14 +177,12 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'credential_list',
-    category: 'read',
     description: 'List all stored credentials (metadata only, no secrets)',
     parameters: { type: 'object', properties: {}, required: [] },
     ipcType: 'CredentialList',
   },
   {
     name: 'credential_create',
-    category: 'write',
     description: 'Store a new credential',
     parameters: {
       type: 'object',
@@ -214,7 +201,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'credential_read',
-    category: 'credential',
     description:
       'Read a credential without its secret values. Returns password_ref (and totp_ref): put the ref in a typing tool and Conduit types the value. ' +
       'reveal: true asks the user to Allow or Deny showing the plain value.',
@@ -232,7 +218,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'credential_delete',
-    category: 'write',
     description: 'Delete a credential',
     parameters: {
       type: 'object',
@@ -249,7 +234,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'website_screenshot',
-    category: 'read',
     description: 'Capture a screenshot of a web session. Returns base64-encoded image.',
     parameters: {
       type: 'object',
@@ -268,7 +252,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_read_content',
-    category: 'read',
     description: 'Extract content from a web page by CSS selector or entire page',
     parameters: {
       type: 'object',
@@ -288,7 +271,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_navigate',
-    category: 'navigate',
     description: 'Navigate to a URL in a web session',
     parameters: {
       type: 'object',
@@ -305,7 +287,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'website_click',
-    category: 'execute',
     description: 'Send a mouse click to a web session. Coordinates are in screenshot image space and auto-scaled.',
     parameters: {
       type: 'object',
@@ -329,7 +310,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_type',
-    category: 'execute',
     description: 'Type text in a web session at the currently focused element',
     parameters: {
       type: 'object',
@@ -344,7 +324,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_send_key',
-    category: 'execute',
     description: 'Send a keyboard event to a web session (key press, down, or up)',
     parameters: {
       type: 'object',
@@ -366,7 +345,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_mouse_move',
-    category: 'execute',
     description: 'Move the mouse cursor in a web session. Coordinates are in screenshot image space.',
     parameters: {
       type: 'object',
@@ -382,7 +360,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_mouse_drag',
-    category: 'execute',
     description: 'Perform a mouse drag operation in a web session',
     parameters: {
       type: 'object',
@@ -408,7 +385,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_mouse_scroll',
-    category: 'execute',
     description: 'Send a mouse scroll event to a web session',
     parameters: {
       type: 'object',
@@ -431,7 +407,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_get_dimensions',
-    category: 'read',
     description: 'Get the viewport dimensions of a web session',
     parameters: {
       type: 'object',
@@ -445,7 +420,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_click_element',
-    category: 'execute',
     description: 'Click an element by CSS selector in a web session. Uses DOM click() — works even if off-screen.',
     parameters: {
       type: 'object',
@@ -460,7 +434,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_fill_input',
-    category: 'execute',
     description: 'Fill an input field by CSS selector. Sets value with native setter + dispatches input/change events for React/Vue/Angular compatibility.',
     parameters: {
       type: 'object',
@@ -476,7 +449,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_get_elements',
-    category: 'read',
     description: 'Discover interactive elements on a web page: buttons, links, inputs, selects with text, selector, and bounds.',
     parameters: {
       type: 'object',
@@ -490,7 +462,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_execute_js',
-    category: 'execute',
     description: 'Execute JavaScript code in the web page context. Returns the result.',
     parameters: {
       type: 'object',
@@ -508,7 +479,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'website_list_tabs',
-    category: 'read',
     description: 'List all open tabs in a web session with their IDs, URLs, titles, and which tab is active',
     parameters: {
       type: 'object',
@@ -522,7 +492,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_create_tab',
-    category: 'navigate',
     description: 'Open a new tab in a web session. Optionally navigate to a URL. Max 12 tabs per session.',
     parameters: {
       type: 'object',
@@ -537,7 +506,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_close_tab',
-    category: 'navigate',
     description: 'Close a specific tab by ID in a web session',
     parameters: {
       type: 'object',
@@ -552,7 +520,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_switch_tab',
-    category: 'navigate',
     description: 'Switch the active tab in a web session',
     parameters: {
       type: 'object',
@@ -567,7 +534,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_go_back',
-    category: 'navigate',
     description: 'Navigate the active tab backward in browser history',
     parameters: {
       type: 'object',
@@ -581,7 +547,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_go_forward',
-    category: 'navigate',
     description: 'Navigate the active tab forward in browser history',
     parameters: {
       type: 'object',
@@ -595,7 +560,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_reload',
-    category: 'navigate',
     description: 'Reload the active tab in a web session',
     parameters: {
       type: 'object',
@@ -612,7 +576,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'rdp_screenshot',
-    category: 'read',
     description:
       'Capture a screenshot of an RDP session. Returns base64-encoded image. ' +
       'Images are automatically resized to max_width (default 1024px) and compressed as JPEG (default quality 40) to keep responses concise.',
@@ -650,7 +613,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_click',
-    category: 'execute',
     description: 'Send a mouse click to an RDP session',
     parameters: {
       type: 'object',
@@ -668,7 +630,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_type',
-    category: 'execute',
     description: 'Type text in an RDP session',
     parameters: {
       type: 'object',
@@ -684,7 +645,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_send_key',
-    category: 'execute',
     description: 'Send a keyboard event to an RDP session (key press, down, or up)',
     parameters: {
       type: 'object',
@@ -701,7 +661,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_mouse_move',
-    category: 'execute',
     description: 'Move the mouse cursor in an RDP session',
     parameters: {
       type: 'object',
@@ -716,7 +675,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_mouse_drag',
-    category: 'execute',
     description: 'Perform a mouse drag operation in an RDP session',
     parameters: {
       type: 'object',
@@ -735,7 +693,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_mouse_scroll',
-    category: 'execute',
     description: 'Send a mouse scroll event to an RDP session',
     parameters: {
       type: 'object',
@@ -753,7 +710,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_resize',
-    category: 'execute',
     description: 'Resize the RDP session display. Dimensions are clamped to 200-8192 and rounded to even numbers.',
     parameters: {
       type: 'object',
@@ -768,7 +724,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_get_dimensions',
-    category: 'read',
     description: 'Get the dimensions of an RDP session display',
     parameters: {
       type: 'object',
@@ -784,7 +739,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'entry_info',
-    category: 'read',
     description: 'Get metadata for any vault entry (connection, document, command). Optionally include notes, with !!secret!! values shown as [SECRET_n] tokens.',
     parameters: {
       type: 'object',
@@ -799,7 +753,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'document_read',
-    category: 'read',
     description: 'Read the markdown content of a document entry. !!secret!! values show as [SECRET_n] tokens.',
     parameters: {
       type: 'object',
@@ -813,7 +766,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'entry_update_notes',
-    category: 'write',
     description: 'Replace all of the markdown notes on any vault entry. To change only part of the notes, use entry_edit_notes. Keep [SECRET_n] tokens to keep those secrets. IMPORTANT: Always show the user what you plan to write and get their approval before calling this tool.',
     parameters: {
       type: 'object',
@@ -829,7 +781,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   {
     // Runs inside the MCP process (find-and-replace plus secret tokens), so no ipcType.
     name: 'entry_edit_notes',
-    category: 'write',
     description: 'Change part of the markdown notes on any vault entry without rewriting the rest. Each edit swaps an exact old_string (must match once unless replace_all) for new_string; edits apply in order and all succeed or none are saved. Keep or copy [SECRET_n] tokens to keep those secrets. IMPORTANT: Always show the user each change and get their approval before calling this tool.',
     parameters: {
       type: 'object',
@@ -854,7 +805,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'document_create',
-    category: 'write',
     description: 'Create a new markdown document entry in the vault. IMPORTANT: Always show the user the proposed name and content, and get their approval before calling this tool.',
     parameters: {
       type: 'object',
@@ -871,7 +821,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'document_update',
-    category: 'write',
     description: 'Update the content of an existing markdown document entry. IMPORTANT: Always show the user the proposed changes and get their approval before calling this tool.',
     parameters: {
       type: 'object',
@@ -887,7 +836,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'entry_list',
-    category: 'read',
     description: 'List vault entries, optionally filtered by entry_type, folder_id, or tags. Returns metadata only.',
     parameters: {
       type: 'object',
@@ -904,7 +852,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'entry_search',
-    category: 'read',
     description: 'Search vault entries by name or host (case-insensitive substring match). Returns metadata only.',
     parameters: {
       type: 'object',
@@ -920,8 +867,7 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'ssh_key_generate',
-    category: 'credential',
-    description: 'Generate a new SSH key pair and store it as a credential in the vault. Returns the credential_id, fingerprint, and public key. The private key stays encrypted in the vault and is NOT returned by this tool. REQUIRES USER APPROVAL.',
+    description: 'Generate a new SSH key pair and store it as a credential in the vault. Returns the credential_id, fingerprint, and public key. The private key stays encrypted in the vault and is NOT returned by this tool.',
     parameters: {
       type: 'object',
       properties: {
@@ -942,7 +888,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'vnc_screenshot',
-    category: 'read',
     description: 'Capture a screenshot of a VNC session. Returns base64-encoded image.',
     parameters: {
       type: 'object',
@@ -958,7 +903,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_click',
-    category: 'execute',
     description: 'Send a mouse click to a VNC session',
     parameters: {
       type: 'object',
@@ -976,7 +920,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_type',
-    category: 'execute',
     description: 'Type text in a VNC session',
     parameters: {
       type: 'object',
@@ -990,7 +933,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_send_key',
-    category: 'execute',
     description: 'Send a keyboard event to a VNC session (key press, down, or up)',
     parameters: {
       type: 'object',
@@ -1007,7 +949,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_mouse_move',
-    category: 'execute',
     description: 'Move the mouse cursor in a VNC session',
     parameters: {
       type: 'object',
@@ -1022,7 +963,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_mouse_drag',
-    category: 'execute',
     description: 'Perform a mouse drag operation in a VNC session',
     parameters: {
       type: 'object',
@@ -1041,7 +981,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_mouse_scroll',
-    category: 'execute',
     description: 'Send a mouse scroll event to a VNC session',
     parameters: {
       type: 'object',
@@ -1059,7 +998,6 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_get_dimensions',
-    category: 'read',
     description: 'Get the dimensions of a VNC session display',
     parameters: {
       type: 'object',

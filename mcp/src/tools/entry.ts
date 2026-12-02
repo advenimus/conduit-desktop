@@ -364,7 +364,7 @@ export function sshKeyGenerateDefinition() {
       'Generate a new SSH key pair and store it as an SSH-key credential in the vault. ' +
       'Returns the new credential_id, fingerprint, and public key. The private key is stored ' +
       'encrypted in the vault and is NOT returned by this tool — use credential_read (with approval) ' +
-      'to retrieve it. REQUIRES USER APPROVAL.',
+      'to retrieve it.',
     inputSchema: {
       type: 'object' as const,
       properties: {
