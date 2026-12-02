@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { askAndAnswer } from '../lib/approval-flows.mjs';
 import { evaluateIn } from '../lib/selectors.mjs';
 import { setSidebar } from '../lib/restyle-data.mjs';
 import { createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
@@ -572,18 +573,21 @@ async function notesSecrets(ctx) {
   ctx.checkEqual((await ui.invoke(device, 'entry_get', { id: doc.id })).config?.content, `API key: ${docRef.raw}\nRotated: 2026-10`, 'document_update kept the ref');
   ctx.step('blank notes filled; document secret encrypted and kept through read and update');
 
-  // 10. An agent types a secret by ref; what it reads back shows the ref, not the value.
+  // 10. An agent types a secret by ref; what it reads back shows the ref, not the value. A local shell
+  // is not the secret's asset, so the user is asked first.
   const { session_id: shell } = await mcp.call('local_shell_create', {});
-  const counted = await mcp.callRaw('terminal_execute', { connection_id: shell, command: `printf '%s' ${root.raw} | wc -c` });
+  const typedOff = await askAndAnswer(device, () => mcp.callRaw('terminal_execute', { connection_id: shell, command: `printf '%s' ${root.raw} | wc -c` }), 'Allow once');
+  ctx.checkEqual([typedOff.question?.request.kind, typedOff.question?.request.detail.type], ['always_ask', 'type_secret'], 'typing into a local shell asks first');
+  const counted = typedOff.result;
   ctx.check(!counted.isError && new RegExp(`\\b${NOTE_SECRETS[0].length}\\b`).test(counted.text), `the shell got the real value (length ${NOTE_SECRETS[0].length}): ${counted.text.slice(-200)}`);
-  const echoed = await mcp.callRaw('terminal_execute', { connection_id: shell, command: `echo ${root.raw}` });
+  const echoed = (await askAndAnswer(device, () => mcp.callRaw('terminal_execute', { connection_id: shell, command: `echo ${root.raw}` }), 'Allow once')).result;
   noSecretIn('terminal_execute output', echoed.text);
   ctx.check(echoed.text.includes(root.id), `the echoed value comes back as the ref: ${echoed.text.slice(-200)}`);
   const pane = await mcp.callRaw('terminal_read_pane', { connection_id: shell });
   noSecretIn('terminal_read_pane', pane.text);
   const js = await mcp.callRaw('website_execute_js', { connection_id: shell, code: `'${root.raw}'` });
   ctx.check(js.isError && /SECRET_REF_ERROR|page scripts/.test(js.text), `page scripts refuse refs: ${js.text.slice(0, 160)}`);
-  ctx.step('typed a secret into a shell by ref; output and screen show only the ref');
+  ctx.step('typed a secret into a shell by ref after Allow once; output and screen show only the ref');
 
   // 11. credential_read gives refs; a plain value needs the user's Allow in the reveal dialog.
   const cred = await mcp.call('credential_read', { credential_id: root.id });

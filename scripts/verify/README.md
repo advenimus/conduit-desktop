@@ -28,7 +28,7 @@ in all); each suite alone adds about 8 s of setup.
 
 | Suite | Scenarios | About | Skill | Covers |
 |---|---|---|---|---|
-| `approvals` | 1 (+2 pending) | 16 s | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog. Pending: a secret typed into another asset asks first; an external agent's question pops up and the first answer wins |
+| `approvals` | 2 (+1 pending) | 30 s | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog; typing a credential into another asset (a local SSH server) asks first and Deny leaves it untyped, while its own asset asks nothing. Pending: an external agent's question pops up and the first answer wins |
 | `backup` | 5 | 113 s | `verify-data` | Local backup, rollback, restore as a new vault, cloud backup plan gate and downgrade |
 | `copies` | 5 | 105 to 145 s | `verify-data` | Conflict copies, user copies, side files, mass-change undo, two copies |
 | `external-agents` | 1 (+2 pending) | 6 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running. Pending: the "Allow external agents" switch refuses and admits it; one approval mode for every external agent |
