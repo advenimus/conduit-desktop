@@ -66,13 +66,15 @@ describe('ConnectionList (pinned before the session record change)', () => {
     state.mcpConnections.set('e-rdp', record('e-rdp', 'rdp', 'Windows box', 'win', 3389, { vault: PERSONAL, entryId: 'e-rdp', openedBy: agentA }));
     state.mcpConnections.set('shell-1', record('shell-1', 'local_shell', 'Local Shell', null, null, { vault: PERSONAL, entryId: null, openedBy: manual }));
     state.web.push({ id: 'web-1', url: 'https://router.lan/login', title: 'Router', state: 'connected', entryId: 'e-site' });
+    state.mcpConnections.set('web-1', record('web-1', 'web', 'Web router.lan', 'https://router.lan/login', null, { vault: PERSONAL, entryId: 'e-site', openedBy: manual }));
 
+    // The one change from the pinned output: an open web entry is no longer also listed as a
+    // disconnected saved entry (open entries are matched by entry id, not by host and port).
     expect(await list()).toEqual([
       { id: 'ssh-1', entry_id: 'e-ssh', name: 'Web server', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', owner: 'free' },
       { id: 'e-rdp', entry_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', owner: 'free' },
       { id: 'shell-1', entry_id: null, name: 'Local Shell', connection_type: 'local_shell', host: null, port: null, status: 'connected', owner: 'free' },
       { id: 'web-1', entry_id: 'e-site', name: 'Router', connection_type: 'web', host: 'router.lan', port: 443, status: 'connected', owner: 'free' },
-      { id: 'e-site', entry_id: 'e-site', name: 'Router admin', connection_type: 'web', host: 'https://router.lan', port: null, status: 'disconnected' },
     ]);
   });
 
@@ -87,5 +89,45 @@ describe('ConnectionList (pinned before the session record change)', () => {
       ['e-site', 'disconnected'],
     ]);
     expect(state.mcpConnections.has('ssh-gone')).toBe(false);
+  });
+});
+
+describe('ConnectionList reads each session\'s entry from its record', () => {
+  const SAME_HOST = { id: 'e-ssh-2', name: 'Web server (deploy user)', entry_type: 'ssh', host: '10.0.0.5', port: 22, config: {} };
+
+  it('names the entry a session was opened from when two entries share a host and port', async () => {
+    ENTRIES.push(SAME_HOST);
+    try {
+      state.terminals.add('ssh-2');
+      state.mcpConnections.set('ssh-2', record('ssh-2', 'ssh', 'Web server (deploy user)', '10.0.0.5', 22, { vault: PERSONAL, entryId: 'e-ssh-2', openedBy: manual }));
+
+      const listed = await list();
+
+      expect(listed.find((c) => c.id === 'ssh-2')?.entry_id).toBe('e-ssh-2');
+      expect(listed.find((c) => c.id === 'e-ssh')).toMatchObject({ status: 'disconnected' });
+      expect(listed.some((c) => c.id === 'e-ssh-2')).toBe(false);
+    } finally {
+      ENTRIES.pop();
+    }
+  });
+
+  it('gives a server the agent typed in no entry, even when an entry has the same host and port', async () => {
+    state.terminals.add('ssh-typed');
+    state.mcpConnections.set('ssh-typed', record('ssh-typed', 'ssh', 'SSH 10.0.0.5', '10.0.0.5', 22, { vault: PERSONAL, entryId: null, openedBy: agentA }));
+
+    const listed = await list();
+
+    expect(listed.find((c) => c.id === 'ssh-typed')?.entry_id).toBeNull();
+    expect(listed.find((c) => c.id === 'e-ssh')).toMatchObject({ status: 'disconnected' });
+  });
+
+  it('reads a web session\'s entry from its record', async () => {
+    state.web.push({ id: 'web-1', url: 'https://router.lan/login', title: 'Router', state: 'connected' });
+    state.mcpConnections.set('web-1', record('web-1', 'web', 'Web router.lan', 'https://router.lan/login', null, { vault: PERSONAL, entryId: 'e-site', openedBy: manual }));
+
+    const listed = await list();
+
+    expect(listed.find((c) => c.id === 'web-1')?.entry_id).toBe('e-site');
+    expect(state.mcpConnections.has('web-1')).toBe(true);
   });
 });

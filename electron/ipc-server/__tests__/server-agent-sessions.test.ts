@@ -30,12 +30,15 @@ function fakeState() {
   const terminals = new Set(['ssh-1']);
   const rdp = new Map<string, { getDimensions: () => { width: number; height: number } }>();
   const mcpConnections = new Map([
-    ['ssh-1', { session_id: 'ssh-1', name: 'Web server', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', created_at: 1 }],
+    ['ssh-1', { session_id: 'ssh-1', name: 'Web server', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', created_at: 1, origin: { vault: null, entryId: 'e-ssh', openedBy: { kind: 'manual' } } }],
   ]);
   return {
     terminals,
     rdp,
     mcpConnections,
+    currentVaultPath: '/vaults/mine.conduit',
+    vault: { isUnlocked: () => true },
+    teamVaultManager: { getActiveVaultId: () => null },
     getActiveVault: () => ({
       isUnlocked: () => true,
       listEntries: () => ENTRIES,
@@ -106,7 +109,7 @@ describe('ConnectionOpenEntry with other agents', () => {
 
   it('returns the entry\'s free RDP session instead of a second login', async () => {
     state.rdp.set('e-rdp', { getDimensions: () => ({ width: 1280, height: 720 }) });
-    state.mcpConnections.set('e-rdp', { session_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 2 });
+    state.mcpConnections.set('e-rdp', { session_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 2, origin: { vault: null, entryId: 'e-rdp', openedBy: { kind: 'manual' } } });
     const res = await call('ConnectionOpenEntry', { entry_id: 'e-rdp' }, A);
     expect(res).toEqual({
       type: 'Success',
@@ -118,7 +121,7 @@ describe('ConnectionOpenEntry with other agents', () => {
 
   it('refuses to open an RDP entry another agent is working in', async () => {
     state.rdp.set('e-rdp', { getDimensions: () => ({ width: 1, height: 1 }) });
-    state.mcpConnections.set('e-rdp', { session_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 2 });
+    state.mcpConnections.set('e-rdp', { session_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 2, origin: { vault: null, entryId: 'e-rdp', openedBy: { kind: 'manual' } } });
     sessionClaims(state as never).claim('e-rdp', A);
     const res = await call('ConnectionOpenEntry', { entry_id: 'e-rdp' }, B);
     expect(res.payload).toMatchObject({ code: 'SESSION_IN_USE', reason: 'other_agent' });
@@ -128,7 +131,7 @@ describe('ConnectionOpenEntry with other agents', () => {
   it('opens RDP as before for older MCP builds and when nothing is open', async () => {
     expect((await call('ConnectionOpenEntry', { entry_id: 'e-rdp' }, A)).payload).toMatchObject({ session_id: 'rdp-new' });
     state.rdp.set('rdp-new', { getDimensions: () => ({ width: 1, height: 1 }) });
-    state.mcpConnections.set('rdp-new', { session_id: 'rdp-new', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 3 });
+    state.mcpConnections.set('rdp-new', { session_id: 'rdp-new', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 3, origin: { vault: null, entryId: 'e-rdp', openedBy: { kind: 'manual' } } });
     expect((await call('ConnectionOpenEntry', { entry_id: 'e-rdp' }, undefined)).payload).toMatchObject({ session_id: 'rdp-new' });
     expect(openRdpSession).toHaveBeenCalledTimes(2);
   });

@@ -8,6 +8,7 @@
 
 import { ipcMain, dialog, shell } from 'electron';
 import { AppState } from '../services/state.js';
+import { MANUAL, originOf, webSessionRecord } from '../services/session-record.js';
 import { saveAutofillSelectors } from './web-autofill.js';
 
 export function registerWebHandlers(): void {
@@ -64,18 +65,7 @@ export function registerWebHandlers(): void {
     const { url, userAgent, ignoreCertErrors, entryId, engine } = args ?? {};
     const sessionId = state.webManager.createSession(url, userAgent, ignoreCertErrors, entryId, engine);
 
-    // Register in MCP connection registry so AI/MCP tools can see UI-opened sessions
-    let hostname = url;
-    try { hostname = new URL(url).hostname; } catch { /* use raw url */ }
-    state.mcpConnections.set(sessionId, {
-      session_id: sessionId,
-      name: `Web ${hostname}`,
-      connection_type: 'web',
-      host: url,
-      port: null,
-      status: 'connected',
-      created_at: Date.now(),
-    });
+    state.mcpConnections.register(webSessionRecord(sessionId, url, originOf(state, entryId ?? null, MANUAL)));
 
     return sessionId;
   });

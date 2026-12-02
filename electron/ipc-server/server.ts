@@ -12,6 +12,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { AppState } from '../services/state.js';
+import { commandSessionRecord, externalAgent, originOf, webSessionRecord } from '../services/session-record.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-auth.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
@@ -38,7 +39,8 @@ import { isMcpHeld, mcpHeldResponse } from './mcp-hold.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import { guardSecrets } from './secret-guard.js';
-import { defaultPort, notifyRendererEntryChanged, resolveEntryId } from './entry-helpers.js';
+import { listConnections } from './connection-list.js';
+import { notifyRendererEntryChanged, resolveEntryId } from './entry-helpers.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
 import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/knowledge.js';
 import { knowledgeBlock } from '../services/knowledge/kb-query.js';
@@ -47,11 +49,9 @@ import { isHiddenEntry, isKbArticle } from '../services/knowledge/kb-model.js';
 import { agentDisplayName } from './agent-names.js';
 import { credentialGetResponse } from './credential-reveal.js';
 import { createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
-import type { AgentIdentity, SessionOwner } from './session-claims.js';
+import type { AgentIdentity } from './session-claims.js';
 import {
   openSessionsForEntry,
-  ownerOf,
-  pruneClosedSessions,
   runWithAgentClaims,
   sessionClaims,
   sessionInUseResponse,
@@ -68,17 +68,6 @@ function terminalErrorResponse(e: unknown): IpcResponse {
 export { getSocketPath };
 
 // ---------- Helpers ----------
-
-interface ListedConnection {
-  id: string;
-  entry_id: string | null;
-  name: string;
-  connection_type: string;
-  host: string | null;
-  port: number | null;
-  status: string;
-  owner?: SessionOwner;
-}
 
 // ---------- Request handler ----------
 
@@ -188,7 +177,7 @@ async function dispatchRequest(
           state.terminalManager.startReading(sessionId);
 
           // Register in MCP connection registry
-          state.mcpConnections.set(sessionId, {
+          state.mcpConnections.register({
             session_id: sessionId,
             name: `Local Shell`,
             connection_type: 'local_shell',
@@ -196,6 +185,7 @@ async function dispatchRequest(
             port: null,
             status: 'connected',
             created_at: Date.now(),
+            origin: originOf(state, null, externalAgent(agent)),
           });
 
           // Notify renderer to create a tab for this MCP-created session
@@ -321,99 +311,7 @@ async function dispatchRequest(
 
       case 'ConnectionList': {
         try {
-          pruneClosedSessions(state);
-          // Pre-fetch vault entries once for entry_id lookup
-          const vaultEntries = state.getActiveVault().isUnlocked() ? state.getActiveVault().listEntries() : [];
-
-          // Return active MCP connections (real sessions, not vault entries)
-          const connections = Array.from(state.mcpConnections.values())
-            .filter((c) => {
-              // Verify the session still exists (type-aware check)
-              if (c.connection_type === 'rdp') {
-                const rdpSession = state.rdpManager.get(c.session_id);
-                if (!rdpSession || !rdpSession.isConnected()) {
-                  state.mcpConnections.delete(c.session_id);
-                  return false;
-                }
-              } else if (c.connection_type === 'vnc') {
-                const vncSession = state.vncManager.get(c.session_id);
-                if (!vncSession || !vncSession.isConnected) {
-                  state.mcpConnections.delete(c.session_id);
-                  return false;
-                }
-              } else {
-                if (!state.terminalManager.isConnected(c.session_id)) {
-                  state.mcpConnections.delete(c.session_id);
-                  return false;
-                }
-              }
-              return true;
-            })
-            .map((c): ListedConnection => {
-              // Resolve vault entry ID so agents can use it with entry tools
-              const matchingEntry = vaultEntries.find((e) => e.id === c.session_id && e.entry_type === c.connection_type) ?? vaultEntries.find(
-                (e) => e.host === c.host &&
-                  defaultPort(e.port, e.entry_type) === defaultPort(c.port, c.connection_type) &&
-                  e.entry_type === c.connection_type &&
-                  (e.entry_type !== 'rdp' || gatewayIdOf(e.config) === c.gateway_id),
-              );
-              return {
-                id: c.session_id,
-                entry_id: matchingEntry?.id ?? null,
-                name: c.name,
-                connection_type: c.connection_type,
-                host: c.host,
-                port: c.port,
-                status: c.status,
-                owner: ownerOf(state, c.session_id, agent),
-              };
-            });
-
-          // Include active web sessions from WebSessionManager
-          const webSessions = state.webManager.listSessions();
-          for (const ws of webSessions) {
-            if (ws.state === 'connected') {
-              // Use the entry_id tracked at session creation, not URL matching
-              const wsEntry = ws.entryId
-                ? vaultEntries.find((e) => e.id === ws.entryId)
-                : null;
-              connections.push({
-                id: ws.id,
-                entry_id: wsEntry?.id ?? null,
-                name: ws.title || ws.url,
-                connection_type: 'web',
-                host: (() => { try { return new URL(ws.url).hostname; } catch { return ws.url; } })(),
-                port: (() => { try { const u = new URL(ws.url); return u.port ? parseInt(u.port, 10) : (u.protocol === 'https:' ? 443 : 80); } catch { return null; } })(),
-                status: 'connected',
-                owner: ownerOf(state, ws.id, agent),
-              });
-            }
-          }
-
-          // Also include vault entries as saved (not active) connections
-          for (const e of vaultEntries) {
-            if (e.entry_type === 'credential' || isHiddenEntry(e)) continue;
-            // Skip if already tracked as an active connection (normalize default ports)
-            const entryPort = defaultPort(e.port, e.entry_type);
-            const alreadyActive = connections.some(
-              (c) => c.host === e.host &&
-                defaultPort(c.port, c.connection_type) === entryPort &&
-                c.connection_type === e.entry_type,
-            );
-            if (!alreadyActive) {
-              connections.push({
-                id: e.id,
-                entry_id: e.id,
-                name: e.name,
-                connection_type: e.entry_type,
-                host: e.host ?? null,
-                port: e.port ?? null,
-                status: 'disconnected',
-              });
-            }
-          }
-
-          return successResponse(connections);
+          return successResponse(listConnections(state, agent));
         } catch (e) {
           return errorResponse('CONNECTION_ERROR', String(e));
         }
@@ -460,6 +358,7 @@ async function dispatchRequest(
               port: port ?? 22,
               auth,
               name: `SSH ${host}`,
+              origin: originOf(state, null, externalAgent(agent)),
             });
             return successResponse(result);
           } catch (e) {
@@ -501,7 +400,7 @@ async function dispatchRequest(
               skipCertVerification: true,
             };
 
-            const result = await openRdpSession(state, { config, name: `RDP ${host}` });
+            const result = await openRdpSession(state, { config, name: `RDP ${host}`, origin: originOf(state, null, externalAgent(agent)) });
             return successResponse(result);
           } catch (e) {
             return errorResponse('RDP_ERROR', String(e));
@@ -537,6 +436,7 @@ async function dispatchRequest(
               password: vncPassword,
               username: vncUsername,
               name: `VNC ${host}`,
+              origin: originOf(state, null, externalAgent(agent)),
             });
             return successResponse(result);
           } catch (e) {
@@ -652,6 +552,7 @@ async function dispatchRequest(
               port: entry.port ?? 22,
               auth,
               name: entry.name,
+              origin: originOf(state, entry_id, externalAgent(agent)),
             });
             return successResponse({ ...result, entry_id, name: entry.name });
           } catch (e) {
@@ -680,7 +581,7 @@ async function dispatchRequest(
             });
             rdpLog(`[RDP] connection_open_entry ${config.gateway ? describeGateway(config.gateway) : 'gateway=none'}`);
 
-            const result = await openRdpSession(state, { config, name: entry.name, gatewayId: gatewayIdOf(entryConfig) });
+            const result = await openRdpSession(state, { config, name: entry.name, origin: originOf(state, entry_id, externalAgent(agent)), gatewayId: gatewayIdOf(entryConfig) });
             return successResponse({ ...result, entry_id, name: entry.name });
           } catch (e) {
             if (e instanceof GatewayConfigError) {
@@ -700,6 +601,7 @@ async function dispatchRequest(
             password: resolved?.password ?? undefined,
             username: resolved?.username ?? undefined,
             name: entry.name,
+            origin: originOf(state, entry_id, externalAgent(agent)),
           });
           return successResponse({ ...result, entry_id, name: entry.name });
         } catch (e) {
@@ -732,6 +634,7 @@ async function dispatchRequest(
         try {
           const sessionId = state.webManager.createSession(url, user_agent ?? undefined, undefined, undefined, engine as 'auto' | 'chromium' | 'webview2' | undefined);
           // Create webview with default bounds — the renderer will reposition
+          state.mcpConnections.register(webSessionRecord(sessionId, url, originOf(state, null, externalAgent(agent))));
           await state.webManager.createWebview(sessionId, 250, 40, 800, 600);
           return successResponse({ session_id: sessionId });
         } catch (e) {
@@ -742,6 +645,7 @@ async function dispatchRequest(
       case 'WebSessionClose': {
         const { session_id } = request.payload as { session_id: string };
         try {
+          state.mcpConnections.delete(session_id);
           state.webManager.closeSession(session_id);
           return successResponse({ success: true });
         } catch (e) {
@@ -1464,48 +1368,53 @@ async function dispatchRequest(
           }
 
           const sessionId = `mcp-cmd-${randomUUID()}`;
-          const session = state.commandExecutor.execute(sessionId, config, credential);
+          state.mcpConnections.register(commandSessionRecord(sessionId, entry.name, originOf(state, entry_id, externalAgent(agent))));
+          try {
+            const session = state.commandExecutor.execute(sessionId, config, credential);
 
-          // Wait for completion with timeout
-          const result = await new Promise<{ output: string; exit_code: number | null; timed_out: boolean }>((resolve, reject) => {
-            const timer = setTimeout(() => {
-              session.cancel();
-              resolve({
-                output: session.getOutput(),
-                exit_code: null,
-                timed_out: true,
-              });
-            }, timeout_ms || 300000);
+            // Wait for completion with timeout
+            const result = await new Promise<{ output: string; exit_code: number | null; timed_out: boolean }>((resolve, reject) => {
+              const timer = setTimeout(() => {
+                session.cancel();
+                resolve({
+                  output: session.getOutput(),
+                  exit_code: null,
+                  timed_out: true,
+                });
+              }, timeout_ms || 300000);
 
-            session.on('exit', (code: number) => {
-              clearTimeout(timer);
-              resolve({
-                output: session.getOutput(),
-                exit_code: code,
-                timed_out: session.status === 'timeout',
+              session.on('exit', (code: number) => {
+                clearTimeout(timer);
+                resolve({
+                  output: session.getOutput(),
+                  exit_code: code,
+                  timed_out: session.status === 'timeout',
+                });
               });
+
+              session.on('error', (err: string) => {
+                clearTimeout(timer);
+                reject(new Error(err));
+              });
+
+              // If already exited (e.g., GUI app), resolve immediately
+              if (!session.isRunning) {
+                clearTimeout(timer);
+                resolve({
+                  output: session.getOutput(),
+                  exit_code: session.exitCode,
+                  timed_out: false,
+                });
+              }
             });
 
-            session.on('error', (err: string) => {
-              clearTimeout(timer);
-              reject(new Error(err));
-            });
+            // Cleanup
+            state.commandExecutor.close(sessionId);
 
-            // If already exited (e.g., GUI app), resolve immediately
-            if (!session.isRunning) {
-              clearTimeout(timer);
-              resolve({
-                output: session.getOutput(),
-                exit_code: session.exitCode,
-                timed_out: false,
-              });
-            }
-          });
-
-          // Cleanup
-          state.commandExecutor.close(sessionId);
-
-          return successResponse(result);
+            return successResponse(result);
+          } finally {
+            state.mcpConnections.delete(sessionId);
+          }
         } catch (e) {
           return errorResponse('COMMAND_ERROR', String(e));
         }

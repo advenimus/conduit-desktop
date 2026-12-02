@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { AppState } from '../services/state.js';
 import type { SshAuth } from '../services/ssh/client.js';
+import type { SessionOrigin } from '../services/session-record.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import { ensureFreeRdpReady } from '../services/rdp/engines/factory.js';
 
@@ -51,9 +52,10 @@ function registerMcpConnection(
   name: string,
   host: string,
   port: number,
+  origin: SessionOrigin,
   gatewayId?: string,
 ): void {
-  state.mcpConnections.set(sessionId, {
+  state.mcpConnections.register({
     session_id: sessionId,
     name,
     connection_type: connectionType,
@@ -62,13 +64,14 @@ function registerMcpConnection(
     status: 'connected',
     created_at: Date.now(),
     ...(gatewayId ? { gateway_id: gatewayId } : {}),
+    origin,
   });
 }
 
 /** Open an SSH terminal session and wire it into the MCP registry + UI. */
 export async function openSshSession(
   state: AppState,
-  opts: { host: string; port: number; auth: SshAuth; name: string },
+  opts: { host: string; port: number; auth: SshAuth; name: string; origin: SessionOrigin },
 ): Promise<OpenedSession> {
   const sessionId = await state.terminalManager.createSshSession({
     host: opts.host,
@@ -77,7 +80,7 @@ export async function openSshSession(
   });
   state.terminalManager.startReading(sessionId);
 
-  registerMcpConnection(state, sessionId, 'ssh', opts.name, opts.host, opts.port);
+  registerMcpConnection(state, sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
   notifyRendererTab(sessionId, 'ssh', opts.name, opts.host, opts.port);
 
   return {
@@ -92,7 +95,7 @@ export async function openSshSession(
 /** Open an RDP session from a fully-built engine config and wire it into the MCP registry + UI. */
 export async function openRdpSession(
   state: AppState,
-  opts: { config: RdpEngineConfig; name: string; gatewayId?: string },
+  opts: { config: RdpEngineConfig; name: string; origin: SessionOrigin; gatewayId?: string },
 ): Promise<OpenedSession> {
   // Ensure FreeRDP helper binary is available (auto-builds if missing)
   await ensureFreeRdpReady();
@@ -110,7 +113,7 @@ export async function openRdpSession(
 
   const host = opts.config.host;
   const port = opts.config.port;
-  registerMcpConnection(state, sessionId, 'rdp', opts.name, host, port, opts.gatewayId);
+  registerMcpConnection(state, sessionId, 'rdp', opts.name, host, port, opts.origin, opts.gatewayId);
   notifyRendererTab(sessionId, 'rdp', opts.name, host, port);
 
   const dims = session.getDimensions();
@@ -128,7 +131,7 @@ export async function openRdpSession(
 /** Open a VNC session and wire it into the MCP registry + UI. */
 export async function openVncSession(
   state: AppState,
-  opts: { host: string; port: number; password?: string; username?: string; name: string },
+  opts: { host: string; port: number; password?: string; username?: string; name: string; origin: SessionOrigin },
 ): Promise<OpenedSession> {
   const sessionId = randomUUID();
   await state.vncManager.create(sessionId, {
@@ -139,7 +142,7 @@ export async function openVncSession(
   });
   await state.vncManager.connect(sessionId);
 
-  registerMcpConnection(state, sessionId, 'vnc', opts.name, opts.host, opts.port);
+  registerMcpConnection(state, sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
   // noVNC connects when VncView mounts in the renderer.
   notifyRendererTab(sessionId, 'vnc', opts.name, opts.host, opts.port);
 

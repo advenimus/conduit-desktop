@@ -15,6 +15,7 @@ import { isFreeRdpAvailable, ensureFreeRdpReady } from '../services/rdp/engines/
 import { GatewayConfigError } from '../services/rdp/gateway-config.js';
 import { connectGateway, describeGateway, parseGatewayIdArg } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
+import { registerManualSession } from './manual-session.js';
 
 export function registerRdpHandlers(): void {
   const rdpManager = AppState.getInstance().rdpManager;
@@ -47,6 +48,8 @@ export function registerRdpHandlers(): void {
     deviceScaleFactor?: number;
     enableClipboard?: boolean;
     gatewayId?: string | null;
+    /** The entry the user opened; absent for a quick connect. */
+    entryId?: string | null;
   }) => {
     // Only the gateway's id crosses IPC; its address and login are read from the vault here.
     let gatewayId: string | undefined;
@@ -104,25 +107,14 @@ export function registerRdpHandlers(): void {
 
     await session.connect();
 
-    // Register in MCP connection registry so AI/MCP tools can see UI-opened sessions
-    const state = AppState.getInstance();
-    let connName = `RDP ${args.host}`;
-    try {
-      if (state.getActiveVault().isUnlocked()) {
-        const entries = state.getActiveVault().listEntries();
-        const match = entries.find((e) => e.id === args.sessionId);
-        if (match) connName = match.name;
-      }
-    } catch { /* Use default name */ }
-    state.mcpConnections.set(args.sessionId, {
-      session_id: args.sessionId,
-      name: connName,
-      connection_type: 'rdp',
+    registerManualSession(AppState.getInstance(), {
+      sessionId: args.sessionId,
+      connectionType: 'rdp',
       host: args.host,
       port: args.port ?? 3389,
-      status: 'connected',
-      created_at: Date.now(),
-      gateway_id: gatewayId,
+      entryId: args.entryId ?? null,
+      fallbackName: `RDP ${args.host}`,
+      gatewayId,
     });
 
     // Return server-negotiated dimensions (may differ from requested)

@@ -36,6 +36,7 @@ import { McpGatekeeper } from './mcp-gatekeeper.js';
 import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalManager } from './reveal-approvals.js';
+import { SessionRegistry, type SessionRecord } from './session-record.js';
 
 // ---------- types ----------
 
@@ -47,18 +48,8 @@ export interface Session {
   is_connected: boolean;
 }
 
-/** Tracks an active MCP connection (SSH session, local shell, etc.) */
-export interface McpConnection {
-  session_id: string;
-  name: string;
-  connection_type: string;
-  host: string | null;
-  port: number | null;
-  status: 'connected' | 'disconnected';
-  created_at: number;
-  /** RD Gateway entry an RDP session goes through; the same host behind another gateway is another machine. */
-  gateway_id?: string;
-}
+/** One open session, manual or agent-opened (see session-record.ts). */
+export type McpConnection = SessionRecord;
 
 export { ApprovalManager, type RevealRequestInfo } from './reveal-approvals.js';
 
@@ -66,7 +57,7 @@ export { ApprovalManager, type RevealRequestInfo } from './reveal-approvals.js';
 
 export class AppState {
   sessions: Map<string, Session> = new Map();
-  mcpConnections: Map<string, McpConnection> = new Map();
+  readonly mcpConnections = new SessionRegistry();
   vault: ConduitVault;
   chatStore: ChatStore;
   cloudSync: CloudSyncService;
@@ -200,7 +191,7 @@ export class AppState {
         web: () => this.webManager.listSessions().length,
         commands: () => this.commandExecutor.runningCount(),
         agentJobs: () => this.engineManager.runningTurns() + this.terminalManager.countSessions().agents,
-        mcpJobs: () => this.mcpConnections.size,
+        mcpJobs: () => this.mcpConnections.jobCount(),
       },
       access: this.vaultAccess,
       onSharedPathChanged: (change) => this.followSharedFile(change),

@@ -9,6 +9,7 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
+import { registerManualSession } from './manual-session.js';
 
 export function registerVncHandlers(): void {
   const vncManager = AppState.getInstance().vncManager;
@@ -23,6 +24,8 @@ export function registerVncHandlers(): void {
       port?: number;
       password?: string;
       username?: string;
+      /** The entry the user opened; absent for a quick connect. */
+      entryId?: string | null;
     }) => {
       await vncManager.create(args.sessionId, {
         host: args.host,
@@ -32,24 +35,13 @@ export function registerVncHandlers(): void {
       });
       const { wsUrl } = await vncManager.connect(args.sessionId);
 
-      // Register in MCP connection registry
-      const state = AppState.getInstance();
-      let connName = `VNC ${args.host}`;
-      try {
-        if (state.getActiveVault().isUnlocked()) {
-          const entries = state.getActiveVault().listEntries();
-          const match = entries.find((e) => e.id === args.sessionId);
-          if (match) connName = match.name;
-        }
-      } catch { /* Use default name */ }
-      state.mcpConnections.set(args.sessionId, {
-        session_id: args.sessionId,
-        name: connName,
-        connection_type: 'vnc',
+      registerManualSession(AppState.getInstance(), {
+        sessionId: args.sessionId,
+        connectionType: 'vnc',
         host: args.host,
         port: args.port ?? 5900,
-        status: 'connected',
-        created_at: Date.now(),
+        entryId: args.entryId ?? null,
+        fallbackName: `VNC ${args.host}`,
       });
 
       const session = vncManager.getOrThrow(args.sessionId);

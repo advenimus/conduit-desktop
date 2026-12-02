@@ -18,15 +18,20 @@ import {
 } from './agent-requests.js';
 import { gatewayIdOf } from '../services/rdp/gateway-config.js';
 
+interface RecordedSession {
+  readonly session_id: string;
+  readonly connection_type: string;
+  readonly host: string | null;
+  readonly port: number | null;
+  readonly created_at: number;
+  readonly gateway_id?: string;
+}
+
 export interface SessionLookup {
-  readonly mcpConnections: ReadonlyMap<string, {
-    readonly session_id: string;
-    readonly connection_type: string;
-    readonly host: string | null;
-    readonly port: number | null;
-    readonly created_at: number;
-    readonly gateway_id?: string;
-  }>;
+  readonly mcpConnections: {
+    get(sessionId: string): RecordedSession | undefined;
+    values(): Iterable<RecordedSession>;
+  };
   readonly terminalManager: { listSessions(): string[]; isAgentTerminal(sessionId: string): boolean };
   readonly rdpManager: { get(sessionId: string): unknown };
   readonly vncManager: { get(sessionId: string): unknown };

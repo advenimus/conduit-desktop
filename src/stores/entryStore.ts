@@ -265,6 +265,7 @@ async function connectEntry(
       deviceScaleFactor,
       enableClipboard: rdpCfg.clipboard,
       gatewayId,
+      entryId: entry.id,
     }).then((result) => {
       useSessionStore.getState().addSession({
         id: entry.id, type: "rdp", title: entry.name,
@@ -293,6 +294,7 @@ async function connectEntry(
       port: entry.port ?? 5900,
       password: cred?.password ?? "",
       username: cred?.username ?? undefined,
+      entryId: entry.id,
     });
     sessionStore.updateSessionStatus(entry.id, "connected");
     return;
@@ -312,6 +314,7 @@ async function connectEntry(
       password: cred?.password ?? null,
       privateKey: cred?.private_key ?? null,
       sshAuthMethod: (entryConfig?.ssh_auth_method as string) ?? null,
+      entryId: entry.id,
     });
     sessionStore.replaceSessionId(entry.id, realSessionId, { status: "connected" });
     return;
