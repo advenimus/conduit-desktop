@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
 
 const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
@@ -73,6 +73,8 @@ function fakeState(entries: FakeEntry[]) {
     vault,
     mcpConnections: new Map(),
     getActiveVault: () => vault,
+    currentVaultPath: '/vaults/work.conduit',
+    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },

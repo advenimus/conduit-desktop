@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApprovalQueue, DENY_NOTE_MAX, parseAnswer, type QuestionInput } from '../approval-queue.js';
+import { ApprovalQueue, ASKER_GONE_NOTE, DENY_NOTE_MAX, parseAnswer, type QuestionInput } from '../approval-queue.js';
 import { runAsCaller } from '../request-caller.js';
 
 const VAULT = { id: '/vaults/work.conduit', name: 'work' };
@@ -173,5 +173,64 @@ describe('questions from external agents when "Allow external agents" is turned 
     queue.denyFromOutside(null);
     expect(queue.listPending()).toHaveLength(0);
     expect(await answer).toEqual({ choice: 'deny', note: null });
+  });
+});
+
+describe('a question whose asker stops waiting', () => {
+  it('is taken down with a Deny the moment the asker stops waiting', async () => {
+    const queue = new ApprovalQueue();
+    const answered = vi.fn();
+    queue.setNotifier({ asked: vi.fn(), answered });
+    const stop = new AbortController();
+    const answer = queue.ask(reveal(), stop.signal);
+    const [{ request_id }] = queue.listPending();
+
+    stop.abort();
+
+    expect(ASKER_GONE_NOTE).toBe('The agent stopped waiting for an answer.');
+    expect(await stateOf(answer)).toEqual({ choice: 'deny', note: ASKER_GONE_NOTE });
+    expect(queue.listPending()).toEqual([]);
+    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: ASKER_GONE_NOTE });
+    expect(queue.answer(request_id, { choice: 'once' })).toBe('not_waiting');
+  });
+
+  it('is never shown when the asker had already stopped waiting', async () => {
+    const queue = new ApprovalQueue();
+    const asked = vi.fn();
+    queue.setNotifier({ asked, answered: vi.fn() });
+    const answer = queue.ask(reveal(), AbortSignal.abort());
+    expect(await stateOf(answer)).toEqual({ choice: 'deny', note: ASKER_GONE_NOTE });
+    expect(asked).not.toHaveBeenCalled();
+    expect(queue.listPending()).toEqual([]);
+  });
+
+  it('keeps the first answer when the asker stops waiting after it', async () => {
+    const queue = new ApprovalQueue();
+    const answered = vi.fn();
+    queue.setNotifier({ asked: vi.fn(), answered });
+    const stop = new AbortController();
+    const answer = queue.ask(reveal(), stop.signal);
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    stop.abort();
+    expect(await answer).toEqual({ choice: 'once' });
+    expect(answered).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('questions with no chat to scope an answer to', () => {
+  it('offers only Once or Deny on a normal question asked with no chat', async () => {
+    const queue = new ApprovalQueue();
+    const answer = queue.ask(reveal({ kind: 'normal', chat_scope: false }));
+    const [question] = queue.listPending();
+    expect(question.choices).toEqual(['once', 'deny']);
+    expect(queue.answer(question.request_id, { choice: 'asset_in_chat' })).toBe('not_offered');
+    expect(await stateOf(answer)).toBe('waiting');
+  });
+
+  it('keeps Once or Deny on an always-ask question either way', () => {
+    const queue = new ApprovalQueue();
+    void queue.ask(reveal({ chat_scope: true }));
+    void queue.ask(reveal({ chat_scope: false }));
+    expect(queue.listPending().map((q) => q.choices)).toEqual([['once', 'deny'], ['once', 'deny']]);
   });
 });

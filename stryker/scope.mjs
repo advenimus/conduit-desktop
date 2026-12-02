@@ -11,6 +11,9 @@ export const securityParts = [
   'electron/services/secrets/secret-typing-rule.ts',
   'electron/ipc-server/secret-destination.ts',
   'electron/ipc-server/secret-guard.ts',
+  'electron/services/ai/approval-mode.ts',
+  'electron/ipc-server/request-classes.ts',
+  'electron/ipc-server/external-agent-gate.ts',
   'electron/services/secrets/inline-secrets.ts',
   'electron/ipc-server/inline-secret-guard.ts',
 ];

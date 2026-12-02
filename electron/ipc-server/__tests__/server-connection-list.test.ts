@@ -5,7 +5,8 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 // These calls come from external agents, so the switch is on.
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
+// Full auto, so the external agent approval mode asks nothing here.
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
 
 const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest, sessionClaims } = await import('../agent-sessions.js');
@@ -35,6 +36,9 @@ function fakeState() {
     rdp,
     web,
     mcpConnections,
+    vault: { isUnlocked: () => true },
+    currentVaultPath: '/vaults/mine.conduit',
+    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES }),
     terminalManager: {
       listSessions: () => [...terminals],

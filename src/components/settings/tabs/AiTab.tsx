@@ -7,8 +7,20 @@ import { EngineStatusRow } from "../SettingsHelpers";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { AI_HARNESSES } from "../../../lib/ai-harnesses";
-import { Button, IconButton, SettingsRow, Slider, Switch, TextInput, cx } from "../../ui";
+import { Button, IconButton, Select, SettingsRow, Slider, Switch, TextInput, cx } from "../../ui";
 import { CAPTION, HINT, SECTION_LABEL } from "../settings-styles";
+import type { ExternalAgentMode } from "../SettingsHelpers";
+
+const EXTERNAL_AGENT_MODES: ReadonlyArray<{ value: ExternalAgentMode; label: string }> = [
+  { value: "ask", label: "Ask" },
+  { value: "ask_for_changes", label: "Ask for changes" },
+  { value: "full_auto", label: "Full auto" },
+];
+
+const EXTERNAL_AGENT_MODE_HELP =
+  "One mode for every external agent. Ask: every action needs your OK, even looking. Ask for changes: looking is free, " +
+  "changes need your OK. Full auto: actions run without asking. Always-ask actions, like deleting an entry or revealing " +
+  "a secret, ask in every mode.";
 
 export default function AiTab({ settings, setSettings }: TabProps) {
   const engineAvailability = useAiStore((s) => s.engineAvailability);
@@ -92,6 +104,24 @@ export default function AiTab({ settings, setSettings }: TabProps) {
         }
         className="border-0 py-0"
       />
+
+      <SettingsRow
+        title="External agent approval mode"
+        description={EXTERNAL_AGENT_MODE_HELP}
+        className="border-0 py-0"
+      >
+        <Select
+          aria-label="External agent approval mode"
+          value={settings.external_agent_mode ?? "ask_for_changes"}
+          onChange={(e) => setSettings({ ...settings, external_agent_mode: e.target.value as ExternalAgentMode })}
+        >
+          {EXTERNAL_AGENT_MODES.map((mode) => (
+            <option key={mode.value} value={mode.value}>
+              {mode.label}
+            </option>
+          ))}
+        </Select>
+      </SettingsRow>
 
       <div className="flex items-center justify-between gap-4">
         <div>

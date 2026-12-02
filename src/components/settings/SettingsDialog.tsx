@@ -79,6 +79,7 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
     personal_sync_enabled: true,
     vault_idle_lock_minutes: 0,
     allow_external_agents: false,
+    external_agent_mode: "ask_for_changes",
   });
   const originalSettingsRef = useRef<Settings | null>(null);
   const [isSaving, setIsSaving] = useState(false);

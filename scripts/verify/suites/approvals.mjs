@@ -1,7 +1,7 @@
 // Questions an agent's action raises in the app, and the user's answers. An outside program is the
 // agent; the answers are clicks in the app's own dialog.
 
-import { askAndAnswer, pendingQuestions } from '../lib/approval-flows.mjs';
+import { QUESTION_DIALOG, answerQuestion, askAndAnswer, pendingQuestions, waitForQuestion } from '../lib/approval-flows.mjs';
 import { EXTERNAL_AGENT_NAME, connectExternalAgent } from '../lib/external-agents.mjs';
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
@@ -96,12 +96,68 @@ async function secretIntoOtherAsset(ctx) {
   await other.stop();
 }
 
+const DENY_NOTE = 'not on this machine';
+
+/** Starts an agent's call without waiting for it; the result is read later. */
+function started(call) {
+  const running = Promise.resolve().then(call);
+  running.catch(() => {});
+  return running;
+}
+
+async function externalFirstAnswer(ctx) {
+  const { flows, ui } = ctx;
+  // The app's own start: Ask for changes.
+  const device = await ctx.launchDevice('ap3', { settings: { external_agent_mode: undefined } });
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'ap3'), PASSWORD);
+  const agent = await connectExternalAgent(ctx, device);
+
+  const look = await askAndAnswer(device, () => agent.callToolRaw('connection_list', {}), 'Deny');
+  ctx.checkEqual([look.question, look.result.isError], [null, false], 'a Look call from an external agent asks nothing in Ask for changes');
+
+  const denied = started(() => agent.callToolRaw('local_shell_create', {}));
+  const question = await waitForQuestion(device, { match: (r) => r.detail?.type === 'tool_call' });
+  const { request } = question;
+  ctx.checkEqual([request.kind, request.choices, request.agent_name], ['normal', ['once', 'deny'], EXTERNAL_AGENT_NAME], 'an Act call asks: Once or Deny, naming the agent (no chat, so no "This asset in this chat")');
+  ctx.checkEqual([request.detail.tool, request.detail.tool_class], ['local_shell_create', 'act'], 'the question names the tool and its class');
+  ctx.check(question.text.includes(request.vault.name) && question.text.includes('local_shell_create'), `Conduit's own dialog shows the tool and the vault: ${question.text.slice(0, 240)}`);
+  ctx.step(`the external agent's question popped up in "${QUESTION_DIALOG}"`);
+
+  await ui.typeInto(device, '[role=dialog] input', DENY_NOTE);
+  await answerQuestion(device, question, 'Deny');
+  const late = await ui.invokeResult(device, 'approval_respond', { request_id: request.request_id, choice: 'once' });
+  ctx.check(!late.ok, `a second answer to the same question is refused: ${JSON.stringify(late).slice(0, 160)}`);
+  const result = await denied;
+  ctx.check(result.isError && /APPROVAL_DENIED/.test(result.text) && result.text.includes(DENY_NOTE), `the first answer won: the agent got Deny with the note: ${result.text.slice(0, 240)}`);
+  const shells = (await agent.callTool('connection_list', {})).connections.filter((c) => c.connection_type === 'local_shell');
+  ctx.checkEqual(shells.length, 0, 'Deny opened nothing');
+  ctx.step('Deny with a note answered first; a later Allow once was refused; the agent read the note');
+
+  const allowed = await askAndAnswer(device, () => agent.callToolRaw('local_shell_create', {}), 'Allow once');
+  ctx.check(allowed.question !== null && !allowed.result.isError, `Allow once lets the call run: ${allowed.result.text.slice(0, 160)}`);
+  ctx.step('Allow once answered; the shell opened');
+
+  const leaving = await connectExternalAgent(ctx, device, { name: 'verify-leaving-agent' });
+  void started(() => leaving.callToolRaw('local_shell_create', {}));
+  const left = await waitForQuestion(device, { match: (r) => r.agent_name === 'verify-leaving-agent' });
+  await leaving.close();
+  await ctx.waitFor(async () => !(await pendingQuestions(device)).some((r) => r.request_id === left.request.request_id), {
+    timeoutMs: 15_000,
+    label: 'the question of an agent that disconnected is taken down',
+  });
+  const after = (await agent.callTool('connection_list', {})).connections.filter((c) => c.connection_type === 'local_shell');
+  ctx.checkEqual(after.length, 1, 'the agent that left opened nothing');
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('an agent that disconnected while asking: its question went away and nothing ran');
+}
+
 export default {
   id: 'approvals',
   title: 'Questions agents raise in the app',
   scenarios: [
     { id: 'question-answered', title: 'An outside program asks to see a secret; Deny and Allow once are answered in the app', needsBackend: false, run: questionAnswered },
     { id: 'secret-into-other-asset', title: 'Typing a secret into another asset asks first; Deny leaves it untyped; its own asset asks nothing', needsBackend: false, run: secretIntoOtherAsset },
-    { id: 'external-first-answer', title: 'A question from an external agent pops up from Conduit and the first answer wins', pending: 'needs the external agent approval mode' },
+    { id: 'external-first-answer', title: 'A question from an external agent pops up from Conduit and the first answer wins', needsBackend: false, run: externalFirstAnswer },
   ],
 };

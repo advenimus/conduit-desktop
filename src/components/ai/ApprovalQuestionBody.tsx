@@ -26,6 +26,15 @@ export interface TypeSecretDetail {
   destination: { kind: "session" | "new_connection"; name: string; connection_type: string; address: string | null };
 }
 
+/** An external agent's tool call that the external agent approval mode asks about. */
+export interface ToolCallDetail {
+  type: "tool_call";
+  tool: string;
+  tool_class: "look" | "act" | "always-ask";
+  target: string | null;
+  summary: string | null;
+}
+
 /** A question from the main process's approval queue (electron/services/approval-queue.ts). */
 export interface Question {
   request_id: string;
@@ -33,12 +42,13 @@ export interface Question {
   choices: Choice[];
   vault: { id: string; name: string };
   agent_name: string | null;
-  detail: RevealDetail | TypeSecretDetail;
+  detail: RevealDetail | TypeSecretDetail | ToolCallDetail;
 }
 
 export const QUESTION_TITLES: Record<Question["detail"]["type"], string> = {
   reveal: "Show a secret to an agent?",
   type_secret: "Type a secret outside its asset?",
+  tool_call: "Allow an external agent's action?",
 };
 
 const PART_LABELS: Record<SecretPart, string | null> = {
@@ -113,11 +123,38 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
   );
 }
 
+function ToolCallBody({ question, detail }: { question: Question; detail: ToolCallDetail }) {
+  return (
+    <>
+      <p className="text-ink">
+        <span className="font-semibold">{question.agent_name ?? "An external agent"}</span> wants to use{" "}
+        <code className="font-mono">{detail.tool}</code>
+        {detail.target && (
+          <>
+            {" "}on <span className="font-semibold">{detail.target}</span>
+          </>
+        )}{" "}
+        in the vault <span className="font-semibold">{question.vault.name}</span>.
+      </p>
+      {detail.summary && (
+        <div className="rounded-md border border-card-border bg-well px-3 py-2">
+          <p className="text-label text-ink-faint">What it would do</p>
+          <p className="text-body break-all whitespace-pre-wrap text-ink allow-select">{detail.summary}</p>
+        </div>
+      )}
+      <p className="text-body text-ink-muted">
+        {question.kind === "always_ask"
+          ? "This action always asks, in every approval mode."
+          : "The external agent approval mode asks before this action. You can change the mode in Settings, under AI."}{" "}
+        The agent waits until you answer.
+      </p>
+    </>
+  );
+}
+
 export function QuestionBody({ question }: { question: Question }) {
   const { detail } = question;
-  return detail.type === "reveal" ? (
-    <RevealBody question={question} detail={detail} />
-  ) : (
-    <TypeSecretBody question={question} detail={detail} />
-  );
+  if (detail.type === "reveal") return <RevealBody question={question} detail={detail} />;
+  if (detail.type === "type_secret") return <TypeSecretBody question={question} detail={detail} />;
+  return <ToolCallBody question={question} detail={detail} />;
 }

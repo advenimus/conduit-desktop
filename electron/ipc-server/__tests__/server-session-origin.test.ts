@@ -5,11 +5,13 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 // These calls come from external agents, so the switch is on.
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
+// Full auto, so the external agent approval mode asks nothing here.
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
 vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: async () => undefined }));
 
 const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
+const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { SessionRegistry } = await import('../../services/session-record.js');
 
 const AGENT = { id: 'agent-a', pid: 101, client: 'claude-code' };
@@ -34,7 +36,7 @@ function fakeState() {
     mcpConnections: new SessionRegistry(),
     currentVaultPath: '/vaults/mine.conduit',
     vault: { isUnlocked: () => true },
-    teamVaultManager: { getActiveVaultId: () => null as string | null },
+    teamVaultManager: { getActiveVaultId: () => null as string | null, getActiveVaultName: () => 'Team' },
     getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES, getEntry, resolveCredential: () => null }),
     terminalManager: {
       createLocalShell: () => 'shell-1',
@@ -123,9 +125,12 @@ describe('agent-opened sessions record where they came from', () => {
     await call('LocalShellCreate', { shell_type: null }, AGENT);
     expect(state.mcpConnections.get('shell-1')?.origin.vault).toEqual({ kind: 'team', vaultId: 'team-v1' });
 
+    // External agents are refused while no vault is open; an agent Conduit started is not.
     state.teamVaultManager.getActiveVaultId = () => null;
     state.vault.isUnlocked = () => false;
-    await call('LocalShellCreate', { shell_type: null }, AGENT);
+    const token = agentSessionTokens.issue();
+    await handleRequest({ type: 'LocalShellCreate', payload: { shell_type: null }, agent: AGENT, token }, state as unknown as State);
+    agentSessionTokens.revoke(token);
     expect(state.mcpConnections.get('shell-1')?.origin.vault).toBeNull();
   });
 

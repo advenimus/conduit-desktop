@@ -128,4 +128,38 @@ describe("ApprovalDialog", () => {
       await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "t1", choice: "deny", note: "" }));
     });
   });
+
+  describe("an external agent's action", () => {
+    const TOOL_CALL = {
+      request_id: "x1",
+      kind: "normal",
+      choices: ["once", "deny"],
+      vault: { id: "/data/Work.conduit", name: "Work" },
+      agent_name: "Codex",
+      detail: { type: "tool_call", tool: "terminal_execute", tool_class: "act", target: "SSH web-01", summary: "systemctl restart nginx" },
+    };
+
+    it("names the agent, the tool, what it acts on, the vault and what it would do, with Once or Deny", async () => {
+      render(<ApprovalDialog />);
+      ask(TOOL_CALL);
+      expect(screen.getByText("Allow an external agent's action?")).toBeInTheDocument();
+      expect(screen.getByText("Codex")).toBeInTheDocument();
+      expect(screen.getByText("terminal_execute")).toBeInTheDocument();
+      expect(screen.getByText("SSH web-01")).toBeInTheDocument();
+      expect(screen.getByText("Work")).toBeInTheDocument();
+      expect(screen.getByText("systemctl restart nginx")).toBeInTheDocument();
+      expect(screen.getByText(/The external agent approval mode asks before this action/)).toBeInTheDocument();
+      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Deny", "Allow once"]);
+      fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "x1", choice: "once" }));
+    });
+
+    it("says an always-ask action asks in every mode, and leaves out what it does not know", () => {
+      render(<ApprovalDialog />);
+      ask({ ...TOOL_CALL, kind: "always_ask", detail: { ...TOOL_CALL.detail, tool: "credential_delete", tool_class: "always-ask", target: null, summary: null } });
+      expect(screen.getByText("credential_delete")).toBeInTheDocument();
+      expect(screen.getByText(/always asks, in every approval mode/)).toBeInTheDocument();
+      expect(screen.queryByText("What it would do")).not.toBeInTheDocument();
+    });
+  });
 });

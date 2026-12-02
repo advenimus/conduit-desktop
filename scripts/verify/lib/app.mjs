@@ -50,7 +50,9 @@ function existingSettings(file) {
  * First-run dialogs off by default: onboarding, What's New, the external agents notice, engine
  * picker, telemetry. "Allow external agents" starts on, because most suites drive the app through an
  * MCP server the harness starts itself (an external agent); pass
- * `settings: {allow_external_agents: undefined}` for the app's own default (off). A relaunch of the
+ * `settings: {allow_external_agents: undefined}` for the app's own default (off). External agents run
+ * in Full auto; pass `settings: {external_agent_mode: undefined}` for the app's own start (Ask for
+ * changes). A relaunch of the
  * same device keeps what the app saved before (recent vaults, backup folder, idle lock, the switch).
  */
 export function seededSettings(existing, overrides) {
@@ -61,6 +63,9 @@ export function seededSettings(existing, overrides) {
     analytics_opt_out: true,
     external_agents_notice_seen: true,
     allow_external_agents: true,
+    // The harness's MCP clients are external agents; Full auto keeps suites that do not test the
+    // approval mode free of questions they do not answer. Always-ask actions still ask.
+    external_agent_mode: 'full_auto',
     ...existing,
     ...overrides,
   };

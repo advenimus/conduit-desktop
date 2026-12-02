@@ -4,7 +4,8 @@
 
 import { connectExternalAgent, startedBy } from '../lib/external-agents.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
-import { setAllowExternalAgents } from '../lib/settings-flows.mjs';
+import { cancelSettings, externalAgentModeShown, setAllowExternalAgents, setExternalAgentMode } from '../lib/settings-flows.mjs';
+import { askAndAnswer, pendingQuestions } from '../lib/approval-flows.mjs';
 import { readDeviceSettings } from '../lib/settings-file.mjs';
 
 const PASSWORD = 'verify-external-password-1';
@@ -91,12 +92,66 @@ async function switchOffRefuses(ctx) {
   ctx.step('turned off again: the next call is refused');
 }
 
+/** `tool` from `agent`, answering any question it raises with `label`: {asked, agentName, ok, text}. */
+async function callAnswering(device, agent, tool, args, label) {
+  const { question, result } = await askAndAnswer(device, () => agent.callToolRaw(tool, args), label);
+  return { asked: question !== null, agentName: question?.request.agent_name ?? null, ok: !result.isError, text: result.text };
+}
+
+async function oneModeForAll(ctx) {
+  const { flows } = ctx;
+  // The app's own start, as on a fresh install or after the update.
+  const device = await ctx.launchDevice('xa3', { settings: { external_agent_mode: undefined } });
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'xa3'), PASSWORD);
+  const a = await connectExternalAgent(ctx, device, { name: 'verify-agent-a' });
+  const b = await connectExternalAgent(ctx, device, { name: 'verify-agent-b' });
+
+  ctx.checkEqual(await externalAgentModeShown(device), 'ask_for_changes', 'Settings > AI shows the external agent approval mode at Ask for changes');
+  await cancelSettings(device);
+  ctx.check([undefined, 'ask_for_changes'].includes(readDeviceSettings(device).external_agent_mode), "settings.json holds the app's own start");
+
+  for (const agent of [a, b]) {
+    const look = await callAnswering(device, agent, 'entry_list', {}, 'Deny');
+    ctx.checkEqual([agent.name, look.asked, look.ok], [agent.name, false, true], `${agent.name}: a Look call runs without asking`);
+  }
+  const actA = await callAnswering(device, a, 'local_shell_create', {}, 'Allow once');
+  const actB = await callAnswering(device, b, 'local_shell_create', {}, 'Deny');
+  ctx.checkEqual([actA.asked, actA.agentName, actA.ok], [true, a.name, true], "agent A's Act call asked; Allow once ran it");
+  ctx.checkEqual([actB.asked, actB.agentName, actB.ok], [true, b.name, false], "agent B's Act call asked too; Deny refused it");
+  ctx.step('Ask for changes covers both agents: Look runs, Act asks');
+
+  await setExternalAgentMode(device, 'full_auto');
+  ctx.checkEqual(readDeviceSettings(device).external_agent_mode, 'full_auto', 'settings.json saved Full auto');
+  for (const agent of [a, b]) {
+    const act = await callAnswering(device, agent, 'local_shell_create', {}, 'Deny');
+    ctx.checkEqual([agent.name, act.asked, act.ok], [agent.name, false, true], `${agent.name}: Full auto runs an Act call without asking`);
+  }
+  ctx.step('Full auto, set once in Settings, covers both agents');
+
+  await setExternalAgentMode(device, 'ask');
+  for (const agent of [a, b]) {
+    const look = await callAnswering(device, agent, 'entry_list', {}, 'Allow once');
+    ctx.checkEqual([agent.name, look.asked, look.ok], [agent.name, true, true], `${agent.name}: Ask asks even for a Look call`);
+  }
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('Ask covers both agents: even looking asks');
+
+  await ctx.quitDevice(device);
+  const reopened = await ctx.launchDevice('xa3');
+  await flows.enterLocalMode(reopened);
+  await flows.openVault(reopened, vaultAt(ctx, 'xa3'), PASSWORD, { expect: 'unlocked' });
+  ctx.checkEqual(await externalAgentModeShown(reopened), 'ask', 'after quit and reopen Settings still shows Ask');
+  await cancelSettings(reopened);
+  ctx.step('quit and reopened: the mode stayed Ask');
+}
+
 export default {
   id: 'external-agents',
   title: 'Programs outside Conduit using its tools',
   scenarios: [
     { id: 'outside-program-connects', title: 'An outside program connects over MCP, uses the vault tools and leaves nothing running', needsBackend: false, run: outsideProgramConnects },
     { id: 'switch-off-refuses', title: 'With "Allow external agents" off (the default) an outside program is refused with the message; on, it connects and stays on after a restart; off again, it is refused', needsBackend: false, run: switchOffRefuses },
-    { id: 'one-mode-for-all', title: 'With the switch on, one approval mode covers every external agent and starts at Ask for changes', pending: 'needs the external agent approval mode' },
+    { id: 'one-mode-for-all', title: 'With the switch on, one approval mode covers every external agent and starts at Ask for changes', needsBackend: false, run: oneModeForAll },
   ],
 };
