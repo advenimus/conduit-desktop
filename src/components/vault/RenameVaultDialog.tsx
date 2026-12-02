@@ -43,6 +43,7 @@ export default function RenameVaultDialog({ onClose }: RenameVaultDialogProps) {
           newName: newName.trim(),
         });
         await useTeamStore.getState().loadTeamVaults();
+        await useVaultStore.getState().refreshOpenVaults();
       } else {
         const newPath = await invoke<string>("vault_rename", {
           newName: newName.trim(),

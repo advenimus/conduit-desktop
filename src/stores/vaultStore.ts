@@ -10,6 +10,16 @@ import { classifyUnlockError, unlockArgs, type UnlockOptions } from "./vault-unl
 import { failUnlock, showRestorePreview, unlockSucceeded } from "./vault-sync-hooks";
 import type { RestoreResult } from "../types/sync";
 import { errorText } from "../lib/errorText";
+import {
+  EMPTY_OPEN_VAULTS,
+  closeTeam,
+  followReported,
+  openTeam,
+  updateActive,
+  type OpenVaultView,
+  type ReportedOpenVault,
+} from "./open-vault-list";
+import { derivingSingleVaultFields } from "./open-vaults-middleware";
 
 export type { UnlockOptions } from "./vault-unlock-errors";
 
@@ -65,7 +75,25 @@ export interface TeamSyncState {
   pendingChanges: number;
 }
 
+/** The main process's open vaults, or null when it cannot say. */
+async function readOpenVaults(): Promise<readonly ReportedOpenVault[] | null> {
+  try {
+    const listed = await invoke<unknown>("open_vaults_list");
+    return Array.isArray(listed) ? (listed as ReportedOpenVault[]) : null;
+  } catch (err) {
+    console.error("Failed to list open vaults:", err);
+    return null;
+  }
+}
+
 interface VaultState {
+  /** Every open vault, in the order opened. isUnlocked, vaultType, teamVaultId and lockedReason derive from it. */
+  openVaults: readonly OpenVaultView[];
+  /** The vault today's single-vault screens show. */
+  activeVaultId: string | null;
+  /** Re-reads the open vaults from the main process. */
+  refreshOpenVaults: () => Promise<void>;
+
   isUnlocked: boolean;
   vaultExists: boolean;
   credentials: CredentialMeta[];
@@ -221,7 +249,8 @@ interface VaultState {
   biometricUnlock: (opts?: UnlockOptions) => Promise<void>;
 }
 
-export const useVaultStore = create<VaultState>((set, get) => ({
+export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set, get) => ({
+  ...EMPTY_OPEN_VAULTS,
   isUnlocked: false,
   vaultExists: false,
   credentials: [],
@@ -251,17 +280,24 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   biometricEnabled: false,
   biometricUnlockInProgress: false,
 
+  refreshOpenVaults: async () => {
+    const reported = await readOpenVaults();
+    if (reported !== null) set((state) => followReported(state, reported));
+  },
+
   checkVaultStatus: async () => {
     try {
-      const [exists, unlocked, vaultPath, settings] = await Promise.all([
+      const [exists, unlocked, vaultPath, settings, reported] = await Promise.all([
         invoke<boolean>("vault_exists"),
         invoke<boolean>("vault_is_unlocked"),
         invoke<string>("vault_get_path"),
         invoke<{ recent_vaults?: string[] }>("settings_get"),
+        readOpenVaults(),
       ]);
+      const followed = reported === null ? get() : followReported(get(), reported);
       set({
+        ...updateActive(followed, unlocked, get().lockedReason),
         vaultExists: exists,
-        isUnlocked: unlocked,
         currentVaultPath: vaultPath,
         recentVaults: settings.recent_vaults ?? [],
       });
@@ -281,6 +317,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       await invoke("vault_initialize", { masterPassword });
       unlockSucceeded(set);
       set({ isUnlocked: true, vaultExists: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Failed to initialize vault");
@@ -294,6 +331,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       await invoke("vault_unlock", unlockArgs({ masterPassword }, opts));
       unlockSucceeded(set);
       set({ isUnlocked: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Invalid master password");
@@ -308,7 +346,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       useEntryStore.getState().clearSelection();
       useLayoutStore.getState().resetLayout();
       useSyncStore.getState().resetForLock();
-      set({ isUnlocked: false, credentials: [], showVaultHub: true, lockedReason: null });
+      set({ ...updateActive(get(), false, null), credentials: [], showVaultHub: true });
     } catch (err) {
       console.error("Failed to lock vault:", err);
     }
@@ -316,12 +354,12 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   setLocked: () => {
     useSyncStore.getState().resetForLock();
-    set({ isUnlocked: false, credentials: [], showVaultHub: true, lockedReason: null });
+    set({ ...updateActive(get(), false, null), credentials: [], showVaultHub: true });
   },
 
   setSoftLocked: (reason: SoftLockReason = "open_elsewhere") => {
     useSyncStore.getState().resetForLock();
-    set({ isUnlocked: false, credentials: [], lockedReason: reason });
+    set({ ...updateActive(get(), false, reason), credentials: [] });
   },
 
   createVault: async (filePath: string, masterPassword: string) => {
@@ -341,6 +379,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         credentials: [],
         recentVaults: settings.recent_vaults ?? [],
       });
+      await get().refreshOpenVaults();
     } catch (err) {
       failUnlock(set, err, "Failed to create vault");
       throw err;
@@ -565,6 +604,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       }
       unlockSucceeded(set);
       set({ isUnlocked: true, vaultExists: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Failed to restore vault from cloud");
@@ -620,6 +660,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       }
       unlockSucceeded(set);
       set({ isUnlocked: true, vaultExists: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Failed to restore from backup");
@@ -741,13 +782,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       useSessionStore.getState().clearAll();
       useEntryStore.getState().clearSelection();
       useLayoutStore.getState().resetLayout();
-      set({
-        isUnlocked: true,
-        vaultType: "team",
-        teamVaultId,
-        isLoading: false,
-        isNetworkVault: false,
-      });
+      set({ ...openTeam(get(), teamVaultId), isLoading: false, isNetworkVault: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
       // Refresh team vault list (member counts may have changed via auto-enrollment)
       await useTeamStore.getState().loadTeamVaults();
@@ -768,9 +804,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       useEntryStore.getState().clearSelection();
       useLayoutStore.getState().resetLayout();
       set({
-        isUnlocked: false,
-        vaultType: "personal",
-        teamVaultId: null,
+        ...closeTeam(get()),
         teamSyncState: null,
         syncFailures: 0,
         credentials: [],
@@ -884,6 +918,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       await invoke("biometric_unlock", unlockArgs({}, opts));
       unlockSucceeded(set);
       set({ isUnlocked: true, biometricUnlockInProgress: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       set({ biometricUnlockInProgress: false });
@@ -894,4 +929,4 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       throw err;
     }
   },
-}));
+})));

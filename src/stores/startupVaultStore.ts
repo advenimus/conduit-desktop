@@ -141,6 +141,7 @@ export const useStartupVaultStore = create<StartupVaultState>((set, get) => ({
       if (res.ok) {
         unlockSucceeded((partial) => useVaultStore.setState(partial));
         useVaultStore.setState({ isUnlocked: true, isLoading: false });
+        await vault.refreshOpenVaults();
         await vault.loadCredentials();
         void get().refresh();
       } else {
