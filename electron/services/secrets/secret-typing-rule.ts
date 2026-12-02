@@ -1,0 +1,80 @@
+/**
+ * Where a stored secret may be typed without asking the user (docs/KNOWLEDGE_BASE.md 2.2): only into
+ * a session of the asset it belongs to, and for a web asset only while the page is on the site saved
+ * on the entry. Anywhere else counts as revealing it and is an always-ask action.
+ */
+
+/** The entry a ref names: a credential, an embedded secret, or an asset's own login. */
+export interface SecretOwnership {
+  readonly id: string;
+  /** For an embedded secret, the entry whose notes hold it. */
+  readonly ownerId: string | null;
+}
+
+/** The asset a session was opened from, read from the vault the secret comes from. */
+export interface AssetFacts {
+  readonly id: string;
+  readonly entryType: string;
+  /** The credential entry the asset logs in with (its own login, a linked or an inherited credential). */
+  readonly credentialId: string | null;
+  /** For a web asset, the address saved on the entry. */
+  readonly site: string | null;
+}
+
+export type Destination =
+  /** A session Conduit has no record of: nothing is typed into it. */
+  | { readonly kind: 'unknown' }
+  /** A connection to a server the caller named, not a saved asset. */
+  | { readonly kind: 'new_connection' }
+  | {
+      readonly kind: 'session';
+      /** null for a local shell, a server typed in by hand, or an asset of another vault. */
+      readonly asset: AssetFacts | null;
+      /** For a web session, the address of the page in view; null for every other session. */
+      readonly page: string | null;
+      readonly web: boolean;
+    };
+
+export type Verdict = 'type' | 'ask' | 'refuse';
+
+export function belongsTo(secret: SecretOwnership, asset: AssetFacts): boolean {
+  return secret.id === asset.id || secret.ownerId === asset.id || secret.id === asset.credentialId;
+}
+
+function webAddress(text: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
+}
+
+/**
+ * The page is on the saved site: the same host name and port. A site saved with https matches only
+ * https pages; one saved with http also matches the https version of the same address.
+ */
+export function pageMatchesSite(page: string, site: string): boolean {
+  const p = webAddress(page);
+  const s = webAddress(site);
+  if (!p || !s) return false;
+  if (p.hostname !== s.hostname || p.port !== s.port) return false;
+  return s.protocol === 'http:' || p.protocol === 'https:';
+}
+
+export function typingVerdict(secret: SecretOwnership, destination: Destination): Verdict {
+  if (destination.kind === 'unknown') return 'refuse';
+  if (destination.kind === 'new_connection' || destination.asset === null) return 'ask';
+  const { asset } = destination;
+  if (!belongsTo(secret, asset)) return 'ask';
+  if (!destination.web) return asset.entryType === 'web' ? 'ask' : 'type';
+  if (asset.entryType !== 'web' || asset.site === null || destination.page === null) return 'ask';
+  return pageMatchesSite(destination.page, asset.site) ? 'type' : 'ask';
+}
+
+/** The verdict for one request: refuse if any ref is refused, ask if any must ask, else type. */
+export function combinedVerdict(verdicts: readonly Verdict[]): Verdict {
+  if (verdicts.includes('refuse')) return 'refuse';
+  return verdicts.includes('ask') ? 'ask' : 'type';
+}

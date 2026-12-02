@@ -30,7 +30,30 @@ export interface RevealDetail {
   readonly purpose: string;
 }
 
-export type QuestionDetail = RevealDetail;
+/** Which part of a stored secret would be typed; 'login' is a whole credential used to sign in. */
+export type SecretPart = 'value' | 'username' | 'password' | 'totp' | 'login';
+
+export interface SecretInQuestion {
+  readonly secret_kind: 'credential' | 'secret';
+  readonly target_id: string;
+  readonly target_name: string;
+  readonly owner_name: string | null;
+  readonly part: SecretPart;
+}
+
+/** Typing a stored secret somewhere other than the asset it belongs to. */
+export interface TypeSecretDetail {
+  readonly type: 'type_secret';
+  readonly secrets: readonly SecretInQuestion[];
+  readonly destination: {
+    readonly kind: 'session' | 'new_connection';
+    readonly name: string;
+    readonly connection_type: string;
+    readonly address: string | null;
+  };
+}
+
+export type QuestionDetail = RevealDetail | TypeSecretDetail;
 
 export interface Question {
   readonly request_id: string;
