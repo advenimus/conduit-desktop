@@ -86,6 +86,12 @@ export function clearSecretScrubber(): void {
   scrubber.clear();
 }
 
+/** Scrubs text with the open vault's secret values; null when no vault is open to scrub with. */
+export function vaultScrubber(state: Pick<GuardState, 'getActiveVault'>): ((text: string) => string) | null {
+  const vault = unlockedVault(state as GuardState);
+  return vault ? (text) => scrubber.scrub(vault, text) : null;
+}
+
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
 

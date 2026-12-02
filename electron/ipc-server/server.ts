@@ -47,6 +47,8 @@ import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import { guardSecrets } from './secret-guard.js';
+import { logRequest } from './action-logging.js';
+import { actionLoggingFor } from './action-logging-state.js';
 import { guardInlineSecrets } from './inline-secret-guard.js';
 import { listConnections } from './connection-list.js';
 import { notifyRendererEntryChanged, resolveEntryId } from './entry-helpers.js';
@@ -122,6 +124,15 @@ export async function handleRequest(
   /** Fires when the caller's connection closes. */
   signal?: AbortSignal,
   /** Tells the caller its call waits for the user's answer. */
+  waiting?: () => void,
+): Promise<IpcResponse> {
+  return logRequest(request, actionLoggingFor(state, externalAgents), () => answerRequest(request, state, signal, waiting));
+}
+
+async function answerRequest(
+  request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
+  state: AppState,
+  signal?: AbortSignal,
   waiting?: () => void,
 ): Promise<IpcResponse> {
   const caller = callerOf(request, externalAgents);
