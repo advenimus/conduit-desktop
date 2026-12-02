@@ -19,6 +19,7 @@ export const securityParts = [
   'electron/services/open-vaults.ts',
   'electron/services/vault-lock-scope.ts',
   'electron/ipc/vault-locks.ts',
+  'electron/services/web/autofill-rule.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

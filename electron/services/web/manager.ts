@@ -22,6 +22,8 @@ import { WebView2Session } from './webview2-session.js';
 import { readSettings } from '../../ipc/settings.js';
 import * as autofill from './web-autofill-handler.js';
 import * as interaction from './web-interaction.js';
+import { mayFillLogin } from './autofill-rule.js';
+import { currentCaller } from '../request-caller.js';
 
 /** State for a pending or active download across both engines */
 export interface PendingDownload {
@@ -45,6 +47,8 @@ export interface PendingDownload {
   wv2SessionRef?: WebView2Session;
 }
 
+type AutofillConfig = { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean };
+
 /** Maximum number of sub-tabs per session */
 const MAX_TABS_PER_SESSION = 12;
 
@@ -61,8 +65,8 @@ export class WebSessionManager {
   private wv2ResyncHandlers = new Map<string, () => void>();
   private getMainWindow: () => BrowserWindow | null;
 
-  /** Callback invoked when a web session's page finishes loading (for auto-autofill). */
-  onPageLoaded: ((sessionId: string, entryId: string) => void) | null = null;
+  /** Callback invoked when a tab's first page finishes loading (for auto-autofill). */
+  onPageLoaded: ((sessionId: string, entryId: string, tabId: string) => void) | null = null;
 
   /** Pending/active downloads keyed by downloadId */
   private pendingDownloads = new Map<string, PendingDownload>();
@@ -457,6 +461,7 @@ export class WebSessionManager {
     } catch {
       throw new Error(`Invalid URL: ${url}`);
     }
+    this.noteDriver(sessionId);
 
     // WebView2: lifecycle events aren't forwarded over the helper pipe — best-effort delay.
     const wv2 = this.wv2Sessions.get(sessionId);
@@ -500,13 +505,15 @@ export class WebSessionManager {
   //  Tab management
   // ──────────────────────────────────────────────────────────────
 
-  /** Create a new sub-tab within a session. Returns the new tab ID. */
-  createTab(sessionId: string, url?: string): string {
+  /** Create a new sub-tab within a session. Returns the new tab ID. `opener` is the tab whose page asked for it. */
+  createTab(sessionId: string, url?: string, opener?: WebTab): string {
     const session = this.getSession(sessionId);
+    const agentDriven = currentCaller() !== null || opener?.agentDriven === true;
 
     // WebView2: each tab gets its own helper process
     if (this.wv2Sessions.has(sessionId)) {
       if (session.tabs.length >= MAX_TABS_PER_SESSION) {
+        this.markDriven(session.getActiveTab(), agentDriven);
         if (url) void this.navigate(sessionId, url);
         return session.getActiveTab()?.id ?? '';
       }
@@ -517,6 +524,7 @@ export class WebSessionManager {
       const tabId = randomUUID();
       const tabUrl = url ?? session.originalUrl;
       const tab = new WebTab(tabId, tabUrl);
+      tab.agentDriven = agentDriven;
 
       // Hide old active tab's wv2 popup
       const oldTab = session.getActiveTab();
@@ -537,6 +545,7 @@ export class WebSessionManager {
     if (session.tabs.length >= MAX_TABS_PER_SESSION) {
       // At limit — navigate active tab instead
       const activeTab = session.getActiveTab();
+      this.markDriven(activeTab, agentDriven);
       if (activeTab?.view && url) {
         activeTab.view.webContents.loadURL(url);
         activeTab.url = url;
@@ -547,6 +556,7 @@ export class WebSessionManager {
     const tabId = randomUUID();
     const tabUrl = url ?? 'about:blank';
     const tab = new WebTab(tabId, tabUrl);
+    tab.agentDriven = agentDriven;
 
     // Get bounds from the currently active tab for the new tab
     const activeTab = session.getActiveTab();
@@ -685,6 +695,7 @@ export class WebSessionManager {
 
   /** Go back in the active tab's history. */
   goBack(sessionId: string): void {
+    this.noteDriver(sessionId);
     // WebView2: native go_back via pipe protocol
     const wv2 = this.wv2Sessions.get(sessionId);
     if (wv2) { wv2.goBack(); return; }
@@ -697,6 +708,7 @@ export class WebSessionManager {
 
   /** Go forward in the active tab's history. */
   goForward(sessionId: string): void {
+    this.noteDriver(sessionId);
     // WebView2: native go_forward via pipe protocol
     const wv2 = this.wv2Sessions.get(sessionId);
     if (wv2) { wv2.goForward(); return; }
@@ -716,6 +728,7 @@ export class WebSessionManager {
 
   /** Reload the active tab. */
   reload(sessionId: string): void {
+    this.noteDriver(sessionId);
     // WebView2: reload via navigate
     const wv2 = this.wv2Sessions.get(sessionId);
     if (wv2) { wv2.executeScript('location.reload()').catch(() => {}); return; }
@@ -896,18 +909,33 @@ export class WebSessionManager {
   }
 
   async clickElement(sessionId: string, selector: string): Promise<boolean> {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
     return autofill.clickElement(wv2, tab, sessionId, selector);
   }
 
+  /** Fill the active tab with an asset's login; `site` is the address saved on the asset. */
   async executeAutofill(
     sessionId: string, username: string | null, password: string | null,
-    config: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean },
-  ): Promise<{ success: boolean; phase: string; fieldsFilled: string[]; error?: string }> {
+    config: AutofillConfig, site: string | null,
+  ): Promise<autofill.AutofillResult> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
-    return autofill.executeAutofill(wv2, tab, sessionId, username, password, config);
+    const active = this.getActiveTabOrThrow(sessionId);
+    const page = () => (wv2 ? wv2.currentUrl : this.pageOf(active));
+    const mayFill = () => mayFillLogin({ agentDriven: active.agentDriven, page: page() }, site);
+    return autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, mayFill);
+  }
+
+  /** Fill one Chromium tab (the one whose page loaded), whether or not it is the active tab. */
+  async autofillTab(
+    sessionId: string, tabId: string, username: string | null, password: string | null,
+    config: AutofillConfig, site: string | null,
+  ): Promise<autofill.AutofillResult> {
+    const tab = this.getSession(sessionId).getTab(tabId);
+    if (!tab) return { success: false, phase: 'error', fieldsFilled: [], error: `Tab not found: ${tabId}` };
+    const mayFill = () => mayFillLogin({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }, site);
+    return autofill.executeAutofill(undefined, tab, sessionId, username, password, config, mayFill);
   }
 
   async startSelectorPicker(sessionId: string): Promise<PickerResult | null> {
@@ -927,36 +955,42 @@ export class WebSessionManager {
   // ──────────────────────────────────────────────────────────────
 
   click(sessionId: string, x: number, y: number, button: 'left' | 'right' | 'middle' = 'left', doubleClick = false): void {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     interaction.webClick(wv2, view, x, y, button, doubleClick);
   }
 
   async typeText(sessionId: string, text: string): Promise<void> {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     return interaction.webTypeText(wv2, view, text);
   }
 
   sendKey(sessionId: string, key: string, modifiers: string[] = [], action: 'press' | 'down' | 'up' = 'press'): void {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     interaction.webSendKey(wv2, view, key, modifiers, action);
   }
 
   mouseMove(sessionId: string, x: number, y: number): void {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     interaction.webMouseMove(wv2, view, x, y);
   }
 
   mouseDrag(sessionId: string, fromX: number, fromY: number, toX: number, toY: number, button: 'left' | 'right' | 'middle' = 'left'): void {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     interaction.webMouseDrag(wv2, view, fromX, fromY, toX, toY, button);
   }
 
   mouseScroll(sessionId: string, x: number, y: number, deltaX: number, deltaY: number): void {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     interaction.webMouseScroll(wv2, view, x, y, deltaX, deltaY);
@@ -972,6 +1006,7 @@ export class WebSessionManager {
   }
 
   async fillInput(sessionId: string, selector: string, value: string): Promise<boolean> {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     return interaction.webFillInput(wv2, view, selector, value);
@@ -984,6 +1019,7 @@ export class WebSessionManager {
   }
 
   async executeJs(sessionId: string, code: string): Promise<unknown> {
+    this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
     return interaction.webExecuteJs(wv2, view, code);
@@ -999,6 +1035,21 @@ export class WebSessionManager {
       throw new Error(`Session not found: ${sessionId}`);
     }
     return session;
+  }
+
+  /** An agent request that sends input or script to the active tab makes it an agent tab. */
+  private noteDriver(sessionId: string): void {
+    this.markDriven(this.sessions.get(sessionId)?.getActiveTab() ?? null, currentCaller() !== null);
+  }
+
+  private markDriven(tab: WebTab | null, driven: boolean): void {
+    if (tab && driven) tab.agentDriven = true;
+  }
+
+  /** The address of the page loaded in the tab now, after any redirects. */
+  private pageOf(tab: WebTab): string | null {
+    if (!tab.view || tab.view.webContents.isDestroyed()) return null;
+    return tab.view.webContents.getURL();
   }
 
   private getActiveTabOrThrow(sessionId: string): WebTab {
@@ -1113,7 +1164,7 @@ export class WebSessionManager {
 
     wv2.on('new-window', (url: string) => {
       // Open link-clicks that request a new window as a new tab in this session
-      const newTabId = this.createTab(sessionId, url);
+      const newTabId = this.createTab(sessionId, url, tab);
       const session = this.sessions.get(sessionId);
       if (session) {
         mainWindow.webContents.send('web:tab-created', { sessionId, tabId: newTabId, url });
@@ -1308,14 +1359,14 @@ export class WebSessionManager {
     view.webContents.on('did-finish-load', () => {
       if (session.entryId && !tab.autoAutofilled && this.onPageLoaded) {
         tab.autoAutofilled = true;
-        this.onPageLoaded(sessionId, session.entryId);
+        this.onPageLoaded(sessionId, session.entryId, tab.id);
       }
     });
 
     // ── Handle window.open / target="_blank" → new sub-tab ──
     view.webContents.setWindowOpenHandler(({ url, disposition }) => {
       if (['foreground-tab', 'background-tab', 'new-window'].includes(disposition)) {
-        const newTabId = this.createTab(sessionId, url);
+        const newTabId = this.createTab(sessionId, url, tab);
         mainWindow.webContents.send('web:tab-created', {
           sessionId,
           tabId: newTabId,

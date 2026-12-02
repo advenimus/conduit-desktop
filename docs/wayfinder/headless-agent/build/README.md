@@ -85,6 +85,7 @@ HITL:
 | [005](issues/005-live-suite-skeletons-approvals-and-external-agents.md) | Live suite skeletons: approvals and external-agents | 1 | AFK | ready-for-agent | None |
 | [006](issues/006-secret-typing-rule-the-leak-fix.md) | Secret typing rule (the leak fix) | 1 | AFK | ready-for-agent | 001, 002, 004, 005 |
 | [006a](issues/006a-notes-are-masked-in-the-main-process.md) | Notes are masked in the main process | 1 | AFK | ready-for-agent | 006 |
+| [006b](issues/006b-agent-tabs-fill-a-login-only-on-the-saved-site.md) | Agent tabs fill a login only on the saved site | 1 | AFK | ready-for-agent | 006 |
 | [007](issues/007-the-allow-external-agents-switch.md) | The "Allow external agents" switch | 1 | AFK | ready-for-agent | 004, 005 |
 | [008](issues/008-external-agent-approval-mode-and-tool-classes.md) | External agent approval mode and tool classes | 1 | AFK | ready-for-agent | 003, 004, 007 |
 | [009](issues/009-remove-the-startup-hold-after-automatic-unlock.md) | Remove the startup hold after automatic unlock | 1 | AFK | ready-for-agent | 008 |

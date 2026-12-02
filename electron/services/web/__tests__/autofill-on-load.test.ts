@@ -1,0 +1,392 @@
+// @vitest-environment node
+import { EventEmitter } from 'node:events';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const FAKE_USER = 'fake-user';
+const FAKE_PASSWORD = 'fake-password-for-tests';
+
+class FakeWebContents extends EventEmitter {
+  static nextId = 1;
+  readonly id = FakeWebContents.nextId++;
+  url = '';
+  readonly scripts: string[] = [];
+  readonly navigationHistory = { canGoBack: () => true, canGoForward: () => true, goBack: () => undefined, goForward: () => undefined };
+  sendInputEvent = () => undefined;
+  insertText = async () => undefined;
+  reload = () => undefined;
+  getTitle = () => '';
+  isDestroyed = () => false;
+  setUserAgent = () => undefined;
+  setWindowOpenHandler = (fn: (details: { url: string; disposition: string }) => unknown) => {
+    this.openHandler = fn;
+  };
+  openHandler: ((details: { url: string; disposition: string }) => unknown) | null = null;
+  getURL = () => this.url;
+  loadURL = async (url: string) => {
+    this.url = url;
+  };
+  discovery = { usernameField: '#user', passwordField: '#pass' as string | null, submitButton: null, isMultiStep: false };
+  /** Runs after the username is filled, before anything else happens on the page. */
+  afterUsername: (() => void) | null = null;
+  executeJavaScript = async (script: string) => {
+    this.scripts.push(script);
+    if (script.includes(FAKE_PASSWORD)) return JSON.stringify({ fieldsFilled: ['password'] });
+    if (script.includes(FAKE_USER)) {
+      this.afterUsername?.();
+      return JSON.stringify({ fieldsFilled: ['username'] });
+    }
+    return JSON.stringify(this.discovery);
+  };
+
+  /** A page finished loading at `url` (after any redirects). */
+  finishLoad(url: string): void {
+    this.url = url;
+    this.emit('did-navigate', {}, url);
+    this.emit('did-finish-load');
+  }
+
+  get filled(): boolean {
+    return this.scripts.some((s) => s.includes(FAKE_PASSWORD));
+  }
+
+  get usernameFilled(): boolean {
+    return this.scripts.some((s) => s.includes(FAKE_USER));
+  }
+}
+
+const views: { webContents: FakeWebContents }[] = [];
+
+vi.mock('electron', () => {
+  class WebContentsView {
+    readonly webContents = new FakeWebContents();
+    constructor() {
+      views.push(this);
+    }
+    setBounds() {}
+  }
+  return {
+    ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
+    dialog: {},
+    shell: {},
+    app: { getPath: () => '/tmp', getAppPath: () => '/tmp/app', isPackaged: false },
+    session: { defaultSession: { on: () => undefined } },
+    BrowserWindow: class {},
+    WebContentsView,
+  };
+});
+vi.mock('sharp', () => ({ default: () => ({}) }));
+vi.mock('../../../ipc/settings.js', () => ({ readSettings: () => ({}) }));
+
+const handlers = new Map<string, (event: unknown, args?: unknown) => Promise<unknown>>();
+let state: ReturnType<typeof fakeState>;
+vi.mock('../../state.js', () => ({ AppState: { getInstance: () => state } }));
+
+const { WebSessionManager } = await import('../manager.js');
+const { SessionRegistry } = await import('../../session-record.js');
+const { registerWebHandlers } = await import('../../../ipc/web.js');
+const { runAsCaller } = await import('../../request-caller.js');
+
+const SITE = 'https://app.example.com';
+const ELSEWHERE = 'https://elsewhere.example.net/';
+let ENTRY: { id: string; name: string; entry_type: string; host: string | null; config: Record<string, unknown> };
+
+function fakeMainWindow() {
+  return {
+    contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+    webContents: { send: () => undefined, getZoomFactor: () => 1 },
+  };
+}
+
+function fakeState() {
+  const mainWindow = fakeMainWindow();
+  return {
+    mcpConnections: new SessionRegistry(),
+    currentVaultPath: '/vaults/mine.conduit',
+    vault: { isUnlocked: () => true },
+    teamVaultManager: { getActiveVaultId: () => null as string | null },
+    getMainWindow: () => mainWindow,
+    getActiveVault: () => ({
+      getEntry: (id: string) => {
+        if (id !== ENTRY.id) throw new Error('not found');
+        return ENTRY;
+      },
+      getEntryMeta: (id: string) => {
+        if (id !== ENTRY.id) throw new Error('not found');
+        return ENTRY;
+      },
+      resolveCredential: (id: string) => (id === ENTRY.id ? { username: FAKE_USER, password: FAKE_PASSWORD, source_entry_id: null } : null),
+    }),
+    webManager: new WebSessionManager(() => mainWindow as never),
+  };
+}
+
+const invoke = (channel: string, args?: unknown) => handlers.get(channel)!({}, args);
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+};
+const lastView = () => views[views.length - 1].webContents;
+
+async function userOpensAsset(): Promise<{ sessionId: string; firstTab: FakeWebContents }> {
+  const sessionId = (await invoke('web_session_create', { url: `${SITE}/login`, entryId: ENTRY.id })) as string;
+  await invoke('web_session_create_webview', { sessionId, x: 0, y: 0, width: 800, height: 600 });
+  return { sessionId, firstTab: lastView() };
+}
+
+beforeEach(() => {
+  ENTRY = { id: 'e-site', name: 'App', entry_type: 'web', host: SITE, config: {} };
+  handlers.clear();
+  views.length = 0;
+  state = fakeState();
+  registerWebHandlers();
+});
+
+const asAgent = <T>(fn: () => T): T => runAsCaller('outside', fn);
+
+describe('logging in on page load', () => {
+  it('a tab the user opened is filled, even on a sign-in page at another address', async () => {
+    const { firstTab } = await userOpensAsset();
+
+    firstTab.finishLoad('https://sso.example.org/login');
+    await settle();
+
+    expect(firstTab.filled).toBe(true);
+  });
+
+  it('a tab the user opens later is filled on any address, as before', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.finishLoad(`${SITE}/login`);
+
+    await invoke('web_session_create_tab', { sessionId, url: ELSEWHERE });
+    const userTab = lastView();
+    userTab.finishLoad(ELSEWHERE);
+    await settle();
+
+    expect(userTab.filled).toBe(true);
+  });
+
+  it('a tab an agent opened on another site gets no login', async () => {
+    const { sessionId } = await userOpensAsset();
+
+    asAgent(() => state.webManager.createTab(sessionId, ELSEWHERE));
+    const agentTab = lastView();
+    agentTab.finishLoad(ELSEWHERE);
+    await settle();
+
+    expect(agentTab.filled).toBe(false);
+    expect(agentTab.usernameFilled).toBe(false);
+  });
+
+  it('a tab an in-app agent opened on another site gets no login', async () => {
+    const { sessionId } = await userOpensAsset();
+
+    runAsCaller('conduit', () => state.webManager.createTab(sessionId, ELSEWHERE));
+    const agentTab = lastView();
+    agentTab.finishLoad(ELSEWHERE);
+    await settle();
+
+    expect(agentTab.filled).toBe(false);
+  });
+
+  it('a tab an agent opened on the saved site is filled', async () => {
+    const { sessionId } = await userOpensAsset();
+
+    asAgent(() => state.webManager.createTab(sessionId, `${SITE}/login`));
+    const agentTab = lastView();
+    agentTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(agentTab.filled).toBe(true);
+  });
+
+  it('the decision uses the page that loaded, not the address the agent asked for', async () => {
+    const { sessionId } = await userOpensAsset();
+
+    asAgent(() => state.webManager.createTab(sessionId, `${SITE}/go`));
+    const redirected = lastView();
+    redirected.finishLoad(ELSEWHERE);
+    asAgent(() => state.webManager.createTab(sessionId, ELSEWHERE));
+    const landedOnSite = lastView();
+    landedOnSite.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(redirected.filled).toBe(false);
+    expect(landedOnSite.filled).toBe(true);
+  });
+
+  it('an agent that navigates the user tab before its first page loads gets no login there', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+
+    await asAgent(() => state.webManager.navigate(sessionId, ELSEWHERE));
+    firstTab.finishLoad(ELSEWHERE);
+    await settle();
+
+    expect(firstTab.filled).toBe(false);
+  });
+
+  it('the login goes into the tab whose page loaded, not the tab in front', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    asAgent(() => state.webManager.createTab(sessionId, ELSEWHERE));
+    const agentTab = lastView();
+
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(firstTab.filled).toBe(true);
+    expect(agentTab.scripts).toEqual([]);
+  });
+
+  it('a popup opened by page script in an agent tab is an agent tab', async () => {
+    const { sessionId } = await userOpensAsset();
+    asAgent(() => state.webManager.createTab(sessionId, `${SITE}/home`));
+    const agentTab = lastView();
+    agentTab.finishLoad(`${SITE}/home`);
+
+    agentTab.openHandler!({ url: ELSEWHERE, disposition: 'foreground-tab' });
+    const popup = lastView();
+    popup.finishLoad(ELSEWHERE);
+    await settle();
+
+    expect(popup.filled).toBe(false);
+  });
+
+  it('a popup from a user tab an agent sent script to is an agent tab', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.finishLoad(`${SITE}/home`);
+    await asAgent(() => state.webManager.executeJs(sessionId, 'window.open("x")'));
+
+    firstTab.openHandler!({ url: ELSEWHERE, disposition: 'foreground-tab' });
+    const popup = lastView();
+    popup.finishLoad(ELSEWHERE);
+    await settle();
+
+    expect(popup.filled).toBe(false);
+  });
+
+  it('a popup from a user tab no agent touched is filled, as before', async () => {
+    const { firstTab } = await userOpensAsset();
+    firstTab.finishLoad(`${SITE}/home`);
+
+    firstTab.openHandler!({ url: 'https://sso.example.org/login', disposition: 'foreground-tab' });
+    const popup = lastView();
+    popup.finishLoad('https://sso.example.org/login');
+    await settle();
+
+    expect(popup.filled).toBe(true);
+  });
+
+  it('an agent tab is not filled when the asset has no saved site', async () => {
+    ENTRY.host = null;
+    const { sessionId } = await userOpensAsset();
+
+    asAgent(() => state.webManager.createTab(sessionId, `${SITE}/login`));
+    const agentTab = lastView();
+    agentTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(agentTab.filled).toBe(false);
+  });
+
+  it('a session an agent made has no asset, so nothing is filled', async () => {
+    const sessionId = asAgent(() => state.webManager.createSession(`${SITE}/login`));
+    await asAgent(() => state.webManager.createWebview(sessionId, 0, 0, 800, 600));
+    const tab = lastView();
+    tab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(tab.scripts).toEqual([]);
+  });
+
+  it('a two-step login stops before the password when the page leaves the saved site', async () => {
+    ENTRY.config = { autofill: { multiStepLogin: true } };
+    const { sessionId } = await userOpensAsset();
+    asAgent(() => state.webManager.createTab(sessionId, `${SITE}/login`));
+    const agentTab = lastView();
+    agentTab.discovery = { ...agentTab.discovery, passwordField: null, isMultiStep: true };
+    agentTab.afterUsername = () => {
+      agentTab.url = ELSEWHERE;
+      agentTab.discovery = { ...agentTab.discovery, passwordField: '#pass', isMultiStep: false };
+    };
+
+    agentTab.finishLoad(`${SITE}/login`);
+    await vi.waitFor(() => expect(agentTab.scripts.length).toBeGreaterThanOrEqual(4), { timeout: 2000 });
+    await settle();
+
+    expect(agentTab.usernameFilled).toBe(true);
+    expect(agentTab.filled).toBe(false);
+  });
+});
+
+type Manager = InstanceType<typeof WebSessionManager>;
+const DRIVING: [string, (m: Manager, id: string) => unknown][] = [
+  ['navigate', (m, id) => m.navigate(id, `${SITE}/home`)],
+  ['click', (m, id) => m.click(id, 1, 1)],
+  ['typeText', (m, id) => m.typeText(id, 'x')],
+  ['sendKey', (m, id) => m.sendKey(id, 'Enter')],
+  ['mouseMove', (m, id) => m.mouseMove(id, 1, 1)],
+  ['mouseDrag', (m, id) => m.mouseDrag(id, 1, 1, 2, 2)],
+  ['mouseScroll', (m, id) => m.mouseScroll(id, 1, 1, 0, 5)],
+  ['fillInput', (m, id) => m.fillInput(id, '#q', 'x')],
+  ['clickElement', (m, id) => m.clickElement(id, '#go')],
+  ['executeJs', (m, id) => m.executeJs(id, '1')],
+  ['goBack', (m, id) => m.goBack(id)],
+  ['goForward', (m, id) => m.goForward(id)],
+  ['reload', (m, id) => m.reload(id)],
+];
+const READING: [string, (m: Manager, id: string) => unknown][] = [
+  ['getUrl', (m, id) => m.getUrl(id)],
+  ['getTitle', (m, id) => m.getTitle(id)],
+  ['readContent', (m, id) => m.readContent(id)],
+  ['getInteractiveElements', (m, id) => m.getInteractiveElements(id)],
+];
+
+async function popupAfter(call: (m: Manager, id: string) => unknown): Promise<FakeWebContents> {
+  const { sessionId, firstTab } = await userOpensAsset();
+  firstTab.finishLoad(`${SITE}/home`);
+  await asAgent(async () => call(state.webManager, sessionId));
+  firstTab.openHandler!({ url: ELSEWHERE, disposition: 'foreground-tab' });
+  const popup = lastView();
+  popup.finishLoad(ELSEWHERE);
+  await settle();
+  return popup;
+}
+
+describe('which agent requests make a user tab an agent tab', () => {
+  it.each(DRIVING)('%s sends input or script, so it does', async (_name, call) => {
+    expect((await popupAfter(call)).filled).toBe(false);
+  });
+
+  it.each(READING)('%s only reads, so it does not', async (_name, call) => {
+    expect((await popupAfter(call)).filled).toBe(true);
+  });
+});
+
+describe('the Autofill button', () => {
+  beforeEach(() => {
+    ENTRY.config = { autofill: { enabled: true } };
+  });
+
+  it('fills a user tab on another address, as before', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.finishLoad('https://sso.example.org/login');
+    await settle();
+    firstTab.scripts.length = 0;
+
+    const result = await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
+
+    expect(result).toMatchObject({ success: true });
+    expect(firstTab.filled).toBe(true);
+  });
+
+  it('does not fill an agent tab on another site', async () => {
+    const { sessionId } = await userOpensAsset();
+    asAgent(() => state.webManager.createTab(sessionId, ELSEWHERE));
+    const agentTab = lastView();
+    agentTab.finishLoad(ELSEWHERE);
+    await settle();
+
+    const result = await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
+
+    expect(result).toMatchObject({ success: false, phase: 'site' });
+    expect(agentTab.filled).toBe(false);
+  });
+});

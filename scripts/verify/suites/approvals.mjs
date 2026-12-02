@@ -1,6 +1,7 @@
 // Questions an agent's action raises in the app, and the user's answers. An outside program is the
 // agent; the answers are clicks in the app's own dialog.
 
+import http from 'node:http';
 import { QUESTION_DIALOG, answerQuestion, askAndAnswer, pendingQuestions, waitForQuestion } from '../lib/approval-flows.mjs';
 import { EXTERNAL_AGENT_NAME, connectExternalAgent } from '../lib/external-agents.mjs';
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
@@ -152,6 +153,58 @@ async function externalFirstAnswer(ctx) {
   ctx.step('an agent that disconnected while asking: its question went away and nothing ran');
 }
 
+const WEB_LOGIN_SECRET = 'verify-web-login-7730';
+const LOGIN_PAGE = '<!doctype html><title>Sign in</title><form><input id="user" type="text" name="username"><input id="pass" type="password" name="password"><button type="submit">Sign in</button></form>';
+const FILL_WAIT_MS = 15_000;
+const NO_FILL_WAIT_MS = 4_000;
+
+async function loginPageServer(ctx, label) {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(LOGIN_PAGE);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const stop = ctx.run.onCleanup(`stop login page server (${label})`, () => new Promise((resolve) => server.close(resolve)));
+  return { url, stop };
+}
+
+async function agentTabLogin(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('ap4');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'ap4'), PASSWORD);
+  const saved = await loginPageServer(ctx, 'saved site');
+  const other = await loginPageServer(ctx, 'other site');
+  const site = await flows.addEntry(device, { name: 'ap4 admin site', entry_type: 'web', host: saved.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
+
+  const sessionId = await ui.invoke(device, 'web_session_create', { url: `${saved.url}/login`, entryId: site.id });
+  await ui.invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
+  ctx.step(`the user opened ${site.name} (${saved.url})`);
+
+  const agent = await connectExternalAgent(ctx, device);
+  const pageState = async () => (await agent.callTool('website_execute_js', {
+    connection_id: sessionId,
+    code: `({ loaded: document.readyState === 'complete' && !!document.querySelector('#pass'), page: location.origin, filled: document.querySelector('#pass')?.value === ${JSON.stringify(WEB_LOGIN_SECRET)} })`,
+  })).result;
+
+  // No call touches the new tab while it loads, so only the tab's opener decides the fill.
+  await agent.callTool('website_create_tab', { connection_id: sessionId, url: `${other.url}/login` });
+  await ui.sleep(NO_FILL_WAIT_MS);
+  const off = await pageState();
+  ctx.checkEqual([off.loaded, off.page, off.filled], [true, other.url, false], 'a tab the agent opened on another site gets no login');
+  ctx.step('agent tab on another site: no login filled');
+
+  await agent.callTool('website_create_tab', { connection_id: sessionId, url: `${saved.url}/login` });
+  await ctx.waitFor(async () => (await pageState())?.filled, { timeoutMs: FILL_WAIT_MS, label: 'the agent tab on the saved site is filled' });
+  ctx.checkEqual((await pageState()).page, saved.url, 'a tab the agent opened on the saved site gets the login');
+  ctx.step('agent tab on the saved site: login filled');
+
+  await ui.invoke(device, 'web_session_close', { sessionId });
+  await saved.stop();
+  await other.stop();
+}
+
 export default {
   id: 'approvals',
   title: 'Questions agents raise in the app',
@@ -159,5 +212,6 @@ export default {
     { id: 'question-answered', title: 'An outside program asks to see a secret; Deny and Allow once are answered in the app', needsBackend: false, run: questionAnswered },
     { id: 'secret-into-other-asset', title: 'Typing a secret into another asset asks first; Deny leaves it untyped; its own asset asks nothing', needsBackend: false, run: secretIntoOtherAsset },
     { id: 'external-first-answer', title: 'A question from an external agent pops up from Conduit and the first answer wins', needsBackend: false, run: externalFirstAnswer },
+    { id: 'agent-tab-login', title: 'A tab an agent opens gets the asset login only on the saved site', needsBackend: false, run: agentTabLogin },
   ],
 };
