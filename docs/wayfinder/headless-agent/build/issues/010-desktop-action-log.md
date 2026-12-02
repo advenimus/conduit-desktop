@@ -1,10 +1,18 @@
 # 010: Desktop action log
 
-**What to build:** Design decision needed from the owner first: What the desktop action log records, how long it keeps it, and where it is shown. (Decision D1 in the build README.) The main process logs every vault-touching call from agents and external agents: which agent, which tool, which vault, which entry, and the result, with secrets redacted. For an external agent, the agent is the program name it declares about itself. Conduit cannot check that name, so the log and its screen label it as self-declared. A screen shows the log. Today direct socket calls leave no trace.
+**What to build:** Owner decision D1 (settled 2026-12-02):
+
+- **Records:** each agent action on a vault: time, which agent, which chat if any (empty for now; external agents have none), the tool, the vault and asset, the result (ran, denied, failed, refused), and the approval answer that allowed it (none needed, Once, This asset in this chat, or the mode that let it run). External agents' program names are self-declared, so they are stored and shown marked "self-declared". Secret values are never written, nor are secret refs' resolved values; typed text is redacted the same way the existing output scrubbing does, and when in doubt the text is left out.
+- **Keeps:** 90 days, then older records are deleted.
+- **Stored:** only on this computer, encrypted at rest, never synced to other devices or the server. The key source follows how the repo already protects local secrets.
+- **Team vaults:** actions on a team vault also go to the team audit log, as today.
+- **Shown:** an "Agent activity" screen in Settings, filterable by vault and agent.
+
+The main process logs every vault-touching call from agents and external agents: which agent, which tool, which vault, which entry, and the result, with secrets redacted. For an external agent, the agent is the program name it declares about itself. Conduit cannot check that name, so the log and its screen label it as self-declared. A screen shows the log. Today direct socket calls leave no trace.
 
 **Blocked by:** 002 (Prefactor: every session records where it came from), 008 (External agent approval mode and tool classes)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 1: Secret rule fix and external agent approval
 
