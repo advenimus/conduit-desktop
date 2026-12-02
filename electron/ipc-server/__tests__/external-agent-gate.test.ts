@@ -189,6 +189,33 @@ describe('the external agent approval gate', () => {
     expect(await gateExternalAgentCall({ type: 'CredentialGet' }, { caller: 'outside', agentName: 'A', connection: {} }, locked, next)).toEqual(LOCKED);
   });
 
+  it('runs nothing after Once when the vault the question named is no longer the open one', async () => {
+    for (const later of [null, { id: '/vaults/other.conduit', name: 'work' }]) {
+      const queue = new ApprovalQueue();
+      const next = vi.fn(async () => OK);
+      let open: typeof VAULT | null = VAULT;
+      const deps = { ...depsOf(queue), openVault: () => open };
+      const result = gateExternalAgentCall({ type: 'TerminalExecute' }, { caller: 'outside', agentName: 'A', connection: {} }, deps, next);
+      await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+      open = later;
+      queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+      expect([later, await result]).toEqual([later, LOCKED]);
+      expect(next).not.toHaveBeenCalled();
+    }
+  });
+
+  it('runs after Once when the same vault is still open', async () => {
+    const queue = new ApprovalQueue();
+    const next = vi.fn(async () => OK);
+    let open: typeof VAULT | null = VAULT;
+    const deps = { ...depsOf(queue), openVault: () => open };
+    const result = gateExternalAgentCall({ type: 'TerminalExecute' }, { caller: 'outside', agentName: 'A', connection: {} }, deps, next);
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    open = { id: VAULT.id, name: 'renamed' };
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    expect(await result).toEqual(OK);
+  });
+
   it('says nothing about a note when the user left none', async () => {
     const { queue, run } = setup({ toolClass: 'act' });
     const result = run();

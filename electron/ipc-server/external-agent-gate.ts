@@ -66,6 +66,8 @@ export async function gateExternalAgentCall(
     ctx.connection.stopped,
   );
   if (answer.choice === 'deny') return deniedResponse(detail.tool, answer.note);
+  // The user allowed it for the vault the question named; another vault may be open by now.
+  if (deps.openVault()?.id !== (vault as QuestionVault).id) return deps.lockedResponse();
   return next();
 }
 
