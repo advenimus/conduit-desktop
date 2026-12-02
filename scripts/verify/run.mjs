@@ -24,7 +24,7 @@ export function usage(suites = []) {
     '  <suite>        one or more suite ids, e.g. smoke, sync, mcp',
     '  --only <id>    run only the scenario with this id (repeatable)',
     '  --keep         keep the /tmp/cv-<id> device roots for inspection',
-    '  --strict       a check that reports pending fails (restyle suite)',
+    '  --strict       a pending scenario, or a check that reports pending, fails',
     '  --before <dir> the restyle reference folder (default: CONDUIT_RESTYLE_BEFORE, else',
     '                 ~/.conduit-verify/restyle-before)',
   ];
@@ -58,9 +58,10 @@ export function parseArgs(argv) {
 
 function validateSuite(suite, file) {
   const flag = (v) => v === undefined || typeof v === 'boolean';
+  const runnable = (s) => (s.pending === undefined ? typeof s.run === 'function' : typeof s.pending === 'string' && s.pending.length > 0);
   const ok = suite && typeof suite.id === 'string' && typeof suite.title === 'string' && Array.isArray(suite.scenarios) && flag(suite.optIn) &&
-    suite.scenarios.every((s) => typeof s.id === 'string' && typeof s.title === 'string' && typeof s.run === 'function' && flag(s.needsBackend));
-  if (!ok) throw new Error(`${file} must export default {id, title, optIn?, scenarios: [{id, title, needsBackend?, run(ctx)}]}`);
+    suite.scenarios.every((s) => typeof s.id === 'string' && typeof s.title === 'string' && runnable(s) && flag(s.needsBackend));
+  if (!ok) throw new Error(`${file} must export default {id, title, optIn?, scenarios: [{id, title, needsBackend?, run(ctx) | pending: '<why>'}]}`);
   return suite;
 }
 
@@ -90,9 +91,9 @@ export function selectSuites(available, opts) {
   return selected;
 }
 
-/** Scenarios need the local Appwrite stack unless they say `needsBackend: false`. */
+/** Scenarios need the local Appwrite stack unless they say `needsBackend: false` or are pending. */
 export function needsBackend(suites) {
-  return suites.some((s) => s.scenarios.some((sc) => sc.needsBackend !== false));
+  return suites.some((s) => s.scenarios.some((sc) => !sc.pending && sc.needsBackend !== false));
 }
 
 async function leftoverProcesses(run) {
@@ -129,10 +130,14 @@ function createFinisher(run, reporter) {
   };
 }
 
-async function runScenarios(suites, { run, env, options, reporter, isAborted }) {
+export async function runScenarios(suites, { run, env, options, reporter, isAborted }) {
   for (const suite of suites) {
     for (const sc of suite.scenarios) {
       if (isAborted()) return;
+      if (sc.pending) {
+        reporter.pending(suite, sc);
+        continue;
+      }
       let close = null;
       let devices = () => [];
       await reporter.scenario(suite, sc, async (step) => {
@@ -156,7 +161,7 @@ async function main() {
   const suites = selectSuites(available, opts);
   const backend = needsBackend(suites);
   const run = createRunContext({ keep: opts.keep });
-  const reporter = createReporter(run);
+  const reporter = createReporter(run, { strict: opts.strict });
   const finish = createFinisher(run, reporter);
   let aborted = false;
   installSignalHandlers(run, async (signal) => {

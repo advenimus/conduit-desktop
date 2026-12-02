@@ -189,6 +189,102 @@ describe('verify run context', () => {
   });
 });
 
+interface ScenarioRecord { suite: string; scenario: string; status: string; pending?: string }
+interface Reporter {
+  results: { scenarios: ScenarioRecord[] };
+  summary(): number;
+}
+const { createReporter } = (await import('../verify/lib/report.mjs' as string)) as {
+  createReporter(run: unknown, opts?: { strict?: boolean }): Reporter;
+};
+const { runScenarios } = runner as unknown as {
+  runScenarios(suites: unknown[], arg: { run: unknown; env: unknown; options: unknown; reporter: Reporter; isAborted(): boolean }): Promise<void>;
+};
+
+function tempDir(prefix: string) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function fakeRun(dir: string) {
+  return { runId: 'test', runDir: dir, resultsPath: path.join(dir, 'results.json'), logPath: (n: string) => path.join(dir, n) };
+}
+
+describe('pending scenarios', () => {
+  async function loadOne(scenarioSource: string) {
+    const dir = tempDir('cv-suites-');
+    try {
+      fs.writeFileSync(path.join(dir, 'later.mjs'), `export default { id: 'later', title: 'Later', scenarios: [${scenarioSource}] };\n`);
+      return await runner.loadSuites(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('loads a scenario that names why it is pending instead of a run function', async () => {
+    const [suite] = await loadOne("{ id: 'todo', title: 'Todo', pending: 'needs a later change' }");
+    expect(suite.scenarios[0]).toMatchObject({ id: 'todo', pending: 'needs a later change' });
+    await expect(loadOne("{ id: 'todo', title: 'Todo' }")).rejects.toThrow('must export default');
+    await expect(loadOne("{ id: 'todo', title: 'Todo', pending: '' }")).rejects.toThrow('must export default');
+  });
+
+  it('does not start Appwrite for a pending scenario', () => {
+    const suites = [{ id: 'later', title: 'Later', scenarios: [{ id: 'todo', title: 'Todo', pending: 'later' }] }];
+    expect(runner.needsBackend(suites as unknown as Suite[])).toBe(false);
+  });
+
+  it('reports a pending scenario without running it; the run passes unless --strict', async () => {
+    for (const strict of [false, true]) {
+      const dir = tempDir('cv-report-');
+      try {
+        const reporter = createReporter(fakeRun(dir), { strict });
+        let ran = 0;
+        const suites = [{
+          id: 'later',
+          title: 'Later',
+          scenarios: [
+            { id: 'now', title: 'Now', run: async () => { ran++; } },
+            { id: 'todo', title: 'Todo', pending: 'needs a later change', run: async () => { ran++; } },
+          ],
+        }];
+        await runScenarios(suites, { run: fakeRun(dir), env: {}, options: {}, reporter, isAborted: () => false });
+        expect(ran).toBe(1);
+        expect(reporter.results.scenarios.map((s) => [s.scenario, s.status, s.pending ?? null])).toEqual([
+          ['now', 'pass', null],
+          ['todo', 'pending', 'needs a later change'],
+        ]);
+        expect(reporter.summary()).toBe(strict ? 1 : 0);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+});
+
+describe('the agent suites', () => {
+  it('approvals and external-agents each have one runnable smoke scenario, the rest pending with a reason', async () => {
+    const real = await runner.loadSuites();
+    for (const id of ['approvals', 'external-agents']) {
+      const suite = real.find((s) => s.id === id);
+      expect(suite, id).toBeDefined();
+      expect(suite?.optIn, id).toBeUndefined();
+      const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
+      expect(scenarios.filter((sc) => !sc.pending).length, id).toBe(1);
+      expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.length > 0), id).toBe(true);
+    }
+  });
+});
+
+const { mcpServerEnv } = (await import('../verify/lib/mcp.mjs' as string)) as {
+  mcpServerEnv(device: { home: string; socketPath: string }, parentEnv: Record<string, string | undefined>): Record<string, string>;
+};
+
+describe('the MCP server an outside program starts', () => {
+  it('gets only PATH, its HOME, the preview environment and the device socket, nothing from the harness', () => {
+    const env = mcpServerEnv({ home: '/tmp/cv-x/m/home', socketPath: '/tmp/cv-x/m/conduit.sock' }, { PATH: '/bin', CONDUIT_AGENT_TOKEN: 't', SECRET: 's' });
+    expect(env).toEqual({ PATH: '/bin', HOME: '/tmp/cv-x/m/home', CONDUIT_ENV: 'preview', CONDUIT_SOCKET_PATH: '/tmp/cv-x/m/conduit.sock' });
+  });
+});
+
 const { colorSchemeOption } = (await import('../verify/lib/app.mjs' as string)) as {
   colorSchemeOption(opts: Record<string, unknown>): { colorScheme?: string | null };
 };

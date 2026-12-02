@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (backup, copies, lifecycle, mcp, ownership, password, resilience, smoke, sync; 50 scenarios) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, copies, external-agents, lifecycle, mcp, ownership, password, resilience, smoke, sync; 50 scenarios) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -18,12 +18,24 @@ troubleshooting:
 |---|---|---|
 | `verify-sync` (`.claude/skills/verify-sync/SKILL.md`) | `sync` | `npm run verify:sync` |
 | `verify-mcp` (`.claude/skills/verify-mcp/SKILL.md`) | `mcp` | `npm run verify:mcp` |
+| `verify-agents` (`.claude/skills/verify-agents/SKILL.md`) | `approvals`, `external-agents` | `npm run verify:agents` |
 | `verify-ownership` (`.claude/skills/verify-ownership/SKILL.md`) | `ownership` | `npm run verify:ownership` |
 | `verify-data` (`.claude/skills/verify-data/SKILL.md`) | `backup`, `copies`, `lifecycle`, `password`, `resilience` | `npm run verify:data`, or `node scripts/verify/run.mjs <suite>` |
 
 Smoke has no skill of its own (`node scripts/verify/run.mjs smoke`).
 
 ## What it proves
+
+A scenario marked pending is a skeleton a later change builds: it never runs, shows `PENDING` and does
+not fail the run (unless `--strict`).
+
+**approvals** (questions agents raise in the app; `npm run verify:agents`, under a minute with external-agents)
+- `question-answered`: an outside program reads a credential without its value (nothing asked), then asks to see it; the app's dialog names the program, the credential and the reason; Deny refuses with `APPROVAL_DENIED`, Allow once returns the value.
+- Pending: `secret-into-other-asset`, `external-first-answer`.
+
+**external-agents** (programs outside Conduit using its tools)
+- `outside-program-connects`: an outside program, its MCP server started by the harness and not the app, lists the vault tools and reads the vault; its MCP server exits when it disconnects.
+- Pending: `switch-off-refuses`, `one-mode-for-all`.
 
 **smoke** (harness health)
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
@@ -112,8 +124,8 @@ node scripts/verify/run.mjs --help
 ```
 
 Exit code 0 means every phase, scenario and cleanup step passed; 1 means something failed; 2 means
-bad arguments. Suites run in file-name order: backup, copies, lifecycle, mcp, password, resilience,
-smoke, sync (sync last, so its `file-safety` watch also sees what the other suites left in the cloud
+bad arguments. Suites run in file-name order: approvals, backup, copies, external-agents, lifecycle,
+mcp, ownership, password, resilience, smoke, startup, sync (sync last, so its `file-safety` watch also sees what the other suites left in the cloud
 folder). Test windows appear on screen: leave them alone.
 
 The run id looks like `20260926-163755-1596d7`; the first output line prints it. Device roots live

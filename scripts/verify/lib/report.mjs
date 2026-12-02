@@ -17,7 +17,8 @@ function secs(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function createReporter(run) {
+/** With `strict`, a pending scenario fails the run. */
+export function createReporter(run, { strict = false } = {}) {
   const started = Date.now();
   const runLog = run.logPath('run.log');
   const results = { runId: run.runId, runDir: run.runDir, startedAt: new Date(started).toISOString(), phases: [], scenarios: [], cleanup: null };
@@ -91,6 +92,14 @@ export function createReporter(run) {
     return record.status === 'pass';
   }
 
+  /** Records a scenario that is not built yet; it never runs and never counts as a pass. */
+  function pending(suite, sc) {
+    const key = `${suite.id}/${sc.id}`;
+    results.scenarios.push({ suite: suite.id, scenario: sc.id, title: sc.title, status: 'pending', pending: sc.pending, durationMs: 0, steps: [], error: null, failure: null });
+    write(`-- ${key}: PENDING (${sc.pending})`);
+    save();
+  }
+
   function setCleanup(info) {
     results.cleanup = info;
     save();
@@ -100,7 +109,9 @@ export function createReporter(run) {
   function summary() {
     results.finishedAt = new Date().toISOString();
     results.durationMs = Date.now() - started;
-    const failed = results.scenarios.filter((s) => s.status !== 'pass').length + results.phases.filter((p) => p.status === 'fail').length;
+    const ok = (s) => s.status === 'pass' || (s.status === 'pending' && !strict);
+    const failed = results.scenarios.filter((s) => !ok(s)).length + results.phases.filter((p) => p.status === 'fail').length;
+    const pendingCount = results.scenarios.filter((s) => s.status === 'pending').length;
     const cleanupProblems = (results.cleanup?.failures?.length ?? 0) + (results.cleanup?.leftoverProcesses?.length ?? 0);
     results.status = failed === 0 && cleanupProblems === 0 ? 'pass' : 'fail';
     save();
@@ -110,10 +121,11 @@ export function createReporter(run) {
     if (results.cleanup) {
       lines.push(`${pad('[cleanup]', 44)} ${pad(cleanupProblems === 0 ? 'PASS' : 'FAIL', 7)} ${secs(results.cleanup.durationMs ?? 0)}`);
     }
-    lines.push('', `RESULT: ${results.status.toUpperCase()} in ${secs(results.durationMs)}  (${path.relative(process.cwd(), run.resultsPath)})`);
+    const pendingNote = pendingCount > 0 ? `, ${pendingCount} pending${strict ? ' (--strict)' : ''}` : '';
+    lines.push('', `RESULT: ${results.status.toUpperCase()} in ${secs(results.durationMs)}${pendingNote}  (${path.relative(process.cwd(), run.resultsPath)})`);
     for (const line of lines) write(line);
     return results.status === 'pass' ? 0 : 1;
   }
 
-  return { log: write, phase, scenario, setCleanup, summary, results };
+  return { log: write, phase, scenario, pending, setCleanup, summary, results };
 }

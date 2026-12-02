@@ -140,7 +140,7 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 
 - `docs/FEATURES.md` — Feature list
 - `docs/MULTI_DEVICE_SYNC.md`: personal vault multi-device sync and device limits (merge engine in `electron/services/sync/`, device leases in `electron/services/vault-session/`)
-- `scripts/verify/README.md`: live end-to-end harness (`npm run verify`); agents run it with the `/verify`, `/verify-sync`, `/verify-mcp` and `/verify-ownership` skills in `.claude/skills/`
+- `scripts/verify/README.md`: live end-to-end harness (`npm run verify`); agents run it with the `/verify`, `/verify-sync`, `/verify-mcp`, `/verify-agents` and `/verify-ownership` skills in `.claude/skills/`
 - `docs/KNOWLEDGE_BASE.md`: knowledge base and secret chips data contract shared with iOS (test vectors in `electron/services/knowledge/__vectors__/`)
 - `docs/APPWRITE.md`: Appwrite backend architecture, tables, deploy and secrets
 - `docs/LOCAL_APPWRITE.md`: local Appwrite stack for development
@@ -155,7 +155,7 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 - `npx tsc --noEmit` must pass (no new type errors)
 - Feature changes include a matching entry in `docs/FEATURES.md`
 - Every release tag needs a notes file at `docs/releases/vX.Y.Z.md` merged first (format in `docs/releases/README.md`); the release workflow publishes it as the GitHub release body
-- Live `/verify` suites: run only the suite that covers your change (`/verify-sync`, `/verify-mcp`, `/verify-ownership`, `/verify-data`). The full `npm run verify` runs only when the user asks for it or for a release candidate
+- Live `/verify` suites: run only the suite that covers your change (`/verify-sync`, `/verify-mcp`, `/verify-agents`, `/verify-ownership`, `/verify-data`). The full `npm run verify` runs only when the user asks for it or for a release candidate
 - UI changes use the toast notification system documented in `.claude/commands/notification.md` — never `window.alert()` or custom modals for status messages
 
 ## Contributing

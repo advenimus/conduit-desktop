@@ -33,9 +33,23 @@ function parse(text) {
 }
 
 /**
+ * The variables the MCP server gets, built from nothing like an outside program's would be: no
+ * variable of the harness reaches it besides PATH (the SDK adds only HOME, LOGNAME, PATH, SHELL,
+ * TERM and USER under these).
+ */
+export function mcpServerEnv(device, parentEnv = process.env) {
+  return {
+    PATH: parentEnv.PATH ?? '',
+    HOME: device.home,
+    CONDUIT_ENV: 'preview',
+    CONDUIT_SOCKET_PATH: device.socketPath,
+  };
+}
+
+/**
  * Connects an MCP client to `device` (it must be running). The server runs from the device's
  * launcher/mcp link, so no Conduit build's stale-MCP reaper matches it.
- * Returns {listTools, callTool, callToolRaw, close}.
+ * Returns {listTools, callTool, callToolRaw, close, serverPid}.
  */
 export async function connectMcp(device, { clientName = 'conduit-verify' } = {}) {
   const entry = path.join(device.root, 'launcher', 'mcp', 'dist', 'index.js');
@@ -47,12 +61,7 @@ export async function connectMcp(device, { clientName = 'conduit-verify' } = {})
     command: process.execPath,
     args: [entry],
     cwd: device.root,
-    env: {
-      PATH: process.env.PATH ?? '',
-      HOME: device.home,
-      CONDUIT_ENV: 'preview',
-      CONDUIT_SOCKET_PATH: device.socketPath,
-    },
+    env: mcpServerEnv(device),
     stderr: 'pipe',
   });
   transport.stderr?.on('data', (chunk) => fs.appendFileSync(logFile, redact(chunk.toString())));
@@ -70,6 +79,7 @@ export async function connectMcp(device, { clientName = 'conduit-verify' } = {})
 
   return {
     client,
+    serverPid: transport.pid,
     async listTools() {
       const { tools } = await withTimeout(client.listTools(), 30_000, `${device.name}: MCP listTools`);
       return tools;

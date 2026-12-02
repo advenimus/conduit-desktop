@@ -7,6 +7,7 @@ drives it with playwright-core, and reports pass or fail. An agent can run it en
 npm run verify                  # every suite in scripts/verify/suites
 npm run verify:sync             # node scripts/verify/run.mjs sync
 npm run verify:mcp              # node scripts/verify/run.mjs mcp
+npm run verify:agents           # node scripts/verify/run.mjs approvals external-agents
 npm run verify:data             # backup, copies, lifecycle, password and resilience
 node scripts/verify/run.mjs lifecycle     # one suite
 node scripts/verify/run.mjs smoke --only two-devices --keep
@@ -15,9 +16,9 @@ node scripts/verify/run.mjs restyle --only screens --strict
 node scripts/verify/run.mjs --help        # options and the opt-in suites
 ```
 
-Exit code: 0 when every phase, scenario and cleanup step passed, 1 on any failure, 2 on bad arguments.
-`--strict` makes a check that reports `pending` fail (restyle suite); `--before <dir>` names the restyle
-reference folder.
+Exit code: 0 when every phase, scenario and cleanup step passed (a pending scenario does not fail the
+run), 1 on any failure, 2 on bad arguments. `--strict` makes a pending scenario, and a check that
+reports `pending` (restyle suite), fail; `--before <dir>` names the restyle reference folder.
 
 ## Suites
 
@@ -27,8 +28,10 @@ in all); each suite alone adds about 8 s of setup.
 
 | Suite | Scenarios | About | Skill | Covers |
 |---|---|---|---|---|
+| `approvals` | 1 (+2 pending) | 16 s | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog. Pending: a secret typed into another asset asks first; an external agent's question pops up and the first answer wins |
 | `backup` | 5 | 113 s | `verify-data` | Local backup, rollback, restore as a new vault, cloud backup plan gate and downgrade |
 | `copies` | 5 | 105 to 145 s | `verify-data` | Conflict copies, user copies, side files, mass-change undo, two copies |
+| `external-agents` | 1 (+2 pending) | 6 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running. Pending: the "Allow external agents" switch refuses and admits it; one approval mode for every external agent |
 | `lifecycle` | 6 | 160 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, Sync tab |
 | `mcp` | 7 | 44 s | `verify-mcp` | MCP tools, no daily quota, MCP writes that sync, conflicts, lock errors, two agents side by side, audit log |
 | `ownership` | 9 | 164 s | `verify-ownership` | Vault owner and grace, Make my own copy, release, owner tag signed out and offline, device cap, minimum version, cloud backup plan gate (`docs/PLAN_ENFORCEMENT.md` 7.3) |
@@ -42,6 +45,11 @@ in all); each suite alone adds about 8 s of setup.
 
 A suite with `optIn: true` runs only when it is named; `all` (the default) leaves it out. `--help` lists
 the opt-in suites.
+
+A scenario with `pending: '<why>'` instead of `run` is one a later change will build. It never runs,
+shows as `PENDING` with its reason in the table and `results.json` (`status: 'pending'`, `pending`),
+never counts as a pass, and needs no backend. The run still passes unless `--strict`; the `RESULT`
+line counts the pending scenarios.
 
 `ownership` needs the plan enforcement rules in the deployed `api` function (`appwrite/src/api/rpc/sessions.ts`, `storage.ts`); it moves the grace and cooldown clocks by shifting timestamps in `personal_vault_owners` and `personal_vault_guest_grace` (`ctx.shiftBack`), inserts fake lease rows for the device cap, and sets `app_config.min_app_version` for one scenario (reset to `0.0.0` when the scenario ends and again at cleanup). Devices are `o1a` to `o9a`, folders `<cloud>/o1` to `<cloud>/o9`.
 
@@ -164,7 +172,9 @@ export default {
 
 A scenario fails by throwing. Keep device names short (`a`, `b`, `m`; 1-12 of `[a-z0-9-]`). A scenario
 that runs without the local Appwrite stack says `needsBackend: false`; a suite that must never run in
-`all` says `optIn: true`.
+`all` says `optIn: true`. A scenario that cannot pass until a later change says
+`{id, title, pending: 'needs <what>'}` and has no `run`; the change that builds it replaces `pending`
+with `run`.
 
 ### ctx
 
@@ -183,7 +193,7 @@ that runs without the local Appwrite stack says `needsBackend: false`; a suite t
 | `shiftBack(table, column, eq, seconds)` | Moves a timestamp of the matching rows `seconds` into the past (grace, cooldown and lease clocks). |
 | `userDb(user)` | `ConduitDb` as that user (row rules on), for checks of what the server refuses. |
 | `leaseRows(email)` | That user's `personal_vault_sessions` rows (status, device, displacement, markers). |
-| `connectMcp(device)` | Stdio MCP client on the device socket: `listTools()`, `callTool(name, args)` (parsed JSON, throws `McpToolError`), `callToolRaw(...)` (`{isError, text, data}`). |
+| `connectMcp(device, {clientName})` | Stdio MCP client on the device socket: `listTools()`, `callTool(name, args)` (parsed JSON, throws `McpToolError`), `callToolRaw(...)` (`{isError, text, data}`), `serverPid` (the MCP server process), `close()`. `clientName` is the name the app shows for the agent. |
 | `shot(device, label)` | Screenshot into `shots/`. |
 | `check(cond, msg)` / `checkEqual(actual, expected, msg)` | Assertions (deep equality). |
 | `waitFor(fn, {timeoutMs, intervalMs, label})` / `sleep(ms)` | Poll a Node-side async predicate until truthy. |
@@ -237,6 +247,29 @@ Import them directly in a suite (they are not on `ctx`). `suites/sync.mjs` uses 
   `sideFilesNextTo(file)`, `deviceUuid(d)` (from `device.json`, to match lease rows), and
   `createSideFileWatch(root)` (polls every 200 ms for `-wal` / `-shm` / `-journal`; `expect(fn)` marks a
   window where they are intended).
+
+### External agents and questions (`lib/external-agents.mjs`, `lib/approval-flows.mjs`)
+
+Import them directly in a suite (they are not on `ctx`). `suites/approvals.mjs` and
+`suites/external-agents.mjs` use both.
+
+- `external-agents.mjs`: `connectExternalAgent(ctx, device, {name})` connects an outside program, the
+  way an agent installed on the computer does: the harness itself starts the MCP server
+  (`mcp/dist/index.js` from the device's launcher) with an environment built from nothing
+  (`mcpServerEnv` in `lib/mcp.mjs`: PATH, the device HOME, `CONDUIT_ENV=preview` and the device socket;
+  the MCP SDK adds only HOME, LOGNAME, PATH, SHELL, TERM and USER), so the app neither started it nor
+  handed it anything. `name` (default `EXTERNAL_AGENT_NAME`, `verify-external-agent`) is the MCP client
+  name the app shows for the agent. Returns the `connectMcp` client plus `name`; closed when the
+  scenario ends. `startedBy(device, agent)` says who started the MCP server: `'harness'`, `'app'` (the
+  device's Electron process) or `'other (<ppid>)'`.
+- `approval-flows.mjs`: the questions the app asks before an agent may go on. `pendingQuestions(d)`
+  (IPC `approval_list_pending`: `[{request_id, agent_name, kind, target_id, target_name, owner_name,
+  purpose}]`), `waitForQuestion(d, {match})` (a waiting question whose dialog shows; `{request,
+  text}`), `answerQuestion(d, question, label)` (clicks `label`, such as `Deny` or `Allow once`, in the
+  dialog `[role=dialog][aria-label="Reveal secret"]` (`QUESTION_DIALOG`) and waits until the main
+  process took the answer), and `askAndAnswer(d, call, label)`: starts `call` (an agent's tool call),
+  answers the first new question it raises and returns `{question, result}`; `question` is null when
+  the call ended without asking, which is how a scenario checks that an action asks nothing.
 
 ### Offline (`lib/net-proxy.mjs`)
 
@@ -737,8 +770,8 @@ instructions.
   same name would get the earlier sign-in, settings, recent vaults and device id. `ctx.launchDevice`
   therefore refuses a name another scenario of the run already launched (a relaunch inside the same
   scenario is fine). Names and cloud folders are run-wide, not suite-wide: each suite uses its own
-  prefix (backup `b`, copies `c`, lifecycle `l`, mcp `m`, password `p`, resilience `r`, sync `s`;
-  smoke uses `a`, `b` and `m`) for its devices and its `<cloud>/<scenario>/` folders.
+  prefix (approvals `ap`, backup `b`, copies `c`, external-agents `xa`, lifecycle `l`, mcp `m`,
+  password `p`, resilience `r`, sync `s`; smoke uses `a`, `b` and `m`) for its devices and its `<cloud>/<scenario>/` folders.
   `flows.createVault` refuses a path that already exists, since the hub would open that file instead.
 - A relaunch after "Continue without signing in" lands on the sign-in screen in about 1 of 3 dev
   launches (an app issue that is also on `main`): React StrictMode calls `auth_initialize` twice, each
