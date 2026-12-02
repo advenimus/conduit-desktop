@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSecretScrubber, guardSecrets } from '../secret-guard.js';
 import { ApprovalQueue } from '../../services/approval-queue.js';
-import { SessionRegistry, externalAgent, type SessionRecord } from '../../services/session-record.js';
+import { SessionRegistry, externalAgent, type SessionRecord, type SessionVault } from '../../services/session-record.js';
 import { successResponse } from '../ipc-response.js';
 
 const ASSET = '10000000-0000-4000-8000-000000000001';
@@ -26,7 +26,8 @@ interface Row {
 function fakeVault(rows: Record<string, Row>) {
   return {
     isUnlocked: () => true,
-    listEntries: () => Object.entries(rows).map(([id, r]) => ({ id, entry_type: r.entry_type, config: r.config })),
+    listEntries: () => Object.entries(rows).map(([id, r]) => ({ id, name: r.name, entry_type: r.entry_type, config: r.config, updated_at: '2026-01-01T00:00:00.000Z' })),
+    getEntry: (id: string) => ({ password: rows[id].password, private_key: null }),
     getEntryMeta: (id: string) => {
       const r = rows[id];
       if (!r) throw new Error('not found');
@@ -55,9 +56,9 @@ function setup() {
   const approvals = new ApprovalQueue();
   const state = {
     getActiveVault: () => vault,
-    vault: { isUnlocked: () => true },
+    vault: { isUnlocked: (): boolean => true },
     currentVaultPath: '/data/Work.conduit',
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
+    teamVaultManager: { getActiveVaultId: (): string | null => null, getActiveVaultName: (): string | null => null },
     mcpConnections: sessions,
     webManager: {
       getUrl: (id: string): string => {
@@ -68,10 +69,15 @@ function setup() {
     },
     approvalQueue: approvals,
   };
-  const open = (sessionId: string, entryId: string | null, type = 'ssh', vaultPath = '/data/Work.conduit'): SessionRecord => {
+  const open = (
+    sessionId: string,
+    entryId: string | null,
+    type = 'ssh',
+    vault: SessionVault | null = { kind: 'personal', path: '/data/Work.conduit' },
+  ): SessionRecord => {
     const record: SessionRecord = {
       session_id: sessionId, name: `${sessionId} name`, connection_type: type, host: '10.0.0.9', port: 22, status: 'connected', created_at: 0,
-      origin: { vault: { kind: 'personal', path: vaultPath }, entryId, openedBy: externalAgent(null) },
+      origin: { vault, entryId, openedBy: externalAgent(null) },
     };
     sessions.register(record);
     return record;
@@ -92,7 +98,9 @@ describe('secret typing rule in the guard', () => {
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     expect(next).not.toHaveBeenCalled();
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
-    expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+    const res = await pending;
+    expect(res).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+    expect((res.payload as { message: string }).message).toBe('The user did not allow typing this secret here. Nothing was typed.');
     expect(typed(next)).toEqual([]);
   });
 
@@ -182,7 +190,7 @@ describe('secret typing rule in the guard', () => {
 
   it('asks for a session of an asset in another vault, even with the same entry id', async () => {
     const { state, approvals, open } = setup();
-    open('s-elsewhere', ASSET, 'ssh', '/data/Home.conduit');
+    open('s-elsewhere', ASSET, 'ssh', { kind: 'personal', path: '/data/Home.conduit' });
     const next = vi.fn();
     const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-elsewhere', command: `{{secret:${SECRET}}}` } }, state, next);
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
@@ -228,6 +236,18 @@ describe('secret typing rule in the guard', () => {
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
       expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
       expect(next).not.toHaveBeenCalled();
+    });
+
+    it('asks before typing a ref into the user name of a server the caller named', async () => {
+      const { state, approvals } = setup();
+      const next = vi.fn(async () => successResponse({ session_id: 'new' }));
+      const payload = { connection_type: 'vnc', host: '203.0.113.5', port: 5900, username: `{{cred:${LOGIN}.username}}`, password: 'x' };
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload }, state, next);
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ target_id: LOGIN, part: 'username' }] });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+      await pending;
+      expect(typed(next)).toEqual([{ ...payload, username: 'svc-user' }]);
     });
 
     it('passes a credential id the vault does not have straight on, so the request reports it', async () => {
@@ -394,6 +414,228 @@ describe('secret typing rule in the guard', () => {
       await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next);
       const sent = new TextDecoder().decode(Uint8Array.from(typed(next)[0].data as number[]));
       expect(sent).toBe(`${VALUE}\r`);
+    });
+  });
+
+  describe('which vault a session belongs to', () => {
+    const typeIntoS = async (s: ReturnType<typeof setup>) => {
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's', command: `{{secret:${SECRET}}}` } }, s.state, next);
+      await vi.waitFor(() => expect(next.mock.calls.length + s.approvals.listPending().length).toBe(1));
+      const asked = s.approvals.listPending().length === 1;
+      if (asked) s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+      return asked ? 'asked' : 'typed';
+    };
+
+    it('types into a session of the asset opened from the same team vault', async () => {
+      const s = setup();
+      s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
+      s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
+      s.open('s', ASSET, 'ssh', { kind: 'team', vaultId: 'team-1' });
+      expect(await typeIntoS(s)).toBe('typed');
+    });
+
+    it('asks for the same entry id opened from another team vault', async () => {
+      const s = setup();
+      s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
+      s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
+      s.open('s', ASSET, 'ssh', { kind: 'team', vaultId: 'team-2' });
+      expect(await typeIntoS(s)).toBe('asked');
+    });
+
+    it('asks when the session came from a personal vault and a team vault is open now', async () => {
+      const s = setup();
+      s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
+      s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
+      s.open('s', ASSET, 'ssh', { kind: 'personal', path: '/data/Work.conduit' });
+      expect(await typeIntoS(s)).toBe('asked');
+    });
+
+    it('asks when the session was opened with no vault open', async () => {
+      const s = setup();
+      s.open('s', ASSET, 'ssh', null);
+      expect(await typeIntoS(s)).toBe('asked');
+    });
+
+    it('asks when the asset the session came from has been deleted', async () => {
+      const s = setup();
+      s.open('s', '10000000-0000-4000-8000-0000000000ff');
+      expect(await typeIntoS(s)).toBe('asked');
+    });
+  });
+
+  describe('what the question and refusals say', () => {
+    it('names a new connection without a port as its host alone', async () => {
+      const { state, approvals } = setup();
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'vnc', host: 'kiosk.lan', credential_id: LOGIN } }, state, vi.fn());
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ destination: { name: 'VNC kiosk.lan', address: 'kiosk.lan', connection_type: 'vnc' } });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+    });
+
+    it('treats an embedded owner that is empty or not text as no owner', async () => {
+      for (const owner of ['', 42]) {
+        const { state, approvals, open } = setup();
+        const vault = state.getActiveVault();
+        const meta = vault.getEntryMeta;
+        vault.getEntryMeta = (id: string) => (id === SECRET ? { ...meta(id), config: { embedded: { owner_id: owner } } } : meta(id));
+        open('shell', null, 'local_shell');
+        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+        await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+        expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ secret_kind: 'credential', owner_name: null }] });
+        approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+        await pending;
+      }
+    });
+
+    it('shows no owner when the asset a secret belonged to is gone', async () => {
+      const { state, approvals, open } = setup();
+      const vault = state.getActiveVault();
+      const meta = vault.getEntryMeta;
+      vault.getEntryMeta = (id: string) => {
+        if (id === ASSET) throw new Error('deleted');
+        return meta(id);
+      };
+      open('shell', null, 'local_shell');
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ secret_kind: 'secret', owner_name: null }] });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+    });
+
+    it('types nothing when the secret lost its value while the question was open', async () => {
+      const { state, approvals, open } = setup();
+      open('shell', null, 'local_shell');
+      const next = vi.fn();
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next);
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      const vault = state.getActiveVault();
+      const read = vault.getCredential;
+      vault.getCredential = (id: string) => ({ ...read(id), password: null });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+      expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'SECRET_REF_ERROR' } });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('fails a ref that cannot be typed before asking anything', async () => {
+      const { state, approvals, open } = setup();
+      open('shell', null, 'local_shell');
+      const next = vi.fn();
+      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{cred:${LOGIN}.totp}}` } }, state, next);
+      expect(res).toMatchObject({ type: 'Error', payload: { code: 'SECRET_REF_ERROR' } });
+      expect(approvals.listPending()).toEqual([]);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('says nothing was typed when refusing an unknown session', async () => {
+      const { state } = setup();
+      const res = await guardSecrets({ type: 'RdpType', payload: { connection_id: 'nope', text: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      expect((res.payload as { message: string }).message).toMatch(/open session.*Nothing was typed/);
+    });
+
+    it('says nothing was typed when refusing after Once', async () => {
+      const { state, approvals, open, sessions } = setup();
+      const ask = async (caller = { agent: null } as { agent: null; signal?: AbortSignal }, change: () => void = () => {}) => {
+        open('shell', null, 'local_shell');
+        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), caller);
+        await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+        change();
+        approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+        return ((await pending).payload as { message: string }).message;
+      };
+      const gone = new AbortController();
+      gone.abort();
+      expect(await ask({ agent: null, signal: gone.signal })).toMatch(/connection closed.*Nothing was typed/);
+      expect(await ask(undefined, () => sessions.delete('shell'))).toMatch(/changed while waiting.*Nothing was typed/);
+      expect(await ask(undefined, () => { state.currentVaultPath = '/data/Home.conduit'; })).toMatch(/vault locked or changed.*Nothing was typed/);
+    });
+
+    it('fails clearly when no vault is open to name the question, and asks nothing', async () => {
+      const { state, approvals, open } = setup();
+      state.vault.isUnlocked = () => false;
+      open('shell', null, 'local_shell');
+      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      expect(res).toMatchObject({ type: 'Error', payload: { code: 'VAULT_LOCKED' } });
+      expect((res.payload as { message: string }).message).toMatch(/unlock Conduit/);
+      expect(approvals.listPending()).toEqual([]);
+    });
+
+    it('tells the agent to unlock when the vault is locked', async () => {
+      const { state } = setup();
+      state.getActiveVault().isUnlocked = () => false;
+      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'x', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      expect((res.payload as { message: string }).message).toMatch(/unlock Conduit/);
+    });
+  });
+
+  describe('requests the rule leaves alone', () => {
+    it('passes a field that is not text through untouched, even when it looks like a ref', async () => {
+      const { state, approvals } = setup();
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const payload = { session_id: 'x', command: [`{{secret:${SECRET}}}`] };
+      await guardSecrets({ type: 'TerminalExecute', payload }, state, next);
+      expect(typed(next)).toEqual([payload]);
+      expect(approvals.listPending()).toEqual([]);
+    });
+
+    it('leaves keystrokes that are not valid UTF-8 as they are, refs included', async () => {
+      const { state, approvals, open } = setup();
+      open('own', ASSET);
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const data = [0xff, ...new TextEncoder().encode(`{{secret:${SECRET}}}`)];
+      await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next);
+      expect(typed(next)).toEqual([{ session_id: 'own', data }]);
+      expect(approvals.listPending()).toEqual([]);
+    });
+
+    it.each(['TerminalExecute', 'TerminalSendKeys', 'TerminalReadScreen', 'TerminalReadBuffer', 'CommandExecute', 'WebSessionReadContent', 'WebSessionGetElements', 'WebSessionExecuteJs', 'WebSessionGetTitle', 'WebSessionGetUrl'])(
+      '%s output has vault values swapped for refs',
+      async (type) => {
+        const { state } = setup();
+        const res = await guardSecrets({ type, payload: { session_id: 'x' } }, state, async () => successResponse({ content: `pw=${VALUE}` }));
+        expect(JSON.stringify(res)).not.toContain(VALUE);
+        expect(JSON.stringify(res)).toContain(SECRET);
+      },
+    );
+
+    it('passes a page script whose code is not text on', async () => {
+      const { state } = setup();
+      const next = vi.fn(async () => successResponse({ result: null }));
+      await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: [`{{secret:${SECRET}}}`] } }, state, next);
+      expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    it('names a new connection with no type or host plainly', async () => {
+      const { state, approvals } = setup();
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { credential_id: LOGIN } }, state, vi.fn());
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ destination: { name: 'UNKNOWN ', address: '', connection_type: 'unknown' } });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+    });
+
+    it('passes a page script with no payload on', async () => {
+      const { state } = setup();
+      const next = vi.fn(async () => successResponse({ result: null }));
+      await guardSecrets({ type: 'WebSessionExecuteJs' }, state, next);
+      expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    it('points the agent at the typing tools when a page script holds a ref', async () => {
+      const { state } = setup();
+      const res = await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: `'{{secret:${SECRET}}}'` } }, state, vi.fn());
+      expect((res.payload as { message: string }).message).toMatch(/website_fill_input/);
+    });
+
+    it('scrubs a typed value that an error message quotes back', async () => {
+      const { state, open } = setup();
+      open('s-own', ASSET);
+      const next = vi.fn(async () => ({ type: 'Error' as const, payload: { code: 'RDP_ERROR', message: `could not type ${VALUE}` } }));
+      const res = await guardSecrets({ type: 'RdpType', payload: { connection_id: 's-own', text: `{{secret:${SECRET}}}` } }, state, next);
+      expect(JSON.stringify(res)).not.toContain(VALUE);
     });
   });
 });

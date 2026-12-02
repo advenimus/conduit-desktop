@@ -62,7 +62,7 @@ function assetOf(state: DestinationState, record: SessionRecord): AssetFacts | n
       id: entryId,
       entryType: meta.entry_type,
       credentialId: login?.source_entry_id ?? null,
-      site: meta.entry_type === 'web' ? meta.host : null,
+      site: meta.host,
     };
   } catch {
     return null;
@@ -77,7 +77,7 @@ const UNKNOWN = view({ kind: 'unknown' }, null);
 
 function text(payload: Record<string, unknown>, field: string): string | null {
   const value = payload[field];
-  return typeof value === 'string' && value.length > 0 ? value : null;
+  return typeof value === 'string' ? value : null;
 }
 
 /** Where `request` would type its text. ConnectionOpen types into a server the caller named. */
@@ -92,7 +92,7 @@ export function destinationOf(state: DestinationState, request: { type: string; 
   const field = TYPING_SESSION_FIELD[request.type];
   const sessionId = field ? text(payload, field) : null;
   const record = sessionId ? state.mcpConnections.get(sessionId) : undefined;
-  if (!sessionId || !record) return UNKNOWN;
+  if (!record) return UNKNOWN;
   const web = record.connection_type === 'web';
   let page: string | null = null;
   if (web) {

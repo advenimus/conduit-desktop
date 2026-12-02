@@ -5,6 +5,9 @@ export const securityParts = [
   'mcp/src/tool-classes.ts',
   'electron/services/approval-queue.ts',
   'electron/services/question-vault.ts',
+  'electron/services/secrets/secret-typing-rule.ts',
+  'electron/ipc-server/secret-destination.ts',
+  'electron/ipc-server/secret-guard.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

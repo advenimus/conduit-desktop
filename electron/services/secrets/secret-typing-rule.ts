@@ -17,7 +17,7 @@ export interface AssetFacts {
   readonly entryType: string;
   /** The credential entry the asset logs in with (its own login, a linked or an inherited credential). */
   readonly credentialId: string | null;
-  /** For a web asset, the address saved on the entry. */
+  /** The address saved on the entry; for a web asset, the site its secrets may be typed into. */
   readonly site: string | null;
 }
 
@@ -41,7 +41,8 @@ export function belongsTo(secret: SecretOwnership, asset: AssetFacts): boolean {
   return secret.id === asset.id || secret.ownerId === asset.id || secret.id === asset.credentialId;
 }
 
-function webAddress(text: string): URL | null {
+function webAddress(text: string | null): URL | null {
+  if (text === null) return null;
   let url: URL;
   try {
     url = new URL(text);
@@ -55,7 +56,7 @@ function webAddress(text: string): URL | null {
  * The page is on the saved site: the same host name and port. A site saved with https matches only
  * https pages; one saved with http also matches the https version of the same address.
  */
-export function pageMatchesSite(page: string, site: string): boolean {
+export function pageMatchesSite(page: string | null, site: string | null): boolean {
   const p = webAddress(page);
   const s = webAddress(site);
   if (!p || !s) return false;
@@ -64,12 +65,12 @@ export function pageMatchesSite(page: string, site: string): boolean {
 }
 
 export function typingVerdict(secret: SecretOwnership, destination: Destination): Verdict {
-  if (destination.kind === 'unknown') return 'refuse';
-  if (destination.kind === 'new_connection' || destination.asset === null) return 'ask';
+  if (destination.kind === 'new_connection') return 'ask';
+  if (destination.kind !== 'session') return 'refuse';
   const { asset } = destination;
-  if (!belongsTo(secret, asset)) return 'ask';
+  if (asset === null || !belongsTo(secret, asset)) return 'ask';
   if (!destination.web) return asset.entryType === 'web' ? 'ask' : 'type';
-  if (asset.entryType !== 'web' || asset.site === null || destination.page === null) return 'ask';
+  if (asset.entryType !== 'web') return 'ask';
   return pageMatchesSite(destination.page, asset.site) ? 'type' : 'ask';
 }
 

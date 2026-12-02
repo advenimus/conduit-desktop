@@ -118,6 +118,16 @@ describe('pageMatchesSite', () => {
     expect(pageMatchesSite('https://portal.example.com/', 'portal.example.com')).toBe(false);
     expect(pageMatchesSite('ftp://portal.example.com/', 'ftp://portal.example.com/')).toBe(false);
   });
+
+  it('matches no page that is not http or https, even on the host of an http site', () => {
+    expect(pageMatchesSite('ftp://intranet.local/', 'http://intranet.local/')).toBe(false);
+    expect(pageMatchesSite('ws://intranet.local/', 'http://intranet.local/')).toBe(false);
+  });
+
+  it('matches nothing when the page or the site is missing', () => {
+    expect(pageMatchesSite(null, site)).toBe(false);
+    expect(pageMatchesSite('https://portal.example.com/', null)).toBe(false);
+  });
 });
 
 describe('combinedVerdict', () => {
