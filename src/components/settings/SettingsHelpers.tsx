@@ -47,6 +47,7 @@ export type SettingsTab =
   | "sessions/web"
   | "ai"
   | "ai/agent"
+  | "ai/activity"
   | "backup"
   | "sync"
   | "mobile"

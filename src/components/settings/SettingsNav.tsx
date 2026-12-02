@@ -1,7 +1,7 @@
 import {
   KeyboardIcon, PaletteIcon, RobotIcon, FloppyIcon, UsersIcon, UserIcon,
   TerminalIcon, DesktopIcon, EyeIcon, GlobeIcon,
-  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon,
+  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon,
 } from "../../lib/icons";
 import { NavList, type NavEntry } from "../ui";
 import type { SettingsTab } from "./SettingsHelpers";
@@ -24,6 +24,7 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
     ],
   },
   { id: "ai/agent", icon: RobotIcon, label: "AI" },
+  { id: "ai/activity", icon: HistoryIcon, label: "Agent activity" },
   { id: "backup", icon: FloppyIcon, label: "Backup" },
   { id: "sync", icon: CloudSyncIcon, label: "Sync" },
   { id: "mobile", icon: DeviceMobileIcon, label: "Mobile" },

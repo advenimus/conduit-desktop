@@ -11,6 +11,7 @@ import SessionRdpTab from "./tabs/SessionRdpTab";
 import SessionVncTab from "./tabs/SessionVncTab";
 import SessionWebTab from "./tabs/SessionWebTab";
 import AiTab from "./tabs/AiTab";
+import AgentActivityTab from "./tabs/AgentActivityTab";
 import BackupTab from "./tabs/BackupTab";
 import MobileTab from "./tabs/MobileTab";
 import SecurityTab from "./tabs/SecurityTab";
@@ -175,6 +176,8 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
       case "ai":
       case "ai/agent":
         return <AiTab settings={settings} setSettings={setSettings} onClose={onClose} />;
+      case "ai/activity":
+        return <AgentActivityTab />;
       case "backup":
         return <BackupTab />;
       case "sync":
