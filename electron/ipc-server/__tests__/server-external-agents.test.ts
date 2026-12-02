@@ -23,6 +23,10 @@ function fakeState() {
   return {
     touched,
     mcpConnections: new Map(),
+    // An open vault, which the external agent approval mode needs before it lets a call through.
+    vault: { isUnlocked: () => true },
+    currentVaultPath: '/vaults/work.conduit',
+    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     getActiveVault: () => {
       touched.push('vault');
       return { isUnlocked: () => true, listEntries: () => [] };

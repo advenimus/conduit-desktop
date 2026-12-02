@@ -1,0 +1,82 @@
+/**
+ * What an approval question says about an external agent's call: the tool, the session or entry
+ * it acts on, and the command, text or address in the agent's own words. Secret refs stay refs:
+ * the question is asked before any ref is resolved.
+ */
+
+import type { ToolClass } from '../services/ai/tool-classes.js';
+import type { ToolCallDetail } from '../services/approval-queue.js';
+import { requestTool } from './request-classes.js';
+
+export const SUMMARY_MAX = 300;
+
+export interface DetailLookups {
+  sessionName(sessionId: string): string | null;
+  entryName(entryId: string): string | null;
+}
+
+type Payload = Record<string, unknown>;
+
+const SESSION_FIELDS = ['session_id', 'connection_id'] as const;
+const ENTRY_FIELDS = ['entry_id', 'id', 'credential_id', 'secret_id', 'article_id'] as const;
+const TEXT_FIELDS = ['command', 'text', 'url', 'code', 'query', 'name'] as const;
+const KEY_BYTES = new Set(['TerminalSendKeys', 'TerminalWrite']);
+
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+function str(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function firstOf(payload: Payload, fields: readonly string[]): string | null {
+  for (const field of fields) {
+    const value = str(payload[field]);
+    if (value !== null) return value;
+  }
+  return null;
+}
+
+function targetOf(type: string, payload: Payload, names: DetailLookups): string | null {
+  const sessionId = type === 'ConnectionClose' ? str(payload.id) : firstOf(payload, SESSION_FIELDS);
+  if (sessionId !== null) return names.sessionName(sessionId);
+  const entryId = firstOf(payload, ENTRY_FIELDS);
+  return entryId === null ? null : names.entryName(entryId);
+}
+
+function keysOf(data: unknown): string | null {
+  if (!Array.isArray(data)) return null;
+  try {
+    return str(utf8.decode(Uint8Array.from(data as number[])));
+  } catch {
+    return null;
+  }
+}
+
+function summaryOf(type: string, payload: Payload): string | null {
+  if (KEY_BYTES.has(type)) return keysOf(payload.data);
+  if (type === 'ConnectionOpen') {
+    const port = typeof payload.port === 'number' ? `:${payload.port}` : '';
+    return `${str(payload.connection_type) ?? ''} ${str(payload.host) ?? ''}${port}`.trim() || null;
+  }
+  if (type === 'WebSessionFillInput') return `${str(payload.selector) ?? ''}: ${str(payload.value) ?? ''}`;
+  return firstOf(payload, TEXT_FIELDS);
+}
+
+function cut(text: string | null): string | null {
+  return text !== null && text.length > SUMMARY_MAX ? `${text.slice(0, SUMMARY_MAX)}…` : text;
+}
+
+export function describeRequest(
+  request: { type: string; payload?: Payload },
+  toolClass: ToolClass,
+  names: DetailLookups,
+): ToolCallDetail {
+  const payload = request.payload ?? {};
+  return {
+    type: 'tool_call',
+    tool: requestTool(request.type) ?? request.type,
+    tool_class: toolClass,
+    target: targetOf(request.type, payload, names),
+    summary: cut(summaryOf(request.type, payload)),
+  };
+}

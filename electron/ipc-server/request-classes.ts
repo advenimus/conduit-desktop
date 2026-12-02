@@ -141,3 +141,8 @@ export function requestClass(
   const payload = request.payload ?? {};
   return toolCallClass(tool, { reveal: payload.reveal }, { targetIsOwn: closesOwnSession(request.type, payload, facts) });
 }
+
+/** The request's handler asks the user itself before it acts: a credential read that reveals the value. */
+export function handlerAsksItself(request: { type: string; payload?: Record<string, unknown> }): boolean {
+  return request.type === 'CredentialGet' && request.payload?.reveal === true;
+}

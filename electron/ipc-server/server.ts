@@ -37,6 +37,11 @@ import {
 import { hasConflict, lockedResponse, vaultFailure } from './vault-guard.js';
 import { isMcpHeld, mcpHeldResponse } from './mcp-hold.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
+import { gateExternalAgentCall, type ExternalAgentGateDeps, type GateConnection } from './external-agent-gate.js';
+import { handlerAsksItself, requestClass } from './request-classes.js';
+import { describeRequest } from './request-detail.js';
+import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
+import { questionVaultOf } from '../services/question-vault.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
 import { runAsCaller } from '../services/request-caller.js';
 import { readSettings } from '../ipc/settings.js';
@@ -80,9 +85,42 @@ const externalAgents: ExternalAgentsDeps = {
   tokens: agentSessionTokens,
 };
 
+const NO_VAULT_FOR_EXTERNAL_AGENTS =
+  'No vault is open in Conduit. External agents can use Conduit\'s tools only while a vault is open; ask the user to open one.';
+
+function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
+  const openedBy = state.mcpConnections.get(sessionId)?.origin.openedBy;
+  return !!agent && openedBy?.kind === 'external_agent' && openedBy.agent?.id === agent.id;
+}
+
+function entryName(state: AppState, entryId: string): string | null {
+  try {
+    return (state.getActiveVault() as unknown as { getEntryMeta(id: string): { name: string } }).getEntryMeta(entryId).name || null;
+  } catch {
+    return null;
+  }
+}
+
+function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null): ExternalAgentGateDeps {
+  return {
+    mode: () => savedExternalAgentMode(readSettings().external_agent_mode),
+    openVault: () => questionVaultOf(state),
+    lockedResponse: () => lockedResponse(state, NO_VAULT_FOR_EXTERNAL_AGENTS),
+    classOf: (request) => requestClass(request, { isOwnSession: (id) => sessionOpenedBy(state, id, agent) }),
+    describe: (request, toolClass) => describeRequest(request, toolClass, {
+      sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
+      entryName: (id) => entryName(state, id),
+    }),
+    asksItself: handlerAsksItself,
+    queue: state.approvalQueue,
+  };
+}
+
+/** `connection` is the socket the request came in on, for questions that make the agent wait. */
 export async function handleRequest(
   request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
   state: AppState,
+  connection: GateConnection = {},
 ): Promise<IpcResponse> {
   const caller = callerOf(request, externalAgents);
   const refusal = externalAgentsRefusal(caller, externalAgents);
@@ -112,9 +150,12 @@ export async function handleRequest(
   }
 
   const agent = parseAgentIdentity(request.agent);
+  const gate = { caller, agentName: agentDisplayName(agent), connection };
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>
-      guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent)),
+      gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent), () =>
+        guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent)),
+      ),
     ),
   );
 }
@@ -1824,6 +1865,9 @@ function keyNameToDomCode(key: string): string {
 
 // ---------- Client handler ----------
 
+/** Sent before the response when a call waits for the user; MCP builds that know it stop timing the call. */
+export const WAITING_LINE = `${JSON.stringify({ type: 'Waiting' })}\n`;
+
 function handleClient(socket: net.Socket, state: AppState): void {
   let data = '';
   // Decode as a stream so multi-byte characters split across chunks stay intact.
@@ -1850,7 +1894,16 @@ function handleClient(socket: net.Socket, state: AppState): void {
     const start = Date.now();
     console.log(`[ipc-server] Request: ${request.type}`);
 
-    handleRequest(request, state)
+    const stop = new AbortController();
+    socket.once('close', () => stop.abort());
+    const connection: GateConnection = {
+      stopped: stop.signal,
+      waiting: () => {
+        if (!socket.destroyed) socket.write(WAITING_LINE);
+      },
+    };
+
+    handleRequest(request, state, connection)
       .then((response) => {
         const durationMs = Date.now() - start;
         if (response.type === 'Error') {

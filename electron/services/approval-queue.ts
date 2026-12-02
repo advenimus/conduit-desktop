@@ -31,7 +31,20 @@ export interface RevealDetail {
   readonly purpose: string;
 }
 
-export type QuestionDetail = RevealDetail;
+/** An external agent's tool call that its approval mode asks about. */
+export interface ToolCallDetail {
+  readonly type: 'tool_call';
+  readonly tool: string;
+  readonly tool_class: 'look' | 'act' | 'always-ask';
+  /** The session or entry the call acts on, by its name. */
+  readonly target: string | null;
+  /** What the call does in its own words: the command, the text, the address. */
+  readonly summary: string | null;
+}
+
+export type QuestionDetail =
+  | RevealDetail
+  | ToolCallDetail;
 
 export interface Question {
   readonly request_id: string;
@@ -42,7 +55,14 @@ export interface Question {
   readonly detail: QuestionDetail;
 }
 
-export type QuestionInput = Omit<Question, 'request_id' | 'choices'>;
+export type QuestionInput = Omit<Question, 'request_id' | 'choices'> & {
+  /** False when there is no chat to scope "This asset in this chat" to, as for an external agent. */
+  readonly chat_scope?: boolean;
+};
+
+function choicesFor(input: QuestionInput): readonly Choice[] {
+  return input.chat_scope === false ? CHOICES.always_ask : CHOICES[input.kind];
+}
 
 export type Answer =
   | { readonly choice: 'once' }
@@ -50,6 +70,8 @@ export type Answer =
   | { readonly choice: 'deny'; readonly note: string | null };
 
 export const DENY_NOTE_MAX = 500;
+
+export const ASKER_GONE_NOTE = 'The agent stopped waiting for an answer.';
 
 /** Reads an answer sent from a screen; null when it is not one. */
 export function parseAnswer(raw: unknown): Answer | null {
@@ -82,9 +104,13 @@ export class ApprovalQueue {
     this.notifier = notifier;
   }
 
-  ask(input: QuestionInput): Promise<Answer> {
+  /** `stopped` fires when the asker no longer waits (its agent disconnected): the question is taken down. */
+  ask(input: QuestionInput, stopped?: AbortSignal): Promise<Answer> {
     if (!input.vault.id || !input.vault.name.trim()) throw new Error('A question must name its vault');
-    const question: Question = { ...input, choices: CHOICES[input.kind], request_id: randomUUID() };
+    if (stopped?.aborted) return Promise.resolve({ choice: 'deny', note: ASKER_GONE_NOTE });
+    const { chat_scope: _scope, ...asked } = input;
+    const question: Question = { ...asked, choices: choicesFor(input), request_id: randomUUID() };
+    stopped?.addEventListener('abort', () => this.answer(question.request_id, { choice: 'deny', note: ASKER_GONE_NOTE }), { once: true });
     return new Promise<Answer>((settle) => {
       this.waiting.set(question.request_id, { question, settle, caller: currentCaller() });
       this.notifier?.asked(question);

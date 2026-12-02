@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { requestClass, requestTool } from '../request-classes.js';
+import { handlerAsksItself, requestClass, requestTool } from '../request-classes.js';
 import { TOOL_CLASSES } from '../../services/ai/tool-classes.js';
 import { SECRET_REQUEST_TYPES } from '../handlers/secrets.js';
 import { KNOWLEDGE_REQUEST_TYPES } from '../handlers/knowledge.js';
@@ -73,5 +73,15 @@ describe('the class of a request that depends on the call', () => {
     expect(requestTool('toString')).toBeNull();
     expect(requestClass({ type: 'Shutdown', payload: {} }, notOwn)).toBe('always-ask');
     expect(requestClass({ type: 'constructor' }, notOwn)).toBe('always-ask');
+  });
+});
+
+describe('requests whose handler asks the user itself', () => {
+  it('is only a credential read that reveals the value', () => {
+    expect(handlerAsksItself({ type: 'CredentialGet', payload: { id: 'c1', reveal: true } })).toBe(true);
+    expect(handlerAsksItself({ type: 'CredentialGet', payload: { id: 'c1' } })).toBe(false);
+    expect(handlerAsksItself({ type: 'CredentialGet', payload: { id: 'c1', reveal: 'true' } })).toBe(false);
+    expect(handlerAsksItself({ type: 'CredentialGet' })).toBe(false);
+    expect(handlerAsksItself({ type: 'CredentialDelete', payload: { id: 'c1', reveal: true } })).toBe(false);
   });
 });

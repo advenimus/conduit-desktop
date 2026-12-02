@@ -115,6 +115,9 @@ export class IpcRequestError extends Error {
   }
 }
 
+/** The app's line before the response when the call waits for the user's answer. */
+const WAITING_LINE = JSON.stringify({ type: 'Waiting' });
+
 // Extra time on top of an operation's own timeout for the app to reply.
 const IPC_REPLY_MARGIN_MS = 15_000;
 
@@ -210,9 +213,15 @@ export class ConduitClient {
 
       socket.on('data', (chunk) => {
         responseData += chunk.toString();
-        const newlineIdx = responseData.indexOf('\n');
-        if (newlineIdx !== -1) {
+        let newlineIdx: number;
+        while ((newlineIdx = responseData.indexOf('\n')) !== -1) {
           const line = responseData.slice(0, newlineIdx);
+          responseData = responseData.slice(newlineIdx + 1);
+          if (line === WAITING_LINE) {
+            // The user is being asked; nothing is ever decided by time passing.
+            socket.setTimeout(0);
+            continue;
+          }
           socket.end();
           try {
             const response: IpcResponse = JSON.parse(line);
@@ -225,6 +234,7 @@ export class ConduitClient {
           } catch (e) {
             reject(new Error(`Failed to parse IPC response: ${e}`));
           }
+          return;
         }
       });
 

@@ -18,6 +18,7 @@ import { applyAppearanceMigration, migrateAppearance, type AppearanceSettings } 
 import { windowBackground } from '../services/appearance-palette.js';
 import { externalAgentsSettingChanged } from '../ipc-server/external-agents.js';
 import { HARDCODED_TERMINAL_DEFAULTS, withSafeTerminalFont, type TerminalGlobalDefaults } from '../services/terminal-font.js';
+import { EXTERNAL_AGENT_MODE_START, savedExternalAgentMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
 interface RdpGlobalDefaults {
@@ -124,6 +125,8 @@ export interface AppSettings {
   allow_external_agents: boolean;
   // The one-time notice to users from before the switch that external agents are now off
   external_agents_notice_seen: boolean;
+  // How external agents' calls are approved: one mode for every external agent
+  external_agent_mode: ApprovalMode;
 }
 
 const defaultSettings: AppSettings = {
@@ -161,6 +164,7 @@ const defaultSettings: AppSettings = {
   startup_vault: null,
   allow_external_agents: false,
   external_agents_notice_seen: true,
+  external_agent_mode: EXTERNAL_AGENT_MODE_START,
 };
 
 export function settingsPath(): string {
@@ -208,6 +212,7 @@ export function readSettings(): AppSettings {
       parsed.external_agents_notice_seen = false;
     }
     parsed.allow_external_agents = raw.allow_external_agents === true;
+    parsed.external_agent_mode = savedExternalAgentMode(raw.external_agent_mode);
     // Remove stale default_ai_model from old settings files
     if ('default_ai_model' in parsed) {
       delete (parsed as Record<string, unknown>).default_ai_model;
