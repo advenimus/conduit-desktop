@@ -105,7 +105,7 @@ export function parseAnswer(raw: unknown): Answer | null {
   return { choice, note: text || null };
 }
 
-export type AnswerResult ='accepted' | 'not_waiting' | 'not_offered';
+export type AnswerResult = 'accepted' | 'not_waiting' | 'not_offered';
 
 export interface QuestionNotifier {
   asked(question: Question): void;
