@@ -52,6 +52,29 @@ async function closeSettingsWith(device, label) {
 export const saveSettings = (device) => closeSettingsWith(device, 'Save');
 export const cancelSettings = (device) => closeSettingsWith(device, 'Cancel');
 
+const EXTERNAL_AGENTS_SWITCH = '[role="switch"][aria-label="Allow external agents"]';
+
+/** AI tab: whether the "Allow external agents" switch shows on. */
+export async function externalAgentsSwitchOn(device) {
+  const checked = await withTimeout(
+    device.page.evaluate((sel) => document.querySelector(sel)?.getAttribute('aria-checked') ?? null, `${SETTINGS_ROOT} ${EXTERNAL_AGENTS_SWITCH}`),
+    10_000,
+    `${device.name}: read the Allow external agents switch`,
+  );
+  if (checked === null) throw new Error(`${device.name}: no "Allow external agents" switch on the AI tab`);
+  return checked === 'true';
+}
+
+/** AI tab: turns "Allow external agents" on or off, then Save. Returns what the switch showed before. */
+export async function setAllowExternalAgents(device, on) {
+  await openSettings(device, 'ai/agent');
+  const before = await externalAgentsSwitchOn(device);
+  if (before !== on) await clickSelector(device, `${SETTINGS_ROOT} ${EXTERNAL_AGENTS_SWITCH}`);
+  if ((await externalAgentsSwitchOn(device)) !== on) throw new Error(`${device.name}: Allow external agents did not turn ${on ? 'on' : 'off'}`);
+  await saveSettings(device);
+  return before;
+}
+
 /** Security tab: "Lock the vault when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
 export async function setIdleLockMinutes(device, minutes) {
   await openSettings(device, 'security');

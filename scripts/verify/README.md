@@ -31,7 +31,7 @@ in all); each suite alone adds about 8 s of setup.
 | `approvals` | 1 (+2 pending) | 16 s | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog. Pending: a secret typed into another asset asks first; an external agent's question pops up and the first answer wins |
 | `backup` | 5 | 113 s | `verify-data` | Local backup, rollback, restore as a new vault, cloud backup plan gate and downgrade |
 | `copies` | 5 | 105 to 145 s | `verify-data` | Conflict copies, user copies, side files, mass-change undo, two copies |
-| `external-agents` | 1 (+2 pending) | 6 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running. Pending: the "Allow external agents" switch refuses and admits it; one approval mode for every external agent |
+| `external-agents` | 2 (+1 pending) | 17 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running; with "Allow external agents" off (the app's default) it is refused with the message, turned on in Settings > AI it connects and stays on after a restart, turned off again it is refused. Pending: one approval mode for every external agent |
 | `lifecycle` | 6 | 160 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, Sync tab |
 | `mcp` | 7 | 44 s | `verify-mcp` | MCP tools, no daily quota, MCP writes that sync, conflicts, lock errors, two agents side by side, audit log |
 | `ownership` | 9 | 164 s | `verify-ownership` | Vault owner and grace, Make my own copy, release, owner tag signed out and offline, device cap, minimum version, cloud backup plan gate (`docs/PLAN_ENFORCEMENT.md` 7.3) |
@@ -180,7 +180,7 @@ with `run`.
 
 | Member | What it does |
 |---|---|
-| `launchDevice(name, {env, settings, args, colorScheme})` | Launch an isolated device (a name another scenario of the run used is refused). `env` adds variables (for example `CONDUIT_DEV_VAULT_DEVICE_LIMIT: '-1'`, or a backend proxy's `proxy.env`), `settings` overrides `settings.json` keys (onboarding, What's New, engine picker and telemetry are pre-dismissed; on a relaunch of the same name the keys the app saved before are kept and `settings` is merged over them), `args` adds Electron switches, `colorScheme` sets the emulated system mode (`'light'` when left out, `'dark'`, `'no-preference'`, or `null` for the machine's own). Returns `{name, app, page, root, home, dataDir, socketPath, mainLog, rendererLog, pid}`. A relaunch returns a new object; the old one no longer counts as live. |
+| `launchDevice(name, {env, settings, args, colorScheme})` | Launch an isolated device (a name another scenario of the run used is refused). `env` adds variables (for example `CONDUIT_DEV_VAULT_DEVICE_LIMIT: '-1'`, or a backend proxy's `proxy.env`), `settings` overrides `settings.json` keys (onboarding, What's New, the external agents notice, engine picker and telemetry are pre-dismissed; "Allow external agents" is seeded on, because the harness's own MCP clients are external agents: pass `settings: {allow_external_agents: undefined}` to start from the app's default, off; on a relaunch of the same name the keys the app saved before are kept and `settings` is merged over them), `args` adds Electron switches, `colorScheme` sets the emulated system mode (`'light'` when left out, `'dark'`, `'no-preference'`, or `null` for the machine's own). Returns `{name, app, page, root, home, dataDir, socketPath, mainLog, rendererLog, pid}`. A relaunch returns a new object; the old one no longer counts as live. |
 | `quitDevice(d)` / `killDevice(d)` | Normal quit (quit flush, lease release), SIGKILL after 25 s. `killDevice` simulates a crash. |
 | `createUser('free'\|'pro'\|'team')` | Confirmed user `verify-<runId>-<n>@conduit.local`, random password, plan set in `user_profiles`. Returns `{id, email, password, role}`. Deleted at cleanup. |
 | `setTier(userId, role)` | Change a user's plan mid-scenario. |
@@ -360,6 +360,8 @@ before that window has loaded. The launcher therefore records every toast in the
 `openSettings(d, tab)` (tab ids in `SETTINGS_TABS`; waits until the dialog has loaded settings.json,
 which otherwise overwrites an early edit), `switchSettingsTab(d, 'Security')`, `saveSettings(d)`,
 `cancelSettings(d)`, `setIdleLockMinutes(d, 0|5|15|30|60)` (Security tab, then Save),
+`setAllowExternalAgents(d, on)` (AI tab switch, then Save; returns what it showed before),
+`externalAgentsSwitchOn(d)` (the AI tab, open, shows the switch on),
 `readSyncTab(d)` (`{sections, status, detail, plan, devices, notices, paused, text}`),
 `syncNowFromSettings(d)`, `openSyncTool(d, 'Review changes' | 'Recently deleted' | 'Other copies')` (the
 panel opens above Settings, which stays open under it), `syncTabNoticeAction(d, text, 'Review' | 'OK')`,

@@ -261,14 +261,14 @@ describe('pending scenarios', () => {
 });
 
 describe('the agent suites', () => {
-  it('approvals and external-agents each have one runnable smoke scenario, the rest pending with a reason', async () => {
+  it('approvals and external-agents each have a runnable scenario, the rest pending with a reason', async () => {
     const real = await runner.loadSuites();
     for (const id of ['approvals', 'external-agents']) {
       const suite = real.find((s) => s.id === id);
       expect(suite, id).toBeDefined();
       expect(suite?.optIn, id).toBeUndefined();
       const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
-      expect(scenarios.filter((sc) => !sc.pending).length, id).toBe(1);
+      expect(scenarios.filter((sc) => !sc.pending).length, id).toBeGreaterThanOrEqual(1);
       expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.length > 0), id).toBe(true);
     }
   });
@@ -285,9 +285,22 @@ describe('the MCP server an outside program starts', () => {
   });
 });
 
-const { colorSchemeOption } = (await import('../verify/lib/app.mjs' as string)) as {
+const { colorSchemeOption, seededSettings } = (await import('../verify/lib/app.mjs' as string)) as {
   colorSchemeOption(opts: Record<string, unknown>): { colorScheme?: string | null };
+  seededSettings(existing: Record<string, unknown>, overrides: Record<string, unknown>): Record<string, unknown>;
 };
+
+describe('the settings a device starts with', () => {
+  it('turns "Allow external agents" on for the harness\'s own MCP clients, with no update notice', () => {
+    expect(seededSettings({}, {})).toMatchObject({ allow_external_agents: true, external_agents_notice_seen: true });
+  });
+
+  it("keeps the app's own default when a scenario leaves the switch out, and what a relaunched device saved", () => {
+    const fresh = JSON.parse(JSON.stringify(seededSettings({}, { allow_external_agents: undefined })));
+    expect(fresh).not.toHaveProperty('allow_external_agents');
+    expect(seededSettings({ allow_external_agents: false }, {})).toMatchObject({ allow_external_agents: false });
+  });
+});
 
 describe('the emulated system mode of a device', () => {
   it("leaves Playwright's default light when no colorScheme is asked for", () => {
