@@ -80,7 +80,9 @@ describe('the agent activity store', () => {
     expect(fs.readFileSync(file(KEY_FILE), 'utf8').startsWith('sealed:')).toBe(true);
   });
 
-  it('is readable only by this user', () => {
+  it('is readable only by this user, even in a folder that was open to others', () => {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+    fs.chmodSync(dir, 0o755);
     createActionLogStore(deps()).append(record('a', clock));
     expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
     expect(fs.statSync(file(LOG_FILE)).mode & 0o777).toBe(0o600);
@@ -96,6 +98,7 @@ describe('the agent activity store', () => {
       clock += (KEEP_DAYS + 1) * DAY;
       expect(createActionLogStore(deps()).read().records.map((r) => r.id)).toEqual(['edge', 'new']);
       expect(fs.readFileSync(file(LOG_FILE), 'utf8').trim().split('\n')).toHaveLength(2);
+      expect(console.warn).not.toHaveBeenCalled();
     });
 
     it('drops them while it stays open too, at most once an hour', () => {
@@ -104,6 +107,35 @@ describe('the agent activity store', () => {
       store.append(record('new', clock + 2 * DAY));
       clock += KEEP_DAYS * DAY + 1;
       expect(store.read().records.map((r) => r.id)).toEqual(['new']);
+    });
+
+    it('checks again only once an hour has passed since the last check', () => {
+      const store = createActionLogStore(deps());
+      store.append(record('a', clock - KEEP_DAYS * DAY + 10 * 60_000));
+      clock += 30 * 60_000;
+      expect(store.read().records.map((r) => r.id)).toEqual(['a']);
+      clock += 30 * 60_000 - 1;
+      expect(store.read().records.map((r) => r.id)).toEqual(['a']);
+      clock += 1;
+      expect(store.read().records).toEqual([]);
+    });
+
+    it('leaves the file alone when nothing is old', () => {
+      createActionLogStore(deps()).append(record('a', clock));
+      const before = fs.statSync(file(LOG_FILE)).ino;
+      clock += DAY;
+      createActionLogStore(deps()).read();
+      expect(fs.statSync(file(LOG_FILE)).ino).toBe(before);
+    });
+
+    it('drops old records kept in memory too', () => {
+      usable = false;
+      const store = createActionLogStore(deps());
+      store.append(record('a', clock));
+      clock += KEEP_DAYS * DAY;
+      expect(store.read().records.map((r) => r.id)).toEqual(['a']);
+      clock += 1;
+      expect(store.read().records).toEqual([]);
     });
 
     it('keeps a record exactly 90 days old', () => {
@@ -125,11 +157,20 @@ describe('the agent activity store', () => {
       expect(reopened.read().records.map((r) => r.id)).toEqual(['a', 'b']);
     });
 
-    it('skips lines that are not records and says how many', () => {
+    it('removes lines that are not records and says how many', () => {
       const store = createActionLogStore(deps());
       store.append(record('a', clock));
       fs.appendFileSync(file(LOG_FILE), 'garbage\n\nAAAA\n');
-      expect(createActionLogStore(deps()).read()).toMatchObject({ records: [{ id: 'a' }], skipped: 2 });
+      const reopened = createActionLogStore(deps());
+      expect(reopened.read()).toMatchObject({ records: [{ id: 'a' }], skipped: 2 });
+      expect(console.warn).toHaveBeenCalledWith('[action-log] removed damaged activity records', { count: 2 });
+      expect(fs.readFileSync(file(LOG_FILE), 'utf8').trim().split('\n')).toHaveLength(1);
+    });
+
+    it('starts empty when the log file was removed by hand', () => {
+      createActionLogStore(deps()).append(record('a', clock));
+      fs.rmSync(file(LOG_FILE));
+      expect(createActionLogStore(deps()).read()).toEqual({ records: [], skipped: 0 });
     });
   });
 
@@ -163,18 +204,24 @@ describe('the agent activity store', () => {
 
       store.startOver();
       expect(store.status()).toBe('saved');
-      expect(createActionLogStore(deps()).read().records.map((r) => r.id)).toEqual(['b']);
+      expect(fs.readFileSync(file(LOG_FILE), 'utf8').trim().split('\n')).toHaveLength(1);
+      expect(createActionLogStore(deps()).read()).toMatchObject({ records: [{ id: 'b' }], skipped: 0 });
+      expect(console.warn).toHaveBeenCalledWith('[action-log] the activity log key could not be opened; the log is kept', { name: 'Error' });
     });
 
-    it('treats a log without its key as unreadable', () => {
+    it('treats a log without its key as unreadable, and can start over from it', () => {
       createActionLogStore(deps()).append(record('a', clock));
       fs.rmSync(file(KEY_FILE));
-      expect(createActionLogStore(deps()).status()).toBe('unreadable');
+      const store = createActionLogStore(deps());
+      expect(store.status()).toBe('unreadable');
+      store.startOver();
+      expect([store.status(), fs.existsSync(file(LOG_FILE))]).toEqual(['saved', false]);
     });
 
     it('treats a key file with the wrong contents as unreadable', () => {
       createActionLogStore(deps()).append(record('a', clock));
-      for (const bad of ['{"v":1,"key":"c2hvcnQ="}', '{"v":2,"key":""}', '[]', 'null', '{']) {
+      const goodKey = Buffer.alloc(32, 7).toString('base64');
+      for (const bad of ['{"v":1,"key":"c2hvcnQ="}', `{"v":2,"key":"${goodKey}"}`, '{"v":1,"key":123}', '[]', 'null', '{']) {
         fs.writeFileSync(file(KEY_FILE), safeStorage.encryptString(bad));
         expect([bad, createActionLogStore(deps()).status()]).toEqual([bad, 'unreadable']);
       }
@@ -194,6 +241,15 @@ describe('the agent activity store', () => {
       store.append(record('a', clock));
       expect(store.status()).toBe('not_saved');
       expect(store.read().records.map((r) => r.id)).toEqual(['a']);
+      expect(console.warn).toHaveBeenCalledWith('[action-log] could not save to the activity log; activity is kept until the app quits', { name: 'Error' });
+    });
+
+    it('keeps records in memory when the log cannot even be opened', () => {
+      const store = createActionLogStore({ ...deps(), storeUsable: () => { throw 'keyring gone'; } });
+      store.append(record('a', clock));
+      expect(store.status()).toBe('not_saved');
+      expect(store.read().records.map((r) => r.id)).toEqual(['a']);
+      expect(console.warn).toHaveBeenCalledWith('[action-log] the activity log could not be opened; activity is kept until the app quits', { name: 'Error' });
     });
   });
 });

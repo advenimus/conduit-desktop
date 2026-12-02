@@ -88,9 +88,12 @@ describe('logging a request', () => {
 
   it('answers the request even when the record cannot be written', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { logging } = setup({ write: () => { throw new Error('disk full'); } });
+    const { logging } = setup({ write: () => { throw new TypeError('disk full'); } });
     expect(await logRequest(request(), logging, async () => OK)).toBe(OK);
-    expect(warn).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith('[action-log] could not write an action record', { name: 'TypeError' });
+    const odd = setup({ write: () => { throw 'not an error'; } });
+    await logRequest(request(), odd.logging, async () => OK);
+    expect(warn).toHaveBeenLastCalledWith('[action-log] could not write an action record', { name: 'Error' });
     warn.mockRestore();
   });
 
@@ -100,6 +103,12 @@ describe('logging a request', () => {
     const { logging, written } = setup({ vault: boom, asset: boom, scrub: boom, classOf: boom, userId: boom });
     expect(await logRequest(request(), logging, async () => OK)).toBe(OK);
     expect(written[0]).toMatchObject({ vault: null, asset: null, summary: null, tool_class: null, user_id: null, result: 'ran' });
+    for (const what of ['scrubber', 'account', 'tool class', 'vault', 'asset']) {
+      expect(warn).toHaveBeenCalledWith(`[action-log] could not read the ${what} of a request`, { name: 'Error' });
+    }
+    const noText = setup({ scrub: () => () => { throw 'odd'; } });
+    await logRequest(request(), noText.logging, async () => OK);
+    expect(warn).toHaveBeenLastCalledWith('[action-log] could not read the text of a request', { name: 'Error' });
     warn.mockRestore();
   });
 

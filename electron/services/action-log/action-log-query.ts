@@ -57,7 +57,7 @@ export function pageOfActivity(records: readonly ActionRecord[], filter: Activit
   };
 }
 
-const isWhole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+const isWhole = (v: unknown): v is number => Number.isInteger(v);
 
 /** The filter the screen sent; anything unexpected reads as the whole first page. */
 export function parseActivityFilter(raw: unknown): ActivityFilter {

@@ -157,8 +157,6 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
 
   const prune = (): void => {
     prunedAt = deps.now();
-    memory = memory.filter((r) => r.at >= oldest());
-    if (state !== 'saved' || !key || !exists(logFile())) return;
     const { records, skipped } = readLines();
     const kept = records.filter((r) => r.at >= oldest());
     if (kept.length === records.length && skipped === 0) return;

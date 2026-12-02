@@ -13,6 +13,9 @@ describe('what an action record keeps of the text an agent sent', () => {
     expect(redactSummary('WebSessionNavigate', 'https://example.test/', scrub)).toBe('https://example.test/');
     expect(redactSummary('ConnectionOpen', 'ssh 10.0.0.5:22', scrub)).toBe('ssh 10.0.0.5:22');
     expect(redactSummary('EntrySearch', 'web', scrub)).toBe('web');
+    expect(redactSummary('TerminalWrite', 'ls -la\r', scrub)).toBe('ls -la\r');
+    expect(redactSummary('WebSessionCreate', 'https://example.test/', scrub)).toBe('https://example.test/');
+    expect(redactSummary('KbSearch', 'certs', scrub)).toBe('certs');
   });
 
   it('replaces a vault secret value the way output scrubbing does', () => {

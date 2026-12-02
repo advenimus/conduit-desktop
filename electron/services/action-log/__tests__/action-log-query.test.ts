@@ -35,6 +35,7 @@ describe('a page of agent activity', () => {
     const records = [record('w', 1), record('t', 2, { vault: TEAM }), record('n', 3, { vault: null })];
     expect(ids(pageOfActivity(records, { ...all, vaultId: TEAM.id }, viewer))).toEqual(['t']);
     expect(ids(pageOfActivity(records, { ...all, vaultId: NO_VAULT }, viewer))).toEqual(['n']);
+    expect(NO_VAULT).toBe('');
   });
 
   it('filters by agent name, an unnamed one included', () => {
@@ -48,6 +49,12 @@ describe('a page of agent activity', () => {
     const page = pageOfActivity(records, { ...all, vaultId: TEAM.id }, viewer);
     expect(page.vaults).toEqual([{ id: TEAM.id, name: 'Clinic' }, { id: WORK.id, name: 'work' }]);
     expect(page.agents).toEqual(['', 'Claude Code', 'Codex']);
+  });
+
+  it('lists the vaults by name', () => {
+    const zed = { id: 'z', name: 'Zed', kind: 'personal' as const };
+    const page = pageOfActivity([record('a', 1, { vault: TEAM }), record('b', 2, { vault: zed }), record('c', 3)], all, { ...viewer, openVaultIds: new Set(['z', TEAM.id, WORK.id]) });
+    expect(page.vaults.map((v) => v.name)).toEqual(['Clinic', 'work', 'Zed']);
   });
 
   it('names a vault by its newest record', () => {

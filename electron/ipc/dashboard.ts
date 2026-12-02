@@ -7,7 +7,7 @@
 import path from 'node:path';
 import { app, ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import { getDataDir, getEnvConfig } from '../services/env-config.js';
+import { getDataDir } from '../services/env-config.js';
 import { VaultLockedError } from '../services/vault/vault.js';
 import {
   AI_ACTIVITY_DEFAULT,

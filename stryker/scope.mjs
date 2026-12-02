@@ -17,6 +17,13 @@ export const securityParts = [
   'electron/services/secrets/inline-secrets.ts',
   'electron/ipc-server/inline-secret-guard.ts',
   'electron/services/open-vaults.ts',
+  'electron/services/action-log/action-redaction.ts',
+  'electron/services/action-log/action-record.ts',
+  'electron/services/action-log/action-context.ts',
+  'electron/services/action-log/action-log-query.ts',
+  'electron/services/action-log/action-log-store.ts',
+  'electron/services/action-log/team-audit.ts',
+  'electron/ipc-server/action-logging.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

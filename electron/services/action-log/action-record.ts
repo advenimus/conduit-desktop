@@ -153,7 +153,7 @@ type Raw = Record<string, unknown>;
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length <= TEXT_MAX;
 const isTextOrNull = (v: unknown): v is string | null => v === null || isText(v);
-const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isTime = (v: unknown): v is number => Number.isFinite(v);
 const oneOf = <T>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
 
 function parseVault(v: unknown): RecordVault | null | undefined {

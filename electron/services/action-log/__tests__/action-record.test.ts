@@ -55,8 +55,10 @@ describe('an action record', () => {
     expect(buildActionRecord(facts({ agentName: 'n'.repeat(100) })).agent.name).toHaveLength(64);
   });
 
-  it('names a request no tool sends by its request type', () => {
+  it('names a request no tool sends by its request type, cut to 64 characters', () => {
     expect(buildActionRecord(facts({ requestType: 'SomethingNew' })).tool).toBe('SomethingNew');
+    const long = buildActionRecord(facts({ requestType: 'R'.repeat(100) }));
+    expect([long.tool.length, long.request.length]).toEqual([64, 64]);
   });
 
   describe('result', () => {
@@ -79,6 +81,8 @@ describe('an action record', () => {
     it('keeps only a code-shaped error code and never the message', () => {
       const record = buildActionRecord(facts({ outcome: err('not a code: Fake-Leak') }));
       expect(record.error_code).toBe('UNKNOWN');
+      expect(buildActionRecord(facts({ outcome: err('leak CODE') })).error_code).toBe('UNKNOWN');
+      expect(buildActionRecord(facts({ outcome: err('CODE leak') })).error_code).toBe('UNKNOWN');
       expect(buildActionRecord(facts({ outcome: err(42) })).error_code).toBe('UNKNOWN');
       expect(buildActionRecord(facts({ outcome: { type: 'Error', payload: null } })).error_code).toBe('UNKNOWN');
       expect(JSON.stringify(buildActionRecord(facts({ outcome: err('X') })))).not.toContain('Fake-Error-Text');
@@ -110,6 +114,25 @@ describe('reading a stored record back', () => {
     expect(parseActionRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
     const bare = buildActionRecord(facts({ vault: null, asset: null, summary: null, userId: null, agentName: null, toolClass: null }));
     expect(parseActionRecord(JSON.parse(JSON.stringify(bare)))).toEqual(bare);
+  });
+
+  it('accepts every result, approval, tool class and caller it writes', () => {
+    const good = JSON.parse(JSON.stringify(buildActionRecord(facts())));
+    const values = {
+      result: ['ran', 'denied', 'failed', 'refused'],
+      approval: ['none_needed', 'not_asked', 'once', 'asset_in_chat', 'denied', 'mode_ask', 'mode_ask_for_changes', 'mode_full_auto'],
+      tool_class: ['look', 'act', 'always-ask', null],
+    } as Record<string, unknown[]>;
+    for (const [field, list] of Object.entries(values)) {
+      for (const value of list) expect([field, value, parseActionRecord({ ...good, [field]: value })?.[field as 'result']]).toEqual([field, value, value]);
+    }
+    for (const caller of ['conduit', 'outside']) expect(parseActionRecord({ ...good, agent: { ...good.agent, caller } })?.agent.caller).toBe(caller);
+  });
+
+  it('accepts text up to 400 characters and no longer', () => {
+    const good = JSON.parse(JSON.stringify(buildActionRecord(facts())));
+    expect(parseActionRecord({ ...good, summary: 's'.repeat(400) })?.summary).toHaveLength(400);
+    expect(parseActionRecord({ ...good, summary: 's'.repeat(401) })).toBeNull();
   });
 
   it('refuses anything else', () => {
