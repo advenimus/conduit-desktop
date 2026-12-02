@@ -7,7 +7,7 @@ import { EngineStatusRow } from "../SettingsHelpers";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { AI_HARNESSES } from "../../../lib/ai-harnesses";
-import { Button, IconButton, Slider, TextInput, cx } from "../../ui";
+import { Button, IconButton, SettingsRow, Slider, Switch, TextInput, cx } from "../../ui";
 import { CAPTION, HINT, SECTION_LABEL } from "../settings-styles";
 
 export default function AiTab({ settings, setSettings }: TabProps) {
@@ -79,6 +79,19 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           Starting directory for agent sessions.
         </p>
       </div>
+
+      <SettingsRow
+        title="Allow external agents"
+        description="While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode."
+        toggle={
+          <Switch
+            label="Allow external agents"
+            checked={settings.allow_external_agents === true}
+            onChange={(on) => setSettings({ ...settings, allow_external_agents: on })}
+          />
+        }
+        className="border-0 py-0"
+      />
 
       <div className="flex items-center justify-between gap-4">
         <div>

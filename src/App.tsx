@@ -53,6 +53,7 @@ import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
 import SyncBanners from "./components/sync/SyncBanners";
 import { useBackupStates } from "./hooks/useBackupStates";
+import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
 import { useFreeze } from "./lib/native-freeze";
 import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner, IconButton } from "./components/ui";
@@ -468,6 +469,8 @@ function App() {
     startupRan.current = true;
     void runStartupVault();
   }, [authGatePassed, isInitializing, showOnboarding]);
+
+  useExternalAgentsNotice(authGatePassed && !showOnboarding, () => setShowSettings("ai/agent"));
 
   // Memoized onClose handlers for EntryDialog to prevent effect re-fires
   const closeEditingEntry = useCallback(() => setEditingEntryId(null), []);
