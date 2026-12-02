@@ -75,6 +75,28 @@ export async function setAllowExternalAgents(device, on) {
   return before;
 }
 
+const EXTERNAL_AGENT_MODE_SELECT = 'select[aria-label="External agent approval mode"]';
+
+/** AI tab: the external agent approval mode the select shows ('ask', 'ask_for_changes' or 'full_auto'). */
+export async function externalAgentModeShown(device) {
+  await openSettings(device, 'ai/agent');
+  const value = await withTimeout(
+    device.page.evaluate((sel) => document.querySelector(sel)?.value ?? null, `${SETTINGS_ROOT} ${EXTERNAL_AGENT_MODE_SELECT}`),
+    10_000,
+    `${device.name}: read the external agent approval mode`,
+  );
+  if (value === null) throw new Error(`${device.name}: no external agent approval mode on the AI tab`);
+  return value;
+}
+
+/** AI tab: picks the external agent approval mode, then Save. Returns what the select showed before. */
+export async function setExternalAgentMode(device, mode) {
+  const before = await externalAgentModeShown(device);
+  await selectOption(device, `${SETTINGS_ROOT} ${EXTERNAL_AGENT_MODE_SELECT}`, mode);
+  await saveSettings(device);
+  return before;
+}
+
 /** Security tab: "Lock the vault when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
 export async function setIdleLockMinutes(device, minutes) {
   await openSettings(device, 'security');
