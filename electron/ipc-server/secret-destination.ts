@@ -92,7 +92,7 @@ export function destinationOf(state: DestinationState, request: { type: string; 
   const field = TYPING_SESSION_FIELD[request.type];
   const sessionId = field ? text(payload, field) : null;
   const record = sessionId ? state.mcpConnections.get(sessionId) : undefined;
-  if (!record) return UNKNOWN;
+  if (!sessionId || !record) return UNKNOWN;
   const web = record.connection_type === 'web';
   let page: string | null = null;
   if (web) {
