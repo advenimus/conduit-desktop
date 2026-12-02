@@ -69,7 +69,7 @@ export default function FolderDashboard({ folderId }: FolderDashboardProps) {
   return (
     <div className="@container flex-1 flex flex-col bg-editor overflow-y-auto h-full" data-cv-folder-view={folderId}>
       {/* Header */}
-      <div className="py-6 border-b border-divider">
+      <div className="py-6 border-b border-divider" data-cv-folder-header="">
         <div className={`${CONTENT_WIDTH} flex items-center gap-3 px-6`}>
           <FolderIcon size={28} stroke={1.5} className={folderColor.className} style={folderColor.style} />
           <div className="flex-1 min-w-0">

@@ -59,6 +59,8 @@ async function setup({ entries = ENTRIES, locked = [] as string[] } = {}) {
 }
 
 const list = () => document.querySelector("[data-cv-folder-list]") as HTMLElement;
+// Role queries over the whole view compute an accessible name for every row's buttons, which is slow in jsdom.
+const header = () => document.querySelector("[data-cv-folder-header]") as HTMLElement;
 const rowButtons = () => [...list().querySelectorAll<HTMLElement>("[data-cv-folder-row]")];
 const rowLabels = () => rowButtons().map((b) => rowParts(b).label);
 const rowFor = (name: string) => rowButtons().find((b) => rowParts(b).label === name)!.parentElement as HTMLElement;
@@ -298,7 +300,7 @@ describe("FolderDashboard Check all", () => {
     api.checkReachability.mockImplementation(async ({ entryId }: { entryId: string }) => reach(entryId, "reachable"));
     await setup({ entries: many });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Check all" }));
+      fireEvent.click(within(header()).getByRole("button", { name: "Check all" }));
     });
     await act(async () => undefined);
     expect(api.checkReachability).toHaveBeenCalledTimes(50);
