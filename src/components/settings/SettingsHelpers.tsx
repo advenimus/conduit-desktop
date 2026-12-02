@@ -26,6 +26,8 @@ export interface Settings {
   vault_idle_lock_minutes: number;
   /** Saved by updater_set_beta_updates, not by Save; undefined = follow the running version. */
   beta_updates?: boolean;
+  /** Lets programs outside Conduit use its tools; off by default. */
+  allow_external_agents: boolean;
 }
 
 export { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS };

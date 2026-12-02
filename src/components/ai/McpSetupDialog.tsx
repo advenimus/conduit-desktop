@@ -50,6 +50,9 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
           In terminal mode, CLI agents need Conduit's MCP server registered manually.
           Run the command for your agent in your project directory:
         </p>
+        <p className="text-label text-ink-muted">
+          An agent you run outside Conduit can use its tools only while Allow external agents is on in Settings, under AI.
+        </p>
 
         {!mcpPath || !socketPath ? (
           <Spinner size={16} text="Loading MCP path..." className="text-label text-ink-muted" />

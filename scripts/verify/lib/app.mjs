@@ -47,20 +47,29 @@ function existingSettings(file) {
 }
 
 /**
- * First-run dialogs off by default: onboarding, What's New, engine picker, telemetry. A relaunch of
- * the same device keeps what the app saved before (recent vaults, backup folder, idle lock).
+ * First-run dialogs off by default: onboarding, What's New, the external agents notice, engine
+ * picker, telemetry. "Allow external agents" starts on, because most suites drive the app through an
+ * MCP server the harness starts itself (an external agent); pass
+ * `settings: {allow_external_agents: undefined}` for the app's own default (off). A relaunch of the
+ * same device keeps what the app saved before (recent vaults, backup folder, idle lock, the switch).
  */
-function seedSettings(dataDir, overrides) {
-  fs.mkdirSync(dataDir, { recursive: true });
-  const file = path.join(dataDir, 'settings.json');
-  const settings = {
+export function seededSettings(existing, overrides) {
+  return {
     onboarding_completed: true,
     last_seen_whats_new_version: APP_VERSION,
     engine_picker_completed: true,
     analytics_opt_out: true,
-    ...existingSettings(file),
+    external_agents_notice_seen: true,
+    allow_external_agents: true,
+    ...existing,
     ...overrides,
   };
+}
+
+function seedSettings(dataDir, overrides) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const file = path.join(dataDir, 'settings.json');
+  const settings = seededSettings(existingSettings(file), overrides);
   fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
 }
 

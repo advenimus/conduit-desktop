@@ -170,9 +170,16 @@ export class TerminalManager {
    * Create a terminal running a specific command (e.g. `claude` or `codex` CLI).
    * Same lifecycle as createLocalShell but spawns a command instead of a shell.
    */
-  createAgentTerminal(opts: { command: string; args?: string[]; cwd?: string }): string {
+  createAgentTerminal(opts: {
+    command: string;
+    args?: string[];
+    cwd?: string;
+    env?: Readonly<Record<string, string>>;
+    onExit?: () => void;
+  }): string {
     const id = randomUUID();
-    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd });
+    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd, env: opts.env });
+    if (opts.onExit) pty.pty.onExit(opts.onExit);
     this.attachLocal(id, pty, 'unknown');
     this.agentSessionIds.add(id);
     return id;

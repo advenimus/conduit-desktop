@@ -1,8 +1,11 @@
 // Programs outside Conduit that use its tools over MCP. The harness starts each one itself, so the
-// app neither started it nor handed it anything.
+// app neither started it nor handed it anything. Devices start with "Allow external agents" on
+// (lib/app.mjs seededSettings) unless a scenario leaves it out.
 
 import { connectExternalAgent, startedBy } from '../lib/external-agents.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
+import { setAllowExternalAgents } from '../lib/settings-flows.mjs';
+import { readDeviceSettings } from '../lib/settings-file.mjs';
 
 const PASSWORD = 'verify-external-password-1';
 
@@ -35,12 +38,65 @@ async function outsideProgramConnects(ctx) {
   ctx.step('outside program disconnected; its MCP server exited');
 }
 
+const SWITCH_OFF_CODE = 'EXTERNAL_AGENTS_OFF';
+const SWITCH_OFF_MESSAGE =
+  'External agents are turned off in Conduit. To let this program use Conduit\'s tools, ' +
+  'turn on "Allow external agents" in Conduit\'s Settings, under AI.';
+
+/** entry_list from the outside program: 'refused' (with the switch message), 'answered', or the other error. */
+async function outsideCall(agent) {
+  const res = await agent.callToolRaw('entry_list', {});
+  if (!res.isError) return { outcome: 'answered', text: res.text };
+  if (res.data?.code === SWITCH_OFF_CODE) return { outcome: 'refused', message: res.data.error, text: res.text };
+  return { outcome: `error: ${res.text.slice(0, 200)}`, text: res.text };
+}
+
+async function switchOffRefuses(ctx) {
+  const { flows } = ctx;
+  // Left out of the seeded settings, so the device starts with the app's own default.
+  const device = await ctx.launchDevice('xa2', { settings: { allow_external_agents: undefined } });
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'xa2'), PASSWORD);
+  const entry = await flows.addEntry(device, { name: 'xa2 web server', host: '10.70.0.2' });
+  const agent = await connectExternalAgent(ctx, device);
+
+  const fresh = await outsideCall(agent);
+  ctx.checkEqual(fresh.outcome, 'refused', 'a fresh install refuses the outside program');
+  ctx.check(fresh.message.includes(SWITCH_OFF_MESSAGE), `the outside program is told where to turn the switch on: ${fresh.message}`);
+  ctx.check(!fresh.text.includes(entry.name), 'the refusal carries no vault data');
+  ctx.step(`switch off by default: refused with "${fresh.message}"`);
+
+  ctx.checkEqual(await setAllowExternalAgents(device, true), false, 'the AI tab showed the switch off');
+  const allowed = await outsideCall(agent);
+  ctx.checkEqual(allowed.outcome, 'answered', 'the same program connects after the switch is turned on');
+  ctx.check(allowed.text.includes(entry.name), 'entry_list sees the vault');
+  ctx.checkEqual(readDeviceSettings(device).allow_external_agents, true, 'settings.json saved the switch on');
+  ctx.step('turned on in Settings > AI: the same program uses the tools');
+
+  await ctx.quitDevice(device);
+  const reopened = await ctx.launchDevice('xa2');
+  const afterRestart = await ctx.waitFor(async () => {
+    const r = await outsideCall(agent);
+    return r.outcome.includes('IPC connection error') || r.outcome.includes('not running') ? null : r;
+  }, { timeoutMs: 30_000, label: 'the reopened app answers the outside program' });
+  ctx.check(afterRestart.outcome !== 'refused', `after quit and reopen the switch is still on (${afterRestart.outcome})`);
+  ctx.step(`quit and reopened: still allowed (${afterRestart.outcome.slice(0, 60)})`);
+  // A relaunched local-mode device shows the sign-in screen first; Settings opens from an open vault.
+  await flows.enterLocalMode(reopened);
+  await flows.openVault(reopened, vaultAt(ctx, 'xa2'), PASSWORD, { expect: 'unlocked' });
+
+  ctx.checkEqual(await setAllowExternalAgents(reopened, false), true, 'the AI tab showed the switch on after the restart');
+  const again = await outsideCall(agent);
+  ctx.checkEqual(again.outcome, 'refused', 'turning the switch off refuses the program on its next call');
+  ctx.step('turned off again: the next call is refused');
+}
+
 export default {
   id: 'external-agents',
   title: 'Programs outside Conduit using its tools',
   scenarios: [
     { id: 'outside-program-connects', title: 'An outside program connects over MCP, uses the vault tools and leaves nothing running', needsBackend: false, run: outsideProgramConnects },
-    { id: 'switch-off-refuses', title: 'With "Allow external agents" off an outside program is refused with the message; on, it connects; off again, it is refused', pending: 'needs the "Allow external agents" switch' },
+    { id: 'switch-off-refuses', title: 'With "Allow external agents" off (the default) an outside program is refused with the message; on, it connects and stays on after a restart; off again, it is refused', needsBackend: false, run: switchOffRefuses },
     { id: 'one-mode-for-all', title: 'With the switch on, one approval mode covers every external agent and starts at Ask for changes', pending: 'needs the external agent approval mode' },
   ],
 };

@@ -192,7 +192,7 @@ describe('projectMcpConfigFiles', () => {
     expect(grokFiles.some((f) => f.relativePath === '.cursor/mcp.json')).toBe(false);
   });
 
-  it('writes .codex/config.toml for Codex, which ignores .mcp.json', () => {
+  it('writes .codex/config.toml for Codex, which ignores .mcp.json and passes the session token through', () => {
     const files = projectMcpConfigFiles(
       'codex',
       '/Volumes/SSD Storage/conduit/mcp/dist/index.js',
@@ -205,6 +205,7 @@ describe('projectMcpConfigFiles', () => {
         '[mcp_servers.conduit]',
         'command = "node"',
         'args = ["/Volumes/SSD Storage/conduit/mcp/dist/index.js"]',
+        'env_vars = ["CONDUIT_AGENT_TOKEN"]',
         '',
         '[mcp_servers.conduit.env]',
         'CONDUIT_SOCKET_PATH = "/Users/me/Library/Application Support/conduit-dev/conduit.sock"',

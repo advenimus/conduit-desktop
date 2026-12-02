@@ -16,6 +16,7 @@ import { clearRecentVaults, removeRecentVault, type RecentVaultDeps } from './re
 import { parseStartupVault, type StartupVault } from './startup-vault-core.js';
 import { applyAppearanceMigration, migrateAppearance, type AppearanceSettings } from '../services/appearance-migration.js';
 import { windowBackground } from '../services/appearance-palette.js';
+import { externalAgentsSettingChanged } from '../ipc-server/external-agents.js';
 import { HARDCODED_TERMINAL_DEFAULTS, withSafeTerminalFont, type TerminalGlobalDefaults } from '../services/terminal-font.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
@@ -119,6 +120,10 @@ export interface AppSettings {
   startup_vault: StartupVault | null;
   // Beta update channel (docs/BETA_CHANNEL.md); undefined = follow the running version
   beta_updates?: boolean;
+  // Lets programs outside Conduit use its tools; agents Conduit starts itself never need it
+  allow_external_agents: boolean;
+  // The one-time notice to users from before the switch that external agents are now off
+  external_agents_notice_seen: boolean;
 }
 
 const defaultSettings: AppSettings = {
@@ -154,6 +159,8 @@ const defaultSettings: AppSettings = {
   personal_sync_enabled: true,
   vault_idle_lock_minutes: 0,
   startup_vault: null,
+  allow_external_agents: false,
+  external_agents_notice_seen: true,
 };
 
 export function settingsPath(): string {
@@ -196,6 +203,11 @@ export function readSettings(): AppSettings {
     if (raw.onboarding_completed === undefined) {
       parsed.onboarding_completed = true;
     }
+    // A file from before the switch existed: that user may rely on external agents, so tell them once.
+    if (raw.external_agents_notice_seen === undefined) {
+      parsed.external_agents_notice_seen = false;
+    }
+    parsed.allow_external_agents = raw.allow_external_agents === true;
     // Remove stale default_ai_model from old settings files
     if ('default_ai_model' in parsed) {
       delete (parsed as Record<string, unknown>).default_ai_model;
@@ -297,7 +309,9 @@ export function registerSettingsHandlers(): void {
   // ── settings_save ──────────────────────────────────────────────────
   ipcMain.handle('settings_save', async (_e, args: { settings: AppSettings }) => {
     const settings = withSafeTerminalFont(args.settings);
+    const before = readSettings().allow_external_agents;
     writeSettings(settings);
+    externalAgentsSettingChanged(before, settings.allow_external_agents, AppState.getInstance().approvalQueue);
     refreshWindowBackground(settings);
   });
 

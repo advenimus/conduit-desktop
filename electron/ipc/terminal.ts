@@ -24,6 +24,7 @@ import {
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
 import type { EngineType } from '../services/ai/engines/engine.js';
 import { registerManualSession } from './manual-session.js';
+import { agentSessionTokens } from '../services/agent-session-tokens.js';
 
 export function registerTerminalHandlers(): void {
   const state = AppState.getInstance();
@@ -97,10 +98,15 @@ export function registerTerminalHandlers(): void {
         await approveAgentMcpServer(cwd, engineType);
       }
 
+      // Whether terminal chats need "Allow external agents" on is still an open owner decision.
+      // Until then they carry a session token, so they keep working with the switch off.
+      const launch = agentSessionTokens.forNewAgent();
       const sessionId = state.terminalManager.createAgentTerminal({
         command,
         args: launchArgs,
         cwd,
+        env: launch.env,
+        onExit: launch.release,
       });
       return sessionId;
     },
