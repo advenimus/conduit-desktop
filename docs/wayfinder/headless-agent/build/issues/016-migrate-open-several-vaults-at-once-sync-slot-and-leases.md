@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 012, [findings/012-heartbeat-and-release-with-several-vaults.md](../findings/012-heartbeat-and-release-with-several-vaults.md) (no server change; one lease call in flight per device, per-vault busy, one Realtime subscription, per-vault team locks).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: opening a vault never closes another; the sync slot holds several personal vaults and several team vaults at once; cloud sync runs per vault; on Free, another device taking vault A leaves vault B open.
 - [ ] Live suite `sync`: passes, including a device holding two personal vaults.

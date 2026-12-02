@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 012, [findings/012-heartbeat-and-release-with-several-vaults.md](../findings/012-heartbeat-and-release-with-several-vaults.md) (a device-cap displacement locks every personal vault of the device at once: one notice).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: a manual lock of one vault closes only sessions recorded against it; a soft lock of one vault keeps its sessions running; idle lock and lock reason are per vault.
 - [ ] Live suite `lifecycle`: passes.
