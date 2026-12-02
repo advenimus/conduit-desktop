@@ -56,6 +56,11 @@ vi.mock('../../services/vault/auto-unlock-electron.js', () => ({
     },
   }),
 }));
+// The real probe asks macOS which modifier keys are held right now, so a Shift pressed anywhere on the machine would skip the plan.
+vi.mock('../../services/vault/startup-modifiers.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/vault/startup-modifiers.js')>()),
+  probeMacModifiers: async () => false,
+}));
 vi.mock('../../services/vault/biometric.js', () => ({ getBiometricService: () => ({ authenticate: async () => false }) }));
 vi.mock('../biometric-lineage.js', () => ({ isBiometricEnabledForPath: async () => false }));
 
