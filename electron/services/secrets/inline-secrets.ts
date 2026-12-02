@@ -1,8 +1,9 @@
 /**
- * Hide !!secret!! values from agents, and put them back when an agent writes.
+ * Plaintext !!secret!! values in notes and bodies, hidden from socket callers and put back when
+ * they write.
  *
  * Reads show each secret as a numbered token ([SECRET_1], [SECRET_2], ...) in order of
- * appearance. Writes swap the tokens back for the stored secrets, so an agent can keep or
+ * appearance. Writes swap the tokens back for the stored secrets, so a caller can keep or
  * move a secret it was never shown.
  *
  * Uses the same regex pattern as src/components/markdown/remarkSecret.ts.
