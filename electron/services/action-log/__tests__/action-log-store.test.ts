@@ -71,6 +71,14 @@ describe('the agent activity store', () => {
     expect(createActionLogStore(deps()).read().records.map((r) => r.id)).toEqual(['a', 'b']);
   });
 
+  it('shows a record written after the log was first read', () => {
+    const store = createActionLogStore(deps());
+    store.append(record('a', clock));
+    expect(store.read().records.map((r) => r.id)).toEqual(['a']);
+    store.append(record('b', clock + 1));
+    expect(store.read().records.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
   it('stores nothing readable on disk: the key is sealed by the OS store and each record is encrypted', () => {
     const store = createActionLogStore(deps());
     store.append(record('a', clock, 'Fake-Plain-Marker-31'));

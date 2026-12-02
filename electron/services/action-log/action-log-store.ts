@@ -117,6 +117,8 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
   let prunedAt = Number.NEGATIVE_INFINITY;
   /** Damaged lines removed while pruning since the app started. */
   let dropped = 0;
+  /** The saved records, read and decrypted once; Home polls the log, so it is not read again each time. */
+  let loaded: ActionRecord[] | null = null;
 
   const oldest = () => deps.now() - KEEP_DAYS * DAY_MS;
   const exists = (file: string) => fs.existsSync(file);
@@ -143,7 +145,8 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
   };
 
   const readLines = (): { records: ActionRecord[]; skipped: number } => {
-    if (!key || !exists(logFile())) return { records: [], skipped: 0 };
+    if (loaded) return { records: loaded, skipped: 0 };
+    if (!key || !exists(logFile())) return { records: (loaded = []), skipped: 0 };
     const records: ActionRecord[] = [];
     let skipped = 0;
     for (const line of fs.readFileSync(logFile(), 'utf8').split('\n')) {
@@ -152,6 +155,7 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
       if (record) records.push(record);
       else skipped += 1;
     }
+    loaded = records;
     return { records, skipped };
   };
 
@@ -159,6 +163,7 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     prunedAt = deps.now();
     const { records, skipped } = readLines();
     const kept = records.filter((r) => r.at >= oldest());
+    loaded = kept;
     if (kept.length === records.length && skipped === 0) return;
     if (skipped > 0) console.warn(`${LOG} removed damaged activity records`, { count: skipped });
     dropped += skipped;
@@ -184,6 +189,8 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
   const writeLine = (record: ActionRecord): void => {
     key ??= createKey();
     fs.appendFileSync(logFile(), `${seal(key, record)}\n`, { mode: FILE_MODE });
+    // In place: copying the whole log on every request would cost more than the request.
+    loaded?.push(record);
   };
 
   const append = (record: ActionRecord): void => {
@@ -208,6 +215,7 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     if (ready() !== 'unreadable') return;
     for (const file of [logFile(), keyFile()]) fs.rmSync(file, { force: true });
     key = null;
+    loaded = null;
     state = 'saved';
     const held = memory;
     memory = [];
