@@ -59,8 +59,13 @@ function fakeState() {
 type State = Parameters<typeof handleRequest>[1];
 let state: ReturnType<typeof fakeState>;
 
-function call(type: string, payload: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, connection = {}) {
-  return handleRequest({ type, payload, agent: AGENT, ...extra }, state as unknown as State, connection);
+function call(
+  type: string,
+  payload: Record<string, unknown> = {},
+  extra: Record<string, unknown> = {},
+  connection: { stopped?: AbortSignal; waiting?: () => void } = {},
+) {
+  return handleRequest({ type, payload, agent: AGENT, ...extra }, state as unknown as State, connection.stopped, connection.waiting);
 }
 
 async function nextQuestion() {
@@ -155,15 +160,31 @@ describe('the external agent approval mode on the socket', () => {
     expect(state.ran).not.toContain('close manual');
   });
 
-  it('asks before any secret ref is resolved, and resolves it only after Once', async () => {
+  it('asks before any secret ref is resolved; typing it into another asset then asks again, by the secret rule', async () => {
+    const typed = `echo {{cred:${SECRET_ID}}}`;
+    const result = call('TerminalSendKeys', { session_id: 'manual', data: Array.from(new TextEncoder().encode(typed)) });
+    const modeQuestion = await nextQuestion();
+    expect(modeQuestion.detail).toMatchObject({ type: 'tool_call', summary: typed });
+    expect(JSON.stringify(modeQuestion)).not.toContain('hunter2-value');
+    state.approvalQueue.answer(modeQuestion.request_id, { choice: 'once' });
+
+    const secretQuestion = await nextQuestion();
+    expect(secretQuestion).toMatchObject({ kind: 'always_ask', detail: { type: 'type_secret' } });
+    expect(state.ran).toEqual([]);
+    state.approvalQueue.answer(secretQuestion.request_id, { choice: 'once' });
+    await result;
+    expect(state.ran).toEqual(['keys manual echo hunter2-value']);
+  });
+
+  it('never skips the secret rule\'s question in Full auto: Deny there types nothing', async () => {
+    settings.external_agent_mode = 'full_auto';
     const typed = `echo {{cred:${SECRET_ID}}}`;
     const result = call('TerminalSendKeys', { session_id: 'manual', data: Array.from(new TextEncoder().encode(typed)) });
     const question = await nextQuestion();
-    expect(question.detail).toMatchObject({ summary: typed });
-    expect(JSON.stringify(question)).not.toContain('hunter2-value');
-    state.approvalQueue.answer(question.request_id, { choice: 'once' });
-    await result;
-    expect(state.ran).toEqual(['keys manual echo hunter2-value']);
+    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { type: 'type_secret' } });
+    state.approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
+    expect((await result).type).toBe('Error');
+    expect(state.ran).toEqual([]);
   });
 
   it('tells the connection to stop timing the call while it asks, and takes the question down when the agent leaves', async () => {

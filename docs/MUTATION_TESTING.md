@@ -15,11 +15,10 @@ Security parts are the code that keeps secrets and agent actions safe: the secre
 
 Report-only areas start with `electron/ipc-server/` and `electron/services/secrets/`. Add an area to `reportAreas` when a ticket asks for a report-only mutation run on it. A whole-repo run is not supported: many tests read source files as text (mirror checks, drift checks, generated-file checks such as the icon packs), and they fail once Stryker instruments those files.
 
-The list starts with `electron/services/secrets/secret-resolver.ts` (85.14 percent on the first run). The approval queue (`electron/services/approval-queue.ts`, which replaced `reveal-approvals.ts`, 51.61 percent before) and the vault naming its questions use (`electron/services/question-vault.ts`) joined at 100 percent. Measured baselines of other security code, to lift before it joins the list:
+The list starts with `electron/services/secrets/secret-resolver.ts` (85.14 percent on the first run). The approval queue (`electron/services/approval-queue.ts`, which replaced `reveal-approvals.ts`, 51.61 percent before) and the vault naming its questions use (`electron/services/question-vault.ts`) joined at 100 percent. The "Allow external agents" switch (`electron/ipc-server/external-agents.ts`, 100 percent) and the request caller marking (`electron/services/request-caller.ts`, 100 percent) joined at their first run; the session tokens (`electron/services/agent-session-tokens.ts`) joined at 94.12 percent, with one harmless survivor: dropping `typeof raw === 'string'` from `isValid` changes nothing, because the set holds only strings, so a non-string is never found in it. The secret typing rule joined with its guard: `electron/services/secrets/secret-typing-rule.ts` (98.92 percent), `electron/ipc-server/secret-destination.ts` (98.06) and `electron/ipc-server/secret-guard.ts` (88.51, up from 67.59). Measured baselines of other security code, to lift before it joins the list:
 
 | Module | Score | Survived | No coverage |
 |---|---|---|---|
-| `electron/ipc-server/secret-guard.ts` | 67.59 | 35 | 0 |
 | `electron/services/secrets/secret-scrubber.ts` | 72.97 | 19 | 1 |
 | `electron/ipc-server/vault-guard.ts` | 68.92 | 14 | 9 |
 

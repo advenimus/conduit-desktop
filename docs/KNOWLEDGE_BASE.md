@@ -120,8 +120,25 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
 
 - **Apps:** a secret ref renders as a chip showing the label (or the secret's current name, which
   wins when they differ). The chip can reveal, copy and, on desktop, auto-type the value.
-- **Agents (desktop only):** typing tools swap refs for values inside the main process. Agents
-  never receive the value. See `docs/FEATURES.md` for the tool list.
+- **Agents (desktop only):** typing tools swap refs for values inside the main process. The promise:
+  agents use your secrets without seeing them, a secret is only typed into the asset it belongs to,
+  and anything else needs your OK.
+  - A secret belongs to an asset when it is the asset's own login, a secret in the asset's notes, or
+    the credential the asset signs in with (linked, or inherited from its folder or parent).
+  - It is typed with no question only into a session opened from that asset, in the vault the
+    secret comes from. For a web asset, the page in view must also be on the site saved on the entry:
+    the same host name and port; a site saved with `https` matches only `https` pages.
+  - Anywhere else counts as revealing it and asks the user, Once or Deny, in every approval mode:
+    a local shell, a server the agent named in `connection_open` (also with a stored
+    `credential_id`), another asset, a page off the saved site. A session Conduit has no record of
+    is refused.
+  - After Once, nothing is typed if the destination, the open vault or the asking agent's
+    connection changed while the question was open.
+  - Limits of the promise: an agent that controls a server could still read what is typed there
+    (for example by echoing it into a file). A script an agent runs in a web page
+    (`website_execute_js`) could read a secret just typed into that page. Output scrubbing is only
+    an accident guard: it does not cover screenshots, and an encoded value gets through.
+  - See `docs/FEATURES.md` for the tool list.
 - Refs are never resolved inside notes or article bodies. Text keeps the ref.
 
 ## 3. Converting `!!value!!`

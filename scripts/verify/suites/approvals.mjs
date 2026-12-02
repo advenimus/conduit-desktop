@@ -3,6 +3,7 @@
 
 import { askAndAnswer, pendingQuestions } from '../lib/approval-flows.mjs';
 import { EXTERNAL_AGENT_NAME, connectExternalAgent } from '../lib/external-agents.mjs';
+import { startRecordingSsh } from '../lib/recording-ssh.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 
 const PASSWORD = 'verify-approvals-password-1';
@@ -41,12 +42,66 @@ async function questionAnswered(ctx) {
   ctx.step('Allow once answered in the app; the agent got the value; nothing left waiting');
 }
 
+const TYPED_SECRET = 'verify-typed-secret-5527';
+const OUTPUT_WAIT_MS = 10_000;
+
+async function sshServer(ctx, label) {
+  const server = await startRecordingSsh();
+  const stop = ctx.run.onCleanup(`stop recording SSH server (${label})`, () => server.close());
+  return { ...server, stop };
+}
+
+async function secretIntoOtherAsset(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('ap2');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'ap2'), PASSWORD);
+  const own = await sshServer(ctx, 'own asset');
+  const other = await sshServer(ctx, 'other asset');
+  const login = await flows.addEntry(device, { name: 'ap2 db login', entry_type: 'credential', host: null, port: null, username: 'svc', password: TYPED_SECRET });
+  const db = await flows.addEntry(device, { name: 'ap2 db-01', host: '127.0.0.1', port: own.port, credential_id: login.id });
+  const web = await flows.addEntry(device, { name: 'ap2 web-01', host: '127.0.0.1', port: other.port, username: 'deploy', password: 'verify-web-01-own-login' });
+  const agent = await connectExternalAgent(ctx, device);
+
+  const { id: dbSession } = await agent.callTool('connection_open_entry', { entry_id: db.id });
+  const { id: webSession } = await agent.callTool('connection_open_entry', { entry_id: web.id });
+  ctx.step(`agent opened ${db.name} and ${web.name} on two local SSH servers`);
+
+  const ref = `{{cred:${login.id}}}`;
+  const typeInto = (connection_id) => () => agent.callToolRaw('terminal_send_keys', { connection_id, keys: `${ref}\\n`, wait_ms: 300 });
+
+  const off = await askAndAnswer(device, typeInto(webSession), 'Deny');
+  ctx.check(off.question !== null, `typing the credential into another asset asks first: ${off.result.text.slice(0, 200)}`);
+  const request = off.question?.request;
+  ctx.checkEqual([request?.kind, request?.choices, request?.detail?.type], ['always_ask', ['once', 'deny'], 'type_secret'], 'an off-asset secret is always-ask: Once or Deny only');
+  ctx.checkEqual([request?.agent_name, request?.detail?.destination?.name, request?.detail?.secrets?.map((s) => s.target_name)], [EXTERNAL_AGENT_NAME, web.name, [login.name]], 'the question names the agent, the destination and the secret');
+  ctx.check(!!off.question && off.question.text.includes(web.name) && off.question.text.includes(login.name), `the dialog shows where and what: ${off.question?.text.slice(0, 240)}`);
+  ctx.check(!JSON.stringify(request ?? {}).includes(TYPED_SECRET) && !(off.question?.text ?? '').includes(TYPED_SECRET), 'the question holds no value');
+  ctx.check(off.result.isError && /APPROVAL_DENIED/.test(off.result.text), `Deny refuses: ${off.result.text.slice(0, 160)}`);
+  ctx.check(!off.result.text.includes(TYPED_SECRET), 'the refusal holds no value');
+  await ui.sleep(1_000);
+  ctx.check(!other.received().includes(TYPED_SECRET), 'Deny left the other asset untyped');
+  ctx.step('typing into another asset asked; Deny typed nothing there');
+
+  const onOwn = await askAndAnswer(device, typeInto(dbSession), 'Deny');
+  ctx.checkEqual(onOwn.question, null, 'typing the credential into the asset that signs in with it asks nothing');
+  ctx.check(!onOwn.result.isError, `typing into its own asset succeeds: ${onOwn.result.text.slice(0, 160)}`);
+  ctx.check(!onOwn.result.text.includes(TYPED_SECRET), 'what the agent reads back holds no value');
+  await ctx.waitFor(() => own.received().includes(TYPED_SECRET), { timeoutMs: OUTPUT_WAIT_MS, label: 'the value reached its own asset' });
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('typing into its own asset asked nothing and the value arrived');
+
+  for (const id of [dbSession, webSession]) await agent.callToolRaw('connection_close', { connection_id: id });
+  await own.stop();
+  await other.stop();
+}
+
 export default {
   id: 'approvals',
   title: 'Questions agents raise in the app',
   scenarios: [
     { id: 'question-answered', title: 'An outside program asks to see a secret; Deny and Allow once are answered in the app', needsBackend: false, run: questionAnswered },
-    { id: 'secret-into-other-asset', title: 'Typing a secret into another asset asks first; Deny leaves it untyped; its own asset asks nothing', pending: 'needs the secret typing rule' },
+    { id: 'secret-into-other-asset', title: 'Typing a secret into another asset asks first; Deny leaves it untyped; its own asset asks nothing', needsBackend: false, run: secretIntoOtherAsset },
     { id: 'external-first-answer', title: 'A question from an external agent pops up from Conduit and the first answer wins', pending: 'needs the external agent approval mode' },
   ],
 };

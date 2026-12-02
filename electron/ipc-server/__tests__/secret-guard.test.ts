@@ -4,6 +4,7 @@ import { clearSecretScrubber, guardSecrets } from '../secret-guard.js';
 import { credentialGetResponse } from '../credential-reveal.js';
 import { ApprovalQueue } from '../../services/approval-queue.js';
 import { successResponse } from '../ipc-response.js';
+import { MANUAL, SessionRegistry } from '../../services/session-record.js';
 
 const SECRET = '11111111-2222-4333-8444-555555555555';
 const OWNER = '99999999-2222-4333-8444-555555555555';
@@ -19,8 +20,9 @@ function fakeVault(unlocked = true) {
     getEntry: (id: string) => ({ password: rows[id].password, private_key: null }),
     getEntryMeta: (id: string) => {
       if (!rows[id]) throw new Error('not found');
-      return { name: rows[id].name, config: rows[id].config };
+      return { name: rows[id].name, entry_type: rows[id].entry_type, host: null, config: rows[id].config };
     },
+    resolveCredential: () => null,
     getCredential: (id: string) => {
       const r = rows[id];
       if (!r) throw new Error('not found');
@@ -34,7 +36,17 @@ function fakeVault(unlocked = true) {
 }
 
 let vault = fakeVault();
+// Sessions of the secret's own asset, so the typing rule lets refs through without asking.
+const sessions = new SessionRegistry();
+for (const [id, type] of [['s', 'ssh'], ['c', 'rdp']]) {
+  sessions.register({
+    session_id: id, name: id, connection_type: type, host: null, port: null, status: 'connected', created_at: 0,
+    origin: { vault: { kind: 'personal', path: '/data/Work.conduit' }, entryId: OWNER, openedBy: MANUAL },
+  });
+}
 const state = {
+  mcpConnections: sessions,
+  webManager: { getUrl: (): string => { throw new Error('not a web session'); } },
   getActiveVault: () => vault,
   vault: { isUnlocked: () => true },
   currentVaultPath: '/data/Work.conduit',

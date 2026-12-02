@@ -11,6 +11,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { mayAskBeforeTyping } from './secret-typing-wait.js';
 
 // ---------- IPC Protocol Types ----------
 
@@ -197,7 +198,8 @@ export class ConduitClient {
   }
 
   /** A null timeout waits as long as the app takes, for answers only the user can give. */
-  private sendRequestWithTimeout(request: IpcRequest, timeoutMs: number | null): Promise<Record<string, unknown>> {
+  private sendRequestWithTimeout(request: IpcRequest, requestedTimeoutMs: number | null): Promise<Record<string, unknown>> {
+    const timeoutMs = mayAskBeforeTyping(request) ? null : requestedTimeoutMs;
     return new Promise((resolve, reject) => {
       const socket = net.createConnection(this.socketPath);
       // Decode as a stream so multi-byte characters split across chunks stay intact.

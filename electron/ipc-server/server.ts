@@ -37,7 +37,7 @@ import {
 import { hasConflict, lockedResponse, vaultFailure } from './vault-guard.js';
 import { isMcpHeld, mcpHeldResponse } from './mcp-hold.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
-import { gateExternalAgentCall, type ExternalAgentGateDeps, type GateConnection } from './external-agent-gate.js';
+import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
 import { describeRequest } from './request-detail.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
@@ -116,11 +116,13 @@ function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null): Ex
   };
 }
 
-/** `connection` is the socket the request came in on, for questions that make the agent wait. */
 export async function handleRequest(
   request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
   state: AppState,
-  connection: GateConnection = {},
+  /** Fires when the caller's connection closes. */
+  signal?: AbortSignal,
+  /** Tells the caller its call waits for the user's answer. */
+  waiting?: () => void,
 ): Promise<IpcResponse> {
   const caller = callerOf(request, externalAgents);
   const refusal = externalAgentsRefusal(caller, externalAgents);
@@ -150,11 +152,11 @@ export async function handleRequest(
   }
 
   const agent = parseAgentIdentity(request.agent);
-  const gate = { caller, agentName: agentDisplayName(agent), connection };
+  const gate = { caller, agentName: agentDisplayName(agent), connection: { stopped: signal, waiting } };
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>
       gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent), () =>
-        guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent)),
+        guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent), { agent, signal }),
       ),
     ),
   );
@@ -1870,6 +1872,8 @@ export const WAITING_LINE = `${JSON.stringify({ type: 'Waiting' })}\n`;
 
 function handleClient(socket: net.Socket, state: AppState): void {
   let data = '';
+  const closed = new AbortController();
+  socket.on('close', () => closed.abort());
   // Decode as a stream so multi-byte characters split across chunks stay intact.
   socket.setEncoding('utf8');
 
@@ -1894,16 +1898,11 @@ function handleClient(socket: net.Socket, state: AppState): void {
     const start = Date.now();
     console.log(`[ipc-server] Request: ${request.type}`);
 
-    const stop = new AbortController();
-    socket.once('close', () => stop.abort());
-    const connection: GateConnection = {
-      stopped: stop.signal,
-      waiting: () => {
-        if (!socket.destroyed) socket.write(WAITING_LINE);
-      },
+    const waiting = () => {
+      if (!socket.destroyed) socket.write(WAITING_LINE);
     };
 
-    handleRequest(request, state, connection)
+    handleRequest(request, state, closed.signal, waiting)
       .then((response) => {
         const durationMs = Date.now() - start;
         if (response.type === 'Error') {

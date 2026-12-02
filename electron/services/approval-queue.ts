@@ -31,6 +31,31 @@ export interface RevealDetail {
   readonly purpose: string;
 }
 
+/** Which part of a stored secret would be typed; 'login' is a whole credential used to sign in. */
+export type SecretPart = 'value' | 'username' | 'password' | 'totp' | 'login';
+
+export interface SecretInQuestion {
+  readonly secret_kind: 'credential' | 'secret';
+  readonly target_id: string;
+  readonly target_name: string;
+  readonly owner_name: string | null;
+  readonly part: SecretPart;
+}
+
+/** Typing a stored secret somewhere other than the asset it belongs to. */
+export interface TypeSecretDetail {
+  readonly type: 'type_secret';
+  readonly secrets: readonly SecretInQuestion[];
+  readonly destination: {
+    readonly kind: 'session' | 'new_connection';
+    readonly name: string;
+    readonly connection_type: string;
+    readonly address: string | null;
+  };
+}
+
+export type QuestionDetail = RevealDetail | TypeSecretDetail | ToolCallDetail;
+
 /** An external agent's tool call that its approval mode asks about. */
 export interface ToolCallDetail {
   readonly type: 'tool_call';
@@ -41,10 +66,6 @@ export interface ToolCallDetail {
   /** What the call does in its own words: the command, the text, the address. */
   readonly summary: string | null;
 }
-
-export type QuestionDetail =
-  | RevealDetail
-  | ToolCallDetail;
 
 export interface Question {
   readonly request_id: string;
