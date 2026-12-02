@@ -1,9 +1,10 @@
 // MCP tools against real devices: the tool list, no daily quota, writes that sync to a second
-// device, the has_conflict flag, locked and open-elsewhere errors, and the MCP audit log.
+// device, the has_conflict flag, locked and open-elsewhere errors, and the agent activity log.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { askAndAnswer } from '../lib/approval-flows.mjs';
+import { activityFilesHold, activitySavedOnDisk, agentActivity } from '../lib/agent-activity.mjs';
 import { evaluateIn } from '../lib/selectors.mjs';
 import { setSidebar } from '../lib/restyle-data.mjs';
 import { createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
@@ -19,32 +20,10 @@ const TAKEOVER_TITLE = 'Vault open on another device';
 const OPEN_ELSEWHERE = 'open_elsewhere';
 const VAULT_LOCKED = 'VAULT_LOCKED';
 
-/** Every tool call made through tracked clients, in order, for the audit scenario. */
-const auditTrail = [];
-
-function auditLogPath(device) {
-  return path.join(device.home, '.config', 'conduit', 'audit.log');
-}
-
-function outcomeOf(res) {
-  if (!res.isError) return 'success';
-  return /Rate limit exceeded/.test(res.text) ? 'rate_limited' : 'error';
-}
-
-/** An MCP client whose calls land in auditTrail. call() throws on a tool error. */
+/** An MCP client. call() throws on a tool error. */
 async function trackedMcp(ctx, device) {
   const mcp = await ctx.connectMcp(device);
-  const auditPath = auditLogPath(device);
-  async function callRaw(tool, args = {}) {
-    try {
-      const res = await mcp.callToolRaw(tool, args);
-      auditTrail.push({ device: device.name, auditPath, tool, outcome: outcomeOf(res) });
-      return res;
-    } catch (err) {
-      auditTrail.push({ device: device.name, auditPath, tool, outcome: 'unknown' });
-      throw err;
-    }
-  }
+  const callRaw = (tool, args = {}) => mcp.callToolRaw(tool, args);
   async function call(tool, args) {
     const res = await callRaw(tool, args);
     if (res.isError) throw new Error(`${device.name}: MCP ${tool} failed: ${res.text.slice(0, 400)}`);
@@ -320,23 +299,14 @@ async function lockedAndElsewhere(ctx) {
   await ctx.shot(a, 'displaced');
 }
 
-function readAudit(file) {
-  if (!fs.existsSync(file)) return [];
-  return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
-}
-
-/** auditTrail grouped by audit log file (one per device HOME). */
-function trailsByLog() {
-  const byLog = new Map();
-  for (const call of auditTrail) byLog.set(call.auditPath, [...(byLog.get(call.auditPath) ?? []), call]);
-  return byLog;
-}
+const AUDIT_TOOLS = ['entry_search', 'entry_info', 'entry_list'];
 
 async function auditLog(ctx) {
   const { flows } = ctx;
   const device = await ctx.launchDevice('m6');
   await flows.enterLocalMode(device);
-  await flows.createVault(device, path.join(ctx.cloudDir, 'McpAudit.conduit'), PASSWORD);
+  const vaultFile = path.join(ctx.cloudDir, 'McpAudit.conduit');
+  await flows.createVault(device, vaultFile, PASSWORD);
   const mcp = await trackedMcp(ctx, device);
   const probeKey = `probe-${ctx.run.shortId}-not-a-real-key`;
   await mcp.call('entry_search', { query: 'audit-probe', api_key: probeKey });
@@ -345,29 +315,26 @@ async function auditLog(ctx) {
   await flows.lockVault(device);
   ctx.check(lockedError(await mcp.callRaw('entry_list', {})) !== null, 'entry_list on the locked vault fails with VAULT_LOCKED');
 
-  const own = readAudit(auditLogPath(device));
-  ctx.check(own.length === 3, `the MCP audit log (${auditLogPath(device)}) has the 3 calls: ${JSON.stringify(own).slice(0, 600)}`);
-  ctx.checkEqual(own[0].parameters, { query: 'audit-probe', api_key: '[REDACTED]' }, 'secret-looking parameters are redacted');
-  ctx.check(!fs.readFileSync(auditLogPath(device), 'utf8').includes(probeKey), 'the probe key value never reaches the audit log');
-  ctx.checkEqual([own[1].result.type, own[2].result.type], ['error', 'error'], 'failed calls are logged as errors');
-  ctx.check(own[2].result.message.includes(VAULT_LOCKED), `the locked call's audit message names ${VAULT_LOCKED}`);
-  for (const e of own) {
-    ctx.check(e.client === 'mcp-client' && Number.isFinite(e.duration_ms) && !Number.isNaN(Date.parse(e.timestamp)), `audit line is well formed: ${JSON.stringify(e)}`);
-  }
+  const whileLocked = await agentActivity(device);
+  ctx.checkEqual(whileLocked.page.items.map((r) => r.tool), ['entry_list'], 'while the vault is locked, only the call made with no vault open shows');
+  ctx.checkEqual(whileLocked.page.hiddenLocked, 2, "the locked vault's 2 calls are hidden");
+  ctx.step('vault locked: its activity is hidden, the call made while locked shows');
 
-  let checked = 0;
-  for (const [file, calls] of trailsByLog()) {
-    const name = calls[0].device;
-    if (calls.some((c) => c.outcome === 'unknown')) {
-      ctx.step(`${name}: skipped, a call timed out so its outcome is unknown`);
-      continue;
-    }
-    const logged = readAudit(file).map((e) => ({ tool: e.tool, outcome: e.result.type }));
-    ctx.checkEqual(logged, calls.map((c) => ({ tool: c.tool, outcome: c.outcome })), `${name}: the audit log matches every MCP call made on it`);
-    checked += calls.length;
-    ctx.step(`${name}: ${calls.length} calls, all in ${path.relative(ctx.run.tmpRoot, file)}`);
+  await flows.openVault(device, vaultFile, PASSWORD, { expect: 'unlocked' });
+  const { status, page } = await agentActivity(device);
+  ctx.checkEqual(status, 'saved', 'the log is saved on this computer');
+  const calls = page.items.filter((r) => AUDIT_TOOLS.includes(r.tool)).reverse();
+  ctx.checkEqual(calls.map((r) => [r.tool, r.result]), [['entry_search', 'ran'], ['entry_info', 'failed'], ['entry_list', 'refused']], 'the log has the 3 calls, in order, with their results');
+  ctx.checkEqual(calls[2].error_code, VAULT_LOCKED, `the locked call's record names ${VAULT_LOCKED}`);
+  ctx.checkEqual(calls[0].summary, 'audit-probe', 'the search text is kept');
+  ctx.checkEqual([calls[0].vault?.name, calls[2].vault], ['McpAudit', null], 'each call names the vault open at the time');
+  for (const r of calls) {
+    ctx.check(Number.isFinite(r.at) && r.agent.self_declared === (r.agent.caller === 'outside') && r.chat_id === null, `record is well formed: ${JSON.stringify(r)}`);
   }
-  ctx.step(`${checked} MCP calls across this run are in the audit logs`);
+  ctx.check(!JSON.stringify(page).includes(probeKey), 'the probe key value never reaches the log');
+  ctx.check(activitySavedOnDisk(device), 'the log has a file on disk');
+  ctx.checkEqual([activityFilesHold(device, probeKey), activityFilesHold(device, 'audit-probe'), activityFilesHold(device, 'entry_search')], [false, false, false], 'the file on disk holds nothing readable');
+  ctx.step(`${calls.length} MCP calls are in the encrypted agent activity log`);
 }
 
 const SESSION_IN_USE = 'SESSION_IN_USE';
@@ -423,7 +390,7 @@ async function twoAgents(ctx) {
   ctx.step('after agent A exited, B used and closed its old shell');
 }
 
-// Secrets the agent must never see. They live encrypted in hidden credentials; notes, MCP output, errors and the audit log must not hold them.
+// Secrets the agent must never see. They live encrypted in hidden credentials; notes, MCP output, errors and the agent activity log must not hold them.
 const NOTE_SECRETS = ['verify-root-pw-7731', 'verify-db-pw-4402', 'verify-api-key-9915'];
 // Notes writes allow 30 calls a minute with a burst of 5 (mcp/src/rate-limiter.ts).
 const NOTES_WRITE_GAP_MS = 2_100;
@@ -615,11 +582,11 @@ async function notesSecrets(ctx) {
   ctx.checkEqual(shown.chips, ['root', 'api key'], 'entry info shows a chip for each secret, by name');
   await ctx.shot(device, 'mcp-notes-edited');
 
-  // 13. The audit log has every call but none of the stored secret values the agent never wrote.
-  const audit = fs.readFileSync(auditLogPath(device), 'utf8');
-  const neverWritten = NOTE_SECRETS.slice(0, 2).filter((v) => audit.includes(v));
-  ctx.checkEqual(neverWritten, [], 'audit log has no secret value that only the user typed');
-  ctx.step('entry info page shows chips; audit log has no user-typed secret');
+  // 13. The activity log has none of the stored secret values the agent never wrote.
+  const logged = JSON.stringify(await agentActivity(device));
+  const neverWritten = NOTE_SECRETS.slice(0, 2).filter((v) => logged.includes(v) || activityFilesHold(device, v));
+  ctx.checkEqual(neverWritten, [], 'agent activity log has no secret value that only the user typed');
+  ctx.step('entry info page shows chips; agent activity log has no user-typed secret');
 }
 
 /** What the renderer's entry store holds: lists show `entries`; articles and secrets live in `hiddenEntries`. */
@@ -833,6 +800,6 @@ export default {
     { id: 'knowledge', title: 'Free user: an agent imports notes, writes, logs, verifies and searches knowledge; articles stay out of lists', run: knowledgeBase },
     { id: 'knowledge-sync', title: 'Pro user: an article and its secret reach a second device; concurrent edits resolve to one article', run: knowledgeSync },
     { id: 'knowledge-team', title: 'Team vault: articles and chips upload encrypted and a second member gets them', run: knowledgeTeam },
-    { id: 'audit', title: 'Every MCP call of the run is in the MCP audit log, secrets redacted', run: auditLog },
+    { id: 'audit', title: "MCP calls are in the app's encrypted agent activity log with their results; a locked vault's activity is hidden; no secret reaches it", run: auditLog },
   ],
 };

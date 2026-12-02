@@ -7,6 +7,7 @@ import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, externalAgentModeShown, setAllowExternalAgents, setExternalAgentMode } from '../lib/settings-flows.mjs';
 import { askAndAnswer, pendingQuestions } from '../lib/approval-flows.mjs';
 import { readDeviceSettings } from '../lib/settings-file.mjs';
+import { activityFilesHold, agentActivity, agentActivityRows } from '../lib/agent-activity.mjs';
 
 const PASSWORD = 'verify-external-password-1';
 
@@ -65,7 +66,9 @@ async function switchOffRefuses(ctx) {
   ctx.checkEqual(fresh.outcome, 'refused', 'a fresh install refuses the outside program');
   ctx.check(fresh.message.includes(SWITCH_OFF_MESSAGE), `the outside program is told where to turn the switch on: ${fresh.message}`);
   ctx.check(!fresh.text.includes(entry.name), 'the refusal carries no vault data');
-  ctx.step(`switch off by default: refused with "${fresh.message}"`);
+  const refusedRecord = (await agentActivity(device)).page.items.find((r) => r.tool === 'entry_list');
+  ctx.checkEqual([refusedRecord?.result, refusedRecord?.error_code, refusedRecord?.agent.name], ['refused', SWITCH_OFF_CODE, agent.name], 'the refused call is in the agent activity log');
+  ctx.step(`switch off by default: refused with "${fresh.message}", and logged`);
 
   ctx.checkEqual(await setAllowExternalAgents(device, true), false, 'the AI tab showed the switch off');
   const allowed = await outsideCall(agent);
@@ -90,6 +93,33 @@ async function switchOffRefuses(ctx) {
   const again = await outsideCall(agent);
   ctx.checkEqual(again.outcome, 'refused', 'turning the switch off refuses the program on its next call');
   ctx.step('turned off again: the next call is refused');
+}
+
+async function activityNamesTheAgent(ctx) {
+  const { flows } = ctx;
+  const device = await ctx.launchDevice('xa4');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'xa4'), PASSWORD);
+  const entry = await flows.addEntry(device, { name: 'xa4 web server', host: '10.70.0.4' });
+  const agent = await connectExternalAgent(ctx, device);
+  await agent.callTool('entry_info', { entry_id: entry.id });
+
+  const { page } = await agentActivity(device);
+  const record = page.items.find((r) => r.tool === 'entry_info');
+  ctx.checkEqual(
+    [record?.agent, record?.result, record?.approval, record?.asset?.name, record?.chat_id],
+    [{ caller: 'outside', name: agent.name, self_declared: true }, 'ran', 'mode_full_auto', entry.name, null],
+    'the log records the call with the name the program gave itself, marked self-declared, and the mode that let it run',
+  );
+  ctx.step(`logged: ${JSON.stringify(record)}`);
+
+  const rows = await agentActivityRows(device);
+  const shown = rows.find((r) => r.includes('entry_info'));
+  ctx.check(shown?.includes(`${agent.name} (self-declared) in Vault, ${entry.name}`), `Settings > Agent activity shows the self-declared name: ${JSON.stringify(shown)}`);
+  ctx.check(shown?.includes('Allowed by the Full auto mode'), 'the row says the mode let it run');
+  ctx.checkEqual(activityFilesHold(device, agent.name), false, 'the name is not readable in the files on disk');
+  await ctx.shot(device, 'agent-activity');
+  ctx.step(`Settings > Agent activity shows "${shown?.split('\n').join(' | ')}"`);
 }
 
 /** `tool` from `agent`, answering any question it raises with `label`: {asked, agentName, ok, text}. */
@@ -152,6 +182,7 @@ export default {
   scenarios: [
     { id: 'outside-program-connects', title: 'An outside program connects over MCP, uses the vault tools and leaves nothing running', needsBackend: false, run: outsideProgramConnects },
     { id: 'switch-off-refuses', title: 'With "Allow external agents" off (the default) an outside program is refused with the message; on, it connects and stays on after a restart; off again, it is refused', needsBackend: false, run: switchOffRefuses },
+    { id: 'activity-names-the-agent', title: "An outside program's call shows in Settings > Agent activity under the name it gave itself, marked self-declared", needsBackend: false, run: activityNamesTheAgent },
     { id: 'one-mode-for-all', title: 'With the switch on, one approval mode covers every external agent and starts at Ask for changes', needsBackend: false, run: oneModeForAll },
   ],
 };
