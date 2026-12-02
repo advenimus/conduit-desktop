@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { ConduitClient, IpcRequestError } from '../ipc-client.js';
+import { ConduitClient, IpcRequestError, runWithCallSignal } from '../ipc-client.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-waiting-'));
 const socketPath = path.join(dir, 'conduit.sock');
@@ -55,6 +55,30 @@ describe('a call the app says waits for the user', () => {
     release();
     await expect(opening).rejects.toBeInstanceOf(IpcRequestError);
     await expect(opening).rejects.toMatchObject({ code: 'APPROVAL_DENIED' });
+  });
+
+  it('closes the call\'s connection when the agent cancels the tool call, so the app takes its question down', async () => {
+    const release = await waitingApp({ type: 'Success', payload: [] });
+    let closed = false;
+    server!.on('connection', (socket) => socket.on('close', () => { closed = true; }));
+    const client = await ConduitClient.connect();
+    const cancel = new AbortController();
+    const listing = runWithCallSignal(cancel.signal, () => client.connectionList());
+    await new Promise((r) => setTimeout(r, 20));
+    cancel.abort();
+    await expect(listing).rejects.toThrow(/cancelled/);
+    await vi.waitFor(() => expect(closed).toBe(true));
+    release();
+  });
+
+  it('sends nothing for a tool call cancelled before its request', async () => {
+    let connections = 0;
+    server = net.createServer(() => { connections += 1; });
+    await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
+    process.env.CONDUIT_SOCKET_PATH = socketPath;
+    const client = await ConduitClient.connect();
+    await expect(runWithCallSignal(AbortSignal.abort(), () => client.connectionList())).rejects.toThrow(/cancelled/);
+    expect(connections).toBe(0);
   });
 
   it('reads an answer that arrives in the same chunk as the waiting line', async () => {

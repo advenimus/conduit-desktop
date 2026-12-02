@@ -11,6 +11,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mayAskBeforeTyping } from './secret-typing-wait.js';
 
 // ---------- IPC Protocol Types ----------
@@ -116,6 +117,15 @@ export class IpcRequestError extends Error {
   }
 }
 
+const TOOL_CALL_CANCELLED = 'The tool call was cancelled';
+
+const callSignal = new AsyncLocalStorage<AbortSignal>();
+
+/** Runs one MCP tool call: every app request it sends is dropped when `signal` fires (the agent cancelled). */
+export function runWithCallSignal<T>(signal: AbortSignal, fn: () => Promise<T>): Promise<T> {
+  return callSignal.run(signal, fn);
+}
+
 /** The app's line before the response when the call waits for the user's answer. */
 const WAITING_LINE = JSON.stringify({ type: 'Waiting' });
 
@@ -200,8 +210,18 @@ export class ConduitClient {
   /** A null timeout waits as long as the app takes, for answers only the user can give. */
   private sendRequestWithTimeout(request: IpcRequest, requestedTimeoutMs: number | null): Promise<Record<string, unknown>> {
     const timeoutMs = mayAskBeforeTyping(request) ? null : requestedTimeoutMs;
+    const cancelled = callSignal.getStore();
+    if (cancelled?.aborted) return Promise.reject(new Error(TOOL_CALL_CANCELLED));
     return new Promise((resolve, reject) => {
       const socket = net.createConnection(this.socketPath);
+      // Closing the call's connection is how the app learns the agent stopped waiting: it takes any
+      // question this call raised out of the dialog and runs nothing.
+      const onCancel = () => {
+        socket.destroy();
+        reject(new Error(TOOL_CALL_CANCELLED));
+      };
+      cancelled?.addEventListener('abort', onCancel, { once: true });
+      socket.on('close', () => cancelled?.removeEventListener('abort', onCancel));
       // Decode as a stream so multi-byte characters split across chunks stay intact.
       socket.setEncoding('utf8');
       let responseData = '';

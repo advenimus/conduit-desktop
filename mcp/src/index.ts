@@ -15,7 +15,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 
-import { ConduitClient, type TierInfo } from './ipc-client.js';
+import { ConduitClient, runWithCallSignal, type TierInfo } from './ipc-client.js';
 import { RateLimitManager, defaultRateLimits } from './rate-limiter.js';
 import { AuditLogger } from './audit.js';
 import { track } from './analytics.js';
@@ -157,7 +157,7 @@ async function main(): Promise<void> {
   });
 
   // Handle call tool
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const toolName = request.params.name;
     const toolArgs = (request.params.arguments ?? {}) as Record<string, unknown>;
 
@@ -206,7 +206,7 @@ async function main(): Promise<void> {
     process.stderr.write(`[mcp] Tool call: ${toolName}${argNames.length ? ` (${argNames.join(', ')})` : ''}\n`);
 
     try {
-      const result = await entry.handler(client, toolArgs);
+      const result = await runWithCallSignal(extra.signal, () => entry.handler(client!, toolArgs));
       const durationMs = Date.now() - start;
       auditLogger.logSuccess(toolName, 'mcp-client', toolArgs, durationMs);
       process.stderr.write(`[mcp] Tool ${toolName} completed (${durationMs}ms)\n`);
