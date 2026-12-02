@@ -106,6 +106,7 @@ describe('the agent activity store', () => {
       clock += (KEEP_DAYS + 1) * DAY;
       expect(createActionLogStore(deps()).read().records.map((r) => r.id)).toEqual(['edge', 'new']);
       expect(fs.readFileSync(file(LOG_FILE), 'utf8').trim().split('\n')).toHaveLength(2);
+      expect(createActionLogStore(deps()).read()).toMatchObject({ records: [{ id: 'edge' }, { id: 'new' }], skipped: 0 });
       expect(console.warn).not.toHaveBeenCalled();
     });
 
