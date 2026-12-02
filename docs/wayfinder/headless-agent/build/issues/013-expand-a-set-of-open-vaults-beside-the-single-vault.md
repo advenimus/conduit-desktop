@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 012, [findings/012-heartbeat-and-release-with-several-vaults.md](../findings/012-heartbeat-and-release-with-several-vaults.md) (key the registry by vault key; never hold one vault key twice).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: the registry holds several personal and several team vaults at once; each has its own lock reason; the old accessors return exactly what they did before.
 - [ ] Characterisation: every test from the characterisation ticket stays green.
