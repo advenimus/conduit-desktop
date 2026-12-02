@@ -7,6 +7,7 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
+import { MANUAL, commandSessionRecord, originOf } from '../services/session-record.js';
 import type { CommandConfig, CommandCredential } from '../services/command/executor.js';
 
 export function registerCommandHandlers(): void {
@@ -50,6 +51,14 @@ export function registerCommandHandlers(): void {
       }
 
       const session = state.commandExecutor.execute(args.sessionId, config, credential);
+      const record = commandSessionRecord(args.sessionId, entry.name, originOf(state, args.entryId, MANUAL));
+      state.mcpConnections.register(record);
+      // A rerun in the same tab reuses the session id; only this run's record is dropped.
+      const dropRecord = () => {
+        if (state.mcpConnections.get(args.sessionId) === record) state.mcpConnections.delete(args.sessionId);
+      };
+      session.on('exit', dropRecord);
+      session.on('error', dropRecord);
 
       const mainWindow = AppState.getInstance().getMainWindow();
 

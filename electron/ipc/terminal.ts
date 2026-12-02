@@ -23,6 +23,7 @@ import {
 } from '../services/ai/cli-harnesses.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
 import type { EngineType } from '../services/ai/engines/engine.js';
+import { registerManualSession } from './manual-session.js';
 
 export function registerTerminalHandlers(): void {
   const state = AppState.getInstance();
@@ -36,15 +37,13 @@ export function registerTerminalHandlers(): void {
         args?.cwd,
       );
 
-      // Register in MCP connection registry so MCP tools can see UI-opened shells
-      state.mcpConnections.set(sessionId, {
-        session_id: sessionId,
-        name: 'Local Shell',
-        connection_type: 'local_shell',
+      registerManualSession(state, {
+        sessionId,
+        connectionType: 'local_shell',
         host: null,
         port: null,
-        status: 'connected',
-        created_at: Date.now(),
+        entryId: null,
+        fallbackName: 'Local Shell',
       });
 
       return sessionId;
@@ -121,8 +120,10 @@ export function registerTerminalHandlers(): void {
       password?: string | null;
       privateKey?: string | null;
       sshAuthMethod?: string | null;
+      /** The entry the user opened; absent for a quick connect. */
+      entryId?: string | null;
     }) => {
-      const { host, port, credentialId, username, password, privateKey, sshAuthMethod } = args;
+      const { host, port, credentialId, username, password, privateKey, sshAuthMethod, entryId } = args;
 
       let auth: SshAuth;
 
@@ -150,27 +151,13 @@ export function registerTerminalHandlers(): void {
         auth,
       });
 
-      // Register in MCP connection registry so MCP tools can see UI-opened sessions
-      let connName = `SSH ${host}`;
-      try {
-        if (state.getActiveVault().isUnlocked()) {
-          const entries = state.getActiveVault().listEntries();
-          const match = entries.find(
-            (e) => e.host === host && (e.port ?? 22) === sshPort && e.entry_type === 'ssh',
-          );
-          if (match) connName = match.name;
-        }
-      } catch {
-        // Use default name
-      }
-      state.mcpConnections.set(sessionId, {
-        session_id: sessionId,
-        name: connName,
-        connection_type: 'ssh',
+      registerManualSession(state, {
+        sessionId,
+        connectionType: 'ssh',
         host,
         port: sshPort,
-        status: 'connected',
-        created_at: Date.now(),
+        entryId: entryId ?? null,
+        fallbackName: `SSH ${host}`,
       });
 
       return sessionId;

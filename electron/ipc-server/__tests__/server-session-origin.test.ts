@@ -1,0 +1,149 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
+vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
+vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({}) }));
+vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: async () => undefined }));
+
+const { handleRequest } = await import('../server.js');
+const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
+const { SessionRegistry } = await import('../../services/session-record.js');
+
+const AGENT = { id: 'agent-a', pid: 101, client: 'claude-code' };
+const PERSONAL = { kind: 'personal', path: '/vaults/mine.conduit' };
+const BY_AGENT = { kind: 'external_agent', agent: AGENT };
+
+const ENTRIES = [
+  { id: 'e-ssh', name: 'Web server', entry_type: 'ssh', host: '10.0.0.5', port: 22, credential_id: null, config: {} },
+  { id: 'e-rdp', name: 'Windows box', entry_type: 'rdp', host: 'win', port: null, credential_id: null, config: {} },
+  { id: 'e-vnc', name: 'Mac mini', entry_type: 'vnc', host: 'mini', port: null, credential_id: null, config: {} },
+  { id: 'e-cmd', name: 'Restart service', entry_type: 'command', host: null, port: null, credential_id: null, config: { command: 'true', runAsMode: 'current' } },
+];
+
+const getEntry = (id: string) => {
+  const e = ENTRIES.find((x) => x.id === id);
+  if (!e) throw new Error('not found');
+  return e;
+};
+
+function fakeState() {
+  return {
+    mcpConnections: new SessionRegistry(),
+    currentVaultPath: '/vaults/mine.conduit',
+    vault: { isUnlocked: () => true },
+    teamVaultManager: { getActiveVaultId: () => null as string | null },
+    getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES, getEntry, resolveCredential: () => null }),
+    terminalManager: {
+      createLocalShell: () => 'shell-1',
+      createSshSession: async () => 'ssh-1',
+      startReading: () => undefined,
+      listSessions: () => [],
+      isAgentTerminal: () => false,
+    },
+    rdpManager: {
+      get: () => undefined,
+      create: () => ({ setWindow: () => undefined, connect: async () => undefined, getDimensions: () => ({ width: 1, height: 1 }) }),
+    },
+    vncManager: { get: () => undefined, create: async () => undefined, connect: async () => undefined },
+    webManager: {
+      listSessions: () => [],
+      createSession: () => 'web-1',
+      createWebview: async () => undefined,
+      closeSession: () => undefined,
+    },
+    commandExecutor: {
+      recordsWhileRunning: [] as unknown[],
+      execute(): unknown {
+        this.recordsWhileRunning = [...state.mcpConnections.values()];
+        return { isRunning: false, exitCode: 0, status: 'completed', getOutput: () => 'ok', on: () => undefined, cancel: () => undefined };
+      },
+      close: () => undefined,
+    },
+  };
+}
+
+type State = Parameters<typeof handleRequest>[1];
+let state: ReturnType<typeof fakeState>;
+
+const call = (type: string, payload: Record<string, unknown>, agent?: unknown) =>
+  handleRequest({ type, payload, agent }, state as unknown as State);
+
+beforeEach(() => {
+  resetSessionClaimsForTest();
+  state = fakeState();
+});
+
+describe('agent-opened sessions record where they came from', () => {
+  it('a local shell records the open vault, no entry, and the agent that opened it', async () => {
+    await call('LocalShellCreate', { shell_type: null }, AGENT);
+
+    expect([...state.mcpConnections.values()].map((r) => [r.session_id, r.origin])).toEqual([
+      ['shell-1', { vault: { kind: 'personal', path: '/vaults/mine.conduit' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } }],
+    ]);
+  });
+
+  it('a server the agent typed in records no entry', async () => {
+    await call('ConnectionOpen', { connection_type: 'ssh', host: '10.0.0.5', port: 22, credential_id: null, username: 'root', password: 'pw' }, AGENT);
+
+    expect(state.mcpConnections.get('ssh-1')?.origin).toEqual(
+      { vault: { kind: 'personal', path: '/vaults/mine.conduit' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } },
+    );
+  });
+
+  it.each([
+    ['rdp', { connection_type: 'rdp', host: 'win', port: 3389, credential_id: null, username: 'Administrator', password: 'pw' }],
+    ['vnc', { connection_type: 'vnc', host: 'mini', port: 5900, credential_id: null, username: null, password: 'pw' }],
+  ])('a %s server the agent typed in records no entry', async (_kind, payload) => {
+    const res = await call('ConnectionOpen', payload, AGENT);
+    const id = (res.payload as { session_id: string }).session_id;
+
+    expect(state.mcpConnections.get(id)?.origin).toEqual({ vault: PERSONAL, entryId: null, openedBy: BY_AGENT });
+  });
+
+  it.each(['e-ssh', 'e-rdp', 'e-vnc'])('opening entry %s records that entry', async (entryId) => {
+    const res = await call('ConnectionOpenEntry', { entry_id: entryId }, AGENT);
+    const id = (res.payload as { session_id: string }).session_id;
+
+    expect([...state.mcpConnections.values()].map((r) => [r.session_id, r.origin])).toEqual([
+      [id, { vault: PERSONAL, entryId, openedBy: BY_AGENT }],
+    ]);
+  });
+
+  it('a caller that sent no identity is recorded as an unidentified external agent', async () => {
+    await call('LocalShellCreate', { shell_type: null });
+
+    expect(state.mcpConnections.get('shell-1')?.origin.openedBy).toEqual({ kind: 'external_agent', agent: null });
+  });
+
+  it('records the open team vault, or no vault when none is open', async () => {
+    state.teamVaultManager.getActiveVaultId = () => 'team-v1';
+    await call('LocalShellCreate', { shell_type: null }, AGENT);
+    expect(state.mcpConnections.get('shell-1')?.origin.vault).toEqual({ kind: 'team', vaultId: 'team-v1' });
+
+    state.teamVaultManager.getActiveVaultId = () => null;
+    state.vault.isUnlocked = () => false;
+    await call('LocalShellCreate', { shell_type: null }, AGENT);
+    expect(state.mcpConnections.get('shell-1')?.origin.vault).toBeNull();
+  });
+
+  it('a web page the agent opens records no entry, and closing it drops the record', async () => {
+    await call('WebSessionCreate', { url: 'https://example.com', user_agent: null }, AGENT);
+    expect([...state.mcpConnections.values()].map((r) => [r.session_id, r.connection_type, r.origin])).toEqual([
+      ['web-1', 'web', { vault: PERSONAL, entryId: null, openedBy: BY_AGENT }],
+    ]);
+
+    await call('WebSessionClose', { session_id: 'web-1' }, AGENT);
+    expect(state.mcpConnections.size).toBe(0);
+  });
+
+  it('a command entry the agent runs is recorded while it runs, then dropped', async () => {
+    await call('CommandExecute', { entry_id: 'e-cmd', timeout_ms: 1000 }, AGENT);
+
+    expect(state.commandExecutor.recordsWhileRunning).toEqual([
+      expect.objectContaining({ connection_type: 'command', name: 'Restart service', origin: { vault: PERSONAL, entryId: 'e-cmd', openedBy: BY_AGENT } }),
+    ]);
+    expect(state.mcpConnections.size).toBe(0);
+  });
+});
