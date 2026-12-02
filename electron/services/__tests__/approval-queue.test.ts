@@ -187,6 +187,7 @@ describe('a question whose asker stops waiting', () => {
 
     stop.abort();
 
+    expect(ASKER_GONE_NOTE).toBe('The agent stopped waiting for an answer.');
     expect(await stateOf(answer)).toEqual({ choice: 'deny', note: ASKER_GONE_NOTE });
     expect(queue.listPending()).toEqual([]);
     expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: ASKER_GONE_NOTE });
