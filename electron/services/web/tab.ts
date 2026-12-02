@@ -43,6 +43,9 @@ export class WebTab {
   /** Whether auto-autofill has already been triggered for this tab */
   autoAutofilled = false;
 
+  /** An agent opened this tab, sent it input or script, or it is a popup of such a tab. */
+  agentDriven = false;
+
   /** Whether the selector picker is currently active in this tab */
   pickerActive = false;
 

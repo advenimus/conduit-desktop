@@ -19,6 +19,7 @@ questions"). Every suite at once is the `verify` skill.
 | `approvals` | `question-answered` | runs | An outside program reads a credential without its value (no question asked), then asks to see the value: the app shows the question naming the program, the credential and the reason; Deny refuses with `APPROVAL_DENIED` and no value; asked again, Allow once returns the value; no question is left waiting. |
 | `approvals` | `secret-into-other-asset` | pending | Typing a secret into a different asset asks first; Deny leaves it untyped; typing into its own asset asks nothing. |
 | `approvals` | `external-first-answer` | pending | A question from an external agent pops up from Conduit and the first answer wins. |
+| `approvals` | `agent-tab-login` | runs | The user opens a web asset; a tab an outside program opens on another site gets no login filled, and a tab it opens on the site saved in the asset does. |
 | `external-agents` | `outside-program-connects` | runs | An outside program (its MCP server started by the harness, not the app) lists the vault tools and reads the vault with `entry_list`; when it disconnects its MCP server exits. |
 | `external-agents` | `switch-off-refuses` | pending | With "Allow external agents" off the program is refused with the message; turned on in Settings it connects; turned off again it is refused. |
 | `external-agents` | `one-mode-for-all` | pending | With the switch on, one approval mode covers every external agent and starts at Ask for changes. |

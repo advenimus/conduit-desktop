@@ -101,6 +101,7 @@
   - Skip/Done buttons for partial configuration
   - Autofill bar with fill/pick controls and status indicator (idle/filling/success/error)
   - Persists selectors to credential entry for future one-click autofill
+  - The login is filled into the tab whose page loaded. Agent tabs fill a login only on the site saved in the asset (same host and port, as for secret typing): a tab an agent opened, sent input or script to, or a popup from such a tab. Tabs the user opens fill as before, including sign-in pages at another address
 - **Download management**: Browser-like download prompt for both Chromium and WebView2 engines
   - Toast notification with file name and size when a download is triggered
   - **Open**: Downloads to temp directory, then opens with OS default application

@@ -15,7 +15,7 @@ export function registerWebHandlers(): void {
   const state = AppState.getInstance();
 
   // ── Auto-autofill on page load ───────────────────────────────
-  state.webManager.onPageLoaded = async (sessionId: string, entryId: string) => {
+  state.webManager.onPageLoaded = async (sessionId: string, entryId: string, tabId: string) => {
     try {
       // Resolve credentials for the entry
       const cred = state.getActiveVault().resolveCredential(entryId);
@@ -28,8 +28,10 @@ export function registerWebHandlers(): void {
 
       // Read autofill config (custom selectors) if available — but don't require autofill.enabled
       let autofillConfig: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } = {};
+      let site: string | null = null;
       try {
         const entry = state.getActiveVault().getEntry(entryId);
+        site = entry.host ?? null;
         const config = (entry.config ?? {}) as { autofill?: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } };
         if (config.autofill) {
           autofillConfig = {
@@ -43,7 +45,7 @@ export function registerWebHandlers(): void {
         // Entry not found — proceed with discovery-only
       }
 
-      const result = await state.webManager.executeAutofill(sessionId, cred.username, cred.password, autofillConfig);
+      const result = await state.webManager.autofillTab(sessionId, tabId, cred.username, cred.password, autofillConfig, site);
       console.log(`[autofill] auto-autofill result: success=${result.success} phase=${result.phase} filled=${JSON.stringify(result.fieldsFilled)}${result.error ? ' error=' + result.error : ''}`);
 
       // Notify the renderer so the toolbar can show feedback
@@ -192,7 +194,7 @@ export function registerWebHandlers(): void {
       passwordSelector: config.autofill.passwordSelector,
       submitSelector: config.autofill.submitSelector,
       multiStepLogin: config.autofill.multiStepLogin,
-    });
+    }, entry.host ?? null);
     console.log(`[autofill] executeAutofill result: success=${result.success} phase=${result.phase} filled=${JSON.stringify(result.fieldsFilled)}${result.error ? ' error=' + result.error : ''}`);
     return result;
   });
