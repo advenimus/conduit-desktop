@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { maskSecrets, redactSecrets, restoreSecrets } from '../mask-secrets.js';
+import { maskSecrets, redactSecrets, restoreSecrets } from '../inline-secrets.js';
 
 const RAW = 'Admin: !!hunter2!!\nDB: !!s3cret pass!!\nPlain text';
 
@@ -38,16 +38,22 @@ describe('restoreSecrets', () => {
   });
 
   it('rejects a token that is not in the current notes', () => {
-    expect(() => restoreSecrets('[SECRET_3]', redacted)).toThrow(/SECRET_3/);
+    expect(() => restoreSecrets('[SECRET_3]', redacted)).toThrow(/SECRET_3\].*which has 2\. Read the text again and use the tokens it shows\.$/);
   });
 
   it('rejects the old bare [REDACTED] marker, which would erase a secret', () => {
-    expect(() => restoreSecrets('Admin: [REDACTED]', redacted)).toThrow(/\[REDACTED\]/);
+    expect(() => restoreSecrets('Admin: [REDACTED]', redacted)).toThrow(/Read the text again and keep the \[SECRET_n\] tokens where secrets should stay\.$/);
   });
 
   it('allows [REDACTED] when the notes already had it as plain text', () => {
     const own = redactSecrets('Status: [REDACTED] by legal, pw !!x!!');
     expect(restoreSecrets('Status: [REDACTED] by legal, pw [SECRET_1]', own).text).toBe('Status: [REDACTED] by legal, pw !!x!!');
+  });
+
+  it('numbers past nine', () => {
+    const many = redactSecrets(Array.from({ length: 10 }, (_, i) => `!!v${i}!!`).join(' '));
+    expect(many.text.endsWith('[SECRET_10]')).toBe(true);
+    expect(restoreSecrets('[SECRET_10]', many).text).toBe('!!v9!!');
   });
 
   it('rejects a token placed where it would break out of its !! markers', () => {
@@ -57,6 +63,6 @@ describe('restoreSecrets', () => {
 
   it('refuses notes whose plain text already looks like a token', () => {
     const odd = redactSecrets('See [SECRET_1] in the docs, pw !!x!!');
-    expect(() => restoreSecrets('See [SECRET_1] in the docs, pw [SECRET_1]', odd)).toThrow(/looks like a secret token/);
+    expect(() => restoreSecrets('See [SECRET_1] in the docs, pw [SECRET_1]', odd)).toThrow(/looks like a secret token.*Ask the user to make this change in Conduit\.$/);
   });
 });

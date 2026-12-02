@@ -6,6 +6,7 @@ import { knowledgeFor, type KbGroup, type KbTarget } from './kb-inherit.js';
 import { hasUnseenAgentEdit, readHistory } from './kb-revisions.js';
 import { migrationSuggestion, type MigrationReason } from './notes-split.js';
 import { requireArticle, type KbVault } from './kb-store.js';
+import { maskSecrets } from '../secrets/inline-secrets.js';
 
 export interface ArticleSummary {
   id: string;
@@ -101,7 +102,8 @@ export function searchKnowledge(vault: KbVault, query: string, opts: { kind?: st
     if (scopeIds && !scopeIds.has(e.id)) continue;
     const title = e.name.toLowerCase();
     const summary = (kb.summary ?? '').toLowerCase();
-    const content = typeof e.config.content === 'string' ? e.config.content : '';
+    // Search callers are agents: an inline !!value!! must neither match nor show in a snippet.
+    const content = maskSecrets(typeof e.config.content === 'string' ? e.config.content : '');
     const lower = content.toLowerCase();
     const tags = e.tags.map((t) => t.toLowerCase());
     let score = 0;

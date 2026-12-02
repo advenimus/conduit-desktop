@@ -5,7 +5,6 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
-import { maskSecrets, redactSecrets, restoreSecrets } from '../mask-secrets.js';
 import { applyTextEdits, MAX_TEXT_EDITS, parseTextEdits } from '../text-edits.js';
 
 const KINDS = ['overview', 'facts', 'procedure', 'troubleshooting', 'contact', 'playbook', 'changelog'];
@@ -64,9 +63,7 @@ export function kbSearchDefinition() {
 }
 
 export async function kbSearch(client: ConduitClient, args: { query: string; kind?: string; entry_id?: string }): Promise<unknown> {
-  const result = await client.kbRequest('KbSearch', args);
-  const results = Array.isArray(result.results) ? result.results : [];
-  return { results: results.map((r: Record<string, unknown>) => ({ ...r, snippet: maskSecrets(textOf(r.snippet)) })) };
+  return client.kbRequest('KbSearch', args);
 }
 
 // ---------- kb_read ----------
@@ -84,8 +81,7 @@ export function kbReadDefinition() {
 }
 
 export async function kbRead(client: ConduitClient, args: { article_id: string }): Promise<unknown> {
-  const article = await client.kbRequest('KbRead', args);
-  return { ...article, content: maskSecrets(textOf(article.content)) };
+  return client.kbRequest('KbRead', args);
 }
 
 // ---------- kb_write ----------
@@ -136,24 +132,12 @@ export function kbWriteDefinition() {
 
 export async function kbWrite(client: ConduitClient, args: Record<string, unknown>): Promise<unknown> {
   const { edits: rawEdits, ...rest } = args;
-  if (typeof rest.article_id === 'string' && (rawEdits !== undefined || typeof rest.content === 'string')) {
-    const current = await client.kbRequest('KbRead', { article_id: rest.article_id });
-    const redacted = redactSecrets(textOf(current.content));
-    let next: string;
-    let replacements: number | undefined;
-    if (rawEdits !== undefined) {
-      const edited = applyTextEdits(redacted.text, parseTextEdits(rawEdits));
-      next = edited.text;
-      replacements = edited.replacements;
-    } else {
-      next = rest.content as string;
-    }
-    const restored = restoreSecrets(next, redacted);
-    const result = await client.kbRequest('KbWrite', { ...rest, content: restored.text });
-    return { ...result, ...(replacements !== undefined ? { replacements } : {}), secrets_removed: restored.secretsRemoved };
-  }
-  if (rawEdits !== undefined) throw new Error('edits need an article_id');
-  return client.kbRequest('KbWrite', rest);
+  if (rawEdits === undefined) return client.kbRequest('KbWrite', rest);
+  if (typeof rest.article_id !== 'string') throw new Error('edits need an article_id');
+  const current = await client.kbRequest('KbRead', { article_id: rest.article_id });
+  const edited = applyTextEdits(textOf(current.content), parseTextEdits(rawEdits));
+  const result = await client.kbRequest('KbWrite', { ...rest, content: edited.text });
+  return { ...result, replacements: edited.replacements };
 }
 
 // ---------- kb_log ----------
@@ -258,10 +242,7 @@ export async function kbImportNotes(
   args: { entry_id: string; articles: Array<Record<string, unknown>>; notes_after?: string },
 ): Promise<unknown> {
   if (!Array.isArray(args.articles) || args.articles.length === 0) throw new Error('articles must be a non-empty list');
-  const entry = await client.entryGetInfo(args.entry_id, true);
-  const redacted = redactSecrets(textOf(entry.notes));
-  const articles = args.articles.map((a) => ({ ...a, content: restoreSecrets(textOf(a.content), redacted).text }));
-  return client.kbRequest('KbImportNotes', { ...args, articles });
+  return client.kbRequest('KbImportNotes', args);
 }
 
 // ---------- kb_dismiss_migration ----------

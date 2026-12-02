@@ -1,13 +1,11 @@
 /**
  * Entry & document MCP tools.
  *
- * Read tools show legacy !!secret!! values as [SECRET_n] tokens; encrypted secrets are refs.
- * Write tools (update/edit notes, create/update documents) put tokens back as the stored
- * secrets, and the app encrypts any !!value!! into a secret ref on save.
+ * The app sends legacy !!secret!! values as [SECRET_n] tokens and puts kept tokens back as the
+ * stored secrets on write; encrypted secrets are refs. It encrypts any !!value!! into a ref on save.
  */
 
 import type { ConduitClient } from '../ipc-client.js';
-import { maskSecrets, redactSecrets, restoreSecrets } from '../mask-secrets.js';
 import { applyTextEdits, MAX_TEXT_EDITS, parseTextEdits } from '../text-edits.js';
 
 const SECRET_TOKENS_HELP =
@@ -74,8 +72,7 @@ export async function entryInfo(
   };
 
   if (args.include_notes) {
-    const notes = entry.notes as string | null;
-    result.notes = notes ? maskSecrets(notes) : null;
+    result.notes = (entry.notes as string | null) || null;
   }
   if (entry.gateway) result.gateway = entry.gateway;
   if (entry.gateway_settings) result.gateway_settings = entry.gateway_settings;
@@ -107,12 +104,10 @@ export async function documentRead(
 ): Promise<unknown> {
   const doc = await client.entryGetDocument(args.entry_id);
 
-  const content = doc.content as string | null;
-
   return {
     id: doc.id,
     name: doc.name,
-    content: content ? maskSecrets(content) : null,
+    content: (doc.content as string | null) || null,
     tags: doc.tags ?? [],
     created_at: doc.created_at ?? '',
     updated_at: doc.updated_at ?? '',
@@ -144,10 +139,7 @@ export async function entryUpdateNotes(
   args: { entry_id: string; notes: string },
 ): Promise<unknown> {
   if (typeof args.notes !== 'string') throw new Error('notes must be a string.');
-  const current = await client.entryGetInfo(args.entry_id, true);
-  const restored = restoreSecrets(args.notes, redactSecrets(textField(current.notes)));
-  const result = await client.entryUpdateNotes(args.entry_id, restored.text);
-  return { ...result, secrets_removed: restored.secretsRemoved };
+  return client.entryUpdateNotes(args.entry_id, args.notes);
 }
 
 // ---------- entry_edit_notes ----------
@@ -196,11 +188,9 @@ export async function entryEditNotes(
 ): Promise<unknown> {
   const edits = parseTextEdits(args.edits);
   const current = await client.entryGetInfo(args.entry_id, true);
-  const redacted = redactSecrets(textField(current.notes));
-  const edited = applyTextEdits(redacted.text, edits);
-  const restored = restoreSecrets(edited.text, redacted);
-  const result = await client.entryUpdateNotes(args.entry_id, restored.text);
-  return { ...result, replacements: edited.replacements, secrets_removed: restored.secretsRemoved };
+  const edited = applyTextEdits(textField(current.notes), edits);
+  const result = await client.entryUpdateNotes(args.entry_id, edited.text);
+  return { ...result, replacements: edited.replacements };
 }
 
 // ---------- document_create ----------
@@ -267,10 +257,7 @@ export async function documentUpdate(
   args: { entry_id: string; content: string; name?: string },
 ): Promise<unknown> {
   if (typeof args.content !== 'string') throw new Error('content must be a string.');
-  const current = await client.entryGetDocument(args.entry_id);
-  const restored = restoreSecrets(args.content, redactSecrets(textField(current.content)));
-  const result = await client.documentUpdate(args.entry_id, restored.text, args.name ?? null);
-  return { ...result, secrets_removed: restored.secretsRemoved };
+  return client.documentUpdate(args.entry_id, args.content, args.name ?? null);
 }
 
 // ---------- entry_list ----------

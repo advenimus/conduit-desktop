@@ -140,6 +140,11 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     an accident guard: it does not cover screenshots, and an encoded value gets through.
   - See `docs/FEATURES.md` for the tool list.
 - Refs are never resolved inside notes or article bodies. Text keeps the ref.
+- **Agents and other programs, plaintext spans:** a `!!value!!` that is still stored as plaintext
+  (section 10) never leaves the desktop app's main process. Notes, document and article bodies
+  sent to an agent show each span as `[SECRET_n]`, numbered in order of appearance; a write that
+  keeps a token gets the stored value back before the save converts it (section 3). Knowledge
+  search matches and quotes the body with the spans already replaced. The stored text is unchanged.
 
 ## 3. Converting `!!value!!`
 

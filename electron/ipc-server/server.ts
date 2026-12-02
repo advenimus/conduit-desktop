@@ -43,6 +43,7 @@ import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import { guardSecrets } from './secret-guard.js';
+import { guardInlineSecrets } from './inline-secret-guard.js';
 import { listConnections } from './connection-list.js';
 import { notifyRendererEntryChanged, resolveEntryId } from './entry-helpers.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
@@ -116,7 +117,7 @@ export async function handleRequest(
   const agent = parseAgentIdentity(request.agent);
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>
-      guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent), { agent, signal }),
+      guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, (r) => dispatchRequest(r, state, agent)), { agent, signal }),
     ),
   );
 }
@@ -1466,8 +1467,6 @@ async function dispatchRequest(
             has_conflict: hasConflict(state, entry.id),
             ...gatewayInfo(vault, entry),
           };
-          // Notes go out raw: the MCP server swaps !!secret!! values for tokens before an
-          // agent sees them, and needs the real values to put tokens back on write.
           if (include_notes) {
             result.notes = entry.notes ?? '';
           }
