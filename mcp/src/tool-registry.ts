@@ -1,6 +1,7 @@
 /** Every tool the MCP server offers, with the function that runs it. */
 
 import type { ConduitClient } from './ipc-client.js';
+import { TOOL_CLASSES, type ToolClass } from './tool-classes.js';
 
 // Terminal tools
 import {
@@ -130,10 +131,11 @@ export interface ToolEntry {
   handler: ToolHandler;
 }
 
-export function buildToolRegistry(): Map<string, ToolEntry> {
+export function buildToolRegistry(classes: Readonly<Record<string, ToolClass>> = TOOL_CLASSES): Map<string, ToolEntry> {
   const registry = new Map<string, ToolEntry>();
 
   function add(def: ToolDefinition, handler: ToolHandler) {
+    if (!Object.hasOwn(classes, def.name)) throw new Error(`${def.name} has no tool class`);
     registry.set(def.name, { definition: def, handler });
   }
 
