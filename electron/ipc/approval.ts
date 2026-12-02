@@ -1,53 +1,72 @@
 /**
- * IPC handlers for the reveal dialog. An agent that asks to see a secret's plain value waits
- * here until the user clicks Allow or Deny (docs/KNOWLEDGE_BASE.md 2.2).
+ * IPC for the approval dialog. A question an agent's action raises waits in the approval queue until
+ * the user answers it in the window; with no window open it keeps waiting for the next one.
  */
 
-import { ipcMain } from 'electron';
+import { ipcMain, type BrowserWindow } from 'electron';
 import { AppState } from '../services/state.js';
+import { parseAnswer, type ApprovalQueue } from '../services/approval-queue.js';
 import { clearSecretScrubber } from '../ipc-server/secret-guard.js';
 import { onPersonalLocked } from './vault-events.js';
+import type { IpcRegistrar } from './sync-errors.js';
 
-export const REVEAL_REQUEST_EVENT = 'mcp:approval_request';
-export const REVEAL_RESOLVED_EVENT = 'mcp:approval_resolved';
+export const QUESTION_ASKED_EVENT = 'mcp:approval_request';
+export const QUESTION_ANSWERED_EVENT = 'mcp:approval_resolved';
 
-export function registerApprovalHandlers(): void {
+const LOCKED_NOTE = 'The vault locked.';
+
+type QuestionWindow = Pick<BrowserWindow, 'isDestroyed' | 'isFocused' | 'flashFrame'> & {
+  webContents: Pick<BrowserWindow['webContents'], 'send'>;
+};
+
+export interface ApprovalDeps {
+  queue: ApprovalQueue;
+  getMainWindow(): QuestionWindow | null;
+  onLocked(listener: () => void): void;
+  clearScrubber(): void;
+}
+
+function defaultDeps(): ApprovalDeps {
   const state = AppState.getInstance();
+  return {
+    queue: state.approvalQueue,
+    getMainWindow: () => state.getMainWindow(),
+    onLocked: (listener) => { onPersonalLocked(listener); },
+    clearScrubber: clearSecretScrubber,
+  };
+}
 
-  const send = (channel: string, payload: unknown): boolean => {
-    const win = state.getMainWindow();
-    if (!win || win.isDestroyed()) return false;
+export function registerApprovalHandlers(deps: ApprovalDeps = defaultDeps(), ipc: IpcRegistrar = ipcMain): void {
+  const { queue } = deps;
+
+  const send = (channel: string, payload: unknown): void => {
+    const win = deps.getMainWindow();
+    if (!win || win.isDestroyed()) return;
     win.webContents.send(channel, payload);
-    return true;
+    if (channel === QUESTION_ASKED_EVENT && !win.isFocused()) win.flashFrame(true);
   };
 
-  state.approvalManager.setNotifier({
-    requested: (info) => {
-      if (!send(REVEAL_REQUEST_EVENT, info)) {
-        state.approvalManager.resolve(info.request_id, false);
-        return;
-      }
-      const win = state.getMainWindow();
-      if (win && !win.isFocused()) win.flashFrame(true);
-    },
-    resolved: (requestId, approved) => {
-      send(REVEAL_RESOLVED_EVENT, { request_id: requestId, approved });
-    },
+  queue.setNotifier({
+    asked: (question) => send(QUESTION_ASKED_EVENT, question),
+    answered: (requestId, answer) => send(QUESTION_ANSWERED_EVENT, { request_id: requestId, answer }),
   });
 
-  ipcMain.handle('approval_respond', async (_e, args: { request_id: string; approved: boolean }) => {
-    if (!state.approvalManager.resolve(args.request_id, args.approved === true)) {
-      throw new Error('This request already timed out or was answered');
-    }
+  ipc.handle('approval_respond', async (_e, raw) => {
+    const answer = parseAnswer(raw);
+    const requestId = (raw as { request_id?: unknown } | null)?.request_id;
+    if (!answer || typeof requestId !== 'string') throw new Error('This is not an answer to a question');
+    const result = queue.answer(requestId, answer);
+    if (result === 'not_waiting') throw new Error('This question was already answered');
+    if (result === 'not_offered') throw new Error('That choice is not offered for this question');
     return true;
   });
 
-  // The renderer asks on mount, so a request that arrived before the dialog loaded is not lost.
-  ipcMain.handle('approval_list_pending', async () => state.approvalManager.listPending());
+  // The renderer asks on mount, so a question asked before the window loaded is not lost.
+  ipc.handle('approval_list_pending', async () => queue.listPending());
 
-  // A lock drops the scrubber's decrypted values and answers every waiting reveal with Deny.
-  onPersonalLocked(() => {
-    state.approvalManager.denyAll();
-    clearSecretScrubber();
+  // A lock drops the scrubber's decrypted values and answers every waiting question with Deny.
+  deps.onLocked(() => {
+    queue.denyAll(LOCKED_NOTE);
+    deps.clearScrubber();
   });
 }

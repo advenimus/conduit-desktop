@@ -47,7 +47,7 @@ import DeviceSetupDialog from "./components/vault/DeviceSetupDialog";
 import CreateTeamVaultDialog from "./components/vault/CreateTeamVaultDialog";
 import TeamVaultUnlock from "./components/vault/TeamVaultUnlock";
 import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialog";
-import RevealApprovalDialog from "./components/ai/RevealApprovalDialog";
+import ApprovalDialog from "./components/ai/ApprovalDialog";
 import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
 import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
@@ -1297,7 +1297,7 @@ function App() {
           />
         )}
 
-        <RevealApprovalDialog />
+        <ApprovalDialog />
 
         <SyncLayer />
       </div>

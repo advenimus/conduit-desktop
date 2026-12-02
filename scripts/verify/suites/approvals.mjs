@@ -25,7 +25,9 @@ async function questionAnswered(ctx) {
   const reveal = (purpose) => () => agent.callToolRaw('credential_read', { credential_id: cred.id, reveal: true, purpose });
   const denied = await askAndAnswer(device, reveal('verify deny'), 'Deny');
   ctx.check(denied.question !== null, 'asking for the value shows a question in the app');
-  ctx.checkEqual([denied.question.request.agent_name, denied.question.request.target_name], [EXTERNAL_AGENT_NAME, cred.name], 'the question names the outside program and the credential');
+  ctx.checkEqual([denied.question.request.agent_name, denied.question.request.detail.target_name], [EXTERNAL_AGENT_NAME, cred.name], 'the question names the outside program and the credential');
+  ctx.checkEqual([denied.question.request.kind, denied.question.request.choices], ['always_ask', ['once', 'deny']], 'a reveal is always-ask: Once or Deny only');
+  ctx.check(!!denied.question.request.vault?.name && denied.question.text.includes(denied.question.request.vault.name), `the question names the vault: ${denied.question.text.slice(0, 200)}`);
   ctx.check(denied.question.text.includes('verify deny'), `the dialog shows the agent's reason: ${denied.question.text.slice(0, 200)}`);
   ctx.check(denied.result.isError && /APPROVAL_DENIED/.test(denied.result.text), `Deny refuses: ${denied.result.text.slice(0, 160)}`);
   ctx.check(!denied.result.text.includes(SECRET), 'the refusal holds no value');

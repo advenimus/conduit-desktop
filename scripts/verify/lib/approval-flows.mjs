@@ -6,11 +6,11 @@ import { clickInDialog } from './ui-forms.mjs';
 import { invoke, waitFor } from './ui.mjs';
 
 /** The aria-label of the app's approval dialog (`harnessLabel`). */
-export const QUESTION_DIALOG = 'Reveal secret';
+export const QUESTION_DIALOG = 'Agent question';
 const QUESTION_TIMEOUT_MS = 15_000;
 const ANSWER_TIMEOUT_MS = 10_000;
 
-/** The questions waiting for an answer in the main process: `[{request_id, agent_name, ...}]`. */
+/** The questions waiting for an answer in the main process: `[{request_id, kind, choices, vault, agent_name, detail}]`. */
 export function pendingQuestions(device) {
   return invoke(device, 'approval_list_pending', {});
 }

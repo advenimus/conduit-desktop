@@ -263,10 +263,11 @@ Import them directly in a suite (they are not on `ctx`). `suites/approvals.mjs` 
   scenario ends. `startedBy(device, agent)` says who started the MCP server: `'harness'`, `'app'` (the
   device's Electron process) or `'other (<ppid>)'`.
 - `approval-flows.mjs`: the questions the app asks before an agent may go on. `pendingQuestions(d)`
-  (IPC `approval_list_pending`: `[{request_id, agent_name, kind, target_id, target_name, owner_name,
-  purpose}]`), `waitForQuestion(d, {match})` (a waiting question whose dialog shows; `{request,
+  (IPC `approval_list_pending`: `[{request_id, kind, choices, vault: {id, name}, agent_name,
+  detail}]`, where a reveal's `detail` is `{type: 'reveal', secret_kind, target_id, target_name,
+  owner_name, purpose}`), `waitForQuestion(d, {match})` (a waiting question whose dialog shows; `{request,
   text}`), `answerQuestion(d, question, label)` (clicks `label`, such as `Deny` or `Allow once`, in the
-  dialog `[role=dialog][aria-label="Reveal secret"]` (`QUESTION_DIALOG`) and waits until the main
+  dialog `[role=dialog][aria-label="Agent question"]` (`QUESTION_DIALOG`) and waits until the main
   process took the answer), and `askAndAnswer(d, call, label)`: starts `call` (an agent's tool call),
   answers the first new question it raises and returns `{question, result}`; `question` is null when
   the call ended without asking, which is how a scenario checks that an action asks nothing.

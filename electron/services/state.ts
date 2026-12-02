@@ -35,7 +35,7 @@ import { NetworkLockService } from './vault/network-lock.js';
 import { McpGatekeeper } from './mcp-gatekeeper.js';
 import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
-import { ApprovalManager } from './reveal-approvals.js';
+import { ApprovalQueue } from './approval-queue.js';
 import { SessionRegistry, type SessionRecord } from './session-record.js';
 
 // ---------- types ----------
@@ -51,8 +51,6 @@ export interface Session {
 /** One open session, manual or agent-opened (see session-record.ts). */
 export type McpConnection = SessionRecord;
 
-export { ApprovalManager, type RevealRequestInfo } from './reveal-approvals.js';
-
 // ---------- AppState ----------
 
 export class AppState {
@@ -67,7 +65,7 @@ export class AppState {
   rdpManager: RdpSessionManager;
   vncManager: VncSessionManager;
   engineManager: EngineManager;
-  approvalManager: ApprovalManager;
+  approvalQueue: ApprovalQueue;
   authService: AuthService;
   teamService: TeamService;
   teamVaultManager: TeamVaultManager;
@@ -141,7 +139,7 @@ export class AppState {
     this.rdpManager = new RdpSessionManager();
     this.vncManager = new VncSessionManager();
     this.engineManager = new EngineManager();
-    this.approvalManager = new ApprovalManager();
+    this.approvalQueue = new ApprovalQueue();
     this.authService = new AuthService();
     this.teamService = new TeamService(this.authService);
     this.teamVaultManager = new TeamVaultManager(this.authService);

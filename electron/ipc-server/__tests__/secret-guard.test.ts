@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSecretScrubber, guardSecrets } from '../secret-guard.js';
 import { credentialGetResponse } from '../credential-reveal.js';
-import { ApprovalManager } from '../../services/reveal-approvals.js';
+import { ApprovalQueue } from '../../services/approval-queue.js';
 import { successResponse } from '../ipc-response.js';
 
 const SECRET = '11111111-2222-4333-8444-555555555555';
@@ -34,7 +34,13 @@ function fakeVault(unlocked = true) {
 }
 
 let vault = fakeVault();
-const state = { getActiveVault: () => vault, vault: {}, approvalManager: new ApprovalManager() };
+const state = {
+  getActiveVault: () => vault,
+  vault: { isUnlocked: () => true },
+  currentVaultPath: '/data/Work.conduit',
+  teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
+  approvalQueue: new ApprovalQueue(),
+};
 
 beforeEach(() => {
   vault = fakeVault();
@@ -98,33 +104,51 @@ describe('credentialGetResponse', () => {
     expect(res.payload).toMatchObject({ password: null, revealed: false, password_ref: `{{secret:${SECRET}|Local admin}}` });
   });
 
-  it('needs a purpose and the user\'s Allow to reveal', async () => {
-    const approvals = new ApprovalManager();
-    const requested = vi.fn();
-    approvals.setNotifier({ requested, resolved: vi.fn() });
-    const s = { ...state, approvalManager: approvals };
+  it('needs a purpose, then asks an always-ask question naming the vault, and Once shows the value', async () => {
+    const approvals = new ApprovalQueue();
+    const asked = vi.fn();
+    approvals.setNotifier({ asked, answered: vi.fn() });
+    const s = { ...state, approvalQueue: approvals };
 
     expect(await credentialGetResponse({ id: SECRET, reveal: true }, s, null)).toMatchObject({ payload: { code: 'INVALID_ARGUMENT' } });
 
     const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'show the user' }, s, { id: 'a', pid: 1, client: 'claude-code' });
-    await vi.waitFor(() => expect(requested).toHaveBeenCalled());
-    const info = requested.mock.calls[0][0];
-    expect(info).toMatchObject({ agent_name: 'Claude Code', kind: 'secret', target_name: 'Local admin', owner_name: 'web-01', purpose: 'show the user' });
-    approvals.resolve(info.request_id, true);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    const question = asked.mock.calls[0][0];
+    expect(question).toMatchObject({
+      kind: 'always_ask',
+      choices: ['once', 'deny'],
+      vault: { id: '/data/Work.conduit', name: 'Work' },
+      agent_name: 'Claude Code',
+      detail: { type: 'reveal', secret_kind: 'secret', target_id: SECRET, target_name: 'Local admin', owner_name: 'web-01', purpose: 'show the user' },
+    });
+    approvals.answer(question.request_id, { choice: 'once' });
     expect((await pending).payload).toMatchObject({ password: 'hunter2-long', revealed: true });
   });
 
-  it('denies on Deny, on timeout, and when no window can ask', async () => {
-    const approvals = new ApprovalManager();
-    const s = { ...state, approvalManager: approvals };
-    expect(await credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null)).toMatchObject({ payload: { code: 'APPROVAL_DENIED' } });
+  it('passes the user\'s Deny note to the agent and shows no value', async () => {
+    const approvals = new ApprovalQueue();
+    const s = { ...state, approvalQueue: approvals };
+    const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null);
+    await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+    approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: 'type it with the ref' });
+    const res = await pending;
+    expect(res).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+    expect(JSON.stringify(res)).toContain('type it with the ref');
+    expect(JSON.stringify(res)).not.toContain('hunter2-long');
+  });
 
+  it('waits for an answer however long it takes, even with no window to ask in', async () => {
     vi.useFakeTimers();
     try {
-      approvals.setNotifier({ requested: vi.fn(), resolved: vi.fn() });
-      const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null);
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(await pending).toMatchObject({ payload: { code: 'APPROVAL_DENIED' } });
+      const approvals = new ApprovalQueue();
+      const s = { ...state, approvalQueue: approvals };
+      let settled = false;
+      const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null).finally(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
+      expect(settled).toBe(false);
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+      expect((await pending).payload).toMatchObject({ revealed: true });
     } finally {
       vi.useRealTimers();
     }

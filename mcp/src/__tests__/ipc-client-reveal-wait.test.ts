@@ -1,0 +1,55 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { ConduitClient } from '../ipc-client.js';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-reveal-'));
+const socketPath = path.join(dir, 'conduit.sock');
+let server: net.Server | null = null;
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+  server = null;
+  delete process.env.CONDUIT_SOCKET_PATH;
+});
+
+async function stubApp(): Promise<void> {
+  server = net.createServer((socket) => {
+    socket.setEncoding('utf8');
+    let data = '';
+    socket.on('data', (chunk) => {
+      data += chunk;
+      if (data.includes('\n')) socket.end(JSON.stringify({ type: 'Success', payload: { revealed: true } }) + '\n');
+    });
+  });
+  await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
+  process.env.CONDUIT_SOCKET_PATH = socketPath;
+}
+
+/** The idle limits the client set on its sockets; 0 means none. */
+function armedLimits() {
+  const spy = vi.spyOn(net.Socket.prototype, 'setTimeout');
+  return () => spy.mock.calls.map(([ms]) => ms);
+}
+
+describe('ConduitClient reveal wait', () => {
+  it('waits for the user\'s answer to a reveal with no time limit', async () => {
+    await stubApp();
+    const client = await ConduitClient.connect();
+    const limits = armedLimits();
+    await client.credentialGet('c1', { purpose: 'read it out' });
+    expect(limits().every((ms) => ms === 0)).toBe(true);
+  });
+
+  it('keeps the usual limit on a read without reveal', async () => {
+    await stubApp();
+    const client = await ConduitClient.connect();
+    const limits = armedLimits();
+    await client.credentialGet('c1');
+    expect(limits()).toContain(30_000);
+  });
+});
