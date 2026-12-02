@@ -12,7 +12,6 @@ describe('what an approval mode does with a tool call', () => {
   });
 
   it('follows the approval rules table for every mode and class', () => {
-    // issues/11-approval-rules.md, "What each mode does with each class".
     const table = {
       ask: { look: 'ask_normal', act: 'ask_normal', 'always-ask': 'ask_always' },
       ask_for_changes: { look: 'run', act: 'ask_normal', 'always-ask': 'ask_always' },

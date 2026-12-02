@@ -20,7 +20,7 @@ export interface ToolCallFacts {
 
 const MODES: readonly ApprovalMode[] = ['ask', 'ask_for_changes', 'full_auto'];
 
-/** The external agent mode before the user ever picks one (issues/18-phasing-and-migration.md, decision 9). */
+/** The external agent mode before the user ever picks one: on a fresh install and after the update. */
 export const EXTERNAL_AGENT_MODE_START: ApprovalMode = 'ask_for_changes';
 
 /** The saved external agent mode. A value this build does not know falls back to the mode that asks most. */
