@@ -90,3 +90,7 @@ coverage/
 
 # /verify live-test runs (builds, app data, screenshots, logs)
 .verify/
+
+# Mutation testing (Stryker sandbox, reports and incremental files)
+.stryker-tmp/
+reports/mutation/
