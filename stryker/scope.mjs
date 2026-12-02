@@ -2,6 +2,8 @@
 // tests reach the mark; the report-only config skips every file listed here.
 export const securityParts = [
   'electron/services/secrets/secret-resolver.ts',
+  'electron/services/approval-queue.ts',
+  'electron/services/question-vault.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read
