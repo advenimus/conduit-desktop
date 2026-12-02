@@ -106,10 +106,13 @@ describe('"Allow external agents" switch', () => {
     settings.allow_external_agents = false;
     externalAgentsSettingChanged(true, false, queue);
 
-    expect((await outside).payload).toMatchObject({ code: 'APPROVAL_DENIED' });
-    expect(queue.listPending().map((q) => q.agent_name)).toHaveLength(1);
+    // Checked before anything else answers, so a question left waiting fails here instead of hanging.
+    expect(queue.listPending().map((q) => q.agent_name)).not.toContain('some-program');
+    expect(queue.listPending()).toHaveLength(1);
     queue.denyAll(null);
-    expect((await ours).payload).toMatchObject({ code: 'APPROVAL_DENIED' });
+    const turnedOff = 'External agents were turned off in Conduit.';
+    expect((await outside).payload).toMatchObject({ code: 'APPROVAL_DENIED', message: expect.stringContaining(turnedOff) });
+    expect((await ours).payload).toMatchObject({ code: 'APPROVAL_DENIED', message: expect.not.stringContaining(turnedOff) });
     agentSessionTokens.revoke(token);
   });
 
