@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, type CSSProperties } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, type CSSProperties } from "react";
 import { invoke, listen } from "../../lib/electron";
 import { KeyIcon } from "../../lib/icons";
 import type { CredentialMeta, CredentialDto } from "../../types/credential";
@@ -66,8 +66,8 @@ export default function CredentialPickerApp() {
     return () => unsubs.forEach((u) => u());
   }, [loadCredentials]);
 
-  // Escape to close
-  useEffect(() => {
+  // Escape to close. A layout effect, so a key pressed right after a view change never reaches the previous view's handler.
+  useLayoutEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (view === "detail") {

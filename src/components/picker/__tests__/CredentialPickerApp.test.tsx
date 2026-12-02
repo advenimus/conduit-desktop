@@ -88,6 +88,23 @@ describe("CredentialPickerApp", () => {
     expect(invoke).toHaveBeenCalledWith("picker_close", undefined);
   });
 
+  it("goes back, not closes, on an Escape pressed the moment the credential shows", async () => {
+    const { invoke } = await mount();
+    const pressedOnShow = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!screen.queryByText("Username")) return;
+        observer.disconnect();
+        fireEvent.keyDown(window, { key: "Escape" });
+        resolve();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    fireEvent.keyDown(screen.getByPlaceholderText("Search credentials..."), { key: "Enter" });
+    await pressedOnShow;
+    expect(invoke).not.toHaveBeenCalledWith("picker_close", undefined);
+    expect(await screen.findByPlaceholderText("Search credentials...")).toBeInTheDocument();
+  });
+
   it("shows the unlock prompt when the vault is locked", async () => {
     await mount(async (channel) => (channel === "vault_exists" ? true : channel === "vault_get_type" ? "personal" : false));
     expect(screen.getByText("Vault is locked")).toBeInTheDocument();
