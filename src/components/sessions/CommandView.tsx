@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebglAddon } from "@xterm/addon-webgl";
 import { invoke, listen, type UnlistenFn } from "../../lib/electron";
 import { getTerminalTheme } from "../../lib/terminalTheme";
 import { useSessionStore, vaultOfTab } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
 import { useTerminalFontFamily } from "../../hooks/useTerminalFontFamily";
+import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh";
+import type { TerminalDisplay } from "../../lib/terminalDisplay";
+import { createXtermDisplay } from "../../lib/xtermDisplay";
 import "@xterm/xterm/css/xterm.css";
 import {
   CheckIcon, CircleFilledIcon, ClockIcon, CloseIcon, PlayerPlayIcon, PlayerStopIcon, RefreshIcon
@@ -17,7 +19,7 @@ import { Button } from "../ui";
 // Global registry to preserve Terminal instances across component unmount/remount.
 interface CommandEntry {
   terminal: Terminal;
-  fitAddon: FitAddon;
+  display: TerminalDisplay;
   element: HTMLDivElement;
   started: boolean;
 }
@@ -27,6 +29,7 @@ const commandRegistry = new Map<string, CommandEntry>();
 export function disposeCommandEntry(sessionId: string): void {
   const entry = commandRegistry.get(sessionId);
   if (entry) {
+    entry.display.dispose();
     entry.terminal.dispose();
     commandRegistry.delete(sessionId);
   }
@@ -48,7 +51,7 @@ export default function CommandView({
   const terminalRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
-  const fitAddonRef = useRef<FitAddon | null>(null);
+  const displayRef = useRef<TerminalDisplay | null>(null);
   const startedRef = useRef(false);
   const [status, setStatus] = useState<CommandStatus>("running");
   const [exitCode, setExitCode] = useState<number | null>(null);
@@ -62,13 +65,11 @@ export default function CommandView({
     const existing = commandRegistry.get(sessionId);
     if (existing) {
       terminalRef.current.appendChild(existing.element);
-      fitAddonRef.current = existing.fitAddon;
+      displayRef.current = existing.display;
       startedRef.current = existing.started;
       termRef.current = existing.terminal;
       setTerminal(existing.terminal);
-      requestAnimationFrame(() => {
-        existing.fitAddon.fit();
-      });
+      requestAnimationFrame(() => existing.display.refresh());
       return () => {
         if (existing.element.parentNode) {
           existing.element.parentNode.removeChild(existing.element);
@@ -95,39 +96,19 @@ export default function CommandView({
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    fitAddonRef.current = fitAddon;
 
     term.open(termElement);
 
-    try {
-      const loadWebgl = () => {
-        try {
-          const addon = new WebglAddon();
-          addon.onContextLoss(() => {
-            addon.dispose();
-            requestAnimationFrame(() => {
-              term.refresh(0, term.rows - 1);
-              setTimeout(loadWebgl, 200);
-            });
-          });
-          term.loadAddon(addon);
-        } catch {
-          // Canvas fallback
-        }
-      };
-      loadWebgl();
-    } catch {
-      // WebGL not available
-    }
-
-    fitAddon.fit();
+    const display = createXtermDisplay(term, fitAddon, termElement);
+    display.refresh();
+    displayRef.current = display;
     termRef.current = term;
     setTerminal(term);
 
     // Store in registry for preservation
     commandRegistry.set(sessionId, {
       terminal: term,
-      fitAddon,
+      display,
       element: termElement,
       started: false,
     });
@@ -140,27 +121,15 @@ export default function CommandView({
     };
   }, [sessionId]);
 
-  const refit = useCallback(() => fitAddonRef.current?.fit(), []);
+  const refit = useCallback(() => displayRef.current?.fit(), []);
   useTerminalFontFamily(terminal, refit);
 
-  // Handle resize
+  useTerminalDisplayRefresh(terminalRef, terminal ? displayRef.current : null);
   useEffect(() => {
-    if (!isActive || !fitAddonRef.current) return;
-
-    const handleResize = () => {
-      fitAddonRef.current?.fit();
-    };
-
-    const observer = new ResizeObserver(handleResize);
-    if (terminalRef.current?.parentElement) {
-      observer.observe(terminalRef.current.parentElement);
-    }
-
-    // Fit when becoming active
-    handleResize();
-
-    return () => observer.disconnect();
-  }, [isActive]);
+    if (!isActive || !terminal) return;
+    const frame = requestAnimationFrame(() => displayRef.current?.refresh());
+    return () => cancelAnimationFrame(frame);
+  }, [isActive, terminal]);
 
   // Listen for IPC events
   useEffect(() => {

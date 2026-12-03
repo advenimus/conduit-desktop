@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { invoke, listen, type UnlistenFn } from "../../lib/electron";
 import { getTerminalTheme } from "../../lib/terminalTheme";
@@ -12,6 +11,9 @@ import { buildTerminalFontStack } from "../../lib/terminalFont";
 import { createPathLinkProvider, openTerminalLink } from "../../lib/terminalLinks";
 import { useTerminalFontFamily } from "../../hooks/useTerminalFontFamily";
 import { useWatchOnly } from "../../lib/sessionDriving";
+import type { TerminalDisplay } from "../../lib/terminalDisplay";
+import { createXtermDisplay } from "../../lib/xtermDisplay";
+import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh";
 import "@xterm/xterm/css/xterm.css";
 
 const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
@@ -21,7 +23,7 @@ const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
 // TerminalView. Without this registry, the xterm.js Terminal and its buffer are lost.
 interface TerminalEntry {
   terminal: Terminal;
-  fitAddon: FitAddon;
+  display: TerminalDisplay;
   element: HTMLDivElement;  // the div that xterm.js rendered into
   started: boolean;         // whether terminal_start was already called
 }
@@ -31,6 +33,7 @@ const terminalRegistry = new Map<string, TerminalEntry>();
 export function disposeTerminalEntry(sessionId: string): void {
   const entry = terminalRegistry.get(sessionId);
   if (entry) {
+    entry.display.dispose();
     entry.terminal.dispose();
     terminalRegistry.delete(sessionId);
   }
@@ -73,8 +76,7 @@ export default function TerminalView({
 }: TerminalViewProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
-  const fitAddonRef = useRef<FitAddon | null>(null);
-  const resizeTimeoutRef = useRef<number | null>(null);
+  const displayRef = useRef<TerminalDisplay | null>(null);
   const onTitleChangeRef = useRef(onTitleChange);
   const startedRef = useRef(false);
   useEffect(() => { onTitleChangeRef.current = onTitleChange; }, [onTitleChange]);
@@ -91,13 +93,10 @@ export default function TerminalView({
     if (existing) {
       // Reattach the preserved xterm DOM element into the new container
       terminalRef.current.appendChild(existing.element);
-      fitAddonRef.current = existing.fitAddon;
+      displayRef.current = existing.display;
       startedRef.current = existing.started;
       setTerminal(existing.terminal);
-      // Re-fit to new container dimensions
-      requestAnimationFrame(() => {
-        existing.fitAddon.fit();
-      });
+      requestAnimationFrame(() => existing.display.refresh());
       return () => {
         // On unmount: detach (don't dispose) — preserve in registry
         if (existing.element.parentNode) {
@@ -128,7 +127,6 @@ export default function TerminalView({
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    fitAddonRef.current = fitAddon;
 
     if (isAgentTerminal) {
       term.loadAddon(new WebLinksAddon((_event, uri) => void openTerminalLink(uri)));
@@ -137,34 +135,14 @@ export default function TerminalView({
 
     term.open(termElement);
 
-    try {
-      const loadWebgl = () => {
-        try {
-          const addon = new WebglAddon();
-          addon.onContextLoss(() => {
-            addon.dispose();
-            // Re-render with canvas fallback, then try reloading WebGL
-            requestAnimationFrame(() => {
-              term.refresh(0, term.rows - 1);
-              setTimeout(loadWebgl, 200);
-            });
-          });
-          term.loadAddon(addon);
-        } catch {
-          // Canvas fallback is fine
-        }
-      };
-      loadWebgl();
-    } catch (e) {
-      console.warn("WebGL addon not available:", e);
-    }
-
-    fitAddon.fit();
+    const display = createXtermDisplay(term, fitAddon, termElement);
+    display.refresh();
+    displayRef.current = display;
 
     // Store in registry for preservation
     terminalRegistry.set(sessionId, {
       terminal: term,
-      fitAddon,
+      display,
       element: termElement,
       started: false,
     });
@@ -186,7 +164,7 @@ export default function TerminalView({
     if (terminal) terminal.options.disableStdin = watchOnly;
   }, [terminal, watchOnly]);
 
-  const refit = useCallback(() => fitAddonRef.current?.fit(), []);
+  const refit = useCallback(() => displayRef.current?.fit(), []);
   useTerminalFontFamily(terminal, refit);
 
   // Live-update terminal theme when app theme changes
@@ -228,7 +206,7 @@ export default function TerminalView({
     const size = fontSize ?? settingFontSize;
     if (!size || terminal.options.fontSize === size) return;
     terminal.options.fontSize = size;
-    fitAddonRef.current?.fit();
+    displayRef.current?.fit();
   }, [terminal, isAgentTerminal, fontSize, settingFontSize]);
 
   // Agent terminals: Shift+Enter inserts a new line instead of submitting.
@@ -282,10 +260,10 @@ export default function TerminalView({
 
   // Re-fit and focus when tab becomes active
   useEffect(() => {
-    if (isActive && terminal && fitAddonRef.current) {
+    if (isActive && terminal && displayRef.current) {
       // Defer to next frame so the container has its correct dimensions
       requestAnimationFrame(() => {
-        fitAddonRef.current?.fit();
+        displayRef.current?.refresh();
         // Only focus terminal if no input/textarea currently has focus (prevents stealing from AI panel)
         const active = document.activeElement;
         const isInputFocused = active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA' || (active as HTMLElement)?.isContentEditable;
@@ -296,42 +274,7 @@ export default function TerminalView({
     }
   }, [isActive, terminal]);
 
-  // Handle window resize with debouncing
-  const handleResize = useCallback(() => {
-    if (resizeTimeoutRef.current) {
-      clearTimeout(resizeTimeoutRef.current);
-    }
-
-    resizeTimeoutRef.current = window.setTimeout(() => {
-      if (fitAddonRef.current && terminal) {
-        fitAddonRef.current.fit();
-      }
-    }, 100);
-  }, [terminal]);
-
-  useEffect(() => {
-    window.addEventListener("resize", handleResize);
-
-    if (terminalRef.current) {
-      const resizeObserver = new ResizeObserver(handleResize);
-      resizeObserver.observe(terminalRef.current);
-
-      return () => {
-        window.removeEventListener("resize", handleResize);
-        resizeObserver.disconnect();
-        if (resizeTimeoutRef.current) {
-          clearTimeout(resizeTimeoutRef.current);
-        }
-      };
-    }
-
-    return () => {
-      window.removeEventListener("resize", handleResize);
-      if (resizeTimeoutRef.current) {
-        clearTimeout(resizeTimeoutRef.current);
-      }
-    };
-  }, [handleResize]);
+  useTerminalDisplayRefresh(terminalRef, terminal ? displayRef.current : null);
 
   // Set up data listeners and input handling
   useEffect(() => {
@@ -389,8 +332,8 @@ export default function TerminalView({
     });
 
     const reportSize = async () => {
-      if (fitAddonRef.current) {
-        fitAddonRef.current.fit();
+      if (displayRef.current) {
+        displayRef.current.fit();
         const { cols, rows } = terminal;
         try {
           await invoke("terminal_resize", { sessionId, cols, rows });
