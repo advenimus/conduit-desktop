@@ -17,8 +17,8 @@ export interface VaultOption {
 export type VaultUse = 'one' | 'every' | 'optional';
 
 export type VaultChoice =
-  /** No vault is open, or the request needs none: the single-vault path answers as before. */
-  | { readonly kind: 'front' }
+  /** No vault is open, or the request needs none and names none: it reaches no vault. */
+  | { readonly kind: 'none' }
   | { readonly kind: 'named'; readonly id: string }
   | { readonly kind: 'every' }
   | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly reason?: LockedReasonCode };
@@ -32,7 +32,7 @@ function refused(code: string, message: string): VaultChoice {
   return { kind: 'refused', code, message };
 }
 
-const FRONT: VaultChoice = { kind: 'front' };
+const NONE: VaultChoice = { kind: 'none' };
 
 export function chooseVault(requested: unknown, use: VaultUse, open: readonly VaultOption[]): VaultChoice {
   if (requested !== undefined && requested !== null && typeof requested !== 'string') {
@@ -40,7 +40,7 @@ export function chooseVault(requested: unknown, use: VaultUse, open: readonly Va
   }
   const value = requested?.trim() ?? '';
   if (value !== '') return chooseNamed(value, open);
-  if (use === 'optional' || open.length === 0) return FRONT;
+  if (use === 'optional' || open.length === 0) return NONE;
   if (open.length === 1) return chooseOpenVault(open[0]);
   if (use === 'every') return { kind: 'every' };
   return refused('VAULT_REQUIRED', `Several vaults are open, so say which one with vault (its id or name). Open vaults: ${listedVaults(open)}.`);

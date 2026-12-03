@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * Characterisation: what a manual lock and a soft lock do to open sessions, run through the lock
- * flow and AppState's real session close. Tests under "single-vault rule" describe behaviour the
- * multi-vault work changes on purpose; the rest must keep passing for the one-vault case.
+ * What a manual lock and a soft lock do to open sessions, run through the lock flow and
+ * AppState's real session close: a lock closes its own vault's sessions, and every session once
+ * no other vault is open; a soft lock closes none.
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { LockFlowState } from '../vault-lock-flow.js';
@@ -10,7 +10,7 @@ import type { LockFlowState } from '../vault-lock-flow.js';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false, getVersion: () => '0.0.0' }, BrowserWindow: class {} }));
 
 const { AppState } = await import('../../services/state.js');
-const { lockPersonalVault, softLockPersonalVault } = await import('../vault-lock-flow.js');
+const { lockPersonalVaultOf, softLockVault } = await import('../vault-lock-flow.js');
 const { SessionRegistry, MANUAL, externalAgent } = await import('../../services/session-record.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
 
@@ -22,19 +22,18 @@ function fakeState() {
   let unlocked = true;
   const s = {
     closed,
-    personalLockReason: null as string | null,
-    currentMasterPassword: 'pw' as string | null,
-    vaultWatcher: null,
+    lockReasons: [] as (string | null)[],
     vault: { isUnlocked: () => unlocked, lock: () => void (unlocked = false), setOnMutation: () => undefined, getFilePath: () => '/vaults/mine.conduit' },
     openVaults: new OpenVaultRegistry<{ getFilePath(): string }>(),
     chatStore: { lock: () => undefined },
-    cloudSync: { disable: () => undefined },
-    localBackup: { disable: () => undefined },
+    chatStoreVault: null,
+    stopBackupsOf: () => undefined,
+    setPersonalLockReasonOf: (_v: unknown, reason: string | null) => void s.lockReasons.push(reason),
     appSync: {
-      hasSession: () => unlocked,
-      hasSelectedSession: (): boolean => s.appSync.hasSession(),
-      heldVaults: () => s.openVaults.list('personal').map((o) => ({ lineageId: o.id, vault: s.vault, path: '/vaults/mine.conduit' })),
-      lock: async () => undefined,
+      hasSession: () => true,
+      // The vault stays held while soft-locked, so a manual lock after it still runs.
+      heldVaults: () => [{ lineageId: 'lineage-1', vault: s.vault, path: '/vaults/mine.conduit' }],
+      lockVault: async () => undefined,
     },
     mcpConnections: new SessionRegistry(),
     sessions: new Map<string, unknown>(),
@@ -71,7 +70,7 @@ describe('manual and soft lock', () => {
     const s = fakeState();
     open(s, 'mine', PERSONAL);
     open(s, 'agent', PERSONAL, true);
-    expect(await lockPersonalVault(asFlow(s))).toBe(true);
+    expect(await lockPersonalVaultOf(asFlow(s), 'lineage-1')).toBe(true);
     expect(s.closed).toEqual(['terminals', 'rdp', 'vnc', 'web', 'commands']);
     expect(s.mcpConnections.size).toBe(0);
     expect(s.sessions.size).toBe(0);
@@ -81,21 +80,19 @@ describe('manual and soft lock', () => {
     const s = fakeState();
     open(s, 'mine', PERSONAL);
     open(s, 'agent', PERSONAL, true);
-    softLockPersonalVault(asFlow(s), 'open_elsewhere');
+    softLockVault(asFlow(s), s.vault as never, 'open_elsewhere');
     expect(s.closed).toEqual([]);
     expect([...s.mcpConnections.values()].map((r) => r.session_id)).toEqual(['mine', 'agent']);
     expect(s.vault.isUnlocked()).toBe(false);
-    expect(s.personalLockReason).toBe('open_elsewhere');
+    expect(s.lockReasons).toEqual(['open_elsewhere']);
   });
 
-  it('a manual lock after a soft lock closes the sessions the soft lock kept, and clears the reason', async () => {
+  it('a manual lock after a soft lock closes the sessions the soft lock kept', async () => {
     const s = fakeState();
     open(s, 'mine', PERSONAL);
-    softLockPersonalVault(asFlow(s), 'not_owner');
-    s.appSync.hasSession = () => true;
-    await lockPersonalVault(asFlow(s));
+    softLockVault(asFlow(s), s.vault as never, 'not_owner');
+    await lockPersonalVaultOf(asFlow(s), 'lineage-1');
     expect(s.mcpConnections.size).toBe(0);
-    expect(s.personalLockReason).toBeNull();
   });
 });
 
@@ -112,7 +109,7 @@ describe('per-vault rule: a lock closes only its own vault\'s sessions', () => {
     open(s, 'agent', PERSONAL, true);
     open(s, 'team', TEAM);
     open(s, 'none', null);
-    await lockPersonalVault(asFlow(s));
+    await lockPersonalVaultOf(asFlow(s), 'lineage-1');
     expect(s.closed).toEqual(['terminal:personal', 'terminal:agent']);
     expect([...s.mcpConnections.values()].map((r) => r.session_id)).toEqual(['team', 'none']);
   });
@@ -123,24 +120,24 @@ describe('per-vault rule: a lock closes only its own vault\'s sessions', () => {
     open(s, 'personal', PERSONAL);
     open(s, 'team', TEAM);
     open(s, 'none', null);
-    await lockPersonalVault(asFlow(s));
+    await lockPersonalVaultOf(asFlow(s), 'lineage-1');
     expect(s.closed).toEqual(['terminals', 'rdp', 'vnc', 'web', 'commands']);
     expect(s.mcpConnections.size).toBe(0);
   });
 
-  it('a soft lock records its reason on the personal vault only; an open team vault has none', () => {
+  it('a soft lock records its reason on that personal vault only; an open team vault has none', () => {
     const state = AppState.getInstance();
     const team = { getFilePath: () => '/team/tv-1.conduit' };
+    const mine = { getFilePath: () => '/vaults/mine.conduit' };
     state.openVaults.open({ id: 'tv-1', kind: 'team', vault: team as never });
-    state.openVaults.open({ id: 'lineage-1', kind: 'personal', vault: state.vault });
+    state.openVaults.open({ id: 'lineage-1', kind: 'personal', vault: mine as never });
     try {
-      state.personalLockReason = 'open_elsewhere';
+      state.setPersonalLockReasonOf(mine as never, 'open_elsewhere');
       expect(state.openVaults.lockReason('lineage-1')).toBe('open_elsewhere');
       expect(state.openVaults.lockReason('tv-1')).toBeNull();
     } finally {
       state.openVaults.close('tv-1');
       state.openVaults.close('lineage-1');
-      state.personalLockReason = null;
     }
   });
 });

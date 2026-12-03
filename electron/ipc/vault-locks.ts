@@ -15,9 +15,9 @@ function errName(err: unknown): string {
   return err instanceof Error ? err.name : 'Error';
 }
 
-/** Closes one open team vault (default: the one in front) and its sessions. True when it was open. */
-export async function lockTeamVault(state: TeamLockState, vaultId: string | null = state.teamVaultManager.getActiveVaultId()): Promise<boolean> {
-  if (vaultId === null || !state.teamVaultManager.openVaultIds().includes(vaultId)) return false;
+/** Closes one open team vault and its sessions. True when it was open. */
+export async function lockTeamVault(state: TeamLockState, vaultId: string): Promise<boolean> {
+  if (!state.teamVaultManager.openVaultIds().includes(vaultId)) return false;
   try {
     await state.closeSessionsOf([{ kind: 'team', vaultId }]);
   } catch (err) {
@@ -54,7 +54,7 @@ export async function lockOneVault(state: LockOneState, vaultId: string, cause: 
   return lockPersonalVaultOf(state, vaultId, cause);
 }
 
-/** Something a lock would act on: an unlocked or opening personal vault, or an open team vault. */
-export function hasVaultToLock(state: Pick<LockAllState, 'vault' | 'appSync' | 'teamVaultManager'>): boolean {
-  return state.vault.isUnlocked() || state.appSync.hasSession() || state.teamVaultManager.openVaultIds().length > 0;
+/** Something a lock would act on: an open or opening personal vault, or an open team vault. */
+export function hasVaultToLock(state: Pick<LockAllState, 'appSync' | 'teamVaultManager'>): boolean {
+  return state.appSync.hasSession() || state.teamVaultManager.openVaultIds().length > 0;
 }

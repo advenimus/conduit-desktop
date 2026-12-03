@@ -34,12 +34,11 @@ export class StartupAttempts {
   }
 
   /** The vault a request is for: the one it names when planned; with no id, the only vault planned, never one of several. */
-  plannedId(vaultId: string | null): string | null {
-    if (vaultId === null) return this.planned.length === 1 ? this.planned[0] : null;
+  plannedId(vaultId: string): string | null {
     return this.planned.includes(vaultId) ? vaultId : null;
   }
 
-  attemptFor(vaultId: string | null): StartupAttempt | null {
+  attemptFor(vaultId: string): StartupAttempt | null {
     const id = this.plannedId(vaultId);
     return id === null ? null : (this.byVault.get(id) ?? null);
   }

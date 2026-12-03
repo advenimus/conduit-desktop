@@ -57,10 +57,7 @@ export interface DashboardVault {
 }
 
 export interface DashboardDeps {
-  /**
-   * The open vault a call names; null (the locked answers) when it is not open and unlocked. An
-   * older caller that names none (undefined) gets the vault in front.
-   */
+  /** The open vault a call names; null (the locked answers) when it names none or it is not open and unlocked. */
   vault(vaultId: unknown): DashboardVault | null;
   /** Opens the store on first use. */
   historyStore(): ConnectionHistoryStore;
@@ -90,13 +87,8 @@ export interface DashboardVaultSource {
 
 /** The part of AppState the default deps read (tests pass a fake). */
 export interface DashboardAppState {
-  readonly vault: DashboardVaultSource;
   readonly openVaults: {
     get(id: string): { kind: 'personal' | 'team'; vault: DashboardVaultSource; lockReason: unknown } | null;
-  };
-  readonly teamVaultManager: {
-    getActiveVault(): DashboardVaultSource | null;
-    getActiveVaultId(): string | null;
   };
 }
 
@@ -145,11 +137,7 @@ function namedDashboardVault(state: DashboardAppState, vaultId: unknown): Dashbo
 export function defaultDeps(state: DashboardAppState = AppState.getInstance()): DashboardDeps {
   let store: ConnectionHistoryStore | null = null;
   return {
-    vault: (vaultId) => {
-      if (vaultId !== undefined) return namedDashboardVault(state, vaultId);
-      const team = state.teamVaultManager.getActiveVault();
-      return dashboardVault(team ?? state.vault, team ? state.teamVaultManager.getActiveVaultId() : null);
-    },
+    vault: (vaultId) => namedDashboardVault(state, vaultId),
     historyStore: () => {
       store ??= ConnectionHistoryStore.open(path.join(getDataDir(), HISTORY_FILE_NAME));
       return store;

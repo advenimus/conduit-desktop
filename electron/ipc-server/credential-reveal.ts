@@ -9,7 +9,7 @@ import { formatSecretRef } from '../services/secrets/secret-refs.js';
 import { agentDisplayName } from './agent-names.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import type { AgentIdentity } from './session-claims.js';
-import { frontVault, type RequestVault, type FrontVaultState } from './request-vault.js';
+import type { RequestVault } from './request-vault.js';
 import { vaultFailure } from './vault-guard.js';
 
 interface RevealCredential {
@@ -38,7 +38,7 @@ interface RevealVault {
   getEntryMeta(id: string): { name: string; config: Record<string, unknown> };
 }
 
-export type RevealState = FrontVaultState & { approvalQueue: ApprovalQueue };
+export type RevealState = { approvalQueue: ApprovalQueue };
 
 function labelOf(reached: RequestVault): { vault?: { id: string; name: string } } {
   const label = reached.reached()[0]?.label ?? null;
@@ -53,7 +53,7 @@ export async function credentialGetResponse(
   payload: Record<string, unknown>,
   state: RevealState,
   agent: AgentIdentity | null,
-  reached: RequestVault = frontVault(state),
+  reached: RequestVault,
 ): Promise<IpcResponse> {
   const id = typeof payload.id === 'string' ? payload.id : '';
   const vault = reached.unlocked() as RevealVault | null;

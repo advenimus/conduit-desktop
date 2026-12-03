@@ -17,6 +17,7 @@ import SessionConflictDialog from "../SessionConflictDialog";
 import TakeoverDialog from "../TakeoverDialog";
 import WaitingForDriveDialog from "../WaitingForDriveDialog";
 import { useSyncStore } from "../../../stores/syncStore";
+import { useVaultStore } from "../../../stores/vaultStore";
 import { freezeHolders } from "../../../lib/native-freeze";
 import { clickScrim, closeButton, pressEscape, topPanel } from "../../common/__tests__/dialogClose";
 import type { RecentlyDeletedItem } from "../../../types/sync";
@@ -34,6 +35,10 @@ beforeEach(() => {
   invoke.mockImplementation(async (channel) => LISTS[channel] ?? null);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useSyncStore.setState({ view: { kind: "recently-deleted" }, displaced: null, sessionConflict: null, conflicts: [] });
+  useVaultStore.setState({
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/v/Vault.conduit", unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
 });
 
 afterEach(() => {
@@ -67,7 +72,7 @@ const ESCAPE_RUNS: readonly EscapeCase[] = [
   {
     title: "Two copies of this vault",
     render: () => <DifferentCopiesDialog prompt={{ kind: "different-copies", id: "p1", deviceUuid: "u", deviceName: "MacBook", theirs: hint, ours: hint }} />,
-    closed: () => waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_dismiss_prompt", { promptId: "p1" })),
+    closed: () => waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_dismiss_prompt", { promptId: "p1", lineageId: "L" })),
   },
   {
     title: "Vault locked",

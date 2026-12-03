@@ -1,17 +1,16 @@
 // @vitest-environment node
 /**
- * AppState keeps backups per open personal vault: its cloudSync, localBackup, vaultWatcher and
- * currentMasterPassword are the selected vault's, and the window is shown the selected vault's
- * backup state.
+ * AppState keeps backups per open personal vault, each found by naming its vault, and the window
+ * is shown the backup state of the personal vault in front only.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ConduitVault } from '../vault/vault.js';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false, getVersion: () => '0.0.0' }, BrowserWindow: class {} }));
 
 const { AppState } = await import('../state.js');
 
-type Vault = ReturnType<typeof AppState.getInstance>['vault'];
-const fakeVault = (name: string) => ({ name, isUnlocked: () => true, lock: () => undefined, getFilePath: () => `/vaults/${name}.conduit` }) as unknown as Vault;
+const fakeVault = (name: string) => ({ name, isUnlocked: () => true, lock: () => undefined, getFilePath: () => `/vaults/${name}.conduit` }) as unknown as ConduitVault;
 
 function withTwoOpenVaults() {
   const state = AppState.getInstance();
@@ -24,87 +23,69 @@ function withTwoOpenVaults() {
   const sent: [string, unknown][] = [];
   const win = { on: () => undefined, isDestroyed: () => false, webContents: { send: (c: string, p: unknown) => void sent.push([c, p]) } };
   state.setMainWindow(win as never);
-  const before = state.vault;
-  return { state, a, b, sent, restore: () => void (state.vault = before) };
+  state.openVaults.open({ id: 'lineage-A', kind: 'personal', vault: a });
+  state.openVaults.open({ id: 'lineage-B', kind: 'personal', vault: b });
+  const cleanup = () => {
+    for (const id of ['lineage-A', 'lineage-B']) state.openVaults.close(id);
+    state.stopBackupsOf(a);
+    state.stopBackupsOf(b);
+  };
+  return { state, a, b, sent, cleanup };
 }
 
-afterEach(() => {
-  AppState.getInstance().stopBackupsOf(AppState.getInstance().vault);
-  vi.restoreAllMocks();
-});
+afterEach(() => vi.restoreAllMocks());
 
 describe('backups per open vault in AppState', () => {
-  it('each open vault has its own backup services and master password; the fields are the selected vault\'s', () => {
-    const { state, a, b, restore } = withTwoOpenVaults();
+  it('each open vault has its own backup services and master password', () => {
+    const { state, a, b, cleanup } = withTwoOpenVaults();
     try {
-      state.vault = a;
-      const cloudA = state.cloudSync;
-      state.currentMasterPassword = 'pw-a';
-      state.vault = b;
-      expect(state.cloudSync).not.toBe(cloudA);
-      expect(state.currentMasterPassword).toBeNull();
-      state.currentMasterPassword = 'pw-b';
-      state.vault = a;
-      expect(state.cloudSync).toBe(cloudA);
-      expect(state.currentMasterPassword).toBe('pw-a');
+      state.backupSlotOf(a).currentMasterPassword = 'pw-a';
+      expect(state.backupSlotOf(b).cloudSync).not.toBe(state.backupSlotOf(a).cloudSync);
+      expect(state.backupSlotOf(b).currentMasterPassword).toBeNull();
+      expect(state.backupSlotOf(a).currentMasterPassword).toBe('pw-a');
     } finally {
-      state.stopBackupsOf(a);
-      state.stopBackupsOf(b);
-      restore();
+      cleanup();
     }
   });
 
   it('stopping vault A\'s backups leaves vault B\'s password and services', () => {
-    const { state, a, b, restore } = withTwoOpenVaults();
+    const { state, a, b, cleanup } = withTwoOpenVaults();
     try {
-      state.vault = b;
-      state.currentMasterPassword = 'pw-b';
-      const cloudB = state.cloudSync;
-      state.vault = a;
-      state.currentMasterPassword = 'pw-a';
+      state.backupSlotOf(b).currentMasterPassword = 'pw-b';
+      const cloudB = state.backupSlotOf(b).cloudSync;
+      state.backupSlotOf(a).currentMasterPassword = 'pw-a';
       state.stopBackupsOf(a);
-      expect(state.currentMasterPassword).toBeNull();
-      state.vault = b;
-      expect(state.cloudSync).toBe(cloudB);
-      expect(state.currentMasterPassword).toBe('pw-b');
+      expect(state.backupSlotOf(a).currentMasterPassword).toBeNull();
+      expect(state.backupSlotOf(b).cloudSync).toBe(cloudB);
+      expect(state.backupSlotOf(b).currentMasterPassword).toBe('pw-b');
     } finally {
-      state.stopBackupsOf(b);
-      restore();
+      cleanup();
     }
   });
 
-  it('the window hears only the selected vault\'s backup state', () => {
-    const { state, a, b, sent, restore } = withTwoOpenVaults();
+  it('the window hears only the backup state of the personal vault in front', () => {
+    const { state, a, b, sent, cleanup } = withTwoOpenVaults();
     try {
-      state.vault = a;
-      const cloudA = state.cloudSync;
-      state.vault = b;
+      const cloudA = state.backupSlotOf(a).cloudSync;
+      const cloudB = state.backupSlotOf(b).cloudSync;
       sent.length = 0;
       cloudA.disable();
       expect(sent).toEqual([]);
-      state.cloudSync.disable();
+      cloudB.disable();
       expect(sent.map(([c]) => c)).toEqual(['cloud-sync:state-changed']);
     } finally {
-      state.stopBackupsOf(a);
-      state.stopBackupsOf(b);
-      restore();
+      cleanup();
     }
   });
 
   it('bringing another open vault to front shows that vault\'s backup state', () => {
-    const { state, a, b, sent, restore } = withTwoOpenVaults();
+    const { state, sent, cleanup } = withTwoOpenVaults();
     try {
-      state.vault = b;
-      state.openVaults.open({ id: 'lineage-A', kind: 'personal', vault: a });
       sent.length = 0;
       state.selectOpenVault('lineage-A');
-      expect(state.vault).toBe(a);
       expect(sent.map(([c]) => c)).toEqual(expect.arrayContaining(['cloud-sync:state-changed', 'local-backup:state-changed']));
     } finally {
-      state.openVaults.close('lineage-A');
-      state.stopBackupsOf(a);
-      state.stopBackupsOf(b);
-      restore();
+      cleanup();
     }
   });
 });

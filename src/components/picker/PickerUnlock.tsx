@@ -49,7 +49,7 @@ export default function PickerUnlock({ vaultType, vaultExists, onUnlocked, onSho
     setError(null);
     setLoading(true);
     try {
-      await invoke("vault_unlock", { masterPassword: password });
+      await invoke("vault_unlock", { filePath: await invoke<string>("vault_get_path"), masterPassword: password });
       onUnlocked();
     } catch (err) {
       setError(errorText(err, "Wrong password"));

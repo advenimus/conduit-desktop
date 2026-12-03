@@ -9,8 +9,8 @@ const invoke = vi.fn(async (channel: string): Promise<unknown> => (channel === "
 const nextTask = () => new Promise<void>((r) => setTimeout(r, 1));
 let unwatch: () => void = () => {};
 
-function status(currentOn: boolean): StartupStatus {
-  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVault: { kind: "personal", path: VAULT, lineageId: "L1" }, savedPath: VAULT, currentOn };
+function status(on: boolean): StartupStatus {
+  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVaults: [{ kind: "personal", path: VAULT, lineageId: "L1" }], savedPaths: [VAULT], onVaultIds: on ? ["L1"] : [] };
 }
 
 beforeEach(() => {
@@ -26,15 +26,15 @@ afterEach(() => {
 });
 
 describe("the quiet indicator follows every unlock and lock (docs/AUTO_UNLOCK.md 2.7)", () => {
-  it("a typed unlock after a lock brings currentOn back; a lock clears it", async () => {
+  it("a typed unlock after a lock brings the vault's id back into onVaultIds; a lock clears it", async () => {
     unlocked = true;
     useVaultStore.setState({ isUnlocked: true });
     await nextTask();
-    expect(useStartupVaultStore.getState().status?.currentOn).toBe(true);
+    expect(useStartupVaultStore.getState().status?.onVaultIds).toEqual(["L1"]);
     unlocked = false;
     useVaultStore.setState({ isUnlocked: false });
     await nextTask();
-    expect(useStartupVaultStore.getState().status?.currentOn).toBe(false);
+    expect(useStartupVaultStore.getState().status?.onVaultIds).toEqual([]);
   });
 
   it("ignores vault store changes that are not an unlock, a lock or a switch", async () => {

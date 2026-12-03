@@ -125,8 +125,8 @@ describe("the Vaults panel with several vaults", () => {
     expect(within(sectionOf("Clients")).getByRole("button", { name: "Lock Clients" })).toBeTruthy();
   });
 
-  it("marks the vault in front that unlocks by itself on this computer, and no other", async () => {
-    useStartupVaultStore.setState({ status: { currentOn: true } } as never);
+  it("marks each open personal vault that unlocks by itself on this computer, and no other", async () => {
+    useStartupVaultStore.setState({ status: { onVaultIds: ["lin-home"] } } as never);
     await setup();
     const marked = [...document.querySelectorAll("[data-cv-auto-unlock-indicator]")];
     useStartupVaultStore.setState({ status: null } as never);

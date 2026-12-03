@@ -132,7 +132,7 @@ function inOpeningOrder(steps: readonly StartupStep[]): StartupStep[] {
 function singlePlan(only: StartupStep | MissingVault): StartupPlan {
   if (!isStep(only)) return { kind: 'hub', missing: only };
   if (only.kind === 'team') return only;
-  return { kind: 'personal', path: only.path, name: only.name, auto: only.auto };
+  return { kind: 'personal', path: only.path, name: only.name, auto: only.auto, vaultId: only.vaultId };
 }
 
 function autoIdsOf(steps: readonly StartupStep[]): string[] {

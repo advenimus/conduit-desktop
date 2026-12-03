@@ -144,12 +144,10 @@ describe('the team audit log follows the named vault', () => {
   });
 });
 
-describe('an older caller that names no vault', () => {
-  it('still reaches the vault in front', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+describe('a caller that names no vault', () => {
+  it('is refused and reaches no vault, not even the one in front', async () => {
+    await expect(invoke('folder_create', { name: 'New' })).rejects.toThrow(NO_VAULT_NAMED_MESSAGE);
 
-    await invoke('folder_create', { name: 'New' });
-
-    expect(touched(state.log)).toEqual(['T']);
+    expect(touched(state.log)).toEqual([]);
   });
 });

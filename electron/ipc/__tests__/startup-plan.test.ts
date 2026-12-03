@@ -90,9 +90,9 @@ function plan(over: Partial<StartupPlanInput> & { facts?: Record<string, Facts>;
 
 describe('the start plan with one vault keeps the plan of a single startup vault', () => {
   it('opens a vault with a saved unlock automatically, and asks for one without', () => {
-    expect(plan()).toEqual({ plan: { kind: 'personal', path: WORK.path, name: 'Work', auto: true }, autoVaultIds: ['L1'] });
+    expect(plan()).toEqual({ plan: { kind: 'personal', path: WORK.path, name: 'Work', auto: true, vaultId: 'L1' }, autoVaultIds: ['L1'] });
     expect(plan({ facts: { [WORK.path]: { entryExists: false } } })).toEqual({
-      plan: { kind: 'personal', path: WORK.path, name: 'Work', auto: false },
+      plan: { kind: 'personal', path: WORK.path, name: 'Work', auto: false, vaultId: 'L1' },
       autoVaultIds: [],
     });
   });
@@ -156,7 +156,7 @@ describe('the start plan with several vaults', () => {
 
   it('a vault already open is left alone', () => {
     expect(plan({ startup: [WORK, HOME, TEAM], facts: { [HOME.path]: { alreadyOpen: true } }, openTeams: ['t1'] })).toEqual({
-      plan: { kind: 'personal', path: WORK.path, name: 'Work', auto: true },
+      plan: { kind: 'personal', path: WORK.path, name: 'Work', auto: true, vaultId: 'L1' },
       autoVaultIds: ['L1'],
     });
     expect(plan({ startup: [WORK, TEAM], facts: { [WORK.path]: { alreadyOpen: true } }, openTeams: ['t1'] })).toEqual({ plan: { kind: 'hub' }, autoVaultIds: [] });
@@ -171,7 +171,7 @@ describe('the start plan with several vaults', () => {
       plan: { kind: 'several', steps: [step(HOME, true), step(NOTES, false)], missing: [] },
       autoVaultIds: ['L2'],
     });
-    expect(plan({ startup: [WORK, TEAM, { ...HOME, lineageId: null }], rearmed: new Set(['L1']) }).plan).toEqual({ kind: 'personal', path: WORK.path, name: 'Work', auto: true });
+    expect(plan({ startup: [WORK, TEAM, { ...HOME, lineageId: null }], rearmed: new Set(['L1']) }).plan).toEqual({ kind: 'personal', path: WORK.path, name: 'Work', auto: true, vaultId: 'L1' });
     expect(plan({ startup: [WORK, TEAM], rearmed: new Set() }).plan).toEqual({ kind: 'hub' });
   });
 });

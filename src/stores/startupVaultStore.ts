@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
 import { useSyncStore } from "./syncStore";
-import { useVaultStore } from "./vaultStore";
+import { personalInFront, useVaultStore } from "./vaultStore";
 import { classifyUnlockError, type UnlockOptions } from "./vault-unlock-errors";
 import { unlockSucceeded } from "./vault-sync-hooks";
 
@@ -17,29 +17,25 @@ export interface StartupStatus {
   readonly platform: string;
   readonly store: { readonly usable: boolean; readonly reason: "ok" | "unavailable" | "weak" | string; readonly storeName: string };
   /** Every vault set to open at start, in order; null keeps the last team vault rule, [] is the Vault Hub. */
-  readonly startupVaults?: readonly StartupItem[] | null;
+  readonly startupVaults: readonly StartupItem[] | null;
   /** The files of the startup vaults with a saved unlock. */
-  readonly savedPaths?: readonly string[];
-  /** The single form: the Vault Hub, the one startup vault, or the first of several. */
-  readonly startupVault: StartupVault | null;
-  /** The first saved path, else null. */
-  readonly savedPath: string | null;
-  /** The personal vault in front is unlocked and has a saved unlock. */
-  readonly currentOn: boolean;
+  readonly savedPaths: readonly string[];
+  /** The open personal vaults (by lineage id) that are unlocked and have a saved unlock. */
+  readonly onVaultIds: readonly string[];
 }
 
-/** Every startup vault; read from the single form when main sent only that. */
+/** Every startup vault. */
 export function startupVaultsOf(status: StartupStatus | null): readonly StartupItem[] | null {
-  if (status === null) return null;
-  if (status.startupVaults !== undefined) return status.startupVaults;
-  const sv = status.startupVault;
-  if (sv === null) return null;
-  return sv.kind === "hub" ? [] : [sv];
+  return status === null ? null : status.startupVaults;
 }
 
 export function savedPathsOf(status: StartupStatus | null): readonly string[] {
-  if (status === null) return [];
-  return status.savedPaths ?? (status.savedPath ? [status.savedPath] : []);
+  return status === null ? [] : status.savedPaths;
+}
+
+/** Automatic unlock is on for this open personal vault (its lineage id). */
+export function autoUnlockOnFor(status: StartupStatus | null, vaultId: string | null): boolean {
+  return status !== null && vaultId !== null && status.onVaultIds.includes(vaultId);
 }
 
 export function opensAtStartup(status: StartupStatus | null, vault: { readonly path: string } | { readonly teamVaultId: string }): boolean {
@@ -169,7 +165,7 @@ export const useStartupVaultStore = create<StartupVaultState>((set, get) => ({
   },
 
   enable: async (proof) => {
-    const status = await invoke<StartupStatus>("auto_unlock_enable", { proof });
+    const status = await invoke<StartupStatus>("auto_unlock_enable", { vaultId: personalInFront(useVaultStore.getState()), proof });
     set({ status, fallback: null });
     return status;
   },

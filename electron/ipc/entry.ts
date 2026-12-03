@@ -34,17 +34,17 @@ export function registerEntryHandlers(): void {
 
   // ── entry_list ──────────────────────────────────────────────────
   ipcMain.handle('entry_list', async (_e, args?: Named<object>) => {
-    return listedVault(state, args, 'entry_list')?.listEntries() ?? [];
+    return listedVault(state, args)?.listEntries() ?? [];
   });
 
   // ── entry_get (metadata only) ─────────────────────────────────
   ipcMain.handle('entry_get', async (_e, args: Named<{ id: string }>) => {
-    return vaultFor(state, args, 'entry_get').vault.getEntryMeta(args.id);
+    return vaultFor(state, args).vault.getEntryMeta(args.id);
   });
 
   // ── entry_get_full (with decrypted secrets) ───────────────────
   ipcMain.handle('entry_get_full', async (_e, args: Named<{ id: string }>) => {
-    return vaultFor(state, args, 'entry_get_full').vault.getEntry(args.id);
+    return vaultFor(state, args).vault.getEntry(args.id);
   });
 
   // ── entry_create ──────────────────────────────────────────────
@@ -68,7 +68,7 @@ export function registerEntryHandlers(): void {
     credential_type?: string | null;
     totp_secret?: string | null;
   }>) => {
-    const target = vaultFor(state, args, 'entry_create');
+    const target = vaultFor(state, args);
     checkConnectionLimit(state, target, args.entry_type);
 
     const { entry, converted } = createWithSecrets(target.vault, {
@@ -103,7 +103,7 @@ export function registerEntryHandlers(): void {
 
   // ── entry_duplicate ────────────────────────────────────────────
   ipcMain.handle('entry_duplicate', async (_e, args: Named<{ id: string }>) => {
-    const target = vaultFor(state, args, 'entry_duplicate');
+    const target = vaultFor(state, args);
     const vault = target.vault;
     const original = vault.getEntryMeta(args.id);
     checkConnectionLimit(state, target, original.entry_type);
@@ -144,7 +144,7 @@ export function registerEntryHandlers(): void {
     credential_type?: string | null;
     totp_secret?: string | null;
   }>) => {
-    const target = vaultFor(state, args, 'entry_update');
+    const target = vaultFor(state, args);
     const vault = target.vault;
     const { id, vaultId: _vaultId, ...input } = args;
 
@@ -201,7 +201,7 @@ export function registerEntryHandlers(): void {
 
   // ── entry_delete ──────────────────────────────────────────────
   ipcMain.handle('entry_delete', async (_e, args: Named<{ id: string }>) => {
-    const target = vaultFor(state, args, 'entry_delete');
+    const target = vaultFor(state, args);
     let entryName: string | undefined;
     let entryType: string | undefined;
     try {
@@ -226,7 +226,7 @@ export function registerEntryHandlers(): void {
     _e,
     args: Named<{ id: string; folder_id?: string | null; parent_entry_id?: string | null }>,
   ) => {
-    const target = vaultFor(state, args, 'entry_move');
+    const target = vaultFor(state, args);
     const vault = target.vault;
     let meta: { name?: string; folder_id?: string | null; parent_entry_id?: string | null } = {};
     try {
@@ -264,14 +264,14 @@ export function registerEntryHandlers(): void {
 
   // ── entry_resolve_credential ──────────────────────────────────
   ipcMain.handle('entry_resolve_credential', async (_e, args: Named<{ id: string }>) => {
-    const target = vaultFor(state, args, 'entry_resolve_credential');
+    const target = vaultFor(state, args);
     if (isEntryTierLockedIn(state, target, args.id)) throw new Error(ENTRY_TIER_LOCKED_MESSAGE);
     return target.vault.resolveCredential(args.id);
   });
 
   // ── entry_open_external ─────────────────────────────────────
   ipcMain.handle('entry_open_external', async (_e, args: Named<{ id: string }>) => {
-    const target = vaultFor(state, args, 'entry_open_external');
+    const target = vaultFor(state, args);
     const entry = target.vault.getEntryMeta(args.id);
     if (!entry) throw new Error(`Entry not found: ${args.id}`);
 

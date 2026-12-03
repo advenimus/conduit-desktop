@@ -4,7 +4,6 @@ export const securityParts = [
   'electron/services/secrets/secret-resolver.ts',
   'mcp/src/tool-classes.ts',
   'electron/services/approval-queue.ts',
-  'electron/services/question-vault.ts',
   'electron/ipc-server/external-agents.ts',
   'electron/services/agent-session-tokens.ts',
   'electron/services/request-caller.ts',
@@ -54,6 +53,7 @@ export const securityParts = [
   'src/stores/vault-entries.ts',
   'src/components/vault-panel/panel-vaults.ts',
   'src/components/entries/treeDrag.ts',
+  'electron/ipc/personal-target.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

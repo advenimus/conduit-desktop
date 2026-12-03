@@ -10,12 +10,12 @@ export function registerCredentialHandlers(state: AppState): void {
   // ── Credential CRUD (legacy compat) ──────────────────────────────
 
   ipcMain.handle('credential_list', async (_e, args?: { vaultId?: unknown }) => {
-    return listedVault(state, args, 'credential_list')?.listCredentials() ?? [];
+    return listedVault(state, args)?.listCredentials() ?? [];
   });
 
   ipcMain.handle('credential_get', async (_e, args: CredentialArgs) => {
     const { id } = args as { id: string };
-    return vaultFor(state, args, 'credential_get').vault.getCredential(id);
+    return vaultFor(state, args).vault.getCredential(id);
   });
 
   ipcMain.handle('credential_create', async (_e, args: CredentialArgs) => {
@@ -49,7 +49,7 @@ export function registerCredentialHandlers(state: AppState): void {
     if (totp_period) config.totp_period = totp_period;
     if (ssh_auth_method) config.ssh_auth_method = ssh_auth_method;
 
-    const credential = vaultFor(state, args, 'credential_create').vault.createCredential({
+    const credential = vaultFor(state, args).vault.createCredential({
       name,
       username,
       password,
@@ -93,7 +93,7 @@ export function registerCredentialHandlers(state: AppState): void {
       ssh_auth_method?: string | null;
     };
 
-    const target = vaultFor(state, args, 'credential_update');
+    const target = vaultFor(state, args);
 
     // Build config update from metadata
     const hasConfigUpdates = public_key !== undefined || fingerprint !== undefined
@@ -173,6 +173,6 @@ export function registerCredentialHandlers(state: AppState): void {
 
   ipcMain.handle('credential_delete', async (_e, args: CredentialArgs) => {
     const { id } = args as { id: string };
-    vaultFor(state, args, 'credential_delete').vault.deleteCredential(id);
+    vaultFor(state, args).vault.deleteCredential(id);
   });
 }

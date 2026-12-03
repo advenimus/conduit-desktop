@@ -1,4 +1,4 @@
-import { useVaultStore } from "../../stores/vaultStore";
+import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore, type TeamVaultSummary } from "../../stores/teamStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useEntryStore } from "../../stores/entryStore";
@@ -7,7 +7,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import {
   ArrowsExchangeIcon, CheckIcon, ChevronRightIcon, FolderOpenIcon, LockIcon, LockOpenIcon, NetworkIcon, PlusIcon, UsersIcon
 } from "../../lib/icons";
-import { useStartupVaultStore } from "../../stores/startupVaultStore";
+import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
 import { openVaultFile } from "./open-vault-file";
@@ -56,7 +56,8 @@ export default function VaultSwitcherMenu({ onClose, align = "left" }: VaultSwit
     useVaultStore();
   const { teamVaults, myRole, team } = useTeamStore();
   const { isTeamMember, authMode } = useAuthStore();
-  const autoUnlockOn = useStartupVaultStore((s) => s.status?.currentOn ?? false);
+  const personalId = useVaultStore(personalInFront);
+  const autoUnlockOn = useStartupVaultStore((s) => autoUnlockOnFor(s.status, personalId));
 
   const openPaths = openVaults.flatMap((v) => (v.kind === "personal" && v.path ? [v.path] : []));
   const openTeamIds = new Set(openVaults.filter((v) => v.kind === "team").map((v) => v.id));

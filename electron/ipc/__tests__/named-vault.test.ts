@@ -68,18 +68,8 @@ describe('listedVault', () => {
     expect(listedVault(twoVaults(), args)).toBeNull();
   });
 
-  it('is the unlocked vault in front for an older caller that sends no arguments', () => {
-    const state = twoVaults();
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    expect(listedVault(state, undefined)).toBe(state.front);
-  });
-
-  it('is null for the vault in front of an older caller when it is locked', () => {
-    const state = { ...twoVaults(), getActiveVault: () => vault('front', false) };
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    expect(listedVault(state, {})).toBeNull();
+  it.each([undefined, {}])('is null for a caller that names no vault, whichever vault is in front (%o)', (args) => {
+    expect(listedVault(twoVaults(), args)).toBeNull();
   });
 });
 
@@ -111,11 +101,10 @@ describe('logVaultAudit', () => {
     expect(recordAuditEvent).not.toHaveBeenCalled();
   });
 
-  it('writes nothing for a personal vault that carries a team id, or a fallback with no id', () => {
+  it('writes nothing for a personal vault that carries a team id', () => {
     const { state, recordAuditEvent } = auditState();
 
     logVaultAudit(state as never, { id: 'lin-A', kind: 'personal', teamId: 'team-1' }, { action: 'entry_create' });
-    logVaultAudit(state as never, { id: null, kind: 'team', teamId: 'team-1' }, { action: 'entry_create' });
 
     expect(recordAuditEvent).not.toHaveBeenCalled();
   });
@@ -141,23 +130,7 @@ describe('vaultFor', () => {
     expect(() => vaultFor(twoVaults(), { vaultId: null })).toThrow(NO_VAULT_NAMED_MESSAGE);
   });
 
-  it('falls back to the vault in front only for a caller that sends no vault at all', () => {
-    const state = twoVaults();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const target = vaultFor(state, {}, 'entry_list');
-
-    expect(target).toEqual({ id: 'tv-clinic', kind: 'team', teamId: 'team-1', vault: state.front });
-    expect(vaultFor(state, undefined).vault).toBe(state.front);
-    expect(warn).toHaveBeenCalledWith('[vault] entry_list named no vault; using the vault in front');
-    warn.mockRestore();
-  });
-
-  it('the fallback with no vault in front is a personal vault with no id', () => {
-    const state = twoVaults();
-    state.openVaults.activate(null);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    expect(vaultFor(state, {})).toEqual({ id: null, kind: 'personal', teamId: null, vault: state.front });
+  it.each([undefined, {}])('refuses a caller that names no vault, never using the vault in front (%o)', (args) => {
+    expect(() => vaultFor(twoVaults(), args)).toThrow(NO_VAULT_NAMED_MESSAGE);
   });
 });

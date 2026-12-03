@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { invoke } from "../../lib/electron";
-import { useVaultStore } from "../../stores/vaultStore";
+import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { toast } from "../common/Toast";
 import { Button, Callout, Dialog, FormField, TextInput } from "../ui";
@@ -46,6 +46,7 @@ export default function RenameVaultDialog({ onClose }: RenameVaultDialogProps) {
         await useVaultStore.getState().refreshOpenVaults();
       } else {
         const newPath = await invoke<string>("vault_rename", {
+          vaultId: personalInFront(useVaultStore.getState()),
           newName: newName.trim(),
         });
         const settings = await invoke<{ recent_vaults?: string[] }>(

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { waitForScreen } from './flows.mjs';
 import { rows } from './backend.mjs';
 import { syncRootOf } from './vault-files.mjs';
-import { dispatchDocumentEvent, invoke, waitFor } from './ui.mjs';
+import { dispatchDocumentEvent, invoke, vaultTypeInFront, waitFor } from './ui.mjs';
 import { SELECTORS, clickIn, existsIn } from './selectors.mjs';
 
 const OPEN_TIMEOUT_MS = 60_000;
@@ -20,9 +20,9 @@ export async function recoverIdentityKey(device, passphrase) {
   if (!(await invoke(device, 'identity_key_exists'))) throw new Error(`${device.name}: identity key still missing after recovery`);
 }
 
-/** vault_get_type: 'team' while a team vault is the active vault, else 'personal'. */
+/** 'team' while a team vault is the vault in front, else 'personal'. */
 export function activeVaultType(device) {
-  return invoke(device, 'vault_get_type');
+  return vaultTypeInFront(device);
 }
 
 /**

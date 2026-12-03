@@ -1,18 +1,17 @@
 /**
  * The vault one socket request reaches: the vault it names, every open vault (a list or search
- * that names none), or the vault in front for requests that do not name vaults yet. The approval
- * question, the secret typing rule, notes masking and the action log all read it from here.
+ * that names none), or no vault (a request that acts on no vault, such as a local shell). The
+ * approval question, the secret typing rule, notes masking and the action log all read it from here.
  */
 
 import type { QuestionVault } from '../services/approval-queue.js';
 import type { RecordVault } from '../services/action-log/action-record.js';
 import { isUsable, type OpenVault, type OpenVaultKind } from '../services/open-vaults.js';
-import { questionVaultOf, type QuestionVaultSource } from '../services/question-vault.js';
-import { openVaultOf, type OpenVaultSource, type SessionRecord, type SessionVault } from '../services/session-record.js';
+import type { SessionRecord, SessionVault } from '../services/session-record.js';
 import { sameVault } from '../services/vault-lock-scope.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
 import { chooseVault, listedVaults, type VaultChoice, type VaultOption, type VaultUse } from './vault-choice.js';
-import { hasConflict, lockedMessageOf, lockedResponse, vaultFailure, VAULT_LOCKED_CODE, type LockedReasonCode, type VaultGuardState } from './vault-guard.js';
+import { lockedMessageOf, vaultFailure, VAULT_LOCKED_CODE, type LockedReasonCode } from './vault-guard.js';
 import { entryIdsOf, vaultUseOf } from './vault-requests.js';
 import { vaultNameOf } from '../services/vault-name.js';
 
@@ -30,11 +29,11 @@ export interface VaultLabel {
 }
 
 export interface RequestVault<V = unknown> {
-  readonly kind: 'front' | 'named' | 'every';
+  readonly kind: 'none' | 'named' | 'every';
   /** The one vault the request acts on, while it is unlocked; null for none or every vault. */
   unlocked(): V | null;
-  /** Every vault the request reaches that is unlocked now, with its label (null in front: it has no registry id). */
-  reached(): { readonly vault: V; readonly label: VaultLabel | null }[];
+  /** Every vault the request reaches that is unlocked now, with its label. */
+  reached(): { readonly vault: V; readonly label: VaultLabel }[];
   /** Open vaults a list skips because they are locked, and why. */
   skipped(): { readonly id: string; readonly name: string; readonly reason: string }[];
   question(): QuestionVault | null;
@@ -45,17 +44,14 @@ export interface RequestVault<V = unknown> {
   hasConflict(entryId: string): boolean;
 }
 
-/** What the vault in front is read from (today's single-vault path). */
-export type FrontVaultState = QuestionVaultSource & OpenVaultSource & Omit<VaultGuardState, 'vault'>;
-
-export type RequestVaultState = Omit<FrontVaultState, 'openVaults' | 'appSync'> & {
+export interface RequestVaultState {
   readonly openVaults: {
     list(kind?: OpenVaultKind): readonly OpenVault<unknown>[];
     get(id: string): OpenVault<unknown> | null;
   };
-  readonly appSync?: { hasConflictForEntry(entryId: string, lineageId?: string): boolean };
+  readonly appSync?: { hasConflictForEntry(entryId: string, lineageId: string): boolean };
   readonly mcpConnections: { get(sessionId: string): SessionRecord | undefined };
-};
+}
 
 export { vaultNameOf };
 
@@ -65,32 +61,6 @@ export function optionOf(open: OpenVault<unknown>): VaultOption {
 
 function isOpenNow(open: OpenVault<unknown>): boolean {
   return isUsable(open as OpenVault<ReachedVault>);
-}
-
-/** Today's behaviour: the vault in front. */
-export function frontVault<V>(state: FrontVaultState): RequestVault<V> {
-  const unlocked = (): V | null => {
-    const vault = state.getActiveVault() as (V & { isUnlocked(): boolean }) | undefined;
-    return vault && vault.isUnlocked() ? vault : null;
-  };
-  return {
-    kind: 'front',
-    unlocked,
-    reached: () => {
-      const vault = unlocked();
-      return vault === null ? [] : [{ vault, label: null }];
-    },
-    skipped: () => [],
-    question: () => questionVaultOf(state),
-    record: () => {
-      const q = questionVaultOf(state);
-      if (q === null) return null;
-      return { id: q.id, name: q.name, kind: state.teamVaultManager.getActiveVaultId() === q.id ? 'team' : 'personal' };
-    },
-    ref: () => openVaultOf(state),
-    locked: (message) => lockedResponse(state, message),
-    hasConflict: (entryId) => hasConflict(state as VaultGuardState, entryId),
-  };
 }
 
 function questionOf(open: OpenVault<unknown>): QuestionVault {
@@ -166,6 +136,16 @@ export function everyVault<V>(state: RequestVaultState): RequestVault<V> {
   };
 }
 
+/**
+ * No vault: a request that acts on none (a local shell, a server typed in by hand) or one made
+ * while no vault is open. It reads, types and records no vault. External agents still need an
+ * open vault, so its approval question names every open vault, like a list's.
+ */
+export function noVault<V>(state: RequestVaultState): RequestVault<V> {
+  const every = everyVault<V>(state);
+  return { ...every, kind: 'none', reached: () => [], skipped: () => [] };
+}
+
 function namesOf(names: readonly string[]): string {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
@@ -188,9 +168,9 @@ export function chooseRequestVault<V>(request: VaultRequest, state: RequestVault
   return resolveVault(request.payload?.vault, vaultUseOf(request), state);
 }
 
-/** The vault a request reaches from the `vault` it names and what it needs; null: the vault in front, as before. */
+/** The vault a request reaches from the `vault` it names and what it needs; null: it takes no vault. */
 export function resolveVault<V>(requested: unknown, use: VaultUse | null, state: RequestVaultState): VaultResolution<V> {
-  if (use === null) return { kind: 'reached', vault: frontVault(state) };
+  if (use === null) return { kind: 'reached', vault: noVault(state) };
   return resolveChoice(chooseVault(requested, use, state.openVaults.list().map(optionOf)), state);
 }
 
@@ -199,7 +179,7 @@ export function resolveChoice<V>(choice: VaultChoice, state: RequestVaultState):
     case 'refused': return { kind: 'refused', response: refusalOf(choice) };
     case 'named': return { kind: 'reached', vault: namedVault(state, state.openVaults.get(choice.id) as OpenVault<unknown>) };
     case 'every': return { kind: 'reached', vault: everyVault(state) };
-    default: return { kind: 'reached', vault: frontVault(state) };
+    default: return { kind: 'reached', vault: noVault(state) };
   }
 }
 

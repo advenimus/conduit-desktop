@@ -11,11 +11,9 @@ export interface TierEntry {
 }
 
 export interface TierLockState {
-  readonly teamVaultManager: { getActiveVaultId(): string | null };
   readonly authService?: {
     getAuthState(): { authMode?: string; profile: { tier?: { features?: Record<string, unknown> } | null } | null };
   } | null;
-  getActiveVault(): { listEntries(): readonly TierEntry[] };
 }
 
 export const ENTRY_TIER_LOCKED_MESSAGE = 'This entry is locked. Upgrade your plan to access it.';
@@ -30,15 +28,9 @@ export function tierLockedEntryIds(entries: readonly TierEntry[], maxConnections
   return new Set(connections.slice(maxConnections).map((e) => e.id));
 }
 
-/** Team vaults, local mode and a missing limit are never locked here (fail open). */
-export function isEntryTierLocked(state: TierLockState, entryId: string): boolean {
-  const kind = state.teamVaultManager.getActiveVaultId() !== null ? 'team' : 'personal';
-  return isEntryTierLockedIn(state, { kind, vault: state.getActiveVault() }, entryId);
-}
-
-/** The plan lock of an entry in one named open vault. */
+/** The plan lock of an entry in one named open vault. Team vaults, local mode and a missing limit are never locked here (fail open). */
 export function isEntryTierLockedIn(
-  state: Pick<TierLockState, 'authService'>,
+  state: TierLockState,
   target: { readonly kind: 'personal' | 'team'; readonly vault: { listEntries(): readonly TierEntry[] } },
   entryId: string,
 ): boolean {

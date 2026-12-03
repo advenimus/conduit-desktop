@@ -68,7 +68,7 @@ function opensWithVaultSecret(payload: Record<string, unknown>): boolean {
   return text(payload, 'credential_id') !== null || ['username', 'password'].some((f) => hasRefs(text(payload, f) ?? ''));
 }
 
-/** null: the request does not take a vault yet, and acts on the vault in front as before. */
+/** null: the request acts on no vault (a session request reaches its own session's vault). */
 export function vaultUseOf(request: VaultRequest): VaultUse | null {
   if (EVERY.has(request.type) || request.type === SESSION_LIST) return 'every';
   if (request.type === 'KbSearch') return text(request.payload ?? {}, 'entry_id') === null ? 'every' : 'one';

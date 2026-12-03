@@ -2,6 +2,7 @@ import { useState } from "react";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
+import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { toast } from "../common/Toast";
 import { Button, Callout, Checkbox, Dialog, FormField, IconButton, TextInput } from "../ui";
 
@@ -40,6 +41,7 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
 
     try {
       await invoke("vault_change_password", {
+        vaultId: personalInFront(useVaultStore.getState()),
         currentPassword,
         newPassword,
         eraseRecentlyDeleted: engineSync && eraseDeleted,

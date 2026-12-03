@@ -7,6 +7,7 @@ vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.so
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
 
 const { handleRequest } = await import('../server.js');
+const { oneOpenVault } = await import('./one-open-vault.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 
 const VALUE_A = 'placeholder-value-a';
@@ -72,10 +73,7 @@ function fakeState(entries: FakeEntry[]) {
   return {
     vault,
     mcpConnections: new Map(),
-    getActiveVault: () => vault,
-    currentVaultPath: '/vaults/work.conduit',
-    openVaults: { list: () => [], get: () => null },
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
+    openVaults: oneOpenVault(vault),
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
@@ -155,10 +153,10 @@ describe('notes leave the vault masked', () => {
     expect(state.vault.getEntryMeta('e1').notes).toBe(`Admin: !!${VALUE_A}!!`);
   });
 
-  it('lets a write to an entry that does not exist report that itself', async () => {
+  it('lets a write to an entry that does not exist be refused as not found, before any token is restored', async () => {
     const state = fakeState([]);
     const res = await call(state, 'EntryUpdateNotes', { id: 'gone', notes: '[SECRET_1]' });
-    expect(res.payload).toMatchObject({ code: 'ENTRY_ERROR', message: expect.stringContaining('gone') });
+    expect(res.payload).toMatchObject({ code: 'NOT_FOUND', message: expect.stringContaining('gone') });
   });
 
   it('DocumentUpdate puts a kept token back into the document body', async () => {
@@ -195,13 +193,13 @@ describe('notes leave the vault masked', () => {
     expect(state.vault.storedValues()).toEqual([VALUE_A, VALUE_B]);
   });
 
-  it('EntryGetInfo without notes and failed reads go out as the handler made them', async () => {
+  it('EntryGetInfo without notes goes out as the handler made it, and a missing entry is refused as not found', async () => {
     const state = fakeState([entry({ id: 'e1', notes: `Admin: !!${VALUE_A}!!` })]);
     const res = await call(state, 'EntryGetInfo', { id: 'e1' });
     expect(res.type).toBe('Success');
     expect(res.payload).not.toHaveProperty('notes');
     const missing = await call(state, 'EntryGetDocument', { id: 'gone' });
-    expect(missing).toEqual({ type: 'Error', payload: { code: 'ENTRY_ERROR', message: 'Error: Entry not found: gone' } });
+    expect(missing).toMatchObject({ type: 'Error', payload: { code: 'NOT_FOUND', message: expect.stringContaining('No entry with id gone') } });
   });
 
   it('refuses a token when the entry has no notes yet', async () => {

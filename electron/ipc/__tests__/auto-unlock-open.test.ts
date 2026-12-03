@@ -56,7 +56,6 @@ function deps(): AutoUnlockDeps {
     readStartup: () => w.startup,
     authInitialized: () => w.initialized,
     userId: () => w.user,
-    currentPath: () => w.current,
     prepare: async (p) => {
       w.prepared.push(p);
       w.current = p;
@@ -186,13 +185,14 @@ describe('vault_auto_unlock retries (spec 4.3, 3.6)', () => {
     expect(w.opens[1]).toMatchObject({ password: 'saved-pw', takeover: true, source: 'auto_unlock' });
   });
 
-  it('a typed password uses the held saved password as the previous one', async () => {
+  it('a typed password opens the startup vault the call names, with the held saved password as the previous one', async () => {
     expect(await run({ password: 'new-pw' })).toEqual({ ok: true });
-    expect(w.opens[1]).toMatchObject({ password: 'new-pw', previousPassword: 'saved-pw', source: 'vault_unlock' });
+    expect(w.opens[1]).toMatchObject({ path: WORK, password: 'new-pw', previousPassword: 'saved-pw', source: 'vault_unlock' });
   });
 
-  it('a retry is refused once another vault is current', async () => {
+  it('a retry opens the startup vault the call names, whichever vault the window shows', async () => {
     w.current = '/v/Other.conduit';
-    expect(await run({ takeover: true })).toEqual({ ok: false, fallback: 'not-allowed' });
+    expect(await run({ takeover: true })).toEqual({ ok: true });
+    expect(w.opens[1]).toMatchObject({ path: WORK, password: 'saved-pw', takeover: true });
   });
 });

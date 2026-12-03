@@ -102,29 +102,6 @@ export class SessionRegistry {
   }
 }
 
-export interface OpenVaultSource {
-  readonly vault: { isUnlocked(): boolean };
-  readonly teamVaultManager: { getActiveVaultId(): string | null };
-  readonly openVaults: { list(kind?: OpenVaultKind): readonly { readonly id: string; readonly vault: unknown }[] };
-}
-
-/**
- * The vault the single-vault tools act on: the team vault in front, else the selected personal
- * vault when it is unlocked and held in the registry (not while it is still opening). With
- * several personal vaults open, never another one.
- */
-export function openVaultOf(state: OpenVaultSource): SessionVault | null {
-  const teamVaultId = state.teamVaultManager.getActiveVaultId();
-  if (teamVaultId) return { kind: 'team', vaultId: teamVaultId };
-  if (!state.vault.isUnlocked()) return null;
-  const personal = state.openVaults.list('personal').find((o) => o.vault === state.vault);
-  return personal ? { kind: 'personal', vaultId: personal.id } : null;
-}
-
-export function originOf(state: OpenVaultSource, entryId: string | null, openedBy: SessionOpener): SessionOrigin {
-  return { vault: openVaultOf(state), entryId, openedBy };
-}
-
 export function webSessionRecord(sessionId: string, url: string, origin: SessionOrigin, now = Date.now()): SessionRecord {
   let hostname = url;
   try { hostname = new URL(url).hostname; } catch { /* use raw url */ }

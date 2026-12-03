@@ -37,24 +37,21 @@ export default function CredentialPickerApp() {
     }
   }, []);
 
-  // Initial load: check vault status
+  // Initial load: the vault in front when one is open, else the unlock screen of the vault file last opened.
   useEffect(() => {
     (async () => {
       try {
-        const exists = await invoke<boolean>("vault_exists");
-        if (!exists) {
-          setVaultExists(false);
-          setView("unlock");
+        await useVaultStore.getState().refreshOpenVaults();
+        const { openVaults, activeVaultId } = useVaultStore.getState();
+        const front = openVaults.find((v) => v.id === activeVaultId);
+        if (front?.unlocked) {
+          setVaultType(front.kind);
+          await loadCredentials();
           return;
         }
-        const type = await invoke<string>("vault_get_type");
-        setVaultType(type as "personal" | "team");
-        const unlocked = await invoke<boolean>("vault_is_unlocked");
-        if (unlocked) {
-          await loadCredentials();
-        } else {
-          setView("unlock");
-        }
+        const filePath = await invoke<string>("vault_get_path");
+        setVaultExists(await invoke<boolean>("vault_exists", { filePath }));
+        setView("unlock");
       } catch {
         setView("unlock");
       }

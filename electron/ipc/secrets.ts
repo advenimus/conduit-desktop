@@ -22,17 +22,17 @@ function requireText(value: unknown, name: string): string {
 
 export function registerSecretHandlers(): void {
   const state = AppState.getInstance();
-  const vault = (args: Named<object>, channel: string) => vaultFor(state, args, channel).vault;
+  const vault = (args: Named<object>) => vaultFor(state, args).vault;
   const changedBy = () => state.authService?.getAuthState()?.user?.email ?? null;
 
   ipcMain.handle('secret_create', async (_e, args: Named<{ owner_id: string; label: string; value?: string; generate?: GenerateOptions }>) => {
-    const v = vault(args, 'secret_create');
+    const v = vault(args);
     const value = args.generate ? generateSecret(args.generate) : requireText(args.value, 'value');
     return createEmbeddedSecret(v, requireText(args.owner_id, 'owner_id'), args.label ?? '', value, { unusedUntilSaved: true });
   });
 
   ipcMain.handle('secret_rename', async (_e, args: Named<{ id: string; label: string }>) => {
-    const v = vault(args, 'secret_rename');
+    const v = vault(args);
     const entry = v.getEntryMeta(args.id);
     const embedded = readEmbedded(entry.config);
     if (!embedded) throw new Error('Not an embedded secret');
@@ -41,7 +41,7 @@ export function registerSecretHandlers(): void {
   });
 
   ipcMain.handle('secret_set_value', async (_e, args: Named<{ id: string; value: string }>) => {
-    const v = vault(args, 'secret_set_value');
+    const v = vault(args);
     const current = v.getEntry(args.id);
     if (!readEmbedded(current.config)) throw new Error('Not an embedded secret');
     v.recordPasswordHistory(args.id, current.username, current.password, changedBy());
@@ -49,16 +49,16 @@ export function registerSecretHandlers(): void {
   });
 
   ipcMain.handle('secret_list_owned', async (_e, args: Named<{ owner_id: string }>) =>
-    ownedSecrets(vault(args, 'secret_list_owned'), args.owner_id).map((s) => ({ id: s.id, name: s.name, embedded: readEmbedded(s.config) })),
+    ownedSecrets(vault(args), args.owner_id).map((s) => ({ id: s.id, name: s.name, embedded: readEmbedded(s.config) })),
   );
 
-  ipcMain.handle('secret_cleanup_orphans', async (_e, args: Named<{ owner_id: string }>) => cleanupOrphans(vault(args, 'secret_cleanup_orphans'), args.owner_id));
+  ipcMain.handle('secret_cleanup_orphans', async (_e, args: Named<{ owner_id: string }>) => cleanupOrphans(vault(args), args.owner_id));
 
   ipcMain.handle('secret_encrypt_entry', async (_e, args: Named<{ id: string }>) => {
-    const v = vault(args, 'secret_encrypt_entry');
+    const v = vault(args);
     const entry = v.getEntryMeta(args.id);
     return updateWithSecrets(v, args.id, { notes: entry.notes, config: entry.config }).converted;
   });
 
-  ipcMain.handle('secret_encrypt_all', async (_e, args?: Named<object>) => encryptAllPlaintext(vault(args ?? {}, 'secret_encrypt_all')));
+  ipcMain.handle('secret_encrypt_all', async (_e, args?: Named<object>) => encryptAllPlaintext(vault(args ?? {})));
 }

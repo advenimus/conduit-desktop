@@ -70,22 +70,16 @@ export function signedInApp(signedIn = true) {
   };
 
   const state = {
-    vault: personal,
-    currentVaultPath: PERSONAL_PATH,
-    personalLockReason: null as string | null,
-    currentMasterPassword: 'pw' as string | null,
-    vaultWatcher: null,
-    backupVault: null as unknown,
     chatStore: { lock: () => undefined },
-    cloudSync: { disable: () => undefined },
-    localBackup: { disable: () => undefined },
+    chatStoreVault: personal as unknown,
+    stopBackupsOf: () => undefined,
+    setPersonalLockReasonOf: () => undefined,
     mcpConnections: new Map(),
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
     webManager: { listSessions: () => [] },
     getMainWindow: () => mainWindow,
-    getActiveVault: () => (teamOpen.has(TEAM_ID) ? team : personal),
     // The registry holds the personal vault while it is unlocked and the team vault while it is open.
     openVaults: {
       list: () => [
@@ -97,19 +91,15 @@ export function signedInApp(signedIn = true) {
     closeSessionsOf: async (locked: unknown) => void closedSessions.push(locked),
     appSync: {
       hasSession: () => personal.isUnlocked(),
-      hasSelectedSession: () => personal.isUnlocked(),
       heldVaults: () => (personal.isUnlocked() ? [{ lineageId: PERSONAL_LINEAGE, vault: personal, path: PERSONAL_PATH }] : []),
-      lock: async () => personal.lock(),
       lockAll: async () => personal.lock(),
       lockVault: async () => personal.lock(),
       signedOut: async () => undefined,
     },
     teamVaultManager: {
       openVaultIds: () => [...teamOpen],
-      getActiveVaultId: () => (teamOpen.has(TEAM_ID) ? TEAM_ID : null),
-      getActiveVaultName: () => (teamOpen.has(TEAM_ID) ? 'Ops team' : null),
-      closeTeamVault: (id: string | null = TEAM_ID) => {
-        if (id === null || !teamOpen.delete(id)) return;
+      closeTeamVault: (id: string) => {
+        if (!teamOpen.delete(id)) return;
         team.lock();
         for (const cb of teamClosedListeners) cb(id);
       },

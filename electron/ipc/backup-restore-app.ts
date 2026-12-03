@@ -24,7 +24,7 @@ import { finishPersonalUnlock } from './vault.js';
 export const SIGN_IN_TO_RESTORE_MESSAGE = 'Sign in to restore a cloud backup.';
 export const DOWNLOAD_FAILED_MESSAGE = 'Could not download the backup. Check your connection and try again.';
 export const RESTORE_OTHER_VAULT_MESSAGE = 'This backup is of another vault. Open and unlock the vault it came from, then restore it again.';
-export const RESTORE_AMBIGUOUS_MESSAGE = 'This backup matches more than one open vault. Bring the vault to restore into to the front, then try again.';
+export const RESTORE_AMBIGUOUS_MESSAGE = 'This backup matches more than one open vault. Open the settings of the vault to restore into, then try again.';
 export const RESTORE_UNREADABLE_MESSAGE = 'This backup could not be read as a vault.';
 
 const PRIVATE_FILE_MODE = 0o600;
@@ -104,11 +104,11 @@ function heldAt(state: AppState, vaultPath: string): HeldVault | null {
   return state.appSync.heldVaults().find((h) => sameRealpath(h.path, vaultPath, process.platform)) ?? null;
 }
 
-function openForRestore(state: AppState): OpenVaultForRestore[] {
+function openForRestore(state: AppState, named: string | null): OpenVaultForRestore[] {
   return state.appSync.heldVaults().map((h) => {
     const unlocked = h.vault.isUnlocked();
     const vault = h.vault as unknown as { peekVaultId(): string | null };
-    return { lineageId: h.lineageId, vaultId: unlocked ? vault.peekVaultId() : null, path: path.resolve(h.path), selected: h.vault === state.vault, softLocked: !unlocked };
+    return { lineageId: h.lineageId, vaultId: unlocked ? vault.peekVaultId() : null, path: path.resolve(h.path), named: h.lineageId === named, softLocked: !unlocked };
   });
 }
 
@@ -119,14 +119,15 @@ const REFUSAL_MESSAGES: Record<Extract<RestoreTarget, { kind: 'refused' }>['reas
 };
 
 /**
- * The file a restore of these backup bytes writes into: the open vault the backup came from,
- * else `fallbackPath` when it holds no other vault. Refusals are user-facing errors.
+ * The file a restore of these backup bytes writes into: the open vault the backup came from (of
+ * several open copies, the one `named`), else `fallbackPath` when it holds no other vault.
+ * Refusals are user-facing errors.
  */
-export async function restoreTargetFor(state: AppState, bytes: Buffer, fallbackPath: string, tmpRoot = os.tmpdir()): Promise<string> {
+export async function restoreTargetFor(state: AppState, bytes: Buffer, fallbackPath: string, named: string | null, tmpRoot = os.tmpdir()): Promise<string> {
   const backup = await readVaultIdentity(bytes, tmpRoot);
   if (backup === null) throw new UserFacingError(RESTORE_UNREADABLE_MESSAGE);
   const fallback = { path: path.resolve(fallbackPath), identity: await readVaultFileIdentity(fallbackPath, tmpRoot) };
-  const target = chooseRestoreTarget({ backup, open: openForRestore(state), fallback });
+  const target = chooseRestoreTarget({ backup, open: openForRestore(state, named), fallback });
   if (target.kind === 'refused') {
     console.warn('[backup] restore refused', { reason: target.reason });
     throw new UserFacingError(REFUSAL_MESSAGES[target.reason]);
@@ -139,9 +140,8 @@ async function replaceAndOpen(state: AppState, input: ReplaceInput, opts: Replac
   const held = heldAt(state, input.vaultPath);
   if (held !== null) await lockPersonalVaultOf(state, held.lineageId);
   writeVaultFile(input.vaultPath, input.bytes);
-  state.switchVault(input.vaultPath);
   const opened = await state.appSync.openPersonalVault({ path: input.vaultPath, password: input.password, source: input.source });
-  if (opts.enableCloudBackup) state.vault.setCloudSyncEnabled(true);
+  if (opts.enableCloudBackup) state.personalVaultOf(opened.lineageId)?.setCloudSyncEnabled(true);
   await finishPersonalUnlock(input.password, opened.lineageId);
 }
 

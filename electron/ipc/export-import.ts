@@ -42,7 +42,7 @@ export function registerExportImportHandlers(): void {
         vaultId?: unknown;
       },
     ): Promise<{ folderCount: number; entryCount: number }> => {
-      const vault = vaultFor(state, args, 'export_execute').vault;
+      const vault = vaultFor(state, args).vault;
       if (!vault.isUnlocked()) {
         throw new Error('Vault must be unlocked to export');
       }
@@ -92,7 +92,7 @@ export function registerExportImportHandlers(): void {
         vaultId?: unknown;
       },
     ): Promise<ImportResult> => {
-      const vault = vaultFor(state, args, 'import_execute_export').vault;
+      const vault = vaultFor(state, args).vault;
       if (!vault.isUnlocked()) {
         throw new Error('Vault must be unlocked to import');
       }

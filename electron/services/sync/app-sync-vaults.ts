@@ -1,8 +1,8 @@
 /**
  * The personal vaults the app holds open, each with its file and its ConduitVault object
- * (spec 6.3, 6.4). The single-vault screens act on the selected vault (AppState.vault), found
- * here by object. Opens go into the selected vault, so a lock of it also cancels an open in
- * progress. Locking one vault leaves the others open; a vault that leaves is locked (a private
+ * (spec 6.3, 6.4), found by lineage id or file. One open runs at a time, into the vault object it
+ * names; locking every vault also cancels it. Locking one vault leaves the others open; a vault
+ * that leaves is locked (a private
  * vault opened in place has no working copy that would lock it). Quit closes every vault at once
  * within one total budget: their releases queue one at a time behind the device's lease calls,
  * and a vault still waiting when the budget ends keeps its lease until the server expires it
@@ -54,8 +54,9 @@ export class PersonalVaults<V extends LockableVault, O extends SlotItem> {
     }
   }
 
-  selected(vault: V): HeldVault<V, O> | null {
-    return this.list().find((h) => h.vault === vault) ?? null;
+  /** The vault an open in progress opens into; null while none runs. */
+  opening(): V | null {
+    return this.openingVault;
   }
 
   forPath(file: string): HeldVault<V, O> | null {
@@ -87,11 +88,9 @@ export class PersonalVaults<V extends LockableVault, O extends SlotItem> {
     return this.slots.cancelRequested();
   }
 
-  /** The selected vault: an open into it is cancelled, and the vault it holds is closed. */
-  async lockSelected(vault: V): Promise<void> {
-    if (this.openingVault === vault) await this.slots.cancelOpen('lock');
-    const held = this.selected(vault);
-    if (held !== null) await this.lock(held.lineageId);
+  /** Cancels the open in progress, if any; the vaults already open stay open. */
+  async cancelOpening(): Promise<void> {
+    if (this.openingVault !== null) await this.slots.cancelOpen('lock');
   }
 
   async lock(lineageId: string): Promise<void> {

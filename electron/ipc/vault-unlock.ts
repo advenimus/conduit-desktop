@@ -7,6 +7,7 @@
  */
 
 import { ipcMain } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { AppState } from '../services/state.js';
 import type { PersonalOpenOutcome, PersonalOpenRequest } from '../services/sync/app-sync-manager.js';
@@ -107,16 +108,19 @@ export async function openPersonalAndFinish(
   return outcome;
 }
 
+/** Every unlock names the vault file it opens (filePath); the window then shows that vault. */
 export function registerPersonalUnlockHandlers(state: AppState): void {
   ipcMain.handle('vault_initialize', async (_e, args) => {
+    const filePath = requireVaultPathArg(args);
     const password = requireMasterPassword(args);
-    await openPersonalAndFinish(state, { path: state.currentVaultPath, password, create: true, source: 'vault_initialize' });
+    await openPersonalAndFinish(state, { path: filePath, password, create: true, source: 'vault_initialize' });
   });
 
   ipcMain.handle('vault_unlock', async (_e, args) => {
+    const filePath = requireVaultPathArg(args);
     const a = parseUnlockArgs(args);
     await openPersonalAndFinish(state, {
-      path: state.currentVaultPath,
+      path: filePath,
       password: a.masterPassword,
       previousPassword: a.previousPassword,
       takeover: a.takeover,
@@ -128,7 +132,6 @@ export function registerPersonalUnlockHandlers(state: AppState): void {
   ipcMain.handle('vault_create', async (_e, args) => {
     const filePath = requireVaultPathArg(args);
     const password = requireMasterPassword(args);
-    state.switchVault(filePath);
     await openPersonalAndFinish(state, { path: filePath, password, create: true, source: 'vault_create' });
     return filePath;
   });
@@ -136,9 +139,10 @@ export function registerPersonalUnlockHandlers(state: AppState): void {
   // Selecting a vault file never closes another vault: an open one comes to front, another file shows its unlock screen.
   ipcMain.handle('vault_open', async (_e, args) => {
     const filePath = requireVaultPathArg(args);
-    state.switchVault(filePath);
+    const selected = state.selectVaultFile(filePath);
     updateRecentVaults(filePath);
-    return { filePath: state.currentVaultPath, exists: state.vault.exists(), unlocked: state.vault.isUnlocked() };
+    const held = state.appSync.heldForPath(selected.filePath);
+    return { filePath: selected.filePath, exists: fs.existsSync(selected.filePath), unlocked: held !== null && held.vault.isUnlocked() };
   });
 
   ipcMain.handle('migrate_legacy_vault', async (_e, args) => {
@@ -152,7 +156,6 @@ export function registerPersonalUnlockHandlers(state: AppState): void {
       newVaultPath,
       password,
     );
-    state.switchVault(newVaultPath);
     await openPersonalAndFinish(state, { path: newVaultPath, password, source: 'migrate_legacy_vault' });
     return result;
   });

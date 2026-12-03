@@ -63,7 +63,14 @@ beforeEach(() => {
   invoke.mockResolvedValue(null);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   window.localStorage.clear();
-  useVaultStore.setState({ lockedReason: null, isUnlocked: true, vaultType: "personal", currentVaultPath: "/cloud/Vault.conduit" });
+  useVaultStore.setState({
+    lockedReason: null,
+    isUnlocked: true,
+    vaultType: "personal",
+    currentVaultPath: "/cloud/Vault.conduit",
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
   useAuthStore.setState({ user: { id: "u1", email: "me@example.com" } as never, isAuthenticated: true });
   useSyncStore.setState({ state: null, releaseDialogOpen: false });
 });
@@ -136,7 +143,7 @@ describe("NotOwnerDialog (S4, S5)", () => {
     const labels = screen.getAllByRole("button").map((b) => b.textContent);
     expect(labels).toEqual(expect.arrayContaining(["Open a vault...", "Switch account", "Try Team free", "Cancel", "Make my own copy"]));
     fireEvent.click(screen.getByText("Make my own copy"));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_make_own_copy", { ticket: "ticket-1", targetPath: "/cloud/Mine.conduit" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_make_own_copy", { ticket: "ticket-1", targetPath: "/cloud/Mine.conduit", lineageId: "L" }));
     expect(invoke).toHaveBeenCalledWith("vault_pick_file", { mode: "save", defaultDir: "/cloud" });
     await waitFor(() => expect(onCancel).toHaveBeenCalled());
   });
@@ -221,6 +228,19 @@ describe("banners (S7, S7b, S21, S22)", () => {
     render(<SyncBanners />);
     expect(screen.getByText("Release this vault...")).toBeDisabled();
     expect(screen.getByText(new RegExp(releaseAfterText(releaseAfterMs).replace(/[.]/g, "\\.")))).toBeInTheDocument();
+  });
+
+  it("[Open now] on a running wait names the personal vault in front", () => {
+    const base = stateWith(null);
+    const waiting = { purpose: "stale-file", devices: [{ deviceId: "d", deviceName: "MacBook", savedAtMs: null }], blocking: false, stopOffered: false, sinceMs: 0 } as const;
+    const status = {
+      lineageId: "L", fileName: "Vault.conduit", kind: "up-to-date", pauseReason: null, waiting, pendingPublish: false, unsyncedOps: 0, conflictCount: 0,
+      lastSyncedMs: null, backoffUntilMs: null, sessionBadge: null, networkRoot: false, prompts: [], otherCopies: [],
+    } as const;
+    useSyncStore.setState({ state: { ...base, status } });
+    render(<SyncBanners />);
+    fireEvent.click(screen.getByText("Open now"));
+    expect(invoke).toHaveBeenCalledWith("vault_session_open_now", { lineageId: "L" });
   });
 
   it("S21 and S22 soft-lock banners", () => {

@@ -31,30 +31,19 @@ function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: 
   const calls: string[] = [];
   const personal = (opts.personal ?? ['mine']).map((n) => personalVault(n, calls));
   const team = [...(opts.team ?? ['tv-1'])];
-  let front: string | null = team[team.length - 1] ?? null;
   const held = () => personal.filter((p) => p.unlocked);
   const none = personalVault('none', calls);
   none.unlocked = false;
   const s = {
     calls,
     personal,
-    personalLockReason: null as string | null,
-    currentMasterPassword: 'pw' as string | null,
-    vaultWatcher: null,
-    backupVault: null as unknown,
-    vault: personal[0]?.vault ?? none.vault,
+    chatStoreVault: (personal[0]?.vault ?? none.vault) as unknown,
     chatStore: { lock: () => void calls.push('chat.lock') },
-    cloudSync: { disable: () => void calls.push('cloud.disable') },
-    localBackup: { disable: () => undefined },
+    stopBackupsOf: (v: unknown) => void calls.push(`backups.stop:${personal.find((p) => p.vault === v)?.lineageId ?? '?'}`),
+    setPersonalLockReasonOf: () => undefined,
     appSync: {
       hasSession: () => held().length > 0,
-      hasSelectedSession: () => held().some((p) => p.vault === s.vault),
       heldVaults: () => held().map((p) => ({ lineageId: p.lineageId, vault: p.vault, path: p.path })),
-      lock: async () => {
-        calls.push('personal.lock');
-        if (opts.publishFails) throw new Error('publish failed');
-        for (const p of held()) if (p.vault === s.vault) p.unlocked = false;
-      },
       lockAll: async () => {
         calls.push('personal.lockAll');
         if (opts.publishFails) throw new Error('publish failed');
@@ -78,12 +67,10 @@ function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: 
     },
     teamVaultManager: {
       openVaultIds: () => [...team],
-      getActiveVaultId: () => (front !== null && team.includes(front) ? front : null),
-      closeTeamVault: (id: string | null = s.teamVaultManager.getActiveVaultId()) => {
-        if (id === null || !team.includes(id)) return;
+      closeTeamVault: (id: string) => {
+        if (!team.includes(id)) return;
         calls.push(`team.close:${id}`);
         team.splice(team.indexOf(id), 1);
-        if (front === id) front = null;
       },
     },
   };
@@ -98,7 +85,7 @@ describe('locking every open vault', () => {
   it('locks every personal vault and every team vault, each with its own sessions', async () => {
     const s = fakeState({ personal: ['A', 'B'], team: ['tv-1', 'tv-2'] });
     expect(await lockOpenVaults(s as never)).toBe(true);
-    expect(s.calls.filter((c) => !c.includes('setOnMutation') && c !== 'chat.lock' && c !== 'cloud.disable')).toEqual([
+    expect(s.calls.filter((c) => !c.includes('setOnMutation') && c !== 'chat.lock' && !c.startsWith('backups.stop'))).toEqual([
       sessions(P('A'), P('B')),
       'personal.lockAll',
       sessions(T('tv-1')),
@@ -150,7 +137,6 @@ describe('locking every open vault', () => {
 describe('locking one vault', () => {
   it('locking personal vault A leaves personal vault B and the team vault open', async () => {
     const s = fakeState({ personal: ['A', 'B'] });
-    s.vault = s.personal[1].vault;
     expect(await lockOneVault(s as never, 'lineage-A')).toBe(true);
     expect(s.calls).toContain(sessions(P('A')));
     expect(s.calls).toContain('personal.lock:lineage-A');
@@ -158,25 +144,18 @@ describe('locking one vault', () => {
     expect(s.teamVaultManager.openVaultIds()).toEqual(['tv-1']);
   });
 
-  it('a vault that does not keep the backups leaves them running; the one that does stops them', async () => {
+  it('each vault stops only its own backups; the chat store locks with the vault it follows', async () => {
     const s = fakeState({ personal: ['A', 'B'] });
-    s.vault = s.personal[1].vault;
-    s.backupVault = s.personal[1].vault;
+    s.chatStoreVault = s.personal[1].vault;
     await lockOneVault(s as never, 'lineage-A');
-    expect(s.calls).not.toContain('cloud.disable');
+    expect(s.calls).toContain('backups.stop:lineage-A');
+    expect(s.calls).not.toContain('backups.stop:lineage-B');
     expect(s.calls).not.toContain('chat.lock');
     expect(s.calls).toContain('A.setOnMutation(null)');
     s.calls.length = 0;
     await lockOneVault(s as never, 'lineage-B');
-    expect(s.calls).toContain('cloud.disable');
+    expect(s.calls).toContain('backups.stop:lineage-B');
     expect(s.calls).toContain('chat.lock');
-  });
-
-  it('locking the selected personal vault locks it as the lock button of one vault does', async () => {
-    const s = fakeState({ personal: ['A', 'B'] });
-    expect(await lockOneVault(s as never, 'lineage-A')).toBe(true);
-    expect(s.calls).toContain('personal.lock');
-    expect(s.personal.map((p) => p.unlocked)).toEqual([false, true]);
   });
 
   it('locking a team vault closes only it and its sessions', async () => {
@@ -195,10 +174,11 @@ describe('locking one vault', () => {
 });
 
 describe('locking the team vault', () => {
-  it('closes the team vault in front and its sessions, or the one named', async () => {
+  it('closes the team vault named and its sessions; the other stays open', async () => {
     const s = fakeState({ team: ['tv-1', 'tv-2'] });
-    expect(await lockTeamVault(s as never)).toBe(true);
+    expect(await lockTeamVault(s as never, 'tv-2')).toBe(true);
     expect(s.calls).toEqual([sessions(T('tv-2')), 'team.close:tv-2']);
+    expect(s.teamVaultManager.openVaultIds()).toEqual(['tv-1']);
     expect(await lockTeamVault(s as never, 'tv-1')).toBe(true);
     expect(s.teamVaultManager.openVaultIds()).toEqual([]);
   });
@@ -206,7 +186,7 @@ describe('locking the team vault', () => {
   it('still closes the vault when a session fails to close, and logs only the error name', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const s = fakeState({ closeFails: true });
-    expect(await lockTeamVault(s as never)).toBe(true);
+    expect(await lockTeamVault(s as never, 'tv-1')).toBe(true);
     expect(s.calls).toContain('team.close:tv-1');
     expect(logged.mock.calls).toEqual([['[team-vault] closing sessions before close failed', { name: 'Error' }]]);
   });
@@ -217,28 +197,26 @@ describe('locking the team vault', () => {
     s.closeSessionsOf = async () => {
       throw 'secret detail';
     };
-    await lockTeamVault(s as never);
+    await lockTeamVault(s as never, 'tv-1');
     expect(logged.mock.calls).toEqual([['[team-vault] closing sessions before close failed', { name: 'Error' }]]);
   });
 
-  it('does nothing with no team vault open', async () => {
+  it('does nothing when the team vault named is not open', async () => {
     const s = fakeState({ team: [] });
-    expect(await lockTeamVault(s as never)).toBe(false);
+    expect(await lockTeamVault(s as never, 'tv-1')).toBe(false);
     expect(s.calls).toEqual([]);
   });
 });
 
 describe('something to lock', () => {
-  const state = (unlocked: boolean, session: boolean, teams: string[]) => ({
-    vault: { isUnlocked: () => unlocked },
+  const state = (session: boolean, teams: string[]) => ({
     appSync: { hasSession: () => session },
     teamVaultManager: { openVaultIds: () => teams },
   });
 
-  it('an unlocked personal vault, any personal vault opening, open or soft-locked, or any open team vault', () => {
-    expect(hasVaultToLock(state(true, false, []) as never)).toBe(true);
-    expect(hasVaultToLock(state(false, true, []) as never)).toBe(true);
-    expect(hasVaultToLock(state(false, false, ['tv-2']) as never)).toBe(true);
-    expect(hasVaultToLock(state(false, false, []) as never)).toBe(false);
+  it('any personal vault opening, open or soft-locked, or any open team vault', () => {
+    expect(hasVaultToLock(state(true, []) as never)).toBe(true);
+    expect(hasVaultToLock(state(false, ['tv-2']) as never)).toBe(true);
+    expect(hasVaultToLock(state(false, []) as never)).toBe(false);
   });
 });

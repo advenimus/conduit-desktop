@@ -14,6 +14,7 @@ vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => socketPath
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
 
 const { startIpcServer, stopIpcServer } = await import('../server.js');
+const { oneOpenVault } = await import('./one-open-vault.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 
 const queue = new ApprovalQueue();
@@ -25,10 +26,7 @@ beforeAll(async () => {
   state.current = {
     approvalQueue: queue,
     vault,
-    currentVaultPath: '/vaults/work.conduit',
-    openVaults: { list: () => [], get: () => null },
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
-    getActiveVault: () => vault,
+    openVaults: oneOpenVault(vault),
     mcpConnections: new Map(),
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, write: (id: string) => written.push(id) },
     rdpManager: { get: () => undefined },

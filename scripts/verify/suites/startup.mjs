@@ -16,6 +16,7 @@ import { dialogSelector, toastLog, toastMark, waitForToast } from '../lib/ui-for
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { askAndAnswer } from '../lib/approval-flows.mjs';
 import { waitForUnlockOutcome } from '../lib/flows.mjs';
+import { autoUnlockOnInFront, vaultTypeInFront } from '../lib/ui.mjs';
 import {
   AFTER_LOCK_LINE,
   CHECKBOX_TEXT,
@@ -116,7 +117,7 @@ async function autoUnlockRelaunch(ctx) {
   const d2 = r.d;
   ctx.step(`relaunch: ${r.watched.seen.join(' > ')}`);
   await waitForToast(d2, 'Vault unlocked automatically');
-  ctx.check((await ctx.ui.invoke(d2, 'auto_unlock_status')).currentOn, 'Security state: this vault unlocks automatically (the sidebar icon source)');
+  ctx.check(await autoUnlockOnInFront(d2), 'Security state: this vault unlocks automatically (the sidebar icon source)');
   ctx.checkEqual(count(logSince(d2, r.logFrom), AUTO_SOURCE), 1, 'the main log has one auto_unlock unlock');
   ctx.check(logSince(d2, r.logFrom).includes(`personal vault unlocked { ${AUTO_SOURCE}`), 'the main log names source auto_unlock');
   ctx.check(!logSince(d2, r.logFrom).includes(PW), 'the main log never has the password');
@@ -379,7 +380,7 @@ async function teamStartup(ctx) {
   await ctx.ui.waitForText(r.d, 'Go to Vault Hub', { timeoutMs: 60_000 });
   ctx.check((await ctx.ui.bodyText(r.d)).includes('Connecting to team vault...'), 'the opening screen had "Go to Vault Hub"');
   await ctx.ui.mainEval(r.d, () => globalThis.__cvReleaseIpc('team_vault_open'), undefined, { label: 'release the team open' });
-  const watched = await watchScreens(r.d, async (screen) => screen === 'main' && (await ctx.ui.invoke(r.d, 'vault_get_type')) === 'team', { intervalMs: 50 });
+  const watched = await watchScreens(r.d, async (screen) => screen === 'main' && (await vaultTypeInFront(r.d)) === 'team', { intervalMs: 50 });
   ctx.check(!watched.seen.includes('hub'), `no Vault Hub on the way (${watched.seen.join(' > ')})`);
   await ctx.shot(r.d, 'team-opened');
 }

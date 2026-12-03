@@ -16,13 +16,14 @@ type AppState = Parameters<typeof installAgentActivitySink>[0];
 function fakeState(over: { personal?: boolean; teamId?: string | null; teamOpen?: boolean; userId?: string | null; otherTeams?: string[]; otherPersonal?: string[] } = {}) {
   const teams = [...(over.otherTeams ?? []), ...(over.teamId ? [over.teamId] : [])];
   return {
-    vault: { isUnlocked: () => over.personal ?? true },
-    currentVaultPath: '/v/work.conduit',
-    appSync: { heldVaults: () => (over.otherPersonal ?? []).map((p) => ({ path: p, vault: { isUnlocked: () => true } })) },
+    appSync: {
+      heldVaults: () => [
+        { path: '/v/work.conduit', vault: { isUnlocked: () => over.personal ?? true } },
+        ...(over.otherPersonal ?? []).map((p) => ({ path: p, vault: { isUnlocked: () => true } })),
+      ],
+    },
     authService: { getAuthState: () => ({ user: over.userId === null ? null : { id: over.userId ?? 'user-1' } }) },
     teamVaultManager: {
-      getActiveVaultId: () => (over.teamId === undefined ? null : over.teamId),
-      getActiveVault: () => (over.teamId ? { isUnlocked: () => over.teamOpen ?? true } : null),
       openVaultIds: () => teams,
       vaultOf: (id: string) => (teams.includes(id) ? { isUnlocked: () => (id === over.teamId ? (over.teamOpen ?? true) : true) } : null),
       teamIdOf: (id: string) => (teams.includes(id) ? `org-of-${id}` : null),

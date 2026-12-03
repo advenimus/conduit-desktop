@@ -23,8 +23,6 @@ export interface LifecycleDeps {
   writeStartup(next: StoredStartup): void;
   notify(event: AutoUnlockEvent): void;
   lineageForPath(vaultPath: string): Promise<string | null>;
-  currentLineageId(): string | null;
-  currentPath(): string;
   userId(): string | null;
 }
 
@@ -59,22 +57,29 @@ function forgetItem(deps: LifecycleDeps, item: PersonalItem | null): boolean {
   return item?.lineageId != null && deps.store.removeEntry(item.lineageId);
 }
 
-/** Captured before a password change: the open vault has a saved unlock. */
-export function savedUnlockForCurrent(deps: LifecycleDeps): boolean {
+/** Captured before a password change: the vault at `vaultPath` has a saved unlock. */
+export function savedUnlockAt(deps: LifecycleDeps, vaultPath: string): boolean {
   try {
-    return savedAt(deps, deps.currentPath()) !== null;
+    return savedAt(deps, vaultPath) !== null;
   } catch (err) {
     console.warn(`${LOG} could not check the saved unlock`, { name: errName(err) });
     return false;
   }
 }
 
-async function currentLineage(deps: LifecycleDeps): Promise<string | null> {
+/** The vault's lineage now (a private vault's follows its salt), else the lineage it opened with. */
+async function lineageNow(deps: LifecycleDeps, vault: ChangedVault): Promise<string> {
   try {
-    return (await deps.lineageForPath(deps.currentPath())) ?? deps.currentLineageId();
+    return (await deps.lineageForPath(vault.path)) ?? vault.lineageId;
   } catch {
-    return deps.currentLineageId();
+    return vault.lineageId;
   }
+}
+
+/** The open vault whose password changed: its file and the lineage it is open under. */
+export interface ChangedVault {
+  readonly path: string;
+  readonly lineageId: string;
 }
 
 /**
@@ -82,15 +87,14 @@ async function currentLineage(deps: LifecycleDeps): Promise<string | null> {
  * the vault's current lineage (a private vault's lineage follows its salt) and move the startup
  * vault to it. A refused seal forgets the old entry and says so.
  */
-export async function resealAfterPasswordChange(deps: LifecycleDeps, wasOn: boolean, next: string): Promise<void> {
+export async function resealAfterPasswordChange(deps: LifecycleDeps, vault: ChangedVault, wasOn: boolean, next: string): Promise<void> {
   if (!wasOn) return;
-  const vaultPath = deps.currentPath();
+  const vaultPath = vault.path;
   const name = vaultDisplayName(vaultPath);
   const list = readList(deps);
   const before = itemAt(list, vaultPath);
   try {
-    const lineageId = await currentLineage(deps);
-    if (lineageId === null) throw new Error('the vault lineage is unknown');
+    const lineageId = await lineageNow(deps, vault);
     const others = savedUnlockLineages((list ?? []).filter((o) => o !== before));
     const sealed = await deps.store.sealPassword(lineageId, deps.userId(), next, others);
     if (!sealed.ok) throw new Error(`seal refused: ${sealed.reason}`);

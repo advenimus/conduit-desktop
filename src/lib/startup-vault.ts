@@ -27,7 +27,7 @@ export type StartupPlan =
   | { readonly kind: "hub"; readonly skipped?: { readonly name: string | null }; readonly missing?: { readonly fileName: string; readonly path: string } }
   | { readonly kind: "automatic" }
   | { readonly kind: "team"; readonly teamVaultId: string }
-  | { readonly kind: "personal"; readonly path: string; readonly name: string; readonly auto: boolean }
+  | { readonly kind: "personal"; readonly path: string; readonly name: string; readonly auto: boolean; readonly vaultId?: string | null }
   | SeveralPlan;
 
 interface StartupSettings {
@@ -108,7 +108,7 @@ async function tryAutomatically(path: string, name: string, vaultId?: string): P
     startup.setOpening(null);
     showHub();
     toastSkipped(name);
-    void invoke("vault_startup_cancel").catch(() => undefined);
+    void invoke("vault_startup_cancel", vaultId ? { vaultId } : {}).catch(() => undefined);
   };
   startup.setOpening({ text: `Opening ${name}...`, cancellable: true });
   try {
@@ -155,10 +155,10 @@ async function askAfterAutomatic(path: string, name: string, result: AutoResult,
   return true;
 }
 
-async function openAutomatically(path: string, name: string): Promise<void> {
-  const result = await tryAutomatically(path, name);
+async function openAutomatically(path: string, name: string, vaultId: string | undefined): Promise<void> {
+  const result = await tryAutomatically(path, name, vaultId);
   if (result.kind === "opened" || result.kind === "cancelled") return;
-  await askAfterAutomatic(path, name, result, { select: false });
+  await askAfterAutomatic(path, name, result, { vaultId, select: false });
 }
 
 async function askForPassword(step: PersonalStep): Promise<boolean> {
@@ -263,7 +263,7 @@ async function follow(plan: StartupPlan, settings: StartupSettings): Promise<voi
       return;
     case "personal":
       if (plan.auto) {
-        await openAutomatically(plan.path, plan.name);
+        await openAutomatically(plan.path, plan.name, plan.vaultId ?? undefined);
       } else {
         await useVaultStore.getState().openVault(plan.path);
         promptUnlock();

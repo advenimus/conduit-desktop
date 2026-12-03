@@ -12,7 +12,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { AppState } from '../services/state.js';
-import { commandSessionRecord, externalAgent, originOf, webSessionRecord } from '../services/session-record.js';
+import { commandSessionRecord, externalAgent, webSessionRecord, type SessionOrigin } from '../services/session-record.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-auth.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
@@ -29,7 +29,6 @@ import {
   parseReadScreenRequest,
   parseSendKeysRequest,
 } from './terminal-requests.js';
-import { lockedResponse } from './vault-guard.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
@@ -79,6 +78,11 @@ const externalAgents: ExternalAgentsDeps = {
 
 const NO_VAULT_FOR_EXTERNAL_AGENTS =
   'No vault is open in Conduit. External agents can use Conduit\'s tools only while a vault is open; ask the user to open one.';
+
+/** A local shell or a page an agent opens is of no vault: no vault's lock closes it while another vault stays open. */
+function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
+  return { vault: null, entryId: null, openedBy: externalAgent(agent) };
+}
 
 function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
   const openedBy = state.mcpConnections.get(sessionId)?.origin.openedBy;
@@ -258,7 +262,7 @@ async function dispatchRequest(
             port: null,
             status: 'connected',
             created_at: Date.now(),
-            origin: originOf(state, null, externalAgent(agent)),
+            origin: vaultlessOrigin(agent),
           });
 
           // Notify renderer to create a tab for this MCP-created session
@@ -445,7 +449,7 @@ async function dispatchRequest(
         try {
           const sessionId = state.webManager.createSession(url, user_agent ?? undefined, undefined, undefined, engine as 'auto' | 'chromium' | 'webview2' | undefined);
           // No tab shows it, so it opens in the hidden session host at a default size.
-          state.mcpConnections.register(webSessionRecord(sessionId, url, originOf(state, null, externalAgent(agent))));
+          state.mcpConnections.register(webSessionRecord(sessionId, url, vaultlessOrigin(agent)));
           await state.webManager.createWebview(sessionId, 0, 0, 800, 600, { shown: false });
           return successResponse({ session_id: sessionId });
         } catch (e) {
