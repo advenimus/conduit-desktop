@@ -85,4 +85,25 @@ describe("SessionCard", () => {
     expect(screen.queryByTestId("preview")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("a chat's own session: its agent drives it, and the card says when it closes", () => {
+    useOpenSessionsStore.setState({ sessions: [{ ...DC, openedBy: { kind: "chat", chatId: "chat-1", name: "Patch servers" } }] });
+    render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.dataset.cvSessionCard).toBe("agent");
+    expect(card()?.textContent).toContain("Agent is using it");
+    expect(card()?.textContent).toContain("Closes 30 min after the agent is done");
+    expect(screen.getByRole("button", { name: "Take over" })).toBeTruthy();
+  });
+
+  it("a chat's session the user took over stays open, so the card does not say it closes", () => {
+    useOpenSessionsStore.setState({ sessions: [{ ...DC, openedBy: { kind: "chat", chatId: "chat-1", name: "Patch servers" }, takenOver: true }] });
+    render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.dataset.cvSessionCard).toBe("user");
+    expect(card()?.textContent).not.toContain("Closes 30 min");
+  });
+
+  it("an outside agent's session does not say it closes", () => {
+    render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.textContent).not.toContain("Closes 30 min");
+  });
 });

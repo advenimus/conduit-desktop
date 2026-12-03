@@ -13,6 +13,11 @@ function toolName(name: string): string {
   return qualified ? qualified[1] : name;
 }
 
+/** How many open sessions a chat owns. */
+export function chatSessionCount(sessions: readonly { readonly openedBy: { readonly kind: string; readonly chatId?: string } }[], chatId: string): number {
+  return sessions.filter((s) => s.openedBy.kind === "chat" && s.openedBy.chatId === chatId).length;
+}
+
 /** The session a finished tool call opened, or null for any other call. */
 export function openedSessionId(block: Extract<AgentBlock, { kind: "tool" }>): string | null {
   const field = OPENING_TOOLS[toolName(block.name)];

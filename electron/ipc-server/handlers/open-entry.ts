@@ -6,12 +6,14 @@ import { resolveSshAuth, resolveSshAuthSystem } from '../../services/ssh/resolve
 import { GatewayConfigError, gatewayIdOf } from '../../services/rdp/gateway-config.js';
 import { describeGateway } from '../../services/rdp/gateway-connect.js';
 import { rdpLog } from '../../services/rdp/rdp-log.js';
-import { externalAgent, type SessionOrigin } from '../../services/session-record.js';
+import { agentOpener, type SessionOrigin } from '../../services/session-record.js';
 import type { ConduitVault } from '../../services/vault/vault.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
 import { openRdpSession, openSshSession, openVncSession, buildRdpEngineConfigFromEntry } from '../open-session.js';
 import { openSessionsForEntry, sessionClaims, sessionInUseResponse } from '../agent-sessions.js';
 import { sessionTakenOverResponse } from '../taken-over.js';
+import { anotherChatResponse, otherOwner } from '../chat-sessions.js';
+import { currentChat } from '../../services/request-caller.js';
 import type { AgentIdentity } from '../session-claims.js';
 import type { RequestVault } from '../request-vault.js';
 import { sessionVaultField } from '../session-vault.js';
@@ -55,7 +57,8 @@ export async function openEntrySession(
   if (!entry.host) return errorResponse('INVALID_ENTRY', `Entry "${entry.name}" has no host configured.`);
 
   // A second RDP or VNC login to the same machine shares or takes over the screen, so an agent
-  // gets the entry's open session when it is free (or its own) instead of a new one.
+  // gets the entry's open session when it is free (or its own) instead of a new one, and waits
+  // while another chat has it.
   if (agent && (entry.entry_type === 'rdp' || entry.entry_type === 'vnc')) {
     const reuse = reusedSession(state, agent, entry);
     if (reuse) return reuse;
@@ -65,7 +68,7 @@ export async function openEntrySession(
     state,
     vault,
     entry: entry as Entry & { host: string },
-    origin: { vault: reached.ref(), entryId: entry_id, openedBy: externalAgent(agent) },
+    origin: { vault: reached.ref(), entryId: entry_id, openedBy: agentOpener(agent) },
     sshAuthMethod: ssh_auth_method ?? (entry.config?.ssh_auth_method as string | undefined) ?? null,
     named: vaultField(reached),
   };
@@ -79,6 +82,12 @@ function reusedSession(state: AppState, agent: AgentIdentity, entry: Entry): Ipc
   const existing = openSessionsForEntry(state, entry);
   const takenOver = existing.find((id) => state.sessionDrivers.isTakenOver(id));
   if (takenOver) return sessionTakenOverResponse(state, takenOver) as IpcResponse;
+  const caller = currentChat();
+  for (const id of existing) {
+    const record = state.mcpConnections.get(id);
+    const owner = otherOwner(record, caller);
+    if (owner && record) return anotherChatResponse(owner, record) as IpcResponse;
+  }
   const claims = sessionClaims(state);
   const holder = existing.map((id) => claims.holder(id)).find((h) => h && h.id !== agent.id);
   if (holder) return sessionInUseResponse(holder, entry.entry_type) as IpcResponse;

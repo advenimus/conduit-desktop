@@ -14,6 +14,14 @@ describe("openerLabel", () => {
     expect(openerLabel({ kind: "external_agent", name: "Claude Code" })).toBe("Claude Code (self-declared)");
   });
 
+  it("names a chat's session by its chat", () => {
+    expect(openerLabel({ kind: "chat", chatId: "chat-1", name: "Patch the web servers" })).toBe("Patch the web servers");
+  });
+
+  it("calls a chat with no name yet a new chat", () => {
+    expect(openerLabel({ kind: "chat", chatId: "chat-1", name: "" })).toBe("New chat");
+  });
+
   it("calls an agent that gave no name an unnamed agent", () => {
     expect(openerLabel({ kind: "external_agent", name: null })).toBe("Unnamed agent");
   });

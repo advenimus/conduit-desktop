@@ -12,6 +12,9 @@ import { ensurePinnedTabs } from "../../lib/openHome";
 import { focusSession } from "../../lib/focusSession";
 import ChatRow, { type ChatRowActions } from "./ChatRow";
 import { DeleteChatDialog, RenameChatDialog } from "./ChatDialogs";
+import { ArchiveChatDialog, DeleteChatWithSessionsDialog } from "./PutAwayDialogs";
+import { useOpenSessionsStore } from "../../stores/openSessionsStore";
+import { chatSessionCount } from "../../lib/chatSessions";
 
 /** Waits for a pause in typing before searching, and for a burst of chat events to pass before listing. */
 const SEARCH_DELAY_MS = 200;
@@ -24,7 +27,22 @@ function showChatTab(): void {
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-function useActions(setRenaming: (e: ChatListEntry) => void, setDeleting: (e: ChatListEntry) => void): ChatRowActions {
+const sessionsOf = (chatId: string) => chatSessionCount(useOpenSessionsStore.getState().sessions, chatId);
+
+function archiveChat(entry: ChatListEntry, closeSessions?: boolean): void {
+  const mark = useChatListStore.getState().mark;
+  const failed = (what: string) => (err: unknown) => toast.error(`Could not ${what} the chat`, errorText(err));
+  void mark(entry.id, closeSessions === undefined ? { archived: true } : { archived: true, closeSessions })
+    .then(() => {
+      toast.success("Chat archived", {
+        message: entry.activity === "idle" ? undefined : "It stopped working.",
+        actions: [{ label: "Undo", variant: "default", onClick: () => void mark(entry.id, { archived: false }).catch(failed("unarchive")) }],
+      });
+    })
+    .catch(failed("archive"));
+}
+
+function useActions(setRenaming: (e: ChatListEntry) => void, setDeleting: (e: ChatListEntry) => void, setArchiving: (e: ChatListEntry) => void): ChatRowActions {
   return useMemo(() => {
     const mark = useChatListStore.getState().mark;
     const failed = (what: string) => (err: unknown) => toast.error(`Could not ${what} the chat`, errorText(err));
@@ -35,21 +53,16 @@ function useActions(setRenaming: (e: ChatListEntry) => void, setDeleting: (e: Ch
         showChatTab();
       },
       pin: (entry, pinned) => void mark(entry.id, { pinned }).catch(failed(pinned ? "pin" : "unpin")),
-      archive: (entry, archived) =>
-        void mark(entry.id, { archived })
-          .then(() => {
-            if (!archived) return;
-            toast.success("Chat archived", {
-              message: entry.activity === "idle" ? undefined : "It stopped working.",
-              actions: [{ label: "Undo", variant: "default", onClick: () => void mark(entry.id, { archived: false }).catch(failed("unarchive")) }],
-            });
-          })
-          .catch(failed(archived ? "archive" : "unarchive")),
+      archive: (entry, archived) => {
+        if (!archived) return void mark(entry.id, { archived }).catch(failed("unarchive"));
+        if (sessionsOf(entry.id) > 0) setArchiving(entry);
+        else archiveChat(entry);
+      },
       rename: setRenaming,
       remove: setDeleting,
       endTerminal: (entry) => useTerminalChatStore.getState().close(entry.id),
     };
-  }, [setRenaming, setDeleting]);
+  }, [setRenaming, setDeleting, setArchiving]);
 }
 
 function Group({ group, openId, now, actions }: { group: ChatGroup; openId: string | null; now: number; actions: ChatRowActions }) {
@@ -102,7 +115,9 @@ export default function ChatList() {
   const [showArchived, setShowArchived] = useState(false);
   const [renaming, setRenaming] = useState<ChatListEntry | null>(null);
   const [deleting, setDeleting] = useState<ChatListEntry | null>(null);
-  const actions = useActions(setRenaming, setDeleting);
+  const [archiving, setArchiving] = useState<ChatListEntry | null>(null);
+  const actions = useActions(setRenaming, setDeleting, setArchiving);
+  const openSessions = useOpenSessionsStore((s) => s.sessions);
 
   const searching = matches !== null && text.trim() !== "";
   const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches } : null);
@@ -122,10 +137,10 @@ export default function ChatList() {
     }
   };
 
-  const remove = async (entry: ChatListEntry) => {
+  const remove = async (entry: ChatListEntry, closeSessions?: boolean) => {
     setDeleting(null);
     try {
-      await useChatListStore.getState().remove(entry.id);
+      await useChatListStore.getState().remove(entry.id, closeSessions);
       useChatStore.getState().forget(entry.id);
       toast.success("Chat deleted");
     } catch (err) {
@@ -175,7 +190,28 @@ export default function ChatList() {
         </div>
       )}
       {renaming && <RenameChatDialog entry={renaming} onRename={(name) => void rename(renaming, name)} onCancel={() => setRenaming(null)} />}
-      {deleting && <DeleteChatDialog entry={deleting} onDelete={() => void remove(deleting)} onCancel={() => setDeleting(null)} />}
+      {deleting && chatSessionCount(openSessions, deleting.id) > 0 && (
+        <DeleteChatWithSessionsDialog
+          entry={deleting}
+          sessions={chatSessionCount(openSessions, deleting.id)}
+          onDelete={(close) => void remove(deleting, close)}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+      {deleting && chatSessionCount(openSessions, deleting.id) === 0 && (
+        <DeleteChatDialog entry={deleting} onDelete={() => void remove(deleting)} onCancel={() => setDeleting(null)} />
+      )}
+      {archiving && (
+        <ArchiveChatDialog
+          entry={archiving}
+          sessions={chatSessionCount(openSessions, archiving.id)}
+          onArchive={(close) => {
+            setArchiving(null);
+            archiveChat(archiving, close);
+          }}
+          onCancel={() => setArchiving(null)}
+        />
+      )}
     </div>
   );
 }
