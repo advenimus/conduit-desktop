@@ -87,6 +87,7 @@ interface Setup {
 
 function setup(opts: Setup = {}) {
   const team = opts.team;
+  useVaultStore.setState({ openVaults: [], activeVaultId: null } as never);
   useVaultStore.setState({
     isUnlocked: true,
     currentVaultPath: opts.vaultPath ?? VAULT_PATH,
@@ -125,7 +126,9 @@ function setup(opts: Setup = {}) {
 }
 
 const header = () => document.querySelector("[data-cv-sidebar-header]") as HTMLElement;
-const vaultRow = () => document.querySelector("[data-cv-vault-row]") as HTMLElement;
+const section = () => document.querySelector("[data-cv-vault-section]") as HTMLElement;
+const sectionToggle = () => section().querySelector("[data-cv-vault-toggle]") as HTMLButtonElement;
+const switcherButton = () => header().querySelector("[data-cv-vault-switcher]") as HTMLButtonElement;
 const footer = () => document.querySelector("[data-cv-sidebar-footer]") as HTMLElement;
 const buttonsIn = (el: HTMLElement) => [...el.querySelectorAll("button")];
 const describeButton = (b: HTMLButtonElement) => ({
@@ -159,6 +162,7 @@ describe("VaultPanel header", () => {
       { title: "Show favorites only", aria: "Show favorites only", text: undefined, pressed: undefined },
       { title: "New Entry (Ctrl+E)", aria: "New Entry", text: undefined, pressed: undefined },
       { title: "New Folder (Ctrl+Shift+N)", aria: "New Folder", text: undefined, pressed: undefined },
+      { title: "Open or create a vault", aria: "Open or create a vault", text: undefined, pressed: undefined },
       { title: "Hide vaults (Ctrl+B)", aria: "Hide vaults", text: undefined, pressed: undefined },
     ]);
   });
@@ -179,22 +183,21 @@ describe("VaultPanel header", () => {
     expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
   });
 
-  it("shows the vault's name on its own row, with its file on hover", () => {
+  it("gives the open vault its own section, named by its file, with the file on hover", () => {
     setup();
-    const switcher = vaultRow().querySelector("[data-cv-vault-switcher]") as HTMLButtonElement;
-    expect(switcher.textContent).toBe("Acme Infrastructure");
-    expect(switcher.title).toBe(`Acme Infrastructure\n${VAULT_PATH}`);
+    expect(section().querySelector("[data-cv-vault-title]")!.textContent).toBe("Acme Infrastructure");
+    expect(sectionToggle().title).toBe(`Acme Infrastructure\n${VAULT_PATH}`);
   });
 
   it("wraps a long vault name to a second line, cuts it short after two, and shows it whole on hover", () => {
     setup({ vaultPath: `/tmp/vaults/${LONG_NAME}.conduit` });
-    const switcher = vaultRow().querySelector("[data-cv-vault-switcher]") as HTMLButtonElement;
-    const name = within(switcher).getByText(LONG_NAME);
+    const name = within(sectionToggle()).getByText(LONG_NAME);
     expect(name.className).toMatch(/\bline-clamp-2\b/);
     expect(name.className).toMatch(/\bwrap-anywhere\b/);
     expect(name.className).not.toMatch(/\btruncate\b/);
-    expect(switcher.title.split("\n")[0]).toBe(LONG_NAME);
-    expect(switcher.className).toMatch(/\bmin-w-0\b/);
+    expect(sectionToggle().title.split("\n")[0]).toBe(LONG_NAME);
+    expect(sectionToggle().className).toMatch(/\bmin-w-0\b/);
+    const switcher = switcherButton();
 
     const events: string[] = [];
     const record = (e: Event) => events.push(e.type);
@@ -339,11 +342,12 @@ describe("VaultPanel create menus", () => {
 });
 
 describe("VaultPanel vault switcher menu", () => {
-  it("opens under the switcher with today's rows as buttons", () => {
+  it("opens from the header's vault button, under it at its right edge, with today's rows as buttons", () => {
     setup();
-    fireEvent.click(vaultRow().querySelector("[data-cv-vault-switcher]")!);
-    const menu = vaultRow().querySelector("[data-context-menu]") as HTMLElement;
+    fireEvent.click(switcherButton());
+    const menu = header().querySelector("[data-context-menu]") as HTMLElement;
     expect(menu.className).toContain("w-[280px]");
+    expect(menu.className).toContain("right-0");
     expect(menu.className).toContain("bg-overlay");
     expect(menu.textContent).toContain("Personal Vaults");
     expect(menu.className).not.toContain("uppercase");
@@ -361,7 +365,7 @@ describe("VaultPanel body", () => {
   it("keeps the search field, its placeholder and the clear button", () => {
     setup();
     const search = document.querySelector("[data-cv-sidebar-search]") as HTMLElement;
-    const input = within(search).getByPlaceholderText("Search entries...") as HTMLInputElement;
+    const input = within(search).getByPlaceholderText("Search all open vaults") as HTMLInputElement;
     expect(within(search).queryByRole("button", { name: "Clear search" })).toBeNull();
     fireEvent.change(input, { target: { value: "web" } });
     const clear = within(search).getByRole("button", { name: "Clear search" });
@@ -373,13 +377,13 @@ describe("VaultPanel body", () => {
     expect(input.value).toBe("");
   });
 
-  it("orders the rows: header, vault name, search, tree, footer", () => {
+  it("orders the rows: header, the open sessions slot, search, vaults, footer", () => {
     setup();
     const panel = document.querySelector("[data-sidebar-panel]") as HTMLElement;
     const rows = [...panel.children] as HTMLElement[];
     const index = (el: Element | null) => rows.findIndex((r) => r === el || r.contains(el));
     const head = index(header());
-    const name = index(vaultRow());
+    const name = index(document.querySelector("[data-cv-open-sessions-slot]"));
     const search = index(document.querySelector("[data-cv-sidebar-search]"));
     const tree = index(screen.getByText("db-01"));
     const foot = index(footer());
@@ -469,15 +473,15 @@ describe("VaultPanel footer", () => {
 });
 
 describe("VaultPanel team vault", () => {
-  it("tints the vault's row and shows the team context bar with its dot and settings", () => {
+  it("marks the team vault's section with the team edge, tint and tag, and shows the team context bar", () => {
     setup({ team: "editor", signedIn: "authenticated" });
-    expect(vaultRow().className).toContain("bg-team");
-    expect(vaultRow().className).toContain("border-l-team-border-strong");
-    const switcher = within(vaultRow()).getByRole("button", { name: /Acme Team Vault/ });
-    expect(switcher.textContent).toBe("Acme Team Vault");
-    expect(switcher.title).toBe("Acme Team Vault");
+    expect(section().className).toContain("border-l-team-border-strong");
+    expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).toContain("bg-team");
+    expect(section().querySelector("[data-cv-vault-title]")!.textContent).toBe("Acme Team Vault");
+    expect(within(section()).getByText("Team")).toBeTruthy();
+    expect(sectionToggle().title).toBe("Acme Team Vault");
 
-    const bar = vaultRow().nextElementSibling as HTMLElement;
+    const bar = header().nextElementSibling as HTMLElement;
     expect(bar.className).toContain("h-section");
     expect(bar.className).toContain("bg-team");
     expect(within(bar).getByTitle("Synced").tagName).toBe("SPAN");

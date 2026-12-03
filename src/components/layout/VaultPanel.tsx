@@ -1,18 +1,20 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { VaultPlacement } from "./AppShell";
-import { ChevronDownIcon, ClockIcon, LockOpenIcon } from "../../lib/icons";
-import { useStartupVaultStore } from "../../stores/startupVaultStore";
-import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
+import { ClockIcon } from "../../lib/icons";
 import { Badge, Button, Callout, IconButton, SearchInput, cx } from "../ui";
-import EntryTree from "../entries/EntryTree";
+import VaultList from "../vault-panel/VaultList";
+import { bringToFront } from "../vault-panel/useVaultSections";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
 import VaultContextBar from "./VaultContextBar";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
 import { useEntryStore } from "../../stores/entryStore";
+import type { VaultEntriesShape } from "../../stores/vault-entries";
+import { isUnreportedId } from "../../stores/open-vault-list";
+import { useShallow } from "zustand/react/shallow";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useShellStore } from "../../stores/shellStore";
 import { useAuthStore } from "../../stores/authStore";
-import { useTeamStore, type TeamVaultSummary } from "../../stores/teamStore";
+import { useTeamStore } from "../../stores/teamStore";
 import { useTierStore } from "../../stores/tierStore";
 import { invoke } from "../../lib/electron";
 import { openHome } from "../../lib/openHome";
@@ -31,7 +33,16 @@ const TRIAL_TONES = {
   none: { box: "bg-info-bg border-info-border text-ink", icon: "text-info" },
 } as const;
 
-/** Today's vault tree with its header and footer, in the vault panel or in a narrow window's rail. */
+/** Totals over every open vault's lists: the shown vault's top-level lists plus every other vault's. */
+function countAcrossVaults(s: VaultEntriesShape): { totalItems: number; favoriteCount: number } {
+  const all = [s, ...Object.values(s.byVault)];
+  return {
+    totalItems: all.reduce((n, l) => n + l.entries.length + l.folders.length, 0),
+    favoriteCount: all.reduce((n, l) => n + l.entries.filter((e) => e.is_favorite).length, 0),
+  };
+}
+
+/** The Vaults panel: one section per vault, one search over them all, in the vault pane or a narrow window's rail. */
 export default function VaultPanel({ placement }: { placement: VaultPlacement }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
@@ -41,8 +52,8 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollTopRef = useRef(0);
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { entries, folders, loadAll } = useEntryStore();
-  const { isUnlocked, currentVaultPath } = useVaultStore();
+  const counts = useEntryStore(useShallow(countAcrossVaults));
+  const isUnlocked = useVaultStore((s) => s.isUnlocked);
   const showVaults = useShellStore((s) => s.showVaults);
   const toggleVaults = useShellStore((s) => s.toggleVaults);
   const setMenuOpen = useShellStore((s) => s.setMenuOpen);
@@ -51,8 +62,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const { teamVaults, myRole } = useTeamStore();
   const canCreateEntries = useTeamStore((s) => s.canCreate);
   const { isTeamMember } = useAuthStore();
-  const { vaultType, teamVaultId, isNetworkVault } = useVaultStore();
-  const autoUnlockOn = useStartupVaultStore((s) => s.status?.currentOn ?? false) && vaultType === "personal";
+  const vaultType = useVaultStore((s) => s.vaultType);
   const { isTrialing, trialDaysRemaining, trialEligible, trialUrgency } = useTierStore();
   const [trialPromoDismissed, setTrialPromoDismissed] = useState(() =>
     localStorage.getItem("conduit:trial-promo-dismissed") === "true"
@@ -63,7 +73,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     setTrialPromoDismissed(true);
     localStorage.setItem("conduit:trial-promo-dismissed", "true");
   }, []);
-  const isTeamVaultActive = vaultType === "team";
   const [onboardingDismissed, setOnboardingDismissed] = useState(() =>
     localStorage.getItem("conduit:team-onboarding-dismissed") === "true"
   );
@@ -79,13 +88,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     setMenuOpen(showVaultMenu);
     return () => setMenuOpen(false);
   }, [showVaultMenu, setMenuOpen]);
-
-  // Load entries when vault is unlocked
-  useEffect(() => {
-    if (isUnlocked) {
-      loadAll();
-    }
-  }, [isUnlocked, loadAll]);
 
   // Homepage search delegation: bring the vaults forward and focus the search field
   useEffect(() => {
@@ -151,10 +153,14 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     runSelectedCreate(await showContextMenu(rect.right, rect.bottom, headerCreateMenu(), { anchorRight: true }));
   };
 
-  // Rows open their own menu and stop the event, so this only sees the tree's blank space.
+  // Rows open their own menu and stop the event, so this only sees blank space: it creates in the vault around it.
   const handleTreeContextMenu = async (e: React.MouseEvent) => {
     e.preventDefault();
-    runSelectedCreate(await showContextMenu(e.clientX, e.clientY, blankAreaMenu(!isCreateDisabled)));
+    const { clientX, clientY } = e;
+    const around = (e.target as Element).closest?.("[data-cv-vault-section][data-cv-vault-state=open]")?.getAttribute("data-vault-id");
+    if (around && !isUnreportedId(around)) await bringToFront(around);
+    const disabled = useVaultStore.getState().vaultType === "team" && !useTeamStore.getState().canCreate();
+    runSelectedCreate(await showContextMenu(clientX, clientY, blankAreaMenu(!disabled)));
   };
 
   const handleNewFolder = () => {
@@ -165,60 +171,23 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     document.dispatchEvent(new CustomEvent("conduit:settings"));
   };
 
-  // Team vault unlock/setup handlers — dispatch events for App.tsx
-  const handleNeedDeviceSetup = () => {
-    document.dispatchEvent(new CustomEvent("conduit:device-setup"));
-  };
-  const handleTeamVaultUnlock = (vault: TeamVaultSummary) => {
-    document.dispatchEvent(
-      new CustomEvent("conduit:team-vault-unlock", { detail: vault })
-    );
-  };
-
   const isCreateDisabled = vaultType === "team" && !canCreateEntries();
 
-  // Extract vault filename for display
-  const vaultName = isTeamVaultActive
-    ? (teamVaults.find((v) => v.id === teamVaultId)?.name ?? "Team Vault")
-    : currentVaultPath
-      ? currentVaultPath.split(/[/\\]/).pop()?.replace(".conduit", "") ?? "Vault"
-      : "No Vault";
-
-  const totalItems = entries.length + folders.length;
-  const favoriteCount = entries.filter((e) => e.is_favorite).length;
+  const { totalItems, favoriteCount } = counts;
 
   const trialTone = TRIAL_TONES[trialUrgency === "urgent" || trialUrgency === "moderate" ? trialUrgency : "none"];
 
-  const vaultFile = isTeamVaultActive || !currentVaultPath
-    ? null
-    : isNetworkVault ? `Network vault: ${currentVaultPath}` : currentVaultPath;
-  const switcherTitle = [vaultName, vaultFile, autoUnlockOn ? INDICATOR_TEXT : null].filter(Boolean).join("\n");
-
-  const vaultSwitcher = (
-    <div className="relative min-w-0 flex-1" ref={vaultMenuRef}>
-      <button
-        type="button"
-        data-cv-vault-switcher
+  const vaultMenu = (
+    <div className="relative" ref={vaultMenuRef}>
+      <IconButton
+        data-cv-vault-switcher=""
+        icon="folderOpen"
+        label="Open or create a vault"
+        aria-haspopup="menu"
+        aria-expanded={showVaultMenu}
         onClick={() => setShowVaultMenu(!showVaultMenu)}
-        className="flex min-h-6 max-w-full min-w-0 items-start gap-1.5 rounded px-1 py-0.5 text-left text-body font-semibold text-ink hover:bg-hover"
-        title={switcherTitle}
-      >
-        <span className="min-w-0 line-clamp-2 wrap-anywhere">{vaultName}</span>
-        {autoUnlockOn && (
-          <span data-cv-auto-unlock-indicator="" className="mt-0.5 inline-flex shrink-0">
-            <LockOpenIcon size={12} className="text-ink-faint" />
-            <span className="sr-only">{INDICATOR_TEXT}</span>
-          </span>
-        )}
-        <ChevronDownIcon size={16} className="-ml-0.5 mt-px shrink-0 text-ink-muted" />
-      </button>
-      {showVaultMenu && (
-        <VaultSwitcherMenu
-          onClose={() => setShowVaultMenu(false)}
-          onNeedDeviceSetup={handleNeedDeviceSetup}
-          onTeamVaultUnlock={handleTeamVaultUnlock}
-        />
-      )}
+      />
+      {showVaultMenu && <VaultSwitcherMenu align="right" onClose={() => setShowVaultMenu(false)} />}
     </div>
   );
 
@@ -256,15 +225,9 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
             disabledReason={CREATE_DISABLED_REASON}
             onClick={handleNewFolder}
           />
+          {vaultMenu}
           {inPane && <IconButton icon="chevronRight" label="Hide vaults" title="Hide vaults (Ctrl+B)" onClick={toggleVaults} />}
         </div>
-      </div>
-
-      <div
-        data-cv-vault-row=""
-        className={cx("flex shrink-0 items-start px-1 py-1", isTeamVaultActive && "border-l-2 border-l-team-border-strong bg-team")}
-      >
-        {vaultSwitcher}
       </div>
 
       {/* Team vault context bar */}
@@ -299,11 +262,15 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
       {/* Team invitation banner */}
       <TeamInvitationBanner />
 
+      {/* The "Open sessions" list goes here, above the vaults. */}
+      <div data-cv-open-sessions-slot="" />
+
       {/* Search */}
       <div data-cv-sidebar-search className="px-2 pb-2">
         <SearchInput
           ref={searchInputRef}
-          placeholder="Search entries..."
+          placeholder="Search all open vaults"
+          aria-label="Search all open vaults"
           value={searchQuery}
           onChange={setSearchQuery}
           onKeyDown={(e) => {
@@ -345,7 +312,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         className="flex-1 overflow-y-auto overflow-x-auto px-1 scrollbar-autohide"
       >
         <div className="min-w-fit">
-          <EntryTree searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
+          <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
         </div>
       </div>
 

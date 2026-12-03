@@ -1,0 +1,88 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { useEntryStore } from "../../stores/entryStore";
+import { useTeamStore } from "../../stores/teamStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { isUnreportedId } from "../../stores/open-vault-list";
+import { openVaultFile } from "../vault/open-vault-file";
+import { openTeamVault } from "../vault/open-team-vault";
+import { panelVaults, type PanelVault } from "./panel-vaults";
+
+const COLLAPSED_KEY = "conduit:vault-sections-collapsed";
+
+function readCollapsed(): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]") as unknown;
+    return new Set(Array.isArray(raw) ? raw.filter((k): k is string => typeof k === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeCollapsed(keys: Set<string>): void {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...keys]));
+  } catch {
+    // Storage unavailable: sections open again after a restart.
+  }
+}
+
+/** Brings one open vault to front; a second call for the same vault waits for the first. */
+const activating = new Map<string, Promise<void>>();
+export function bringToFront(vaultId: string): Promise<void> {
+  if (useVaultStore.getState().activeVaultId === vaultId) return Promise.resolve();
+  const running = activating.get(vaultId);
+  if (running) return running;
+  const done = useVaultStore.getState().activateVault(vaultId).finally(() => activating.delete(vaultId));
+  activating.set(vaultId, done);
+  return done;
+}
+
+/** The key a vault's open folders are kept under, as the tree kept them before. */
+export function expandKeyOf(vault: PanelVault): string | null {
+  if (vault.kind === "team") return vault.teamVaultId ? `team::${vault.teamVaultId}` : null;
+  return vault.path ? `personal::${vault.path}` : null;
+}
+
+export async function lockSection(vault: PanelVault): Promise<void> {
+  if (vault.vaultId === null || isUnreportedId(vault.vaultId)) return;
+  await useVaultStore.getState().lockOneVault(vault.vaultId);
+  const { useAiStore } = await import("../../stores/aiStore");
+  useAiStore.getState().resetConversationState();
+}
+
+/** Personal vaults ask for their password or Touch ID; team vaults for the device's team key. */
+export async function unlockSection(vault: PanelVault): Promise<void> {
+  if (vault.kind === "team" && vault.teamVaultId) await openTeamVault({ id: vault.teamVaultId, name: vault.name });
+  else if (vault.path) await openVaultFile(vault.path);
+}
+
+export function useVaultSections() {
+  const { openVaults, activeVaultId, recentVaults, currentVaultPath } = useVaultStore(
+    useShallow((s) => ({ openVaults: s.openVaults, activeVaultId: s.activeVaultId, recentVaults: s.recentVaults, currentVaultPath: s.currentVaultPath })),
+  );
+  const teamVaults = useTeamStore((s) => s.teamVaults);
+  const sections = useMemo(
+    () => panelVaults({ openVaults, activeVaultId, recentVaults, teamVaults, currentVaultPath }),
+    [openVaults, activeVaultId, recentVaults, teamVaults, currentVaultPath],
+  );
+
+  // Every open vault's lists load once it opens, unlocks or closes.
+  const readable = openVaults.filter((v) => v.unlocked).map((v) => v.id).join("\n");
+  useEffect(() => {
+    if (readable) void useEntryStore.getState().loadAll();
+  }, [readable]);
+
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const toggle = useCallback((key: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      writeCollapsed(next);
+      return next;
+    });
+  }, []);
+
+  return { sections, collapsed, toggle };
+}

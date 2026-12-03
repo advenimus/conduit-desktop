@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { panelVaults, vaultFileName } from "../panel-vaults";
+import type { OpenVaultView } from "../../../stores/open-vault-list";
+
+const personal = (id: string, path: string, extra: Partial<OpenVaultView> = {}): OpenVaultView => ({
+  id, kind: "personal", name: null, teamId: null, path, unlocked: true, lockedReason: null, ...extra,
+});
+const team = (id: string, name: string, extra: Partial<OpenVaultView> = {}): OpenVaultView => ({
+  id, kind: "team", name, teamId: "t1", path: null, unlocked: true, lockedReason: null, ...extra,
+});
+
+describe("vaultFileName", () => {
+  it("names a vault file by its base name without .conduit, as the main process does", () => {
+    expect(vaultFileName("/Users/me/Vaults/Home lab.conduit")).toBe("Home lab");
+    expect(vaultFileName("C:\\Vaults\\Clinic.conduit")).toBe("Clinic");
+    expect(vaultFileName("/v/my.conduit.old.conduit")).toBe("my.conduit.old");
+    expect(vaultFileName("/v/.conduit")).toBe("Vault");
+  });
+});
+
+describe("panelVaults", () => {
+  it("gives every open vault its own section, in the order opened, named as main names it", () => {
+    const sections = panelVaults({
+      openVaults: [
+        personal("lin-A", "/v/Home lab.conduit", { displayName: "Home lab" }),
+        personal("lin-B", "/v/Clients.conduit"),
+        team("tv-1", "Northwind IT"),
+      ],
+      activeVaultId: "lin-B",
+      recentVaults: [],
+      teamVaults: [],
+    });
+    expect(sections.map((s) => [s.key, s.name, s.kind, s.state, s.front])).toEqual([
+      ["lin-A", "Home lab", "personal", "open", false],
+      ["lin-B", "Clients", "personal", "open", true],
+      ["tv-1", "Northwind IT", "team", "open", false],
+    ]);
+  });
+
+  it("lists recent files and team vaults that are not open after the open ones, as locked", () => {
+    const sections = panelVaults({
+      openVaults: [personal("lin-A", "/v/Home lab.conduit"), team("tv-1", "Northwind IT")],
+      activeVaultId: "lin-A",
+      recentVaults: ["/v/Home lab.conduit", "/v/Old servers.conduit"],
+      teamVaults: [{ id: "tv-1", name: "Northwind IT" }, { id: "tv-2", name: "Birchwood Clinic" }],
+    });
+    expect(sections.map((s) => [s.name, s.state, s.vaultId, s.path, s.teamVaultId])).toEqual([
+      ["Home lab", "open", "lin-A", "/v/Home lab.conduit", null],
+      ["Northwind IT", "open", "tv-1", null, "tv-1"],
+      ["Old servers", "locked", null, "/v/Old servers.conduit", null],
+      ["Birchwood Clinic", "locked", null, null, "tv-2"],
+    ]);
+  });
+
+  it("shows only the five most recent locked files, like the vault menu", () => {
+    const recentVaults = ["a", "b", "c", "d", "e", "f"].map((n) => `/v/${n}.conduit`);
+    const sections = panelVaults({ openVaults: [], activeVaultId: null, recentVaults, teamVaults: [] });
+    expect(sections.map((s) => s.name)).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("keeps a vault open on another device listed as open but not usable, with its reason", () => {
+    const [section] = panelVaults({
+      openVaults: [personal("lin-A", "/v/Home lab.conduit", { unlocked: false, lockedReason: "open_elsewhere" })],
+      activeVaultId: "lin-A",
+      recentVaults: [],
+      teamVaults: [],
+    });
+    expect([section.state, section.lockedReason]).toEqual(["unavailable", "open_elsewhere"]);
+  });
+
+  it("names an open team vault the main process has not named yet by the team's list", () => {
+    const [section] = panelVaults({
+      openVaults: [team("tv-1", "", { name: null })],
+      activeVaultId: "tv-1",
+      recentVaults: [],
+      teamVaults: [{ id: "tv-1", name: "Northwind IT" }],
+    });
+    expect(section.name).toBe("Northwind IT");
+  });
+
+  it("names a vault the main process has not reported yet by the file on screen", () => {
+    const sections = panelVaults({
+      openVaults: [{ id: "unreported:personal", kind: "personal", name: null, teamId: null, unlocked: true, lockedReason: null }],
+      activeVaultId: "unreported:personal",
+      recentVaults: [],
+      teamVaults: [],
+      currentVaultPath: "/v/Home lab.conduit",
+    });
+    expect(sections.map((s) => [s.name, s.state, s.front])).toEqual([["Home lab", "open", true]]);
+  });
+});

@@ -1,8 +1,10 @@
 import KnowledgeBadge, { useKnowledgeCounts } from "../knowledge/KnowledgeBadge";
 import NewArticleDialog from "../knowledge/NewArticleDialog";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import { useEntryStore } from "../../stores/entryStore";
-import { useTierStore } from "../../stores/tierStore";
+import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
+import { lockedConnectionIds, useTierStore } from "../../stores/tierStore";
+import { useShallow } from "zustand/react/shallow";
+import { dragData, parseDragData } from "./treeDrag";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { useAuthStore } from "../../stores/authStore";
@@ -45,10 +47,30 @@ interface FolderGroup {
   entries: TreeNode[];
 }
 
+/** The open vault a tree shows, when the Vaults panel shows several. */
+export interface TreeVault {
+  /** The main process's id; every call the tree makes names it. */
+  readonly id: string;
+  readonly kind: "personal" | "team";
+  /** Whether it is the vault in front, whose roles, conflicts and plan locks the stores hold. */
+  readonly front: boolean;
+  /** The key its open folders are kept under. */
+  readonly expandKey: string | null;
+  readonly name: string;
+  /** Brings this vault to front before a step that opens a screen of the vault in front. */
+  readonly activate: () => Promise<void>;
+}
+
 interface EntryTreeProps {
   searchQuery?: string;
   showFavoritesOnly?: boolean;
+  /** Absent: the vault in front, as before several vaults showed at once. */
+  vault?: TreeVault;
+  /** Search results: tag each row with its vault's name and draw nothing when there is no hit. */
+  tagRows?: boolean;
 }
+
+const MOVE_ACROSS_VAULTS_MESSAGE = "Entries move only within their own vault.";
 
 /** Row inset and indent per tree level (spec 3.6, 4.14). */
 const ROW_INSET_PX = 4;
@@ -124,42 +146,60 @@ function wouldCreateCycle(
   return false;
 }
 
-export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeProps) {
+export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRows }: EntryTreeProps) {
+  const store = useEntryStore();
   const {
-    entries,
-    folders,
     selectedEntryIds,
-    setSelectedEntry,
-    toggleSelectedEntry,
     clearSelection,
-    openEntry,
-    openEntryWithCredential,
-    deleteEntry,
-    deleteFolder,
-    moveEntries,
-    moveFolders,
-    updateEntry,
-    updateFolder,
-    resolveCredential,
-    duplicateEntry,
-    getEntry,
-  } = useEntryStore();
-  const knowledgeCounts = useKnowledgeCounts();
+  } = store;
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  const { entries, folders, hiddenEntries } = useEntryStore(
+    useShallow((s) => vaultEntriesOf(s, vault?.id ?? null, frontId)),
+  );
+  // Every call names this tree's vault; a tree of no vault names the one in front, as before.
+  const callVault = vault?.id;
+  const ownSelection = (store.selectionVaultId ?? frontId) === (vault?.id ?? frontId);
+  const isSelectedHere = useCallback((id: string) => ownSelection && selectedEntryIds.has(id), [ownSelection, selectedEntryIds]);
+  const setSelectedEntry = useCallback((id: string | null) => store.setSelectedEntry(id, vault?.id ?? null), [store, vault?.id]);
+  const toggleSelectedEntry = useCallback((id: string) => store.toggleSelectedEntry(id, vault?.id ?? null), [store, vault?.id]);
+  const openEntry = useCallback((id: string) => store.openEntry(id, callVault), [store, callVault]);
+  const openEntryWithCredential = useCallback((id: string, cred: string) => store.openEntryWithCredential(id, cred, callVault), [store, callVault]);
+  const deleteEntry = useCallback((id: string) => store.deleteEntry(id, callVault), [store, callVault]);
+  const deleteFolder = useCallback((id: string) => store.deleteFolder(id, callVault), [store, callVault]);
+  const moveEntries = useCallback((ids: string[], target: { folder_id?: string | null; parent_entry_id?: string | null }) => store.moveEntries(ids, target, callVault), [store, callVault]);
+  const moveFolders = useCallback((ids: string[], parentId: string | null) => store.moveFolders(ids, parentId, callVault), [store, callVault]);
+  const updateEntry = useCallback((id: string, updates: Partial<EntryMeta>) => store.updateEntry(id, updates, callVault), [store, callVault]);
+  const updateFolder = useCallback((id: string, updates: { name?: string }) => store.updateFolder(id, updates, callVault), [store, callVault]);
+  const resolveCredential = useCallback((id: string) => store.resolveCredential(id, callVault), [store, callVault]);
+  const duplicateEntry = useCallback((id: string) => store.duplicateEntry(id, callVault), [store, callVault]);
+  const getEntry = useCallback((id: string) => store.getEntry(id, callVault), [store, callVault]);
+  /** Screens and dialogs outside the tree show the vault in front, so this vault comes to front first. */
+  const toFront = useCallback(async () => {
+    if (vault && !vault.front) await vault.activate();
+  }, [vault]);
+  const knowledgeCounts = useKnowledgeCounts(hiddenEntries);
   const [newArticleFor, setNewArticleFor] = useState<{ entryId: string } | { folderId: string } | null>(null);
 
-  const lockedEntryIds = useTierStore((s) => s.lockedEntryIds);
-  const isEntryLocked = useTierStore((s) => s.isEntryLocked);
+  const frontLockedIds = useTierStore((s) => s.lockedEntryIds);
   const maxConnections = useTierStore((s) => s.maxConnections);
+  const isFront = vault?.front ?? true;
+  const lockedEntryIds = useMemo(
+    () => (isFront ? frontLockedIds : lockedConnectionIds(entries, maxConnections)),
+    [isFront, frontLockedIds, entries, maxConnections],
+  );
+  const isEntryLocked = useCallback((id: string) => lockedEntryIds.has(id), [lockedEntryIds]);
   const authMode = useAuthStore((s) => s.authMode);
-  const vaultType = useVaultStore((s) => s.vaultType);
+  const frontType = useVaultStore((s) => s.vaultType);
   const currentVaultPath = useVaultStore((s) => s.currentVaultPath);
   const teamVaultId = useVaultStore((s) => s.teamVaultId);
+  const vaultType = vault?.kind ?? frontType;
 
-  const vaultId = vaultType === "team" && teamVaultId
+  const frontKey = frontType === "team" && teamVaultId
     ? `team::${teamVaultId}`
     : currentVaultPath
       ? `personal::${currentVaultPath}`
       : null;
+  const vaultId = vault ? vault.expandKey : frontKey;
 
   const getEffectiveRole = useTeamStore((s) => s.getEffectiveRole);
   const canManagePerms = useTeamStore((s) => s.canManagePermissions);
@@ -210,6 +250,10 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
   useEffect(() => {
     const handleDeleteSelected = () => {
       const state = useEntryStore.getState();
+      const front = useVaultStore.getState().activeVaultId;
+      // Only the tree of the vault the selection is in answers the Delete key.
+      if ((state.selectionVaultId ?? front) !== (vault?.id ?? front)) return;
+      const lists = vaultEntriesOf(state, vault?.id ?? null, front);
       const selIds = state.selectedEntryIds;
       if (selIds.size === 0) return;
 
@@ -217,12 +261,12 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
         // Multi-delete
         const items: Array<{ id: string; kind: "folder" | "entry" }> = [];
         for (const id of selIds) {
-          const folder = state.folders.find((f) => f.id === id);
+          const folder = lists.folders.find((f) => f.id === id);
           if (folder) {
             items.push({ id, kind: "folder" });
             continue;
           }
-          const entry = state.entries.find((e) => e.id === id);
+          const entry = lists.entries.find((e) => e.id === id);
           if (entry) {
             items.push({ id, kind: "entry" });
           }
@@ -237,14 +281,14 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
       const currentId = state.selectedEntryId;
       if (!currentId) return;
 
-      const folder = state.folders.find((f) => f.id === currentId);
+      const folder = lists.folders.find((f) => f.id === currentId);
       if (folder) {
         setDeleteConfirm({
           node: { id: folder.id, name: folder.name, kind: "folder", sortOrder: folder.sort_order },
         });
         return;
       }
-      const entry = state.entries.find((e) => e.id === currentId);
+      const entry = lists.entries.find((e) => e.id === currentId);
       if (entry) {
         setDeleteConfirm({
           node: {
@@ -257,7 +301,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
 
     document.addEventListener("conduit:delete-selected", handleDeleteSelected);
     return () => document.removeEventListener("conduit:delete-selected", handleDeleteSelected);
-  }, []);
+  }, [vault?.id]);
 
   // Prune stale folder IDs when folders change (both sets)
   useEffect(() => {
@@ -356,9 +400,10 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
     }
   }, [openEntry, isEntryLocked, setSelectedEntry]);
 
-  const handleEdit = useCallback((nodeId: string) => {
+  const handleEdit = useCallback(async (nodeId: string) => {
+    await toFront();
     document.dispatchEvent(new CustomEvent("conduit:edit-entry", { detail: nodeId }));
-  }, []);
+  }, [toFront]);
 
   const handleCopyHost = useCallback(async (nodeId: string) => {
     const entry = entries.find((e) => e.id === nodeId);
@@ -410,7 +455,15 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
     const data = e.dataTransfer.getData("application/conduit-node");
     if (!data) return;
 
-    const items = JSON.parse(data) as Array<{ id: string; kind: string }>;
+    const dragged = parseDragData(data);
+    if (dragged === null) return;
+    if (dragged.vaultId !== (vault?.id ?? null)) {
+      toast.info(MOVE_ACROSS_VAULTS_MESSAGE);
+      return;
+    }
+    const items = dragged.items;
+    // Team roles are known for the vault in front only.
+    await toFront();
 
     const targetIsEntry = targetId ? entries.some((en) => en.id === targetId) : false;
     const targetIsFolder = targetId ? folders.some((f) => f.id === targetId) : false;
@@ -509,14 +562,14 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
         return next;
       });
     }
-  }, [folders, entries, vaultType, getEffectiveRole, moveEntries, moveFolders, setExpandedFolders, showFavoritesOnly, vaultId]);
+  }, [folders, entries, vault, toFront, vaultType, getEffectiveRole, moveEntries, moveFolders, setExpandedFolders, showFavoritesOnly, vaultId]);
 
   const handleContextMenu = useCallback(async (e: React.MouseEvent, node: TreeNode) => {
     e.preventDefault();
     e.stopPropagation();
 
     // Multi-select context menu: if right-clicking an item in the selection with multiple items
-    if (selectedEntryIds.has(node.id) && selectedEntryIds.size > 1) {
+    if (isSelectedHere(node.id) && selectedEntryIds.size > 1) {
       const count = selectedEntryIds.size;
       const items: PopupMenuItem[] = [
         { id: "header", label: `${count} items selected`, type: "separator" },
@@ -524,12 +577,11 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
       ];
       const selected = await showContextMenu(e.clientX, e.clientY, items);
       if (selected === "delete_multi") {
-        const state = useEntryStore.getState();
         const deleteItems: Array<{ id: string; kind: "folder" | "entry" }> = [];
         for (const id of selectedEntryIds) {
-          if (state.folders.find((f) => f.id === id)) {
+          if (folders.find((f) => f.id === id)) {
             deleteItems.push({ id, kind: "folder" });
-          } else if (state.entries.find((en) => en.id === id)) {
+          } else if (entries.find((en) => en.id === id)) {
             deleteItems.push({ id, kind: "entry" });
           }
         }
@@ -538,8 +590,11 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
       return;
     }
 
+    // Roles, dialogs and the info screens follow the vault in front.
+    await toFront();
+
     // Not in multi-selection: clear selection and select this item
-    if (!selectedEntryIds.has(node.id)) {
+    if (!isSelectedHere(node.id)) {
       setSelectedEntry(node.id);
     }
 
@@ -672,7 +727,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
         else openDashboardForEntry(node.id);
         break;
       case "open_external":
-        vaultInvoke("entry_open_external", { id: node.id }).catch((err: unknown) => {
+        vaultInvoke("entry_open_external", { id: node.id }, callVault).catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
           toast.error(`Failed to open external: ${msg}`);
         });
@@ -768,7 +823,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
         handleDelete(node);
         break;
     }
-  }, [entries, selectedEntryIds, setSelectedEntry, openEntry, openEntryWithCredential, startRename, handleDelete, handleEdit, handleCopyHost, handleCopyUsername, handleCopyPassword, handleToggleFavorite, duplicateEntry, isEntryLocked, vaultType, getEffectiveRole, canManagePerms, getEntry]);
+  }, [entries, isSelectedHere, toFront, callVault, selectedEntryIds, setSelectedEntry, openEntry, openEntryWithCredential, startRename, handleDelete, handleEdit, handleCopyHost, handleCopyUsername, handleCopyPassword, handleToggleFavorite, duplicateEntry, isEntryLocked, vaultType, getEffectiveRole, canManagePerms, getEntry]);
 
   // Set of favorite entry IDs for quick lookup
   const favoriteIds = useMemo(
@@ -939,7 +994,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
     // entries are expandable only when they actually contain nested children.
     const isExpandable = isFolder || hasChildren;
     const isExpanded = expandedFolders.has(node.id);
-    const isSelected = selectedEntryIds.has(node.id);
+    const isSelected = isSelectedHere(node.id);
     const isRenaming = renamingId === node.id;
     const isLocked = !isFolder && lockedEntryIds.has(node.id);
     // Both folders and entries accept drops (entries become parents of nested entries).
@@ -974,11 +1029,10 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
             // Determine items to drag
             let dragItems: Array<{ id: string; kind: string }>;
 
-            if (selectedEntryIds.has(node.id) && selectedEntryIds.size > 1) {
+            if (isSelectedHere(node.id) && selectedEntryIds.size > 1) {
               // Dragging a selected item from multi-selection: drag all selected
-              const state = useEntryStore.getState();
               dragItems = [...selectedEntryIds].map((id) => {
-                const folder = state.folders.find((f) => f.id === id);
+                const folder = folders.find((f) => f.id === id);
                 return { id, kind: folder ? "folder" : "entry" };
               });
 
@@ -995,7 +1049,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
               setSelectedEntry(node.id);
             }
 
-            e.dataTransfer.setData("application/conduit-node", JSON.stringify(dragItems));
+            e.dataTransfer.setData("application/conduit-node", dragData(vault?.id ?? null, dragItems));
             e.dataTransfer.effectAllowed = "move";
           }}
           onDragOver={(e) => {
@@ -1050,11 +1104,11 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
           ) : (
             <span className="flex items-center gap-1.5">
               {node.name}
-              {vaultType === "personal" && <ConflictDot tbl={isFolder ? 2 : 1} rowId={node.id} />}
+              {vaultType === "personal" && isFront && <ConflictDot tbl={isFolder ? 2 : 1} rowId={node.id} />}
               {isLocked && (
                 <LockIcon size={12} className="text-ink-faint flex-shrink-0" />
               )}
-              {isFolder && vaultType === "team" && (() => {
+              {isFolder && vaultType === "team" && isFront && (() => {
                 const effectiveRole = getEffectiveRole(node.id);
                 if (effectiveRole === "viewer") {
                   return <span title="View-only" className="flex shrink-0"><LockIcon size={12} className="text-warning" /></span>;
@@ -1065,6 +1119,11 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
                 <StarFilledIcon size={12} className="text-favorite flex-shrink-0" />
               )}
               <KnowledgeBadge info={knowledgeCounts.get(node.id)} />
+              {tagRows && vault && (
+                <span data-cv-hit-vault="" title={`In ${vault.name}`} className="max-w-40 truncate rounded bg-hover px-1.5 text-meta text-ink-muted">
+                  {vault.name}
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -1079,6 +1138,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
   };
 
   if (tree.length === 0) {
+    if (tagRows) return null;
     if (vaultType === "team" && !searchQuery && !showFavoritesOnly) {
       return (
         <div className="mt-8 text-center px-4">

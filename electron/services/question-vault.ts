@@ -1,4 +1,5 @@
 import type { QuestionVault } from './approval-queue.js';
+import { vaultFileName } from './vault-name.js';
 
 export interface QuestionVaultSource {
   readonly currentVaultPath: string;
@@ -11,7 +12,5 @@ export function questionVaultOf(state: QuestionVaultSource): QuestionVault | nul
   const teamVaultId = state.teamVaultManager.getActiveVaultId();
   if (teamVaultId) return { id: teamVaultId, name: state.teamVaultManager.getActiveVaultName() || 'Team vault' };
   if (!state.vault.isUnlocked()) return null;
-  const path = state.currentVaultPath;
-  const file = path.replace(/.*[/\\]/, '');
-  return { id: path, name: file.replace(/\.conduit$/, '') || 'Vault' };
+  return { id: state.currentVaultPath, name: vaultFileName(state.currentVaultPath) };
 }

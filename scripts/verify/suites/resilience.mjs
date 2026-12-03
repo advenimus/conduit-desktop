@@ -10,7 +10,7 @@ import { readDeviceSettings, waitForSetting, writeDeviceSettings } from '../lib/
 import { clickInDialog } from '../lib/ui-forms.mjs';
 import { deviceUuid, withPrivateCopy } from '../lib/sync-files.mjs';
 import { TAKEOVER_TITLE, WAITING_TITLE, conflictCount, dialogDetails, displacedShown, listConflicts, unlockOutcome, useHereFromTakeover, waitForDisplaced, waitForEntry, waitForEntryInUi } from '../lib/sync-flows.mjs';
-import { activeVaultType, lineageDirs, lockFromVaultMenu, openTeamVaultInUi, recoverIdentityKey, serverTeamEntries, teamVaultFile } from '../lib/team-flows.mjs';
+import { activeVaultType, lineageDirs, lockFromVaultPanel, openTeamVaultInUi, recoverIdentityKey, serverTeamEntries, teamVaultFile } from '../lib/team-flows.mjs';
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { exportVault, importExport, previewExport } from '../lib/vault-transfer.mjs';
 import { createFolder } from '../lib/copy-flows.mjs';
@@ -299,7 +299,7 @@ async function teamVaultRegression(ctx) {
   }
   ctx.checkEqual(await keysOf(), [lineage], 'no personal_vault_sessions row for the team vault');
 
-  await Promise.all([lockFromVaultMenu(a, tv.name), lockFromVaultMenu(b, tv.name)]);
+  await Promise.all([lockFromVaultPanel(a, tv.name), lockFromVaultPanel(b, tv.name)]);
   await flows.openVault(a, personal, PW, { expect: 'unlocked' });
   await flows.openVault(b, personal, PW, { expect: 'unlocked' });
   ctx.checkEqual([await activeVaultType(a), await activeVaultType(b)], ['personal', 'personal'], 'both devices are back on the personal vault');

@@ -37,7 +37,14 @@ afterEach(() => {
   invoke.mockReset();
 });
 
-const menu = () => <VaultSwitcherMenu onClose={vi.fn()} onNeedDeviceSetup={vi.fn()} onTeamVaultUnlock={vi.fn()} />;
+/** A spy on a document event's detail. */
+function listenFor(type: string) {
+  const spy = Object.assign(vi.fn(), { listener: (e: Event) => spy((e as CustomEvent).detail) });
+  document.addEventListener(type, spy.listener);
+  return spy;
+}
+
+const menu = () => <VaultSwitcherMenu onClose={vi.fn()} />;
 
 const HOME = "/v/Home.conduit";
 const personalView = (id: string, path: string, unlocked = true) => ({ id, kind: "personal" as const, name: null, teamId: null, path, unlocked, lockedReason: null });
@@ -63,10 +70,10 @@ describe("VaultSwitcherMenu with several vaults open", () => {
     setOpen();
     const activateVault = vi.fn(async () => {});
     const lockVault = vi.fn(async () => {});
-    const onTeamVaultUnlock = vi.fn();
+    const onTeamVaultUnlock = listenFor("conduit:team-vault-unlock");
     useVaultStore.setState({ activateVault, lockVault });
     invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
-    render(<VaultSwitcherMenu onClose={vi.fn()} onNeedDeviceSetup={vi.fn()} onTeamVaultUnlock={onTeamVaultUnlock} />);
+    render(<VaultSwitcherMenu onClose={vi.fn()} />);
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /Ops/ }));
     });
@@ -79,14 +86,15 @@ describe("VaultSwitcherMenu with several vaults open", () => {
     useVaultStore.setState({ openVaults: [personalView("L-work", WORK)], activeVaultId: "L-work" });
     const lockVault = vi.fn(async () => {});
     const lockOneVault = vi.fn(async () => {});
-    const onTeamVaultUnlock = vi.fn();
+    const onTeamVaultUnlock = listenFor("conduit:team-vault-unlock");
     useVaultStore.setState({ lockVault, lockOneVault });
     invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
-    render(<VaultSwitcherMenu onClose={vi.fn()} onNeedDeviceSetup={vi.fn()} onTeamVaultUnlock={onTeamVaultUnlock} />);
+    render(<VaultSwitcherMenu onClose={vi.fn()} />);
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /Ops/ }));
     });
     expect(onTeamVaultUnlock).toHaveBeenCalledWith(OPS);
+    document.removeEventListener("conduit:team-vault-unlock", onTeamVaultUnlock.listener);
     expect(lockVault).not.toHaveBeenCalled();
     expect(lockOneVault).not.toHaveBeenCalled();
   });

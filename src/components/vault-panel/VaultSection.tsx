@@ -1,0 +1,94 @@
+import type { ReactNode } from "react";
+import { ChevronDownIcon, ChevronRightIcon, LockIcon, LockOpenIcon } from "../../lib/icons";
+import { Badge, Button, IconButton, cx } from "../ui";
+import type { PanelVault } from "./panel-vaults";
+import type { VaultLockReason } from "../../stores/open-vault-list";
+
+const SOFT_LOCK_TEXT: Readonly<Record<VaultLockReason, string>> = {
+  open_elsewhere: "Open on another device",
+  not_owner: "Owned by another account",
+  update_required: "Needs an app update",
+};
+
+interface VaultSectionProps {
+  vault: PanelVault;
+  collapsed: boolean;
+  onToggle: () => void;
+  onLock: () => void;
+  onUnlock: () => void;
+  /** The vault's tree; only drawn while it is open and expanded. */
+  children?: ReactNode;
+}
+
+function nameTitle(vault: PanelVault): string {
+  return [vault.name, vault.path].filter(Boolean).join("\n");
+}
+
+/** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, children }: VaultSectionProps) {
+  const open = vault.state === "open";
+  const expandable = open;
+  const lockLabel = open ? "Open" : "Locked";
+  return (
+    <section
+      data-cv-vault-section=""
+      data-cv-vault-name={vault.name}
+      data-cv-vault-state={vault.state}
+      data-vault-id={vault.vaultId ?? undefined}
+      aria-label={vault.name}
+      aria-current={vault.front ? "true" : undefined}
+      className={cx("border-b border-divider last:border-b-0", vault.kind === "team" && "border-l-2 border-l-team-border-strong")}
+    >
+      <div
+        data-cv-vault-head=""
+        className={cx(
+          "flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
+          vault.kind === "team" && open && "bg-team",
+          !open && "text-ink-faint",
+        )}
+      >
+        <button
+          type="button"
+          data-cv-vault-toggle=""
+          disabled={!expandable}
+          aria-expanded={expandable ? !collapsed : undefined}
+          onClick={onToggle}
+          title={nameTitle(vault)}
+          className="flex min-h-5 min-w-0 flex-1 items-start gap-1 rounded px-0.5 text-left enabled:hover:bg-hover disabled:cursor-default"
+        >
+          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-ink-muted">
+            {expandable && (collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />)}
+          </span>
+          <span data-cv-vault-lock-state="" className="mt-0.5 flex shrink-0" title={lockLabel} aria-label={lockLabel}>
+            {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
+          </span>
+          <span
+            data-cv-vault-title=""
+            className={cx(
+              "min-w-0 line-clamp-2 wrap-anywhere text-body font-semibold",
+              open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
+            )}
+          >
+            {vault.name}
+          </span>
+        </button>
+        <div className="mt-0.5 flex shrink-0 items-center gap-1">
+          {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
+          {/* Trust is not shown yet; the slot keeps the row's layout for it. */}
+          <span data-cv-vault-trust="" className="contents" />
+          {vault.state === "unavailable" && vault.lockedReason && (
+            <span className="text-meta text-ink-faint">{SOFT_LOCK_TEXT[vault.lockedReason]}</span>
+          )}
+          {vault.state === "locked" ? (
+            <Button size="sm" variant="secondary" data-cv-vault-unlock="" onClick={onUnlock}>
+              Unlock
+            </Button>
+          ) : (
+            <IconButton data-cv-vault-lock="" icon="lock" size="sm" label={`Lock ${vault.name}`} onClick={onLock} />
+          )}
+        </div>
+      </div>
+      {open && !collapsed && <div data-cv-vault-body="">{children}</div>}
+    </section>
+  );
+}
