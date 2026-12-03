@@ -2,7 +2,7 @@
  * Centralized AI instruction text — single source of truth for all prompt variants.
  *
  * Used by:
- * - Claude Code engine append (claude-code-engine.ts)
+ * - The system prompt of a native chat (services/chats)
  * - CLI agent instruction files written into Conduit's own agent working
  *   directories ({dataDir}/agent/{engine}/CLAUDE.md or AGENTS.md)
  */
@@ -174,15 +174,14 @@ export function buildToolReference(): string {
 
 // ── Composer functions ───────────────────────────────────────────────────────
 
-/**
- * Append text for the Claude Code SDK engine's systemPrompt preset.
- * Injected after the claude_code preset prompt.
- */
-export function getClaudeCodeAppend(): string {
-  return (
-    '\nYou are running inside Conduit, a remote connection manager. ' +
-    'You have access to Conduit MCP tools for terminal, RDP, VNC, web, and credential operations.'
-  );
+/** The whole system prompt of a native chat's agent, for Claude and Codex alike. */
+export function getChatInstructions(): string {
+  return [
+    `You are an agent in a chat inside Conduit. ${DESCRIPTION}`,
+    "You can use only Conduit's tools. The user may be asked to approve a tool call before it runs.",
+    '',
+    USAGE_GUIDELINES,
+  ].join('\n');
 }
 
 /**

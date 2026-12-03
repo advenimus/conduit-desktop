@@ -55,7 +55,9 @@ export function newTranscript(provider: ChatProvider): ChatTranscript {
 
 const nextId = (t: ChatTranscript): string => `m${t.messages.length}`;
 
-function withMessage(t: ChatTranscript, message: Omit<ChatMessage, 'id'>): ChatTranscript {
+type NewMessage = ChatMessage extends infer M ? (M extends ChatMessage ? Omit<M, 'id'> : never) : never;
+
+function withMessage(t: ChatTranscript, message: NewMessage): ChatTranscript {
   return { ...t, messages: [...t.messages, { ...message, id: nextId(t) } as ChatMessage] };
 }
 

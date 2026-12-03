@@ -29,8 +29,10 @@ import { withStartupPathMoved } from '../ipc/startup-vault-core.js';
 import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { EngineManager } from './ai/engines/engine-manager.js';
-import { ClaudeCodeEngine } from './ai/engines/claude-code-engine.js';
 import { CodexEngine } from './ai/engines/codex-engine.js';
+import { ChatHost } from './chats/chat-host.js';
+import { claudeChatFactory } from './chats/claude-chat-factory.js';
+import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
 import { TeamService } from './team/team-service.js';
 import { TeamVaultManager } from './vault/team-vault-manager.js';
 import { VaultLockService } from './vault/vault-lock.js';
@@ -85,6 +87,8 @@ export class AppState {
   rdpManager: RdpSessionManager;
   vncManager: VncSessionManager;
   engineManager: EngineManager;
+  /** Native chats with the user's own Claude Code (and, later, Codex). */
+  chatHost: ChatHost;
   approvalQueue: ApprovalQueue;
   authService: AuthService;
   teamService: TeamService;
@@ -193,8 +197,14 @@ export class AppState {
     followSessionEnds(this.mcpConnections, [this.terminalManager, this.rdpManager, this.vncManager, this.webManager, this.commandExecutor]);
 
     // Register engine adapters
-    this.engineManager.register(new ClaudeCodeEngine(this.engineManager));
     this.engineManager.register(new CodexEngine(this.engineManager));
+    this.chatHost = new ChatHost(
+      { claude: claudeChatFactory({ mcpServerPath: () => this.engineManager.getMcpServerPath(), dataDir: () => this.getDataDir() }) },
+      (envelope) => {
+        const win = getMainWindow();
+        if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, envelope);
+      },
+    );
 
     // Wire MCP gatekeeper to auth state changes
     this.authService.onStateChange((authState) => {
@@ -233,7 +243,7 @@ export class AppState {
         vnc: () => this.vncManager.list().length,
         web: () => this.webManager.listSessions().length,
         commands: () => this.commandExecutor.runningCount(),
-        agentJobs: () => this.engineManager.runningTurns() + this.terminalManager.countSessions().agents,
+        agentJobs: () => this.engineManager.runningTurns() + this.chatHost.runningTurns() + this.terminalManager.countSessions().agents,
         mcpJobs: () => this.mcpConnections.jobCount(),
       },
       busyRecords: () => [...this.mcpConnections.values()].map((r) => ({ vault: r.origin.vault, job: isJobRecord(r) })),

@@ -26,6 +26,7 @@ import { registerImportHandlers } from './import.js';
 import { registerExportImportHandlers } from './export-import.js';
 import { registerLocalBackupHandlers } from './local-backup.js';
 import { registerEngineHandlers } from './engine.js';
+import { registerChatHandlers } from './chats.js';
 import { registerTeamCryptoHandlers } from './team-crypto.js';
 import { registerTeamHandlers } from './team.js';
 import { registerTeamVaultHandlers } from './team-vault.js';
@@ -110,6 +111,9 @@ export function registerIpcHandlers(): void {
 
   // ── Engine commands (unified AI engine abstraction) ────────────────
   registerEngineHandlers(state);
+
+  // ── Native chats ────────────────────────────────────────────────────
+  registerChatHandlers();
 
   // ── Team crypto / identity key commands ──────────────────────────
   registerTeamCryptoHandlers();
