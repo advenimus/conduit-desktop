@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import type { KbKind, KbScope } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
@@ -7,6 +6,7 @@ import type { EntryMeta } from "../../types/entry";
 import { toast } from "../common/Toast";
 import { Button, Dialog, FormField, Select, TextInput } from "../ui";
 import { KIND_META, NEW_ARTICLE_KINDS, openArticle, TEMPLATES } from "./kbUi";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface NewArticleDialogProps {
   scope: KbScope;
@@ -27,7 +27,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
   const create = async () => {
     setBusy(true);
     try {
-      const created = await invoke<EntryMeta>("kb_create", {
+      const created = await vaultInvoke<EntryMeta>("kb_create", {
         scope,
         entry_id: entryId ?? null,
         folder_id: folderId ?? null,

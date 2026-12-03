@@ -1,6 +1,6 @@
-import { invoke } from "../../lib/electron";
 import { generateTotpCode } from "../../lib/totp";
 import type { EntryFull } from "../../types/entry";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 export interface ChipRef {
   kind: "secret" | "cred";
@@ -17,7 +17,7 @@ export async function readChipValue(ref: ChipRef, hiddenEntries: ReadonlyArray<{
     if (!pending) throw new Error("This secret has no staged new value");
     id = pending.id;
   }
-  const entry = await invoke<EntryFull>("entry_get_full", { id });
+  const entry = await vaultInvoke<EntryFull>("entry_get_full", { id });
   const field = ref.field ?? "password";
   if (field === "username") return entry.username ?? "";
   if (field === "totp") {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useStartupVaultStore, type StartupStatus } from "../../../stores/startupVaultStore";
+import { savedPathsOf, useStartupVaultStore, type StartupStatus } from "../../../stores/startupVaultStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { AUTO_UNLOCK_SHORT_WARNING, toastAutoUnlockOff, vaultName } from "../../../lib/startup-vault-copy";
 import { errorText } from "../../../lib/errorText";
@@ -32,11 +32,11 @@ export default function AutoUnlockSetting({ notice }: AutoUnlockSettingProps) {
     void useStartupVaultStore.getState().refresh();
   }, []);
 
-  const turnOff = async (name: string) => {
+  const turnOff = async (name: string, vaultPath: string) => {
     setBusy(true);
     setError(null);
     try {
-      await useStartupVaultStore.getState().disable();
+      await useStartupVaultStore.getState().disable(vaultPath);
       toastAutoUnlockOff(name);
     } catch (err) {
       setError(errorText(err, "Couldn't turn off automatic unlock"));
@@ -46,22 +46,23 @@ export default function AutoUnlockSetting({ notice }: AutoUnlockSettingProps) {
   };
 
   if (status === null) return null;
-  const name = vaultName(currentVaultPath ?? "");
-  const savedName = status.savedPath ? vaultName(status.savedPath) : null;
+  const path = currentVaultPath ?? "";
+  const name = vaultName(path);
+  const saved = savedPathsOf(status);
 
   const body = (() => {
     if (vaultType === "team") {
       return notice(
         <div>
           <p className="text-body text-ink-muted">Automatic unlock is for personal vaults. Team vaults already open without a password on this computer.</p>
-          {savedName && (
-            <p className={`mt-1 ${HINT}`}>
-              {savedName} unlocks automatically on this computer.{" "}
-              <Button variant="link" size="sm" onClick={() => void turnOff(savedName)} disabled={busy}>
+          {saved.map((p) => (
+            <p key={p} className={`mt-1 ${HINT}`}>
+              {vaultName(p)} unlocks automatically on this computer.{" "}
+              <Button variant="link" size="sm" onClick={() => void turnOff(vaultName(p), p)} disabled={busy}>
                 Turn Off
               </Button>
             </p>
-          )}
+          ))}
         </div>,
       );
     }
@@ -77,16 +78,11 @@ export default function AutoUnlockSetting({ notice }: AutoUnlockSettingProps) {
               <p className={`mt-0.5 ${HINT}`}>
                 {on ? `${name} opens without the master password when Conduit starts` : `Open ${name} without the master password when Conduit starts`}
               </p>
-              {!on && savedName && (
-                <p className={`mt-0.5 ${HINT}`}>
-                  {savedName} unlocks automatically now. Turning this on moves it to {name}.
-                </p>
-              )}
             </div>
           </div>
           <Switch
             checked={on}
-            onChange={(next) => (next ? setShowWarning(true) : void turnOff(name))}
+            onChange={(next) => (next ? setShowWarning(true) : void turnOff(name, path))}
             disabled={busy}
             label="Unlock automatically at startup"
           />

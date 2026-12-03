@@ -768,7 +768,8 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 - **Targeted undo (red team #5).** Notice: "MacBook deleted 42 items." [Review] [Undo]. Undo shows a preview of only the rows this merge deleted and, optionally, the fields it changed. On confirm it re-creates exactly those rows (interactive `live` plus the snapshot's values) and, for changed fields, writes the old value only where the field still holds the merged value. Nothing else changes. Rows the user has since erased with "Delete permanently" (redacted grave, 4.7) are left out of the preview and never re-created.
 - **Shared-file merges are never blocked,** because a real mass delete must propagate. Candidate merges ask first (4.9).
 - **"Recently deleted"** restores from graves (4.7).
-- **Backups** snapshot W with `VACUUM INTO` instead of reading `currentVaultPath`.
+- **Backups** snapshot W with `VACUUM INTO` instead of reading `currentVaultPath`. With several vaults open, each vault's backups snapshot that vault's own W.
+- **A restore goes into the vault the backup came from** (its `vault_meta.vault_id`, or its lineage when the id is unknown), whichever vault is in front. A backup of a vault that is not open may replace only a missing file, a closed file of the same vault, or a file that does not open; it never overwrites another vault.
 - **A legacy desktop restoring over S** looks like a legacy edit. A pre-sync backup goes through G2; a backup with older sync tables is covered and undone. Documented: "Restore with Conduit 0.18 or later."
 
 ### 5.11 Turning sync off and downgrades (red team #16)

@@ -26,6 +26,7 @@ import {
 } from "../../lib/icons";
 import { TREE_INDENT_PX, cx } from "../ui";
 import { errorText } from "../../lib/errorText";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface TreeNode {
   id: string;
@@ -671,7 +672,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly }: EntryTreeP
         else openDashboardForEntry(node.id);
         break;
       case "open_external":
-        invoke("entry_open_external", { id: node.id }).catch((err: unknown) => {
+        vaultInvoke("entry_open_external", { id: node.id }).catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
           toast.error(`Failed to open external: ${msg}`);
         });

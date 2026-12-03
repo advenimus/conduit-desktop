@@ -11,14 +11,15 @@ import os from 'node:os';
 import { getDataDir as resolveDataDir } from './env-config.js';
 import { ChatStore } from './chat/chat-store.js';
 import { ConduitVault } from './vault/vault.js';
-import { CloudSyncService } from './vault/cloud-sync.js';
-import { LocalBackupService } from './vault/local-backup.js';
+import { CLOUD_SYNC_STATE_EVENT, CloudSyncService } from './vault/cloud-sync.js';
+import { LOCAL_BACKUP_STATE_EVENT, LocalBackupService } from './vault/local-backup.js';
+import { VaultBackupSet, type VaultBackupSlot } from './vault/vault-backup-set.js';
 import { TerminalManager } from './terminal/manager.js';
 import { WebSessionManager } from './web/manager.js';
 import { RdpSessionManager } from './rdp/session.js';
 import { VncSessionManager } from './vnc/session.js';
 import { readSettings, writeSettings, type AppSettings } from '../ipc/settings.js';
-import { AuthService, type AuthState } from './auth/auth-service.js';
+import { AuthService } from './auth/auth-service.js';
 import { AppSyncManager, OPEN_IN_PROGRESS_MESSAGE } from './sync/app-sync-manager.js';
 import { VAULT_PATH_CHANGED_EVENT, type SharedPathChange } from './sync/app-sync-binding.js';
 import { withMovedRecentVault } from '../ipc/recent-vaults.js';
@@ -40,6 +41,7 @@ import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } f
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
+import { lockWhenAccountEnds } from '../ipc/sign-out-lock.js';
 
 const VAULT_NOT_OPEN_MESSAGE = 'This vault is not open.';
 
@@ -75,8 +77,6 @@ export class AppState {
   readonly mcpConnections = new SessionRegistry();
   vault: ConduitVault;
   chatStore: ChatStore;
-  cloudSync: CloudSyncService;
-  localBackup: LocalBackupService;
   terminalManager: TerminalManager;
   webManager: WebSessionManager;
   rdpManager: RdpSessionManager;
@@ -88,7 +88,6 @@ export class AppState {
   teamVaultManager: TeamVaultManager;
   vaultLock: VaultLockService;
   networkLock: NetworkLockService;
-  vaultWatcher: NetworkVaultWatcher | null = null;
   mcpGatekeeper: McpGatekeeper;
   commandExecutor: CommandExecutor;
   currentVaultPath: string;
@@ -99,8 +98,10 @@ export class AppState {
   /** Every open vault, personal and team, by vault id, and the one in front. */
   readonly openVaults = new OpenVaultRegistry<ConduitVault>();
   private readonly personalOpenVault = new PersonalOpenVault(this.openVaults, () => this.vault);
-  /** The personal vault backups and the chat store follow (the one unlocked last); null when none. */
-  backupVault: ConduitVault | null = null;
+  /** The personal vault the chat store follows (the one unlocked last); null when none. */
+  chatStoreVault: ConduitVault | null = null;
+  /** Each open personal vault's backups: cloud and local backup, file watcher, master password. */
+  private readonly backups: VaultBackupSet<ConduitVault, CloudSyncService, LocalBackupService, NetworkVaultWatcher>;
 
   /** Why the selected personal vault is locked when another device took it over (MCP and IPC errors). */
   get personalLockReason(): LockedReason | null {
@@ -116,21 +117,63 @@ export class AppState {
     this.personalOpenVault.setReasonOf(vault as ConduitVault, reason);
   }
 
-  /** Master password held in memory while vault is unlocked (for cloud sync re-encryption). */
-  private _masterPasswordBuf: Buffer | null = null;
+  /** One vault's backups (made idle when it has none yet). */
+  backupSlotOf(vault: ConduitVault): VaultBackupSlot<CloudSyncService, LocalBackupService, NetworkVaultWatcher> {
+    return this.backups.slotOf(vault);
+  }
 
+  /** Stops one vault's backups; the other open vaults keep theirs. */
+  stopBackupsOf(vault: ConduitVault): void {
+    this.backups.stop(vault);
+  }
+
+  get cloudSync(): CloudSyncService {
+    return this.backupSlotOf(this.vault).cloudSync;
+  }
+
+  get localBackup(): LocalBackupService {
+    return this.backupSlotOf(this.vault).localBackup;
+  }
+
+  get vaultWatcher(): NetworkVaultWatcher | null {
+    return this.backupSlotOf(this.vault).vaultWatcher;
+  }
+
+  set vaultWatcher(watcher: NetworkVaultWatcher | null) {
+    this.backupSlotOf(this.vault).vaultWatcher = watcher;
+  }
+
+  /** The selected vault's master password, held while it is unlocked (backups encrypt with it). */
   get currentMasterPassword(): string | null {
-    return this._masterPasswordBuf ? this._masterPasswordBuf.toString('utf-8') : null;
+    return this.backupSlotOf(this.vault).currentMasterPassword;
   }
 
   set currentMasterPassword(value: string | null) {
-    if (this._masterPasswordBuf) {
-      this._masterPasswordBuf.fill(0);
-      this._masterPasswordBuf = null;
-    }
-    if (value) {
-      this._masterPasswordBuf = Buffer.from(value, 'utf-8');
-    }
+    this.backupSlotOf(this.vault).currentMasterPassword = value;
+  }
+
+  private createBackups(): VaultBackupSet<ConduitVault, CloudSyncService, LocalBackupService, NetworkVaultWatcher> {
+    return new VaultBackupSet(
+      (vault) => ({
+        cloudSync: new CloudSyncService(this.authService, (s) => this.sendBackupState(vault, CLOUD_SYNC_STATE_EVENT, s)),
+        localBackup: new LocalBackupService((s) => this.sendBackupState(vault, LOCAL_BACKUP_STATE_EVENT, s)),
+      }),
+      (vault) => vault === this.vault || this.appSync.heldVaults().some((h) => h.vault === vault),
+    );
+  }
+
+  /** The window shows the selected vault's backups only. */
+  private sendBackupState(vault: ConduitVault, channel: string, payload: unknown): void {
+    if (vault !== this.vault) return;
+    this.getMainWindow()?.webContents.send(channel, payload);
+  }
+
+  /** The vault in front changed: the window gets the selected vault's backup state. */
+  private publishBackupStates(): void {
+    const win = this.getMainWindow();
+    if (win === null) return;
+    win.webContents.send(CLOUD_SYNC_STATE_EVENT, this.cloudSync.getState());
+    win.webContents.send(LOCAL_BACKUP_STATE_EVENT, this.localBackup.getState());
   }
 
   private static instance: AppState | null = null;
@@ -183,8 +226,7 @@ export class AppState {
     this.networkLock = new NetworkLockService();
     this.mcpGatekeeper = new McpGatekeeper();
     this.commandExecutor = new CommandExecutor();
-    this.cloudSync = new CloudSyncService(this.authService);
-    this.localBackup = new LocalBackupService();
+    this.backups = this.createBackups();
 
     // Register engine adapters
     this.engineManager.register(new ClaudeCodeEngine(this.engineManager));
@@ -196,8 +238,11 @@ export class AppState {
     });
 
     this.appSync = this.createAppSync();
-    this.watchSignOut();
-    this.openVaults.onChange(() => this.keepSelectedInFront());
+    lockWhenAccountEnds(this);
+    this.openVaults.onChange(() => {
+      this.keepSelectedInFront();
+      this.publishBackupStates();
+    });
 
     // Ensure data directory exists
     const dataDir = this.getDataDir();
@@ -249,24 +294,6 @@ export class AppState {
     this.currentVaultPath = to;
     const win = this.getMainWindow();
     if (win && !win.isDestroyed()) win.webContents.send(VAULT_PATH_CHANGED_EVENT, { path: to });
-  }
-
-  /**
-   * Signed in -> signed out while a vault is open: owner claims apply. auth_sign_out already
-   * released the lease before signing out; the runtime runs that release once, so this call only
-   * covers forced sign-outs (MFA required, suspension) and refreshes the badge.
-   */
-  private watchSignOut(): void {
-    let previousUserId = this.authService.getAuthState().user?.id ?? null;
-    this.authService.onStateChange((authState: AuthState) => {
-      const userId = authState.user?.id ?? null;
-      if (previousUserId !== null && userId === null) {
-        this.appSync.signedOut().catch((err: unknown) => {
-          console.error('[vault-session] sign-out release failed', { name: err instanceof Error ? err.name : 'Error' });
-        });
-      }
-      previousUserId = userId;
-    });
   }
 
   /** Singleton accessor */

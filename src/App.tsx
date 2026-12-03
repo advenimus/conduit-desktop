@@ -60,7 +60,7 @@ import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner, IconButton } from "./components/ui";
 import FullScreenSpinner from "./components/common/FullScreenSpinner";
 import { useStartupVaultStore } from "./stores/startupVaultStore";
-import { goToVaultHubFromStartup, installStartupInputReporters, reportInputScreen, runStartupVault } from "./lib/startup-vault";
+import { goToVaultHubFromStartup, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
 import { handleAutoUnlockEvent, watchVaultForStartupStatus } from "./lib/startup-vault-events";
 import StartupConfirmHost from "./components/vault/StartupConfirmHost";
 import { installHomeTabGuard, openHome } from "./lib/openHome";
@@ -470,6 +470,11 @@ function App() {
     startupRan.current = true;
     void runStartupVault();
   }, [authGatePassed, isInitializing, showOnboarding]);
+
+  // With several startup vaults, each one's unlock prompt waits for the one before to close.
+  useEffect(() => {
+    if (!showUnlockDialog) startupPromptClosed();
+  }, [showUnlockDialog]);
 
   useExternalAgentsNotice(authGatePassed && !showOnboarding, () => setShowSettings("ai/agent"));
 

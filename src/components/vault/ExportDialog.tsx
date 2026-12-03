@@ -4,6 +4,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import { FolderIcon, FolderOpenIcon, LockIcon } from "../../lib/icons";
 import { Button, Callout, Dialog, FormField, IconButton, TextInput } from "../ui";
 import { ResultSummary, WorkingState } from "./TransferStates";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 const SCOPE_CARD =
   "flex items-center gap-2 p-2.5 rounded-md border border-card-border cursor-pointer hover:bg-hover has-[:checked]:border-accent has-[:checked]:bg-selected-inactive";
@@ -59,7 +60,7 @@ export default function ExportDialog({ onClose }: Props) {
       setStep("exporting");
       setOutputPath(path);
 
-      const result = await invoke<{ folderCount: number; entryCount: number }>("export_execute", {
+      const result = await vaultInvoke<{ folderCount: number; entryCount: number }>("export_execute", {
         scope,
         folderIds: scope === "folder" ? [...selectedFolderIds] : undefined,
         passphrase,

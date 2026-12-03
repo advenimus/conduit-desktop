@@ -1,9 +1,10 @@
 /**
  * What every personal unlock does after the vault opened: chat store,
- * recent vaults, backups, biometric key migration. Backups of a vault the sync engine manages
- * read a snapshot of its working copy and never start the legacy file watcher; a vault opened
- * in place keeps the watcher and reload as before. Also the access handlers the sync manager
- * calls (soft lock, open or create in place).
+ * recent vaults, backups, biometric key migration. Each open vault has its own backups, wired
+ * when it unlocks: backups of a vault the sync engine manages read a snapshot of that vault's
+ * working copy and never start the legacy file watcher; a vault opened in place keeps its own
+ * watcher and reload as before. Also the access handlers the sync manager calls (soft lock,
+ * open or create in place).
  */
 
 import path from 'node:path';
@@ -12,6 +13,7 @@ import type { VaultMutation } from '../services/vault/vault.js';
 import { NetworkVaultWatcher } from '../services/vault/network-watcher.js';
 import { cloudBackupPlanAllows } from '../services/vault/cloud-backup-plan.js';
 import type { SnapshotWriter } from '../services/vault/backup-snapshot.js';
+import { backupSnapshot } from './backup-snapshot-source.js';
 import { migrateBiometricKey } from './biometric-lineage.js';
 import { softLockVault } from './vault-lock-flow.js';
 import type { ConduitVault } from '../services/vault/vault.js';
@@ -26,27 +28,29 @@ function errName(err: unknown): string {
 }
 
 /**
- * Compose all active backup mutation listeners into a single callback.
- * Call this whenever cloud sync or local backup is enabled/disabled.
+ * Compose the selected vault's active backup listeners into its mutation callback. Call this
+ * whenever its cloud or local backup is enabled or disabled, or its watcher starts. The callback
+ * keeps driving that vault's own services after another vault is selected.
  */
 export function rebuildMutationCallback(state: AppState): void {
   const callbacks: ((mutation: VaultMutation) => void)[] = [];
+  const { cloudSync, localBackup, vaultWatcher } = state;
 
-  if (state.cloudSync.getState().enabled) {
-    callbacks.push(() => state.cloudSync.notifyMutation());
+  if (cloudSync.getState().enabled) {
+    callbacks.push(() => cloudSync.notifyMutation());
   }
 
-  if (state.localBackup.getState().enabled) {
-    callbacks.push(() => state.localBackup.notifyMutation());
+  if (localBackup.getState().enabled) {
+    callbacks.push(() => localBackup.notifyMutation());
   }
 
   state.vault.setOnMutation(
-    callbacks.length > 0 || state.vaultWatcher
+    callbacks.length > 0 || vaultWatcher
       ? (mutation) => {
           // Suppress file watcher during our own writes
-          state.vaultWatcher?.setWriteLock(true);
+          vaultWatcher?.setWriteLock(true);
           callbacks.forEach((cb) => cb(mutation));
-          setTimeout(() => state.vaultWatcher?.setWriteLock(false), WRITE_LOCK_RELEASE_MS);
+          setTimeout(() => vaultWatcher?.setWriteLock(false), WRITE_LOCK_RELEASE_MS);
         }
       : null,
   );
@@ -56,7 +60,8 @@ export function rebuildMutationCallback(state: AppState): void {
 function startVaultWatcher(state: AppState): void {
   state.vaultWatcher?.stop();
 
-  const vaultPath = state.vault.getFilePath();
+  const vault = state.vault;
+  const vaultPath = vault.getFilePath();
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 
   console.log(`[vault-watcher] Starting watcher for: ${vaultPath}`);
@@ -66,7 +71,7 @@ function startVaultWatcher(state: AppState): void {
     reloadTimer = setTimeout(() => {
       reloadTimer = null;
       console.log('[vault-watcher] External change detected, reloading from disk');
-      state.vault.reloadFromDisk();
+      vault.reloadFromDisk();
       const win = state.getMainWindow();
       if (win && !win.isDestroyed()) {
         win.webContents.send('vault:entry-changed');
@@ -90,6 +95,7 @@ function configureLocalBackup(state: AppState, masterPassword: string, snapshot:
     if (settings.local_backup_enabled && settings.local_backup_path) {
       state.localBackup.configure({
         masterPassword,
+        vaultId: state.vault.getVaultId(),
         vaultPath: state.currentVaultPath,
         enabled: true,
         backupPath: settings.local_backup_path,
@@ -121,14 +127,12 @@ function configureCloudBackup(state: AppState, masterPassword: string, snapshot:
   });
 }
 
-/** After vault is unlocked, configure backup services if enabled. They follow the vault unlocked last. */
+/** After the selected vault unlocked, configure its own backups if enabled; other open vaults keep theirs. */
 export function wireBackupServices(state: AppState, masterPassword: string): void {
-  if (state.backupVault && state.backupVault !== state.vault) state.backupVault.setOnMutation(null);
-  state.backupVault = state.vault;
   state.currentMasterPassword = masterPassword;
   ensureVaultId(state);
   const engine = state.appSync.isEngineManaged();
-  const snapshot: SnapshotWriter | undefined = engine ? (target) => state.appSync.snapshotForBackup(target) : undefined;
+  const snapshot = backupSnapshot(state) ?? undefined;
   configureLocalBackup(state, masterPassword, snapshot);
   configureCloudBackup(state, masterPassword, snapshot);
   // The sync engine watches shared files itself and merges instead of reloading.
@@ -164,6 +168,7 @@ function unlockChatStore(state: AppState, password: string, previousPassword: st
 /** The shared tail of every personal unlock path. */
 export function completePersonalUnlock(state: AppState, password: string, lineageId: string, previousPassword: string | null = null): void {
   unlockChatStore(state, password, previousPassword);
+  state.chatStoreVault = state.vault;
   updateRecentVaults(state.currentVaultPath);
   updateLastVaultContext('personal');
   wireBackupServices(state, password);

@@ -5,7 +5,6 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { entryInfoSessionId } from "../../lib/dashboardSessions";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { toast } from "../common/Toast";
-import { invoke } from "../../lib/electron";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
 import PasswordHistoryDialog from "../vault/PasswordHistoryDialog";
 import EntryConflictInline from "../sync/EntryConflictInline";
@@ -23,6 +22,7 @@ import ReachabilityRow from "./entry/ReachabilityRow";
 import ConnectionHistorySection from "./entry/ConnectionHistorySection";
 import { isCheckable } from "./reachability/reachabilityTarget";
 import { typeLabel } from "./home/entryDisplay";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 const HISTORY_TYPES: ReadonlySet<string> = new Set(["ssh", "rdp", "vnc", "web", "command"]);
 
@@ -151,7 +151,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
   const handleOpenExternal = async () => {
     try {
-      await invoke("entry_open_external", { id: entryId });
+      await vaultInvoke("entry_open_external", { id: entryId });
       toast.success("Opened in external app");
     } catch (err) {
       toast.error(errorText(err, "Failed to open externally"));

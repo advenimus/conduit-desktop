@@ -25,8 +25,8 @@ export function vaultName(file) {
   return path.basename(file).replace(/\.conduit$/i, '');
 }
 
-/** Types the password with the checkbox ticked, then Turn On in the warning. Ends unlocked. */
-export async function submitWithAutoUnlock(device, password, { name }) {
+/** Types the password with the checkbox ticked, then Turn On in the warning. Ends unlocked with `entries` sealed entries. */
+export async function submitWithAutoUnlock(device, password, { name, entries = 1 }) {
   await typeInto(device, PASSWORD_INPUT, password);
   await setCheckbox(device, CHECKBOX_TEXT, true, { scope: '[data-dialog-content] form' });
   await clickSelector(device, SUBMIT);
@@ -34,16 +34,16 @@ export async function submitWithAutoUnlock(device, password, { name }) {
   await clickText(device, 'Turn On', { exact: true, selector: '[data-dialog-content] button' });
   const res = await waitForUnlockOutcome(device);
   if (res.outcome !== 'unlocked') throw new Error(`${device.name}: turning on automatic unlock did not unlock (${res.outcome})`);
-  await waitFor(() => autoUnlockFiles(device).length === 1, { timeoutMs: 15_000, label: `${device.name}: a sealed entry` });
+  await waitFor(() => autoUnlockFiles(device).length === entries, { timeoutMs: 15_000, label: `${device.name}: ${entries} sealed entries` });
 }
 
 /** Hub "Open Vault File" with the unlock dialog's checkbox ticked (spec 2.1). */
-export async function openVaultWithAutoUnlock(device, file, password) {
+export async function openVaultWithAutoUnlock(device, file, password, { entries = 1 } = {}) {
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, file);
   await clickText(device, 'Open Vault File', { exact: true, selector: 'button' });
   await waitForText(device, 'Unlock Vault');
-  await submitWithAutoUnlock(device, password, { name: vaultName(file) });
+  await submitWithAutoUnlock(device, password, { name: vaultName(file), entries });
 }
 
 /** The window's close button: the app locks, then hides to the tray or Dock. Resolves once it hid. */

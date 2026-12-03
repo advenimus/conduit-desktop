@@ -350,18 +350,23 @@ export class AppSyncManager {
     return this.opened?.runtime.isSoftLocked() ?? false;
   }
 
-  /** The engine runs for the open vault (backups snapshot W; no file watcher or reloadFromDisk). */
-  isEngineManaged(): boolean {
-    return this.isOpen() && this.opened?.engine !== null;
+  /** The engine runs for the open vault (default: the selected one): backups snapshot W; no file watcher or reloadFromDisk. */
+  isEngineManaged(lineageId?: string): boolean {
+    const o = this.openedOf(lineageId);
+    return o !== null && !o.runtime.isSoftLocked() && o.engine !== null;
+  }
+
+  private openedOf(lineageId?: string): OpenedPersonalVault | null {
+    return lineageId === undefined ? this.opened : (this.vaults.get(lineageId)?.opened ?? null);
   }
 
   currentLineageId(): string | null {
     return this.opened?.lineageId ?? null;
   }
 
-  /** The open engine-managed vault, or a user-facing error. */
-  engineVault(): EngineVault {
-    const o = this.opened;
+  /** The open engine-managed vault (default: the selected one), or a user-facing error. */
+  engineVault(lineageId?: string): EngineVault {
+    const o = this.openedOf(lineageId);
     if (o === null || o.engine === null || o.replica === null || o.runtime.isSoftLocked()) throw new Error(SYNC_NOT_RUNNING_MESSAGE);
     return { replica: o.replica, engine: o.engine };
   }
@@ -497,9 +502,9 @@ export class AppSyncManager {
     return changeEnginePassword(this.engineVault(), currentPassword, newPassword, eraseRecentlyDeleted);
   }
 
-  /** Cloud and local backups of an engine-managed vault: a VACUUM INTO snapshot of W at `target`. */
-  snapshotForBackup(target: string): Promise<void> {
-    return snapshotEngineVault(this.engineVault(), target, this.logger);
+  /** Cloud and local backups of an engine-managed vault (default: the selected one): a VACUUM INTO snapshot of its W at `target`. */
+  snapshotForBackup(target: string, lineageId?: string): Promise<void> {
+    return snapshotEngineVault(this.engineVault(lineageId), target, this.logger);
   }
 
   /** vault_rename on an engine-managed vault: renames S only and rebinds; returns the new path. */

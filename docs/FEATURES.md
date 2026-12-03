@@ -236,16 +236,18 @@ A structured memory that agents and the user build up about every asset. Data co
 - Markdown notes with GitHub-style Write/Preview editor, formatting toolbar, and `!!secret!!` syntax for masking sensitive inline text
 
 ### Auto-Lock
-- Manual lock via menu or Cmd+Shift+L; locking, closing the window to the tray, the idle lock and the screen lock all lock every open vault, personal and team
+- Manual lock via menu or Cmd+Shift+L; locking, closing the window to the tray, the idle lock, the screen lock and signing out all lock every open vault, personal and team
+- Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session found ended when the window reloads, or another account signing in. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
 - Optional "Lock the vault when idle" in Settings > Security: Off (default), 5, 15 or 30 minutes, or 1 hour
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
 - While it is on, open vaults also lock when the computer's screen locks
 - Uses system idle time (checked every 30 s)
 - Each vault locks on its own: a lock closes the connections opened from that vault; connections not opened from a vault (a local shell, a quick connect) close once no vault is left open
 - An automatic lock is a normal lock: the app returns to the locked state
-- **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens act on, and the agent tools that do not name a vault yet (entry and credential tools name theirs). The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. "Lock Current Vault" locks only the vault in front; the Lock shortcut, closing the window, the idle lock and the screen lock still lock every vault. Closing the vault in front brings the selected personal vault back if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
+- **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens show, and the one the agent tools that do not name a vault yet act on (entry and credential tools name theirs). Every screen call names the vault it shows by its id; the app refuses a call whose vault is not open and unlocked ("This vault is not open. Unlock it and try again.") and never acts on another vault instead. Team audit events and the plan's connection limit follow the vault named. The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. "Lock Current Vault" locks only the vault in front; the Lock shortcut, closing the window, the idle lock and the screen lock still lock every vault. Closing the vault in front brings the selected personal vault back if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
 - With several vaults open, each personal vault keeps its own device lease, heartbeat and soft lock. On Free, another device taking one vault locks only that vault here; a vault behind the one in front shows a short notice instead of the blocking dialog. When the account's device cap locks every personal vault of this device at once, one notice is shown. An agent question about a vault is denied only when that vault locks
 - Each team vault keeps its own sync and its own cloud lock (Pro)
+- Each open personal vault keeps its own backups: local backup, cloud backup, the file watcher of a vault opened in place, and the master password they use. Locking a vault, or another device taking it, stops only that vault's backups; the others keep running. Settings > Backup and the backup status show the selected personal vault's backups
 
 ### Quick Unlock (Biometric)
 - **Touch ID / Apple Watch unlock** (macOS): Unlock personal vaults using Touch ID, Apple Watch, or system password instead of re-entering the master password
@@ -258,6 +260,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Settings > Security tab with Quick Unlock toggle (macOS only)
 - Auto-updates stored password on vault password change
 - Stored per vault identity (lineage), with the old per-path key as a fallback, so a synced vault keeps Quick Unlock after a rename or move
+- With several vaults open, Touch ID opens only the vault the unlock screen shows, with that vault's own stored password; turning Quick Unlock on stores the password of the vault in front only
 - A stored password made stale by a password change on another device is removed, and the user is asked for the new password
 - Cleans up biometric data when removing vaults from recents (both the vault-identity key and the old per-path key); "Clear All" removes every stored entry
 - Team vaults excluded (VEK-based, no master password)
@@ -266,20 +269,23 @@ A structured memory that agents and the user build up about every asset. Data co
 
 ### Startup Vault and Automatic Unlock
 - **Open at startup** (Settings > General): show the Vault Hub, one personal vault or one team vault when Conduit starts. "Last team vault used" (team members) keeps the old rule: reconnect to the last team vault used
+- **Several vaults at start**: "Open at Startup" in a vault's right-click menu (Vault Hub or vault menu) adds it beside the others; "Stop Opening at Startup" removes only that vault. Settings > General then shows how many open and which; picking one vault there replaces the list
+- At start, every vault with a saved unlock opens by itself, one after another, then team vaults, then each vault without one shows its own unlock prompt, one at a time (Touch ID starts by itself when Quick Unlock is on for that vault). The first vault that opened comes to front. A missing file is named in a toast and the others still open
 - A personal startup vault goes straight to its unlock prompt; Touch ID starts by itself when Quick Unlock is on
-- **Unlock automatically at startup** (checkbox in the unlock dialog, or Settings > Security): the startup vault opens with no password
+- **Unlock automatically at startup** (checkbox in the unlock dialog, or Settings > Security): that vault opens at start with no password, and joins the startup vaults if it was not one
   - Turning it on needs the master password or Touch ID at that moment and shows a warning first
   - The master password is sealed with the operating system's secret store (macOS Keychain, Windows DPAPI, GNOME Keyring or KWallet on Linux), keyed by vault identity (lineage) and tied to the Conduit account that turned it on; never in settings.json. The folder is `{dataDir}/auto-unlock/` on macOS and Linux (excluded from Time Machine) and under `%LOCALAPPDATA%` on Windows (never roams)
   - Not offered, and never re-saved, when the secret store is missing, or on Linux without a real keyring (`basic_text`)
-  - At most one vault per computer: choosing another startup vault turns it off for the old one
-  - Runs once per start, and when the window opens again after being closed while an automatically opened vault was open; after Lock, the idle lock or the screen lock, the password or Touch ID is needed until Conduit starts again
+  - Per vault: each startup vault keeps its own saved unlock. Turning it on for one vault leaves the others; turning it off, a stale password, Stop Opening at Startup, Remove from Recents, release or Make my own copy forget only that vault's. Choosing a single startup vault in Settings forgets the saved unlocks of the vaults that stop opening
+  - A setting from before several vaults could open (one startup vault, or the Vault Hub) keeps its form on disk and opens exactly as before
+  - Runs once per start, and when the window opens again after being closed while an automatically opened vault was open (only the vaults that opened by themselves and were not locked since open again); after Lock, the idle lock or the screen lock, the password or Touch ID is needed until Conduit starts again
   - Never takes over: every device limit, ownership, sign-in and update check shows its normal dialog; Cancel there goes to the Vault Hub
   - A saved password that no longer works (changed on another device) is deleted at once; the normal prompt shows with a note and a checkbox to save the new one
   - Re-saved after a password change on this device or learned through sync; follows renames and moves
-  - Turned off by Remove from Recents, Clear All, Sign Out, any change of signed-in account, releasing the vault and Make my own copy (the copy becomes the startup vault)
+  - Turned off by Remove from Recents, Clear All, Sign Out, any change of signed-in account (these two forget every vault's), releasing the vault and Make my own copy (the copy takes the vault's place among the startup vaults)
   - After an automatic unlock, external agents can use the vault at once if "Allow external agents" is on, under the external agent approval mode; with it off they stay refused
   - A small open-lock icon beside the vault name while it is on, a short toast after each automatic open, and a "Startup" badge with the same icon in the Vault Hub
-  - Hold Shift (or Option on a Mac) as Conduit starts, click "Go to Vault Hub" on the opening screen, or start with `--no-startup-vault` to skip it once
+  - Hold Shift (or Option on a Mac) as Conduit starts, click "Go to Vault Hub" on the opening screen, or start with `--no-startup-vault` to skip it once (every startup vault still to open is skipped)
   - All plans; desktop only (iOS already reopens with Face ID). Uninstalling Conduit leaves the data folder, and the sealed entry, in place
 - Packaged builds turn off the Electron debugger and `NODE_OPTIONS` fuses and require an integrity-checked `app.asar`, so another program cannot run Conduit's signed binary to read the secret store
 
@@ -290,7 +296,8 @@ A structured memory that agents and the user build up about every asset. Data co
 ### Local Backup
 - Encrypted local folder backup with AES-256-GCM (domain-separated from cloud/vault encryption)
 - User-selectable backup folder via native OS folder picker
-- Debounced automatic backup on vault mutation (5s after last change)
+- Debounced automatic backup on vault mutation (5s after last change), for each open vault on its own
+- One backup folder for every vault: each file carries its vault's id, so two vaults never replace each other's backups, and each vault lists and prunes only its own (files from before this keep showing for every vault)
 - Manual "Backup Now" trigger
 - Configurable retention period (default 30 days) with automatic pruning
 - Atomic writes (write to .tmp, then rename) for crash safety
@@ -411,6 +418,7 @@ Whole-file encrypted backups to the server's `vaults` storage bucket. This is a 
 - Periodic automatic backup and manual trigger
 - Mutation tracking for incremental backups
 - Restore from cloud backup with master password validation
+- A restore (cloud or local) goes into the vault the backup came from, read from the backup itself: into that vault when it is open, even behind another vault, and only that vault is locked for a whole-file replace. A backup is never written over another vault, open or closed; such a restore is refused with "This backup is of another vault. Open and unlock the vault it came from, then restore it again."
 - Restoring into the vault the sync engine is running offers a preview, a rollback, or restore as a new vault (a plain file overwrite would be undone by the next merge). A synced vault that is not open is refused with "Open and unlock this vault first". Private vaults (inside the data folder) keep the whole-file replace
 - Enable/disable toggle (persisted in vault metadata); the new-vault form's "cloud backup" box (checked by default on Pro and Team) turns it on at creation, and a vault turned on while empty uploads its first backup after its first edit, so no backup is of an empty vault
 - Backup snapshot names carry milliseconds and a random tag, so two uploads in the same second each keep a snapshot
@@ -569,6 +577,8 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 
 ## Import
 
+- With more than one vault open, both imports ask which vault to import into ("Import into", "More than one vault is open.") and wait for an answer. With one vault open they import into it without asking
+
 ### Vault Export/Import (.conduit-export)
 - Exports carry each entry's nesting; folder exports include everything nested under the folder's entries (knowledge articles, embedded secrets, child entries). Import restores the nesting and re-points secret links and embedded-secret owners at the new ids. Command entries import too
 - Export full vault or individual folders to encrypted `.conduit-export` files
@@ -667,7 +677,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Email confirmation flow via website
 - Session secret stored encrypted with Electron `safeStorage`; calls to the website API use a short-lived Appwrite JWT
 - Deep linking for OAuth callbacks (conduit:// protocol)
-- Sign-out with session cleanup
+- Sign-out with session cleanup; signing out locks every open vault
 - User profile retrieval
 - Token usage metrics from backend
 - Auth modes: authenticated, cached (offline), local (standalone)

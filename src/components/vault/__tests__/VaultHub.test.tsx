@@ -5,6 +5,7 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { useTeamStore } from "../../../stores/teamStore";
+import { useStartupVaultStore } from "../../../stores/startupVaultStore";
 import type { SyncStateResponse } from "../../../types/sync";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
@@ -164,6 +165,36 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
     expect(rowButton(SCRATCH)).not.toHaveTextContent("Startup");
   });
 
+  it("marks every startup vault, and the open-lock icon only on the ones with a saved unlock", async () => {
+    const both = [
+      { kind: "personal", path: ACME, lineageId: "A" },
+      { kind: "personal", path: SCRATCH, lineageId: "S" },
+    ];
+    invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ startupVaults: both, savedPaths: [SCRATCH] }) : undefined));
+    useVaultStore.setState({ recentVaults: [SCRATCH, ACME] });
+    render(<VaultHub />);
+    await nextTask();
+    for (const p of [ACME, SCRATCH]) expect(rowButton(p)).toHaveTextContent("Startup");
+    expect((rowButton(SCRATCH) as HTMLElement).querySelector('[title="Unlocks automatically on this computer"]')).not.toBeNull();
+    expect((rowButton(ACME) as HTMLElement).querySelector('[title="Unlocks automatically on this computer"]')).toBeNull();
+  });
+
+  it("Open at Startup adds the vault beside the others, with no confirm", async () => {
+    invoke.mockImplementation(async (channel) => {
+      if (channel === "auto_unlock_status") return status({ startupVault: { kind: "personal", path: ACME, lineageId: "A" }, savedPath: ACME });
+      if (channel === "show_context_menu_popup") return "start";
+      if (channel === "startup_vault_add") return status({});
+      return undefined;
+    });
+    useVaultStore.setState({ recentVaults: [SCRATCH, ACME] });
+    render(<VaultHub />);
+    await nextTask();
+    fireEvent.contextMenu(rowButton(SCRATCH) as HTMLButtonElement);
+    await nextTask();
+    expect(invoke.mock.calls.find((c) => c[0] === "startup_vault_add")?.[1]).toEqual({ kind: "personal", path: SCRATCH });
+    expect(useStartupVaultStore.getState().confirm).toBeNull();
+  });
+
   it("Clear All asks first only when it would forget a saved unlock", async () => {
     invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ savedPath: ACME }) : channel === "settings_clear_recent_vaults" ? [] : undefined));
     useVaultStore.setState({ recentVaults: [ACME] });
@@ -195,7 +226,7 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
     expect(invoke.mock.calls.map((c) => c[0])).toContain("settings_clear_recent_vaults");
   });
 
-  it("the row menu offers the startup actions and runs them through main", async () => {
+  it("the row menu offers the startup actions and stops only that vault opening at startup", async () => {
     let menuItems: { id: string; label: string }[] = [];
     invoke.mockImplementation(async (channel, args) => {
       if (channel === "auto_unlock_status") return status({ savedPath: ACME });
@@ -203,7 +234,7 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
         menuItems = (args as { items: { id: string; label: string }[] }).items;
         return "stop";
       }
-      if (channel === "startup_vault_set") return { status: status({ startupVault: { kind: "hub" } }), forgot: true };
+      if (channel === "startup_vault_remove") return { status: status({ startupVault: { kind: "hub" } }), forgot: true };
       return undefined;
     });
     useVaultStore.setState({ recentVaults: [ACME] });
@@ -212,6 +243,7 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
     fireEvent.contextMenu(rowButton(ACME) as HTMLButtonElement);
     await nextTask();
     expect(menuItems.map((i) => i.label).filter(Boolean)).toEqual(["Stop Opening at Startup", "Turn Off Automatic Unlock", "Remove from Recents", "Copy Path"]);
-    expect(invoke.mock.calls.find((c) => c[0] === "startup_vault_set")?.[1]).toEqual({ kind: "hub" });
+    expect(invoke.mock.calls.find((c) => c[0] === "startup_vault_remove")?.[1]).toEqual({ kind: "personal", path: ACME });
+    expect(invoke.mock.calls.some((c) => c[0] === "startup_vault_set")).toBe(false);
   });
 });

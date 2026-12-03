@@ -14,6 +14,7 @@ import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { errorText } from "../lib/errorText";
 import { isHiddenEntry } from "../lib/kb";
 import { entriesVaultId } from "./entryVault";
+import { vaultInvoke } from "../lib/vaultInvoke";
 
 /**
  * Map UI quality setting to RDP performance mode.
@@ -360,9 +361,10 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       return;
     }
     try {
+      const vaultId = await entriesVaultId();
       const [entries, folders] = await Promise.all([
-        invoke<EntryMeta[]>("entry_list"),
-        invoke<FolderData[]>("folder_list"),
+        vaultInvoke<EntryMeta[]>("entry_list", {}, vaultId),
+        vaultInvoke<FolderData[]>("folder_list", {}, vaultId),
       ]);
       set({ ...splitHidden(entries), folders });
     } catch (err) {
@@ -381,7 +383,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         }
       }
 
-      const { secrets_converted, ...entry } = await invoke<SavedEntry>("entry_create", params);
+      const { secrets_converted, ...entry } = await vaultInvoke<SavedEntry>("entry_create", { ...params });
       set((state) => ({ entries: [...state.entries, entry] }));
       if (secrets_converted) {
         announceConverted(secrets_converted);
@@ -411,7 +413,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         }
       }
 
-      const newEntry = await invoke<EntryMeta>("entry_duplicate", { id });
+      const newEntry = await vaultInvoke<EntryMeta>("entry_duplicate", { id });
       set((state) => ({ entries: [...state.entries, newEntry] }));
       if (newEntry.entry_type === "credential") {
         useVaultStore.getState().loadCredentials();
@@ -430,12 +432,12 @@ export const useEntryStore = create<EntryState>((set, get) => ({
   },
 
   getEntry: async (id) => {
-    return await invoke<EntryFull>("entry_get_full", { id });
+    return await vaultInvoke<EntryFull>("entry_get_full", { id });
   },
 
   updateEntry: async (id, updates) => {
     try {
-      const { secrets_converted, ...entry } = await invoke<SavedEntry>("entry_update", { id, ...updates });
+      const { secrets_converted, ...entry } = await vaultInvoke<SavedEntry>("entry_update", { id, ...updates });
       set((state) => ({
         entries: state.entries.map((e) => (e.id === id ? entry : e)),
         hiddenEntries: state.hiddenEntries.map((e) => (e.id === id ? entry : e)),
@@ -456,7 +458,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   deleteEntry: async (id) => {
     try {
-      await invoke("entry_delete", { id });
+      await vaultInvoke("entry_delete", { id });
       set((state) => {
         const deleted = state.entries.find((e) => e.id === id);
         const nextIds = new Set(state.selectedEntryIds);
@@ -491,7 +493,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   moveEntry: async (id, folderId) => {
     try {
-      const entry = await invoke<EntryMeta>("entry_move", { id, folder_id: folderId });
+      const entry = await vaultInvoke<EntryMeta>("entry_move", { id, folder_id: folderId });
       set((state) => ({
         entries: state.entries.map((e) => (e.id === id ? entry : e)),
       }));
@@ -502,7 +504,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   nestEntryUnder: async (id, parentEntryId) => {
     try {
-      const entry = await invoke<EntryMeta>("entry_move", { id, parent_entry_id: parentEntryId });
+      const entry = await vaultInvoke<EntryMeta>("entry_move", { id, parent_entry_id: parentEntryId });
       set((state) => ({
         entries: state.entries.map((e) => (e.id === id ? entry : e)),
       }));
@@ -513,7 +515,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   resolveCredential: async (id) => {
     try {
-      return await invoke<ResolvedCredential | null>("entry_resolve_credential", { id });
+      return await vaultInvoke<ResolvedCredential | null>("entry_resolve_credential", { id });
     } catch (err) {
       console.error("Failed to resolve credential:", err);
       return null;
@@ -522,7 +524,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   createFolder: async (name, parentId, icon, color) => {
     try {
-      const folder = await invoke<FolderData>("folder_create", { name, parent_id: parentId ?? null, icon: icon ?? null, color: color ?? null });
+      const folder = await vaultInvoke<FolderData>("folder_create", { name, parent_id: parentId ?? null, icon: icon ?? null, color: color ?? null });
       set((state) => ({ folders: [...state.folders, folder] }));
       return folder;
     } catch (err) {
@@ -534,7 +536,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   updateFolder: async (id, updates) => {
     try {
-      const folder = await invoke<FolderData>("folder_update", { id, ...updates });
+      const folder = await vaultInvoke<FolderData>("folder_update", { id, ...updates });
       set((state) => ({
         folders: state.folders.map((f) => (f.id === id ? folder : f)),
       }));
@@ -548,7 +550,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   deleteFolder: async (id) => {
     try {
-      await invoke("folder_delete", { id });
+      await vaultInvoke("folder_delete", { id });
       set((state) => {
         // Collect all descendant folder IDs recursively
         const descendantFolderIds = new Set<string>();
@@ -604,7 +606,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   moveFolder: async (id, parentId) => {
     try {
-      const folder = await invoke<FolderData>("folder_move", { id, parent_id: parentId });
+      const folder = await vaultInvoke<FolderData>("folder_move", { id, parent_id: parentId });
       set((state) => ({
         folders: state.folders.map((f) => (f.id === id ? folder : f)),
       }));
@@ -641,7 +643,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       : { folder_id: target.folder_id ?? null };
     for (const id of ids) {
       try {
-        const entry = await invoke<EntryMeta>("entry_move", { id, ...payloadBase });
+        const entry = await vaultInvoke<EntryMeta>("entry_move", { id, ...payloadBase });
         set((state) => ({
           entries: state.entries.map((e) => (e.id === id ? entry : e)),
         }));
@@ -657,7 +659,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     let moved = 0, failed = 0;
     for (const id of ids) {
       try {
-        const folder = await invoke<FolderData>("folder_move", { id, parent_id: parentId });
+        const folder = await vaultInvoke<FolderData>("folder_move", { id, parent_id: parentId });
         set((state) => ({
           folders: state.folders.map((f) => (f.id === id ? folder : f)),
         }));

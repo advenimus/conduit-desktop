@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
-import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
 import { Button, FormField, IconButton, PasswordInput, Popover, TextInput } from "../ui";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface AddSecretPopoverProps {
   ownerId: string;
@@ -29,7 +29,7 @@ export default function AddSecretPopover({ ownerId, onInsert }: AddSecretPopover
   const save = async (generate: boolean) => {
     setBusy(true);
     try {
-      const created = await invoke<{ id: string; ref: string }>("secret_create", {
+      const created = await vaultInvoke<{ id: string; ref: string }>("secret_create", {
         owner_id: ownerId,
         label: label.trim() || "Secret",
         ...(generate ? { generate: { length: 24 } } : { value }),

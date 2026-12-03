@@ -20,6 +20,14 @@ const unlockedVault: Invoke = async (channel) => {
       return META;
     case "credential_get":
       return dto();
+    case "open_vaults_list":
+      return {
+        vaults: [
+          { id: "lin-A", kind: "personal", name: null, teamId: null, lockReason: null, path: "/v/a.conduit" },
+          { id: "tv-clinic", kind: "team", name: "Clinic", teamId: "team-1", lockReason: null },
+        ],
+        activeId: "tv-clinic",
+      };
     default:
       return null;
   }
@@ -78,7 +86,7 @@ describe("CredentialPickerApp", () => {
     const { invoke } = await mount();
     fireEvent.keyDown(screen.getByPlaceholderText("Search credentials..."), { key: "Enter" });
     await screen.findByText("Username");
-    expect(invoke).toHaveBeenCalledWith("credential_get", { id: "c1" });
+    expect(invoke).toHaveBeenCalledWith("credential_get", { id: "c1", vaultId: "tv-clinic" });
 
     fireEvent.keyDown(window, { key: "Escape" });
     await screen.findByPlaceholderText("Search credentials...");
@@ -103,6 +111,14 @@ describe("CredentialPickerApp", () => {
     await pressedOnShow;
     expect(invoke).not.toHaveBeenCalledWith("picker_close", undefined);
     expect(await screen.findByPlaceholderText("Search credentials...")).toBeInTheDocument();
+  });
+
+  it("lists and opens the stored logins of the vault in front, with two vaults open", async () => {
+    const { invoke } = await mount();
+    expect(invoke).toHaveBeenCalledWith("credential_list", { vaultId: "tv-clinic" });
+    fireEvent.keyDown(screen.getByPlaceholderText("Search credentials..."), { key: "Enter" });
+    await screen.findByText("Domain Admin");
+    expect(invoke).toHaveBeenCalledWith("credential_get", { id: "c1", vaultId: "tv-clinic" });
   });
 
   it("shows the unlock prompt when the vault is locked", async () => {

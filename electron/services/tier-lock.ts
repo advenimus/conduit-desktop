@@ -32,10 +32,20 @@ export function tierLockedEntryIds(entries: readonly TierEntry[], maxConnections
 
 /** Team vaults, local mode and a missing limit are never locked here (fail open). */
 export function isEntryTierLocked(state: TierLockState, entryId: string): boolean {
-  if (state.teamVaultManager.getActiveVaultId() !== null) return false;
+  const kind = state.teamVaultManager.getActiveVaultId() !== null ? 'team' : 'personal';
+  return isEntryTierLockedIn(state, { kind, vault: state.getActiveVault() }, entryId);
+}
+
+/** The plan lock of an entry in one named open vault. */
+export function isEntryTierLockedIn(
+  state: Pick<TierLockState, 'authService'>,
+  target: { readonly kind: 'personal' | 'team'; readonly vault: { listEntries(): readonly TierEntry[] } },
+  entryId: string,
+): boolean {
+  if (target.kind === 'team') return false;
   const auth = state.authService?.getAuthState();
   if (!auth || auth.authMode === 'local' || !auth.profile) return false;
   const limit = auth.profile.tier?.features?.max_connections;
   if (typeof limit !== 'number' || limit < 0) return false;
-  return tierLockedEntryIds(state.getActiveVault().listEntries(), limit).has(entryId);
+  return tierLockedEntryIds(target.vault.listEntries(), limit).has(entryId);
 }

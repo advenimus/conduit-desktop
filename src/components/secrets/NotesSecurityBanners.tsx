@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { invoke } from "../../lib/electron";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 import { errorText } from "../../lib/errorText";
 import { countPlaintextSecrets, readEmbedded } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
@@ -26,7 +26,7 @@ export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
   const run = async (command: string, done: (n: number) => string) => {
     setBusy(true);
     try {
-      const n = await invoke<number>(command, command === "secret_encrypt_entry" ? { id: entry.id } : { owner_id: entry.id });
+      const n = await vaultInvoke<number>(command, command === "secret_encrypt_entry" ? { id: entry.id } : { owner_id: entry.id });
       await loadAll();
       toast.success(done(n));
     } catch (err) {

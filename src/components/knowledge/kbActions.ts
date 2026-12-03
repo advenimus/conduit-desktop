@@ -1,4 +1,4 @@
-import { invoke } from "../../lib/electron";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 import { errorText } from "../../lib/errorText";
 import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
@@ -15,7 +15,7 @@ function isEntry(value: unknown): value is EntryMeta {
  */
 export async function kbCall<T>(command: string, args: Record<string, unknown>, failure: string): Promise<T | null> {
   try {
-    const result = await invoke<T>(command, args);
+    const result = await vaultInvoke<T>(command, args);
     if (isEntry(result)) {
       useEntryStore.setState((s) => ({
         entries: s.entries.map((e) => (e.id === result.id ? result : e)),

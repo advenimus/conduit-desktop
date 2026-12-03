@@ -1,6 +1,7 @@
 /**
- * IPC handlers for local folder backup. A restore of the vault the sync engine runs becomes a
- * preview, a rollback or a new vault (backup-restore.ts); other vaults are replaced as before.
+ * IPC handlers for local folder backup of the selected vault. A restore goes into the vault the
+ * backup came from: one the sync engine runs becomes a preview, a rollback or a new vault
+ * (backup-restore.ts); other vaults are replaced as before.
  */
 
 import { ipcMain, dialog } from 'electron';
@@ -11,7 +12,7 @@ import type { RestoreResult } from '../services/sync/app-sync-dto.js';
 import { readSettings, writeSettings } from './settings.js';
 import { rebuildMutationCallback } from './vault.js';
 import { backupPasswordOf, parseRestoreRequest, restoreBackup, RESTORE_GENERIC_MESSAGE } from './backup-restore.js';
-import { appRestoreHost, backupSnapshot } from './backup-restore-app.js';
+import { appRestoreHost, backupSnapshot, restoreTargetFor } from './backup-restore-app.js';
 import { InvalidSyncRequest, requireFilePath, type IpcArgs } from './sync-args.js';
 import { handleChannel } from './sync-errors.js';
 
@@ -27,7 +28,8 @@ async function restoreLocalBackup(state: AppState, a: IpcArgs): Promise<RestoreR
   const backupFile = requireBackupFile(a.backupFilePath);
   const request = parseRestoreRequest(a);
   const bytes = state.localBackup.restoreFromLocalBackup(backupFile, backupPasswordOf(request));
-  return restoreBackup(appRestoreHost(state), { bytes, vaultPath: state.currentVaultPath, request, source: 'local_backup_restore' });
+  const vaultPath = await restoreTargetFor(state, bytes, state.currentVaultPath);
+  return restoreBackup(appRestoreHost(state), { bytes, vaultPath, request, source: 'local_backup_restore' });
 }
 
 export function registerLocalBackupHandlers(): void {
@@ -69,6 +71,7 @@ export function registerLocalBackupHandlers(): void {
     // Configure service
     state.localBackup.configure({
       masterPassword: state.currentMasterPassword,
+      vaultId: state.vault.getVaultId(),
       vaultPath: state.currentVaultPath,
       enabled: true,
       backupPath,

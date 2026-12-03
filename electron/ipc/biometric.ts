@@ -22,9 +22,17 @@ import {
 import { openPersonalAndFinish, parseUnlockOptions } from './vault-unlock.js';
 
 const UNLOCK_REASON = 'Unlock your Conduit vault';
+const NOT_SELECTED_MESSAGE = 'This vault is no longer selected. Choose it again to unlock it.';
 
 function record(args: unknown): Readonly<Record<string, unknown>> {
   return typeof args === 'object' && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+}
+
+/** The vault a Touch ID unlock opens: the selected one, and only when the request names that vault (or none). */
+function selectedVaultFor(currentPath: string, args: unknown): string {
+  const named = record(args).vaultPath;
+  if (named !== undefined && named !== currentPath) throw new Error(NOT_SELECTED_MESSAGE);
+  return currentPath;
 }
 
 function requireVaultPath(args: unknown): string {
@@ -77,11 +85,12 @@ export function registerBiometricHandlers(): void {
   });
 
   /**
-   * Perform biometric unlock: prompt, retrieve password, full personal unlock.
-   * Optional args: takeover (open here instead), previousPassword (password changed elsewhere).
+   * Perform biometric unlock: prompt, retrieve password, full personal unlock of the selected vault
+   * with its own entry. Optional args: vaultPath (the vault the screen shows), takeover (open here
+   * instead), previousPassword (password changed elsewhere).
    */
   ipcMain.handle('biometric_unlock', async (_e, args) => {
-    const vaultPath = state.currentVaultPath;
+    const vaultPath = selectedVaultFor(state.currentVaultPath, args);
     const keys = await resolveBiometricKeys(state, vaultPath);
     // Nothing stored: the service raises its own message (not stored, or not supported here).
     const key = enabledKey(keys) ?? keys.lineageKey ?? keys.pathKey;

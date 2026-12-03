@@ -133,12 +133,15 @@ export class AuthService {
   /** Initialize auth from the persisted session. Guarded against concurrent calls. */
   async initialize(): Promise<AuthState> {
     if (this.initPromise) return this.initPromise;
+    const before = this.currentState.user?.id ?? null;
     this.initPromise = this._doInitialize();
     try {
       return await this.initPromise;
     } finally {
       this.initPromise = null;
       this.markInitialized();
+      // A session revoked or expired since the last start ends the account silently; listeners lock on it.
+      if (before !== null && this.currentState.user === null) this.notifyRenderer();
     }
   }
 
