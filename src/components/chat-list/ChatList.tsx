@@ -17,7 +17,7 @@ import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { chatSessionCount } from "../../lib/chatSessions";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
 import { waitingChatIds } from "../../lib/needsYou";
-import NeedsYouView, { ListViewTabs, type ListView } from "./NeedsYouView";
+import NeedsYouView, { ListViewTabs } from "./NeedsYouView";
 
 /** Waits for a pause in typing before searching, and for a burst of chat events to pass before listing. */
 const SEARCH_DELAY_MS = 200;
@@ -123,7 +123,8 @@ export default function ChatList() {
   const openSessions = useOpenSessionsStore((s) => s.sessions);
   useNeedsYouFeed();
   const questions = useNeedsYouStore((s) => s.questions);
-  const [view, setView] = useState<ListView>("all");
+  const view = useChatListStore((s) => s.view);
+  const setView = useChatListStore((s) => s.setView);
 
   const searching = matches !== null && text.trim() !== "";
   const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches } : null, waitingChatIds(questions));

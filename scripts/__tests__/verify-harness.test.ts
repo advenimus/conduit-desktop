@@ -144,6 +144,7 @@ describe('verify launcher', () => {
       expect(installed).toBeGreaterThan(-1);
       expect(installed).toBeLessThan(src.indexOf('await import(pathToFileURL(mainJs).href)'));
       expect(src).toContain('globalThis.__cvTray');
+      expect(src).toContain('globalThis.__cvNotifications');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -306,6 +307,7 @@ describe('the trust suite', () => {
       ['start-unlock-after-restart', false],
       ['close-to-tray-keeps-trusted-open', false],
       ['screen-lock-keeps-trusted-open', false],
+      ['chats-run-with-window-closed', false],
       ['web-session-window-closed', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
@@ -315,7 +317,6 @@ describe('the trust suite', () => {
       'ends-on-lost-rights',
       'ends-after-30-days-unused',
       'sleep-gap-counted',
-      'chats-run-with-window-closed',
       'admin-blocks-trust-ends',
       'agent-web-session-window-closed',
     ]);
@@ -359,6 +360,7 @@ describe('the chats suite', () => {
     expect(real.find((s) => s.id === 'external-agents')?.scenarios.map((sc) => sc.id)).toContain('terminal-chat-gated');
     expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('chat-modes');
     expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('answer-from-needs-you');
+    expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('answer-from-notification');
   });
 });
 

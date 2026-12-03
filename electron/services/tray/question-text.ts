@@ -1,0 +1,40 @@
+// How a waiting question reads outside the window: in the tray menu and in a desktop notification.
+
+import type { Question } from '../approval-queue.js';
+
+const SUMMARY_MAX = 80;
+
+function toolWords(tool: string): string {
+  const words = tool.replace(/^kb_/, 'knowledge_').replace(/_/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function cut(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > SUMMARY_MAX ? `${line.slice(0, SUMMARY_MAX).trimEnd()}…` : line;
+}
+
+/** Who asks: the chat by its name, or the agent outside any chat, its own name marked as its claim. */
+export function askerOf(question: Question): string {
+  if (question.chat) return question.chat.name;
+  if (!question.agent_name) return 'An external agent';
+  return question.self_declared ? `${question.agent_name} (self-declared)` : question.agent_name;
+}
+
+/** What the agent wants, in a few words, for example "Terminal execute on web-01: uptime". */
+export function wantOf(question: Question): string {
+  const { detail } = question;
+  if (detail.type === 'reveal') {
+    const owner = detail.owner_name ? ` on ${detail.owner_name}` : '';
+    return `See the ${detail.secret_kind} ${detail.target_name}${owner}`;
+  }
+  if (detail.type === 'type_secret') return `Type a secret into ${detail.destination.name}`;
+  const target = detail.target ? ` on ${detail.target}` : '';
+  const summary = detail.summary?.trim() ? `: ${cut(detail.summary)}` : '';
+  return `${toolWords(detail.tool)}${target}${summary}`;
+}
+
+/** Once and Deny can be answered away from the chat; an always-ask question must be read in full first. */
+export function quickAnswers(question: Question): boolean {
+  return question.kind === 'normal' && question.choices.includes('once') && question.choices.includes('deny');
+}

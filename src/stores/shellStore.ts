@@ -29,6 +29,7 @@ interface ShellState extends ShellLayout {
   toggleChats: () => void;
   toggleVaults: () => void;
   showVaults: () => void;
+  showChats: () => void;
   hideRail: () => void;
   setRailView: (view: RailView) => void;
   setVaultWidth: (width: number) => void;
@@ -120,6 +121,7 @@ export const useShellStore = create<ShellState>((set, get) => {
     toggleChats: () => togglePane("chats"),
     toggleVaults: () => togglePane("vaults"),
     showVaults: () => set({ vaultsOpen: true, railView: "vaults" }),
+    showChats: () => set({ chatsOpen: true, railView: "chats" }),
     hideRail: () => set({ chatsOpen: false, vaultsOpen: false }),
     setRailView: (railView) => set({ railView }),
 

@@ -11,6 +11,8 @@ import { emitLockScreen, idleChecks, stubSystemIdle } from '../lib/lifecycle-flo
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
 import { mainEval } from '../lib/ui.mjs';
+import { onProviderStandIns } from '../lib/chat-guard.mjs';
+import { chatsRunWithWindowClosed } from '../lib/tray-chat-scenario.mjs';
 import {
   advanceClock,
   clockOffset,
@@ -49,7 +51,7 @@ async function closeToTrayScenario(ctx) {
 
   const tray = await trayState(device);
   ctx.checkEqual(tray.visible, true, 'the window is visible before closing');
-  ctx.check(tray.menu.includes('Show Conduit') && tray.menu.includes('Quit'), `the tray menu offers Show Conduit and Quit: ${JSON.stringify(tray.menu)}`);
+  ctx.check(tray.menu.includes('Show Conduit') && tray.menu.some((label) => label.startsWith('Quit')), `the tray menu offers Show Conduit and Quit: ${JSON.stringify(tray.menu)}`);
 
   await closeToTray(device);
   ctx.check(processAlive(device), 'the app keeps running after its window closes');
@@ -413,7 +415,8 @@ export default {
     { id: 'sleep-gap-counted', title: 'Time the computer slept counts toward the 30 days', pending: 'needs trust and its 30 days unused trigger (move the clock with sleepGap)' },
     { id: 'close-to-tray-keeps-trusted-open', title: 'Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock', needsBackend: false, run: closeToTrayKeepsTrustedOpen },
     { id: 'screen-lock-keeps-trusted-open', title: 'Locking the screen keeps a trusted vault open and locks an untrusted one when that is turned on, and idle time does the same', needsBackend: false, run: screenLockKeepsTrustedOpen },
-    { id: 'chats-run-with-window-closed', title: 'Chats keep running with the window closed, and the tray shows what waits', pending: 'needs chats and running from the tray' },
+    // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
+    { id: 'chats-run-with-window-closed', title: 'Chats keep running with the window closed, and the tray shows what waits', needsBackend: false, run: onProviderStandIns(chatsRunWithWindowClosed) },
     { id: 'admin-blocks-trust-ends', title: "A team admin blocking agent trust ends trust on that team's vaults", pending: 'needs the team admin policy for agent trust' },
     { id: 'web-session-window-closed', title: 'A web page keeps running and is read and screenshotted with the window closed to the tray; reopening shows the same page live', needsBackend: false, run: webSessionWithWindowClosed },
     { id: 'agent-web-session-window-closed', title: 'An agent reads and screenshots a web session of a trusted vault with the window closed to the tray', pending: 'needs the lock rules for trusted vaults: today closing the window locks every vault, and external agents need an open vault' },
