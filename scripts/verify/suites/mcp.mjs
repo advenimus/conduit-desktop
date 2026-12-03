@@ -406,7 +406,7 @@ async function userTypes(device, sessionId, line) {
 
 async function takeOver(ctx) {
   const { flows, ui } = ctx;
-  const device = await ctx.launchDevice('m8');
+  const device = await ctx.launchDevice('tk1');
   await flows.enterLocalMode(device);
   await flows.createVault(device, path.join(ctx.cloudDir, 'McpTakeOver.conduit'), PASSWORD);
   const agent = await ctx.connectMcp(device);
