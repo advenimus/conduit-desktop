@@ -130,6 +130,24 @@ describe('verify launcher', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('installs the movable clock from CV_CLOCK before the app loads, and records the tray', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher '));
+    try {
+      const dir = writeLauncher(root, { version: '1.0.0' });
+      expect(fs.readFileSync(path.join(dir, 'movable-clock.mjs'), 'utf8')).toBe(
+        fs.readFileSync(path.join(__dirname, '..', 'verify', 'lib', 'movable-clock.mjs'), 'utf8'),
+      );
+      const src = fs.readFileSync(path.join(dir, 'main.mjs'), 'utf8');
+      expect(src).toContain("import { clockFromLaunchEnv } from './movable-clock.mjs';");
+      const installed = src.indexOf('globalThis.__cvClock = clockFromLaunchEnv(globalThis, process.env);');
+      expect(installed).toBeGreaterThan(-1);
+      expect(installed).toBeLessThan(src.indexOf('await import(pathToFileURL(mainJs).href)'));
+      expect(src).toContain('globalThis.__cvTray');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('verify redact', () => {
@@ -274,7 +292,36 @@ describe('the agent suites', () => {
   });
 });
 
-const { mcpServerEnv } = (await import('../verify/lib/mcp.mjs' as string)) as {
+describe('the trust suite', () => {
+  it('runs its plumbing checks without the backend and lists every trusted vault check still to build as pending', async () => {
+    const real = await runner.loadSuites();
+    const suite = real.find((s) => s.id === 'trust');
+    expect(suite?.optIn).toBeUndefined();
+    const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
+    expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
+      ['close-to-tray', false],
+      ['restart', false],
+      ['move-the-clock', false],
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
+      'grant-and-remove',
+      'team-vault-needs-admin',
+      'start-unlock-after-restart',
+      'ends-on-sign-out',
+      'ends-on-password-change',
+      'ends-on-lost-rights',
+      'ends-after-30-days-unused',
+      'sleep-gap-counted',
+      'close-to-tray-keeps-trusted-open',
+      'screen-lock-keeps-trusted-open',
+      'chats-run-with-window-closed',
+      'admin-blocks-trust-ends',
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
+  });
+});
+
+const { mcpServerEnv } =(await import('../verify/lib/mcp.mjs' as string)) as {
   mcpServerEnv(device: { home: string; socketPath: string }, parentEnv: Record<string, string | undefined>): Record<string, string>;
 };
 
