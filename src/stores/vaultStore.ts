@@ -335,6 +335,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       useEntryStore.getState().clearSelection();
       set({ credentials: [] });
     }
+    if (get().openVaults.length === 0) set({ showVaultHub: true });
   },
 
   checkVaultStatus: async () => {

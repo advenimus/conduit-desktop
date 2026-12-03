@@ -356,7 +356,7 @@ async function exportAndImport(ctx) {
   ctx.checkEqual(byName(ssh.name).credential_id, byName(cred.name).id, 'the credential reference points at the imported credential');
   const full = await ui.invoke(a, 'entry_get_full', { id: byName(web.name).id });
   ctx.checkEqual([full.username, full.password], ['ops', 'r5-web-secret'], 'secrets survive export and import');
-  await waitForEntryInUi(a, web.name);
+  await waitForEntryInUi(a, web.name, { folder: importedFolder.name });
 
   await Promise.all([cred, ssh, web].map((e) => ctx.waitFor(async () => (await flows.listEntries(b)).some((x) => x.name === e.name), { timeoutMs: CONVERGE_MS, intervalMs: 500, label: `r5b: imported "${e.name}"` })));
   ctx.step('the imported entries synced to r5b');
