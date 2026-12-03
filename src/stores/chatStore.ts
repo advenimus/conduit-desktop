@@ -14,6 +14,7 @@ import {
 import { carryOverSummary, type ChatContext } from "../lib/chatContext";
 import { useTerminalChatStore } from "./terminalChatStore";
 import { APPROVAL_MODES } from "../lib/approvalModes";
+import { pausedChat, type PausedChat } from "../lib/chatPause";
 
 /** The asset a new chat is about, with the vault it is in. */
 export type AssetTarget = Omit<Extract<ChatContext, { kind: "asset" }>, "kind">;
@@ -45,6 +46,11 @@ export function savedTranscript(chat: NonNullable<LatestSavedChat["chat"]>): Cha
   return chat.live ? noted : { ...noted, running: false, ended: true };
 }
 
+/** What a saved chat that Conduit closed while it was working says, when it can carry on; null otherwise. */
+export function savedPause(chat: NonNullable<LatestSavedChat["chat"]>, transcript: ChatTranscript): PausedChat | null {
+  return chat.live || !transcript.continuable ? null : pausedChat(chat.events);
+}
+
 /** A chat's words as the pane shows them, kept while the chat is out of sight. */
 export interface ChatSlot {
   transcript: ChatTranscript;
@@ -67,6 +73,8 @@ interface ChatState {
   pending: string | null;
   /** Why the last message could not be sent, for example no Claude Code installed. */
   sendError: string | null;
+  /** The shown chat was working when Conduit closed: it waits for Continue. */
+  paused: PausedChat | null;
   /** How chats are saved on this computer, once known, and how many saved chats are damaged. */
   saving: { status: SavedChatsStatus; damaged: number } | null;
   /** Chats that run here but are not shown, by chat id. */
@@ -105,8 +113,11 @@ interface ChatState {
   loadSaved: () => Promise<void>;
   /** Deletes saved chats no key opens, so new chats are saved again. */
   startOverSaved: () => Promise<void>;
-  /** Opens the shown chat again on its provider's saved conversation, after a restart or once its provider stopped. */
-  continueChat: () => Promise<void>;
+  /**
+   * Opens the shown chat again on its provider's saved conversation, after a restart or once its
+   * provider stopped; a paused chat carries on with `text` when the user typed any. False when it failed.
+   */
+  continueChat: (text?: string) => Promise<boolean>;
   /** Starts a new chat on the other provider, told a summary of this one. */
   continueIn: (provider: ChatProvider) => Promise<void>;
   /** Leaves the context out of the next chat. */
@@ -140,6 +151,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   context: null,
   pending: null,
   sendError: null,
+  paused: null,
   saving: null,
   parked: {},
   draft: 0,
@@ -168,6 +180,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   send: async (text) => {
+    if (get().paused !== null) return get().continueChat(text);
     set({ pending: text, sendError: null });
     let chatId = get().chatId;
     if (!chatId) {
@@ -245,6 +258,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       context: null,
       pending: null,
       sendError: null,
+      paused: null,
       draft: s.draft + 1,
     }));
   },
@@ -258,6 +272,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       parked: without(parked, chatId),
       chatId,
       ...(slot ?? { transcript: newTranscript(s.transcript.provider), pending: null, sendError: null }),
+      paused: null,
       context: null,
       draft: s.draft + 1,
     }));
@@ -269,14 +284,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
       console.warn("[chat] could not open the saved chat", err);
     }
     if (get().chatId !== chatId) return;
-    set(chat ? { transcript: savedTranscript(chat) } : { chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode) });
+    if (!chat) {
+      set({ chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode) });
+      return;
+    }
+    const transcript = savedTranscript(chat);
+    set({ transcript, paused: savedPause(chat, transcript) });
   },
 
   forget: (chatId) => {
     set((s) => ({
       parked: without(s.parked, chatId),
       ...(s.chatId === chatId
-        ? { chatId: null, transcript: newTranscript(s.transcript.provider, null, s.lastMode), pending: null, sendError: null, draft: s.draft + 1 }
+        ? { chatId: null, transcript: newTranscript(s.transcript.provider, null, s.lastMode), pending: null, sendError: null, paused: null, draft: s.draft + 1 }
         : {}),
     }));
   },
@@ -302,11 +322,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const pickedMeanwhile = now.chatId === null && now.transcript !== before.transcript;
     if (now.chatId !== before.chatId || pickedMeanwhile || now.pending !== null || now.context !== null) return;
     const chat = latest.chat;
-    set(
-      chat
-        ? { chatId: chat.chatId, transcript: savedTranscript(chat), sendError: null }
-        : { chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode), sendError: null },
-    );
+    if (!chat) {
+      set({ chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode), sendError: null, paused: null });
+      return;
+    }
+    const transcript = savedTranscript(chat);
+    set({ chatId: chat.chatId, transcript, sendError: null, paused: savedPause(chat, transcript) });
   },
 
   startOverSaved: async () => {
@@ -314,18 +335,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await get().loadSaved();
   },
 
-  continueChat: async () => {
+  continueChat: async (text) => {
     const chatId = get().chatId;
-    if (chatId === null) return;
+    if (chatId === null) return false;
     set({ sendError: null });
     try {
-      await invoke("chat_continue", { chatId });
+      await invoke("chat_continue", text === undefined ? { chatId } : { chatId, text });
     } catch (err) {
       updateSlot(chatId, { sendError: errorText(err) });
-      return;
+      return false;
     }
     // An ended chat out of sight is not parked; opening it again reads it as running here.
-    set((s) => (s.chatId === chatId ? { activity: s.activity + 1, transcript: { ...s.transcript, ended: false } } : { activity: s.activity + 1 }));
+    set((s) =>
+      s.chatId === chatId ? { activity: s.activity + 1, paused: null, transcript: { ...s.transcript, ended: false } } : { activity: s.activity + 1 },
+    );
+    return true;
   },
 
   continueIn: async (provider) => {

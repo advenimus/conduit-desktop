@@ -26,7 +26,7 @@ const CERT = "9d2f3e45-2222-4a3c-9e55-2f0c1f6a7d10";
 const OLD = "a1b2c3d4-3333-4a3c-9e55-2f0c1f6a7d10";
 
 function item(chatId: string, title: string, updatedAt: number, more: Partial<ChatListItem> = {}): ChatListItem {
-  return { chatId, provider: "claude", title, createdAt: updatedAt, updatedAt, pinned: false, archived: false, live: false, running: false, ...more };
+  return { chatId, provider: "claude", title, createdAt: updatedAt, updatedAt, pinned: false, archived: false, live: false, running: false, paused: false, ...more };
 }
 
 let saved: ChatListItem[];
@@ -92,6 +92,15 @@ describe("the chat list", () => {
     expect(groups()[0]).toEqual(["working", ["Codex in a terminal", "Move the printer share"]]);
     expect(row("Codex in a terminal").querySelector("[data-cv-chat-kind='terminal']")).not.toBeNull();
     expect(row("Move the printer share").dataset.cvChatActivity).toBe("running");
+  });
+
+  it("puts a chat Conduit closed under in Working now as Paused, after the running ones", async () => {
+    saved[0] = { ...saved[0], paused: true };
+    saved[1] = { ...saved[1], live: true, running: true };
+    await shown();
+    expect(groups()[0]).toEqual(["working", ["Move the printer share", "Check the nightly backups"]]);
+    expect(row("Check the nightly backups").dataset.cvChatActivity).toBe("paused");
+    expect(within(row("Check the nightly backups")).getByText("Paused")).toBeInTheDocument();
   });
 
   it("shows a chat as running the moment this window sends it a message", async () => {

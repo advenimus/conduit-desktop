@@ -105,7 +105,7 @@ describe("Open sessions list", () => {
 
 describe("a chat's session in the Open sessions list", () => {
   it("names the chat that owns it, by the chat's name now", () => {
-    useChatListStore.setState({ items: [{ chatId: "chat-1", provider: "claude", title: "Patch the web servers", createdAt: 1, updatedAt: 1, pinned: false, archived: false, live: true, running: false }] });
+    useChatListStore.setState({ items: [{ chatId: "chat-1", provider: "claude", title: "Patch the web servers", createdAt: 1, updatedAt: 1, pinned: false, archived: false, live: true, running: false, paused: false }] });
     const { row } = setup([SHELL]);
     expect(row("s-shell").textContent).toMatch(/web-01.*Work.*Patch the web servers/);
     useChatListStore.setState({ items: [] });

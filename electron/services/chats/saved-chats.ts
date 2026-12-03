@@ -62,7 +62,7 @@ export interface SavedChatSummary {
   /** The chat's last event; marking it does not change this. */
   readonly updatedAt: number;
   readonly marks: ChatMarks;
-  /** Its record ends while a reply was running: Conduit closed while the chat was working. */
+  /** Its record ends while a reply was running (Conduit closed while the chat was working), and it named a conversation to continue on. */
   readonly working: boolean;
 }
 
@@ -289,7 +289,9 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     const first = lines[0];
     const header = first?.k === 'h' && first.header.chatId === chatId ? first.header : null;
     const events = eventsOf(lines);
-    return { header, title: titleOf(events), working: workingAtEnd(tail === null ? events : eventsOf(linesOf(chatId, tail))) };
+    const last = tail === null ? events : eventsOf(linesOf(chatId, tail));
+    const named = [...events, ...last].some((e) => e.type === 'conversation');
+    return { header, title: titleOf(events), working: named && workingAtEnd(last) };
   };
 
   const diskSummaries = (): { chats: SavedChatSummary[]; damaged: number } => {

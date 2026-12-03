@@ -12,7 +12,8 @@ export function terminalChatTitle(provider: ChatProvider): string {
 
 /** What this window holds of a chat is newer than the last list: running there wins over the list's word. */
 function activityOf(item: ChatListItem, runningHere: ReadonlyMap<string, boolean>): ChatListEntry["activity"] {
-  return (runningHere.get(item.chatId) ?? item.running) ? "running" : "idle";
+  if (runningHere.get(item.chatId) ?? item.running) return "running";
+  return item.paused ? "paused" : "idle";
 }
 
 export interface ChatSearchState {

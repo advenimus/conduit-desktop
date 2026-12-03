@@ -329,3 +329,76 @@ describe("saved chats in the Chat tab", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_saved_start_over"));
   });
 });
+
+describe("a chat Conduit closed while it was working", () => {
+  const working: ChatEvent[] = [
+    { type: "conversation", id: "session-1", model: null },
+    { type: "user_message", text: "Set up the router VPN" },
+    { type: "tool_call", id: "t1", name: "mcp__conduit__connection_open", input: { entry_id: "router" } },
+    { type: "question", id: "t1", tool: "connection_open", input: { entry_id: "router" }, kind: "normal", vault: { id: "v-1", name: "Personal" }, detail: { type: "tool_call", tool: "connection_open", tool_class: "look", target: "Router admin", summary: null } },
+    { type: "question_answered", id: "t1", choice: "once", note: null },
+    { type: "tool_result", id: "t1", output: JSON.stringify({ id: "8f3e2a10-0000-4000-8000-000000000001" }), isError: false },
+    { type: "text_delta", text: "Filling in the settings." },
+    { type: "tool_call", id: "t2", name: "mcp__conduit__web_click", input: { selector: "#save" } },
+    { type: "question", id: "t2", tool: "web_click", input: { selector: "#save" }, kind: "normal", vault: { id: "v-1", name: "Personal" }, detail: { type: "tool_call", tool: "web_click", tool_class: "act", target: "Router admin", summary: "Click Save" } },
+  ];
+  const banner = () => document.querySelector<HTMLElement>("[data-cv-chat-paused]");
+
+  it("shows it paused: what closed, the approval that will be asked again, and Continue; nothing carries on by itself", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: false } });
+    render(<ChatView />);
+    await waitFor(() => expect(banner()).not.toBeNull());
+    expect(status()).toBe("paused");
+    const text = banner()!.innerText ?? banner()!.textContent;
+    expect(text).toContain("Paused because Conduit closed");
+    expect(text).toContain("The session to Router admin closed. The agent will be told and can open a new one.");
+    expect(text).toContain("One approval was waiting: Click Save on Router admin. It will be asked again.");
+    expect(text).toContain("Nothing restarts by itself.");
+    expect(box()).not.toBeDisabled();
+    expect(box().placeholder).toBe("Message the agent. It stays paused until you continue.");
+    expect(invoke).not.toHaveBeenCalledWith("chat_continue", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("chat_send", expect.anything());
+  });
+
+  it("carries on with Continue, and the banner goes", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: false } });
+    render(<ChatView />);
+    await waitFor(() => expect(banner()).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_continue", { chatId: SAVED_ID }));
+    await waitFor(() => expect(banner()).toBeNull());
+    expect(status()).not.toBe("paused");
+  });
+
+  it("carries on with the message typed in, which changes the plan", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: false } });
+    render(<ChatView />);
+    await waitFor(() => expect(banner()).not.toBeNull());
+    typeAndSend("Use port 51820 instead.");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_continue", { chatId: SAVED_ID, text: "Use port 51820 instead." }));
+    expect(invoke).not.toHaveBeenCalledWith("chat_send", expect.anything());
+    await waitFor(() => expect(banner()).toBeNull());
+  });
+
+  it("stays paused, with the message back in the box, when it cannot carry on", async () => {
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_latest") return { status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: false } };
+      if (channel === "chat_continue") throw new Error("Conduit needs Claude Code 2.1.335 or newer.");
+      return undefined;
+    });
+    render(<ChatView />);
+    await waitFor(() => expect(banner()).not.toBeNull());
+    typeAndSend("go on");
+    expect(await screen.findByText("Conduit needs Claude Code 2.1.335 or newer.")).toBeInTheDocument();
+    expect(banner()).not.toBeNull();
+    expect(box().value).toBe("go on");
+  });
+
+  it("is not paused when it was not working, or has no conversation to carry on", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working.slice(1), skipped: 0, live: false } });
+    render(<ChatView />);
+    expect(await screen.findByText("Set up the router VPN")).toBeInTheDocument();
+    expect(banner()).toBeNull();
+    expect(status()).toBe("ended");
+  });
+});
