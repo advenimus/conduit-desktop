@@ -1,24 +1,34 @@
 /**
  * This computer's side of one paired phone's chat link: the session (link-session.ts), the requests
  * it carries (remote-request.ts) and the chats they reach (remote-chats.ts), the chats the phone
- * watches, and one action log entry per request, naming the phone. A message or new chat sent again
- * under an id already acted on gets the first answer and is not acted on twice, across reconnects.
+ * watches, and one action log entry per request, naming the phone. A message, new chat or answer sent
+ * again under an id already acted on gets the first answer and is not acted on twice, across
+ * reconnects. Each waiting question the phone is shown carries an offer this link made; an answer is
+ * taken only with an offer that binds it to its question and call and has not expired
+ * (remote-approvals.ts), then goes through the desktop's own answer path.
  */
 
+import { randomBytes } from 'node:crypto';
+import type { Choice } from '../approval-queue.js';
 import type { LinkRecord } from '../pairing/host-pairing.js';
 import type { ChatEvent } from '../chats/chat-events.js';
 import { LinkSession } from './link-session.js';
 import { parseRemoteRequest, READ_LIMIT_MAX, REMOTE_PROTOCOL, type RemoteError, type RemoteRequest } from './remote-request.js';
-import { RemoteChatNotFound, type RemoteChats, type RemoteChatWatch } from './remote-chats.js';
+import { RemoteChatNotFound, type RemoteChats, type RemoteChatWatch, type RemoteQuestion } from './remote-chats.js';
+import { ApprovalOffers, type RemoteAnswer } from './remote-approvals.js';
 
 /** The largest message, joined from parts, a phone may send: a long message to an agent fits with room. */
 export const REMOTE_MESSAGE_MAX_BYTES = 1024 * 1024;
 export const WATCH_MAX = 4;
 /** How many acted-on request ids are remembered, so a request sent again after a drop is answered, not repeated. */
 const REMEMBERED_MAX = 200;
-const ACTS_ONCE: ReadonlySet<string> = new Set(['chat.send', 'chat.start']);
+const ACTS_ONCE: ReadonlySet<string> = new Set(['chat.send', 'chat.start', 'question.answer']);
 const LOGGED_NAME_RE = /^[a-z._]{1,64}$/;
 const SOMETHING_WENT_WRONG = 'Something went wrong on this computer.';
+const OFFER_ID_BYTES = 16;
+const ALREADY_ANSWERED: RemoteError = { code: 'already_answered', message: 'Already answered.' };
+const NOT_OFFERED: RemoteError = { code: 'bad_request', message: 'That choice is not offered for this question.' };
+const NOT_THIS: RemoteError = { code: 'refused', message: 'That answer is not for this question.' };
 
 export interface RemoteActionEntry {
   readonly remoteName: string | null;
@@ -28,6 +38,8 @@ export interface RemoteActionEntry {
   readonly errorCode: string | null;
   readonly at: number;
   readonly durationMs: number;
+  /** The choice a question was answered with from the phone. */
+  readonly answer?: Choice;
 }
 
 export interface HostLinkDeps {
@@ -45,6 +57,7 @@ type Reply = { readonly v: number; readonly re: string; readonly ok: true; reado
 interface Outcome {
   readonly reply: Reply;
   readonly chatId: string | null;
+  readonly answer?: Choice;
   /** Runs once the reply is sent, in the same session. */
   readonly after?: () => void;
 }
@@ -75,9 +88,11 @@ export class HostLink {
   private generation = 0;
   private readonly watches = new Map<string, RemoteChatWatch>();
   private readonly remembered = new Map<string, Promise<Outcome>>();
+  private readonly offers: ApprovalOffers;
 
   constructor(private readonly link: LinkRecord, private readonly deps: HostLinkDeps) {
     this.session = new LinkSession(link, REMOTE_MESSAGE_MAX_BYTES);
+    this.offers = new ApprovalOffers({ now: () => deps.now(), newId: () => randomBytes(OFFER_ID_BYTES).toString('base64url') });
   }
 
   get open(): boolean {
@@ -135,7 +150,7 @@ export class HostLink {
     if (ACTS_ONCE.has(request.t)) this.remember(key, running);
     const outcome = await running;
     const reply = outcome.reply;
-    this.record(request.t, outcome.chatId, resultOf(reply), reply.ok ? null : reply.error.code.toUpperCase(), at);
+    this.record(request.t, outcome.chatId, resultOf(reply), reply.ok ? null : reply.error.code.toUpperCase(), at, outcome.answer);
     this.push(reply, generation);
     if (generation === this.generation) outcome.after?.();
   }
@@ -145,9 +160,10 @@ export class HostLink {
     if (this.remembered.size > REMEMBERED_MAX) this.remembered.delete(this.remembered.keys().next().value as string);
   }
 
-  private record(request: string, chatId: string | null, result: RemoteActionEntry['result'], errorCode: string | null, at: number): void {
+  private record(request: string, chatId: string | null, result: RemoteActionEntry['result'], errorCode: string | null, at: number, answer?: Choice): void {
     try {
-      this.deps.log({ remoteName: this.link.remoteName, request, chatId, result, errorCode, at, durationMs: this.deps.now() - at });
+      const entry = { remoteName: this.link.remoteName, request, chatId, result, errorCode, at, durationMs: this.deps.now() - at };
+      this.deps.log(answer === undefined ? entry : { ...entry, answer });
     } catch (err) {
       console.warn('[remote] could not write an action record', { name: err instanceof Error ? err.name : 'Error' });
     }
@@ -168,8 +184,17 @@ export class HostLink {
     switch (request.t) {
       case 'host.info':
         return { reply: ok(request.id, await chats.info()), chatId: null };
-      case 'chats.list':
-        return { reply: ok(request.id, await chats.list()), chatId: null };
+      case 'chats.list': {
+        const list = await chats.list();
+        return { reply: ok(request.id, { ...list, needsYou: list.needsYou.map((q) => this.offered(q)) }), chatId: null };
+      }
+      case 'question.get': {
+        const question = await chats.question(request.requestId);
+        if (!question) throw new Refused(ALREADY_ANSWERED);
+        return { reply: ok(request.id, this.offered(question)), chatId: question.chat?.id ?? null };
+      }
+      case 'question.answer':
+        return this.answer(request.id, request.reply);
       case 'chat.read':
         return { reply: ok(request.id, await chats.read(request.chatId, request.before, request.limit)), chatId: request.chatId };
       case 'chat.send':
@@ -186,6 +211,20 @@ export class HostLink {
         this.watches.delete(request.chatId);
         return { reply: ok(request.id, {}), chatId: request.chatId };
     }
+  }
+
+  private offered(question: RemoteQuestion) {
+    const offer = this.offers.offer({ requestId: question.requestId, kind: question.kind, call: question.call, chatId: question.chat?.id ?? null });
+    return { ...question, offer };
+  }
+
+  private async answer(id: string, reply: RemoteAnswer): Promise<Outcome> {
+    const checked = this.offers.check(reply);
+    if (!checked.ok) throw new Refused(checked.error);
+    const result = await this.deps.chats.answer(reply.requestId, reply.call, reply.answer);
+    if (result === 'accepted') return { reply: ok(id, {}), chatId: checked.chatId, answer: reply.answer.choice };
+    const error = result === 'not_waiting' ? ALREADY_ANSWERED : result === 'not_offered' ? NOT_OFFERED : NOT_THIS;
+    return { reply: failed(id, error), chatId: checked.chatId };
   }
 
   private async watch(id: string, chatId: string, from: number, generation: number): Promise<Outcome> {

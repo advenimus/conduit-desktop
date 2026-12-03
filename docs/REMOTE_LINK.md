@@ -1,7 +1,8 @@
 # The chat link between a phone and its host
 
 Once a phone is paired (`docs/PAIRING.md`), it reaches the host's chats over the same link: it lists
-and reads them, sends messages, starts new chats, and hears what changes. This page is the contract
+and reads them, sends messages, starts new chats, answers the questions agents ask, and hears what
+changes. This page is the contract
 for the phone side. The host side lives in `electron/services/remote/` (the session, the messages,
 the requests) and `electron/ipc/remote-chats.ts` and `remote-links.ts` (the chats they reach and the
 app's links).
@@ -11,7 +12,9 @@ meets at the desktop. Every request goes through the same code as the desktop's 
 checks the provider, approval mode and vault reach the same way, a message reaches the chat as one
 typed in the window, and what the agent then does is asked about, refused or allowed by the chat's
 approval mode, the always-ask actions, the secret rule and the chat's vault reach exactly as for a
-chat started at the desktop. The phone sees only the signed-in account's chats. Each request is
+chat started at the desktop. An answer to a question goes through the same answer path as the
+desktop's Once, This asset in this chat and Deny, and the first answer wins from any screen or device.
+The phone sees only the signed-in account's chats. Each request is
 written to the host's action log under the phone's name (Settings, Agent activity shows it as
 "<phone> (paired phone)").
 
@@ -41,7 +44,8 @@ written to the host's action log under the phone's name (Settings, Agent activit
   The phone then starts a new one. A handshake that does not check out leaves an open session as it
   is.
 - Nothing carries over from one session to the next except what the host remembers of requests by
-  their id (below). Watches end with their session.
+  their id (below) and the offers to answer questions it made on this link, until they expire. Watches
+  end with their session.
 
 ## Messages
 
@@ -82,12 +86,15 @@ take at least 16 MiB from the host.
 | `not_found` | No such chat, or not one of this account's |
 | `refused` | The host refuses it now (signed out there, too many watches) |
 | `failed` | The chat refused or could not do it; `message` says why, as the desktop would |
+| `already_answered` | The question is no longer waiting: answered at the host or on another device, or its agent stopped waiting. Show "Already answered" |
+| `expired` | The offer to answer is past its time, or the host does not know it (it restarted). Fetch the question again with `question.get` |
+| `not_verified` | An always-ask question was allowed without saying how the user confirmed it (below) |
 
 Answers can come in a different order from the requests.
 
 ### Sent again after a drop
 
-`chat.send` and `chat.start` act once per id. Sent again under the same id, in the same session or a
+`chat.send`, `chat.start` and `question.answer` act once per id. Sent again under the same id, in the same session or a
 later one, they are not acted on twice: the host answers with the first answer (the host remembers
 the last 200 such ids per link while it runs). A retry after a refusal needs a new id. Reads are read
 again.
@@ -143,8 +150,13 @@ No arguments. Result:
 - `needsYou` is every question waiting on the user, from this account's chats and from external
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal
-  names what would be revealed, never its value. Questions are answered at the host; answering from
-  the phone is a later version of this link.
+  names what would be revealed, never its value. Each question also carries `call` and `offer`, which
+  bind an answer to it (Answering a question, below):
+
+```json
+{"requestId":"…","kind":"always_ask","choices":["once","deny"],"…":"…",
+ "call":"<43 characters>","offer":{"id":"<22 characters>","expiresInMs":120000}}
+```
 
 ### `chat.read`
 
@@ -181,11 +193,100 @@ These are checked as the desktop's New chat checks them; any other argument is i
 mode becomes the one used last. Answers `{"chatId":"…"}` once the first message was taken; when it
 could not be sent the new chat is closed and the answer says why.
 
+### `question.get`
+
+Arguments: `requestId`. Result: that one question, as in `needsYou`, with a fresh `offer`. The phone
+fetches it when it opens a question from a notification, and right before it asks for Face ID on an
+always-ask question. A question no longer waiting, or one the account cannot see, is answered
+`already_answered`.
+
+### `question.answer`
+
+Arguments:
+
+```json
+{"requestId":"…","call":"<as shown>","offer":"<offer.id>","choice":"once","note":"…","verified":"biometry"}
+```
+
+- `choice` is one of the question's `choices`: `once`, `asset_in_chat` (normal questions of a chat) or
+  `deny`. `note` goes with `deny` only, as at the desktop (trimmed, at most 500 characters).
+- `verified` is `biometry` (Face ID or Touch ID) or `passcode`, or left out. It is required to allow an
+  always-ask question (`kind` `always_ask`, any choice but `deny`).
+- Answers `{}` once the answer reached the question. The agent goes on; the phone hears `chats.changed`.
+
+See Answering a question below for what the host checks.
+
 ### Not on this link
 
-Taking over or handing back a session, typing into one, answering a question, rewinding, pictures,
+Taking over or handing back a session, typing into one, rewinding, pictures,
 deleting or archiving a chat, and creating or changing a scheduled chat are not requests of this
 version; each is answered `unknown_request`. A remote never takes over a session by hand.
+
+## Answering a question
+
+Normal questions take one tap on the phone. Always-ask questions (deleting an entry, revealing a
+secret, typing a secret outside its own asset, creating or changing a scheduled chat) need Face ID, or
+the phone's passcode, each time.
+
+### What binds an answer
+
+Every question the host shows the phone, in `chats.list` or `question.get`, carries:
+
+- `call`: a tag of the exact question as it was asked: its id, kind, choices, vault, chat, mode, agent
+  name and the full details of the call (before scrubbing). It is an HMAC-SHA256 with a key made at
+  random each time the app starts that never leaves the host, so it tells nothing about what it binds,
+  and a tag from before a restart no longer matches.
+- `offer`: an offer to answer, made by this link. `id` is random; `expiresInMs` is how long it lasts
+  from when the host made it: 10 minutes for a normal question, 2 minutes for an always-ask one. The
+  phone counts it from when the answer arrived, on its own clock. Each listing makes a new offer; an
+  earlier one stays good until it expires. The host keeps the latest 512 offers per link, in memory
+  only.
+
+### What the host checks, in order
+
+1. The phone's account is the one signed in at the host (`refused` otherwise).
+2. The offer is one this link made and it has not expired, by the host's clock (`expired`). An offer
+   another phone's link made is unknown here.
+3. The offer was made for this `requestId` and this `call` (`refused`).
+4. For an always-ask question allowed with any choice but `deny`: `verified` is given (`not_verified`).
+5. The question is still waiting under that id, the account can see it, and its tag now is `call`
+   (`already_answered` when it is gone, `refused` when the tag differs).
+6. Then the desktop's own answer path: the choice must be one the question offers (`bad_request`
+   otherwise), and the first answer from any screen or device wins (`already_answered` for the later
+   one).
+
+Each answer, taken or refused, is written to the host's action log under the phone's name, with the
+choice when it was taken (Settings, Agent activity: "Allowed once", "Denied by you"). The asking
+agent's own record says what allowed it, as for an answer at the desktop.
+
+### What the host enforces and what it trusts the phone for
+
+The host enforces: the link (only the paired phone's keys open a session, and every message is
+encrypted and in order), the account, the question id, the exact call, the offer's expiry, that an
+offer is used only on the link that got it, that always-ask answers come with `verified`, the choices
+the question offers, and the first answer wins.
+
+The host cannot see the phone's screen or its Face ID. It trusts the paired phone's app that:
+
+- it asked Face ID, or the passcode when Face ID failed or is not set up, after the user chose to
+  allow an always-ask question and before it sent the answer, and only then sent `verified`;
+- it showed the user the question it got with that offer, unchanged;
+- it fetched the question with `question.get` right before asking for Face ID, so the 2 minute window
+  covers the Face ID prompt and not time the question sat on screen.
+
+So anyone holding the phone unlocked who knows its passcode can allow anything from it (accepted risk
+AR9 in the plan), and a phone app changed to skip Face ID would not be caught by the host. What the
+host's checks rule out: an answer applied to another question or call than the one shown, an answer
+kept and sent later than the offer allows, an always-ask question allowed with no confirmation claimed,
+and the same answer acted on twice.
+
+### Reveals
+
+A reveal allowed from the phone goes to the agent that asked, never to the phone: the question names
+what would be revealed and never holds its value, the answer to `question.answer` is `{}`, and the
+chat events the phone reads are saved scrubbed of the open vaults' stored passwords and keys, the
+revealed one included (best effort, as for every saved chat: a value shorter than six characters, or
+one the agent changed on purpose, is not matched).
 
 ## What events carry
 

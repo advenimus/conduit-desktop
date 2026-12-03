@@ -5,7 +5,7 @@
  */
 
 import { app } from 'electron';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { writeAction } from '../services/action-log/action-sink.js';
 import { appSavedChatsTap } from '../services/chats/app-saved-chats.js';
 import type { ChatEvent } from '../services/chats/chat-events.js';
@@ -34,6 +34,8 @@ const LIST_EVENTS: ReadonlySet<ChatEvent['type']> = new Set([
   'rewound',
   'switched_back',
 ]);
+/** Bytes of the key the call tags are made with; a new one each run, so no tag outlives it. */
+const CALL_KEY_BYTES = 32;
 /** Changes that come together are told once. */
 const CHANGED_AFTER_MS = 250;
 
@@ -53,6 +55,8 @@ export function registerRemoteLinks(): void {
   const chats = createRemoteChats({
     chat: appChatDeps(),
     questions: () => state.approvalQueue.listPending(),
+    answer: (requestId, answer) => state.approvalQueue.answer(requestId, answer),
+    callKey: randomBytes(CALL_KEY_BYTES),
     hostName: computerName,
     openVaults: () => state.openVaults.list().filter(isUsable).map((open) => ({ id: open.id, name: vaultNameOf(open) })),
     onSaved: tap.onSaved,

@@ -71,3 +71,46 @@ describe('requests from a paired phone', () => {
     expect(bad('chats.list', [1])).toMatchObject({ ok: false, error: { code: 'bad_request' } });
   });
 });
+
+describe('fetching and answering a waiting question from a paired phone', () => {
+  const bind = { requestId: 'q-1', call: 'c'.repeat(43), offer: 'o-1' };
+
+  it('reads a fetch of one question by its id', () => {
+    expect(parseRemoteRequest(req('question.get', { requestId: 'q-1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'question.get', requestId: 'q-1' } });
+    expect(parseRemoteRequest(req('question.get', {}))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No question was named.' } });
+  });
+
+  it('reads an answer with what binds it, the choice as the desktop reads it, and how the user confirmed it', () => {
+    expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'once' }))).toEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'question.answer', reply: { ...bind, answer: { choice: 'once' }, verified: null } },
+    });
+    expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'asset_in_chat', verified: 'biometry' }))).toMatchObject({
+      ok: true,
+      request: { reply: { answer: { choice: 'asset_in_chat' }, verified: 'biometry' } },
+    });
+    expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'deny', note: `  ${'n'.repeat(600)} `, verified: 'passcode' }))).toMatchObject({
+      ok: true,
+      request: { reply: { answer: { choice: 'deny', note: 'n'.repeat(500) }, verified: 'passcode' } },
+    });
+  });
+
+  it('refuses an answer missing what binds it, with an unknown choice, or an unknown way of confirming', () => {
+    const bad = (args: Record<string, unknown>) => parseRemoteRequest(req('question.answer', { ...bind, choice: 'once', ...args }));
+    expect(bad({ requestId: undefined })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No question was named.' } });
+    expect(bad({ requestId: 'q'.repeat(101) })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(bad({ requestId: 'q'.repeat(100) })).toMatchObject({ ok: true });
+    for (const name of ['call', 'offer']) {
+      for (const value of [undefined, '', 7, 'x'.repeat(129)]) {
+        expect(bad({ [name]: value })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'The answer does not say which question it is for.' } });
+      }
+      expect(bad({ [name]: 'x'.repeat(128) })).toMatchObject({ ok: true });
+    }
+    for (const choice of [undefined, 'always', 'ONCE', 1]) {
+      expect(bad({ choice })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'That is not an answer to the question.' } });
+    }
+    for (const verified of [true, 'face', '', null]) {
+      expect(bad({ verified })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say how the answer was confirmed.' } });
+    }
+  });
+});

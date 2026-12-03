@@ -32,6 +32,8 @@ function world() {
     send: vi.fn(),
     start: vi.fn(),
     watch: vi.fn(),
+    question: vi.fn(),
+    answer: vi.fn(),
   };
   const logged: unknown[] = [];
   const sendFails = { on: false };

@@ -218,6 +218,7 @@ export async function openLinkSession(relayUrl, { jwt, kept, peerTimeoutMs = PEE
   const joiner = new MessageJoiner(16 * 1024 * 1024);
   const waiting = new Map();
   const pushes = [];
+  const received = [];
   const sentFrames = [];
   let n = 0;
 
@@ -236,6 +237,7 @@ export async function openLinkSession(relayUrl, { jwt, kept, peerTimeoutMs = PEE
         break;
       }
       if (!message) continue;
+      received.push(message);
       const pending = typeof message.re === 'string' ? waiting.get(message.re) : undefined;
       if (pending) {
         waiting.delete(message.re);
@@ -256,6 +258,8 @@ export async function openLinkSession(relayUrl, { jwt, kept, peerTimeoutMs = PEE
   return {
     remote,
     pushes,
+    /** Every whole message the host sent this session, answers and pushes, in order. */
+    received,
     /** Sends request `t` and resolves with the host's answer ({ok, result} or {ok: false, error}); rejects when none comes. */
     request(t, args, { id = `sr${++n}`, timeoutMs = REPLY_TIMEOUT_MS } = {}) {
       const answer = new Promise((resolve, reject) => {

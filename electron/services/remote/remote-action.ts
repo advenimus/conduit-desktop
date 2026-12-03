@@ -1,13 +1,19 @@
 /**
  * A paired phone's request as an action log record: the phone named as who acted, with the chat it
- * named. The request is a known request type or a short checked name (host-link.ts).
+ * named. The request is a known request type or a short checked name (host-link.ts). A question the
+ * phone answered is recorded with the choice, as the asking agent's own record has it.
  */
 
-import { ACTION_RECORD_VERSION, type ActionRecord } from '../action-log/action-record.js';
+import { ACTION_RECORD_VERSION, type ActionRecord, type RecordedApproval } from '../action-log/action-record.js';
 import type { RemoteActionEntry } from './host-link.js';
 
 const NAME_MAX = 64;
 const UNNAMED = 'Paired phone';
+
+function approvalOf(entry: RemoteActionEntry): RecordedApproval {
+  if (entry.answer !== undefined) return entry.answer === 'deny' ? 'denied' : entry.answer;
+  return entry.result === 'refused' ? 'not_asked' : 'none_needed';
+}
 
 export function remoteActionRecord(entry: RemoteActionEntry, facts: { id: string; userId: string | null }): ActionRecord {
   return {
@@ -26,6 +32,6 @@ export function remoteActionRecord(entry: RemoteActionEntry, facts: { id: string
     summary: null,
     result: entry.result,
     error_code: entry.errorCode,
-    approval: entry.result === 'refused' ? 'not_asked' : 'none_needed',
+    approval: approvalOf(entry),
   };
 }

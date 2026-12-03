@@ -101,8 +101,8 @@ export async function relayHealth(relay) {
  * A signed-in host whose app reaches `relay`, with a new vault open (Settings opens from the
  * workspace). `env` adds launch variables (for example CV_CLOCK).
  */
-export async function launchHost(ctx, name, relay, user, { env = {} } = {}) {
-  const device = await ctx.launchDevice(name, { env: { ...env, CONDUIT_DEV_RELAY_URL: relay.url } });
+export async function launchHost(ctx, name, relay, user, { env = {}, settings } = {}) {
+  const device = await ctx.launchDevice(name, { env: { ...env, CONDUIT_DEV_RELAY_URL: relay.url }, ...(settings ? { settings } : {}) });
   await waitForScreen(device, 'auth');
   await signIn(device, user);
   await createVault(device, vaultAt(ctx, name), HOST_VAULT_PASSWORD);
