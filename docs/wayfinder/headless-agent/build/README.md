@@ -96,6 +96,7 @@ HITL:
 | [014](issues/014-expand-the-renderer-vault-store-holds-several-open-vaults.md) | Expand: the renderer vault store holds several open vaults | 2 | AFK | ready-for-agent | 013 |
 | [015](issues/015-migrate-locking-works-per-vault.md) | Migrate: locking works per vault | 2 | AFK | ready-for-agent | 002, 013 |
 | [015a](issues/015a-signing-out-locks-every-open-vault.md) | Signing out locks every open vault | 2 | AFK | ready-for-agent | 015, 016 |
+| [015b](issues/015b-an-ended-login-locks-every-open-vault.md) | An ended login locks every open vault | 2 | AFK | ready-for-agent | 015a |
 | [016](issues/016-migrate-open-several-vaults-at-once-sync-slot-and-leases.md) | Migrate: open several vaults at once (sync slot and leases) | 2 | AFK | ready-for-agent | 012, 013, 015 |
 | [017](issues/017-migrate-startup-vault-automatic-unlock-and-touch-id-per-vaul.md) | Migrate: startup vault, automatic unlock and Touch ID per vault | 2 | AFK | ready-for-agent | 016 |
 | [018](issues/018-migrate-backups-per-vault.md) | Migrate: backups per vault | 2 | AFK | ready-for-agent | 016 |
