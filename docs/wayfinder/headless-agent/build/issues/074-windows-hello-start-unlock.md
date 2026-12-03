@@ -1,10 +1,10 @@
 # 074: Windows Hello start unlock
 
-**What to build:** Design decision needed from the owner first: Windows and Linux specifics for the tray, start at login and key storage. (Decision D13 in the build README.) On Windows, one Windows Hello prompt opens every trusted vault that has it set up at start, matching Touch ID on macOS.
+**What to build:** Decided by the owner on 2026-12-03: see D13 in the build README. On Windows, one Windows Hello prompt opens every trusted vault that has it set up at start, matching Touch ID on macOS.
 
 **Blocked by:** 060 (Spike: Windows Hello and TPM prompts), 064 (Start unlock (macOS))
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 

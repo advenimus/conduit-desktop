@@ -1,10 +1,10 @@
 # 075: Windows and Linux running without a window
 
-**What to build:** Design decision needed from the owner first: Windows and Linux specifics for the tray, start at login and key storage. (Decision D13 in the build README.) Chats and sessions keep running with no window on Windows and Linux: hidden web sessions, the tray, start at login and key storage. On Windows, agent web sessions opened with no window use the Chromium engine, per the research recommendation.
+**What to build:** Decided by the owner on 2026-12-03: see D13 in the build README. Chats and sessions keep running with no window on Windows and Linux: hidden web sessions, the tray, start at login and key storage. On Windows, agent web sessions opened with no window use the Chromium engine, per the research recommendation.
 
 **Blocked by:** 007 (The "Allow external agents" switch), 057 (Spike: Windows without a window), 058 (Spike: Linux without a window), 067 (Web sessions in a hidden session host window (macOS)), 072 (Running from the tray (macOS))
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 

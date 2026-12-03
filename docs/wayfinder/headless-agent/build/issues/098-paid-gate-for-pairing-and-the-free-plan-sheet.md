@@ -1,10 +1,10 @@
 # 098: Paid gate for pairing and the Free plan sheet
 
-**What to build:** Design decision needed from the owner first: How the pairing paid gate is enforced, and where "See plans" leads for Free users (within App Store rules). (Decision D18 in the build README.) Pairing is for Pro and Team. Free users see the Chats row, and tapping it opens a plan sheet. When a paid plan ends, pairings stop working but are kept, and work again on renewal.
+**What to build:** Decided by the owner on 2026-12-03: see D18 in the build README. Pairing is for Pro and Team. Free users see the Chats row, and tapping it opens a plan sheet. When a paid plan ends, pairings stop working but are kept, and work again on renewal.
 
 **Blocked by:** 089 (Pair a remote from the host), 093 (iOS Chats area behind Face ID or passcode)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 

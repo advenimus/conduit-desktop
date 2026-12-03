@@ -1,10 +1,10 @@
 # 088: Relay service
 
-**What to build:** Design decision needed from the owner first: How the relay service is deployed and monitored, and whether pairing records and presence use backend tables. (Decision D15 in the build README.) A small relay service on the same server as the rest of the backend forwards opaque, end-to-end encrypted frames between a user's remote and host. It checks the user's session, re-checks it as sessions expire, and cannot read the frames.
+**What to build:** Decided by the owner on 2026-12-03: see D15 in the build README. A small relay service on the same server as the rest of the backend forwards opaque, end-to-end encrypted frames between a user's remote and host. It checks the user's session, re-checks it as sessions expire, and cannot read the frames.
 
 **Blocked by:** 084 (Spike: lean relay check)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 

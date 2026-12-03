@@ -1,10 +1,10 @@
 # 094: Approve from the phone
 
-**What to build:** Design decision needed from the owner first: iOS design items: SF Symbols for each icon, the two accent colours between phone and desktop, the crowded tab strip, Full auto being easy to miss on the phone's New chat, "This asset in this chat" on iPad, and the screens not mocked (sidebar footer Chats icon, paused and archived chats, the sideways picture, swipe actions, changing mode or reach from the header chips). (Decision D16 in the build README.) Normal questions take one tap from the phone. Always-ask questions need Face ID or the passcode each time. Each approval is bound to the approval id, the exact call and an expiry, and the host re-checks all three. A reveal approved from the phone goes to the agent, never onto the phone's screen.
+**What to build:** Decided by the owner on 2026-12-03: see D16 in the build README. Normal questions take one tap from the phone. Always-ask questions need Face ID or the passcode each time. Each approval is bound to the approval id, the exact call and an expiry, and the host re-checks all three. A reveal approved from the phone goes to the agent, never onto the phone's screen.
 
 **Blocked by:** 093 (iOS Chats area behind Face ID or passcode)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 

@@ -1,10 +1,10 @@
 # 089: Pair a remote from the host
 
-**What to build:** Design decision needed from the owner first: How the relay service is deployed and monitored, and whether pairing records and presence use backend tables. (Decision D15 in the build README.) The host shows a QR code that expires after a few minutes. Both sides show a short code the user confirms on both. Pairing makes fresh per-device and per-link keys (never the existing per-user device key), with a handshake that has forward secrecy and replay protection. Proven against the stand-in remote.
+**What to build:** Decided by the owner on 2026-12-03: see D15 in the build README. The host shows a QR code that expires after a few minutes. Both sides show a short code the user confirms on both. Pairing makes fresh per-device and per-link keys (never the existing per-user device key), with a handshake that has forward secrecy and replay protection. Proven against the stand-in remote.
 
 **Blocked by:** 085 (Spike: Noise-style handshake library for Node and Swift), 087 (Live suite skeleton: pairing), 088 (Relay service)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
