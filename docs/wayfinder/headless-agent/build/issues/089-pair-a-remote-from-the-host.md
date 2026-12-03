@@ -12,10 +12,10 @@
 
 **Findings:** [findings/085-handshake-library.md](../findings/085-handshake-library.md), test vectors in [findings/085-vectors/](../findings/085-vectors/). Short answer: no library; build `Noise_IKpsk1_25519_AESGCM_SHA256` as small pure main-process modules on `node:crypto` (only X25519, AES-256-GCM, SHA-256 and HMAC exist in Electron's crypto), held to the upstream and Conduit vectors; QR carries the pairing id, host link key, a one-time secret and the expiry; the 6-digit code comes from the handshake hash; link keys are sealed with the async secure store.
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Server: pairing rows are created only for the same account and refused after the QR expires.
-- [ ] Unit: codes match only on a real pair; keys are fresh per link; a replayed message is refused.
-- [ ] Live suite `pairing`: pair the stand-in remote.
-- [ ] A paired phone does not use up a device slot.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (pairing and its encryption) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Server: pairing rows are created only for the same account and refused after the QR expires.
+- [x] Unit: codes match only on a real pair; keys are fresh per link; a replayed message is refused.
+- [x] Live suite `pairing`: pair the stand-in remote.
+- [x] A paired phone does not use up a device slot.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (pairing and its encryption) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
 - [ ] Merged to the private integration branch, tests green, type check and build pass.
