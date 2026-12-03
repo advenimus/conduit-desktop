@@ -254,6 +254,11 @@ function rdpGatewayMetadata(gatewayId: string | undefined, entries: EntryMeta[])
   };
 }
 
+/** Entries whose login the main process reads from the vault, so the window never holds it. */
+function loginReadInMain(entry: EntryMeta): boolean {
+  return entry.entry_type === "vnc";
+}
+
 /**
  * Shared connection logic used by openEntry and openEntryWithCredential.
  * Handles adding sessions and invoking protocol-specific IPC for SSH/RDP/VNC/Web.
@@ -263,6 +268,7 @@ async function connectEntry(
   cred: ResolvedCredential | null,
   sessionStore: ReturnType<typeof useSessionStore.getState>,
   vaultId: string | null,
+  credentialId?: string,
 ): Promise<void> {
   if (entry.entry_type === "document") {
     sessionStore.addSession({
@@ -339,14 +345,14 @@ async function connectEntry(
       id: entry.id, type: "vnc", title: entry.name,
       status: "connecting", entryId: entry.id, vaultId,
     });
+    // Only ids cross IPC: the main process reads the login from the vault.
     await invoke("vnc_connect", {
       sessionId: entry.id,
       host: entry.host,
       port: entry.port ?? 5900,
-      password: cred?.password ?? "",
-      username: cred?.username ?? undefined,
       vaultId,
       entryId: entry.id,
+      ...(credentialId ? { credentialId } : {}),
     });
     sessionStore.updateSessionStatus(entry.id, "connected");
     return;
@@ -744,7 +750,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     try {
       const vaultId = await targetVault(vaultIdArg);
-      const cred = await get().resolveCredential(id, vaultId);
+      const cred = loginReadInMain(entry) ? null : await get().resolveCredential(id, vaultId);
       await connectEntry(entry, cred, sessionStore, vaultId);
     } catch (err) {
       const msg = errorText(err, "Connection failed");
@@ -771,6 +777,10 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     try {
       const vaultId = await targetVault(vaultIdArg);
+      if (loginReadInMain(entry)) {
+        await connectEntry(entry, null, sessionStore, vaultId, credentialId);
+        return;
+      }
       const credDto = await vaultInvoke<CredentialDto>("credential_get", { id: credentialId }, vaultId);
       const cred: ResolvedCredential = {
         source: 'explicit',

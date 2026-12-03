@@ -211,7 +211,7 @@ export class AppState {
     this.terminalManager = new TerminalManager(getMainWindow, agentDrives);
     this.webManager = new WebSessionManager(getMainWindow, createSessionHost(), (sessionId) => !agentDrives(sessionId));
     this.rdpManager = new RdpSessionManager(getMainWindow);
-    this.vncManager = new VncSessionManager();
+    this.vncManager = new VncSessionManager(getMainWindow);
     this.engineManager = new EngineManager();
     this.approvalQueue = new ApprovalQueue();
     this.authService = new AuthService();

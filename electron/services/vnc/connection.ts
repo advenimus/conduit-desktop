@@ -7,6 +7,7 @@ import net from 'node:net';
 import { Framebuffer, RfbClient, RfbError, type Update } from 'rfb2';
 import { VNC_LOGIN_TIMEOUT_MS, vncLoginOptions, type VncConfig } from './login.js';
 import { vncErrorMessage, type VncErrorContext } from './login-error.js';
+import { changedAreas, type Area } from './frame-areas.js';
 
 export interface VncFrame {
   width: number;
@@ -59,6 +60,7 @@ export class VncConnection {
   private lastError: RfbError | null = null;
   private lastRequest = 0;
   private pump: ReturnType<typeof setTimeout> | undefined;
+  private readonly screenListeners = new Set<(areas: Area[]) => void>();
 
   private constructor(
     readonly client: RfbClient,
@@ -127,6 +129,18 @@ export class VncConnection {
     return { width, height, rgba: this.framebuffer.toRgba(this.client.colorMap) };
   }
 
+  /** The area of the current picture as RGBA, 4 bytes a pixel, alpha 255. */
+  rgba(area: Area): Buffer {
+    if (!this.framebuffer) return Buffer.alloc(0);
+    return this.framebuffer.toRgba(this.client.colorMap, area);
+  }
+
+  /** Hears the areas of the screen each update changed, once there is a picture. */
+  onScreenChange(listener: (areas: Area[]) => void): () => void {
+    this.screenListeners.add(listener);
+    return () => this.screenListeners.delete(listener);
+  }
+
   /** The current picture, waiting up to `timeoutMs` for the first one; null when none came. */
   async picture(timeoutMs: number): Promise<VncFrame | null> {
     if (!this.hasPicture && this.client.connected) {
@@ -155,6 +169,10 @@ export class VncConnection {
     if (hasPixels(update) && !this.hasPicture) {
       this.hasPicture = true;
       this.wakePictureWaiters();
+    }
+    if (this.hasPicture && this.framebuffer) {
+      const areas = changedAreas(update, this.framebuffer.width, this.framebuffer.height);
+      if (areas.length > 0) for (const listener of this.screenListeners) listener(areas);
     }
     const wait = Math.max(0, this.lastRequest + MIN_UPDATE_INTERVAL_MS - Date.now());
     this.pump = setTimeout(() => this.requestNext(), wait);

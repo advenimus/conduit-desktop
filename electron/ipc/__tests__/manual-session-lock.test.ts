@@ -33,6 +33,7 @@ function vaultHolding(...ids: string[]) {
       return { name: id };
     },
     getCredential: () => ({ username: 'u', password: 'p' }),
+    resolveCredential: () => null,
     getFilePath: () => '/vaults/mine.conduit',
   };
 }
@@ -57,7 +58,7 @@ function fakeState() {
     },
     vncManager: {
       create: async () => undefined,
-      connect: async () => ({ wsUrl: 'ws://x' }),
+      connect: async () => undefined,
       getOrThrow: () => ({ getInfo: () => ({}) }),
       disconnect: (id: string) => void closed.push(id),
       disconnectAll: () => closed.push('vnc'),

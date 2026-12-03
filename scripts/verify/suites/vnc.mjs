@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { startTigerVnc, VNC_SIZE } from '../lib/vnc-server.mjs';
+import { openEntry, withStores } from '../lib/restyle-data.mjs';
 
 const VAULT_PASSWORD = 'verify-vnc-password-1';
 const VNC_PASSWORD = 'verify-vnc-pw';
@@ -44,15 +45,114 @@ async function mainProcessLogin(ctx) {
 
   const shot = await mcp.callToolRaw('vnc_screenshot', { connection_id: id });
   ctx.check(!shot.isError && (shot.result.content ?? []).some((c) => c.type === 'image'), `a screenshot comes from the main process: ${shot.text.slice(0, 200)}`);
-  const { wsUrl } = await ui.invoke(device, 'vnc_get_ws_info', { sessionId: id });
-  ctx.check(typeof wsUrl === 'string' && wsUrl.length > 0, 'the window\'s own viewer still has its bridge');
+  const asked = await ui.invokeResult(device, 'vnc_get_ws_info', { sessionId: id });
+  ctx.check(!asked.ok, 'the window has no channel that hands it the login');
   await ctx.shot(device, 'vnc-tab');
-  ctx.step('a screenshot came from the main process; the window\'s noVNC viewer still has its bridge beside it');
+  ctx.step('a screenshot came from the main process; the window has no channel that hands it the login');
 
   await server.stop();
   await ctx.waitFor(async () => !(await openIds()).includes(id), { timeoutMs: 15_000, intervalMs: 250, label: 'the session leaves the Open sessions list' });
   ctx.check(mainLog().includes(`[VNC] Session ${id} disconnected: The VNC server closed the connection.`), 'the main process saw the server go away');
   ctx.step('the server went away: the main process ended the session and it left the list');
+}
+
+/**
+ * Records, in the main process, every message to a window and every answer to a window's call that
+ * holds `secret`. Electron keeps the handlers of ipcMain.handle in a private map; wrapping them is
+ * the only place an answer to the window can be read before it is sent.
+ */
+function watchForSecret(ctx, device, secret) {
+  return ctx.ui.mainEval(device, ({ ipcMain, webContents }, secret) => {
+    const hits = [];
+    globalThis.__conduitSecretHits = hits;
+    const scan = (where, value) => {
+      let text = '';
+      try {
+        text = JSON.stringify(value, (_k, v) => (ArrayBuffer.isView(v) || (v && v.type === 'Buffer') ? undefined : v)) ?? '';
+      } catch {
+        text = String(value);
+      }
+      if (text.includes(secret)) hits.push(where);
+    };
+    const handlers = ipcMain._invokeHandlers;
+    if (!(handlers instanceof Map)) return { ok: false };
+    for (const [channel, fn] of handlers) {
+      handlers.set(channel, async (...args) => {
+        const result = await fn(...args);
+        scan(`answer to ${channel}`, result);
+        return result;
+      });
+    }
+    for (const wc of webContents.getAllWebContents()) {
+      const send = wc.send.bind(wc);
+      wc.send = (channel, ...args) => {
+        scan(`message ${channel}`, args);
+        return send(channel, ...args);
+      };
+    }
+    return { ok: true, channels: handlers.size };
+  }, secret, { label: 'watch IPC for the VNC password' });
+}
+
+/** The user's own VNC tab: drawn from the main process, typed and clicked into, never given the password. */
+async function userView(ctx) {
+  const { ui, flows } = ctx;
+  const server = await startTigerVnc(ctx, { password: VNC_PASSWORD });
+  ctx.step(`TigerVNC listens on ${server.host}:${server.port}`);
+  const device = await ctx.launchDevice('u');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, path.join(ctx.cloudDir, 'Vnc-u.conduit'), VAULT_PASSWORD);
+  const entry = await ui.invoke(device, 'entry_create', { name: 'Test desktop', entry_type: 'vnc', host: server.host, port: server.port, password: VNC_PASSWORD });
+  await flows.refreshEntries(device);
+  ctx.step('a VNC entry with its own password is in the vault');
+
+  const watching = await watchForSecret(ctx, device, VNC_PASSWORD);
+  ctx.check(watching.ok, 'the main process IPC can be watched for the password');
+  ctx.step(`watching ${watching.channels} IPC channels and every message to the window for the password`);
+
+  const id = await openEntry(device, entry.id);
+  await ctx.waitFor(() => withStores(device, (sid, s) => s.session.getState().sessions.find((x) => x.id === sid)?.status === 'connected', id), {
+    timeoutMs: 20_000, label: 'the VNC tab connects',
+  });
+
+  const canvas = `canvas[data-cv-session-screen="${id}"]`;
+  const drawn = await ctx.waitFor(() => device.page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el || el.width === 0) return null;
+    const ctx2d = el.getContext('2d');
+    const alpha = ctx2d.getImageData(el.width / 2, el.height / 2, 1, 1).data[3];
+    return alpha === 255 ? { width: el.width, height: el.height } : null;
+  }, canvas), { timeoutMs: 15_000, intervalMs: 250, label: 'the tab draws the remote screen' });
+  ctx.checkEqual([drawn.width, drawn.height], [VNC_SIZE.width, VNC_SIZE.height], 'the tab draws the remote screen at its size, from frames the main process sends');
+  ctx.step('the tab drew the remote screen from the main process');
+
+  const before = await server.input();
+  const box = await device.page.locator(canvas).boundingBox();
+  const scale = box.width / VNC_SIZE.width;
+  await device.page.mouse.click(box.x + 120 * scale, box.y + 80 * scale);
+  await device.page.keyboard.type('hi1');
+  await device.page.keyboard.press('Enter');
+  const got = await ctx.waitFor(async () => {
+    const now = await server.input();
+    const keys = now.keys.slice(before.keys.length);
+    const buttons = now.buttons.slice(before.buttons.length);
+    return keys.length >= 4 && buttons.length >= 1 ? { keys, buttons } : null;
+  }, { timeoutMs: 10_000, intervalMs: 250, label: 'the desktop receives the user\'s keys and click' });
+  ctx.checkEqual(got.keys, [0x68, 0x69, 0x31, 0xff0d], 'the desktop received the user\'s "hi1" and Enter');
+  ctx.checkEqual(got.buttons.length, 1, 'the desktop received one click');
+  const [click] = got.buttons;
+  ctx.check(click.button === 1 && Math.abs(click.x - 120) <= 1 && Math.abs(click.y - 80) <= 1, `the click landed where the user clicked: ${JSON.stringify(click)}`);
+  await ctx.shot(device, 'vnc-user-tab');
+  ctx.step('the user\'s typed keys and click reached the desktop on the main-process connection');
+
+  const hits = await ui.mainEval(device, () => globalThis.__conduitSecretHits, null, { label: 'read the watch' });
+  ctx.checkEqual(hits, [], 'no message to the window and no answer to its calls held the VNC password');
+  ctx.step('the window never received the VNC password');
+
+  // The watch itself: an answer that does hold the password is seen.
+  await ui.invoke(device, 'entry_resolve_credential', { id: entry.id });
+  const seen = await ui.mainEval(device, () => globalThis.__conduitSecretHits, null, { label: 'read the watch' });
+  ctx.checkEqual(seen, ['answer to entry_resolve_credential'], 'the watch sees the password in an answer that holds it');
 }
 
 async function agentToolsNoWindow(ctx) {
@@ -113,9 +213,15 @@ export default {
   scenarios: [
     {
       id: 'main-process-login',
-      title: 'TigerVNC: the main process logs in, a wrong password is refused in plain words, screenshots come from the main process, the window keeps its own viewer, and the server going away ends the session',
+      title: 'TigerVNC: the main process logs in, a wrong password is refused in plain words, screenshots come from the main process, the window has no channel for the login, and the server going away ends the session',
       needsBackend: false,
       run: mainProcessLogin,
+    },
+    {
+      id: 'user-view',
+      title: 'TigerVNC: the user\'s tab draws the remote screen from the main process, the user\'s typed keys and click reach the desktop, and the window never receives the password',
+      needsBackend: false,
+      run: userView,
     },
     {
       id: 'agent-tools-no-window',

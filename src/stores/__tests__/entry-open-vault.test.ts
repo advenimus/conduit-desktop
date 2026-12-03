@@ -83,6 +83,20 @@ describe("opening an entry names the vault it is in", () => {
     expect(sent("ssh_session_create")).toMatchObject({ vaultId: "lin-A", entryId: "e-ssh" });
   });
 
+  it("a VNC entry opens with only its ids: the main process reads its login from the vault", async () => {
+    await useEntryStore.getState().openEntry("e-vnc");
+
+    expect(invoke.mock.calls.map((c) => c[0])).not.toContain("entry_resolve_credential");
+    expect(sent("vnc_connect")).toEqual({ sessionId: "e-vnc", host: "10.0.0.5", port: 5900, vaultId: "lin-A", entryId: "e-vnc" });
+  });
+
+  it("a VNC entry opened with another stored login names that login, not its password", async () => {
+    await useEntryStore.getState().openEntryWithCredential("e-vnc", "cred-1");
+
+    expect(invoke.mock.calls.map((c) => c[0])).not.toContain("credential_get");
+    expect(sent("vnc_connect")).toEqual({ sessionId: "e-vnc", host: "10.0.0.5", port: 5900, vaultId: "lin-A", entryId: "e-vnc", credentialId: "cred-1" });
+  });
+
   it("a reconnect names the vault again", async () => {
     await useEntryStore.getState().openEntry("e-vnc");
     invoke.mockClear();

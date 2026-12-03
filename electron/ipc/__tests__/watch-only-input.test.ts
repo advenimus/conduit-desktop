@@ -91,6 +91,11 @@ const USER_INPUT: ReadonlyArray<[string, ReturnType<typeof recorder>, Record<str
   ['vnc_send_key', vnc, { ...S, key: 'Enter' }],
   ['vnc_mouse_move', vnc, { ...S, x: 1, y: 2 }],
   ['vnc_mouse_scroll', vnc, { ...S, x: 1, y: 2, deltaY: 3 }],
+  ['vnc_key_down', vnc, { ...S, key: 'a', code: 'KeyA' }],
+  ['vnc_key_up', vnc, { ...S, key: 'a', code: 'KeyA' }],
+  ['vnc_pointer', vnc, { ...S, x: 1, y: 2, buttons: 1 }],
+  ['vnc_clipboard_send', vnc, { ...S, text: 'pasted' }],
+  ['vnc_clipboard_sync', vnc, S],
   ['web_session_type', web, { ...S, text: 'hi' }],
   ['web_session_send_key', web, { ...S, key: 'Enter' }],
   ['web_session_autofill', web, { ...S, entryId: 'e-1' }],
@@ -135,11 +140,14 @@ describe('user input to a session an agent drives', () => {
     await invoke('terminal_resize', { ...S, cols: 80, rows: 24 });
     await invoke('rdp_resize', { ...S, width: 800, height: 600 });
     await invoke('rdp_request_frame', S);
+    await invoke('vnc_request_frame', S);
+    await invoke('vnc_keys_release', S);
     await invoke('web_session_hide', S);
     await invoke('rdp_disconnect', S);
     await invoke('web_session_close', S);
     expect(terminal.calls).toContain('resize');
     expect(rdp.calls).toEqual(expect.arrayContaining(['resize', 'sendFullFrame', 'remove']));
+    expect(vnc.calls).toEqual(['sendFullFrame', 'releaseKeys']);
     expect(web.calls).toEqual(expect.arrayContaining(['hideSession', 'closeSession']));
   });
 });
