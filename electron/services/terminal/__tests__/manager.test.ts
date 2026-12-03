@@ -388,3 +388,28 @@ describe('TerminalManager session counts', () => {
     }
   });
 });
+
+describe('TerminalManager answers the terminal\'s questions while an agent drives', () => {
+  const win = { isDestroyed: () => false, webContents: { send: () => undefined } };
+
+  async function askCursorPosition(agentDrives: boolean): Promise<string[]> {
+    const manager = new TerminalManager(() => win as never, () => agentDrives);
+    try {
+      manager.createLocalShell(null, null);
+      const pty = fakes.state.lastPty!;
+      pty.emit('$ \x1b[6n');
+      await sleep(100);
+      return pty.written;
+    } finally {
+      manager.dispose();
+    }
+  }
+
+  it('replies from its own copy of the screen while an agent drives, since the window\'s replies are refused', async () => {
+    expect(await askCursorPosition(true)).toEqual(['\x1b[1;3R']);
+  });
+
+  it('leaves the replies to the window while the user drives', async () => {
+    expect(await askCursorPosition(false)).toEqual([]);
+  });
+});

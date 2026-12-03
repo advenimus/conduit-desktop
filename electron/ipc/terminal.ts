@@ -9,6 +9,7 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
+import { handleUserInput } from './user-input.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-auth.js';
 import { readSettings } from './settings.js';
@@ -180,7 +181,7 @@ export function registerTerminalHandlers(): void {
   );
 
   // ── terminal_write ───────────────────────────────────────────────
-  ipcMain.handle(
+  handleUserInput(
     'terminal_write',
     async (_e, args?: { sessionId?: string; data?: number[] }) => {
       const sessionId = args?.sessionId;

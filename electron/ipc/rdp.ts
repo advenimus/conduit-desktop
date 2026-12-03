@@ -10,6 +10,7 @@
 import { ipcMain } from 'electron';
 import type { RdpEngineConfig, SharedFolder } from '../services/rdp/engine.js';
 import { AppState } from '../services/state.js';
+import { handleUserInput } from './user-input.js';
 import type { ImageFormat } from '../services/rdp/framebuffer.js';
 import { isFreeRdpAvailable, ensureFreeRdpReady } from '../services/rdp/engines/factory.js';
 import { GatewayConfigError } from '../services/rdp/gateway-config.js';
@@ -160,7 +161,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_click ────────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_click', async (_e, args: {
+  handleUserInput('rdp_click', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -181,7 +182,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_down ───────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_down', async (_e, args: {
+  handleUserInput('rdp_mouse_down', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -194,7 +195,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_up ─────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_up', async (_e, args: {
+  handleUserInput('rdp_mouse_up', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -207,7 +208,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_move ───────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_move', async (_e, args: {
+  handleUserInput('rdp_mouse_move', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -219,7 +220,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_drag ───────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_drag', async (_e, args: {
+  handleUserInput('rdp_mouse_drag', async (_e, args: {
     sessionId: string;
     fromX: number;
     fromY: number;
@@ -236,7 +237,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_scroll ─────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_scroll', async (_e, args: {
+  handleUserInput('rdp_mouse_scroll', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -250,7 +251,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_type ─────────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_type', async (_e, args: {
+  handleUserInput('rdp_type', async (_e, args: {
     sessionId: string;
     text: string;
     delayMs?: number;
@@ -264,7 +265,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_send_key ─────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_send_key', async (_e, args: {
+  handleUserInput('rdp_send_key', async (_e, args: {
     sessionId: string;
     key: string;
     modifiers?: string[];
@@ -278,7 +279,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_key_down ─────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_key_down', async (_e, args: {
+  handleUserInput('rdp_key_down', async (_e, args: {
     sessionId: string;
     key: string;
     code: string;
@@ -291,7 +292,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_key_up ───────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_key_up', async (_e, args: {
+  handleUserInput('rdp_key_up', async (_e, args: {
     sessionId: string;
     key: string;
     code: string;
@@ -329,7 +330,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_clipboard_send ───────────────────────────────────────────
 
-  ipcMain.handle('rdp_clipboard_send', async (_e, args: {
+  handleUserInput('rdp_clipboard_send', async (_e, args: {
     sessionId: string;
     text: string;
   }) => {
@@ -340,7 +341,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_clipboard_sync ───────────────────────────────────────────
 
-  ipcMain.handle('rdp_clipboard_sync', async (_e, args: {
+  handleUserInput('rdp_clipboard_sync', async (_e, args: {
     sessionId: string;
   }) => {
     const session = rdpManager.get(args.sessionId);

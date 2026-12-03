@@ -8,6 +8,7 @@
  * Port of crates/conduit-web/src/session.rs + src-tauri/src/commands/web.rs
  */
 
+import { guardUserInput } from './agent-input.js';
 import { BrowserWindow, WebContentsView, app, session as electronSession, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -111,7 +112,12 @@ export class WebSessionManager implements EndsSessions {
   /** Whether the global will-download handler has been registered */
   private downloadHandlerRegistered = false;
 
-  constructor(getMainWindow: () => BrowserWindow | null, host: ViewHost | null) {
+  /** userMayAct: false while an agent drives the session, when the user's keys and clicks stop before its pages. */
+  constructor(
+    getMainWindow: () => BrowserWindow | null,
+    host: ViewHost | null,
+    private readonly userMayAct: (sessionId: string) => boolean = () => true,
+  ) {
     this.getMainWindow = getMainWindow;
     this.host = host;
   }
@@ -1331,6 +1337,8 @@ export class WebSessionManager implements EndsSessions {
     const sessionId = session.id;
     const tabId = tab.id;
     const webContentsId = view.webContents.id;
+
+    guardUserInput(view.webContents, () => this.userMayAct(sessionId));
 
     // ── The page closed itself (window.close()) ──
     view.webContents.once('destroyed', () => {

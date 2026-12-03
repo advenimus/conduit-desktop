@@ -31,6 +31,7 @@ beforeAll(async () => {
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, write: (id: string) => written.push(id) },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
+    sessionDrivers: { isTakenOver: () => false },
     webManager: { listSessions: () => [] },
   };
   await startIpcServer();

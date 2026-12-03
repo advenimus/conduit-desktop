@@ -5,7 +5,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 // These calls come from external agents, so the switch is on.
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
 vi.mock('../../services/ssh/resolve-auth.js', () => ({ resolveSshAuth: vi.fn(() => ({})), resolveSshAuthSystem: vi.fn(() => ({})) }));
 vi.mock('../open-session.js', () => ({
   openSshSession: vi.fn(async () => ({ session_id: 'ssh-new', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected' })),
@@ -51,10 +51,13 @@ function fakeState() {
   const mcpConnections = new Map([
     ['ssh-1', { session_id: 'ssh-1', name: 'Web server', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', created_at: 1, origin: { vault: null, entryId: 'e-ssh', openedBy: { kind: 'manual' } } }],
   ]);
+  const takenOver = new Set<string>();
   return {
     terminals,
     rdp,
     mcpConnections,
+    takenOver,
+    sessionDrivers: { isTakenOver: (id: string) => takenOver.has(id) },
     currentVaultPath: '/vaults/mine.conduit',
     openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [HELD]), get: (id: string) => (id === HELD.id ? HELD : null) },
     vault: SELECTED,
@@ -64,6 +67,8 @@ function fakeState() {
       listSessions: () => [...terminals],
       isAgentTerminal: () => false,
       isConnected: (id: string) => terminals.has(id),
+      write: vi.fn(),
+      readBuffer: () => 'screen',
     },
     rdpManager: { get: (id: string) => rdp.get(id) },
     vncManager: { get: () => undefined },
@@ -145,5 +150,43 @@ describe('ConnectionOpenEntry with other agents', () => {
     state.mcpConnections.set('rdp-new', { session_id: 'rdp-new', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 3, origin: { vault: null, entryId: 'e-rdp', openedBy: { kind: 'manual' } } });
     expect((await call('ConnectionOpenEntry', { entry_id: 'e-rdp' }, undefined)).payload).toMatchObject({ session_id: 'rdp-new' });
     expect(openRdpSession).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a session the user took over', () => {
+  const write = (agent: unknown) => call('TerminalWrite', { session_id: 'ssh-1', data: [108, 115] }, agent);
+
+  it('refuses every agent\'s acting request with a clear message until Hand back, then works again', async () => {
+    state.takenOver.add('ssh-1');
+    for (const agent of [A, B, undefined]) {
+      const refused = await write(agent);
+      expect(refused).toMatchObject({ type: 'Error', payload: { code: 'SESSION_TAKEN_OVER', reason: 'user' } });
+      expect((refused.payload as { message: string }).message).toContain('The user took over this session (Web server)');
+    }
+    expect(state.terminalManager.write).not.toHaveBeenCalled();
+
+    state.takenOver.delete('ssh-1');
+    expect(await write(A)).toEqual({ type: 'Success', payload: { success: true } });
+    expect(state.terminalManager.write).toHaveBeenCalledOnce();
+  });
+
+  it('still lets agents read it', async () => {
+    state.takenOver.add('ssh-1');
+    expect(await call('TerminalReadBuffer', { session_id: 'ssh-1', lines: 10 }, A)).toEqual({ type: 'Success', payload: { content: 'screen' } });
+  });
+
+  it('does not count as the agent\'s claim: a refused request leaves the session free', async () => {
+    state.takenOver.add('ssh-1');
+    await write(A);
+    expect(sessionClaims(state as never).ownerFor('ssh-1', B)).toBe('free');
+  });
+
+  it('is not handed to an agent opening its RDP entry, and no second login is opened', async () => {
+    state.rdp.set('e-rdp', { getDimensions: () => ({ width: 1, height: 1 }) });
+    state.mcpConnections.set('e-rdp', { session_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', created_at: 2, origin: { vault: null, entryId: 'e-rdp', openedBy: { kind: 'manual' } } });
+    state.takenOver.add('e-rdp');
+    const res = await call('ConnectionOpenEntry', { entry_id: 'e-rdp' }, A);
+    expect(res.payload).toMatchObject({ code: 'SESSION_TAKEN_OVER', reason: 'user' });
+    expect(openRdpSession).not.toHaveBeenCalled();
   });
 });

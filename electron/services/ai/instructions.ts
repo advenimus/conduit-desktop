@@ -47,6 +47,7 @@ const USAGE_GUIDELINES = [
   '- SSH: open your own with connection_open_entry using the same `entry_id`. Local shell: use local_shell_create.',
   '- RDP, VNC, or web: do not open a second one, since another login can disconnect the first. Tell the user the session is busy and ask what to do.',
   '- A tool that fails with `SESSION_IN_USE` means the same thing. Follow its message instead of retrying.',
+  '- A tool that fails with `SESSION_TAKEN_OVER` means the user took that session over and is driving it by hand. Do not act in it until they hand it back; tell them you are waiting, or go on with other work.',
   '',
   '## Terminal Commands',
   '',

@@ -9,6 +9,7 @@
 
 import type { WebContentsView } from 'electron';
 import type { WebView2Session } from './webview2-session.js';
+import { sendAgentInput } from './agent-input.js';
 
 // ──────────────────────────────────────────────────────────────
 //  Click
@@ -34,12 +35,12 @@ export function webClick(
   const btnMap = { left: 'left', right: 'right', middle: 'middle' } as const;
   const electronBtn = btnMap[button] ?? 'left';
 
-  view.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: electronBtn, clickCount: 1 });
-  view.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: electronBtn, clickCount: 1 });
+  sendAgentInput(view.webContents, { type: 'mouseDown', x, y, button: electronBtn, clickCount: 1 });
+  sendAgentInput(view.webContents, { type: 'mouseUp', x, y, button: electronBtn, clickCount: 1 });
 
   if (doubleClick) {
-    view.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: electronBtn, clickCount: 2 });
-    view.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: electronBtn, clickCount: 2 });
+    sendAgentInput(view.webContents, { type: 'mouseDown', x, y, button: electronBtn, clickCount: 2 });
+    sendAgentInput(view.webContents, { type: 'mouseUp', x, y, button: electronBtn, clickCount: 2 });
   }
 }
 
@@ -107,10 +108,10 @@ export function webSendKey(
   const keyCode = key as string;
 
   if (action === 'down' || action === 'press') {
-    view.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers: electronModifiers });
+    sendAgentInput(view.webContents, { type: 'keyDown', keyCode, modifiers: electronModifiers });
   }
   if (action === 'up' || action === 'press') {
-    view.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers: electronModifiers });
+    sendAgentInput(view.webContents, { type: 'keyUp', keyCode, modifiers: electronModifiers });
   }
 }
 
@@ -130,7 +131,7 @@ export function webMouseMove(
   }
 
   if (!view) throw new Error('No webview available');
-  view.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+  sendAgentInput(view.webContents, { type: 'mouseMove', x, y });
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -164,17 +165,17 @@ export function webMouseDrag(
   const wc = view.webContents;
   const steps = 10;
 
-  wc.sendInputEvent({ type: 'mouseMove', x: fromX, y: fromY });
-  wc.sendInputEvent({ type: 'mouseDown', x: fromX, y: fromY, button, clickCount: 1 });
+  sendAgentInput(wc, { type: 'mouseMove', x: fromX, y: fromY });
+  sendAgentInput(wc, { type: 'mouseDown', x: fromX, y: fromY, button, clickCount: 1 });
 
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const ix = Math.round(fromX + (toX - fromX) * t);
     const iy = Math.round(fromY + (toY - fromY) * t);
-    wc.sendInputEvent({ type: 'mouseMove', x: ix, y: iy, button });
+    sendAgentInput(wc, { type: 'mouseMove', x: ix, y: iy, button });
   }
 
-  wc.sendInputEvent({ type: 'mouseUp', x: toX, y: toY, button, clickCount: 1 });
+  sendAgentInput(wc, { type: 'mouseUp', x: toX, y: toY, button, clickCount: 1 });
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -195,7 +196,7 @@ export function webMouseScroll(
   }
 
   if (!view) throw new Error('No webview available');
-  view.webContents.sendInputEvent({ type: 'mouseWheel', x, y, deltaX, deltaY });
+  sendAgentInput(view.webContents, { type: 'mouseWheel', x, y, deltaX, deltaY });
 }
 
 // ──────────────────────────────────────────────────────────────
