@@ -282,7 +282,7 @@ export function entryListDefinition() {
     description:
       'List entries in every open vault, or in one vault, optionally filtered by entry_type, folder_id, or tags. ' +
       'Returns metadata only (no notes or secrets). Each entry says which vault it is in: pass that vault with the entry id to other tools. ' +
-      'skipped_vaults lists open vaults that were not read because they are locked. Use entry_info to read notes for a specific entry.',
+      'skipped_vaults lists open vaults that were not read because they are locked or outside the reach of this chat. Use entry_info to read notes for a specific entry.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -332,7 +332,7 @@ export function entrySearchDefinition() {
     description:
       'Search entries by name or host (case-insensitive substring match) in every open vault, or in one vault. ' +
       'Returns metadata only (no notes or secrets). Each hit says which vault it is in: pass that vault with the entry id to other tools. ' +
-      'skipped_vaults lists open vaults that were not searched because they are locked.',
+      'skipped_vaults lists open vaults that were not searched because they are locked or outside the reach of this chat.',
     inputSchema: {
       type: 'object' as const,
       properties: {

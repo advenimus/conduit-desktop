@@ -340,6 +340,7 @@ describe('the chats suite', () => {
       ['two-chats-at-once', false],
       ['rewind-branch', false],
       ['screenshots-in-settings', false],
+      ['vault-reach', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([

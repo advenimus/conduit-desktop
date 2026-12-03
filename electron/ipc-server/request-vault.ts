@@ -42,6 +42,8 @@ export interface RequestVault<V = unknown> {
   ref(): SessionVault | null;
   locked(message: string): IpcResponse;
   hasConflict(entryId: string): boolean;
+  /** Whether a session of the vault is in the reach of the chat that sent the request; absent: every session is. */
+  sessionInReach?(ref: SessionVault | null): boolean;
 }
 
 export interface RequestVaultState {

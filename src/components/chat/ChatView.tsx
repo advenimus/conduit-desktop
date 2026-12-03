@@ -13,6 +13,9 @@ import { toast } from "../common/Toast";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
+import ChatReachChips from "./ChatReachChips";
+import ChatReachPicker from "./ChatReachPicker";
+import type { VaultReach } from "../../lib/chatEvents";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -52,9 +55,10 @@ interface HeaderProps {
   onNewChat: () => void;
   onChooseModel: (model: string | null) => void;
   onContinueIn: (provider: ChatProvider) => void;
+  onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onContinueIn }: HeaderProps) {
+function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
@@ -70,6 +74,7 @@ function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, on
         {name}
       </span>
       <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
+      <ChatReachChips reach={transcript.reach} provider={transcript.provider} editable={open && !transcript.ended} onChange={onChooseReach} />
       {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
       <span className="flex-1" />
       {open && transcript.messages.length > 0 && (
@@ -106,6 +111,7 @@ export default function ChatView() {
   const dropContext = useChatStore((s) => s.dropContext);
   const refill = useChatStore((s) => s.refill);
   const switchBack = useChatStore((s) => s.switchBack);
+  const chooseReach = useChatStore((s) => s.chooseReach);
   const [rewinding, setRewinding] = useState<{ messageId: string; text: string } | null>(null);
 
   const shownTerminal = useTerminalChatStore((s) => s.openId);
@@ -144,6 +150,7 @@ export default function ChatView() {
         onNewChat={() => void newChat()}
         onChooseModel={(model) => void chooseModel(model)}
         onContinueIn={(provider) => void continueIn(provider)}
+        onChooseReach={chooseReach}
       />
       <SavedChatsNotice />
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -164,6 +171,10 @@ export default function ChatView() {
                     value={transcript.provider}
                     onChange={chooseProvider}
                   />
+                  <div className="mt-2 flex flex-col items-center gap-1.5">
+                    <span className="text-meta text-ink-muted">Can reach</span>
+                    <ChatReachPicker reach={transcript.reach} provider={transcript.provider} onChange={(reach) => void chooseReach(reach)} />
+                  </div>
                   <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
                     Start in a terminal instead
                   </Button>

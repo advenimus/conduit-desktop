@@ -20,8 +20,8 @@ export interface ClaudeChatFactoryOptions {
   /** Conduit's MCP server script, or null when Conduit's tools are off. */
   mcpServerPath(): string | null;
   dataDir(): string;
-  /** What a chat's questions say about a tool call, and the queue they wait in. */
-  approvals(): Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
+  /** What the chat's questions say about a tool call, and the queue they wait in. */
+  approvals(chatId: string): Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
 }
 
 async function installWithNoteOnce() {
@@ -61,7 +61,7 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         instructions: getChatInstructions(),
         chatId,
         toolApproval: (token, chat, record) =>
-          new ChatToolApproval({ ...opts.approvals(), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat), emit: record }),
+          new ChatToolApproval({ ...opts.approvals(chatId), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat), emit: record }),
         model,
       },
       emit,

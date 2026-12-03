@@ -8,6 +8,11 @@ const header = { chatId: CHAT, provider: 'codex', ownerId: 'user-1', createdAt: 
 const line = (value: unknown) => JSON.stringify(value);
 
 describe('a saved chat line', () => {
+  it("reads a change of the chat's vault reach", () => {
+    const event = { type: 'vault_reach', reach: { kind: 'chosen', vaults: [{ id: 'lin-work', name: 'Work' }] } };
+    expect(parseChatLine(line({ k: 'e', at: 3, event }))).toEqual({ k: 'e', at: 3, event });
+  });
+
   it('reads a header and an event', () => {
     expect(parseChatLine(line({ k: 'h', header }))).toEqual({ k: 'h', header });
     expect(parseChatLine(line({ k: 'h', header: { ...header, ownerId: null } }))).toEqual({ k: 'h', header: { ...header, ownerId: null } });

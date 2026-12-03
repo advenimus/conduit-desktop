@@ -52,7 +52,9 @@ import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { DOCUMENT_REQUEST_TYPES, handleDocumentRequest } from './handlers/documents.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
 import { openEntrySession } from './handlers/open-entry.js';
-import { chooseVaultOf, namesVault } from './session-vault.js';
+import { namesVault } from './session-vault.js';
+import { chooseVaultInReach } from './chat-vault-reach.js';
+import { chatReaches } from '../services/chats/chat-reach.js';
 import { agentDisplayName } from './agent-names.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
@@ -141,7 +143,7 @@ export async function handleRequest(
   waiting?: () => void,
 ): Promise<IpcResponse> {
   // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
-  const resolution = chooseVaultOf<ConduitVault>(request, state);
+  const resolution = chooseVaultInReach<ConduitVault>(request, state, chatReaches.of(toolCallPasses.chatOf(request.token)?.id));
   const reached = resolution.kind === 'reached' ? resolution.vault : null;
   return logRequest(request, actionLoggingFor(state, externalAgents, reached), () => answerRequest(request, state, resolution, signal, waiting));
 }

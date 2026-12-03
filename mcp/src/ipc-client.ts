@@ -90,7 +90,7 @@ export type IpcRequest =
 /** The open vault a request acts in, by id or name, when the agent named one. */
 type VaultField = { vault?: unknown };
 
-/** Entries of a list or search, and the open vaults it skipped because they are locked. */
+/** Entries of a list or search, and the open vaults it skipped: locked, or outside the chat's reach. */
 export interface ListedEntries {
   entries: Record<string, unknown>[];
   skipped_vaults: unknown[];

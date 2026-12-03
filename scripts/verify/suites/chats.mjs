@@ -11,7 +11,8 @@ import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings } from '../lib/settings-flows.mjs';
 import { restartDevice } from '../lib/trust-flows.mjs';
 import { startServerWithoutNode } from '../lib/mcp.mjs';
-import { selectOption } from '../lib/ui-forms.mjs';
+import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
+import { pendingQuestions } from '../lib/approval-flows.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -645,6 +646,61 @@ async function refusesDeviceWithoutStandIns(ctx) {
   ctx.step('devices without the stand-ins env were refused before they started');
 }
 
+const REACH_PICKER = '[data-cv-chat-reach-picker]';
+
+function reachChips(device) {
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-header] [data-cv-chat-reach-chip]`)].map((c) => c.textContent.trim()), CHAT);
+}
+
+/**
+ * Two vaults open, a Claude chat limited to one: the header names that vault, a call naming it asks
+ * in the chat naming only it, and a call naming the other vault is refused without a question, with
+ * the reason as its result. Widening the reach from the header chips shows "All open vaults".
+ */
+async function vaultReach(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['vault-reach'] });
+  const device = await ctx.launchDevice('ch12', { env: standIns.env });
+  await ctx.flows.enterLocalMode(device);
+  const dir = path.dirname(vaultAt(ctx, 'ch12'));
+  await ctx.flows.createVault(device, path.join(dir, 'Work.conduit'), PASSWORD);
+  await ctx.ui.invoke(device, 'vault_create', { filePath: path.join(dir, 'Clinic.conduit'), masterPassword: PASSWORD });
+  const open = await ctx.ui.invoke(device, 'open_vaults_list');
+  ctx.checkEqual(open.vaults.length, 2, 'two vaults are open');
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+
+  ctx.checkEqual(await reachChips(device), ['All open vaults'], 'a new chat reaches all open vaults');
+  ctx.check((await ctx.ui.bodyText(device)).includes('Includes vaults you open later'), 'New chat says all open vaults includes vaults opened later');
+  await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
+  await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
+  ctx.checkEqual(await reachChips(device), ['Work'], 'the header names the one vault the chat can reach');
+  await ctx.shot(device, 'chat-reach-new-chat');
+
+  const card = await sendAndWaitForQuestion(ctx, device, 'List the entries in Work.');
+  ctx.check(/Vault\s+Work/.test(card.text) && !card.text.includes('Clinic'), `the question names only the vault in reach: ${JSON.stringify(card.text)}`);
+  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await waitForReply(ctx, device, 1);
+
+  await ctx.ui.typeInto(device, MESSAGE_BOX, 'List the entries in Clinic.');
+  await ctx.ui.clickSelector(device, SEND);
+  await waitForReply(ctx, device, 2);
+  const outputs = await toolOutputs(device);
+  ctx.check(outputs[1]?.includes('This chat cannot reach the vault "Clinic".'), `the call naming the other vault was refused with the reason: ${JSON.stringify(outputs[1])}`);
+  ctx.checkEqual(await pendingQuestions(device), [], 'nothing was asked about the other vault');
+  const answers = standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
+  ctx.checkEqual(answers, ['allow', 'deny'], 'Claude got Once for its own vault and a refusal for the other');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  await ctx.shot(device, 'chat-reach-refused');
+
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-header] button[data-cv-chat-reach]`);
+  await setCheckbox(device, 'All open vaults', true, { scope: REACH_PICKER });
+  await ctx.ui.waitFor(async () => JSON.stringify(await reachChips(device)) === JSON.stringify(['All open vaults']), { label: 'the header showing all open vaults' });
+  await device.page.keyboard.press('Escape');
+  await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
+  await ctx.shot(device, 'chat-reach-widened');
+  ctx.step(`a chat limited to Work was asked about Work and refused Clinic: ${JSON.stringify(outputs[1]?.slice(0, 80))}`);
+}
+
 const PENDING = [
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
   ['lock-vault-in-use', 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on', 'needs locking a vault that chats are using'],
@@ -713,6 +769,12 @@ export default {
       title: 'Settings, AI says saved screenshots are kept encrypted for 30 days and can show secrets, and offers "Delete screenshots now"',
       needsBackend: false,
       run: onProviderStandIns(screenshotsInSettings),
+    },
+    {
+      id: 'vault-reach',
+      title: 'A chat limited to one of two open vaults is asked about that vault only and refused the other; its header chips show and change its reach',
+      needsBackend: false,
+      run: onProviderStandIns(vaultReach),
     },
     {
       id: 'refuses-device-without-stand-ins',

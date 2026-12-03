@@ -7,6 +7,8 @@ import { contextLabel, withContext, type ChatContext } from './chat-context.js';
 import { keepsModel } from './chat-models.js';
 import { rewindPlan, type RewindPlan } from './rewind-plan.js';
 import { shownMessageIndex } from './chat-rewind.js';
+import { ALL_OPEN_VAULTS, reachRefusal, type VaultReach } from './vault-reach.js';
+import type { ChatReaches } from './chat-reach.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -38,6 +40,8 @@ export interface ChatHostOptions {
   now(): number;
   /** Closes the sessions a rewind was asked to close, those still open that the user has not taken over. */
   closeSessions(sessionIds: readonly string[]): Promise<void>;
+  /** Each open chat's vault reach, read by the main process for every request the chat sends. */
+  reaches?: Pick<ChatReaches, 'begin' | 'set' | 'end'>;
 }
 
 const NO_REWIND_OPTIONS: ChatHostOptions = {
@@ -66,6 +70,8 @@ export interface ChatStartOptions {
   model?: string | null;
   /** Told to the chat ahead of the user's first message. */
   context?: ChatContext;
+  /** The vaults the chat can reach; absent: every open vault, including vaults opened later. */
+  reach?: VaultReach;
 }
 
 /** A context waiting for the chat's first message, and that message as the provider got it once sent. */
@@ -87,6 +93,8 @@ export class ChatHost {
   private readonly contexts = new Map<string, ChatContext>();
   /** Saved chats being opened again; closing one meanwhile marks it, so it closes once open. */
   private readonly resuming = new Map<string, { closed: boolean }>();
+  /** Events of new chats held until the chat publishes its first, so a chat that never says anything is never saved. */
+  private readonly held = new Map<string, ChatEvent[]>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -102,7 +110,13 @@ export class ChatHost {
    * Opens a saved chat again under its own id, on the provider's saved conversation; a chat still
    * here whose provider stopped is replaced. The caller names the chat to the saved chats first.
    */
-  async resume(chatId: string, provider: ChatProvider, point: ProviderChatResume): Promise<void> {
+  async resume(
+    chatId: string,
+    provider: ChatProvider,
+    point: ProviderChatResume,
+    /** What the saved chat recorded that holds on: the vaults it reaches (absent: every open vault). */
+    saved: { reach?: VaultReach } = {},
+  ): Promise<void> {
     const resumer = this.resumers[provider];
     if (!resumer) throw new Error(`${PROVIDER_NAMES[provider]} chats cannot continue after a restart yet. Start a new chat to carry on.`);
     if (this.resuming.has(chatId)) throw new Error('This chat is already continuing.');
@@ -110,6 +124,8 @@ export class ChatHost {
     this.close(chatId);
     const state = { closed: false };
     this.resuming.set(chatId, state);
+    this.options.reaches?.begin(chatId, saved.reach ?? ALL_OPEN_VAULTS);
+    let started = false;
     try {
       const chat = await resumer(chatId, (event) => this.publish({ chatId, event }), point);
       if (state.closed) {
@@ -118,14 +134,19 @@ export class ChatHost {
       }
       this.providers.set(chatId, provider);
       this.chats.set(chatId, chat);
+      started = true;
     } finally {
       this.resuming.delete(chatId);
+      if (!started) this.options.reaches?.end(chatId);
     }
   }
 
   start(provider: ChatProvider, options: ChatStartOptions = {}): string {
     const factory = this.factories[provider];
     if (!factory) throw new Error(`${PROVIDER_NAMES[provider]} chats are not available in this version of Conduit.`);
+    const reach = options.reach ?? ALL_OPEN_VAULTS;
+    const refusal = reachRefusal(provider, reach);
+    if (refusal) throw new Error(refusal);
     const chatId = this.newId();
     this.onStart(chatId, provider);
     if (options.context) {
@@ -134,7 +155,10 @@ export class ChatHost {
     }
     this.providers.set(chatId, provider);
     this.transcripts.set(chatId, newTranscript(provider));
+    this.options.reaches?.begin(chatId, reach);
+    this.held.set(chatId, reach.kind === 'all' ? [] : [{ type: 'vault_reach', reach }]);
     const emit = (event: ChatEvent) => {
+      this.releaseHeld(chatId);
       const shown = this.shown(chatId, event);
       const transcript = this.transcripts.get(chatId);
       if (transcript) this.transcripts.set(chatId, applyChatEvent(transcript, shown));
@@ -143,6 +167,25 @@ export class ChatHost {
     this.emitters.set(chatId, emit);
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
     return chatId;
+  }
+
+  private releaseHeld(chatId: string): void {
+    const held = this.held.get(chatId);
+    if (!held) return;
+    this.held.delete(chatId);
+    for (const event of held) this.publish({ chatId, event });
+  }
+
+  /** The chat's next requests reach only these vaults; a request already running keeps the vault it chose. */
+  setReach(chatId: string, reach: VaultReach): void {
+    this.open(chatId);
+    const refusal = reachRefusal(this.providerOf(chatId), reach);
+    if (refusal) throw new Error(refusal);
+    this.options.reaches?.set(chatId, reach);
+    const event: ChatEvent = { type: 'vault_reach', reach };
+    const held = this.held.get(chatId);
+    if (held) held.push(event);
+    else this.publish({ chatId, event });
   }
 
   isOpen(chatId: string): boolean {
@@ -249,7 +292,10 @@ export class ChatHost {
     this.transcripts.delete(chatId);
     this.emitters.delete(chatId);
     this.contexts.delete(chatId);
+    this.held.delete(chatId);
     chat?.close();
+    // After the chat closed, so its token no longer runs anything when its reach is gone.
+    this.options.reaches?.end(chatId);
   }
 
   closeAll(): void {

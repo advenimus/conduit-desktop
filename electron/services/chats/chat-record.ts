@@ -33,6 +33,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   switched_back: true,
   // The provider's conversation id (a Codex thread) and model: not secret, and what Continue resumes.
   conversation: true,
+  // Vault ids and names: not secret, and what a continued chat may reach.
+  vault_reach: true,
 };
 
 /** Longer than any provider's conversation id. */

@@ -44,6 +44,8 @@ Sessions that belong to one chat joined with three parts: the refusal of another
 
 Take over and Hand back joined with three parts at 100 percent: who drives each open session and Take over and Hand back themselves (`electron/services/session-drivers.ts`), the refusal of every agent's acting request on a session the user took over (`electron/ipc-server/taken-over.ts`), and telling an agent's input to a web page from the user's (`electron/services/web/agent-input.ts`). The taken-over check keeps two guards that each stop a session replaced under the same id from staying taken over (the record's identity, and forgetting the session when the record changes); the tests reach each one on its own.
 
+Vault reach per chat joined with three parts: the check where a chat's request has its vault chosen (`electron/ipc-server/chat-vault-reach.ts`, 100 percent: a vault outside the chat's reach, or a session opened from one, is refused; lists read only the vaults in reach and name the open vaults left out; the answer when none of its vaults is open), the reach itself (`electron/services/chats/vault-reach.ts`, 99.28: what "all open vaults" and a chosen set reach, reading a choice and a saved reach, and which providers may be limited) and each open chat's reach (`electron/services/chats/chat-reach.ts`, 100). The one survivor is harmless: dropping `typeof v === 'object'` in reading a saved vault lets a non-null text or number through to the next check, which finds no `id` on it and refuses it all the same.
+
 | Module | Score | Survived | No coverage |
 |---|---|---|---|
 | `electron/services/secrets/secret-scrubber.ts` | 72.97 | 19 | 1 |

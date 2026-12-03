@@ -30,6 +30,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     send: vi.fn(async () => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
+    setReach: vi.fn(),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
     rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
@@ -338,7 +339,7 @@ describe('continuing a saved chat over IPC', () => {
       await saved.append(chatId, { type: 'user_message', text: 'and the logs' });
     });
     await ipc.invoke('chat_continue', { chatId: OLDER });
-    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
+    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' }, { reach: { kind: 'all' } });
     const chat = await saved.read(OLDER, 'user-1');
     expect(chat?.header.ownerId).toBe('user-1');
     expect(chat?.events.filter((e) => e.type === 'user_message')).toEqual([
