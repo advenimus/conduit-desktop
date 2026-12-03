@@ -383,9 +383,9 @@ describe('the scheduled suite', () => {
       ['waits-on-unlock', true],
       ['free-plan-no-runs', true],
       ['plan-ends-runs-stop-kept', true],
+      ['agent-change-always-asks', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'agent-change-always-asks',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
   });

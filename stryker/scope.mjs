@@ -105,6 +105,8 @@ export const securityParts = [
   'electron/services/scheduled/scheduler.ts',
   'electron/services/scheduled/scheduled-plan-gate.ts',
   'electron/services/scheduled/plan-check.ts',
+  'electron/ipc-server/schedule-vaults.ts',
+  'electron/ipc-server/handlers/scheduled.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

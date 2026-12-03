@@ -49,6 +49,7 @@ export function appScheduler(): Scheduler {
     plan: appPlanCheck(),
     unlockWaits: outsideWindowUnlockWaits,
   });
+  state.scheduledChats = scheduler;
   return scheduler;
 }
 

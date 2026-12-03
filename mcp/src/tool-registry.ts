@@ -114,6 +114,14 @@ import {
   sshKeyGenerateDefinition, sshKeyGenerate,
 } from './tools/entry.js';
 
+// Scheduled chat tools
+import {
+  scheduledChatListDefinition, scheduledChatList,
+  scheduledChatCreateDefinition, scheduledChatCreate,
+  scheduledChatUpdateDefinition, scheduledChatUpdate,
+  scheduledChatDeleteDefinition, scheduledChatDelete,
+} from './tools/scheduled.js';
+
 export type ToolHandler = (client: ConduitClient, args: Record<string, unknown>) => Promise<unknown>;
 
 export interface ToolDefinition {
@@ -233,6 +241,12 @@ export function buildToolRegistry(classes: Readonly<Record<string, ToolClass>> =
   add(entryListDefinition(), entryList as ToolHandler);
   add(entrySearchDefinition(), entrySearch as ToolHandler);
   add(sshKeyGenerateDefinition(), sshKeyGenerate as ToolHandler);
+
+  // Scheduled chats
+  add(scheduledChatListDefinition(), scheduledChatList as ToolHandler);
+  add(scheduledChatCreateDefinition(), scheduledChatCreate as ToolHandler);
+  add(scheduledChatUpdateDefinition(), scheduledChatUpdate as ToolHandler);
+  add(scheduledChatDeleteDefinition(), scheduledChatDelete as ToolHandler);
 
   return registry;
 }

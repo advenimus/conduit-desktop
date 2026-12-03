@@ -1,3 +1,5 @@
+import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
+
 export type Choice = "once" | "asset_in_chat" | "deny";
 
 export interface RevealDetail {
@@ -33,6 +35,8 @@ export interface ToolCallDetail {
   tool_class: "look" | "act" | "always-ask";
   target: string | null;
   summary: string | null;
+  /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
+  schedule?: ScheduleInQuestion;
 }
 
 /** A question from the main process's approval queue (electron/services/approval-queue.ts). */
@@ -129,7 +133,23 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
   );
 }
 
+function ScheduleCallBody({ question, schedule }: { question: Question; schedule: ScheduleInQuestion }) {
+  return (
+    <>
+      <p className="text-ink">
+        <span className="font-semibold">{question.agent_name ?? "An external agent"}</span> wants to{" "}
+        {scheduleQuestionTitle(schedule).replace(/^./, (c) => c.toLowerCase()).replace(/\?$/, ".")}
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-card-border bg-well px-3 py-2 text-label">
+        <ScheduleRows schedule={schedule} />
+      </dl>
+      <p className="text-body text-ink-muted">This action always asks, in every approval mode. The agent waits until you answer.</p>
+    </>
+  );
+}
+
 function ToolCallBody({ question, detail }: { question: Question; detail: ToolCallDetail }) {
+  if (detail.schedule) return <ScheduleCallBody question={question} schedule={detail.schedule} />;
   return (
     <>
       <p className="text-ink">

@@ -25,7 +25,7 @@ the `verify` skill.
 | `catch-up-once-after-sleep` | runs | A sleep over three run times gives exactly one run, for the newest, marked late: a "Ran late" note in the run and in its chat list row. |
 | `catch-up-once-after-restart` | runs | The app off over three run times gives exactly one late run once it runs again and its vault opens. |
 | `waits-on-unlock` | runs | After a restart where the start unlock was skipped and the window closed to the tray, a due run waits and one desktop notification says it waits for an unlock; once unlocked it runs once, late, and the notification goes away. |
-| `agent-change-always-asks` | pending | An agent creating or changing a schedule asks with Once or Deny only, in every mode. |
+| `agent-change-always-asks` | runs | In Full auto a terminal chat lists scheduled chats with no question, but creating, pausing, resuming, changing and deleting one each ask with Allow once or Deny only, showing what it does, when, its vaults and its mode; Deny changes nothing. |
 | `user-creates-without-question` | runs | The user creates, changes and pauses a scheduled chat in the app with no question. |
 | `free-plan-no-runs` | pending | On Free scheduled runs are refused; on Pro and Team they run. |
 | `plan-ends-runs-stop-kept` | pending | When the plan ends runs stop and schedules stay; on renewal they run again. |

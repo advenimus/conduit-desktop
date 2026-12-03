@@ -161,6 +161,19 @@ describe("ApprovalDialog", () => {
       expect(screen.getByText(/always asks, in every approval mode/)).toBeInTheDocument();
       expect(screen.queryByText("What it would do")).not.toBeInTheDocument();
     });
+
+    it("shows the scheduled chat an external agent would change, and the parts it changes", () => {
+      render(<ApprovalDialog />);
+      const schedule = {
+        action: "change", current_name: "Nightly", name: "Nightly", instructions: "Check.", provider: "codex", model: null,
+        approval_mode: "full_auto", vaults: { kind: "chosen", vaults: [{ id: "v1", name: "Home" }] }, timing: { kind: "daily", hour: 9, minute: 0 }, paused: false, changes: ["approval_mode"],
+      };
+      ask({ ...TOOL_CALL, kind: "always_ask", detail: { ...TOOL_CALL.detail, tool: "scheduled_chat_update", tool_class: "always-ask", target: "Nightly", summary: "Nightly", schedule } });
+      expect(screen.getByText(/wants to change the scheduled chat "Nightly"\./)).toBeInTheDocument();
+      expect(screen.getByText("Full auto: its runs act without asking")).toBeInTheDocument();
+      expect(screen.getByTitle("Changed by this call")).toBeInTheDocument();
+      expect(screen.getByText(/always asks, in every approval mode/)).toBeInTheDocument();
+    });
   });
 
   it("leaves a question from one of Conduit's chats to that chat", async () => {

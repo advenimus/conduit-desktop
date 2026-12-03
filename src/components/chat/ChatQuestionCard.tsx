@@ -4,6 +4,7 @@ import { errorText } from "../../lib/errorText";
 import { Button, Callout, IconSlot, TextInput } from "../ui";
 import { QUESTION_TITLES, QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
 import { toolQuestionTitle } from "./toolActions";
+import { ScheduleRows, scheduleQuestionTitle } from "../ai/ScheduleInQuestion";
 import { THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, whyItAsked } from "../../lib/approvalModes";
 
 const ALWAYS_ASKS = "Always asks, in every approval mode.";
@@ -20,12 +21,13 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function ToolCallRows({ question, detail }: { question: Question; detail: ToolCallDetail }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-label">
-      {detail.summary && (
+      {detail.schedule && <ScheduleRows schedule={detail.schedule} />}
+      {detail.summary && !detail.schedule && (
         <Row label="Action">
           <span className="whitespace-pre-wrap font-mono">{detail.summary}</span>
         </Row>
       )}
-      {detail.target && <Row label="Asset">{detail.target}</Row>}
+      {detail.target && !detail.schedule && <Row label="Asset">{detail.target}</Row>}
       <Row label="Vault">{question.vault.name}</Row>
       <Row label="Why">{question.kind === "always_ask" ? "This action always asks." : (whyItAsked(question.mode) ?? "This chat asks before this action.")}</Row>
     </dl>
@@ -34,7 +36,8 @@ function ToolCallRows({ question, detail }: { question: Question; detail: ToolCa
 
 export function titleOf(question: Question): string {
   const { detail } = question;
-  return detail.type === "tool_call" ? toolQuestionTitle(detail.tool, detail.target) : QUESTION_TITLES[detail.type];
+  if (detail.type !== "tool_call") return QUESTION_TITLES[detail.type];
+  return detail.schedule ? scheduleQuestionTitle(detail.schedule) : toolQuestionTitle(detail.tool, detail.target);
 }
 
 /** A question the chat's agent waits on, answered right in the chat. Nothing is decided by waiting. */

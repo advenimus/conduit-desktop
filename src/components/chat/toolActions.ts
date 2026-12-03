@@ -81,6 +81,10 @@ const ACTIONS: Readonly<Record<string, Action>> = {
   kb_archive: ["Archive an article", "on"],
   kb_import_notes: ["Move notes into the knowledge base of", "object"],
   kb_dismiss_migration: ["Skip moving the notes of", "object"],
+  scheduled_chat_list: ["List scheduled chats", "on"],
+  scheduled_chat_create: ["Set up a scheduled chat", "on"],
+  scheduled_chat_update: ["Change the scheduled chat", "object"],
+  scheduled_chat_delete: ["Delete the scheduled chat", "object"],
 };
 
 /** The action on its asset, for example "Run a command on web-01". */

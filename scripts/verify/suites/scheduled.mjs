@@ -7,6 +7,7 @@
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatReplies, launchScheduledDevice, sendAndWait } from '../lib/scheduled-flows.mjs';
+import { agentChangeAlwaysAsks } from '../lib/scheduled-agent-scenario.mjs';
 import { alwaysAskInRunWaits, runFiresOnTime, runPausesOnNeedsYou, runsWithWindowClosed, userCreatesWithoutQuestion } from '../lib/scheduled-run-scenarios.mjs';
 import { catchUpOnceAfterRestart, catchUpOnceAfterSleep, waitsOnUnlock } from '../lib/scheduled-catch-up-scenarios.mjs';
 import { freePlanNoRuns, planEndsRunsStopKept } from '../lib/scheduled-plan-scenarios.mjs';
@@ -62,7 +63,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 
 const MOVE = 'move the clock, then make the scheduler check';
 const PENDING = [
-  ['agent-change-always-asks', 'An agent creating or changing a scheduled chat asks with Once or Deny only, in every approval mode', 'needs creating or changing a schedule from a chat as an always-ask action'],
 ];
 
 export default {
@@ -140,6 +140,12 @@ export default {
       title: 'When the paid plan ends runs stop and the scheduled chats are kept; on renewal they run again',
       needsBackend: true,
       run: onProviderStandIns(planEndsRunsStopKept),
+    },
+    {
+      id: 'agent-change-always-asks',
+      title: 'An agent creating, changing, pausing, resuming or deleting a scheduled chat asks with Once or Deny only, even in Full auto, showing the scheduled chat',
+      needsBackend: false,
+      run: onProviderStandIns(agentChangeAlwaysAsks),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

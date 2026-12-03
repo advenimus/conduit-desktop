@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { callAsksItself, describeToolCall, type ToolCallState } from '../tool-call-question.js';
 import { requestClass, requestTool } from '../request-classes.js';
-import { requestTarget } from '../request-detail.js';
+import { requestTargetId } from '../request-detail.js';
 import { requestAsset } from '../request-asset.js';
 import { OpenVaultRegistry } from '../../services/open-vaults.js';
 import { SessionRegistry, MANUAL, type SessionVault } from '../../services/session-record.js';
@@ -13,6 +13,7 @@ import { chooseVaultOf } from '../session-vault.js';
 import { passCovers } from '../../services/chats/tool-call-passes.js';
 import type { RequestVaultState } from '../request-vault.js';
 import type { DescribedCall } from '../../services/chats/chat-tool-approval.js';
+import { Scheduler } from '../../services/scheduled/scheduler.js';
 
 const WORK: SessionVault = { kind: 'personal', vaultId: 'lin-work' };
 const REF = '{{cred:6f1c2f9e-3333-4c1a-8a1a-000000000001}}';
@@ -54,7 +55,7 @@ function covers(call: DescribedCall, tool: string, request: { type: string; payl
     tool: requestTool(request.type),
     toolClass: requestClass(request, { isOwnSession: () => false }),
     vaultId: resolution.vault.question()?.id ?? null,
-    targetId: requestTarget(request.type, request.payload)?.id ?? null,
+    targetId: requestTargetId(request.type, request.payload),
   });
 }
 
@@ -245,5 +246,53 @@ describe('a question in a chat limited to chosen vaults', () => {
     const { state } = setup();
     expect(asked(describeToolCall('entry_list', {}, state, ONLY_WORK)).vault).toEqual({ id: '/v/Work.conduit', name: 'Work' });
     expect(asked(describeToolCall('entry_list', {}, state)).vault).toEqual({ id: '/v/Work.conduit\ntv-clinic', name: 'Work and Clinic' });
+  });
+});
+
+describe('a question in a chat about setting up a scheduled chat', () => {
+  const ONLY_WORK = { kind: 'chosen', vaults: [{ id: 'lin-work', name: 'Work' }] } as const;
+  const NEW = { name: 'Backup check', instructions: 'Check the backups.', provider: 'claude', approval_mode: 'full_auto', vaults: ['Work'], timing: { kind: 'hours', every: 6 } };
+
+  async function withSchedules() {
+    const at = setup();
+    let ids = 0;
+    const scheduler = new Scheduler({
+      store: { load: async () => [], save: async () => {} },
+      host: { start: () => 'run-1', send: async () => {}, isWorking: () => false },
+      now: () => 0,
+      newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
+      viewer: () => null,
+      vaults: { isOpen: () => true, anyOpen: () => true },
+      changed: () => {},
+    });
+    const made = await scheduler.create({ name: 'Nightly', instructions: 'x', provider: 'codex', model: null, approvalMode: 'ask', reach: { kind: 'all' }, timing: { kind: 'daily', hour: 1, minute: 0 } });
+    scheduler.stop();
+    return { ...at, state: { ...at.state, scheduledChats: scheduler } as ToolCallState, id: made.id };
+  }
+
+  it('is always-ask, names the vaults it can see, and shows the scheduled chat', async () => {
+    const { state } = await withSchedules();
+    const call = asked(describeToolCall('scheduled_chat_create', NEW, state, ONLY_WORK));
+    expect([call.toolClass, call.vault, call.assetId]).toEqual(['always-ask', { id: '/v/Work.conduit', name: 'Work' }, null]);
+    expect(call.detail).toMatchObject({
+      tool: 'scheduled_chat_create', tool_class: 'always-ask', target: null, summary: 'Backup check',
+      schedule: { action: 'create', approval_mode: 'full_auto', vaults: { kind: 'chosen', vaults: [{ id: 'lin-work', name: 'Work' }] }, timing: { kind: 'hours', every: 6 } },
+    });
+  });
+
+  it('is never asked about a call that would be refused: vaults outside the chat\'s reach, a setup that is not complete, an unknown id', async () => {
+    const { state } = await withSchedules();
+    expect(describeToolCall('scheduled_chat_create', { ...NEW, vaults: 'all' }, state, ONLY_WORK)).toEqual({ kind: 'refused', message: expect.stringContaining('This chat reaches only "Work"') });
+    expect(describeToolCall('scheduled_chat_create', { ...NEW, name: '' }, state, ONLY_WORK)).toEqual({ kind: 'refused', message: 'Name the scheduled chat.' });
+    expect(describeToolCall('scheduled_chat_delete', { scheduled_chat_id: 'nope' }, state)).toEqual({ kind: 'refused', message: expect.stringContaining('No scheduled chat has the id "nope"') });
+  });
+
+  it('opens a pass that covers a change of that one scheduled chat only', async () => {
+    const { state, id } = await withSchedules();
+    const call = describeToolCall('scheduled_chat_update', { scheduled_chat_id: id, paused: true }, state);
+    expect(asked(call).detail).toMatchObject({ target: 'Nightly', schedule: { action: 'pause' } });
+    expect(covers(call, 'scheduled_chat_update', { type: 'ScheduledChatUpdate', payload: { scheduled_chat_id: id, paused: true } }, state)).toBe(true);
+    expect(covers(call, 'scheduled_chat_update', { type: 'ScheduledChatUpdate', payload: { scheduled_chat_id: 'another', paused: true } }, state)).toBe(false);
+    expect(covers(call, 'scheduled_chat_update', { type: 'ScheduledChatDelete', payload: { scheduled_chat_id: id } }, state)).toBe(false);
   });
 });
