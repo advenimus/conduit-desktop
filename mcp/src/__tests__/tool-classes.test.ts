@@ -6,7 +6,7 @@ describe('tool classes', () => {
   it('gives every registered tool exactly one class and names nothing else', () => {
     const registered = [...buildToolRegistry().keys()].sort();
     expect(Object.keys(TOOL_CLASSES).sort()).toEqual(registered);
-    expect(registered).toHaveLength(75);
+    expect(registered).toHaveLength(79);
   });
 
   it('lets only always-ask tools say they need the user\'s approval', () => {
@@ -21,11 +21,19 @@ describe('tool classes', () => {
     expect(() => buildToolRegistry(withoutOne)).toThrow('kb_log has no tool class');
   });
 
-  it('matches the approval rules: 30 Look, 43 Act, 2 Always-ask', () => {
+  it('matches the approval rules: 31 Look, 43 Act, 5 Always-ask', () => {
     const names = (c: string) => Object.keys(TOOL_CLASSES).filter((n) => TOOL_CLASSES[n] === c).sort();
-    expect(names('look')).toHaveLength(30);
+    expect(names('look')).toHaveLength(31);
     expect(names('act')).toHaveLength(43);
-    expect(names('always-ask')).toEqual(['credential_delete', 'secret_reveal']);
+    expect(names('always-ask')).toEqual(['credential_delete', 'scheduled_chat_create', 'scheduled_chat_delete', 'scheduled_chat_update', 'secret_reveal']);
+  });
+
+  it('makes creating, changing, pausing, resuming or deleting a scheduled chat always-ask, and listing them a Look', () => {
+    expect(toolCallClass('scheduled_chat_create', {})).toBe('always-ask');
+    expect(toolCallClass('scheduled_chat_update', { paused: true })).toBe('always-ask');
+    expect(toolCallClass('scheduled_chat_update', { paused: false })).toBe('always-ask');
+    expect(toolCallClass('scheduled_chat_delete', {}, { targetIsOwn: true })).toBe('always-ask');
+    expect(toolCallClass('scheduled_chat_list', {})).toBe('look');
   });
 
   it('keeps the calls the user settled', () => {

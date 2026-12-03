@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { currentCaller, currentChat, type Caller, type ChatRef } from './request-caller.js';
 import { approvalNoter } from './action-log/action-context.js';
 import type { ApprovalMode } from './ai/approval-mode.js';
+import type { VaultReach } from './chats/vault-reach.js';
+import type { ScheduleTiming } from './scheduled/schedule-timing.js';
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -67,6 +69,29 @@ export interface ToolCallDetail {
   readonly target: string | null;
   /** What the call does in its own words: the command, the text, the address. */
   readonly summary: string | null;
+  /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
+  readonly schedule?: ScheduleInQuestion;
+}
+
+export type ScheduleAction = 'create' | 'change' | 'pause' | 'resume' | 'delete';
+
+export type ScheduleField = 'name' | 'instructions' | 'provider' | 'model' | 'approval_mode' | 'vaults' | 'timing' | 'paused';
+
+/** A scheduled chat in a question: what it is called, does and reaches, in which mode, and when it runs. */
+export interface ScheduleInQuestion {
+  readonly action: ScheduleAction;
+  /** The name of the scheduled chat the call changes or deletes; null for a new one. */
+  readonly current_name: string | null;
+  readonly name: string;
+  readonly instructions: string;
+  readonly provider: 'claude' | 'codex';
+  readonly model: string | null;
+  readonly approval_mode: ApprovalMode;
+  readonly vaults: VaultReach;
+  readonly timing: ScheduleTiming;
+  readonly paused: boolean;
+  /** For a change: the parts it changes. */
+  readonly changes: readonly ScheduleField[];
 }
 
 export interface Question {

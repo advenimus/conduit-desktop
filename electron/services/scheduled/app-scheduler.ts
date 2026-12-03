@@ -45,6 +45,7 @@ export function appScheduler(): Scheduler {
       if (win && !win.isDestroyed()) win.webContents.send(SCHEDULED_CHANGED_EVENT);
     },
   });
+  state.scheduledChats = scheduler;
   return scheduler;
 }
 

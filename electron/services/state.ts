@@ -65,6 +65,7 @@ import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
 import { lockWhenAccountEnds } from '../ipc/sign-out-lock.js';
 import { MainWindowRef } from './main-window.js';
+import type { ScheduledRequestDeps } from '../ipc-server/handlers/scheduled.js';
 
 const VAULT_NOT_OPEN_MESSAGE = 'This vault is not open.';
 
@@ -119,6 +120,8 @@ export class AppState {
   /** Saves what each chat publishes; flushed before quit. */
   chatRecorder: ChatRecorder;
   private readonly chatWorkListeners = new Set<() => void>();
+  /** The app's scheduled chats, for agents on the socket; null until the scheduler is made. */
+  scheduledChats: ScheduledRequestDeps['scheduler'] = null;
   approvalQueue: ApprovalQueue;
   authService: AuthService;
   teamService: TeamService;

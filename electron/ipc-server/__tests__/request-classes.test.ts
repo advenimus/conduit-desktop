@@ -11,6 +11,7 @@ import { ENTRY_REQUEST_TYPES } from '../handlers/entries.js';
 import { CREDENTIAL_REQUEST_TYPES } from '../handlers/credentials.js';
 import { DOCUMENT_REQUEST_TYPES } from '../handlers/documents.js';
 import { VNC_REQUEST_TYPES } from '../handlers/vnc.js';
+import { SCHEDULED_REQUEST_TYPES } from '../handlers/scheduled.js';
 import { actingSessionId } from '../agent-requests.js';
 
 const notOwn = { isOwnSession: () => false };
@@ -20,13 +21,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 function handledRequestTypes(): string[] {
   const source = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf-8');
   const cases = [...source.matchAll(/^\s*case '([A-Za-z]+)':/gm)].map((m) => m[1]);
-  return [...new Set([...cases, ...SECRET_REQUEST_TYPES, ...KNOWLEDGE_REQUEST_TYPES, ...ENTRY_REQUEST_TYPES, ...CREDENTIAL_REQUEST_TYPES, ...DOCUMENT_REQUEST_TYPES, ...VNC_REQUEST_TYPES])].sort();
+  return [...new Set([...cases, ...SECRET_REQUEST_TYPES, ...KNOWLEDGE_REQUEST_TYPES, ...ENTRY_REQUEST_TYPES, ...CREDENTIAL_REQUEST_TYPES, ...DOCUMENT_REQUEST_TYPES, ...VNC_REQUEST_TYPES, ...SCHEDULED_REQUEST_TYPES])].sort();
 }
 
 describe('which tool each request belongs to', () => {
   it('names a known tool for every request the server answers, so none skips the approval mode', () => {
     const types = handledRequestTypes();
-    expect(types.length).toBeGreaterThanOrEqual(79);
+    expect(types.length).toBeGreaterThanOrEqual(83);
     for (const type of types) {
       const tool = requestTool(type);
       expect([type, tool !== null && Object.hasOwn(TOOL_CLASSES, tool)]).toEqual([type, true]);
@@ -40,6 +41,7 @@ describe('approval classes and session claims', () => {
     'LocalShellCreate', 'ConnectionOpen', 'WebSessionCreate', 'CredentialCreate', 'CredentialDelete', 'EntryUpdateNotes',
     'DocumentCreate', 'DocumentUpdate', 'SshKeyGenerate', 'CommandExecute', 'KbImportNotes',
     'SecretCreate', 'SecretRotate', 'SecretCommit', 'SecretDiscard', 'SecretCapture',
+    'ScheduledChatCreate', 'ScheduledChatUpdate', 'ScheduledChatDelete',
   ]);
   const payload = { session_id: 's1', connection_id: 's1', id: 's1' };
 
@@ -62,6 +64,23 @@ describe('the tool class of a request on the socket', () => {
     expect(requestClass({ type: 'EntryList', payload: {} }, notOwn)).toBe('look');
     expect(requestClass({ type: 'TerminalExecute', payload: { session_id: 's1' } }, notOwn)).toBe('act');
     expect(requestClass({ type: 'CredentialDelete', payload: { id: 'c1' } }, notOwn)).toBe('always-ask');
+  });
+
+  it('makes creating, changing, pausing, resuming and deleting a scheduled chat always-ask, whatever the call says', () => {
+    const own = { isOwnSession: () => true };
+    for (const type of ['ScheduledChatCreate', 'ScheduledChatUpdate', 'ScheduledChatDelete']) {
+      for (const payload of [{}, { paused: true }, { paused: false }, { scheduled_chat_id: 's1', id: 's1', session_id: 's1' }]) {
+        expect([type, requestClass({ type, payload }, own)]).toEqual([type, 'always-ask']);
+        expect([type, requestClass({ type, payload }, notOwn)]).toEqual([type, 'always-ask']);
+      }
+    }
+    expect(requestTool('ScheduledChatCreate')).toBe('scheduled_chat_create');
+    expect(requestTool('ScheduledChatUpdate')).toBe('scheduled_chat_update');
+    expect(requestTool('ScheduledChatDelete')).toBe('scheduled_chat_delete');
+  });
+
+  it('makes listing the scheduled chats a Look', () => {
+    expect(requestClass({ type: 'ScheduledChatList', payload: {} }, notOwn)).toBe('look');
   });
 });
 

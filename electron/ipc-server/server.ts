@@ -32,14 +32,14 @@ import {
 import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
-import { describeRequest, requestTarget } from './request-detail.js';
+import { describeRequest, requestTargetId } from './request-detail.js';
 import { gateChatCall, type ChatGateDeps } from './chat-call-gate.js';
 import { toolCallPasses } from '../services/chats/tool-call-passes.js';
 import { chatApprovals } from '../services/chats/chat-approvals.js';
 import { requestAsset } from './request-asset.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
-import { runAsCaller } from '../services/request-caller.js';
+import { currentChat, runAsCaller } from '../services/request-caller.js';
 import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
@@ -54,6 +54,7 @@ import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { DOCUMENT_REQUEST_TYPES, handleDocumentRequest } from './handlers/documents.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
 import { handleVncRequest, VNC_REQUEST_TYPES } from './handlers/vnc.js';
+import { handleScheduledRequest, previewScheduledRequest, scheduledDeps, scheduleInQuestion, SCHEDULED_REQUEST_TYPES, withSchedule } from './handlers/scheduled.js';
 import { openEntrySession } from './handlers/open-entry.js';
 import { namesVault } from './session-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
@@ -115,7 +116,7 @@ function chatGateDeps(state: AppState, agent: AgentIdentity | null, reached: Rea
     passes: toolCallPasses,
     classOf: external.classOf,
     questionVault: () => reached.question(),
-    target: (request) => requestTarget(request.type, request.payload ?? {})?.id ?? null,
+    target: (request) => requestTargetId(request.type, request.payload ?? {}),
     asset: (request) => requestAsset(request.type, request.payload ?? {}, state.mcpConnections),
     rules: chatApprovals,
     describe: external.describe,
@@ -131,10 +132,13 @@ function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, rea
     openVault: () => reached.question(),
     lockedResponse: () => reached.locked(NO_VAULT_FOR_EXTERNAL_AGENTS),
     classOf: (request) => requestClass(request, { isOwnSession: (id) => sessionOpenedBy(state, id, agent) }),
-    describe: (request, toolClass) => describeRequest(request, toolClass, {
-      sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
-      entryName: (id) => entryName(reached, id),
-    }),
+    describe: (request, toolClass) => withSchedule(
+      describeRequest(request, toolClass, {
+        sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
+        entryName: (id) => entryName(reached, id),
+      }),
+      scheduleInQuestion(request, scheduledDeps(state, chatReaches.of(currentChat()?.id))),
+    ),
     asksItself: handlerAsksItself,
     queue: state.approvalQueue,
   };
@@ -190,6 +194,9 @@ async function answerRequest(
   const reached = resolution.vault;
   const mismatch = pairingRefusal(request, state, reached);
   if (mismatch) return mismatch;
+  // A scheduled chat call that could not run is refused before anyone is asked about it.
+  const preview = previewScheduledRequest(request, scheduledDeps(state, chatReaches.of(toolCallPasses.chatOf(request.token)?.id)));
+  if ('refused' in preview) return preview.refused;
 
   const agent = parseAgentIdentity(request.agent);
   const gate = { caller, agentName: conduitNameOf(request, externalAgents) ?? agentDisplayName(agent), connection: { stopped: signal, waiting } };
@@ -224,6 +231,7 @@ async function dispatchRequest(
   if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
   if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
   if (VNC_REQUEST_TYPES.has(request.type)) return handleVncRequest(request, state);
+  if (SCHEDULED_REQUEST_TYPES.has(request.type)) return handleScheduledRequest(request, scheduledDeps(state, chatReaches.of(currentChat()?.id)));
   try {
     switch (request.type) {
       // ---- Terminal operations ----
