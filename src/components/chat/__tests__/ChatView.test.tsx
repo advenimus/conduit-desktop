@@ -199,6 +199,16 @@ describe("saved chats in the Chat tab", () => {
     expect(await screen.findByText(/2 saved chats are damaged/)).toBeInTheDocument();
   });
 
+  it("leaves the pane as it is when the saved chat answer is not one", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    savedLatest(undefined);
+    render(<ChatView />);
+    await waitFor(() => expect(warn).toHaveBeenCalledWith("[chat] could not load the saved chat", expect.any(Error)));
+    expect(screen.getByText("Chat with Claude")).toBeInTheDocument();
+    expect(useChatStore.getState().saving).toBeNull();
+    warn.mockRestore();
+  });
+
   it("stays on the empty chat when nothing is saved", async () => {
     savedLatest({ status: "saved", damaged: 0, chat: null });
     render(<ChatView />);

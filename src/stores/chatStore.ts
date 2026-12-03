@@ -126,7 +126,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const before = get();
     let latest: LatestSavedChat;
     try {
-      latest = await invoke<LatestSavedChat>("chat_saved_latest");
+      const answer = await invoke<LatestSavedChat | null | undefined>("chat_saved_latest");
+      if (typeof answer?.status !== "string") throw new Error("The saved chat answer has no status.");
+      latest = answer;
     } catch (err) {
       console.warn("[chat] could not load the saved chat", err);
       return;
