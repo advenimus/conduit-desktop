@@ -98,7 +98,7 @@ function fakeState() {
   const sessions = new SessionRegistry();
   sessions.register({
     session_id: 's1', name: 'SSH web-01', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', created_at: 0,
-    origin: { vault: { kind: 'personal', path: '/v/Work.conduit' }, entryId: ENTRY, openedBy: MANUAL },
+    origin: { vault: { kind: 'personal', vaultId: 'lineage-work' }, entryId: ENTRY, openedBy: MANUAL },
   });
   const vault = fakeVault();
   return failing({
