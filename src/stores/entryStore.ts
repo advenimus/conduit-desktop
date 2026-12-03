@@ -12,6 +12,7 @@ import { describeGatewayAddress, gatewayIdOf, isRdGateway } from "../lib/rdpGate
 import { toast } from "../components/common/Toast";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { errorText } from "../lib/errorText";
+import { loginStaysInMain } from "../lib/loginInMain";
 import { isHiddenEntry } from "../lib/kb";
 import { entriesVaultId } from "./entryVault";
 import { vaultInvoke } from "../lib/vaultInvoke";
@@ -254,16 +255,24 @@ function rdpGatewayMetadata(gatewayId: string | undefined, entries: EntryMeta[])
   };
 }
 
+function loginReadInMain(entry: EntryMeta): boolean {
+  return loginStaysInMain(entry.entry_type);
+}
+
 /**
  * Shared connection logic used by openEntry and openEntryWithCredential.
  * Handles adding sessions and invoking protocol-specific IPC for SSH/RDP/VNC/Web.
+ * `credentialId` is a stored login the user picked; only its id crosses IPC.
  */
 async function connectEntry(
   entry: EntryMeta,
   cred: ResolvedCredential | null,
   sessionStore: ReturnType<typeof useSessionStore.getState>,
   vaultId: string | null,
+  credentialId?: string,
 ): Promise<void> {
+  const picked = credentialId ? { credentialId } : {};
+
   if (entry.entry_type === "document") {
     sessionStore.addSession({
       id: entry.id, type: "document", title: entry.name,
@@ -295,14 +304,10 @@ async function connectEntry(
     const contentEl = document.querySelector('[data-content-area]');
     const { width: w, height: h, desktopScaleFactor, deviceScaleFactor, effectiveHighDpi } = computeRdpDimensions(rdpCfg, contentEl);
 
+    // Only ids cross IPC: the main process reads the address and login from the vault.
     invoke<{ sessionId: string; width: number; height: number; mode: string }>("rdp_connect", {
       sessionId: entry.id,
-      host: entry.host,
       hostname: rdpCfg.hostname,
-      port: entry.port ?? 3389,
-      username: cred?.username ?? entry.username ?? "",
-      password: cred?.password ?? "",
-      domain: cred?.domain ?? entry.domain ?? undefined,
       width: w, height: h,
       enableNla: rdpCfg.enableNla,
       sharedFolders: rdpCfg.sharedFolders?.length ? rdpCfg.sharedFolders : undefined,
@@ -317,6 +322,7 @@ async function connectEntry(
       gatewayId,
       vaultId,
       entryId: entry.id,
+      ...picked,
     }).then((result) => {
       useSessionStore.getState().addSession({
         id: entry.id, type: "rdp", title: entry.name,
@@ -358,16 +364,12 @@ async function connectEntry(
       status: "connecting", entryId: entry.id, vaultId,
     });
     const entryConfig = entry.config as Record<string, unknown> | undefined;
+    // Only ids cross IPC: the main process reads the address and login from the vault.
     const realSessionId = await invoke<string>("ssh_session_create", {
-      host: entry.host,
-      port: entry.port ?? 22,
-      credentialId: entry.credential_id ?? null,
-      username: cred?.username ?? null,
-      password: cred?.password ?? null,
-      privateKey: cred?.private_key ?? null,
       sshAuthMethod: (entryConfig?.ssh_auth_method as string) ?? null,
       vaultId,
       entryId: entry.id,
+      ...picked,
     });
     sessionStore.replaceSessionId(entry.id, realSessionId, { status: "connected" });
     return;
@@ -744,7 +746,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     try {
       const vaultId = await targetVault(vaultIdArg);
-      const cred = await get().resolveCredential(id, vaultId);
+      const cred = loginReadInMain(entry) ? null : await get().resolveCredential(id, vaultId);
       await connectEntry(entry, cred, sessionStore, vaultId);
     } catch (err) {
       const msg = errorText(err, "Connection failed");
@@ -771,6 +773,10 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     try {
       const vaultId = await targetVault(vaultIdArg);
+      if (loginReadInMain(entry)) {
+        await connectEntry(entry, null, sessionStore, vaultId, credentialId);
+        return;
+      }
       const credDto = await vaultInvoke<CredentialDto>("credential_get", { id: credentialId }, vaultId);
       const cred: ResolvedCredential = {
         source: 'explicit',

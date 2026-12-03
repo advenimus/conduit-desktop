@@ -7,6 +7,7 @@ import { registerAiHandlers } from './ai.js';
 import { registerApprovalHandlers } from './approval.js';
 import { registerTrayHandlers } from './tray.js';
 import { registerEntryHandlers } from './entry.js';
+import { registerEntryLoginHandlers } from './entry-login.js';
 import { registerSecretHandlers } from './secrets.js';
 import { registerKnowledgeHandlers } from './knowledge.js';
 import { registerFolderHandlers } from './folder.js';
@@ -53,6 +54,7 @@ export function registerIpcHandlers(): void {
 
   // ── Entry commands (replaces connection) ──────────────────────────
   registerEntryHandlers();
+  registerEntryLoginHandlers();
   registerSecretHandlers();
   registerKnowledgeHandlers();
 

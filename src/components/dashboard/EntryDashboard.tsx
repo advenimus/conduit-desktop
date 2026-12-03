@@ -23,6 +23,8 @@ import ConnectionHistorySection from "./entry/ConnectionHistorySection";
 import { isCheckable } from "./reachability/reachabilityTarget";
 import { typeLabel } from "./home/entryDisplay";
 import { vaultInvoke } from "../../lib/vaultInvoke";
+import { copyEntryPassword } from "../../lib/entryLogin";
+import { loginStaysInMain } from "../../lib/loginInMain";
 
 const HISTORY_TYPES: ReadonlySet<string> = new Set(["ssh", "rdp", "vnc", "web", "command"]);
 
@@ -166,7 +168,9 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
   // Determine displayed username/password
   const displayUsername = credential?.username ?? entry.username;
-  const displayPassword = fullEntry?.password ?? credential?.password ?? null;
+  // An SSH or RDP password is never shown: the main process copies it.
+  const displayPassword = loginStaysInMain(entry.entry_type) ? null : (fullEntry?.password ?? credential?.password ?? null);
+  const hasPassword = !!displayPassword || !!credential?.has_password;
 
   return (
     <>
@@ -253,24 +257,26 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
                 }
               />
             )}
-            {entry.entry_type !== "document" && displayPassword && (
+            {entry.entry_type !== "document" && hasPassword && (
               <DetailRow
                 label="Password"
                 icon={<LockIcon size={16} />}
                 value={
                   <span className="font-mono">
-                    {showPassword ? displayPassword : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
+                    {showPassword && displayPassword ? displayPassword : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
                   </span>
                 }
                 actions={
                   <div className="flex items-center gap-0.5">
-                    <IconButton
-                      size="sm"
-                      icon={showPassword ? "eyeOff" : "eye"}
-                      label={showPassword ? "Hide password" : "Reveal password"}
-                      onClick={() => setShowPassword(!showPassword)}
-                    />
-                    <IconButton size="sm" icon="copy" label="Copy password" onClick={() => copyToClipboard(displayPassword, "Password")} />
+                    {displayPassword && (
+                      <IconButton
+                        size="sm"
+                        icon={showPassword ? "eyeOff" : "eye"}
+                        label={showPassword ? "Hide password" : "Reveal password"}
+                        onClick={() => setShowPassword(!showPassword)}
+                      />
+                    )}
+                    <IconButton size="sm" icon="copy" label="Copy password" onClick={() => void copyEntryPassword(entryId)} />
                     <IconButton
                       size="sm"
                       icon="history"

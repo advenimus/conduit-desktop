@@ -175,6 +175,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - AES-256 encryption via better-sqlite3
 - Master password-based key derivation
 - Per-vault encrypted database (local file)
+- **SSH and RDP logins stay in the main process**: opening an SSH or RDP entry (or reconnecting, or opening it with another stored login) sends only the vault, entry and stored login ids from the window; the main process reads the entry's saved address and login from the vault itself, checks the plan lock, and signs in. An address or login the window sends for an entry is ignored. Copy Password, Auto-type and the entry page's Copy password ask the main process, which copies or types the password itself; the window learns who signs in and whether there is a password or key, never the password, key or passphrase, and the entry page no longer reveals an SSH or RDP password. Quick Connect still sends what the user typed, once. The entry editor and password history still show the saved values to edit them
 
 ### Entry Types
 - SSH, RDP, VNC, Web connection entries
@@ -1046,6 +1047,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Auto-type credentials**: Right-click entry → "Auto-type" submenu to type credentials
   - Type Username, Type Password, or **Username → Tab → Password** (combined sequence)
   - Combined mode types username, sends Tab keystroke, then types password in one action
+  - The main process reads the login and does the typing (and the copying, for Copy Password), so the password never passes through the window
   - **In-session typing**: Types into the active Conduit session (RDP, SSH, VNC, Web, Local Shell) with 2-second delay
   - **Global typing**: When no active session, types into any focused external application (browser, terminal, etc.) with 3-second delay
   - OS-level keystroke simulation: AppleScript on macOS, Win32 SendInput via koffi FFI on Windows (Unicode KEYEVENTF_UNICODE for full character support regardless of keyboard layout)

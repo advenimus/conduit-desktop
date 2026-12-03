@@ -6,16 +6,25 @@ import { newHostKey } from './ssh-host-key.mjs';
 
 const require = createRequire(import.meta.url);
 
-/** Starts the server on 127.0.0.1 with a free port. Returns {port, received(), dropClients(), close()}. */
-export async function startRecordingSsh() {
+/**
+ * Starts the server on 127.0.0.1 with a free port. With `passwordOnly` it accepts only a password
+ * sign-in. Returns {port, received(), logins(), dropClients(), close()}.
+ */
+export async function startRecordingSsh({ passwordOnly = false } = {}) {
   const { Server } = require('ssh2');
   const hostKey = newHostKey();
   let received = '';
+  const logins = [];
   const clients = new Set();
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
     clients.add(client);
     client.on('close', () => clients.delete(client));
-    client.on('authentication', (auth) => auth.accept());
+    client.on('authentication', (auth) => {
+      if (auth.method === 'password') logins.push({ username: auth.username, password: auth.password });
+      // With passwordOnly the client must send its password, so a scenario can see which one it used.
+      if (passwordOnly && auth.method !== 'password') auth.reject(['password']);
+      else auth.accept();
+    });
     client.on('error', () => {});
     client.on('ready', () => {
       client.on('session', (accept) => {
@@ -36,6 +45,8 @@ export async function startRecordingSsh() {
   return {
     port: server.address().port,
     received: () => received,
+    /** The username and password of each password sign-in, in order. */
+    logins: () => [...logins],
     /** Ends every connection from the server's side, as a server that goes away does; it keeps listening. */
     dropClients: () => {
       for (const c of clients) c.end();

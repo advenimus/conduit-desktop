@@ -218,6 +218,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D19. Keychain and run-as-Node (spec 10.9).** Decided by the owner on 2026-12-03: fix before release. The Conduit program can no longer be started as plain Node, and the agent helper (MCP server) ships as its own small signed program. Ticket 102.
 - **D20. Linux with no system key store.** Decided by the owner on 2026-12-03: never store the session or team key unencrypted; on such computers the user signs in and unlocks again at each start, with a short note saying why. Ticket 104.
 - **D21. SSH and RDP passwords.** Decided by the owner on 2026-12-03: they stay in the main process, as VNC passwords do after 071; the window part never receives them. Ticket 103.
+- **Where the relay code lives.** Decided by the owner on 2026-12-03: the relay service code goes in this desktop repo next to `appwrite/` (public at release, like the backend). Real server addresses, proxy and monitoring config and any keys stay private (a private ops repo or the server only). Everything stays local until release.
 - **Windows and Linux testing.** Decided by the owner on 2026-12-03: build and test everything possible on this Mac first; at the very end a beta goes to the owner's Windows and Linux VMs.
 
 15 tickets wait on one of these decisions.

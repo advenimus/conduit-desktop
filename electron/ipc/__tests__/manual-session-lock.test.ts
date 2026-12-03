@@ -30,9 +30,10 @@ function vaultHolding(...ids: string[]) {
     isUnlocked: () => true,
     getEntryMeta: (id: string) => {
       if (!ids.includes(id)) throw new Error(`Entry not found: ${id}`);
-      return { name: id };
+      return { name: id, host: `${id}.lan` };
     },
     getCredential: () => ({ username: 'u', password: 'p' }),
+    resolveCredential: () => null,
     getFilePath: () => '/vaults/mine.conduit',
   };
 }

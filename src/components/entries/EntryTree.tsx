@@ -17,7 +17,7 @@ import ConflictDot from "../sync/ConflictDot";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { isAsset, startChatAboutAsset } from "../../lib/startChatAboutAsset";
 import { newEntrySubmenu, newFolderItem, newHereSubmenu, parseCreateAction, runCreateAction } from "./createMenu";
-import { getTypeableActiveSession, typeIntoActiveSession, typeUsernameTabPassword, globalTypeText, globalTypeUsernameTabPassword } from "../../utils/autotype";
+import { copyEntryPassword, typeEntryLogin } from "../../lib/entryLogin";
 import { toast } from "../common/Toast";
 import { generateTotpCode } from "../../lib/totp";
 import { openDashboardForEntry, openFolderView } from "../../lib/openDashboard";
@@ -424,15 +424,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     }
   }, [resolveCredential]);
 
-  const handleCopyPassword = useCallback(async (nodeId: string) => {
-    const cred = await resolveCredential(nodeId);
-    if (cred?.password) {
-      await navigator.clipboard.writeText(cred.password);
-      toast.success("Password copied");
-    } else {
-      toast.error("No password available");
-    }
-  }, [resolveCredential]);
+  const handleCopyPassword = useCallback((nodeId: string) => copyEntryPassword(nodeId, callVault), [callVault]);
 
   const handleToggleFavorite = useCallback((nodeId: string) => {
     const entry = entries.find((e) => e.id === nodeId);
@@ -764,52 +756,15 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         }
         break;
       }
-      case "autotype_username": {
-        const cred = await resolveCredential(node.id);
-        if (!cred?.username) { toast.error("No username available"); break; }
-        const hasSessionU = !!getTypeableActiveSession();
-        toast.info(hasSessionU ? "Typing in 2s — click the target field now" : "Typing in 3s — switch to the target app now");
-        try {
-          if (hasSessionU) {
-            await typeIntoActiveSession(cred.username);
-          } else {
-            await globalTypeText(cred.username);
-          }
-          toast.success("Username typed");
-        } catch (err) { toast.error(errorText(err, "Failed to type username")); }
+      case "autotype_username":
+        await typeEntryLogin(node.id, "username", callVault);
         break;
-      }
-      case "autotype_password": {
-        const cred = await resolveCredential(node.id);
-        if (!cred?.password) { toast.error("No password available"); break; }
-        const hasSessionP = !!getTypeableActiveSession();
-        toast.info(hasSessionP ? "Typing in 2s — click the target field now" : "Typing in 3s — switch to the target app now");
-        try {
-          if (hasSessionP) {
-            await typeIntoActiveSession(cred.password);
-          } else {
-            await globalTypeText(cred.password);
-          }
-          toast.success("Password typed");
-        } catch (err) { toast.error(errorText(err, "Failed to type password")); }
+      case "autotype_password":
+        await typeEntryLogin(node.id, "password", callVault);
         break;
-      }
-      case "autotype_username_tab_password": {
-        const cred = await resolveCredential(node.id);
-        if (!cred?.username) { toast.error("No username available"); break; }
-        if (!cred?.password) { toast.error("No password available"); break; }
-        const hasSessionB = !!getTypeableActiveSession();
-        toast.info(hasSessionB ? "Typing in 2s — click the target field now" : "Typing in 3s — switch to the target app now");
-        try {
-          if (hasSessionB) {
-            await typeUsernameTabPassword(cred.username, cred.password);
-          } else {
-            await globalTypeUsernameTabPassword(cred.username, cred.password);
-          }
-          toast.success("Credentials typed");
-        } catch (err) { toast.error(errorText(err, "Failed to type credentials")); }
+      case "autotype_username_tab_password":
+        await typeEntryLogin(node.id, "username_tab_password", callVault);
         break;
-      }
       case "favorite":
         handleToggleFavorite(node.id);
         break;

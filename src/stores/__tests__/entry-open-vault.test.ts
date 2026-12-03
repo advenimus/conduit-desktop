@@ -83,6 +83,27 @@ describe("opening an entry names the vault it is in", () => {
     expect(sent("ssh_session_create")).toMatchObject({ vaultId: "lin-A", entryId: "e-ssh" });
   });
 
+  it.each(["ssh", "rdp"])("a %s entry opens with only its ids: the main process reads its address and login from the vault", async (type) => {
+    await useEntryStore.getState().openEntry(`e-${type}`);
+    await vi.waitFor(() => sent(OPENS[type]));
+
+    const calls = invoke.mock.calls.map((c) => c[0]);
+    expect(calls).not.toContain("entry_resolve_credential");
+    const args = sent(OPENS[type]);
+    expect(args).toMatchObject({ vaultId: "lin-A", entryId: `e-${type}` });
+    for (const key of ["host", "port", "username", "password", "privateKey", "domain", "credentialId"]) expect(args).not.toHaveProperty(key);
+  });
+
+  it.each(["ssh", "rdp"])("a %s entry opened with another stored login names that login, not its password", async (type) => {
+    await useEntryStore.getState().openEntryWithCredential(`e-${type}`, "cred-1");
+    await vi.waitFor(() => sent(OPENS[type]));
+
+    expect(invoke.mock.calls.map((c) => c[0])).not.toContain("credential_get");
+    const args = sent(OPENS[type]);
+    expect(args).toMatchObject({ vaultId: "lin-A", entryId: `e-${type}`, credentialId: "cred-1" });
+    for (const key of ["username", "password", "privateKey", "domain"]) expect(args).not.toHaveProperty(key);
+  });
+
   it("a reconnect names the vault again", async () => {
     await useEntryStore.getState().openEntry("e-vnc");
     invoke.mockClear();
