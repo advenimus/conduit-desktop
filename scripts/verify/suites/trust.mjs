@@ -76,8 +76,8 @@ async function restartScenario(ctx) {
   const restarted = await restartDevice(ctx, device);
   ctx.check(restarted.pid !== device.pid && !processAlive(device), `a new app process (${device.pid} -> ${restarted.pid})`);
   ctx.checkEqual(await ctx.ui.invoke(restarted, 'vault_is_unlocked'), false, 'after a restart the vault is locked (no trust yet)');
-  // A relaunched local-mode device shows the sign-in screen first.
-  await flows.enterLocalMode(restarted);
+  // A relaunched local-mode device stays in local mode: the Vault Hub, no sign-in screen.
+  await flows.waitForScreen(restarted, 'hub');
   await flows.openVault(restarted, file, PASSWORD, { expect: 'unlocked' });
   const names = (await flows.listEntries(restarted)).map((e) => e.name);
   ctx.check(names.includes(entry.name), `the entry saved before the restart is there: ${JSON.stringify(names)}`);
