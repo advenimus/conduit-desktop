@@ -4,11 +4,11 @@ import { OPEN_SESSIONS_CHANGED_EVENT, useOpenSessionsStore, watchOpenSessions } 
 
 const NAS = {
   sessionId: "s-1", name: "nas-01", connectionType: "ssh",
-  vault: { kind: "personal", vaultId: "lineage-1" }, entryId: "e-1", openedBy: { kind: "manual" },
+  vault: { kind: "personal", vaultId: "lineage-1" }, entryId: "e-1", openedBy: { kind: "manual" }, takenOver: false,
 };
 const DC = {
   sessionId: "s-2", name: "hd-dc01", connectionType: "rdp",
-  vault: { kind: "team", vaultId: "tv-1" }, entryId: "e-2", openedBy: { kind: "external_agent", name: "Claude Code" },
+  vault: { kind: "team", vaultId: "tv-1" }, entryId: "e-2", openedBy: { kind: "external_agent", name: "Claude Code" }, takenOver: true,
 };
 
 const pushed = new Map<string, (payload: unknown) => void>();
@@ -48,6 +48,8 @@ describe("open sessions store", () => {
     pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.([NAS]);
     pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.({ sessions: [] });
     pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.([{ sessionId: "x" }]);
+    pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.([{ ...DC, takenOver: "yes" }]);
+    pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.([{ ...DC, takenOver: undefined }]);
     listed = null;
     await useOpenSessionsStore.getState().refresh();
     stop();

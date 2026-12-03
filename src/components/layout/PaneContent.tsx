@@ -17,9 +17,23 @@ import FolderDashboard from "../dashboard/FolderDashboard";
 import DashboardOverview from "../dashboard/DashboardOverview";
 import { Spinner } from "../ui";
 import ChatView from "../chat/ChatView";
-import ManualSessionBar from "../sessions/ManualSessionBar";
-import { isAsset } from "../../lib/startChatAboutAsset";
 import { dashboardViewOf } from "../../lib/dashboardSessions";
+import SessionDriverBar from "../sessions/SessionDriverBar";
+import WatchOnlyGuard from "../sessions/WatchOnlyGuard";
+import { useWatchOnly } from "../../lib/sessionDriving";
+
+/** Session kinds with one bar over their tab (who drives it, or Start a chat about a manual session's asset), the user's input held while an agent drives. */
+const DRIVABLE: ReadonlySet<string> = new Set(["local_shell", "ssh", "rdp", "vnc", "web"]);
+
+function DrivenSession({ sessionId, children }: { sessionId: string; children: ReactNode }) {
+  const watchOnly = useWatchOnly(sessionId);
+  return (
+    <div data-cv-driven-session={sessionId} className="flex h-full w-full min-w-0 flex-col">
+      <SessionDriverBar sessionId={sessionId} />
+      <WatchOnlyGuard watchOnly={watchOnly}>{children}</WatchOnlyGuard>
+    </div>
+  );
+}
 
 interface PaneContentProps {
   paneId: string;
@@ -166,11 +180,8 @@ export default function PaneContent({ paneId, isFocused }: PaneContentProps) {
               display: session.id === paneActiveSessionId ? "flex" : "none",
             }}
           >
-            {isAsset(session.type) ? (
-              <div className="flex h-full w-full min-w-0 flex-col">
-                <ManualSessionBar sessionId={session.id} />
-                <div className="flex min-h-0 w-full flex-1">{renderSessionView(session)}</div>
-              </div>
+            {DRIVABLE.has(session.type) ? (
+              <DrivenSession sessionId={session.id}>{renderSessionView(session)}</DrivenSession>
             ) : (
               renderSessionView(session)
             )}

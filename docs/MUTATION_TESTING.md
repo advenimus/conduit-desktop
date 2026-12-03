@@ -32,6 +32,8 @@ Codex chats joined with two parts: the settings every Codex chat sends and the c
 
 Claude chat tool calls asking the user joined with four parts: the passes a user's Once opens for one call (`electron/services/chats/tool-call-passes.ts`, 100 percent), the chat's tool approval callback (`electron/services/chats/chat-tool-approval.ts`, 97.26), the main-process check of a chat's requests (`electron/ipc-server/chat-call-gate.ts`, 100) and the question built from an MCP tool call (`electron/ipc-server/tool-call-question.ts`, 97.10). The survivors are harmless: dropping the second "chat ended" check in `end()` only calls the release and the deny again, which find nothing left to do; reading a closed session as type `""` instead of `ConnectionClose` still finds the session by its `connection_id`, so the same vault and asset are named; and dropping `?.` on the vault in the entry name lookup throws inside the `try`, which answers null as before.
 
+Take over and Hand back joined with three parts at 100 percent: who drives each open session and Take over and Hand back themselves (`electron/services/session-drivers.ts`), the refusal of every agent's acting request on a session the user took over (`electron/ipc-server/taken-over.ts`), and telling an agent's input to a web page from the user's (`electron/services/web/agent-input.ts`). The taken-over check keeps two guards that each stop a session replaced under the same id from staying taken over (the record's identity, and forgetting the session when the record changes); the tests reach each one on its own.
+
 | Module | Score | Survived | No coverage |
 |---|---|---|---|
 | `electron/services/secrets/secret-scrubber.ts` | 72.97 | 19 | 1 |

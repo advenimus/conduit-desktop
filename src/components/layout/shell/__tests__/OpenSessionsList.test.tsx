@@ -11,15 +11,15 @@ vi.mock("../../../common/Toast", () => ({ toast: { info: vi.fn(), success: vi.fn
 
 const NAS: OpenSession = {
   sessionId: "s-nas", name: "nas-01", connectionType: "ssh",
-  vault: { kind: "personal", vaultId: "lineage-1" }, entryId: "e-1", openedBy: { kind: "manual" },
+  vault: { kind: "personal", vaultId: "lineage-1" }, entryId: "e-1", openedBy: { kind: "manual" }, takenOver: false,
 };
 const DC: OpenSession = {
   sessionId: "s-dc", name: "hd-dc01", connectionType: "rdp",
-  vault: { kind: "team", vaultId: "tv-1" }, entryId: "e-2", openedBy: { kind: "external_agent", name: "Claude Code" },
+  vault: { kind: "team", vaultId: "tv-1" }, entryId: "e-2", openedBy: { kind: "external_agent", name: "Claude Code" }, takenOver: false,
 };
 const PORTAL: OpenSession = {
   sessionId: "s-web", name: "Web portal.example", connectionType: "web",
-  vault: null, entryId: null, openedBy: { kind: "external_agent", name: null },
+  vault: null, entryId: null, openedBy: { kind: "external_agent", name: null }, takenOver: false,
 };
 
 function setup(sessions: OpenSession[]) {

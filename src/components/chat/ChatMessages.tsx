@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { Spinner, IconSlot, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
+import { OpenedSessionCard } from "./SessionCard";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -27,7 +28,14 @@ function AgentMessage({ blocks, working }: { blocks: AgentBlock[]; working: bool
     <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
       {blocks.map((block, i) => {
         if (block.kind === "text") return <TextBlock key={i} content={block.text} />;
-        if (block.kind === "tool") return <ToolRow key={i} block={block} />;
+        if (block.kind === "tool") {
+          return (
+            <Fragment key={i}>
+              <ToolRow block={block} />
+              <OpenedSessionCard block={block} />
+            </Fragment>
+          );
+        }
         return working && i === blocks.length - 1 ? (
           <p key={i} className="text-label italic text-ink-faint">Thinking</p>
         ) : null;

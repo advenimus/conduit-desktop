@@ -141,7 +141,15 @@ export class TerminalManager implements EndsSessions {
    * @param getMainWindow  Getter that returns the current BrowserWindow
    *                       (or null if none exists yet).
    */
-  constructor(getMainWindow: () => BrowserWindow | null) {
+  /**
+   * @param answersQueries  True while the main process, not the window, answers the program's
+   *                        questions to the terminal: while an agent drives the session, the
+   *                        window's input (its replies included) is refused.
+   */
+  constructor(
+    getMainWindow: () => BrowserWindow | null,
+    private readonly answersQueries: (sessionId: string) => boolean = () => false,
+  ) {
     this.getMainWindow = getMainWindow;
   }
 
@@ -202,6 +210,7 @@ export class TerminalManager implements EndsSessions {
     };
     pty.pty.onData((data: string) => this.ingest(entry, data));
     pty.pty.onExit(() => this.ended(id, entry));
+    this.answerQueries(id, entry);
     this.sessions.set(id, entry);
     return entry;
   }
@@ -232,6 +241,7 @@ export class TerminalManager implements EndsSessions {
     // keeps multi-byte characters intact across chunk boundaries.
     session.on('data', (data: Buffer) => this.ingest(entry, decoder.write(data)));
     session.on('close', () => this.ended(id, entry));
+    this.answerQueries(id, entry);
 
     try {
       await session.connect();
@@ -492,6 +502,14 @@ export class TerminalManager implements EndsSessions {
       exec: null,
       closed: false,
     };
+  }
+
+  private answerQueries(sessionId: string, entry: SessionEntry): void {
+    entry.mirror.onReply((reply) => {
+      if (entry.closed || !this.answersQueries(sessionId)) return;
+      if (entry.kind === 'local') entry.pty.pty.write(reply);
+      else entry.session.write(Buffer.from(reply, 'utf-8'));
+    });
   }
 
   private requireSession(sessionId: string): SessionEntry {

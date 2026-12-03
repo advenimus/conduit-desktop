@@ -10,6 +10,7 @@ import { handlerAsksItself, toolRequest } from './request-classes.js';
 import { describeRequest, requestTarget } from './request-detail.js';
 import type { RequestVault, RequestVaultState } from './request-vault.js';
 import { chooseVaultOf } from './session-vault.js';
+import { takenOverRefusal, type TakenOverLookup } from './taken-over.js';
 
 type Payload = Record<string, unknown>;
 
@@ -20,15 +21,17 @@ const utf8 = new TextEncoder();
 
 /** The request the MCP server sends for the call, with the payload fields it renames. */
 export function requestOfCall(tool: string, input: Payload): { type: string; payload: Payload } {
+  // Tools name a session `connection_id`; most socket requests name it `session_id`.
+  const named = typeof input.connection_id === 'string' && input.session_id === undefined ? { ...input, session_id: input.connection_id } : input;
   if (tool === 'terminal_send_keys') {
     const waits = typeof input.wait_ms === 'number' && input.wait_ms > 0;
     const keys = typeof input.keys === 'string' ? input.keys : '';
-    return { type: waits ? 'TerminalSendKeys' : 'TerminalWrite', payload: { ...input, data: [...utf8.encode(keys)] } };
+    return { type: waits ? 'TerminalSendKeys' : 'TerminalWrite', payload: { ...named, data: [...utf8.encode(keys)] } };
   }
-  if (tool === 'connection_close') return { type: 'ConnectionClose', payload: { ...input, id: input.connection_id } };
-  if (tool === 'secret_reveal') return { type: 'CredentialGet', payload: { ...input, reveal: true } };
+  if (tool === 'connection_close') return { type: 'ConnectionClose', payload: { ...named, id: input.connection_id } };
+  if (tool === 'secret_reveal') return { type: 'CredentialGet', payload: { ...named, reveal: true } };
   const type = Object.hasOwn(SENDS, tool) ? SENDS[tool] : (toolRequest(tool) ?? tool);
-  return { type, payload: input };
+  return { type, payload: named };
 }
 
 /** The call's handler asks the user itself before it acts (revealing a secret). */
@@ -45,9 +48,15 @@ function entryName(reached: RequestVault<unknown>, entryId: string): string | nu
   }
 }
 
-export function describeToolCall(tool: string, input: Payload, state: RequestVaultState): DescribedCall {
+/** What a chat's question reads: the open vaults and sessions, and which sessions the user took over. */
+export type ToolCallState = RequestVaultState & TakenOverLookup;
+
+export function describeToolCall(tool: string, input: Payload, state: ToolCallState): DescribedCall {
   const toolClass = toolCallClass(tool, input);
   const request = requestOfCall(tool, input);
+  // The main process would refuse it, so the user is never asked about it.
+  const takenOver = takenOverRefusal(request, state);
+  if (takenOver) return { kind: 'refused', message: takenOver.payload.message };
   const resolution = chooseVaultOf(request, state);
   if (resolution.kind === 'refused') return { kind: 'refused', message: String((resolution.response.payload as { message?: unknown }).message) };
   const reached = resolution.vault;

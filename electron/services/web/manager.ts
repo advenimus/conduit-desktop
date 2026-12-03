@@ -8,6 +8,7 @@
  * Port of crates/conduit-web/src/session.rs + src-tauri/src/commands/web.rs
  */
 
+import { guardUserInput } from './agent-input.js';
 import { BrowserWindow, WebContentsView, app, session as electronSession, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -81,6 +82,8 @@ type AutofillConfig = { usernameSelector?: string; passwordSelector?: string; su
 /** Maximum number of sub-tabs per session */
 const MAX_TABS_PER_SESSION = 12;
 
+const PREVIEW_JPEG_QUALITY = 60;
+
 export class WebSessionManager implements EndsSessions {
   private sessions = new Map<string, WebSession>();
   private readonly ends = new SessionEnds();
@@ -111,7 +114,12 @@ export class WebSessionManager implements EndsSessions {
   /** Whether the global will-download handler has been registered */
   private downloadHandlerRegistered = false;
 
-  constructor(getMainWindow: () => BrowserWindow | null, host: ViewHost | null) {
+  /** userMayAct: false while an agent drives the session, when the user's keys and clicks stop before its pages. */
+  constructor(
+    getMainWindow: () => BrowserWindow | null,
+    host: ViewHost | null,
+    private readonly userMayAct: (sessionId: string) => boolean = () => true,
+  ) {
     this.getMainWindow = getMainWindow;
     this.host = host;
   }
@@ -470,6 +478,17 @@ export class WebSessionManager implements EndsSessions {
       throw new Error(`capturePage returned empty image for session ${sessionId}`);
     }
     return `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}`;
+  }
+
+  /** A small JPEG of the active tab for a session card, or '' when there is none to show. */
+  async capturePreview(sessionId: string, width: number): Promise<string> {
+    if (this.wv2Sessions.has(sessionId)) return '';
+    const view = this.sessions.get(sessionId)?.getActiveTab()?.view;
+    if (!view || view.webContents.isDestroyed()) return '';
+    const image = await capturePageReliably(view.webContents);
+    if (image.isEmpty()) return '';
+    const small = image.getSize().width > width ? image.resize({ width, quality: 'good' }) : image;
+    return `data:image/jpeg;base64,${small.toJPEG(PREVIEW_JPEG_QUALITY).toString('base64')}`;
   }
 
   /** Capture a screenshot of the active tab, then hide it. Returns a data URL. */
@@ -1331,6 +1350,8 @@ export class WebSessionManager implements EndsSessions {
     const sessionId = session.id;
     const tabId = tab.id;
     const webContentsId = view.webContents.id;
+
+    guardUserInput(view.webContents, () => this.userMayAct(sessionId));
 
     // ── The page closed itself (window.close()) ──
     view.webContents.once('destroyed', () => {

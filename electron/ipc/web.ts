@@ -8,9 +8,13 @@
 
 import { ipcMain, dialog, shell } from 'electron';
 import { AppState } from '../services/state.js';
+import { handleUserInput } from './user-input.js';
 import { webSessionRecord } from '../services/session-record.js';
 import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
+
+/** Session cards show a page no wider than this. */
+const PREVIEW_MAX_WIDTH = 640;
 
 export function registerWebHandlers(): void {
   const state = AppState.getInstance();
@@ -102,6 +106,11 @@ export function registerWebHandlers(): void {
     return state.webManager.capturePage(sessionId);
   });
 
+  ipcMain.handle('web_session_preview', async (_e, args) => {
+    const { sessionId, width } = args ?? {};
+    return state.webManager.capturePreview(sessionId, typeof width === 'number' && width > 0 ? Math.min(width, PREVIEW_MAX_WIDTH) : PREVIEW_MAX_WIDTH);
+  });
+
   ipcMain.handle('web_session_capture_and_hide', async (_e, args) => {
     const { sessionId } = args ?? {};
     return state.webManager.captureAndHide(sessionId);
@@ -117,7 +126,7 @@ export function registerWebHandlers(): void {
     state.webManager.acceptCert(sessionId);
   });
 
-  ipcMain.handle('web_session_navigate', async (_e, args) => {
+  handleUserInput('web_session_navigate', async (_e, args) => {
     const { sessionId, url } = args ?? {};
     await state.webManager.navigate(sessionId, url);
   });
@@ -152,7 +161,7 @@ export function registerWebHandlers(): void {
     return state.webManager.listSessions();
   });
 
-  ipcMain.handle('web_session_autofill', async (_e, args) => {
+  handleUserInput('web_session_autofill', async (_e, args) => {
     const { sessionId, entryId } = args ?? {};
     console.log(`[autofill] IPC web_session_autofill: sessionId=${sessionId?.slice(0, 8)} entryId=${entryId?.slice(0, 8)}`);
 
@@ -204,11 +213,11 @@ export function registerWebHandlers(): void {
     return result;
   });
 
-  ipcMain.handle('web_session_type', async (_e, args: { sessionId: string; text: string }) => {
+  handleUserInput('web_session_type', async (_e, args: { sessionId: string; text: string }) => {
     await state.webManager.typeText(args.sessionId, args.text);
   });
 
-  ipcMain.handle('web_session_send_key', async (_e, args: {
+  handleUserInput('web_session_send_key', async (_e, args: {
     sessionId: string;
     key: string;
     modifiers?: string[];
@@ -218,7 +227,7 @@ export function registerWebHandlers(): void {
   });
 
   // ── Selector picker ───────────────────────────────────────────
-  ipcMain.handle('web_session_start_picker', async (_e, args) => {
+  handleUserInput('web_session_start_picker', async (_e, args) => {
     const { sessionId } = args ?? {};
     return state.webManager.startSelectorPicker(sessionId);
   });
@@ -250,38 +259,38 @@ export function registerWebHandlers(): void {
 
   // ── Tab management ────────────────────────────────────────────
 
-  ipcMain.handle('web_session_create_tab', async (_e, args) => {
+  handleUserInput('web_session_create_tab', async (_e, args) => {
     const { sessionId, url } = args ?? {};
     const tabId = state.webManager.createTab(sessionId, url);
     return { tabId };
   });
 
-  ipcMain.handle('web_session_close_tab', async (_e, args) => {
+  handleUserInput('web_session_close_tab', async (_e, args) => {
     const { sessionId, tabId } = args ?? {};
     return state.webManager.closeTab(sessionId, tabId);
   });
 
-  ipcMain.handle('web_session_switch_tab', async (_e, args) => {
+  handleUserInput('web_session_switch_tab', async (_e, args) => {
     const { sessionId, tabId } = args ?? {};
     state.webManager.switchTab(sessionId, tabId);
   });
 
-  ipcMain.handle('web_session_go_back', async (_e, args) => {
+  handleUserInput('web_session_go_back', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.goBack(sessionId);
   });
 
-  ipcMain.handle('web_session_go_forward', async (_e, args) => {
+  handleUserInput('web_session_go_forward', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.goForward(sessionId);
   });
 
-  ipcMain.handle('web_session_reload', async (_e, args) => {
+  handleUserInput('web_session_reload', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.reload(sessionId);
   });
 
-  ipcMain.handle('web_session_stop', async (_e, args) => {
+  handleUserInput('web_session_stop', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.stopLoading(sessionId);
   });

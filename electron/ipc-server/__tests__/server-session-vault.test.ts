@@ -137,6 +137,7 @@ function makeState() {
       sendMcpRequest: async (id: string, _kind: string, args: { text: string }) => { typed.push({ session: id, text: args.text }); },
     },
     pages,
+    sessionDrivers: { isTakenOver: () => false },
     webManager: {
       listSessions: () => [...pages.keys()].map((id) => ({ id, state: 'connected', url: pages.get(id) as string, title: '' })),
       getUrl: (id: string) => {

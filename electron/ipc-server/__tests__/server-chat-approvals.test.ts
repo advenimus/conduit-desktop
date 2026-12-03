@@ -32,8 +32,11 @@ function fakeState() {
     getCredential: () => ({ id: SECRET_ID, name: 'root', password: 'hunter2-value', username: null, domain: null }),
   };
   const mcpConnections = new Map([['manual', { name: 'SSH manual', origin: { openedBy: { kind: 'manual' } } }]]);
+  const takenOver = new Set<string>();
   return {
     ran,
+    takeOver: (id: string) => takenOver.add(id),
+    sessionDrivers: { isTakenOver: (id: string) => takenOver.has(id) },
     approvalQueue: new ApprovalQueue(),
     vault,
     openVaults: oneOpenVault(vault),
@@ -127,6 +130,15 @@ describe("a chat's requests on the socket", () => {
     expect((await call('TerminalWrite', { session_id: 'manual', data: [120] })).payload).toMatchObject({ code: 'CHAT_ENDED' });
     expect(state.ran).toEqual([]);
     expect(state.approvalQueue.listPending()).toEqual([]);
+  });
+
+  it('are refused at once on a session the user took over, before any question in the chat', async () => {
+    state.takeOver('manual');
+    expect((await call('TerminalWrite', { session_id: 'manual', data: [120] })).payload).toMatchObject({ code: 'SESSION_TAKEN_OVER' });
+    book.open({ toolUseId: 'toolu_1', tool: 'terminal_send_keys', vaultId: VAULT_ID, targetId: 'manual' });
+    expect((await call('TerminalWrite', { session_id: 'manual', data: [120] })).payload).toMatchObject({ code: 'SESSION_TAKEN_OVER' });
+    expect(state.approvalQueue.listPending()).toEqual([]);
+    expect(state.ran).toEqual([]);
   });
 
   it("leave a terminal chat to the external agent approval mode: no pass, no chat card", async () => {

@@ -3,7 +3,7 @@
 // vault and asset the call's requests will reach, and the pass the answer opens covers exactly the
 // requests the MCP server then sends for that call.
 import { describe, expect, it } from 'vitest';
-import { callAsksItself, describeToolCall } from '../tool-call-question.js';
+import { callAsksItself, describeToolCall, type ToolCallState } from '../tool-call-question.js';
 import { requestClass, requestTool } from '../request-classes.js';
 import { requestTarget } from '../request-detail.js';
 import { OpenVaultRegistry } from '../../services/open-vaults.js';
@@ -33,8 +33,9 @@ function setup(opts: { clinic?: boolean } = {}) {
   if (opts.clinic !== false) registry.open({ id: 'tv-clinic', kind: 'team', vault: fakeVault('/v/clinic.conduit', { 'entry-9': 'Front desk PC' }), name: 'Clinic', teamId: 't1' });
   const sessions = new SessionRegistry();
   sessions.register({ session_id: 's-1', name: 'web-01', connection_type: 'ssh', host: null, port: null, status: 'connected', created_at: 0, origin: { vault: WORK, entryId: 'entry-1', openedBy: MANUAL } });
-  const state = { openVaults: registry, mcpConnections: sessions } as unknown as RequestVaultState;
-  return { state, registry };
+  const takenOver = new Set<string>();
+  const state = { openVaults: registry, mcpConnections: sessions, sessionDrivers: { isTakenOver: (id: string) => takenOver.has(id) } } as unknown as ToolCallState;
+  return { state, registry, takeOver: (id: string) => takenOver.add(id) };
 }
 
 function asked(call: DescribedCall) {
@@ -105,8 +106,16 @@ describe('what a question about a tool call names', () => {
     expect(asked(describeToolCall('terminal_send_keys', { connection_id: 's-1', keys: 42 }, state)).detail.summary).toBeNull();
   });
 
+  it('is refused, without a question, when the call would act in a session the user took over; reading it still asks', () => {
+    const { state, takeOver } = setup();
+    takeOver('s-1');
+    const call = describeToolCall('terminal_execute', { connection_id: 's-1', command: 'df -h' }, state);
+    expect(call).toEqual({ kind: 'refused', message: expect.stringContaining('The user took over this session (web-01)') });
+    expect(asked(describeToolCall('terminal_read_pane', { connection_id: 's-1' }, state)).detail.target).toBe('web-01');
+  });
+
   it('has no vault when none is open', () => {
-    const state = { openVaults: new OpenVaultRegistry(), mcpConnections: new SessionRegistry() } as unknown as RequestVaultState;
+    const state = { openVaults: new OpenVaultRegistry(), mcpConnections: new SessionRegistry(), sessionDrivers: { isTakenOver: () => false } } as unknown as ToolCallState;
     expect(asked(describeToolCall('local_shell_create', {}, state)).vault).toBeNull();
   });
 
