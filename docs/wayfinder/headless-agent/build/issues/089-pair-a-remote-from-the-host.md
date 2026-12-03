@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** [findings/085-handshake-library.md](../findings/085-handshake-library.md), test vectors in [findings/085-vectors/](../findings/085-vectors/). Short answer: no library; build `Noise_IKpsk1_25519_AESGCM_SHA256` as small pure main-process modules on `node:crypto` (only X25519, AES-256-GCM, SHA-256 and HMAC exist in Electron's crypto), held to the upstream and Conduit vectors; QR carries the pairing id, host link key, a one-time secret and the expiry; the 6-digit code comes from the handshake hash; link keys are sealed with the async secure store.
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Server: pairing rows are created only for the same account and refused after the QR expires.
 - [ ] Unit: codes match only on a real pair; keys are fresh per link; a replayed message is refused.
