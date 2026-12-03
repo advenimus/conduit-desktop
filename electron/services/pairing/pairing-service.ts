@@ -105,6 +105,15 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
   /** Starts run one at a time: a second one waits, then ends the first. */
   let queue: Promise<unknown> = Promise.resolve();
 
+  /** A backend call that never throws: a failure to reach the backend comes back as an error like any other. */
+  async function call(fn: string, args: Record<string, unknown>): Promise<RpcResult> {
+    try {
+      return await deps.rpc(fn, args);
+    } catch (err) {
+      return { data: null, error: { code: 'unreachable', message: err instanceof Error ? err.name : 'Error' } };
+    }
+  }
+
   const show = (view: PairingWindowView): PairingWindowView => {
     current = view;
     deps.emit(view);
@@ -112,7 +121,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
   };
 
   async function cancelOnServer(id: string): Promise<void> {
-    const { error } = await deps.rpc('pairing_cancel', { p_id: id });
+    const { error } = await call('pairing_cancel', { p_id: id });
     if (error) console.warn('[pairing] ending a pairing on the server failed', { code: error.code });
   }
 
@@ -154,9 +163,11 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       send(r, r.machine.end('failed'));
       return close(r, failed('save-failed'), true);
     }
-    const { error } = await deps.rpc('pairing_confirm', { p_id: r.id, p_remote_name: link.remoteName });
+    const { error } = await call('pairing_confirm', { p_id: r.id, p_remote_name: link.remoteName });
     if (error) {
-      await deps.links.remove(r.account, link.linkId);
+      await deps.links.remove(r.account, link.linkId).catch((err: unknown) => {
+        console.warn('[pairing] dropping link keys the server did not confirm failed', { name: err instanceof Error ? err.name : 'Error' });
+      });
       send(r, r.machine.end(error.code === 'P0001' ? 'expired' : 'failed'));
       return close(r, failed(error.code === 'P0001' ? 'expired' : 'offline'), false);
     }
@@ -175,7 +186,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
   async function begin(account: string): Promise<PairingWindowView> {
     if (!(await deps.links.canKeep())) return show(failed('key-store'));
     const hostId = await deps.hostId();
-    const { data, error } = await deps.rpc('pairing_start', { p_host_id: hostId, p_host_name: deps.hostName() });
+    const { data, error } = await call('pairing_start', { p_host_id: hostId, p_host_name: deps.hostName() });
     const started = (data ?? {}) as { id?: unknown; expires_at?: unknown; server_now?: unknown };
     if (error || typeof started.id !== 'string' || typeof started.expires_at !== 'string' || typeof started.server_now !== 'string') {
       if (error?.code === '42501') return show(failed('plan'));

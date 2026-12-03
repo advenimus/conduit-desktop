@@ -20,7 +20,7 @@ interface FakeLink {
   state(state: 'waiting' | 'stopped', detail?: string): void;
 }
 
-function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknown>) => RpcResult>>; canKeep?: boolean; account?: string | null; addFails?: boolean; addGate?: Promise<void>; hostIdFails?: boolean } = {}) {
+function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknown>) => RpcResult>>; canKeep?: boolean; account?: string | null; addFails?: boolean; addGate?: Promise<void>; hostIdFails?: boolean; removeFails?: boolean } = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const views: PairingWindowView[] = [];
   const kept: LinkRecord[] = [];
@@ -44,7 +44,10 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
       kept.push(link);
     },
     list: async () => kept,
-    remove: async (_account, linkId) => void removed.push(linkId),
+    remove: async (_account, linkId) => {
+      if (opts.removeFails) throw new Error('disk gone');
+      removed.push(linkId);
+    },
   };
   const deps: PairingServiceDeps = {
     account: () => (opts.account === undefined ? 'user-a' : opts.account),
@@ -324,6 +327,23 @@ describe('pairing a phone from the host app', () => {
     expect(w.removed).toEqual([PAIRING_ID]);
     expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'cancel' });
     expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_confirm']);
+  });
+
+  it('ends with a failure, never stuck, when the backend cannot be reached or the kept copy cannot be dropped', async () => {
+    const thrown = world({ rpc: { pairing_start: () => { throw new TypeError('fetch failed'); } } });
+    expect(await thrown.service.start()).toMatchObject({ phase: 'failed', reason: 'offline' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const w = world({ removeFails: true, rpc: { pairing_confirm: () => { throw new TypeError('fetch failed'); } } });
+      const { phone, relay } = await showAndScan(w);
+      relay.deliver(phone.confirm());
+      await w.service.confirm(true);
+      await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'offline' }));
+      expect(warn).toHaveBeenCalledWith('[pairing] dropping link keys the server did not confirm failed', { name: 'Error' });
+      expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'cancel' });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('tells the phone when the keys could not be kept', async () => {
