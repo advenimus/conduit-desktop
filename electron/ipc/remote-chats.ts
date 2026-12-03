@@ -86,8 +86,9 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     const q = deps.questions().find((p) => p.request_id === requestId);
     if (!q) return null;
     if (q.chat === null) return q;
+    const { id } = q.chat;
     const { chats } = await listChats(chat);
-    return chats.some((c) => c.chatId === q.chat?.id) ? q : null;
+    return chats.some((c) => c.chatId === id) ? q : null;
   }
 
   async function visible(chatId: string) {

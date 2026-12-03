@@ -93,7 +93,7 @@ describe("the host's side of a paired phone's chat link", () => {
     await w.ask('chat.start', { provider: 'claude', text: 'go' });
     w.chats.read.mockRejectedValueOnce(new RemoteChatNotFound());
     await w.ask('chat.read', { chatId: 'gone' });
-    expect(w.logged).toEqual([
+    expect(w.logged).toStrictEqual([
       { remoteName: "Sam's iPhone", request: 'chats.list', chatId: null, result: 'ran', errorCode: null, at: 1005, durationMs: 5 },
       { remoteName: "Sam's iPhone", request: 'chat.send', chatId: 'c1', result: 'ran', errorCode: null, at: 1015, durationMs: 5 },
       { remoteName: "Sam's iPhone", request: 'chat.start', chatId: 'new-chat', result: 'ran', errorCode: null, at: 1025, durationMs: 5 },
@@ -468,6 +468,9 @@ describe('answering a question from the paired phone', () => {
     expect(got.result.offer.id).not.toBe(w.offerOf('q-2'));
     expect(w.chats.question).toHaveBeenCalledWith('q-2');
     expect(await w.ask('question.answer', { requestId: 'q-2', call: 'tag-2', offer: got.result.offer.id, choice: 'once', verified: 'passcode' })).toMatchObject([{ ok: true }]);
+    w.chats.question.mockResolvedValueOnce(QUESTION);
+    await w.ask('question.get', { requestId: 'q-1' });
+    expect(w.logged.at(-1)).toMatchObject({ request: 'question.get', chatId: 'c1', result: 'ran' });
     expect(await w.ask('question.get', { requestId: 'q-gone' }, 'h')).toEqual([{ v: 1, re: 'h', ok: false, error: { code: 'already_answered', message: 'Already answered.' } }]);
   });
 

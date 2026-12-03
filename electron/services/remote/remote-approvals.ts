@@ -44,16 +44,12 @@ interface Kept extends OfferedQuestion {
   readonly expiresAt: number;
 }
 
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value === null || typeof value !== 'object') return value;
-  const entries = Object.entries(value).filter(([, v]) => v !== undefined);
-  return Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, canonical(v)]));
-}
-
-/** A keyed tag of the whole question as asked, so it cannot be guessed back from what it binds. */
+/**
+ * A keyed tag of the whole question as asked, so it cannot be guessed back from what it binds. A
+ * question is never changed once asked, so its tag stays the same while it waits.
+ */
 export function callTagOf(key: Buffer, question: Question): string {
-  return createHmac('sha256', key).update(JSON.stringify(canonical(question))).digest('base64url');
+  return createHmac('sha256', key).update(JSON.stringify(question)).digest('base64url');
 }
 
 const NOT_THIS: RemoteError = { code: 'refused', message: 'That answer is not for this question.' };

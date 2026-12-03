@@ -77,6 +77,7 @@ describe('fetching and answering a waiting question from a paired phone', () => 
 
   it('reads a fetch of one question by its id', () => {
     expect(parseRemoteRequest(req('question.get', { requestId: 'q-1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'question.get', requestId: 'q-1' } });
+    expect(parseRemoteRequest(req('question.get', { requestId: '' }))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No question was named.' } });
     expect(parseRemoteRequest(req('question.get', {}))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No question was named.' } });
   });
 

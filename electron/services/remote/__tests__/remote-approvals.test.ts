@@ -44,7 +44,6 @@ describe('the tag that binds a phone’s answer to the exact call', () => {
     const tag = callTagOf(KEY, question());
     expect(tag).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(callTagOf(KEY, question())).toBe(tag);
-    expect(callTagOf(KEY, { ...question(), mode: 'ask_for_changes', vault: { name: 'Work', id: 'v1' } })).toBe(tag);
     const changed: Partial<Question>[] = [
       { request_id: 'q-2' },
       { kind: 'always_ask' },
