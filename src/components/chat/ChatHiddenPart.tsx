@@ -20,7 +20,7 @@ function openedIn(part: Part): string[] {
 }
 
 function summary(part: Part): string {
-  const time = new Date(part.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = new Date(part.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const count = part.hidden.filter((m) => m.role === "user").length;
   const what = count === 1 ? "1 message is hidden" : `${count} messages are hidden`;
   return `${part.how === "rewound" ? "Rewound" : "Switched back"} at ${time}. ${what}. What the agent did there stays done.`;

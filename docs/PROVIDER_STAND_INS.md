@@ -135,6 +135,7 @@ real provider.
 | `mode-ask`, `mode-ask-for-changes`, `mode-full-auto` | Every MCP call reaches `canUseTool`; the host answers per mode |
 | `resume-after-restart` | A second process resumes the session |
 | `fork-rewind` | Three turns, `forkSession` at turn 1, the fork resumed |
+| `fork-rewind-switch-back` | Constructed from `fork-rewind`: the same, then a third process resumes the original session as it was (plain resume, no fork) and replays its turn 3; switching back to a part a rewind hid |
 | `process-dies-mid-approval` | Killed while an approval waits, then resumed with a message |
 | `hook-timeout-blocks-call` | A hook past its timeout blocks the call |
 | `long-wait-40m`, `long-wait-150m` | One approval held for a long time, then allowed |

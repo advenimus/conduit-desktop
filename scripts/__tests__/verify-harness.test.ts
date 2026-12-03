@@ -337,12 +337,12 @@ describe('the chats suite', () => {
       ['model-per-chat', false],
       ['saved-across-restart', false],
       ['two-chats-at-once', false],
+      ['rewind-branch', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'restart-shows-paused',
       'codex-saved-across-restart',
-      'rewind-branch',
       'lock-vault-in-use',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

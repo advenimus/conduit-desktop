@@ -121,7 +121,7 @@ function MessageList({ messages, running, actions, cards }: ListProps) {
         if (message.role === "note") return <Note key={message.id} message={message} />;
         if (message.role === "part") {
           return (
-            <ChatHiddenPart key={message.id} part={message} onSwitchBack={actions?.onSwitchBack} busy={actions?.busy ?? true}>
+            <ChatHiddenPart key={`${message.id}:${message.at}`} part={message} onSwitchBack={actions?.onSwitchBack} busy={actions?.busy ?? true}>
               <div className="flex flex-col gap-4">
                 <MessageList messages={message.hidden} running={false} cards={false} />
               </div>
