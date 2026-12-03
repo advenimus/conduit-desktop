@@ -72,7 +72,7 @@ async function relayWithUser() {
   const appwrite = await new FakeAppwrite().start();
   cleanups.push(() => appwrite.stop());
   const config = readConfig({ APPWRITE_ENDPOINT: appwrite.endpoint, APPWRITE_PROJECT_ID: PROJECT, RELAY_PORT: '0', RELAY_HOST: '127.0.0.1' });
-  const relay = await startRelay(config, { log: silentLog });
+  const relay = await startRelay({ ...config, refreshIntervalMs: 0 }, { log: silentLog });
   cleanups.push(() => relay.stop({ spreadMs: 0 }));
   const user = randomUUID();
   const host = randomUUID();

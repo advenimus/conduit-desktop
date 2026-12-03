@@ -8,14 +8,14 @@ export interface LinkRequest {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const BEARER_JWT = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 const MAX_JWT_LENGTH = 4096;
 
+/** Node's HTTP parser already trims header values. */
 function bearer(authorization: string | string[] | undefined): string | null {
   if (typeof authorization !== 'string') return null;
-  const match = /^Bearer (.+)$/.exec(authorization.trim());
-  const token = match?.[1] ?? '';
-  return token.length <= MAX_JWT_LENGTH && JWT.test(token) ? token : null;
+  const token = BEARER_JWT.exec(authorization)?.[1];
+  return token !== undefined && token.length <= MAX_JWT_LENGTH ? token : null;
 }
 
 /**
@@ -31,8 +31,8 @@ export function parseLinkRequest(rawUrl: string, authorization: string | string[
     return null;
   }
   if (url.pathname !== `${basePath}/link`) return null;
-  const hostId = url.searchParams.get('host') ?? '';
-  const linkId = url.searchParams.get('link') ?? '';
+  const hostId = String(url.searchParams.get('host'));
+  const linkId = String(url.searchParams.get('link'));
   const role = url.searchParams.get('role');
   if (!UUID.test(hostId) || !UUID.test(linkId)) return null;
   if (role !== 'host' && role !== 'remote') return null;

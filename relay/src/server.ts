@@ -9,20 +9,11 @@ import { appwriteBackend, type Backend } from './appwrite.ts';
 import { createCallLimiter } from './call-limiter.ts';
 import type { RelayConfig } from './config.ts';
 import { Hub, type Member, type Port } from './hub.ts';
+import { CLOSE, closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry } from './link-policy.ts';
 import { parseLinkRequest, type LinkRequest } from './link-request.ts';
 import { jsonLog, type Log } from './log.ts';
 
 export const MAX_FRAME_BYTES = 65_544;
-const MAX_CONTROL_BYTES = 8 * 1024;
-const MAX_TIMER_MS = 2_147_483_647;
-
-export const CLOSE = {
-  restart: 1012,
-  policy: 1008,
-  session: 4401,
-  plan: 4403,
-  link: 4404,
-} as const;
 
 export interface Relay {
   port: number;
@@ -120,28 +111,26 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
 
   const scheduleExpiry = (s: Session) => {
     clearTimeout(s.expiryTimer);
-    const ms = Math.min(MAX_TIMER_MS, Math.max(0, s.expiresAt + config.expiryGraceMs - now()));
-    s.expiryTimer = setTimeout(() => closeSession(s, CLOSE.session, 'session expired'), ms);
+    s.expiryTimer = setTimeout(() => closeSession(s, CLOSE.session, 'session expired'), expiryDelay(s.expiresAt, config.expiryGraceMs, now()));
   };
 
   const scheduleRecheck = (s: Session) => {
     if (s.closed) return;
-    const ms = Math.round(config.recheckMs * (0.75 + random() / 2));
     s.recheckTimer = setTimeout(() => {
       void gate
         .recheck(s.member.userId, s.jwt, s.member.hostId, s.member.linkId)
         .then((verdict) => {
-          if (verdict.ok || verdict.status === 'unknown') return scheduleRecheck(s);
-          const code = verdict.status === 401 ? CLOSE.session : verdict.status === 403 ? CLOSE.plan : CLOSE.link;
-          log('recheck-refused', { code });
-          closeSession(s, code, verdict.status === 401 ? 'session ended' : verdict.status === 403 ? 'plan' : 'link removed');
+          const close = closeForVerdict(verdict);
+          if (close === null) return scheduleRecheck(s);
+          log('recheck-refused', { code: close.code });
+          closeSession(s, close.code, close.reason);
         })
         .catch(() => scheduleRecheck(s));
-    }, ms);
+    }, recheckDelay(config.recheckMs, random));
   };
 
   const refresh = async (s: Session, jwt: string) => {
-    const wait = s.lastRefreshAt + config.refreshIntervalMs - now();
+    const wait = refreshWait(s.lastRefreshAt, config.refreshIntervalMs, now());
     if (s.refreshing || wait > 0) {
       s.ws.send(JSON.stringify({ type: 'busy', retryAfterMs: Math.max(1, wait) }));
       return;
@@ -167,16 +156,9 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   };
 
   const onControl = (s: Session, data: Buffer) => {
-    let msg: { type?: unknown; jwt?: unknown } | null = null;
-    if (data.length <= MAX_CONTROL_BYTES) {
-      try {
-        msg = JSON.parse(data.toString('utf8')) as { type?: unknown; jwt?: unknown };
-      } catch {
-        msg = null;
-      }
-    }
-    if (msg?.type === 'refresh' && typeof msg.jwt === 'string') return void refresh(s, msg.jwt).catch(() => {});
-    closeSession(s, CLOSE.policy, 'unknown control message');
+    const msg = parseControl(data);
+    if (msg === null) return closeSession(s, CLOSE.policy, 'unknown control message');
+    void refresh(s, msg.jwt).catch(() => {});
   };
 
   const onOpen = (ws: WebSocket, req: LinkRequest, admitted: Extract<Admission, { ok: true }>) => {
@@ -243,9 +225,8 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       .then(
         (admission) => {
           if (!admission.ok) {
-            const retry = admission.status === 503 || admission.status === 429 ? config.retryAfterSeconds : undefined;
             log('link-refused', { status: admission.status, reason: admission.reason });
-            return refuse(socket, admission.status, retry);
+            return refuse(socket, admission.status, refusalRetry(admission.status, config.retryAfterSeconds));
           }
           if (socket.destroyed) return;
           if (draining) return refuse(socket, 503, config.retryAfterSeconds);

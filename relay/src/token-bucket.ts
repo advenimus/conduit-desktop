@@ -11,10 +11,8 @@ export function tokenBucket(burst: number, refillMs: number, now: () => number):
     take() {
       const t = now();
       const earned = Math.floor((t - last) / refillMs);
-      if (earned > 0) {
-        tokens = Math.min(burst, tokens + earned);
-        last += earned * refillMs;
-      }
+      tokens = Math.min(burst, tokens + earned);
+      last += earned * refillMs;
       if (tokens === burst) last = t;
       if (tokens < 1) return false;
       tokens -= 1;

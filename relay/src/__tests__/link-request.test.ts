@@ -17,7 +17,7 @@ describe('reading a link upgrade', () => {
       role: 'remote',
       jwt: JWT,
     });
-    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=host`), ` Bearer ${JWT} `, '/v1/relay')?.role).toBe('host');
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=host`), `Bearer ${JWT}`, '/v1/relay')?.role).toBe('host');
   });
 
   it('is not a link request on another path, or without both ids as lowercase uuids and a known role', () => {
@@ -40,9 +40,12 @@ describe('reading a link upgrade', () => {
 
   it('has no session for a missing, non-bearer, malformed or oversized token', () => {
     const q = url(`host=${HOST}&link=${LINK}&role=host`);
-    const sessions = [undefined, ['Bearer a.b.c'], JWT, `Basic ${JWT}`, 'Bearer ', 'Bearer a.b', `Bearer ${JWT}.d`, 'Bearer a.b.c d', `Bearer a.${'b'.repeat(4096)}.c`, 'Bearer a.b+.c', 'xBearer a.b.c'];
+    const sessions = [undefined, ['Bearer a.b.c'], JWT, `Basic ${JWT}`, 'Bearer ', 'Bearer a.b', `Bearer ${JWT}.d`, 'Bearer a.b.c d', 'Bearer a.b.c\n', 'Bearer a.b+.c', 'xBearer a.b.c', 'bearer a.b.c'];
     for (const s of sessions) expect(parseLinkRequest(q, s as string | undefined, '/v1/relay')?.jwt, String(s)).toBeNull();
-    expect(parseLinkRequest(q, `Bearer a.${'b'.repeat(4090)}.c`, '/v1/relay')?.jwt).not.toBeNull();
+    const longest = `a.${'b'.repeat(4092)}.c`;
+    expect(longest.length).toBe(4096);
+    expect(parseLinkRequest(q, `Bearer ${longest}`, '/v1/relay')?.jwt).toBe(longest);
+    expect(parseLinkRequest(q, `Bearer a${longest}`, '/v1/relay')?.jwt).toBeNull();
   });
 });
 

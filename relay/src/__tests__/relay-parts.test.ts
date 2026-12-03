@@ -87,6 +87,20 @@ describe('the handshake budget of a link', () => {
     expect(bucket.take()).toBe(true);
   });
 
+  it('carries part of a refill interval over to the next token', () => {
+    let t = 0;
+    const bucket = tokenBucket(3, 100, () => t);
+    expect([bucket.take(), bucket.take(), bucket.take()]).toEqual([true, true, true]);
+    t = 150;
+    expect(bucket.take()).toBe(true);
+    t = 200;
+    expect(bucket.take()).toBe(true);
+    t = 260;
+    expect(bucket.take()).toBe(false);
+    t = 300;
+    expect(bucket.take()).toBe(true);
+  });
+
   it('starts counting a refill from the moment a full bucket is first used', () => {
     let t = 0;
     const bucket = tokenBucket(1, 100, () => t);
@@ -208,7 +222,7 @@ describe('the backend questions', () => {
 
   it('tells a refused JWT from a backend in trouble', async () => {
     expect(await backend(() => json(401, {})).b.account('j')).toBe(UNAUTHORIZED);
-    for (const reply of [() => json(500, {}), () => json(200, {}), () => json(200, { $id: '' }), () => new Response('nope', { status: 200 })]) {
+    for (const reply of [() => json(500, {}), () => json(500, { $id: 'u1' }), () => json(200, {}), () => json(200, { $id: '' }), () => new Response('nope', { status: 200 })]) {
       await expect(backend(reply).b.account('j')).rejects.toBeInstanceOf(BackendError);
     }
     await expect(backend(() => Promise.reject(new TypeError('fetch failed'))).b.account('j')).rejects.toThrow('backend unreachable (TypeError)');
@@ -223,7 +237,7 @@ describe('the backend questions', () => {
     expect(calls[0]!.init.method).toBe('POST');
     expect((calls[0]!.init.headers as Record<string, string>)['x-appwrite-jwt']).toBe('jwt-2');
     const body = JSON.parse(String(calls[0]!.init.body));
-    expect(body).toMatchObject({ async: false, path: '/', method: 'POST' });
+    expect(body).toMatchObject({ async: false, path: '/', method: 'POST', headers: { 'content-type': 'application/json' } });
     expect(JSON.parse(body.body)).toEqual({ kind: 'rpc', fn: 'relay_access', args: {} });
     const sync = await backend(() => execution(200, { pairing_allowed: false, links: [] })).b.access('j');
     expect(sync !== UNAUTHORIZED && sync.pairingAllowed).toBe(false);
@@ -233,7 +247,9 @@ describe('the backend questions', () => {
     expect(await backend(() => json(401, {})).b.access('j')).toBe(UNAUTHORIZED);
     const odd = [
       () => json(500, {}),
+      () => execution(500, { pairing_allowed: true, links: [] }),
       () => execution(201, { pairing_allowed: true, links: [] }, 500),
+      () => json(201, { responseStatusCode: 200, responseBody: 'null' }),
       () => json(201, { responseStatusCode: 200, responseBody: 'not json' }),
       () => json(201, { responseStatusCode: 200, responseBody: 5 }),
       () => new Response('nope', { status: 201 }),

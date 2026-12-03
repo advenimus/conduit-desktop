@@ -10,16 +10,13 @@ export interface JwtClaims {
  * checked one runs out. Null when the token does not carry both.
  */
 export function jwtClaims(jwt: string): JwtClaims | null {
-  const payload = jwt.split('.')[1];
-  if (payload === undefined) return null;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    parsed = JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString('utf8'));
   } catch {
     return null;
   }
-  if (typeof parsed !== 'object' || parsed === null) return null;
-  const { userId, exp } = parsed as { userId?: unknown; exp?: unknown };
-  if (typeof userId !== 'string' || userId === '' || typeof exp !== 'number' || !Number.isFinite(exp)) return null;
-  return { userId, expiresAt: exp * 1000 };
+  const { userId, exp } = (parsed ?? {}) as { userId?: unknown; exp?: unknown };
+  if (typeof userId !== 'string' || userId === '' || !Number.isFinite(exp)) return null;
+  return { userId, expiresAt: (exp as number) * 1000 };
 }

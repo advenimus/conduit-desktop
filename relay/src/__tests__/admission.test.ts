@@ -40,6 +40,23 @@ describe('deciding a link upgrade', () => {
     expect(calls).toEqual([]);
   });
 
+  it('takes a JWT as expired from the very moment it says it expires', async () => {
+    const jwt = testJwt('u1', { expiresInSeconds: 60 });
+    const expiresAt = JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).exp * 1000;
+    const backend: Backend = { account: async () => ({ userId: 'u1' }), access: async () => ({ pairingAllowed: true, links: new Map([[LINK, HOST]]) }) };
+    const at = (t: number) =>
+      createGate({
+        backend,
+        limiter: createCallLimiter(1, 1),
+        cache: createAccessCache({ ttlMs: 0, missRefreshMs: 0, now: () => t, load: backend.access }),
+        now: () => t,
+        socketsOf: () => 0,
+        maxSocketsPerUser: 3,
+      });
+    expect(await at(expiresAt).admit(req(jwt))).toMatchObject({ ok: false, status: 401 });
+    expect(await at(expiresAt - 1).admit(req(jwt))).toMatchObject({ ok: true });
+  });
+
   it('refuses a JWT Appwrite rejects, or one that Appwrite says belongs to someone else than it claims', async () => {
     expect(await gate({ account: async () => UNAUTHORIZED }).g.admit(req(testJwt('u1')))).toMatchObject({ status: 401 });
     expect(await gate({ account: async () => ({ userId: 'u2' }) }).g.admit(req(testJwt('u1')))).toMatchObject({ status: 401 });

@@ -81,6 +81,13 @@ describe('the link table', () => {
     expect(remote.port.controls()).toEqual([{ type: 'peer', state: 'up' }]);
     expect([h.socketCount, h.linkCount, h.socketsOf('u')]).toEqual([2, 1, 2]);
     expect([...h.members()]).toEqual([host, remote]);
+    const lone = member('u', 'remote', 'l9');
+    h.join(lone);
+    const loneHost = member('u', 'host', 'l8');
+    h.join(loneHost);
+    expect([...h.members()]).toEqual([host, remote, lone, loneHost]);
+    h.leave(lone);
+    h.leave(loneHost);
 
     expect(h.forward(remote, Buffer.from([3, 1]))).toBe('sent');
     expect(host.port.frames()).toEqual([Buffer.from([3, 1])]);
@@ -191,6 +198,19 @@ describe('back-pressure', () => {
     advance(5_000);
     expect(remote.port.closed).toBeNull();
     expect(host.port.resumed).toBe(1);
+  });
+
+  it("keeps one link's wait when a socket of another link leaves", () => {
+    const k = hub();
+    const a = [member('u', 'host'), member('u', 'remote')];
+    const b = [member('u', 'host', 'l2'), member('u', 'remote', 'l2')];
+    for (const m of [...a, ...b]) k.h.join(m);
+    a[1]!.port.buffered = 1_000;
+    k.h.forward(a[0]!, Buffer.from([3]));
+    k.h.leave(b[1]!);
+    k.advance(1_000);
+    expect(a[1]!.port.closed).toEqual([1013, 'reader too slow']);
+    expect(a[0]!.port.resumed).toBe(1);
   });
 
   it('resumes the sender when the stuck reader leaves, and forgets the wait when the sender leaves', () => {

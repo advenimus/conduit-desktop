@@ -123,7 +123,7 @@ export const securityParts = [
   'relay/src/appwrite.ts',
   'relay/src/admission.ts',
   'relay/src/hub.ts',
-  'relay/src/server.ts',
+  'relay/src/link-policy.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

@@ -57,15 +57,8 @@ export function createGate(deps: GateDeps): Gate {
     jwt: string,
     hostId: string,
     linkId: string,
-  ): Promise<{ ok: true } | ({ ok: false } & Exclude<Refusal, { status: 429 }>)> {
-    const access = await cache.lookup(userId, jwt, linkId).then(
-      (a) => a,
-      (err: unknown) => {
-        if (transient(err)) return null;
-        throw err;
-      },
-    );
-    if (access === null) return { ok: false, ...BUSY };
+  ): Promise<{ ok: true } | ({ ok: false } & Exclude<Refusal, { status: 429 | 503 }>)> {
+    const access = await cache.lookup(userId, jwt, linkId);
     if (access === UNAUTHORIZED) return { ok: false, ...SESSION };
     if (!access.pairingAllowed) return { ok: false, status: 403, reason: 'plan' };
     if (access.links.get(linkId) !== hostId) return { ok: false, status: 404, reason: 'link' };
@@ -105,8 +98,7 @@ export function createGate(deps: GateDeps): Gate {
         const session = await sessionUser(jwt);
         if (session === UNAUTHORIZED || session.userId !== userId) return { ok: false, status: 401 };
         const verdict = await linkVerdict(userId, jwt, hostId, linkId);
-        if (verdict.ok) return verdict;
-        return verdict.status === 503 ? { ok: false, status: 'unknown' } : { ok: false, status: verdict.status };
+        return verdict.ok ? verdict : { ok: false, status: verdict.status };
       } catch (err) {
         if (transient(err)) return { ok: false, status: 'unknown' };
         throw err;

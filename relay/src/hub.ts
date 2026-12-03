@@ -154,9 +154,7 @@ export class Hub {
       reader.port.close(CLOSE_SLOW_READER, 'reader too slow');
     }, this.opts.stuckReaderMs);
     this.waitingOn.set(reader, { sender, timer });
-    reader.port.onDrain(() => {
-      if (this.waitingOn.get(reader)?.sender === sender) this.stopWaiting(reader);
-    });
+    reader.port.onDrain(() => this.stopWaiting(reader));
   }
 
   /** Every member, for heartbeats and shutdown. */
