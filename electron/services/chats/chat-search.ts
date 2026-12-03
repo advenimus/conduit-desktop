@@ -30,7 +30,7 @@ export function createChatSearch(saved: Pick<SavedChats, 'list' | 'read'>): Chat
   const wordsFor = async (chatId: string, updatedAt: number, viewerId: string | null): Promise<string> => {
     const known = index.get(chatId);
     if (known?.updatedAt === updatedAt) return known.words;
-    const chat = await saved.read(chatId, viewerId);
+    const chat = await saved.read(chatId, viewerId, { pictures: false });
     const words = (chat ? wordsOf(chat.events) : '').toLowerCase();
     index.set(chatId, { updatedAt, words });
     return words;

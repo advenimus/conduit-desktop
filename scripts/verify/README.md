@@ -12,6 +12,7 @@ npm run verify:data             # backup, copies, lifecycle, password and resili
 npm run verify:trust            # node scripts/verify/run.mjs trust
 npm run verify:pairing          # node scripts/verify/run.mjs pairing
 npm run verify:chats            # node scripts/verify/run.mjs chats
+npm run verify:scheduled        # node scripts/verify/run.mjs scheduled
 node scripts/verify/run.mjs lifecycle     # one suite
 node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
@@ -33,7 +34,7 @@ in all); each suite alone adds about 8 s of setup.
 |---|---|---|---|---|
 | `approvals` | 7 (4 run, 3 pending) | 36 s | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog; typing a credential into another asset (a local SSH server) asks first and Deny leaves it untyped, while its own asset asks nothing; an external agent's Act call pops up a Once or Deny question in the app's dialog, the first answer (Deny with a note) wins and reaches the agent, Allow once runs it, and an agent that disconnects while asking has its question taken down |
 | `backup` | 6 | about 150 s | `verify-data` | Local backup, rollback, restore as a new vault, cloud backup plan gate and downgrade, two vaults open (each backs up on its own, a restore goes into the vault the backup came from, locking one leaves the other backing up) |
-| `chats` | 12 (7 run, 5 pending) | about 1 min | `verify-chats` | Native Claude and Codex chats, always on the provider stand-ins. Runs today: the app's own check for Claude and Codex reaches only the stand-ins and every start is recorded; a Claude chat and a Codex chat reply in the Chat tab; a Claude chat changes model mid-chat, and switching to Codex starts a new chat on a chosen model that carries a summary; a chat is saved encrypted and is back after a quit and restart; two chats at once from the chat list, one running while the other is open; a chat scenario cannot start a device without the stand-ins env. Pending: a tool call asks, paused after a restart, a Codex restart, rewind, locking a vault a chat uses |
+| `chats` | 13 (11 run, 2 pending) | about 1 min | `verify-chats` | Native Claude and Codex chats, always on the provider stand-ins. Runs today: the app's own check for Claude and Codex reaches only the stand-ins and every start is recorded; a Claude chat and a Codex chat reply in the Chat tab; a Claude chat changes model mid-chat, and switching to Codex starts a new chat on a chosen model that carries a summary; a chat is saved encrypted and is back after a quit and restart; two chats at once from the chat list, one running while the other is open; a Codex chat continues on its thread after a restart; rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker and switches back to it; Settings, AI says saved screenshots are kept encrypted for 30 days and can show secrets, and offers "Delete screenshots now"; a chat scenario cannot start a device without the stand-ins env. Pending: paused after a restart, locking a vault a chat uses |
 | `copies` | 5 | 105 to 145 s | `verify-data` | Conflict copies, user copies, side files, mass-change undo, two copies |
 | `external-agents` | 5 (4 run, 1 pending) | 30 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running; with "Allow external agents" off (the app's default) it is refused with the message, turned on in Settings > AI it connects and stays on after a restart, turned off again it is refused; one approval mode covers two external agents, starts at Ask for changes, changes to Full auto and Ask in Settings > AI and stays after a restart; an outside program's call shows in Settings > Agent activity under its self-declared name, and a refused call is logged too |
 | `lifecycle` | 7 | 175 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, signing out locks the vault and refuses an outside agent, Sync tab |
@@ -42,6 +43,7 @@ in all); each suite alone adds about 8 s of setup.
 | `pairing` | 23 (1 run, 22 pending) | about 7 s | `verify-pairing` | Phones paired to a host, run as remotes. Runs today: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and frames never reach another account. Pending: the relay's session checks and reconnect, pairing with a QR code and short code, replay refusal, no device slot, removing remotes, reading and sending chats, starting chats, no hand takeover, approving and rewinding from the remote, host states, push texts, the paid gate, scheduled chats from the remote |
 | `password` | 4 | 50 s | `verify-data` | Master-password change on a synced vault |
 | `resilience` | 5 | 148 s | `verify-data` | Offline open and reconnect, cached tier, team vaults, export and import |
+| `scheduled` | 13 (2 run, 11 pending) | about 10 s | `verify-scheduled` | Scheduled chats, always on the provider stand-ins and with the movable clock. Runs today: a stand-in chat device launched a day ahead reads the moved time in its main process, a chat replies and the chat list dates it a day ahead, and after an 8 hour sleep gap (suspend, then resume) the same chat replies again; a scheduled chat scenario cannot start a device without the stand-ins env. Pending: a run fires on time and shows in the Scheduled group, a run pauses on "needs you" and never times out, always-ask actions in a run wait, runs with the window closed, catch-up once after a sleep and after a restart, waiting on an unlock, an agent creating or changing a schedule always asks, the user creates one with no question, the paid plan gate and a plan ending |
 | `smoke` | 4 | about 11 s | none | Harness health, and the provider stand-ins: a device launched with them runs them for every Claude Code and Codex start, and an Agent SDK chat in the device replays a recording |
 | `startup` | 13 | 230 s | `verify-data` | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2, 13): relaunch, lock keeps asking, escape hatch, Go to Vault Hub, stale saved password, no automatic take-over, missing file, sign-out and account switch, external agents right after an automatic unlock, team startup vault, several vaults at start (two unlock by themselves, a third asks for its own password) |
 | `sync` | 9 | about 2 min | `verify-sync` | Take-over, merge and conflicts, plan changes, leases, owner claims, legacy writer, one device holding two personal vaults (a lease each, release of one, a Free take-over of one), file safety |
@@ -367,6 +369,26 @@ Import them directly in a suite (they are not on `ctx`). `suites/trust.mjs` uses
 The movable clock and the tray recorder live in the launcher app the harness writes under
 `/tmp/cv-<id>/<name>/launcher/`, never in the app's own code, so a packaged build cannot contain
 them; the same holds for `CV_HOLD_IPC`.
+
+### Scheduled chat plumbing (`lib/scheduled-flows.mjs`)
+
+Import it directly in a suite. `suites/scheduled.mjs` uses it with the trust suite's clock helpers
+(`lib/trust-flows.mjs`). Scheduled chats are chats, so every scenario is wrapped in
+`onProviderStandIns` (below) and launches with `standIns.env`.
+
+- `launchScheduledDevice(ctx, name, standIns, {password, clockOffsetMs})` launches a stand-in chat
+  device with `CV_CLOCK`, enters local mode, creates a vault and shows the Chat tab.
+- `sendAndWait(ctx, d, text, replies)` sends in the open chat and waits for that many replies with the
+  chat ready; `chatReplies(d)` is `{agent, status}`.
+- Driving a scheduler: `advanceClock` or `sleepGap` move only the main process's `Date`, and timers do
+  not fire early. A scheduler that waits on a `setTimeout` for its next firing never sees the move. So
+  the scheduler re-checks what is due from `Date.now()` on powerMonitor `resume` (which `sleepGap`
+  emits, and which catch-up needs anyway) and through a check a scenario can start after
+  `advanceClock`. A missed-run scenario over a restart uses `restartDevice(ctx, d, { env:
+  standIns.env })`, which keeps the moved clock. The renderer keeps the real time, so what it shows
+  as "Today" or a time of day follows the real clock, not the moved one.
+
+Devices are `sc1` and up; new scenarios keep the `sc` prefix.
 
 ### Provider stand-ins (`lib/provider-stand-ins.mjs`, `lib/provider-redirect.mjs`)
 

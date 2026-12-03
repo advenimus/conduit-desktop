@@ -33,7 +33,10 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     setApprovalMode: vi.fn(),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
-    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }) => {}),
+    rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
+    rewind: vi.fn(async () => {}),
+    switchBack: vi.fn(async () => {}),
+    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[]) => {}),
   };
   const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
@@ -78,6 +81,26 @@ describe('chat IPC', () => {
     const { host, ipc } = setup();
     expect(await ipc.invoke('chat_start', { provider: 'claude' })).toEqual({ chatId: 'chat-1' });
     expect(host.start).toHaveBeenCalledWith('claude', { approvalMode: 'ask_for_changes' });
+  });
+
+  it('says what a rewind changes, rewinds with the sessions kept open unless asked, and switches back', async () => {
+    const { host, ipc } = setup();
+    expect(await ipc.invoke('chat_rewind_plan', { chatId: 'chat-1', messageId: 'msg-2' })).toEqual({ text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] });
+    await expect(ipc.invoke('chat_rewind_plan', { chatId: 'chat-1', messageId: 'msg-9' })).rejects.toThrow('That message is not in the chat any more.');
+    await ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2' });
+    await ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2', closeSessions: true });
+    expect(host.rewind.mock.calls).toEqual([['chat-1', 'msg-2', { closeSessions: false }], ['chat-1', 'msg-2', { closeSessions: true }]]);
+    await ipc.invoke('chat_switch_back', { chatId: 'chat-1', part: 'part-1' });
+    expect(host.switchBack).toHaveBeenCalledWith('chat-1', 'part-1');
+  });
+
+  it('refuses a rewind that names no message or part, or says yes or no to closing sessions in another way', async () => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_rewind', { chatId: 'chat-1' })).rejects.toThrow('No message was named.');
+    await expect(ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2', closeSessions: 'yes' })).rejects.toThrow('Say whether to close the sessions.');
+    await expect(ipc.invoke('chat_switch_back', { chatId: 'chat-1', part: '' })).rejects.toThrow('No hidden part was named.');
+    expect(host.rewind).not.toHaveBeenCalled();
+    expect(host.switchBack).not.toHaveBeenCalled();
   });
 
   it('sends a message to a chat and closes it', async () => {
@@ -176,6 +199,20 @@ describe('chat IPC', () => {
     await expect(ipc.invoke('chat_set_model', { chatId: 'chat-1', model: '' })).rejects.toThrow(/model/);
     expect(host.start).not.toHaveBeenCalled();
     expect(host.setModel).not.toHaveBeenCalled();
+  });
+
+  it('counts and deletes the signed-in account\'s saved screenshots', async () => {
+    const { ipc, saved, viewer } = setup();
+    const shot = { type: 'tool_result' as const, id: 't1', output: '', isError: false, images: [{ kind: 'image' as const, mediaType: 'image/png' as const, data: 'AAAA' }] };
+    await savedChat(saved, OLDER, 'mine');
+    await saved.append(OLDER, shot);
+    await savedChat(saved, NEWER, 'theirs', 'user-2');
+    await saved.append(NEWER, shot);
+    expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 1 });
+    expect(await ipc.invoke('chat_screenshots_delete')).toEqual({ deleted: 1 });
+    expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 0 });
+    viewer.id = 'user-2';
+    expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 1 });
   });
 });
 
@@ -304,6 +341,24 @@ describe('the chat list over IPC', () => {
     expect((await ipc.invoke('chat_list')) as { chats: unknown[] }).toMatchObject({ chats: [] });
   });
 
+  it('deleting a chat by hand or by age takes its screenshots with it', async () => {
+    const { ipc, saved, dir, settings } = setup();
+    const shot = { type: 'tool_result' as const, id: 't1', output: '', isError: false, images: [{ kind: 'image' as const, mediaType: 'image/png' as const, data: 'AAAA' }] };
+    const shotsOf = (id: string) => fs.readdirSync(dir).filter((n) => n.startsWith(`${id}.`) && n.endsWith('.shot'));
+    for (const id of [OLDER, FRESH]) {
+      await savedChat(saved, id, 'look');
+      await saved.append(id, shot);
+    }
+    await ipc.invoke('chat_delete', { chatId: FRESH });
+    expect(shotsOf(FRESH)).toEqual([]);
+    expect(shotsOf(OLDER)).toHaveLength(1);
+    ageFile(dir, OLDER, NOW - 31 * DAY);
+    settings.autoDeleteDays = 30;
+    await ipc.invoke('chat_list');
+    expect(fs.existsSync(path.join(dir, `${OLDER}.chat`))).toBe(false);
+    expect(shotsOf(OLDER)).toEqual([]);
+  });
+
   it('searches the chats of the signed-in account', async () => {
     const { ipc, saved } = setup();
     await savedChat(saved, OLDER, 'check the backups');
@@ -346,10 +401,12 @@ describe('continuing a saved chat over IPC', () => {
       await saved.append(chatId, { type: 'user_message', text: 'and the logs' });
     });
     await ipc.invoke('chat_continue', { chatId: OLDER });
-    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' }, {
-      mode: 'full_auto',
-      passes: [{ vaultId: 'vault-a', assetId: 'entry:web-01', toolClass: 'act' }],
-    });
+    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' }, [
+      { type: 'approval_mode', mode: 'full_auto' },
+      { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' },
+      { type: 'user_message', text: 'check the backups' },
+      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
+    ]);
     const chat = await saved.read(OLDER, 'user-1');
     expect(chat?.header.ownerId).toBe('user-1');
     expect(chat?.events.filter((e) => e.type === 'user_message')).toEqual([

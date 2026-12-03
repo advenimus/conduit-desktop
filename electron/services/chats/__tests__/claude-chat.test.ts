@@ -27,6 +27,7 @@ function chatWith(fake: FakeQuery, over: Partial<ClaudeChatDeps> = {}) {
       },
     },
     workDir: '/data/chats/c1',
+    sessions: { fork: async () => ({ sessionId: 'unused' }), messages: async () => [] },
     instructions: 'You are an agent inside Conduit.',
     chatId: 'chat-1',
     toolApproval: (token, chat) =>
@@ -100,7 +101,7 @@ describe('the reply as chat events', () => {
     fake.emit({ type: 'result', subtype: 'success', is_error: false, result: 'PELICAN', session_id: 's-1' });
     await settle();
     expect(events).toEqual([
-      { type: 'user_message', text: 'remember' },
+      { type: 'user_message', text: 'remember', id: expect.any(String) },
       { type: 'thinking' },
       { type: 'text_delta', text: 'P' },
       { type: 'text_delta', text: 'ELICAN' },
@@ -131,6 +132,17 @@ describe('the reply as chat events', () => {
     ]);
   });
 
+  it('shows the screenshot a tool returned with its result', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('look');
+    fake.emit(assistant('msg_4', [{ type: 'tool_use', id: 'toolu_2', name: 'mcp__conduit__rdp_screenshot', input: {} }]));
+    const image = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } };
+    fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_2', content: [image, { type: 'text', text: '{"width":1024}' }] }] }, session_id: 's-1', parent_tool_use_id: null });
+    await settle();
+    expect(events.at(-1)).toEqual({ type: 'tool_result', id: 'toolu_2', output: '{"width":1024}', isError: false, images: [{ kind: 'image', mediaType: 'image/jpeg', data: 'AAAA' }] });
+  });
+
   it('ends a turn that failed with the reason', async () => {
     const fake = fakeQuery();
     const { chat, events } = chatWith(fake);
@@ -158,7 +170,7 @@ describe("the chat's start and end", () => {
     await chat.send('hi');
     expect(events.slice(0, 2)).toEqual([
       { type: 'notice', text: 'Claude Code 2.2.0 is newer than the version Conduit was tested with (2.1.335).' },
-      { type: 'user_message', text: 'hi' },
+      { type: 'user_message', text: 'hi', id: expect.any(String) },
     ]);
   });
 

@@ -93,7 +93,7 @@ describe('a Codex chat', () => {
     expect(chat.running).toBe(true);
     await sent;
     expect(chat.running).toBe(false);
-    expect(events[1]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.' });
+    expect(events[1]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.', id: expect.any(String) });
     expect(reply(events)).toBe('Hello from the stand-in model, streamed in parts. ');
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
     expect(s.state().diverged).toBeNull();

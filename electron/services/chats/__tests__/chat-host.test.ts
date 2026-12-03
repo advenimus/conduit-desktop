@@ -209,6 +209,7 @@ describe('the approval mode of a chat', () => {
       () => `chat-${++n}`,
       undefined,
       {},
+      undefined,
       rules,
     );
     return { h, rules, published };
@@ -245,9 +246,13 @@ describe('the approval mode of a chat', () => {
   it('carries on a saved chat in the mode it recorded, with its This asset answers', async () => {
     const rules = new ChatApprovals();
     const published: ChatEventEnvelope[] = [];
-    const h = new ChatHost({}, (envelope) => published.push(envelope), undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, rules);
-    const pass = { vaultId: 'vault-a', assetId: 'entry:web-01', toolClass: 'act' as const };
-    await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null }, { mode: 'ask_for_changes', passes: [pass] });
+    const h = new ChatHost({}, (envelope) => published.push(envelope), undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, undefined, rules);
+    const saved: ChatEvent[] = [
+      { type: 'approval_mode', mode: 'ask' },
+      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
+      { type: 'approval_mode', mode: 'ask_for_changes' },
+    ];
+    await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null }, saved);
     expect(rules.modeOf('saved-chat')).toBe('ask_for_changes');
     expect(rules.decide('saved-chat', { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('run');
     expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'ask_for_changes' }]);
@@ -255,11 +260,11 @@ describe('the approval mode of a chat', () => {
 
   it('carries on a saved chat from before chats had modes in Ask, and asks everything after a failed start', async () => {
     const rules = new ChatApprovals();
-    const h = new ChatHost({}, () => {}, undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, rules);
-    await h.resume('old-chat', 'codex', { conversationId: 'thread-1', model: null }, { mode: null, passes: [] });
+    const h = new ChatHost({}, () => {}, undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, undefined, rules);
+    await h.resume('old-chat', 'codex', { conversationId: 'thread-1', model: null }, [{ type: 'user_message', text: 'hi' }]);
     expect(rules.modeOf('old-chat')).toBe('ask');
-    const failing = new ChatHost({}, () => {}, undefined, undefined, { codex: async () => { throw new Error('Codex no longer has it.'); } }, rules);
-    await expect(failing.resume('gone-chat', 'codex', { conversationId: 't', model: null }, { mode: 'full_auto', passes: [] })).rejects.toThrow('Codex no longer has it.');
+    const failing = new ChatHost({}, () => {}, undefined, undefined, { codex: async () => { throw new Error('Codex no longer has it.'); } }, undefined, rules);
+    await expect(failing.resume('gone-chat', 'codex', { conversationId: 't', model: null }, [{ type: 'approval_mode', mode: 'full_auto' }])).rejects.toThrow('Codex no longer has it.');
     expect(rules.decide('gone-chat', { toolClass: 'act', vaultId: 'vault-a', assetId: null })).toBe('ask_normal');
   });
 
@@ -294,7 +299,7 @@ describe('continuing a saved chat', () => {
   it('opens the chat again under its own id, on its saved conversation, and sends it messages', async () => {
     const { h, published, asked, started } = resumingHost(async (chatId, emit) => new FakeChat(chatId, emit));
     await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
-    expect(asked).toEqual([{ chatId: 'saved-chat', conversationId: 'thread-1', model: 'gpt-6-luna' }]);
+    expect(asked).toMatchObject([{ chatId: 'saved-chat', conversationId: 'thread-1', model: 'gpt-6-luna' }]);
     expect(started).toEqual([]);
     expect(h.isOpen('saved-chat')).toBe(true);
     expect(h.providerOf('saved-chat')).toBe('codex');

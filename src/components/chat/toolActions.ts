@@ -1,4 +1,4 @@
-// What a Conduit tool call does, in plain words, for a question in the chat.
+// What a Conduit tool call does, in plain words, for a question in the chat and the rewind confirm step.
 
 import { toolLabel } from "../dashboard/home/aiActivityLabels";
 
@@ -83,9 +83,14 @@ const ACTIONS: Readonly<Record<string, Action>> = {
   kb_dismiss_migration: ["Skip moving the notes of", "object"],
 };
 
+/** The action on its asset, for example "Run a command on web-01". */
+export function toolActionText(tool: string, target: string | null): string {
+  const [phrase, join] = ACTIONS[tool] ?? [`Use ${toolLabel(tool).toLowerCase()}`, "on"];
+  if (!target) return phrase.replace(/ (to|of|on)$/, "");
+  return join === "on" ? `${phrase} on ${target}` : `${phrase} ${target}`;
+}
+
 /** The question's title: the action on its asset, for example "Run a command on web-01?". */
 export function toolQuestionTitle(tool: string, target: string | null): string {
-  const [phrase, join] = ACTIONS[tool] ?? [`Use ${toolLabel(tool).toLowerCase()}`, "on"];
-  if (!target) return `${phrase.replace(/ (to|of|on)$/, "")}?`;
-  return join === "on" ? `${phrase} on ${target}?` : `${phrase} ${target}?`;
+  return `${toolActionText(tool, target)}?`;
 }

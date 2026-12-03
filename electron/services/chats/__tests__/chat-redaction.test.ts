@@ -92,6 +92,26 @@ describe('what a saved chat keeps of an event', () => {
     expect(console.warn).toHaveBeenCalledWith('[chats] could not check a chat event for secrets; its text is not saved', { name: 'Error' });
     expect(WITHHELD).toBe('[not saved: could not be checked for secrets]');
   });
+
+  it('keeps a picture exactly as it came, since scrubbing reads text and a picture holds none', () => {
+    const data = 'aHVudGVyMg==';
+    const everything = (text: string) => text.replace(/[A-Za-z0-9]/g, '*');
+    const event: ChatEvent = { type: 'tool_result', id: 'toolu_1', output: 'ab', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data }, { kind: 'removed', reason: 'expired' }] };
+    expect(redactChatEvent(event, everything)).toEqual({ ...event, output: '**' });
+  });
+
+  it('keeps only real pictures, and none when the text could not be checked', () => {
+    const odd = { type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [{ kind: 'image', mediaType: 'text/html', data: 'PGI+' }, 'x'] } as unknown as ChatEvent;
+    expect(redactChatEvent(odd, null)).toEqual({ type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [] });
+    const notAList = { type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: 'AAAA' } as unknown as ChatEvent;
+    expect(redactChatEvent(notAList, null)).toEqual({ type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [] });
+    expect(redactChatEvent(notAList, () => { throw new Error('x'); })).toEqual({ type: 'tool_result', id: 'toolu_1', output: WITHHELD, isError: false, images: [] });
+    const event: ChatEvent = { type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data: 'AAAA' }] };
+    const failing = () => {
+      throw new Error('vault locked mid-scrub');
+    };
+    expect(redactChatEvent(event, failing)).toEqual({ type: 'tool_result', id: 'toolu_1', output: WITHHELD, isError: false, images: [{ kind: 'removed', reason: 'gone' }] });
+  });
 });
 
 describe('what a saved chat keeps of a question', () => {
@@ -142,5 +162,13 @@ describe('what a saved chat keeps of a question', () => {
       id: 'toolu_5',
       reason: 'chat_closed',
     });
+  });
+
+  it('keeps the ids that tie a rewind marker to its message and part, so a saved chat still shows every hidden part', () => {
+    const everything = (text: string) => text.replace(/.+/, '[gone]');
+    const rewound: ChatEvent = { type: 'rewound', id: 'part-1', messageId: 'msg-2', at: 5 };
+    expect(redactChatEvent(rewound, everything)).toEqual(rewound);
+    expect(redactChatEvent({ type: 'switched_back', id: 'part-1', at: 6 }, everything)).toEqual({ type: 'switched_back', id: 'part-1', at: 6 });
+    expect(redactChatEvent({ type: 'user_message', id: 'msg-2', text: 'hi' }, everything)).toEqual({ type: 'user_message', id: 'msg-2', text: '[gone]' });
   });
 });

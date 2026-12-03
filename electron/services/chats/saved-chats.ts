@@ -4,7 +4,8 @@
  * the way the agent activity log is kept. Lines are only ever added, so a crash loses at most the
  * line being written; a line cut short is skipped when the chat is read and never joins the next one.
  * When the key cannot be used, chats are kept in memory until the app quits and nothing on disk is
- * touched. Nothing here leaves this computer.
+ * touched. Nothing here leaves this computer. Screenshots are kept in files of their own beside the
+ * chat (chat-screenshots.ts) and dropped after 30 days.
  */
 
 import fs from 'node:fs';
@@ -12,6 +13,8 @@ import path from 'node:path';
 import type { ChatEvent } from './chat-events.js';
 import { canSee, isChatId, parseChatLine, type ChatLine, type SavedChatHeader } from './chat-record.js';
 import { changeMarks, NO_MARKS, parseMarks, type ChatMarks, type ChatMarksChange } from './chat-marks.js';
+import { chatScreenshots, mapImages, pictureCount, withoutPictures } from './chat-screenshots.js';
+import { keptImage } from './chat-images.js';
 import { secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
 import { createLocalKey, FILE_MODE, openLine, openLocalKey, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
 
@@ -22,6 +25,8 @@ const LOG = '[chats]';
 /** The head of a chat file read to list it: its header and first message are near the start. */
 const HEAD_BYTES = 64 * 1024;
 export const TITLE_MAX = 80;
+/** How often a running app looks for screenshots that turned 30 days old. */
+const DROP_EVERY_MS = 60 * 60 * 1000;
 
 /** saved: on disk, encrypted. not_saved: the OS secret store is not usable here. unreadable: saved chats' key cannot be opened. */
 export type SavedChatsStatus = 'saved' | 'not_saved' | 'unreadable';
@@ -32,6 +37,11 @@ export interface SavedChatsDeps {
   storeUsable(): Promise<boolean>;
   dir(): string;
   now(): number;
+}
+
+export interface ReadOptions {
+  /** false: the chat's events without their pictures, and no picture file is opened. Default true. */
+  readonly pictures?: boolean;
 }
 
 export interface SavedChat {
@@ -65,7 +75,7 @@ export interface SavedChats {
   begin(header: SavedChatHeader): void;
   append(chatId: string, event: ChatEvent): Promise<void>;
   /** null when there is no such chat, or `viewerId` may not see it. */
-  read(chatId: string, viewerId: string | null): Promise<SavedChat | null>;
+  read(chatId: string, viewerId: string | null, options?: ReadOptions): Promise<SavedChat | null>;
   list(viewerId: string | null): Promise<ChatList>;
   /** Pins, archives or names a chat; null when there is no such chat, or `viewerId` may not see it. */
   mark(chatId: string, viewerId: string | null, change: ChatMarksChange): Promise<ChatMarks | null>;
@@ -73,6 +83,10 @@ export interface SavedChats {
   remove(chatId: string, viewerId: string | null): Promise<boolean>;
   /** Only while unreadable: removes the chats no key opens and saves what is in memory under a new key. */
   startOver(): Promise<void>;
+  /** Screenshots kept in the chats `viewerId` may see, on disk and in memory. */
+  screenshotCount(viewerId: string | null): Promise<number>;
+  /** Removes every screenshot of the chats `viewerId` may see, keeping the chats; returns how many. */
+  deleteScreenshots(viewerId: string | null): Promise<number>;
 }
 
 interface Held {
@@ -86,6 +100,8 @@ function errName(err: unknown): string {
 
 const aadOf = (chatId: string) => Buffer.from(`conduit-saved-chat-v1:${chatId}`);
 const marksAadOf = (chatId: string) => Buffer.from(`conduit-saved-chat-marks-v1:${chatId}`);
+
+const dropPicture = (image: unknown): unknown => (keptImage(image)?.kind === 'image' ? { kind: 'removed', reason: 'gone' } : image);
 
 function titleOf(events: Iterable<ChatEvent>): string | null {
   for (const event of events) {
@@ -112,6 +128,18 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   const marks = new Map<string, ChatMarks>();
   /** Each listed chat file's head as last read, so listing again reads only files that changed. */
   const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null }>();
+  const shots = chatScreenshots(deps.dir, deps.now);
+  let shotsDroppedAt = Number.NEGATIVE_INFINITY;
+
+  const dropOldShots = (): void => {
+    if (deps.now() - shotsDroppedAt < DROP_EVERY_MS) return;
+    shotsDroppedAt = deps.now();
+    try {
+      shots.dropExpired();
+    } catch (err) {
+      console.warn(`${LOG} could not remove screenshots 30 days old; they are tried again later`, { name: errName(err) });
+    }
+  };
 
   const savedFiles = (): string[] => {
     if (!exists(deps.dir())) return [];
@@ -131,6 +159,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     if (state !== null) return state;
     try {
       state = (await deps.storeUsable()) && (await secureStoreAvailable(deps.secureStore)) ? await openKey() : 'not_saved';
+      if (state === 'saved') dropOldShots();
     } catch (err) {
       console.warn(`${LOG} saved chats could not be opened; chats are kept until the app quits`, { name: errName(err) });
       state = 'not_saved';
@@ -156,7 +185,9 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   const writeEvents = async (header: SavedChatHeader, events: readonly Held[]): Promise<void> => {
     key ??= await createLocalKey(deps.secureStore, keyFile());
     const file = chatFile(header.chatId);
-    const lines = events.map(({ at, event }) => sealed(header.chatId, { k: 'e', at, event })).join('');
+    const lines = events
+      .map(({ at, event }) => sealed(header.chatId, { k: 'e', at, event: shots.store(key as Buffer, header.chatId, event, at) }))
+      .join('');
     if (!exists(file)) {
       fs.appendFileSync(file, sealed(header.chatId, { k: 'h', header }) + lines, { mode: FILE_MODE });
     } else {
@@ -187,7 +218,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     }
   };
 
-  const readDisk = (chatId: string): SavedChat | null => {
+  const readDisk = (chatId: string, pictures: boolean): SavedChat | null => {
     if (!key || !exists(chatFile(chatId))) return null;
     let header: SavedChatHeader | null = null;
     const events: ChatEvent[] = [];
@@ -197,7 +228,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const text = openLine(key, aadOf(chatId), raw);
       const line = text === null ? null : parseChatLine(text);
       if (line?.k === 'h' && header === null && line.header.chatId === chatId) header = line.header;
-      else if (line?.k === 'e') events.push(line.event);
+      else if (line?.k === 'e') events.push(pictures ? shots.load(key, chatId, line.event) : withoutPictures(line.event));
       else skipped += 1;
     }
     return header && { header, events, skipped };
@@ -209,17 +240,18 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     return header && events ? { header, events: events.map((h) => h.event), skipped: 0 } : null;
   };
 
-  const readChat = (chatId: string): SavedChat | null => {
-    const disk = readDisk(chatId);
-    const memory = heldChat(chatId);
+  const readChat = (chatId: string, pictures: boolean): SavedChat | null => {
+    const disk = readDisk(chatId, pictures);
+    const held = heldChat(chatId);
+    const memory = held && !pictures ? { ...held, events: held.events.map(withoutPictures) } : held;
     if (disk && memory) return { ...disk, events: [...disk.events, ...memory.events] };
     return disk ?? memory;
   };
 
-  const read = async (chatId: string, viewerId: string | null): Promise<SavedChat | null> => {
+  const read = async (chatId: string, viewerId: string | null, options: ReadOptions = {}): Promise<SavedChat | null> => {
     if (!isChatId(chatId)) return null;
-    await ready();
-    const chat = readChat(chatId);
+    if ((await ready()) === 'saved') dropOldShots();
+    const chat = readChat(chatId, options.pictures !== false);
     return chat && canSee(chat.header, viewerId) ? chat : null;
   };
 
@@ -259,7 +291,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const list = async (viewerId: string | null): Promise<ChatList> => {
-    await ready();
+    if ((await ready()) === 'saved') dropOldShots();
     const { chats, damaged } = diskSummaries();
     const byId = new Map(chats.map((c) => [c.header.chatId, c]));
     for (const [chatId, events] of held) {
@@ -307,7 +339,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const mark = async (chatId: string, viewerId: string | null, change: ChatMarksChange): Promise<ChatMarks | null> => {
-    if ((await read(chatId, viewerId)) === null) return null;
+    if ((await read(chatId, viewerId, { pictures: false })) === null) return null;
     const next = changeMarks(marksOf(chatId), change);
     marks.set(chatId, next);
     writeMarks(chatId, next);
@@ -315,9 +347,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const remove = async (chatId: string, viewerId: string | null): Promise<boolean> => {
-    if ((await read(chatId, viewerId)) === null) return false;
+    if ((await read(chatId, viewerId, { pictures: false })) === null) return false;
     fs.rmSync(chatFile(chatId), { force: true });
     fs.rmSync(marksFile(chatId), { force: true });
+    shots.remove(chatId);
     marks.delete(chatId);
     heads.delete(chatId);
     held.delete(chatId);
@@ -330,6 +363,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     if ((await ready()) !== 'unreadable') return;
     for (const name of savedFiles()) fs.rmSync(path.join(deps.dir(), name), { force: true });
     for (const name of fs.readdirSync(deps.dir()).filter((n) => n.endsWith(MARKS_EXT))) fs.rmSync(path.join(deps.dir(), name), { force: true });
+    shots.remove(null);
     fs.rmSync(keyFile(), { force: true });
     key = null;
     state = 'saved';
@@ -350,6 +384,25 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     }
   };
 
+  const visibleChats = async (viewerId: string | null): Promise<string[]> => (await list(viewerId)).chats.map((c) => c.header.chatId);
+  const heldEvents = (chatId: string) => (held.get(chatId) ?? []).map((h) => h.event);
+
+  const screenshotCount = async (viewerId: string | null): Promise<number> => {
+    let count = 0;
+    for (const chatId of await visibleChats(viewerId)) count += shots.count(chatId) + pictureCount(heldEvents(chatId));
+    return count;
+  };
+
+  const deleteScreenshots = async (viewerId: string | null): Promise<number> => {
+    let removed = 0;
+    for (const chatId of await visibleChats(viewerId)) {
+      removed += shots.remove(chatId) + pictureCount(heldEvents(chatId));
+      const events = held.get(chatId);
+      if (events) held.set(chatId, events.map((h) => ({ ...h, event: mapImages(h.event, dropPicture) })));
+    }
+    return removed;
+  };
+
   let tail: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = tail.then(run);
@@ -363,10 +416,12 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       headers.set(header.chatId, header);
     },
     append: (chatId, event) => inTurn(() => append(chatId, event)),
-    read: (chatId, viewerId) => inTurn(() => read(chatId, viewerId)),
+    read: (chatId, viewerId, options) => inTurn(() => read(chatId, viewerId, options)),
     list: (viewerId) => inTurn(() => list(viewerId)),
     mark: (chatId, viewerId, change) => inTurn(() => mark(chatId, viewerId, change)),
     remove: (chatId, viewerId) => inTurn(() => remove(chatId, viewerId)),
     startOver: () => inTurn(startOver),
+    screenshotCount: (viewerId) => inTurn(() => screenshotCount(viewerId)),
+    deleteScreenshots: (viewerId) => inTurn(() => deleteScreenshots(viewerId)),
   };
 }

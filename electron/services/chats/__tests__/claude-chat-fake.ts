@@ -11,6 +11,8 @@ export interface FakeQuery {
   finish(error?: Error): void;
   /** The user messages the chat pushed into the newest query's prompt so far. */
   prompts(): Promise<string[]>;
+  /** The ids the chat gave its user messages, across every query. */
+  promptIds(): Promise<string[]>;
   closed: number;
   interrupted: number;
   /** The models the chat asked Claude to switch to. */
@@ -20,6 +22,7 @@ export interface FakeQuery {
 
 export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQuery {
   const calls: Recorded[] = [];
+  const ids: string[] = [];
   const streams: Array<{ queue: Array<IteratorResult<unknown> | Error>; waiting: ((r: IteratorResult<unknown> | Error) => void) | null; seen: string[] }> = [];
   const fake: FakeQuery = {
     calls,
@@ -32,12 +35,19 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
       await new Promise((r) => setTimeout(r, 0));
       return streams.at(-1)!.seen;
     },
+    async promptIds() {
+      await new Promise((r) => setTimeout(r, 0));
+      return ids;
+    },
     query: (args) => {
       calls.push(args);
       const stream = { queue: [] as Array<IteratorResult<unknown> | Error>, waiting: null as ((r: IteratorResult<unknown> | Error) => void) | null, seen: [] as string[] };
       streams.push(stream);
       void (async () => {
-        for await (const m of args.prompt) stream.seen.push((m as { message: { content: string } }).message.content);
+        for await (const m of args.prompt) {
+          stream.seen.push((m as { message: { content: string } }).message.content);
+          ids.push((m as { uuid?: string }).uuid ?? '');
+        }
       })();
       const next = () => new Promise<IteratorResult<unknown>>((resolve, reject) => {
         const settle = (r: IteratorResult<unknown> | Error) => (r instanceof Error ? reject(r) : resolve(r));

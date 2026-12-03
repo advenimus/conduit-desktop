@@ -125,14 +125,14 @@ HITL:
 | [038](issues/038-approval-modes-and-approval-cards.md) | Approval modes and approval cards | 3 | AFK | ready-for-agent | 021, 037 |
 | [039](issues/039-needs-you-view-and-in-app-notices.md) | "Needs you" view and in-app notices | 3 | AFK | ready-for-agent | 038 |
 | [040](issues/040-chats-saved-encrypted-on-the-host.md) | Chats saved encrypted on the host | 3 | AFK | ready-for-agent | 030, 036 |
-| [041](issues/041-screenshots-in-saved-chats-and-the-30-day-drop.md) | Screenshots in saved chats and the 30-day drop | 3 | AFK | needs-owner-decision | 040 |
+| [041](issues/041-screenshots-in-saved-chats-and-the-30-day-drop.md) | Screenshots in saved chats and the 30-day drop | 3 | AFK | ready-for-agent | 040 |
 | [042](issues/042-chat-list.md) | Chat list | 3 | AFK | ready-for-agent | 040 |
 | [043](issues/043-restart-recovery.md) | Restart recovery | 3 | AFK | ready-for-agent | 038, 040 |
 | [044](issues/044-codex-chats-stream-a-reply.md) | Codex chats stream a reply | 3 | AFK | ready-for-agent | 033, 034, 035 |
 | [045](issues/045-codex-approvals.md) | Codex approvals | 3 | AFK | ready-for-agent | 038, 044 |
 | [046](issues/046-codex-chats-saved-and-resumed.md) | Codex chats saved and resumed | 3 | AFK | ready-for-agent | 040, 044 |
-| [047](issues/047-rewind-for-claude-chats.md) | Rewind for Claude chats | 3 | AFK | needs-owner-decision | 040 |
-| [048](issues/048-rewind-for-codex-chats.md) | Rewind for Codex chats | 3 | AFK | needs-owner-decision | 046, 047 |
+| [047](issues/047-rewind-for-claude-chats.md) | Rewind for Claude chats | 3 | AFK | ready-for-agent | 040 |
+| [048](issues/048-rewind-for-codex-chats.md) | Rewind for Codex chats | 3 | AFK | ready-for-agent | 046, 047 |
 | [049](issues/049-session-cards-take-over-hand-back.md) | Session cards, Take over, Hand back | 3 | AFK | ready-for-agent | 027, 036 |
 | [050](issues/050-sessions-belong-to-one-chat.md) | Sessions belong to one chat | 3 | AFK | ready-for-agent | 042, 049 |
 | [051](issues/051-vault-reach-per-chat.md) | Vault reach per chat | 3 | AFK | needs-owner-decision | 026, 036 |
@@ -196,8 +196,8 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D3.** Decided 2026-12-03: the panel is named "Vaults"; long vault names wrap to a second line, cut short only after two lines with the full name on hover; the panel can be dragged wider. Gates 025, 026.
 - **D4.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): the supported versions are the ones the provider stand-ins were recorded against (Claude Code 2.1.335 with Agent SDK 0.3.335; Codex 0.173.0). Older than the oldest tested: no chat starts, with a plain message naming the version needed and how to update. Newer and untested: the chat starts with a quiet note, shown once per version. Settings, AI shows each program's version against the tested one. Gates 035, 044.
 - **D5.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): "This asset in this chat" shows as the short label "This asset" with the tooltip "Allow this kind of action on this asset for the rest of this chat"; Full auto shows on the mode control in a distinct warning colour, with a one-line note under it while it is picked on New chat ("Actions run without asking. Always-ask actions still ask."). Gates 038.
-- **D6.** How to handle, and tell the user, that saved screenshots can hold secrets that scrubbing misses. Gates 041.
-- **D7.** What to show for a session opened in a rewound part: it stays live, but its session card is gone from the chat. Gates 047, 048.
+- **D6.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): only screenshots an agent took as tool results are saved, never session card pictures (those are live). Each is kept only on this computer in its own encrypted file beside the chat file, under the chat's key, and dropped after 30 days; the chat keeps a "Screenshot removed after 30 days" placeholder. The user is told plainly once in the chat, and in Settings, that screenshots are kept encrypted on this computer for 30 days and can show anything that was on screen, including secrets. "Delete screenshots now" in Settings removes them all. Gates 041.
+- **D7.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): a session opened in a rewound part stays live and stays in the Open sessions list; the rewind marker in the chat lists the sessions opened in the hidden part that are still open, each with "Open in tab" and "Close". Gates 047, 048.
 - **D8.** The wording for a chat that reaches all open vaults, including vaults opened later. Gates 051.
 - **D9.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): terminal chats work with "Allow external agents" off. Conduit starts them itself and gives them its own session token, so they are not "outside Conduit"; needing the switch would make users open Conduit to every program on the computer just to use the fallback. They are still treated as external agents: every tool call goes through the external agent approval mode and its questions pop up over the window. Gates 053.
 - **D10.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): Conduit never asks for, stores, shows or forwards an API key. A user who wants their own key signs the provider's program in with it, in that program: `claude auth login --console` for Claude Code (kept as its "/login managed key"), and `codex login --with-api-key` (the key piped on stdin) for Codex (kept in its own auth store). Conduit's environment for the programs keeps dropping every key and token, so a stray key never reaches a chat. Settings, AI shows the active method ("Anthropic API key", "OpenAI API key") through the existing sign-in check, with one line of help per program on how to switch to a key. Gates 055.
@@ -210,7 +210,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D17.** Notifications: a notification answered on the other device must update or vanish; clearing a phone notification the host already answered; the notification extension's limits and how it gets the pairing keys. Gates 097.
 - **D18.** How the pairing paid gate is enforced, and where "See plans" leads for Free users (within App Store rules). Gates 098.
 
-19 tickets wait on one of these decisions.
+16 tickets wait on one of these decisions.
 
 ## Work that needs a human or hardware
 

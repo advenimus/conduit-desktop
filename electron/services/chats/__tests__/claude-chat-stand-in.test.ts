@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { query, type Query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { forkSession, getSessionMessages, query, type Query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { ClaudeChat } from '../claude-chat.js';
 import { applyChatEvents, newTranscript, type ChatEvent } from '../chat-events.js';
 import { findInstall } from '../../ai/providers/provider-check.js';
@@ -18,9 +18,13 @@ import { ChatApprovals } from '../chat-approvals.js';
 import type { ApprovalMode } from '../../ai/approval-mode.js';
 import type { ToolClass } from '../../ai/tool-classes.js';
 
-interface ClaudeStandIn { executable: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[] }> }; close(): void }
+interface ClaudeStandIn { executable: string; configDir: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[] }> }; close(): void }
 const { createClaudeStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
   createClaudeStandIn(opts: { tapes: string[] }): ClaudeStandIn;
+};
+
+const { parseLaunchArgs } = (await import('../../../../scripts/provider-stand-ins/claude/launch.mjs' as string)) as {
+  parseLaunchArgs(args: string[]): { has(name: string): boolean; get(name: string): unknown };
 };
 
 const cleanups: Array<() => void> = [];
@@ -69,6 +73,8 @@ function assetOf(input: Record<string, unknown>): string | null {
 function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
   const standIn = createClaudeStandIn({ tapes });
   cleanups.push(() => standIn.close());
+  vi.stubEnv('CLAUDE_CONFIG_DIR', standIn.configDir);
+  cleanups.push(() => vi.unstubAllEnvs());
   const tokens = new AgentSessionTokens();
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
@@ -86,6 +92,7 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
       conduitServer: (tokenEnv) => ({ type: 'stdio', command: process.execPath, args: ['-e', ''], env: { ...tokenEnv } }),
       tokens,
       workDir,
+      sessions: { fork: forkSession, messages: getSessionMessages },
       instructions: 'You are an agent inside Conduit.',
       chatId: 'chat-1',
       toolApproval: (token, chatRef, record) =>
@@ -157,6 +164,59 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
       expect(init.tools.every((t) => t.startsWith('mcp__conduit__'))).toBe(true);
     }
     expect((await live().mcpServerStatus()).map((s) => s.name)).toEqual(['conduit']);
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('rewinds by forking the conversation at the chosen message and resumes the new branch, the original kept whole', async () => {
+    const { chat, standIn, events, seen, turn } = startChat(['fork-rewind']);
+    for (const word of ['APPLE', 'BANANA', 'CHERRY']) await turn(`Remember the word ${word}. Reply ok.`);
+    const original = (seen.find((m) => m.type === 'result') as { session_id: string }).session_id;
+    const before = await getSessionMessages(original);
+    const ids = events.flatMap((e) => (e.type === 'user_message' && e.id ? [e.id] : []));
+    expect(ids).toHaveLength(3);
+    expect(before.filter((m) => m.type === 'user').map((m) => m.uuid)).toEqual(ids);
+
+    await chat.rewind(ids[1], 'part-1');
+    await turn('List every word I asked you to remember, comma separated, nothing else.');
+
+    const replies = applyChatEvents(newTranscript('claude'), events).messages.flatMap((m) => (m.role === 'agent' ? m.blocks : []));
+    expect(replies.at(-1)).toEqual({ kind: 'text', text: 'APPLE' });
+    expect(events.some((e) => e.type === 'ended')).toBe(false);
+    const launches = standIn.state().log.filter((l) => l.kind === 'launch');
+    expect(launches).toHaveLength(2);
+    const resumed = parseLaunchArgs(launches[1].args!).get('resume') as string;
+    expect(resumed).toMatch(/^[0-9a-f-]{36}$/);
+    expect(resumed).not.toBe(original);
+    expect(parseLaunchArgs(launches[1].args!).has('resume-session-at')).toBe(false);
+    const branch = await getSessionMessages(resumed);
+    expect(branch.map((m) => m.type)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(branch.some((m) => before.some((b) => b.uuid === m.uuid))).toBe(false);
+    expect(await getSessionMessages(original)).toEqual(before);
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('switches back to the hidden part by resuming the original session as it was, with no new fork', async () => {
+    const { chat, standIn, events, seen, turn } = startChat(['fork-rewind-switch-back']);
+    for (const word of ['APPLE', 'BANANA', 'CHERRY']) await turn(`Remember the word ${word}. Reply ok.`);
+    const original = (seen.find((m) => m.type === 'result') as { session_id: string }).session_id;
+    const before = await getSessionMessages(original);
+    const ids = events.flatMap((e) => (e.type === 'user_message' && e.id ? [e.id] : []));
+    await chat.rewind(ids[1], 'part-1');
+    await turn('List every word I asked you to remember, comma separated, nothing else.');
+
+    await chat.switchBack('part-1');
+    await turn('Remember the word DATE. Reply ok.');
+
+    const launches = standIn.state().log.filter((l) => l.kind === 'launch').map((l) => parseLaunchArgs(l.args!));
+    expect(launches).toHaveLength(3);
+    expect(launches[2].get('resume')).toBe(original);
+    expect(launches[2].has('fork-session')).toBe(false);
+    expect(launches[2].has('resume-session-at')).toBe(false);
+    const line = await getSessionMessages(original);
+    expect(line.slice(0, before.length)).toEqual(before);
+    expect(line.slice(before.length).map((m) => m.type)).toEqual(['user', 'assistant']);
+    expect(line[before.length].uuid).toBe(events.filter((e) => e.type === 'user_message').at(-1)!.id);
+    expect(events.some((e) => e.type === 'ended')).toBe(false);
     expect(standIn.state().diverged).toBeNull();
   });
 

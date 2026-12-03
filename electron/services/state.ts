@@ -246,6 +246,11 @@ export class AppState {
       randomUUID,
       recorder.started,
       { codex: codexChatResumer(codexChats) },
+      {
+        now: () => Date.now(),
+        // A session the user took over is theirs now, so a rewind leaves it open.
+        closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
+      },
       chatApprovals,
     );
 

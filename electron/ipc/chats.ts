@@ -1,5 +1,5 @@
 /**
- * IPC for native chats: start a chat on a provider, send it the user's messages, continue a saved one, close it, and list,
+ * IPC for native chats: start a chat on a provider, send it the user's messages, continue a saved one, rewind it, close it, and list,
  * open, search, pin, archive, name and delete the signed-in account's saved chats. What the chat does
  * comes back as ChatEventEnvelopes on CHAT_EVENT_CHANNEL (published by the chat host).
  */
@@ -20,13 +20,13 @@ import { resumePoint } from '../services/chats/chat-record.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
 import { readSettings, writeSettings } from './settings.js';
-import { savedChatMode, savedRules } from '../services/chats/chat-approvals.js';
+import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setApprovalMode' | 'isOpen' | 'isRunning' | 'resume'>;
-  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setApprovalMode' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
+  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
   search: ChatSearch;
@@ -156,6 +156,24 @@ function queryOf(raw: unknown): string {
 }
 
 const NOT_FOUND = 'This chat was not found.';
+/** Longer than any id Conduit gives a message or a hidden part. */
+const ID_LIMIT = 100;
+
+function idOf(raw: unknown, name: 'messageId' | 'part', missing: string): string {
+  const id = field(raw, name);
+  if (typeof id !== 'string' || id === '' || id.length > ID_LIMIT) throw new Error(missing);
+  return id;
+}
+
+const messageIdOf = (raw: unknown) => idOf(raw, 'messageId', 'No message was named.');
+
+/** A rewind leaves the sessions open unless the user ticks the box to close them. */
+function rewindClosesSessions(raw: unknown): boolean {
+  const value = field(raw, 'closeSessions');
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw new Error('Say whether to close the sessions.');
+  return value;
+}
 
 function textOf(raw: unknown): string {
   const text = field(raw, 'text');
@@ -242,7 +260,7 @@ async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const point = resumePoint(saved.events);
   if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
   deps.saved.begin(saved.header);
-  await deps.host.resume(chatId, saved.header.provider, point, savedRules(saved.events));
+  await deps.host.resume(chatId, saved.header.provider, point, saved.events);
 }
 
 function appDeps(): ChatIpcDeps {
@@ -287,6 +305,19 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
     await deps.host.send(chatId, textOf(raw));
   });
   ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
+  ipc.handle('chat_rewind_plan', async (_e, raw) => {
+    const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
+    if (!plan) throw new Error('That message is not in the chat any more.');
+    return plan;
+  });
+  ipc.handle('chat_rewind', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    await deps.host.rewind(chatId, messageIdOf(raw), { closeSessions: rewindClosesSessions(raw) });
+  });
+  ipc.handle('chat_switch_back', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    await deps.host.switchBack(chatId, idOf(raw, 'part', 'No hidden part was named.'));
+  });
   ipc.handle('chat_close', async (_e, raw) => {
     deps.host.close(chatIdOf(raw));
   });
@@ -299,4 +330,6 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
   ipc.handle('chat_mark', async (_e, raw) => markChat(deps, raw));
   ipc.handle('chat_delete', async (_e, raw) => deleteChat(deps, raw));
   ipc.handle('chat_search', async (_e, raw) => ({ chatIds: await deps.search.search(queryOf(raw), deps.viewerId()) }));
+  ipc.handle('chat_screenshots_count', async () => ({ count: await deps.saved.screenshotCount(deps.viewerId()) }));
+  ipc.handle('chat_screenshots_delete', async () => ({ deleted: await deps.saved.deleteScreenshots(deps.viewerId()) }));
 }

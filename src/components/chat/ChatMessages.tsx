@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
-import { Spinner, IconSlot, cx } from "../ui";
+import { Spinner, IconButton, IconSlot, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
+import ChatHiddenPart from "./ChatHiddenPart";
+import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -23,7 +25,15 @@ function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
   );
 }
 
-function AgentMessage({ blocks, working }: { blocks: AgentBlock[]; working: boolean }) {
+/** What the user can do with the chat's messages; absent where the chat is read only. */
+export interface ChatRewindActions {
+  /** A reply is in flight or a message is on its way, so the chat cannot go back yet. */
+  busy: boolean;
+  onRewind: (messageId: string, text: string) => void;
+  onSwitchBack: (part: string) => void;
+}
+
+function AgentMessage({ blocks, working, cards, noticeTool }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null }) {
   return (
     <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
       {blocks.map((block, i) => {
@@ -32,7 +42,8 @@ function AgentMessage({ blocks, working }: { blocks: AgentBlock[]; working: bool
           return (
             <Fragment key={i}>
               <ToolRow block={block} />
-              <OpenedSessionCard block={block} />
+              <ChatScreenshots block={block} withNotice={block.id === noticeTool} />
+              {cards && <OpenedSessionCard block={block} />}
             </Fragment>
           );
         }
@@ -56,11 +67,27 @@ function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) 
   );
 }
 
-function UserMessage({ text, context }: { text: string; context?: string }) {
-  const bubble = (
-    <p data-cv-chat-user="" className="max-w-[80%] self-end whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
+function UserMessage({ text, context, rewind }: { text: string; context?: string; rewind?: { busy: boolean; onRewind: () => void } }) {
+  const said = (
+    <p data-cv-chat-user="" className="max-w-[80%] whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
       {text}
     </p>
+  );
+  const bubble = (
+    <div className="group flex items-start justify-end gap-1 self-end">
+      {rewind && (
+        <IconButton
+          icon="restore"
+          label="Rewind to here"
+          size="sm"
+          className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={rewind.onRewind}
+          disabled={rewind.busy}
+          disabledReason="Wait for the reply to finish"
+        />
+      )}
+      {said}
+    </div>
   );
   if (!context) return bubble;
   return (
@@ -74,25 +101,69 @@ function UserMessage({ text, context }: { text: string; context?: string }) {
   );
 }
 
+interface ListProps {
+  messages: readonly ChatMessage[];
+  running: boolean;
+  actions?: ChatRewindActions;
+  /** Session cards show after the calls that opened them; a hidden part lists its sessions at its marker instead. */
+  cards: boolean;
+  /** The tool call whose screenshot carries the one-time note about screenshots. */
+  noticeTool: string | null;
+}
+
+/** The messages in order; a hidden part's marker draws its own messages read only. */
+function MessageList({ messages, running, actions, cards, noticeTool }: ListProps) {
+  const last = messages[messages.length - 1];
+  return (
+    <>
+      {messages.map((message) => {
+        if (message.role === "user") {
+          const { messageId } = message;
+          const rewind = actions && messageId ? { busy: actions.busy, onRewind: () => actions.onRewind(messageId, message.text) } : undefined;
+          return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} />;
+        }
+        if (message.role === "note") return <Note key={message.id} message={message} />;
+        if (message.role === "part") {
+          return (
+            <ChatHiddenPart key={`${message.id}:${message.at}`} part={message} onSwitchBack={actions?.onSwitchBack} busy={actions?.busy ?? true}>
+              <div className="flex flex-col gap-4">
+                <MessageList messages={message.hidden} running={false} cards={false} noticeTool={null} />
+              </div>
+            </ChatHiddenPart>
+          );
+        }
+        return <AgentMessage key={message.id} blocks={message.blocks} working={running && message === last} cards={cards} noticeTool={noticeTool} />;
+      })}
+    </>
+  );
+}
+
 /**
  * The conversation, newest at the bottom; follows the reply as it streams. `pending` is the user's
  * message on its way to the chat, shown until the chat takes it.
  */
-export default function ChatMessages({ transcript, pending, footer }: { transcript: ChatTranscript; pending: string | null; footer?: ReactNode }) {
+export default function ChatMessages({
+  transcript,
+  pending,
+  footer,
+  actions,
+}: {
+  transcript: ChatTranscript;
+  pending: string | null;
+  footer?: ReactNode;
+  actions?: ChatRewindActions;
+}) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [transcript, pending, footer]);
   const last = transcript.messages[transcript.messages.length - 1];
   const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
+  const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
 
   return (
     <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
-      {transcript.messages.map((message) => {
-        if (message.role === "user") return <UserMessage key={message.id} text={message.text} context={message.context} />;
-        if (message.role === "note") return <Note key={message.id} message={message} />;
-        return <AgentMessage key={message.id} blocks={message.blocks} working={transcript.running && message === last} />;
-      })}
+      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} />
       {pending !== null && <UserMessage text={pending} />}
       {waitingForText && (
         <p data-cv-chat-working="" className="flex items-center gap-2 text-label text-ink-muted">

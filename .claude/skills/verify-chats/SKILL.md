@@ -25,7 +25,8 @@ is the `verify` skill.
 | `restart-shows-paused` | pending | After a restart a running chat shows as paused with a note; nothing resumes until Continue. |
 | `codex-reply` | runs | A Codex chat started in the Chat tab replies in parts into the same pane as a Claude reply, on one app-server with Conduit's settings and tools and the user's own `conduit` server off. |
 | `codex-saved-across-restart` | pending | A Codex chat survives quit and reopen on the same conversation. |
-| `rewind-branch` | pending | Rewind goes back, returns the old text to the box and keeps the rewound part behind a marker. |
+| `rewind-branch` | runs | Rewind on the second of three messages: the confirm step says what goes back and what stays done, the old text is back in the box, a marker keeps the hidden part, the next reply comes from a fork of the session (the agent remembers only APPLE), and switching back resumes the original session. The saved chat keeps both marker lines. |
+| `codex-rewind-branch` | runs | Rewind in a Codex chat on the same screens: the next reply comes from a fork of the Codex thread made at the turn before the message (full settings sent again), and switching back resumes the original thread. The saved chat names each thread after its marker. |
 | `lock-vault-in-use` | pending | Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening lets it carry on. |
 
 The chat checks of the `approvals` and `external-agents` suites (`verify-agents`) follow the same rule.

@@ -338,11 +338,13 @@ describe('the chats suite', () => {
       ['saved-across-restart', false],
       ['codex-saved-across-restart', false],
       ['two-chats-at-once', false],
+      ['rewind-branch', false],
+      ['screenshots-in-settings', false],
+      ['codex-rewind-branch', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'restart-shows-paused',
-      'rewind-branch',
       'lock-vault-in-use',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
@@ -356,6 +358,53 @@ describe('the chats suite', () => {
     expect(pendingIds('external-agents')).toEqual([]);
     expect(real.find((s) => s.id === 'external-agents')?.scenarios.map((sc) => sc.id)).toContain('terminal-chat-gated');
     expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('chat-modes');
+  });
+});
+
+describe('the scheduled suite', () => {
+  it('runs its moved clock checks on the stand-ins without the backend and lists every scheduled chat check still to build as pending', async () => {
+    const real = await runner.loadSuites();
+    const suite = real.find((s) => s.id === 'scheduled');
+    expect(suite?.optIn).toBeUndefined();
+    const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
+    expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
+      ['moved-clock-chat-replies', false],
+      ['refuses-device-without-stand-ins', false],
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
+      'run-fires-on-time',
+      'run-pauses-on-needs-you',
+      'always-ask-in-run-waits',
+      'runs-with-window-closed',
+      'catch-up-once-after-sleep',
+      'catch-up-once-after-restart',
+      'waits-on-unlock',
+      'agent-change-always-asks',
+      'user-creates-without-question',
+      'free-plan-no-runs',
+      'plan-ends-runs-stop-kept',
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
+  });
+
+  it('wraps every runnable scenario in the provider stand-ins guard', async () => {
+    const real = await runner.loadSuites();
+    const runnable = ((real.find((s) => s.id === 'scheduled')?.scenarios ?? []) as Array<Scenario & { pending?: string; run(ctx: unknown): Promise<void> }>)
+      .filter((sc) => !sc.pending && sc.id !== 'refuses-device-without-stand-ins');
+    expect(runnable.length).toBeGreaterThan(0);
+    for (const sc of runnable) {
+      const launched: string[] = [];
+      const ctx = {
+        providerStandIns: () => ({ env: { CV_PROVIDER_STAND_INS: '/run/provider-stand-ins-1/bin' } }),
+        launchDevice: async (name: string) => {
+          launched.push(name);
+          return { name, page: { url: () => '' } };
+        },
+        ui: { mainEval: async () => false },
+      };
+      await expect(sc.run(ctx), sc.id).rejects.toThrow(/provider switch/);
+      expect(launched, sc.id).toHaveLength(1);
+    }
   });
 });
 

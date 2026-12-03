@@ -3,6 +3,7 @@
 // line's shape, so a line from an older or newer build is skipped instead of breaking the chat.
 
 import type { ChatEvent, ChatProvider } from './chat-events.js';
+import { chatLines, type AgentLine } from './chat-lines.js';
 
 export interface SavedChatHeader {
   readonly chatId: string;
@@ -29,6 +30,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   question: true,
   question_answered: true,
   question_taken_down: true,
+  rewound: true,
+  switched_back: true,
   // The provider's conversation id (a Codex thread) and model: not secret, and what Continue resumes.
   conversation: true,
   approval_mode: true,
@@ -38,17 +41,21 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
 /** Longer than any provider's conversation id. */
 const CONVERSATION_ID_MAX = 200;
 
-/** Where a saved chat continues: the latest conversation it named, or null when it named none usable. */
+/** A conversation a line names, when its shape is usable; null otherwise. */
+export function usableConversation(line: AgentLine): { conversationId: string; model: string | null } | null {
+  if (!line.conversation) return null;
+  const { id, model } = line.conversation;
+  if (typeof id !== 'string' || id === '' || id.length > CONVERSATION_ID_MAX) return null;
+  if (model !== null && typeof model !== 'string') return null;
+  return { conversationId: id, model };
+}
+
+/**
+ * Where a saved chat continues: the conversation of the line the agent remembers now (after a rewind,
+ * the one named after it), or null when that line named none usable.
+ */
 export function resumePoint(events: readonly ChatEvent[]): { conversationId: string; model: string | null } | null {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i];
-    if (event.type !== 'conversation') continue;
-    const { id, model } = event as { id: unknown; model: unknown };
-    if (typeof id !== 'string' || id === '' || id.length > CONVERSATION_ID_MAX) return null;
-    if (model !== null && typeof model !== 'string') return null;
-    return { conversationId: id, model };
-  }
-  return null;
+  return usableConversation(chatLines(events).current);
 }
 
 const PROVIDERS: Record<ChatProvider, true> = { claude: true, codex: true };

@@ -1,7 +1,7 @@
 /**
  * The session record for the renderer: every live session, the vault and entry it was opened from,
  * who opened it and whether the user took it over. Read on request and pushed after every change.
- * Take over and Hand back of an agent's session are asked for here.
+ * Take over and Hand back of an agent's session, and closing a session no tab shows, are asked for here.
  */
 
 import { ipcMain } from 'electron';
@@ -73,4 +73,10 @@ export function registerOpenSessionHandlers(): void {
   ipcMain.handle('open_sessions_list', () => listOpenSessions(state.mcpConnections, state.sessionDrivers));
   ipcMain.handle('session_take_over', (_e, args: unknown) => state.sessionDrivers.takeOver(sessionIdOf(args)));
   ipcMain.handle('session_hand_back', (_e, args: unknown) => state.sessionDrivers.handBack(sessionIdOf(args)));
+  // Closes a live session by id, whether or not a tab shows it (an agent's session may have none).
+  ipcMain.handle('open_session_close', async (_e, args: unknown) => {
+    const id = sessionIdOf(args);
+    if (state.mcpConnections.get(id) === undefined) return;
+    await state.closeSessions([id]);
+  });
 }

@@ -3,6 +3,7 @@
 // renderer applies them with applyChatEvent. Pure: no Node or DOM imports, so both sides share it.
 
 import type { ApprovalMode } from '../ai/approval-mode-name.js';
+import { rewound, switchedBack } from './chat-rewind.js';
 
 export type { ApprovalMode };
 
@@ -17,15 +18,26 @@ export interface ModelChoice {
   description?: string;
 }
 
+export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+
+/**
+ * A picture a tool returned, for example a screenshot, as base64. A saved one is dropped after 30
+ * days (expired) or can be gone sooner: deleted by the user, or no longer readable.
+ */
+export type ChatImage = { kind: 'image'; mediaType: ImageMediaType; data: string } | { kind: 'removed'; reason: 'expired' | 'gone' };
+
 export type ChatEvent =
-  /** The user's message reached the provider; a turn starts. `context` labels what Conduit told the chat ahead of it. */
-  | { type: 'user_message'; text: string; context?: string }
+  /**
+   * The user's message reached the provider; a turn starts. `context` labels what Conduit told the chat
+   * ahead of it. `id` names the message for a rewind; absent where the provider cannot rewind.
+   */
+  | { type: 'user_message'; text: string; context?: string; id?: string }
   /** More of the agent's reply text, in order. */
   | { type: 'text_delta'; text: string }
   /** The agent started thinking. Providers do not always share the text, so none is carried. */
   | { type: 'thinking' }
   | { type: 'tool_call'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean; images?: ChatImage[] }
   | { type: 'turn_ended'; outcome: 'done' }
   | { type: 'turn_ended'; outcome: 'error'; message: string }
   /** How the provider is signed in, for example "Claude subscription". */
@@ -53,7 +65,11 @@ export type ChatEvent =
   /** "This asset in this chat": that kind of action on that asset, in that vault, runs for the rest of the chat. */
   | { type: 'asset_allowed'; vault_id: string; asset_id: string; tool_class: 'look' | 'act' }
   /** The question went away unanswered and nothing ran. */
-  | { type: 'question_taken_down'; id: string; reason: QuestionTakenDown };
+  | { type: 'question_taken_down'; id: string; reason: QuestionTakenDown }
+  /** The chat went back to before the user's message `messageId`; that message and the rest became the hidden part `id`. */
+  | { type: 'rewound'; id: string; messageId: string; at: number }
+  /** The hidden part `id` shows again and the agent remembers it; what followed its marker becomes that part. */
+  | { type: 'switched_back'; id: string; at: number };
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -76,12 +92,26 @@ export interface ChatEventEnvelope {
 export type AgentBlock =
   | { kind: 'text'; text: string }
   | { kind: 'thinking' }
-  | { kind: 'tool'; id: string; name: string; input: unknown; status: 'running' | 'done' | 'error'; output?: string };
+  | {
+      kind: 'tool';
+      id: string;
+      name: string;
+      input: unknown;
+      status: 'running' | 'done' | 'error';
+      output?: string;
+      images?: ChatImage[];
+      /** What the question about the call said; absent when none was asked. */
+      asked?: { toolClass: QuestionToolDetail['tool_class']; target: string | null; summary: string | null };
+      /** The user denied the call, or its question went away: it did not run. */
+      refused?: true;
+    };
 
 export type ChatMessage =
-  | { role: 'user'; id: string; text: string; context?: string }
+  | { role: 'user'; id: string; text: string; context?: string; messageId?: string }
   | { role: 'agent'; id: string; blocks: AgentBlock[] }
-  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string };
+  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string }
+  /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
+  | { role: 'part'; id: string; how: 'rewound' | 'switched_back'; at: number; hidden: ChatMessage[] };
 
 export interface ChatTranscript {
   provider: ChatProvider;
@@ -105,7 +135,13 @@ export function newTranscript(provider: ChatProvider, model: string | null = nul
   return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], approvalMode };
 }
 
-const nextId = (t: ChatTranscript): string => `m${t.messages.length}`;
+/** The next free message id; after a rewind cut the list short, the ids of the messages kept stay unique. */
+function nextId(t: ChatTranscript): string {
+  const taken = new Set(t.messages.map((m) => m.id));
+  let n = t.messages.length;
+  while (taken.has(`m${n}`)) n += 1;
+  return `m${n}`;
+}
 
 type NewMessage = ChatMessage extends infer M ? (M extends ChatMessage ? Omit<M, 'id'> : never) : never;
 
@@ -128,14 +164,25 @@ function appendText(blocks: AgentBlock[], text: string): AgentBlock[] {
   return [...blocks, { kind: 'text', text }];
 }
 
-function finishTool(blocks: AgentBlock[], id: string, output: string, isError: boolean): AgentBlock[] {
-  return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output } : b));
+function finishTool(blocks: AgentBlock[], { id, output, isError, images }: Extract<ChatEvent, { type: 'tool_result' }>): AgentBlock[] {
+  const pictures = images && images.length > 0 ? { images } : {};
+  return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output, ...pictures } : b));
+}
+
+/** The tool call `id` in the current agent message, changed; the transcript as it is when that call is not there. */
+function withTool(t: ChatTranscript, id: string, change: Partial<Extract<AgentBlock, { kind: 'tool' }>>): ChatTranscript {
+  const last = t.messages[t.messages.length - 1];
+  if (last?.role !== 'agent' || !last.blocks.some((b) => b.kind === 'tool' && b.id === id)) return t;
+  return withAgentBlocks(t, (blocks) => blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, ...change } : b)));
 }
 
 export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
   switch (event.type) {
     case 'user_message':
-      return { ...withMessage(t, event.context ? { role: 'user', text: event.text, context: event.context } : { role: 'user', text: event.text }), running: true };
+      return {
+        ...withMessage(t, { role: 'user', text: event.text, ...(event.context ? { context: event.context } : {}), ...(event.id ? { messageId: event.id } : {}) }),
+        running: true,
+      };
     case 'text_delta':
       return withAgentBlocks(t, (blocks) => appendText(blocks, event.text));
     case 'thinking':
@@ -143,7 +190,7 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
     case 'tool_call':
       return withAgentBlocks(t, (blocks) => [...blocks, { kind: 'tool', id: event.id, name: event.name, input: event.input, status: 'running' }]);
     case 'tool_result':
-      return withAgentBlocks(t, (blocks) => finishTool(blocks, event.id, event.output, event.isError));
+      return withAgentBlocks(t, (blocks) => finishTool(blocks, event));
     case 'turn_ended': {
       const ended = { ...t, running: false };
       return event.outcome === 'error' ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
@@ -162,13 +209,31 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
     }
     case 'conversation':
       return t.continuable ? t : { ...t, continuable: true };
-    // The waiting card comes from the approval queue; the tool call's result shows what the answer did.
+    // The waiting card comes from the approval queue; the call keeps what was asked and whether it was refused.
     case 'question':
+      return withTool(t, event.id, { asked: { toolClass: event.detail.tool_class, target: event.detail.target, summary: event.detail.summary } });
     case 'question_answered':
+      return event.choice === 'deny' ? withTool(t, event.id, { refused: true }) : t;
     case 'question_taken_down':
+      return withTool(t, event.id, { refused: true });
+    case 'rewound':
+      return rewound(t, event);
+    case 'switched_back':
+      return switchedBack(t, event);
     case 'asset_allowed':
       return t;
   }
+}
+
+/** The transcript with every picture shown as no longer kept, after the user deleted them. */
+export function withoutScreenshots(t: ChatTranscript): ChatTranscript {
+  const gone = (images: ChatImage[]): ChatImage[] => images.map((image) => (image.kind === 'image' ? { kind: 'removed', reason: 'gone' } : image));
+  const change = (m: ChatMessage): ChatMessage => {
+    if (m.role === 'part') return { ...m, hidden: m.hidden.map(change) };
+    if (m.role !== 'agent') return m;
+    return { ...m, blocks: m.blocks.map((b) => (b.kind === 'tool' && b.images ? { ...b, images: gone(b.images) } : b)) };
+  };
+  return { ...t, messages: t.messages.map(change) };
 }
 
 export function applyChatEvents(t: ChatTranscript, events: readonly ChatEvent[]): ChatTranscript {

@@ -8,7 +8,7 @@ import { fakeQuery } from './claude-chat-fake.js';
 import { PATH_WITHOUT_NODE, standInServerScript, startsWithoutNodeOnPath } from '../../ai/__tests__/tool-server-start.js';
 
 const sdk = vi.hoisted(() => ({ fake: null as ReturnType<typeof import('./claude-chat-fake.js').fakeQuery> | null }));
-vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ query: (args: never) => sdk.fake!.query(args) }));
+vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ query: (args: never) => sdk.fake!.query(args), forkSession: async () => ({ sessionId: 'unused' }), getSessionMessages: async () => [] }));
 vi.mock('../../ai/providers/provider-check.js', () => ({
   findInstall: async () => ({
     path: '/Users/sam/.local/bin/claude',

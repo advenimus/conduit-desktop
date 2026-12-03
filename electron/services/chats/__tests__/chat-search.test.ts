@@ -15,6 +15,7 @@ const OTHERS = '9d2f3e45-2222-4a3c-9e55-2f0c1f6a7d10';
 
 let saved: SavedChats;
 let clock: number;
+let dir: string;
 
 async function chat(chatId: string, events: ChatEvent[], ownerId: string | null = OWNER) {
   saved.begin({ chatId, provider: 'claude', ownerId, createdAt: clock });
@@ -26,7 +27,7 @@ async function chat(chatId: string, events: ChatEvent[], ownerId: string | null 
 
 beforeEach(async () => {
   clock = 1000;
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chat-search-')), 'saved');
+  dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chat-search-')), 'saved');
   saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => clock });
   await chat(BACKUPS, [
     { type: 'user_message', text: 'Check the nightly backups on nas-01' },
@@ -92,5 +93,18 @@ describe('searching saved chats', () => {
     await saved.remove(PRINTER, OWNER);
     expect(await search.search('printer', OWNER)).toEqual([]);
     expect(search.size()).toBe(1);
+  });
+
+  it('never opens a chat\'s screenshots, and finds the chat by its words', async () => {
+    const SHOT_CHAT = 'aa2f3e45-3333-4a3c-9e55-2f0c1f6a7d10';
+    await chat(SHOT_CHAT, [
+      { type: 'user_message', text: 'Show the login screen of prod-rdp-1' },
+      { type: 'tool_result', id: 't1', output: 'shot taken', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data: 'AAAA' }] },
+    ]);
+    const shotFiles = fs.readdirSync(dir).filter((n) => n.endsWith('.shot'));
+    expect(shotFiles).toHaveLength(1);
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    expect(await createChatSearch(saved).search('login screen', OWNER)).toEqual([SHOT_CHAT]);
+    expect(readFile.mock.calls.some(([file]) => String(file).endsWith('.shot'))).toBe(false);
   });
 });
