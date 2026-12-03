@@ -800,7 +800,7 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 
 - **Scope:** per vault (lineage) and per account. At most `vault_max_open_devices` devices may have the vault open. Free = 1, Pro = -1, Team = -1 (-1 means unlimited). Signed-out and local-mode devices count as Free.
 - **"Open":** desktop, unlocked. iOS, unlocked and in the foreground (iOS suspends background apps, so the slot is released on background and taken back on return, 6.10).
-- **What releases the slot:** locking, closing the window (it already locks, `DESK/electron/main.ts:752-770`) [V], quitting, signing out, iOS going to the background, or the lease expiring.
+- **What releases the slot:** locking, closing the window (it locks every vault that is not trusted [V]; a trusted vault stays open and keeps its slot), quitting, signing out, iOS going to the background, or the lease expiring.
 - **Which vaults:** every vault takes the server lease, including vaults inside the app's own data folder (red team #25). Owner claims, working copies and the copy scanner apply to shared vaults (3.2: decided by `realpath`, so a `default.conduit` symlinked into Dropbox counts as shared).
 - **Keys:** vault = `lineage_id`; device = `device_uuid`; running copy = `session_nonce`.
 

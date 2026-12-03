@@ -13,7 +13,8 @@ import { namedVault } from './named-vault.js';
 import { requireVaultPathArg } from './vault-unlock.js';
 import { AppState } from '../services/state.js';
 import { completePersonalUnlock, installVaultAccessHandlers } from './vault-wiring.js';
-import { lockOpenVaults } from './vault-locks.js';
+import { lockOpenVaults, lockWhenAway, type AwayLockResult } from './vault-locks.js';
+import { trustPolicy } from './vault-trust.js';
 import type { LockCause } from './vault-events.js';
 import { registerPersonalUnlockHandlers } from './vault-unlock.js';
 import { registerVaultManageHandlers } from './vault-manage.js';
@@ -27,6 +28,11 @@ export { rebuildMutationCallback, wireBackupServices } from './vault-wiring.js';
  */
 export async function lockVaultFromMain(cause: LockCause = 'other'): Promise<boolean> {
   return lockOpenVaults(AppState.getInstance(), cause);
+}
+
+/** The window closed, the screen locked or the idle timer ran out: trusted vaults stay open. */
+export async function lockWhenAwayFromMain(cause: LockCause = 'other'): Promise<AwayLockResult> {
+  return lockWhenAway(AppState.getInstance(), trustPolicy(), cause);
 }
 
 /** The shared tail of every personal unlock: chat store, recent vaults, backups, biometric key. */

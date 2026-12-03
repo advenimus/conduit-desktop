@@ -1,12 +1,13 @@
 // Trusted vaults and running from the tray. The plumbing scenarios prove the harness can close the
-// window to the tray and open it again, restart the app, and move the main-process clock; each runs
-// against today's rules, where every vault is untrusted. The trust checks are pending until the
-// changes that build trust replace them with runs.
+// window to the tray and open it again, restart the app, and move the main-process clock, with every
+// vault untrusted. The trust scenarios grant trust and check what stays open when the user steps away;
+// the trust checks still pending wait on the changes that build them.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { connectExternalAgent } from '../lib/external-agents.mjs';
 import { readDeviceSettings } from '../lib/settings-file.mjs';
+import { emitLockScreen, idleChecks, stubSystemIdle } from '../lib/lifecycle-flows.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
 import { mainEval } from '../lib/ui.mjs';
@@ -232,11 +233,11 @@ const unlockedAt = (ctx, device, file) => ctx.ui.invoke(device, 'vault_is_unlock
  */
 async function startUnlockAfterRestart(ctx) {
   const { ui } = ctx;
-  const dir = path.dirname(vaultAt(ctx, 'tr6'));
+  const dir = path.dirname(vaultAt(ctx, 'tr8'));
   const [home, work, old, notes] = ['Home', 'Work', 'Old servers', 'Notes'].map((n) => path.join(dir, `${n}.conduit`));
   const pw = (name) => `verify-trust-${name.toLowerCase().replace(' ', '-')}-1`;
   const env = { CV_FAKE_TOUCH_ID: 'success' };
-  const device = await ctx.launchDevice('tr6', { env });
+  const device = await ctx.launchDevice('tr8', { env });
   await ctx.flows.enterLocalMode(device);
   await trustedVaultAt(ctx, device, home, pw('Home'), { touchId: true });
   await trustedVaultAt(ctx, device, work, pw('Work'), { touchId: true });
@@ -268,6 +269,15 @@ async function startUnlockAfterRestart(ctx) {
   ctx.checkEqual(await touchIdPrompts(r1), 1, 'still one Touch ID in all');
   ctx.step('restart: one prompt, one Touch ID opened Home and Work, Old servers opened with its password');
 
+  await closeToTray(r1);
+  for (const file of [home, work, old]) ctx.checkEqual(await unlockedAt(ctx, r1, file), true, `${path.basename(file)} stays open with the window closed`);
+  await reopenFromTray(r1);
+  await ctx.flows.waitForScreen(r1, 'main');
+  ctx.checkEqual(await ui.exists(r1, START_UNLOCK), false, 'reopening the window does not ask again');
+  ctx.checkEqual(await ui.invoke(r1, 'start_unlock_begin'), null, 'the prompt is spent for this run');
+  ctx.checkEqual(await touchIdPrompts(r1), 1, 'reopening asked no Touch ID');
+  ctx.step('closed to the tray and reopened: the vaults it opened stayed open and nothing asked again');
+
   const r2 = await restartDevice(ctx, r1, { env });
   const agent = await connectExternalAgent(ctx, r2);
   await ui.waitFor(() => ui.exists(r2, START_UNLOCK), { timeoutMs: 60_000, label: 'the prompt at the next start' });
@@ -279,6 +289,111 @@ async function startUnlockAfterRestart(ctx) {
   ctx.checkEqual(await ui.invoke(r2, 'start_unlock_begin'), null, 'the prompt does not come back in this run');
   await ctx.shot(r2, 'skipped');
   ctx.step('next start: Not now opens nothing and the agent waits on locked vaults');
+}
+
+const sectionOf = (device, vaultId) =>
+  device.page.evaluate((id) => {
+    const el = document.querySelector(`[data-cv-vault-section][data-vault-id="${id}"]`);
+    return el ? { state: el.getAttribute('data-cv-vault-state'), trust: el.querySelector('[data-cv-vault-trust]')?.getAttribute('data-cv-vault-trust') ?? null } : null;
+  }, vaultId);
+
+/**
+ * Two personal vaults open on one device, the first trusted, each with one entry, and an outside
+ * program connected. Returns the ids, files and entries of both.
+ */
+async function trustedAndUntrusted(ctx, name, launchOpts = {}) {
+  const { flows, ui } = ctx;
+  const keptFile = vaultAt(ctx, name);
+  const lockedFile = path.join(path.dirname(keptFile), 'Other.conduit');
+  const device = await launchTrustDevice(ctx, name, launchOpts);
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, keptFile, PASSWORD);
+  const keptEntry = await flows.addEntry(device, { name: `${name} trusted server`, host: '10.81.0.1' });
+  await ui.invoke(device, 'vault_create', { filePath: lockedFile, masterPassword: PASSWORD });
+  const lockedEntry = await flows.addEntry(device, { name: `${name} untrusted server`, host: '10.81.0.2' });
+  const report = await ui.invoke(device, 'open_vaults_list');
+  const idOf = (file) => report.vaults.find((v) => v.path === file)?.id;
+  const kept = { id: idOf(keptFile), file: keptFile, entry: keptEntry };
+  const locked = { id: idOf(lockedFile), file: lockedFile, entry: lockedEntry };
+  ctx.check(!!kept.id && !!locked.id && kept.id !== locked.id, `both vaults are open: ${JSON.stringify(report.vaults.map((v) => v.path))}`);
+  await ui.invoke(device, 'vault_trust_grant', { vaultId: kept.id, password: PASSWORD });
+  ctx.checkEqual((await ui.invoke(device, 'vault_trust_list')).map((r) => r.vaultId), [kept.id], 'only the first vault is trusted');
+  const agent = await connectExternalAgent(ctx, device);
+  for (const v of [kept, locked]) {
+    const res = await agent.callToolRaw('entry_list', { vault: v.id });
+    ctx.check(!res.isError && res.text.includes(v.entry.name), `the outside program reads ${path.basename(v.file)} while both are open`);
+  }
+  ctx.step('two vaults open, the first trusted; the outside program reads both');
+  return { device, agent, kept, locked };
+}
+
+/** The trusted vault answers the outside program; the untrusted one is refused with none of its data. */
+async function checkKeptAndLocked(ctx, { device, agent, kept, locked }, when) {
+  const { ui } = ctx;
+  const open = (await ui.invoke(device, 'open_vaults_list')).vaults.map((v) => v.id);
+  ctx.checkEqual(open, [kept.id], `${when}: only the trusted vault is still open`);
+  ctx.checkEqual(await ui.invoke(device, 'vault_is_unlocked', { filePath: kept.file }), true, `${when}: the trusted vault stays unlocked`);
+  ctx.checkEqual(await ui.invoke(device, 'vault_is_unlocked', { filePath: locked.file }), false, `${when}: the untrusted vault locked`);
+  const read = await agent.callToolRaw('entry_list', { vault: kept.id });
+  ctx.check(!read.isError && read.text.includes(kept.entry.name), `${when}: the outside program still reads the trusted vault: ${read.text.slice(0, 200)}`);
+  const refused = await agent.callToolRaw('entry_list', { vault: locked.id });
+  ctx.checkEqual(refused.data?.code ?? (refused.isError ? 'error' : 'answered'), 'VAULT_NOT_OPEN', `${when}: the untrusted vault is refused as not open`);
+  ctx.check(!refused.text.includes(locked.entry.name), `${when}: the refusal carries no data of the untrusted vault`);
+}
+
+/**
+ * Closing the window keeps the trusted vault open for agents and locks the untrusted one. Opening
+ * the window again from the tray needs no unlock: the trusted vault is still open with its badge,
+ * and the untrusted one is gone from the window.
+ */
+async function closeToTrayKeepsTrustedOpen(ctx) {
+  const { flows } = ctx;
+  const world = await trustedAndUntrusted(ctx, 'tr6');
+  const { device, kept, locked } = world;
+  await closeToTray(device);
+  ctx.check(processAlive(device), 'the app keeps running after its window closes');
+  ctx.checkEqual((await trayState(device)).visible, false, 'the window is hidden');
+  await checkKeptAndLocked(ctx, world, 'window closed');
+  ctx.step('closed to the tray: the trusted vault stayed open for the agent, the untrusted one locked');
+
+  ctx.step(`reopened through the ${await reopenFromTray(device)}`);
+  await flows.waitForScreen(device, 'main');
+  const section = await ctx.ui.waitFor(async () => {
+    const s = await sectionOf(device, kept.id);
+    return s?.state === 'open' ? s : null;
+  }, { label: 'the trusted vault shown open' });
+  ctx.checkEqual(section.trust, 'trusted', 'the trusted vault shows its Trusted badge');
+  ctx.check((await sectionOf(device, locked.id))?.state !== 'open', 'the untrusted vault is not shown open');
+  ctx.checkEqual((await flows.listEntries(device)).map((e) => e.name), [kept.entry.name], "the window lists the trusted vault's entry with no unlock");
+  await checkKeptAndLocked(ctx, world, 'window open again');
+  await ctx.shot(device, 'reopened-trusted-open');
+  ctx.step('reopened from the tray: the trusted vault is open with its badge and no unlock was asked');
+}
+
+const IDLE_MINUTES = 5;
+const IDLE_CHECK_WINDOW_MS = 40_000;
+
+/**
+ * With the idle lock on, locking the screen locks the untrusted vault and keeps the trusted one
+ * open; with the untrusted vault opened again, idle time past the limit locks it and keeps the trusted one.
+ */
+async function screenLockKeepsTrustedOpen(ctx) {
+  const world = await trustedAndUntrusted(ctx, 'tr7', { settings: { vault_idle_lock_minutes: IDLE_MINUTES } });
+  const { device } = world;
+  await emitLockScreen(device);
+  await ctx.waitFor(async () => !(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file })), { timeoutMs: 10_000, label: 'the untrusted vault locked by the screen lock' });
+  await checkKeptAndLocked(ctx, world, 'screen locked');
+  ctx.step('the screen lock locked the untrusted vault and kept the trusted one open');
+
+  await ctx.ui.invoke(device, 'vault_unlock', { filePath: world.locked.file, masterPassword: PASSWORD });
+  ctx.checkEqual(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file }), true, 'the untrusted vault is open again');
+  await stubSystemIdle(device, IDLE_MINUTES * 60 + 60);
+  await ctx.waitFor(async () => (await idleChecks(device)) > 0 && !(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file })), { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'the idle lock past the limit' });
+  await checkKeptAndLocked(ctx, world, 'idle past the limit');
+  const log = fs.readFileSync(device.mainLog, 'utf8');
+  ctx.check(log.includes("vault locked automatically { trigger: 'lock-screen' }"), 'the main log names the screen lock');
+  ctx.check(log.includes("vault locked automatically { trigger: 'idle' }"), 'the main log names the idle lock');
+  ctx.step('idle past the limit locked the untrusted vault again and kept the trusted one open');
 }
 
 export default {
@@ -296,8 +411,8 @@ export default {
     { id: 'ends-on-lost-rights', title: 'Leaving the team, or a vault that belongs to another account, ends trust', pending: 'needs trust and its lost rights trigger' },
     { id: 'ends-after-30-days-unused', title: 'Trust ends after 30 days with no agent use, and not after 29', pending: 'needs trust and its 30 days unused trigger (move the clock with advanceClock)' },
     { id: 'sleep-gap-counted', title: 'Time the computer slept counts toward the 30 days', pending: 'needs trust and its 30 days unused trigger (move the clock with sleepGap)' },
-    { id: 'close-to-tray-keeps-trusted-open', title: 'Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock', pending: 'needs the lock rules for trusted vaults' },
-    { id: 'screen-lock-keeps-trusted-open', title: 'Locking the screen keeps a trusted vault open and locks an untrusted one when that is turned on', pending: 'needs the lock rules for trusted vaults' },
+    { id: 'close-to-tray-keeps-trusted-open', title: 'Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock', needsBackend: false, run: closeToTrayKeepsTrustedOpen },
+    { id: 'screen-lock-keeps-trusted-open', title: 'Locking the screen keeps a trusted vault open and locks an untrusted one when that is turned on, and idle time does the same', needsBackend: false, run: screenLockKeepsTrustedOpen },
     { id: 'chats-run-with-window-closed', title: 'Chats keep running with the window closed, and the tray shows what waits', pending: 'needs chats and running from the tray' },
     { id: 'admin-blocks-trust-ends', title: "A team admin blocking agent trust ends trust on that team's vaults", pending: 'needs the team admin policy for agent trust' },
     { id: 'web-session-window-closed', title: 'A web page keeps running and is read and screenshotted with the window closed to the tray; reopening shows the same page live', needsBackend: false, run: webSessionWithWindowClosed },

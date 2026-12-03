@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_VAULTS_CHANGED_EVENT, useVaultStore, watchOpenVaults } from "../vaultStore";
 import { useStartupVaultStore } from "../startupVaultStore";
 import { useSessionStore } from "../sessionStore";
+import { followSystemLock } from "../system-lock";
 
 interface Reported {
   id: string;
@@ -201,6 +202,32 @@ describe("locking", () => {
     reportOf([WORK], WORK.id);
     await useVaultStore.getState().lockOneVault("tv-1");
     expect(useVaultStore.getState().showVaultHub).toBe(false);
+  });
+});
+
+describe("a lock from the main process (window closed, screen locked, idle)", () => {
+  it("when trusted vaults stayed open, only the vaults that locked leave; the trusted vault keeps its tabs and screen", async () => {
+    useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
+    reportOf([WORK, HOME], HOME.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    useVaultStore.getState().setShowVaultHub(false);
+    reportOf([WORK], WORK.id);
+    await followSystemLock({ reason: "window-closed", stillOpen: true });
+    expect(ids()).toEqual([["lineage-1", "personal", true]]);
+    expect(legacy().isUnlocked).toBe(true);
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual(["ssh-1"]);
+    expect(useVaultStore.getState().showVaultHub).toBe(false);
+  });
+
+  it("when every vault locked, the window shows locked and drops the tabs", async () => {
+    useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
+    reportOf([WORK], WORK.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    useVaultStore.getState().setShowVaultHub(false);
+    await followSystemLock({ reason: "window-closed" });
+    expect(legacy().isUnlocked).toBe(false);
+    expect(useSessionStore.getState().sessions).toEqual([]);
+    expect(useVaultStore.getState().showVaultHub).toBe(true);
   });
 });
 

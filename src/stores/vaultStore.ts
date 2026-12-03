@@ -128,6 +128,8 @@ interface VaultState {
   activateVault: (vaultId: string) => Promise<void>;
   /** Locks one open vault; the others stay open. */
   lockOneVault: (vaultId: string) => Promise<void>;
+  /** Some vaults locked in the main process while others stayed open: only the locked ones leave. */
+  followLockedVaults: () => Promise<void>;
 
   isUnlocked: boolean;
   vaultExists: boolean;
@@ -340,6 +342,10 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
 
   lockOneVault: async (vaultId: string) => {
     await invoke("vault_lock_one", { vaultId });
+    await get().followLockedVaults();
+  },
+
+  followLockedVaults: async () => {
     await get().refreshOpenVaults();
     clearSessionsIfNothingOpen(get().openVaults);
     if (!get().isUnlocked) {

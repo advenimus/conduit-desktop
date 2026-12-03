@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasVaultToLock, lockOneVault, lockOpenVaults, lockTeamVault } from '../vault-locks.js';
+import { hasVaultToLockWhenAway, lockOneVault, lockOpenVaults, lockTeamVault, lockWhenAway } from '../vault-locks.js';
+import type { TrustPolicy } from '../trusted-stay-open.js';
 import { onPersonalLocked, onVaultsLocking, type LockedEvent } from '../vault-events.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -27,8 +28,9 @@ function personalVault(name: string, calls: string[]): FakePersonal {
   return p;
 }
 
-function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: boolean; closeFails?: boolean } = {}) {
+function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: boolean; closeFails?: boolean; opening?: boolean } = {}) {
   const calls: string[] = [];
+  let opening = opts.opening ?? false;
   const personal = (opts.personal ?? ['mine']).map((n) => personalVault(n, calls));
   const team = [...(opts.team ?? ['tv-1'])];
   const held = () => personal.filter((p) => p.unlocked);
@@ -42,7 +44,12 @@ function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: 
     stopBackupsOf: (v: unknown) => void calls.push(`backups.stop:${personal.find((p) => p.vault === v)?.lineageId ?? '?'}`),
     setPersonalLockReasonOf: () => undefined,
     appSync: {
-      hasSession: () => held().length > 0,
+      hasSession: () => opening || held().length > 0,
+      isOpening: () => opening,
+      cancelOpening: async () => {
+        calls.push('personal.cancelOpening');
+        opening = false;
+      },
       heldVaults: () => held().map((p) => ({ lineageId: p.lineageId, vault: p.vault, path: p.path })),
       lockAll: async () => {
         calls.push('personal.lockAll');
@@ -51,6 +58,7 @@ function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: 
       },
       lockVault: async (id: string) => {
         calls.push(`personal.lock:${id}`);
+        if (opts.publishFails) throw new Error('publish failed');
         for (const p of held()) if (p.lineageId === id) p.unlocked = false;
       },
     },
@@ -216,15 +224,61 @@ describe('locking the team vault', () => {
   });
 });
 
-describe('something to lock', () => {
-  const state = (session: boolean, teams: string[]) => ({
-    appSync: { hasSession: () => session },
-    teamVaultManager: { openVaultIds: () => teams },
+const trusting = (...ids: string[]): TrustPolicy => ({
+  records: ids.map((id) => (id.startsWith('tv-') ? { vaultId: id, kind: 'team', path: null, grantedAt: 1 } : { vaultId: `lineage-${id}`, kind: 'personal', path: `/vaults/${id}.conduit`, grantedAt: 1 })),
+  teamTrustAllowed: () => true,
+});
+
+describe('locking when the user steps away', () => {
+  it('a trusted vault stays open with its sessions; every untrusted vault locks with its own', async () => {
+    const s = fakeState({ personal: ['A', 'B'], team: ['tv-1'] });
+    expect(await lockWhenAway(s as never, trusting('B'), 'window-close')).toEqual({ locked: true, keptOpen: 1 });
+    expect(s.personal.map((p) => p.unlocked)).toEqual([false, true]);
+    expect(s.teamVaultManager.openVaultIds()).toEqual([]);
+    expect(s.calls).toContain(sessions(P('A')));
+    expect(s.calls).toContain('personal.lock:lineage-A');
+    expect(s.calls).toContain(sessions(T('tv-1')));
+    expect(s.calls.filter((c) => c.includes('lineage-B') || c.startsWith('B.'))).toEqual([]);
+    expect(s.calls).not.toContain('personal.lockAll');
   });
 
-  it('any personal vault opening, open or soft-locked, or any open team vault', () => {
-    expect(hasVaultToLock(state(true, []) as never)).toBe(true);
-    expect(hasVaultToLock(state(false, ['tv-2']) as never)).toBe(true);
-    expect(hasVaultToLock(state(false, []) as never)).toBe(false);
+  it('with nothing trusted, every vault locks at once as before', async () => {
+    const s = fakeState({ personal: ['A', 'B'], team: ['tv-1'] });
+    expect(await lockWhenAway(s as never, trusting(), 'window-close')).toEqual({ locked: true, keptOpen: 0 });
+    expect(s.calls).toContain('personal.lockAll');
+    expect(s.teamVaultManager.openVaultIds()).toEqual([]);
+  });
+
+  it('with only trusted vaults open, nothing locks and their sessions stay', async () => {
+    const s = fakeState({ personal: ['A'], team: ['tv-1'] });
+    expect(await lockWhenAway(s as never, trusting('A', 'tv-1'), 'other')).toEqual({ locked: false, keptOpen: 2 });
+    expect(s.calls).toEqual([]);
+  });
+
+  it('an unlock still in progress is stopped while the trusted vaults stay open', async () => {
+    const s = fakeState({ personal: ['A'], team: [], opening: true });
+    expect(await lockWhenAway(s as never, trusting('A'), 'window-close')).toEqual({ locked: true, keptOpen: 1 });
+    expect(s.calls).toEqual(['personal.cancelOpening']);
+    expect(s.personal[0].unlocked).toBe(true);
+  });
+
+  it('a vault that fails to lock does not stop the others from locking, and the failure is reported', async () => {
+    const s = fakeState({ personal: ['A', 'B', 'C'], team: ['tv-1'], publishFails: true });
+    await expect(lockWhenAway(s as never, trusting('C'), 'window-close')).rejects.toThrow('publish failed');
+    expect(s.calls).toContain('personal.lock:lineage-A');
+    expect(s.calls).toContain('personal.lock:lineage-B');
+    expect(s.teamVaultManager.openVaultIds()).toEqual([]);
+    expect(s.calls).not.toContain('personal.lock:lineage-C');
+  });
+});
+
+describe('something to lock when the user steps away', () => {
+  it('an untrusted vault open, or an unlock in progress; never only trusted vaults', () => {
+    expect(hasVaultToLockWhenAway(fakeState({ personal: ['A'], team: ['tv-1'] }) as never, trusting('A', 'tv-1'))).toBe(false);
+    expect(hasVaultToLockWhenAway(fakeState({ personal: ['A', 'B'], team: [] }) as never, trusting('A'))).toBe(true);
+    expect(hasVaultToLockWhenAway(fakeState({ personal: ['A'], team: ['tv-1'] }) as never, trusting('A'))).toBe(true);
+    expect(hasVaultToLockWhenAway(fakeState({ personal: ['A'], team: [], opening: true }) as never, trusting('A'))).toBe(true);
+    expect(hasVaultToLockWhenAway(fakeState({ personal: [], team: [], opening: true }) as never, trusting())).toBe(true);
+    expect(hasVaultToLockWhenAway(fakeState({ personal: [], team: [] }) as never, trusting('A'))).toBe(false);
   });
 });

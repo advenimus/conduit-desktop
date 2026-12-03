@@ -9,6 +9,7 @@ import { isUsable } from '../services/open-vaults.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { readSettings, writeSettings } from './settings.js';
 import { grantTrust, removeTrust, type TrustDeps, type TrustRecord, type TrustTarget } from './vault-trust-rules.js';
+import type { TrustPolicy } from './trusted-stay-open.js';
 
 export const VAULT_TRUST_CHANGED_EVENT = 'vault-trust:changed';
 
@@ -32,9 +33,19 @@ export function trustDeps(state: AppState): TrustDeps {
     write: (records) => writeSettings({ ...readSettings(), trusted_vaults: [...records] }),
     now: () => Date.now(),
     target: (vaultId) => trustTarget(state, vaultId),
-    // No team admin policy for agent trust exists yet, so no team vault can be trusted.
-    teamTrustAllowed: () => false,
+    teamTrustAllowed,
   };
+}
+
+/** Whether the vault's team admin allows agent trust for it. */
+function teamTrustAllowed(_vaultId: string): boolean {
+  // No team admin policy for agent trust exists yet, so no team vault can be trusted.
+  return false;
+}
+
+/** The trust in force on this computer now, as the lock rules for stepping away read it. */
+export function trustPolicy(): TrustPolicy {
+  return { records: trustedVaults(), teamTrustAllowed };
 }
 
 /** The vaults trusted on this computer. */

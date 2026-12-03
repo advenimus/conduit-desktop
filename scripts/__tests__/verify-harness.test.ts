@@ -304,6 +304,8 @@ describe('the trust suite', () => {
       ['move-the-clock', false],
       ['grant-and-remove', false],
       ['start-unlock-after-restart', false],
+      ['close-to-tray-keeps-trusted-open', false],
+      ['screen-lock-keeps-trusted-open', false],
       ['web-session-window-closed', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
@@ -313,8 +315,6 @@ describe('the trust suite', () => {
       'ends-on-lost-rights',
       'ends-after-30-days-unused',
       'sleep-gap-counted',
-      'close-to-tray-keeps-trusted-open',
-      'screen-lock-keeps-trusted-open',
       'chats-run-with-window-closed',
       'admin-blocks-trust-ends',
       'agent-web-session-window-closed',
