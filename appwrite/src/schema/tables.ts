@@ -566,6 +566,9 @@ export const TABLES: readonly TableSpec[] = [
       host_id: uuid(),
       status: oneOf(PAIRING_STATUSES, 'pending'),
       expires_at: datetime(),
+      // Labels only, so a phone can be told apart and removed from any signed-in device.
+      host_name: varchar(100),
+      remote_name: varchar(100),
       ...stamps,
     },
     indexes: [['user_id', 'status'], ['host_id']],

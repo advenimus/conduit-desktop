@@ -8,6 +8,7 @@ import { teamMembersWithEmail, upsertVaultEntryVersioned } from './rpc/team.ts';
 import { setTeamAgentTrust } from './rpc/team-agent-trust.ts';
 import { scheduledRunsAllowed } from './rpc/scheduled-plan.ts';
 import { relayAccess } from './rpc/relay-access.ts';
+import { pairingCancel, pairingConfirm, pairingStart } from './rpc/pairing.ts';
 import { type FileStore, Storage, type StorageRequest } from './storage.ts';
 import type { Store } from './store.ts';
 import type { Effects } from './triggers.ts';
@@ -51,6 +52,9 @@ const RPCS: Record<string, Rpc> = {
   set_team_agent_trust: (ctx, a, fx) => setTeamAgentTrust(ctx, new Engine(ctx.definer(), fx), a),
   scheduled_runs_allowed: (ctx) => scheduledRunsAllowed(ctx),
   relay_access: (ctx) => relayAccess(ctx),
+  pairing_start: (ctx, a, fx) => pairingStart(ctx, new Engine(ctx.definer(), fx), a),
+  pairing_confirm: (ctx, a, fx) => pairingConfirm(ctx, new Engine(ctx.definer(), fx), a),
+  pairing_cancel: (ctx, a, fx) => pairingCancel(ctx, new Engine(ctx.definer(), fx), a),
   submit_fingerprint: (ctx, a, fx, deps) => submitFingerprint(ctx, new Engine(ctx.definer(), fx), a, deps.abuseChecks !== false),
   rate_limit_hit: (ctx, a, fx) => rateLimitHit(ctx, new Engine(ctx.definer(), fx), a),
 };

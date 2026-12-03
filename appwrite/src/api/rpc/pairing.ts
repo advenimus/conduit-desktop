@@ -1,0 +1,81 @@
+import { tableSpec } from '../../schema/tables.ts';
+import type { Ctx } from '../context.ts';
+import type { Engine } from '../engine.ts';
+import { ApiError } from '../errors.ts';
+import { pairingAllowed } from './relay-access.ts';
+
+const PAIRINGS = tableSpec('pairings');
+/** How long a host's QR code stays good. */
+export const PAIRING_LIFETIME_SECONDS = 5 * 60;
+const NAME_MAX = 100;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+type Json = Record<string, unknown>;
+
+function plainName(raw: unknown, what: string, required: boolean): string | null {
+  if (raw === null || raw === undefined) {
+    if (required) throw new ApiError('22023', `${what} is required`);
+    return null;
+  }
+  if (typeof raw !== 'string') throw new ApiError('22023', `${what} must be text`);
+  const name = raw.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+  if (name.length === 0 && required) throw new ApiError('22023', `${what} is required`);
+  return name.length > 0 ? name : null;
+}
+
+/** The caller's own pending pairing `id`, or P0002. */
+async function ownPending(ctx: Ctx, args: Json, uid: string) {
+  const id = typeof args.p_id === 'string' ? args.p_id : null;
+  const row = id === null ? null : await ctx.uow.get(PAIRINGS, id);
+  if (row === null || row.user_id !== uid || row.status !== 'pending') throw new ApiError('P0002', 'no pairing waiting for confirmation');
+  return row;
+}
+
+/**
+ * A host starts showing a QR code. The pairing belongs to the caller and lapses a few minutes from
+ * the server's clock; any earlier code still showing on the same host ends. Rows are written only
+ * here and in the two calls below: the table takes no direct writes. engine runs as definer.
+ */
+export async function pairingStart(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
+  const uid = ctx.requireUid();
+  const hostId = typeof args.p_host_id === 'string' ? args.p_host_id.toLowerCase() : '';
+  if (!UUID_RE.test(hostId)) throw new ApiError('22023', 'p_host_id must be a UUID');
+  const hostName = plainName(args.p_host_name, 'p_host_name', true);
+  if (!(await pairingAllowed(ctx, uid))) throw new ApiError('42501', 'Pairing a phone is part of Pro and Team.');
+  await ctx.uow.guard(`pairings:${uid}`);
+  const earlier = await ctx.uow.list(PAIRINGS, [
+    { column: 'user_id', op: 'eq', value: uid },
+    { column: 'host_id', op: 'eq', value: hostId },
+    { column: 'status', op: 'eq', value: 'pending' },
+  ]);
+  for (const row of earlier) await engine.updateRow(PAIRINGS, row, { status: 'removed', updated_at: ctx.uow.nowIso() });
+  const row = await engine.insertRow(PAIRINGS, {
+    user_id: uid,
+    host_id: hostId,
+    host_name: hostName,
+    remote_name: null,
+    status: 'pending',
+    expires_at: ctx.uow.nowIso(PAIRING_LIFETIME_SECONDS),
+  });
+  return { id: row.id, host_id: hostId, expires_at: row.expires_at, server_now: ctx.uow.nowIso() };
+}
+
+/** Both sides showed the same code and the user confirmed on both: the pairing becomes active, unless its code lapsed. */
+export async function pairingConfirm(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
+  const uid = ctx.requireUid();
+  const remoteName = plainName(args.p_remote_name, 'p_remote_name', false);
+  const row = await ownPending(ctx, args, uid);
+  if (typeof row.expires_at !== 'string' || Date.parse(row.expires_at) <= ctx.uow.now) {
+    throw new ApiError('P0001', 'the pairing code has expired');
+  }
+  await engine.updateRow(PAIRINGS, row, { status: 'active', remote_name: remoteName, updated_at: ctx.uow.nowIso() });
+  return { id: row.id, status: 'active' };
+}
+
+/** The codes differed or the user stopped: the pending pairing ends. */
+export async function pairingCancel(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
+  const uid = ctx.requireUid();
+  const row = await ownPending(ctx, args, uid);
+  await engine.updateRow(PAIRINGS, row, { status: 'removed', updated_at: ctx.uow.nowIso() });
+  return { id: row.id, status: 'removed' };
+}

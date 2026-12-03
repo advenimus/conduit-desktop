@@ -9,7 +9,7 @@ export interface RelayAccess {
   links: { id: string; host_id: string }[];
 }
 
-async function pairingAllowed(ctx: Ctx, uid: string): Promise<boolean> {
+export async function pairingAllowed(ctx: Ctx, uid: string): Promise<boolean> {
   const profile = await ctx.profile(uid);
   if (profile === null) return false;
   if (profile.is_team_member === true) return true;

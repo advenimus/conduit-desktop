@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import type { ApiRequest } from '../../src/api/handler.ts';
+import { u, World } from './harness.ts';
+
+const HOST = u('host:studio');
+const OTHER_HOST = u('host:laptop');
+const LIFETIME_MS = 5 * 60_000;
+
+const start = (host = HOST, name: unknown = 'Studio Mac'): ApiRequest => ({ kind: 'rpc', fn: 'pairing_start', args: { p_host_id: host, p_host_name: name } });
+const confirm = (id: string, remote: unknown = "Sam's iPhone"): ApiRequest => ({ kind: 'rpc', fn: 'pairing_confirm', args: { p_id: id, p_remote_name: remote } });
+const cancel = (id: string): ApiRequest => ({ kind: 'rpc', fn: 'pairing_cancel', args: { p_id: id } });
+const ACCESS: ApiRequest = { kind: 'rpc', fn: 'relay_access', args: {} };
+
+interface Started {
+  id: string;
+  host_id: string;
+  expires_at: string;
+  server_now: string;
+}
+
+describe('starting a pairing at a host', () => {
+  it('creates a pending pairing for the caller only, lapsing a few minutes after the server time', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const started = (await w.ok('ann', start())) as Started;
+    expect(started.host_id).toBe(HOST);
+    expect(started.server_now).toBe(w.nowIso);
+    expect(Date.parse(started.expires_at) - w.clock).toBe(LIFETIME_MS);
+    const row = await w.row('pairings', { id: started.id });
+    expect(row).toMatchObject({ user_id: u('ann'), host_id: HOST, host_name: 'Studio Mac', status: 'pending', remote_name: null });
+    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [{ id: started.id, host_id: HOST }] });
+  });
+
+  it('takes no user id, expiry or status from the caller', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    await w.mkUser('bob', 'pro');
+    const req = start();
+    const started = (await w.ok('ann', { ...req, args: { ...(req as { args: object }).args, p_user_id: u('bob'), p_expires_at: '2099-01-01T00:00:00Z', p_status: 'active' } })) as Started;
+    expect(await w.row('pairings', { id: started.id })).toMatchObject({ user_id: u('ann'), status: 'pending', expires_at: started.expires_at });
+  });
+
+  it('ends the earlier code still showing on the same host, and leaves other hosts and paired phones alone', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const first = (await w.ok('ann', start())) as Started;
+    const elsewhere = (await w.ok('ann', start(OTHER_HOST))) as Started;
+    const paired = (await w.ok('ann', start())) as Started;
+    await w.ok('ann', confirm(paired.id));
+    const again = (await w.ok('ann', start())) as Started;
+    expect((await w.row('pairings', { id: first.id }))?.status).toBe('removed');
+    expect((await w.row('pairings', { id: elsewhere.id }))?.status).toBe('pending');
+    expect((await w.row('pairings', { id: paired.id }))?.status).toBe('active');
+    expect((await w.row('pairings', { id: again.id }))?.status).toBe('pending');
+  });
+
+  it('refuses a plan without pairing, a caller not signed in, and a bad host id or name', async () => {
+    const w = await World.create();
+    await w.mkUser('free', 'free');
+    await w.mkUser('ann', 'pro');
+    expect(await w.err('free', start())).toMatch(/^42501.*Pro and Team/);
+    expect(await w.err('anon', start())).toMatch(/^28000/);
+    expect(await w.err('ann', start('not-a-uuid'))).toMatch(/^22023/);
+    expect(await w.err('ann', start(HOST, 7))).toMatch(/^22023/);
+    expect(await w.err('ann', start(HOST, '   '))).toMatch(/^22023/);
+    expect(await w.rows('pairings')).toEqual([]);
+  });
+
+  it('keeps a host name to one plain line of at most 100 characters', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const started = (await w.ok('ann', start(HOST, `  Mac\n${'x'.repeat(200)}`))) as Started;
+    const name = (await w.row('pairings', { id: started.id }))?.host_name as string;
+    expect(name.startsWith('Mac x')).toBe(true);
+    expect(name).toHaveLength(100);
+  });
+});
+
+describe('confirming a pairing once both sides showed the same code', () => {
+  it('turns the pending pairing active with the phone name, for the same account only', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    await w.mkUser('bob', 'pro');
+    const started = (await w.ok('ann', start())) as Started;
+    expect(await w.err('bob', confirm(started.id))).toMatch(/^P0002/);
+    expect((await w.row('pairings', { id: started.id }))?.status).toBe('pending');
+    expect(await w.ok('ann', confirm(started.id))).toEqual({ id: started.id, status: 'active' });
+    expect(await w.row('pairings', { id: started.id })).toMatchObject({ status: 'active', remote_name: "Sam's iPhone" });
+  });
+
+  it('is refused once the code has expired, and the pairing stays unpaired', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const started = (await w.ok('ann', start())) as Started;
+    w.clock += LIFETIME_MS + 1;
+    expect(await w.err('ann', confirm(started.id))).toMatch(/^P0001.*expired/);
+    expect((await w.row('pairings', { id: started.id }))?.status).toBe('pending');
+    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [] });
+  });
+
+  it('works up to the moment the code lapses', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const started = (await w.ok('ann', start())) as Started;
+    w.clock += LIFETIME_MS - 1;
+    expect(await w.ok('ann', confirm(started.id))).toMatchObject({ status: 'active' });
+  });
+
+  it('is refused for a pairing already active or ended', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const done = (await w.ok('ann', start())) as Started;
+    await w.ok('ann', confirm(done.id));
+    expect(await w.err('ann', confirm(done.id))).toMatch(/^P0002/);
+    const ended = (await w.ok('ann', start(OTHER_HOST))) as Started;
+    await w.ok('ann', cancel(ended.id));
+    expect(await w.err('ann', confirm(ended.id))).toMatch(/^P0002/);
+    expect(await w.err('ann', confirm('nope'))).toMatch(/^P0002/);
+  });
+
+  it('keeps a phone name to one plain line, or none', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const a = (await w.ok('ann', start())) as Started;
+    await w.ok('ann', confirm(a.id, null));
+    expect((await w.row('pairings', { id: a.id }))?.remote_name).toBeNull();
+    const b = (await w.ok('ann', start(OTHER_HOST))) as Started;
+    expect(await w.err('ann', confirm(b.id, 5))).toMatch(/^22023/);
+  });
+});
+
+describe('cancelling a pairing that was not confirmed', () => {
+  it("ends the caller's pending pairing, and leaves another user's and an active one as they were", async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    await w.mkUser('bob', 'pro');
+    const anns = (await w.ok('ann', start())) as Started;
+    const bobs = (await w.ok('bob', start())) as Started;
+    const active = (await w.ok('ann', start(OTHER_HOST))) as Started;
+    await w.ok('ann', confirm(active.id));
+    expect(await w.ok('ann', cancel(anns.id))).toEqual({ id: anns.id, status: 'removed' });
+    expect(await w.err('ann', cancel(bobs.id))).toMatch(/^P0002/);
+    expect(await w.err('ann', cancel(active.id))).toMatch(/^P0002/);
+    expect((await w.row('pairings', { id: bobs.id }))?.status).toBe('pending');
+    expect((await w.row('pairings', { id: active.id }))?.status).toBe('active');
+  });
+});
+
+describe('a paired phone and device slots', () => {
+  it('takes no device slot: with one slot left, a desktop still opens its vault after phones are paired', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const pro = (await w.rows('tiers', [{ column: 'name', op: 'eq', value: 'pro' }]))[0]!;
+    await w.update('tiers', { features: { ...(pro.features as object), account_max_active_devices: 2 } }, [{ column: 'name', op: 'eq', value: 'pro' }]);
+    expect((await w.acq('ann', 'V1', 'mac')).granted).toBe(true);
+    for (const host of [HOST, OTHER_HOST]) {
+      const started = (await w.ok('ann', start(host))) as Started;
+      await w.ok('ann', confirm(started.id));
+    }
+    const second = await w.acq('ann', 'V2', 'laptop');
+    expect(second).toMatchObject({ granted: true, device_cap: 2 });
+    expect(await w.hb('ann', 'V1', 'mac')).toMatchObject({ status: 'ok' });
+  });
+});
