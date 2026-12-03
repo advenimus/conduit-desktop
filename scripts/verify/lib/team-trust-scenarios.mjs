@@ -5,7 +5,7 @@
 
 import { cancelSettings, openSettings } from './settings-flows.mjs';
 import { openTeamVaultInUi } from './team-flows.mjs';
-import { createTeamVault, ensureIdentityKey, openTeamVault } from './team.mjs';
+import { createTeamVault, ensureIdentityKey } from './team.mjs';
 import { closeToTray, reopenFromTray } from './trust-flows.mjs';
 
 const TEAM_NEEDS_ADMIN = 'A team vault can be trusted only when a team admin allows it.';
@@ -25,8 +25,8 @@ async function signedIn(ctx, user, name) {
 }
 
 /**
- * A team with an admin and a member, each signed in on a device, and a team vault the admin made,
- * gave the member and opened; the member has it open in the window too.
+ * A team with an admin and a member, each signed in on a device, and a team vault the admin made
+ * and gave the member; both have it open in the window.
  */
 export async function teamVaultWorld(ctx, [adminName, memberName]) {
   const { ui } = ctx;
@@ -37,7 +37,7 @@ export async function teamVaultWorld(ctx, [adminName, memberName]) {
   const m = await signedIn(ctx, member, memberName);
   await ensureIdentityKey(m);
   const vault = await createTeamVault(a, team, `Trust team ${ctx.run.shortId}`);
-  await openTeamVault(a, vault.id);
+  await openTeamVaultInUi(a, vault);
   await ui.invoke(a, 'team_vault_add_member', { teamVaultId: vault.id, userId: member.id, role: 'editor' }, { timeoutMs: 60_000 });
   await ui.invoke(m, 'auth_refresh').catch(() => null);
   await openTeamVaultInUi(m, vault);
@@ -66,8 +66,8 @@ async function adminSwitches(ctx, device, on) {
   const { ui } = ctx;
   await openSettings(device, 'team');
   const state = () => device.page.evaluate((sel) => document.querySelector(sel)?.getAttribute('aria-checked') ?? null, TEAM_SWITCH);
-  await ui.waitFor(async () => (await state()) !== null, { label: 'the Agent trust switch in Settings, Team' });
-  ctx.checkEqual(await state(), String(!on), `the switch shows ${on ? 'off' : 'on'} before the change`);
+  // The tab shows the team it already had, then the one it reads again as it opens.
+  await ui.waitFor(async () => (await state()) === String(!on), { label: `the Agent trust switch in Settings, Team showing ${on ? 'off' : 'on'}` });
   await ui.clickSelector(device, TEAM_SWITCH);
   await ui.waitFor(async () => (await state()) === String(on), { label: `the switch shows ${on ? 'on' : 'off'}` });
   await ctx.shot(device, on ? 'admin-allows-agent-trust' : 'admin-blocks-agent-trust');
