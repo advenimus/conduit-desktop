@@ -80,6 +80,22 @@ ipcMain.on('overlay:push-state', (_event, state) => {
   }
 });
 
+// CV_HOLD_IPC=<channel>[,<channel>] holds those invoke channels until __cvReleaseIpc(channel), so a
+// screen that lasts only while a call runs (an opening screen) stays up for the harness to see.
+const heldChannels = new Map((process.env.CV_HOLD_IPC ?? '').split(',').filter(Boolean).map((c) => {
+  let release = () => {};
+  const gate = new Promise((resolve) => (release = resolve));
+  return [c, { gate, release }];
+}));
+if (heldChannels.size > 0) {
+  const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, listener) => {
+    const held = heldChannels.get(channel);
+    return handle(channel, held ? async (...args) => { await held.gate; return listener(...args); } : listener);
+  };
+}
+globalThis.__cvReleaseIpc = (channel) => heldChannels.get(channel)?.release();
+
 // Popup menus and the picker close when they lose focus, and a test device is rarely the active app,
 // so a device launched with CV_KEEP_POPUPS=1 keeps them open until the harness closes them.
 if (process.env.CV_KEEP_POPUPS === '1') {

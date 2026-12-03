@@ -304,6 +304,12 @@ lock, then hide; waits for the hide) and `showWindow(d)` (reopening from the Doc
 (the Hub row menu with the popup answered `id`), `mainLogText(d)`. Relaunch with
 `ctx.launchDevice(name, {args: ['--no-startup-vault']})` for the escape hatch.
 
+A screen that lasts only while one IPC call runs (an opening screen) can end before `launchDevice`
+returns, so sampling it after the launch is a race. Launch with `env: { CV_HOLD_IPC: '<channel>' }`
+(comma-separated for more) and the launcher holds those invoke channels; check the screen, then
+release with `ctx.ui.mainEval(d, () => globalThis.__cvReleaseIpc('<channel>'))`. `team-startup` holds
+`team_vault_open` this way.
+
 ### Settings file (`lib/settings-file.mjs`)
 
 `settingsPath(deviceOrRoot)`, `readDeviceSettings(deviceOrRoot)` (`{}` when missing),
