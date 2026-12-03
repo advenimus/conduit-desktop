@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 032, [findings/032-codex-provider-checks.md](../findings/032-codex-provider-checks.md) (one app-server serves parallel chats; the exact per-chat settings that remove the shell and cancel the user's config, re-sent on resume and fork; check the `thread/start` reply; `tool_timeout_sec` default is 300 s; sign-in check through `account/read`; the user already has an MCP entry named `conduit`).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): one app-server serves two chats at once; Conduit's tools are attached per chat and re-sent on resume and fork; the user's own config is ignored; the tool timeout is set explicitly; built-in shell tools are removed as the spike found possible.
 - [ ] Unit: install and version check for Codex with install help when none is found.

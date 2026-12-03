@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 032, [findings/032-codex-provider-checks.md](../findings/032-codex-provider-checks.md) (`thread/fork` with `lastTurnId` verified, original keeps every turn; re-send the per-chat settings on the fork; a thread cannot be deleted while a fork points to it).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): rewind forks the Codex conversation at the chosen turn and the hidden part stays reachable.
 - [ ] Same screens and rules as Claude rewind.
