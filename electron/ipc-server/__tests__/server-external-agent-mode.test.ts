@@ -9,6 +9,7 @@ vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.so
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) }));
 
 const { handleRequest } = await import('../server.js');
+const { oneOpenVault } = await import('./one-open-vault.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
@@ -35,10 +36,7 @@ function fakeState() {
     lock: () => { unlocked = false; },
     approvalQueue: new ApprovalQueue(),
     vault,
-    currentVaultPath: '/vaults/work.conduit',
-    openVaults: { list: () => [], get: () => null },
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
-    getActiveVault: () => vault,
+    openVaults: oneOpenVault(vault),
     mcpConnections: { get: (id: string) => mcpConnections.get(id), values: () => mcpConnections.values(), delete: (id: string) => ran.push(`delete ${id}`) },
     terminalManager: {
       listSessions: (): string[] => [],

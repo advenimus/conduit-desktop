@@ -2,46 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenVaultRegistry } from '../../services/open-vaults.js';
 import { SessionRegistry, MANUAL } from '../../services/session-record.js';
-import { chooseRequestVault, everyVault, frontVault, namedVault, pairingRefusal, vaultNameOf, type ReachedVault, type RequestVaultState } from '../request-vault.js';
+import { chooseRequestVault, everyVault, namedVault, noVault, pairingRefusal, vaultNameOf, type ReachedVault, type RequestVaultState } from '../request-vault.js';
 import { OPEN_ELSEWHERE_MESSAGE } from '../vault-guard.js';
-
-/** Like AppState: the single-vault accessors are methods on the prototype, not own fields. */
-class FrontState {
-  readonly vault = { isUnlocked: () => true, getFilePath: () => '/v/Work.conduit' };
-  readonly currentVaultPath = '/v/Work.conduit';
-  readonly personalLockReason = null;
-  teamId: string | null = null;
-  readonly teamVaultManager = { getActiveVaultId: () => this.teamId, getActiveVaultName: () => 'Clinic' };
-  readonly openVaults = { list: () => [{ id: 'lin-work', vault: this.vault }] };
-  readonly appSync = { hasConflictForEntry: (id: string) => id === 'e1' };
-
-  getActiveVault(): object {
-    return this.vault;
-  }
-}
-
-describe('the vault in front', () => {
-  it('reads has_conflict from a state whose accessors are class methods', () => {
-    const front = frontVault(new FrontState());
-    expect(front.hasConflict('e1')).toBe(true);
-    expect(front.hasConflict('e2')).toBe(false);
-  });
-
-  it('is the single-vault path: no label, nothing skipped, and its record names the kind of the vault in front', () => {
-    const state = new FrontState();
-    const front = frontVault(state);
-    expect(front.kind).toBe('front');
-    expect(front.reached()).toEqual([{ vault: state.vault, label: null }]);
-    expect(front.skipped()).toEqual([]);
-    expect(front.record()).toEqual({ id: '/v/Work.conduit', name: 'Work', kind: 'personal' });
-    state.teamId = 'tv-1';
-    expect(front.record()).toEqual({ id: 'tv-1', name: 'Clinic', kind: 'team' });
-    state.teamId = null;
-    state.vault.isUnlocked = () => false;
-    expect(front.record()).toBeNull();
-    expect(front.reached()).toEqual([]);
-  });
-});
 
 function fakeVault(file: string, entries: string[] = []) {
   const v = {
@@ -69,10 +31,6 @@ function twoVaults() {
     openVaults: registry,
     mcpConnections: new SessionRegistry(),
     appSync,
-    vault: work,
-    currentVaultPath: '/v/Work.conduit',
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
-    getActiveVault: () => work,
   } as unknown as RequestVaultState;
   return { work, clinic, registry, appSync, state, named: (id: string) => namedVault<ReachedVault>(state, registry.get(id)!) };
 }
@@ -178,11 +136,35 @@ describe('every open vault', () => {
   });
 });
 
+describe('a request that reaches no vault', () => {
+  it('reads and records no vault, and asks in the name of every open vault', () => {
+    const { work, clinic, state } = twoVaults();
+    const none = noVault<ReachedVault>(state);
+    expect([none.kind, none.unlocked(), none.reached(), none.skipped(), none.record(), none.ref(), none.hasConflict('w1')]).toEqual(['none', null, [], [], null, null, false]);
+    expect(none.question()).toEqual({ id: '/v/Work.conduit\ntv-clinic', name: 'Work and Clinic' });
+    work.unlocked = false;
+    clinic.unlocked = false;
+    expect(none.question()).toBeNull();
+    expect(none.locked('No vault is open.')).toMatchObject({ payload: { code: 'VAULT_LOCKED', message: expect.stringContaining('Every open vault is locked') } });
+  });
+});
+
 describe('choosing the vault of a request', () => {
-  it('keeps the vault in front for requests that name no vault yet', () => {
+  it('reaches no vault for a request that takes none, even when it names one', () => {
     const { state } = twoVaults();
     const res = chooseRequestVault({ type: 'TerminalExecute', payload: { vault: 'Work' } }, state);
-    expect(res.kind === 'reached' && res.vault.kind).toBe('front');
+    expect(res.kind === 'reached' && res.vault.kind).toBe('none');
+  });
+
+  it('reaches no vault for an optional vault left out, and none while no vault is open', () => {
+    const { state, registry } = twoVaults();
+    const optional = chooseRequestVault({ type: 'ConnectionOpen', payload: { host: 'h' } }, state);
+    expect(optional.kind === 'reached' && optional.vault.kind).toBe('none');
+    registry.close('lin-work');
+    registry.close('tv-clinic');
+    const nothingOpen = chooseRequestVault({ type: 'EntryGetInfo', payload: { id: 'w1' } }, state);
+    expect(nothingOpen.kind === 'reached' && nothingOpen.vault.kind).toBe('none');
+    expect(nothingOpen.kind === 'reached' && nothingOpen.vault.unlocked()).toBeNull();
   });
 
   it('covers every open vault for a list with no payload, and reaches a named vault', () => {
@@ -212,10 +194,10 @@ describe('an entry must be in the vault the request names', () => {
     origin: { vault, entryId, openedBy: MANUAL },
   });
 
-  it('lets through entries of the named vault, and anything for the vault in front or every vault', () => {
+  it('lets through entries of the named vault, and anything for no vault or every vault', () => {
     const { state, named } = twoVaults();
     expect(pairingRefusal({ type: 'EntryGetInfo', payload: { id: 'shared' } }, state, named('tv-clinic'))).toBeNull();
-    expect(pairingRefusal({ type: 'EntryGetInfo', payload: { id: 'nope' } }, state, frontVault<ReachedVault>(state))).toBeNull();
+    expect(pairingRefusal({ type: 'EntryGetInfo', payload: { id: 'nope' } }, state, noVault<ReachedVault>(state))).toBeNull();
     expect(pairingRefusal({ type: 'EntryGetInfo', payload: { id: 'nope' } }, state, everyVault<ReachedVault>(state))).toBeNull();
   });
 

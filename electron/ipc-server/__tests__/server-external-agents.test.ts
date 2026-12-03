@@ -13,6 +13,7 @@ const { agentSessionTokens } = await import('../../services/agent-session-tokens
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { externalAgentsSettingChanged } = await import('../external-agents.js');
+const { oneOpenVault } = await import('./one-open-vault.js');
 
 const OFF_MESSAGE =
   'External agents are turned off in Conduit. To let this program use Conduit\'s tools, ' +
@@ -24,14 +25,13 @@ function fakeState() {
     touched,
     mcpConnections: new Map(),
     // An open vault, which the external agent approval mode needs before it lets a call through.
-    vault: { isUnlocked: () => true },
-    currentVaultPath: '/vaults/work.conduit',
-    openVaults: { list: () => [], get: () => null },
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
-    getActiveVault: () => {
-      touched.push('vault');
-      return { isUnlocked: () => true, listEntries: () => [] };
-    },
+    openVaults: oneOpenVault({
+      isUnlocked: () => true,
+      listEntries: () => {
+        touched.push('vault');
+        return [];
+      },
+    }),
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
@@ -97,11 +97,7 @@ describe('"Allow external agents" switch', () => {
       totp_algorithm: null, totp_digits: null, totp_period: null, created_at: '', updated_at: '',
     };
     const vault = { isUnlocked: () => true, listEntries: () => [], getCredential: () => credential, getEntryMeta: () => ({ name: 'Admin login', config: {} }) };
-    const revealState = {
-      ...state, vault, currentVaultPath: '/vaults/work.conduit', getActiveVault: () => vault, approvalQueue: queue,
-      openVaults: { list: () => [], get: () => null },
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
-    };
+    const revealState = { ...state, approvalQueue: queue, openVaults: oneOpenVault(vault) };
     const reveal = (extra: Record<string, unknown>) =>
       handleRequest({ type: 'CredentialGet', payload: { id: 'c1', reveal: true, purpose: 'log in' }, ...extra }, revealState as unknown as State);
     const token = agentSessionTokens.issue();

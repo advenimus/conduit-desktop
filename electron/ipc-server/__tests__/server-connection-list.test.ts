@@ -9,6 +9,7 @@ vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.so
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
 
 const { handleRequest } = await import('../server.js');
+const { oneOpenVault } = await import('./one-open-vault.js');
 const { resetSessionClaimsForTest, sessionClaims } = await import('../agent-sessions.js');
 
 const ENTRIES = [
@@ -18,7 +19,8 @@ const ENTRIES = [
   { id: 'e-cred', name: 'Admin login', entry_type: 'credential', host: null, port: null, config: {} },
 ];
 
-const PERSONAL = { kind: 'personal', path: '/vaults/mine.conduit' } as const;
+const PERSONAL = { kind: 'personal', vaultId: 'lin-mine' } as const;
+const MINE = { id: 'lin-mine', name: 'mine' };
 const manual = { kind: 'manual' } as const;
 const agentA = { kind: 'external_agent', agent: { id: 'agent-a', pid: 101, client: 'claude-code' } } as const;
 
@@ -36,11 +38,7 @@ function fakeState() {
     rdp,
     web,
     mcpConnections,
-    vault: { isUnlocked: () => true },
-    currentVaultPath: '/vaults/mine.conduit',
-    openVaults: { list: () => [], get: () => null },
-    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
-    getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES }),
+    openVaults: oneOpenVault({ isUnlocked: () => true, listEntries: () => ENTRIES }, '/vaults/mine.conduit', 'lin-mine'),
     terminalManager: {
       listSessions: () => [...terminals],
       isAgentTerminal: () => false,
@@ -78,10 +76,10 @@ describe('ConnectionList (pinned before the session record change)', () => {
     // The one change from the pinned output: an open web entry is no longer also listed as a
     // disconnected saved entry (open entries are matched by entry id, not by host and port).
     expect(await list()).toEqual([
-      { id: 'ssh-1', entry_id: 'e-ssh', name: 'Web server', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', owner: 'free' },
-      { id: 'e-rdp', entry_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', owner: 'free' },
-      { id: 'shell-1', entry_id: null, name: 'Local Shell', connection_type: 'local_shell', host: null, port: null, status: 'connected', owner: 'free' },
-      { id: 'web-1', entry_id: 'e-site', name: 'Router', connection_type: 'web', host: 'router.lan', port: 443, status: 'connected', owner: 'free' },
+      { id: 'ssh-1', entry_id: 'e-ssh', name: 'Web server', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', owner: 'free', vault: MINE },
+      { id: 'e-rdp', entry_id: 'e-rdp', name: 'Windows box', connection_type: 'rdp', host: 'win', port: 3389, status: 'connected', owner: 'free', vault: MINE },
+      { id: 'shell-1', entry_id: null, name: 'Local Shell', connection_type: 'local_shell', host: null, port: null, status: 'connected', owner: 'free', vault: MINE },
+      { id: 'web-1', entry_id: 'e-site', name: 'Router', connection_type: 'web', host: 'router.lan', port: 443, status: 'connected', owner: 'free', vault: MINE },
     ]);
   });
 

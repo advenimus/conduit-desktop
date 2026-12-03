@@ -104,6 +104,7 @@ vi.mock('../vault-lock-flow.js', () => ({
 
 const sv = await import('../startup-vault.js');
 const { handleRequest } = await import('../../ipc-server/server.js');
+const { oneOpenVault } = await import('../../ipc-server/__tests__/one-open-vault.js');
 
 class FakeWindow extends EventEmitter {
   readonly sent: string[] = [];
@@ -119,11 +120,7 @@ const win = new FakeWindow();
 const serverVault = { isUnlocked: () => true, listEntries: () => [] };
 const serverState = {
   mcpConnections: new Map(),
-  vault: serverVault,
-  currentVaultPath: WORK,
-  teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
-  getActiveVault: () => serverVault,
-  openVaults: { list: () => [], get: () => null },
+  openVaults: oneOpenVault(serverVault, WORK, 'L1'),
   terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
   rdpManager: { get: () => undefined },
   vncManager: { get: () => undefined },

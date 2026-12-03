@@ -10,9 +10,9 @@ import { parseAgentIdentity } from './agent-requests.js';
 import { requestClass } from './request-classes.js';
 import { requestTarget } from './request-detail.js';
 import { scrubberFor } from './secret-guard.js';
-import { frontVault, type FrontVaultState, type RequestVault } from './request-vault.js';
+import type { RequestVault } from './request-vault.js';
 
-export type ActionLoggingState = FrontVaultState & {
+export type ActionLoggingState = {
   readonly authService?: { getAuthState(): { user: { id: string } | null } } | null;
   readonly mcpConnections: { get(sessionId: string): SessionRecord | undefined };
 };
@@ -43,7 +43,7 @@ function isOwnSession(state: ActionLoggingState, request: LoggedRequest, session
 export function actionLoggingFor(
   state: ActionLoggingState,
   externalAgents: ExternalAgentsDeps,
-  reached: RequestVault | null = frontVault(state),
+  reached: RequestVault | null,
 ): ActionLogging {
   return {
     now: Date.now,

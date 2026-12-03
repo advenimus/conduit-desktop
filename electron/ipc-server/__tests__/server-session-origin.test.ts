@@ -44,11 +44,8 @@ function fakeState() {
   const held = { id: 'lin-mine', kind: 'personal', vault: selected, name: null, teamId: null, lockReason: null };
   return {
     mcpConnections: new SessionRegistry(),
-    currentVaultPath: '/vaults/mine.conduit',
     openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [held]), get: (id: string) => (id === held.id ? held : null) },
-    vault: selected,
-    teamVaultManager: { getActiveVaultId: () => null as string | null, getActiveVaultName: () => 'Team' },
-    getActiveVault: () => selected,
+    selected,
     terminalManager: {
       createLocalShell: () => 'shell-1',
       createSshSession: async () => 'ssh-1',
@@ -90,30 +87,28 @@ beforeEach(() => {
 });
 
 describe('agent-opened sessions record where they came from', () => {
-  it('a local shell records the open vault, no entry, and the agent that opened it', async () => {
+  it('a local shell records no vault, no entry, and the agent that opened it', async () => {
     await call('LocalShellCreate', { shell_type: null }, AGENT);
 
     expect([...state.mcpConnections.values()].map((r) => [r.session_id, r.origin])).toEqual([
-      ['shell-1', { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } }],
+      ['shell-1', { vault: null, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } }],
     ]);
   });
 
-  it('a server the agent typed in records no entry', async () => {
+  it('a server the agent typed in with no vault secret records no vault and no entry', async () => {
     await call('ConnectionOpen', { connection_type: 'ssh', host: '10.0.0.5', port: 22, credential_id: null, username: 'root', password: 'pw' }, AGENT);
 
-    expect(state.mcpConnections.get('ssh-1')?.origin).toEqual(
-      { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } },
-    );
+    expect(state.mcpConnections.get('ssh-1')?.origin).toEqual({ vault: null, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } });
   });
 
   it.each([
     ['rdp', { connection_type: 'rdp', host: 'win', port: 3389, credential_id: null, username: 'Administrator', password: 'pw' }],
     ['vnc', { connection_type: 'vnc', host: 'mini', port: 5900, credential_id: null, username: null, password: 'pw' }],
-  ])('a %s server the agent typed in records no entry', async (_kind, payload) => {
+  ])('a %s server the agent typed in with no vault secret records no vault and no entry', async (_kind, payload) => {
     const res = await call('ConnectionOpen', payload, AGENT);
     const id = (res.payload as { session_id: string }).session_id;
 
-    expect(state.mcpConnections.get(id)?.origin).toEqual({ vault: PERSONAL, entryId: null, openedBy: BY_AGENT });
+    expect(state.mcpConnections.get(id)?.origin).toEqual({ vault: null, entryId: null, openedBy: BY_AGENT });
   });
 
   it.each(['e-ssh', 'e-rdp', 'e-vnc'])('opening entry %s records that entry', async (entryId) => {
@@ -131,24 +126,19 @@ describe('agent-opened sessions record where they came from', () => {
     expect(state.mcpConnections.get('shell-1')?.origin.openedBy).toEqual({ kind: 'external_agent', agent: null });
   });
 
-  it('records the open team vault, or no vault when none is open', async () => {
-    state.teamVaultManager.getActiveVaultId = () => 'team-v1';
-    await call('LocalShellCreate', { shell_type: null }, AGENT);
-    expect(state.mcpConnections.get('shell-1')?.origin.vault).toEqual({ kind: 'team', vaultId: 'team-v1' });
-
+  it('records no vault for a local shell an agent Conduit started opens while no vault is open', async () => {
     // External agents are refused while no vault is open; an agent Conduit started is not.
-    state.teamVaultManager.getActiveVaultId = () => null;
-    state.vault.isUnlocked = () => false;
+    state.selected.isUnlocked = () => false;
     const token = agentSessionTokens.issue();
     await handleRequest({ type: 'LocalShellCreate', payload: { shell_type: null }, agent: AGENT, token }, state as unknown as State);
     agentSessionTokens.revoke(token);
     expect(state.mcpConnections.get('shell-1')?.origin.vault).toBeNull();
   });
 
-  it('a web page the agent opens records no entry, and closing it drops the record', async () => {
+  it('a web page the agent opens records no vault and no entry, and closing it drops the record', async () => {
     await call('WebSessionCreate', { url: 'https://example.com', user_agent: null }, AGENT);
     expect([...state.mcpConnections.values()].map((r) => [r.session_id, r.connection_type, r.origin])).toEqual([
-      ['web-1', 'web', { vault: PERSONAL, entryId: null, openedBy: BY_AGENT }],
+      ['web-1', 'web', { vault: null, entryId: null, openedBy: BY_AGENT }],
     ]);
 
     await call('WebSessionClose', { session_id: 'web-1' }, AGENT);

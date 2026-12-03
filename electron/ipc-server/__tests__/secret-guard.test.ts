@@ -4,6 +4,7 @@ import { clearSecretScrubber, guardSecrets, scrubberFor } from '../secret-guard.
 import { credentialGetResponse } from '../credential-reveal.js';
 import { ApprovalQueue } from '../../services/approval-queue.js';
 import { successResponse } from '../ipc-response.js';
+import { reachedVault } from './reached-vault-fake.js';
 import { MANUAL, SessionRegistry } from '../../services/session-record.js';
 
 /** The selected personal vault: its registry entry is the vault the tools act on. */
@@ -71,6 +72,8 @@ describe('guardSecrets', () => {
       { type: 'TerminalExecute', payload: { session_id: 's', command: `echo {{secret:${SECRET}|Local admin}}` } },
       state,
       next,
+      { agent: null },
+      reachedVault(state),
     );
     expect(next.mock.calls[0][0].payload?.command).toBe('echo hunter2-long');
     expect(res.payload).toEqual({ output: `ran: echo {{secret:${SECRET}|Local admin}}`, exit_code: 0 });
@@ -79,29 +82,29 @@ describe('guardSecrets', () => {
   it('substitutes refs inside terminal keystroke bytes', async () => {
     const next = vi.fn(async (_req: { payload?: Record<string, unknown> }) => successResponse({ screen: '' }));
     const data = Array.from(new TextEncoder().encode(`{{secret:${SECRET}}}\r`));
-    await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 's', data } }, state, next);
+    await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 's', data } }, state, next, { agent: null }, reachedVault(state));
     const sent = new TextDecoder().decode(Uint8Array.from(next.mock.calls[0][0].payload?.data as number[]));
     expect(sent).toBe('hunter2-long\r');
   });
 
   it('refuses refs in page scripts and unknown refs', async () => {
     const next = vi.fn();
-    const js = await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 's', code: `"{{secret:${SECRET}}}"` } }, state, next);
+    const js = await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 's', code: `"{{secret:${SECRET}}}"` } }, state, next, { agent: null }, reachedVault(state));
     expect(js).toMatchObject({ type: 'Error', payload: { code: 'SECRET_REF_ERROR' } });
-    const unknown = await guardSecrets({ type: 'RdpType', payload: { connection_id: 'c', text: '{{secret:00000000-2222-4333-8444-555555555555}}' } }, state, next);
+    const unknown = await guardSecrets({ type: 'RdpType', payload: { connection_id: 'c', text: '{{secret:00000000-2222-4333-8444-555555555555}}' } }, state, next, { agent: null }, reachedVault(state));
     expect(unknown).toMatchObject({ type: 'Error', payload: { code: 'SECRET_REF_ERROR' } });
     expect(next).not.toHaveBeenCalled();
   });
 
   it('fails clearly when the vault is locked', async () => {
     vault = fakeVault(false);
-    const res = await guardSecrets({ type: 'VncType', payload: { connection_id: 'c', text: `{{secret:${SECRET}}}` } }, state, vi.fn());
+    const res = await guardSecrets({ type: 'VncType', payload: { connection_id: 'c', text: `{{secret:${SECRET}}}` } }, state, vi.fn(), { agent: null }, reachedVault(state));
     expect(res).toMatchObject({ type: 'Error', payload: { code: 'VAULT_LOCKED' } });
   });
 
   it('scrubs secrets that show up in read results', async () => {
     const next = vi.fn(async () => successResponse({ content: 'DB_PASSWORD=hunter2-long' }));
-    const res = await guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next);
+    const res = await guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next, { agent: null }, reachedVault(state));
     expect(res.payload).toEqual({ content: `DB_PASSWORD={{secret:${SECRET}|Local admin}}` });
   });
 
@@ -122,7 +125,7 @@ describe('guardSecrets', () => {
         blockReads('open_elsewhere');
         return successResponse({ content: 'DB_PASSWORD=hunter2-long' });
       });
-      const res = await guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next);
+      const res = await guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next, { agent: null }, reachedVault(state));
       expect(res).toEqual({
         type: 'Error',
         payload: { code: 'VAULT_LOCKED', message: 'This vault is open on another device. Open it here to use it.', reason: 'open_elsewhere' },
@@ -138,6 +141,8 @@ describe('guardSecrets', () => {
         { type: 'TerminalExecute', payload: { session_id: 's', command: `echo {{secret:${SECRET}}}` } },
         state,
         next,
+        { agent: null },
+        reachedVault(state),
       );
       expect(next.mock.calls[0][0].payload?.command).toBe('echo hunter2-long');
       expect(res).toEqual({ type: 'Error', payload: { code: 'VAULT_LOCKED', message: 'Vault is locked' } });
@@ -148,14 +153,14 @@ describe('guardSecrets', () => {
         throw new Error('database is corrupt');
       };
       const next = vi.fn(async () => successResponse({ content: 'DB_PASSWORD=hunter2-long' }));
-      await expect(guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next)).rejects.toThrow('database is corrupt');
+      await expect(guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next, { agent: null }, reachedVault(state))).rejects.toThrow('database is corrupt');
     });
   });
 
   it('passes other requests through untouched', async () => {
     const payload = { query: 'hunter2-long' };
     const next = vi.fn(async (_req: { payload?: Record<string, unknown> }) => successResponse({ echoed: 'hunter2-long' }));
-    const res = await guardSecrets({ type: 'EntrySearch', payload }, state, next);
+    const res = await guardSecrets({ type: 'EntrySearch', payload }, state, next, { agent: null }, reachedVault(state));
     expect(next.mock.calls[0][0].payload).toBe(payload);
     expect(res.payload).toEqual({ echoed: 'hunter2-long' });
   });
@@ -163,7 +168,7 @@ describe('guardSecrets', () => {
 
 describe('credentialGetResponse', () => {
   it('returns refs and no values without reveal', async () => {
-    const res = await credentialGetResponse({ id: SECRET }, state, null);
+    const res = await credentialGetResponse({ id: SECRET }, state, null, reachedVault(state));
     expect(res.payload).toMatchObject({ password: null, revealed: false, password_ref: `{{secret:${SECRET}|Local admin}}` });
   });
 
@@ -173,9 +178,9 @@ describe('credentialGetResponse', () => {
     approvals.setNotifier({ asked, answered: vi.fn() });
     const s = { ...state, approvalQueue: approvals };
 
-    expect(await credentialGetResponse({ id: SECRET, reveal: true }, s, null)).toMatchObject({ payload: { code: 'INVALID_ARGUMENT' } });
+    expect(await credentialGetResponse({ id: SECRET, reveal: true }, s, null, reachedVault(s))).toMatchObject({ payload: { code: 'INVALID_ARGUMENT' } });
 
-    const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'show the user' }, s, { id: 'a', pid: 1, client: 'claude-code' });
+    const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'show the user' }, s, { id: 'a', pid: 1, client: 'claude-code' }, reachedVault(s));
     await vi.waitFor(() => expect(asked).toHaveBeenCalled());
     const question = asked.mock.calls[0][0];
     expect(question).toMatchObject({
@@ -192,7 +197,7 @@ describe('credentialGetResponse', () => {
   it('passes the user\'s Deny note to the agent and shows no value', async () => {
     const approvals = new ApprovalQueue();
     const s = { ...state, approvalQueue: approvals };
-    const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null);
+    const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null, reachedVault(s));
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: 'type it with the ref' });
     const res = await pending;
@@ -207,7 +212,7 @@ describe('credentialGetResponse', () => {
       const approvals = new ApprovalQueue();
       const s = { ...state, approvalQueue: approvals };
       let settled = false;
-      const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null).finally(() => { settled = true; });
+      const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null, reachedVault(s)).finally(() => { settled = true; });
       await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
       expect(settled).toBe(false);
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });

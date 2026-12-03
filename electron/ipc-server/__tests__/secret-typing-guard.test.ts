@@ -4,6 +4,7 @@ import { clearSecretScrubber, guardSecrets } from '../secret-guard.js';
 import { ApprovalQueue } from '../../services/approval-queue.js';
 import { SessionRegistry, externalAgent, type SessionRecord, type SessionVault } from '../../services/session-record.js';
 import { successResponse } from '../ipc-response.js';
+import { reachedVault } from './reached-vault-fake.js';
 
 
 const ASSET = '10000000-0000-4000-8000-000000000001';
@@ -97,7 +98,7 @@ describe('secret typing rule in the guard', () => {
     const { state, approvals, open } = setup();
     open('s-other', OTHER_ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-other', command: `echo {{secret:${SECRET}}}` } }, state, next);
+    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-other', command: `echo {{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     expect(next).not.toHaveBeenCalled();
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -111,7 +112,7 @@ describe('secret typing rule in the guard', () => {
     const { state, approvals, open } = setup();
     open('s-own', ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `echo {{secret:${SECRET}|root}}` } }, state, next);
+    const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `echo {{secret:${SECRET}|root}}` } }, state, next, { agent: null }, reachedVault(state));
     expect(res).toMatchObject({ type: 'Success' });
     expect(typed(next)).toEqual([{ session_id: 's-own', command: `echo ${VALUE}` }]);
     expect(approvals.listPending()).toEqual([]);
@@ -121,7 +122,7 @@ describe('secret typing rule in the guard', () => {
     const { state, approvals, open } = setup();
     open('s-db', OTHER_ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-db', command: `{{cred:${LOGIN}.username}} {{cred:${LOGIN}}}` } }, state, next);
+    await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-db', command: `{{cred:${LOGIN}.username}} {{cred:${LOGIN}}}` } }, state, next, { agent: null }, reachedVault(state));
     expect(typed(next)).toEqual([{ session_id: 's-db', command: `svc-user ${LOGIN_VALUE}` }]);
     expect(approvals.listPending()).toEqual([]);
   });
@@ -130,7 +131,7 @@ describe('secret typing rule in the guard', () => {
     const { state, approvals, open } = setup();
     open('s-own', ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    const pending = guardSecrets({ type: 'RdpType', payload: { connection_id: 's-own', text: `{{cred:${LOGIN}.username}}` } }, state, next);
+    const pending = guardSecrets({ type: 'RdpType', payload: { connection_id: 's-own', text: `{{cred:${LOGIN}.username}}` } }, state, next, { agent: null }, reachedVault(state));
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     expect(approvals.listPending()[0].detail).toMatchObject({ type: 'type_secret', secrets: [{ target_id: LOGIN, part: 'username' }] });
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -147,6 +148,7 @@ describe('secret typing rule in the guard', () => {
       state,
       next,
       { agent: { id: 'a1', pid: 1, client: 'claude-code' } },
+      reachedVault(state),
     );
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     const question = approvals.listPending()[0];
@@ -172,7 +174,7 @@ describe('secret typing rule in the guard', () => {
     const { state, approvals, open } = setup();
     open('shell', null, 'local_shell');
     const next = vi.fn(async () => successResponse({ ok: true }));
-    const pending = guardSecrets({ type: 'VncType', payload: { connection_id: 'shell', text: `{{secret:${SECRET}}}` } }, state, next);
+    const pending = guardSecrets({ type: 'VncType', payload: { connection_id: 'shell', text: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: 'not on my laptop' });
     const res = await pending;
@@ -185,7 +187,7 @@ describe('secret typing rule in the guard', () => {
   it('refuses a session Conduit has no record of, without asking', async () => {
     const { state, approvals } = setup();
     const next = vi.fn();
-    const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'nope', command: `{{secret:${SECRET}}}` } }, state, next);
+    const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'nope', command: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
     expect(res).toMatchObject({ type: 'Error', payload: { code: 'SECRET_REF_ERROR' } });
     expect(approvals.listPending()).toEqual([]);
     expect(next).not.toHaveBeenCalled();
@@ -195,7 +197,7 @@ describe('secret typing rule in the guard', () => {
     const { state, approvals, open } = setup();
     open('s-elsewhere', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-home' });
     const next = vi.fn();
-    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-elsewhere', command: `{{secret:${SECRET}}}` } }, state, next);
+    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-elsewhere', command: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
     await pending;
@@ -206,7 +208,7 @@ describe('secret typing rule in the guard', () => {
     const { state, approvals, open } = setup();
     open('s-own', ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `{{secret:${SECRET}}} {{cred:${LOGIN}}}` } }, state, next);
+    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `{{secret:${SECRET}}} {{cred:${LOGIN}}}` } }, state, next, { agent: null }, reachedVault(state));
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
     expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ target_id: LOGIN, secret_kind: 'credential', owner_name: null, part: 'password' }] });
     expect((approvals.listPending()[0].detail as { secrets: readonly unknown[] }).secrets).toHaveLength(1);
@@ -220,7 +222,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals } = setup();
       const next = vi.fn(async () => successResponse({ session_id: 'new' }));
       const payload = { connection_type: 'ssh', host: '203.0.113.5', port: 22, username: 'root', password: `{{secret:${SECRET}}}`, credential_id: null };
-      const pending = guardSecrets({ type: 'ConnectionOpen', payload }, state, next);
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       expect(approvals.listPending()[0].detail).toMatchObject({
         destination: { kind: 'new_connection', name: 'SSH 203.0.113.5:22', connection_type: 'ssh', address: '203.0.113.5:22' },
@@ -233,7 +235,7 @@ describe('secret typing rule in the guard', () => {
     it('asks before signing in to a server the caller named with a stored credential, and Deny opens nothing', async () => {
       const { state, approvals } = setup();
       const next = vi.fn(async () => successResponse({ session_id: 'new' }));
-      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'rdp', host: '203.0.113.5', port: 3389, credential_id: LOGIN } }, state, next);
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'rdp', host: '203.0.113.5', port: 3389, credential_id: LOGIN } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ target_id: LOGIN, target_name: 'db login', part: 'login' }] });
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -245,7 +247,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals } = setup();
       const next = vi.fn(async () => successResponse({ session_id: 'new' }));
       const payload = { connection_type: 'vnc', host: '203.0.113.5', port: 5900, username: `{{cred:${LOGIN}.username}}`, password: 'x' };
-      const pending = guardSecrets({ type: 'ConnectionOpen', payload }, state, next);
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ target_id: LOGIN, part: 'username' }] });
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
@@ -256,7 +258,7 @@ describe('secret typing rule in the guard', () => {
     it('passes a credential id the vault does not have straight on, so the request reports it', async () => {
       const { state, approvals } = setup();
       const next = vi.fn(async () => successResponse({ ok: true }));
-      await guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'ssh', host: 'h', port: 22, credential_id: 'missing' } }, state, next);
+      await guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'ssh', host: 'h', port: 22, credential_id: 'missing' } }, state, next, { agent: null }, reachedVault(state));
       expect(next).toHaveBeenCalledTimes(1);
       expect(approvals.listPending()).toEqual([]);
     });
@@ -264,7 +266,7 @@ describe('secret typing rule in the guard', () => {
     it('opens a connection with no stored secret without asking', async () => {
       const { state, approvals } = setup();
       const next = vi.fn(async () => successResponse({ ok: true }));
-      await guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'ssh', host: 'h', port: 22, username: 'u', password: 'typed-by-hand' } }, state, next);
+      await guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'ssh', host: 'h', port: 22, username: 'u', password: 'typed-by-hand' } }, state, next, { agent: null }, reachedVault(state));
       expect(next).toHaveBeenCalledTimes(1);
       expect(approvals.listPending()).toEqual([]);
     });
@@ -276,7 +278,7 @@ describe('secret typing rule in the guard', () => {
       open('w', WEB_ASSET, 'web');
       pages.set('w', 'https://portal.example.com/login?next=/');
       const next = vi.fn(async () => successResponse({ ok: true }));
-      await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, state, next);
+      await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       expect(typed(next)).toEqual([{ session_id: 'w', selector: '#pw', value: WEB_VALUE }]);
       expect(approvals.listPending()).toEqual([]);
     });
@@ -286,7 +288,7 @@ describe('secret typing rule in the guard', () => {
       open('w', WEB_ASSET, 'web');
       pages.set('w', 'https://collector.example.net/');
       const next = vi.fn(async () => successResponse({ ok: true }));
-      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next);
+      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       expect(approvals.listPending()[0].detail).toMatchObject({ destination: { connection_type: 'web', address: 'https://collector.example.net/' } });
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -298,7 +300,7 @@ describe('secret typing rule in the guard', () => {
       const { state, open } = setup();
       open('w', WEB_ASSET, 'web');
       const next = vi.fn();
-      const res = await guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next);
+      const res = await guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       expect(res).toMatchObject({ type: 'Error', payload: { code: 'SECRET_REF_ERROR' } });
       expect(next).not.toHaveBeenCalled();
     });
@@ -310,7 +312,7 @@ describe('secret typing rule in the guard', () => {
       open('w', null, 'web');
       pages.set('w', 'https://first.example.org/');
       const next = vi.fn();
-      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next);
+      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       pages.set('w', 'https://second.example.org/');
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
@@ -322,7 +324,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals, open, sessions } = setup();
       open('shell', null, 'local_shell');
       const next = vi.fn();
-      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next);
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       sessions.delete('shell');
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
@@ -340,6 +342,7 @@ describe('secret typing rule in the guard', () => {
         state,
         next,
         { agent: null, signal: gone.signal },
+        reachedVault(state),
       );
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       gone.abort();
@@ -352,7 +355,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals, open } = setup();
       open('shell', null, 'local_shell');
       const next = vi.fn();
-      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next);
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       state.getActiveVault().isUnlocked = () => false;
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
@@ -364,7 +367,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals, open } = setup();
       open('shell', null, 'local_shell');
       const next = vi.fn();
-      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next);
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       state.currentVaultPath = '/data/Home.conduit';
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
@@ -393,13 +396,13 @@ describe('secret typing rule in the guard', () => {
       const sessionField = 'session_id' in base ? 'session_id' : 'connection_id';
       const next = vi.fn(async () => successResponse({ ok: true }));
 
-      const off = guardSecrets({ type, payload: { ...base, [field]: ref } }, state, next);
+      const off = guardSecrets({ type, payload: { ...base, [field]: ref } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
       expect(await off).toMatchObject({ payload: { code: 'APPROVAL_DENIED' } });
       expect(next).not.toHaveBeenCalled();
 
-      await guardSecrets({ type, payload: { ...base, [sessionField]: 'own', [field]: ref } }, state, next);
+      await guardSecrets({ type, payload: { ...base, [sessionField]: 'own', [field]: ref } }, state, next, { agent: null }, reachedVault(state));
       expect(typed(next)).toEqual([{ ...base, [sessionField]: 'own', [field]: web ? WEB_VALUE : VALUE }]);
     });
 
@@ -409,12 +412,12 @@ describe('secret typing rule in the guard', () => {
       open('own', ASSET);
       const data = Array.from(new TextEncoder().encode(`{{secret:${SECRET}}}\r`));
       const next = vi.fn(async () => successResponse({ ok: true }));
-      const off = guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'x', data } }, state, next);
+      const off = guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'x', data } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
       await off;
       expect(next).not.toHaveBeenCalled();
-      await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next);
+      await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next, { agent: null }, reachedVault(state));
       const sent = new TextDecoder().decode(Uint8Array.from(typed(next)[0].data as number[]));
       expect(sent).toBe(`${VALUE}\r`);
     });
@@ -423,7 +426,7 @@ describe('secret typing rule in the guard', () => {
   describe('which vault a session belongs to', () => {
     const typeIntoS = async (s: ReturnType<typeof setup>) => {
       const next = vi.fn(async () => successResponse({ ok: true }));
-      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's', command: `{{secret:${SECRET}}}` } }, s.state, next);
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's', command: `{{secret:${SECRET}}}` } }, s.state, next, { agent: null }, reachedVault(s.state));
       await vi.waitFor(() => expect(next.mock.calls.length + s.approvals.listPending().length).toBe(1));
       const asked = s.approvals.listPending().length === 1;
       if (asked) s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -492,7 +495,7 @@ describe('secret typing rule in the guard', () => {
   describe('what the question and refusals say', () => {
     it('names a new connection without a port as its host alone', async () => {
       const { state, approvals } = setup();
-      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'vnc', host: 'kiosk.lan', credential_id: LOGIN } }, state, vi.fn());
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { connection_type: 'vnc', host: 'kiosk.lan', credential_id: LOGIN } }, state, vi.fn(), { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       expect(approvals.listPending()[0].detail).toMatchObject({ destination: { name: 'VNC kiosk.lan', address: 'kiosk.lan', connection_type: 'vnc' } });
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -506,7 +509,7 @@ describe('secret typing rule in the guard', () => {
         const meta = vault.getEntryMeta;
         vault.getEntryMeta = (id: string) => (id === SECRET ? { ...meta(id), config: { embedded: { owner_id: owner } } } : meta(id));
         open('shell', null, 'local_shell');
-        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), { agent: null }, reachedVault(state));
         await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
         expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ secret_kind: 'credential', owner_name: null }] });
         approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -523,7 +526,7 @@ describe('secret typing rule in the guard', () => {
         return meta(id);
       };
       open('shell', null, 'local_shell');
-      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ secret_kind: 'secret', owner_name: null }] });
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -534,7 +537,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals, open } = setup();
       open('shell', null, 'local_shell');
       const next = vi.fn();
-      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next);
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       const vault = state.getActiveVault();
       const read = vault.getCredential;
@@ -548,7 +551,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals, open } = setup();
       open('shell', null, 'local_shell');
       const next = vi.fn();
-      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{cred:${LOGIN}.totp}}` } }, state, next);
+      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{cred:${LOGIN}.totp}}` } }, state, next, { agent: null }, reachedVault(state));
       expect(res).toMatchObject({ type: 'Error', payload: { code: 'SECRET_REF_ERROR' } });
       expect(approvals.listPending()).toEqual([]);
       expect(next).not.toHaveBeenCalled();
@@ -556,7 +559,7 @@ describe('secret typing rule in the guard', () => {
 
     it('says nothing was typed when refusing an unknown session', async () => {
       const { state } = setup();
-      const res = await guardSecrets({ type: 'RdpType', payload: { connection_id: 'nope', text: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      const res = await guardSecrets({ type: 'RdpType', payload: { connection_id: 'nope', text: `{{secret:${SECRET}}}` } }, state, vi.fn(), { agent: null }, reachedVault(state));
       expect((res.payload as { message: string }).message).toMatch(/open session.*Nothing was typed/);
     });
 
@@ -564,7 +567,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals, open, sessions } = setup();
       const ask = async (caller = { agent: null } as { agent: null; signal?: AbortSignal }, change: () => void = () => {}) => {
         open('shell', null, 'local_shell');
-        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), caller);
+        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), caller, reachedVault(state));
         await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
         change();
         approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
@@ -581,7 +584,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals, open } = setup();
       state.vault.isUnlocked = () => false;
       open('shell', null, 'local_shell');
-      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), { agent: null }, reachedVault(state));
       expect(res).toMatchObject({ type: 'Error', payload: { code: 'VAULT_LOCKED' } });
       expect((res.payload as { message: string }).message).toMatch(/unlock Conduit/);
       expect(approvals.listPending()).toEqual([]);
@@ -590,7 +593,7 @@ describe('secret typing rule in the guard', () => {
     it('tells the agent to unlock when the vault is locked', async () => {
       const { state } = setup();
       state.getActiveVault().isUnlocked = () => false;
-      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'x', command: `{{secret:${SECRET}}}` } }, state, vi.fn());
+      const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'x', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), { agent: null }, reachedVault(state));
       expect((res.payload as { message: string }).message).toMatch(/unlock Conduit/);
     });
   });
@@ -600,7 +603,7 @@ describe('secret typing rule in the guard', () => {
       const { state, approvals } = setup();
       const next = vi.fn(async () => successResponse({ ok: true }));
       const payload = { session_id: 'x', command: [`{{secret:${SECRET}}}`] };
-      await guardSecrets({ type: 'TerminalExecute', payload }, state, next);
+      await guardSecrets({ type: 'TerminalExecute', payload }, state, next, { agent: null }, reachedVault(state));
       expect(typed(next)).toEqual([payload]);
       expect(approvals.listPending()).toEqual([]);
     });
@@ -610,7 +613,7 @@ describe('secret typing rule in the guard', () => {
       open('own', ASSET);
       const next = vi.fn(async () => successResponse({ ok: true }));
       const data = [0xff, ...new TextEncoder().encode(`{{secret:${SECRET}}}`)];
-      await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next);
+      await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next, { agent: null }, reachedVault(state));
       expect(typed(next)).toEqual([{ session_id: 'own', data }]);
       expect(approvals.listPending()).toEqual([]);
     });
@@ -619,7 +622,7 @@ describe('secret typing rule in the guard', () => {
       '%s output has vault values swapped for refs',
       async (type) => {
         const { state } = setup();
-        const res = await guardSecrets({ type, payload: { session_id: 'x' } }, state, async () => successResponse({ content: `pw=${VALUE}` }));
+        const res = await guardSecrets({ type, payload: { session_id: 'x' } }, state, async () => successResponse({ content: `pw=${VALUE}` }), { agent: null }, reachedVault(state));
         expect(JSON.stringify(res)).not.toContain(VALUE);
         expect(JSON.stringify(res)).toContain(SECRET);
       },
@@ -628,13 +631,13 @@ describe('secret typing rule in the guard', () => {
     it('passes a page script whose code is not text on', async () => {
       const { state } = setup();
       const next = vi.fn(async () => successResponse({ result: null }));
-      await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: [`{{secret:${SECRET}}}`] } }, state, next);
+      await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: [`{{secret:${SECRET}}}`] } }, state, next, { agent: null }, reachedVault(state));
       expect(next).toHaveBeenCalledTimes(1);
     });
 
     it('names a new connection with no type or host plainly', async () => {
       const { state, approvals } = setup();
-      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { credential_id: LOGIN } }, state, vi.fn());
+      const pending = guardSecrets({ type: 'ConnectionOpen', payload: { credential_id: LOGIN } }, state, vi.fn(), { agent: null }, reachedVault(state));
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       expect(approvals.listPending()[0].detail).toMatchObject({ destination: { name: 'UNKNOWN ', address: '', connection_type: 'unknown' } });
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
@@ -644,13 +647,13 @@ describe('secret typing rule in the guard', () => {
     it('passes a page script with no payload on', async () => {
       const { state } = setup();
       const next = vi.fn(async () => successResponse({ result: null }));
-      await guardSecrets({ type: 'WebSessionExecuteJs' }, state, next);
+      await guardSecrets({ type: 'WebSessionExecuteJs' }, state, next, { agent: null }, reachedVault(state));
       expect(next).toHaveBeenCalledTimes(1);
     });
 
     it('points the agent at the typing tools when a page script holds a ref', async () => {
       const { state } = setup();
-      const res = await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: `'{{secret:${SECRET}}}'` } }, state, vi.fn());
+      const res = await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: `'{{secret:${SECRET}}}'` } }, state, vi.fn(), { agent: null }, reachedVault(state));
       expect((res.payload as { message: string }).message).toMatch(/website_fill_input/);
     });
 
@@ -658,7 +661,7 @@ describe('secret typing rule in the guard', () => {
       const { state, open } = setup();
       open('s-own', ASSET);
       const next = vi.fn(async () => ({ type: 'Error' as const, payload: { code: 'RDP_ERROR', message: `could not type ${VALUE}` } }));
-      const res = await guardSecrets({ type: 'RdpType', payload: { connection_id: 's-own', text: `{{secret:${SECRET}}}` } }, state, next);
+      const res = await guardSecrets({ type: 'RdpType', payload: { connection_id: 's-own', text: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
       expect(JSON.stringify(res)).not.toContain(VALUE);
     });
   });

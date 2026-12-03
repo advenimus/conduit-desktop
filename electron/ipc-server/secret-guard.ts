@@ -7,7 +7,6 @@
  */
 
 import type { ApprovalQueue, QuestionVault, SecretInQuestion, SecretPart } from '../services/approval-queue.js';
-import type { QuestionVaultSource } from '../services/question-vault.js';
 import { hasRefs, type ParsedRef } from '../services/secrets/secret-refs.js';
 import { SecretRefError, resolveRef, substituteRefs, type ResolverVault } from '../services/secrets/secret-resolver.js';
 import { SecretScrubber, type ScrubVault } from '../services/secrets/secret-scrubber.js';
@@ -25,14 +24,14 @@ import {
 import type { AgentIdentity } from './session-claims.js';
 import { VAULT_LOCKED_CODE, vaultFailure } from './vault-guard.js';
 import { VAULT_LOCKED_MESSAGE } from '../services/vault/vault-sync-bridge.js';
-import { frontVault, type FrontVaultState, type RequestVault } from './request-vault.js';
+import type { RequestVault } from './request-vault.js';
 import { secretUseOf, TYPED_BYTES, type SecretUse } from './typed-secrets.js';
 import { isUsable } from '../services/open-vaults.js';
 import type { SessionVault } from '../services/session-record.js';
 
 type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked(): boolean };
 
-export type GuardState = DestinationState & QuestionVaultSource & FrontVaultState & {
+export type GuardState = DestinationState & {
   readonly approvalQueue: ApprovalQueue;
   readonly openVaults: { list(): readonly { readonly vault: unknown; readonly lockReason?: unknown }[] };
 };
@@ -224,8 +223,8 @@ export async function guardSecrets(
   request: GuardRequest,
   state: GuardState,
   next: Next,
-  caller: GuardCaller = { agent: null },
-  reached: Reached = frontVault(state),
+  caller: GuardCaller,
+  reached: Reached,
 ): Promise<IpcResponse> {
   const noRefField = NO_REFS[request.type];
   const noRefValue = noRefField ? request.payload?.[noRefField] : undefined;

@@ -9,7 +9,6 @@ import type { AppState } from '../services/state.js';
 import { maskSecrets, redactSecrets, restoreSecrets, type RedactedText } from '../services/secrets/inline-secrets.js';
 import { resolveEntryId } from './entry-helpers.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
-import { frontVault, type FrontVaultState } from './request-vault.js';
 
 interface GuardRequest {
   type: string;
@@ -23,7 +22,7 @@ interface StoredEntry {
   config: Record<string, unknown>;
 }
 
-export type InlineState = Pick<AppState, 'mcpConnections'> & FrontVaultState;
+export type InlineState = Pick<AppState, 'mcpConnections'>;
 
 /** The vault whose stored text a write restores its tokens from. */
 interface StoredVault {
@@ -94,7 +93,7 @@ export async function guardInlineSecrets(
   request: GuardRequest,
   state: InlineState,
   next: Next,
-  reached: StoredVault = frontVault(state),
+  reached: StoredVault,
 ): Promise<IpcResponse> {
   let write: Restored;
   try {

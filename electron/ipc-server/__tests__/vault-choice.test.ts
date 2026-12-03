@@ -80,14 +80,14 @@ describe('which vault a request reaches', () => {
     expect(chooseVault('Clinic', 'every', [work, clinic])).toEqual({ kind: 'named', id: 'tv-clinic' });
   });
 
-  it('a call that needs a vault only when it names one keeps the single-vault path when it names none', () => {
-    expect(chooseVault(undefined, 'optional', [work, clinic])).toEqual({ kind: 'front' });
-    expect(chooseVault(undefined, 'optional', [work])).toEqual({ kind: 'front' });
+  it('a call that needs a vault only when it names one reaches no vault when it names none', () => {
+    expect(chooseVault(undefined, 'optional', [work, clinic])).toEqual({ kind: 'none' });
+    expect(chooseVault(undefined, 'optional', [work])).toEqual({ kind: 'none' });
     expect(chooseVault('Work', 'optional', [work, clinic])).toEqual({ kind: 'named', id: 'lin-work' });
   });
 
-  it('with no vault open, a call that names none keeps the single-vault path, which answers that the vault is locked', () => {
-    for (const use of ['one', 'every', 'optional'] as const) expect(chooseVault(undefined, use, [])).toEqual({ kind: 'front' });
+  it('with no vault open, a call that names none reaches no vault, which answers that no vault is open', () => {
+    for (const use of ['one', 'every', 'optional'] as const) expect(chooseVault(undefined, use, [])).toEqual({ kind: 'none' });
   });
 
   it('an empty vault counts as left out, and spaces around a name or id are ignored', () => {

@@ -5,10 +5,9 @@
  */
 
 import { readEmbedded } from '../services/knowledge/kb-model.js';
-import type { OpenVaultSource, SessionRecord, SessionVault } from '../services/session-record.js';
+import type { SessionRecord, SessionVault } from '../services/session-record.js';
 import { sameVault } from '../services/vault-lock-scope.js';
 import type { AssetFacts, Destination, SecretOwnership } from '../services/secrets/secret-typing-rule.js';
-import { frontVault, type FrontVaultState } from './request-vault.js';
 
 /** The vault whose secrets the request types: a session's asset counts only when it is in that vault. */
 export interface SecretVaultScope {
@@ -22,8 +21,7 @@ export interface DestinationVault {
   resolveCredential(entryId: string): { source_entry_id: string | null } | null;
 }
 
-export interface DestinationState extends OpenVaultSource {
-  getActiveVault(): unknown;
+export interface DestinationState {
   readonly mcpConnections: { get(sessionId: string): SessionRecord | undefined };
   readonly webManager: { getUrl(sessionId: string): string };
 }
@@ -90,7 +88,7 @@ function text(payload: Record<string, unknown>, field: string): string | null {
 export function destinationOf(
   state: DestinationState,
   request: { type: string; payload?: Record<string, unknown> },
-  secrets: SecretVaultScope = frontVault(state as DestinationState & FrontVaultState),
+  secrets: SecretVaultScope,
 ): DestinationView {
   const payload = request.payload ?? {};
   if (request.type === 'ConnectionOpen') {
