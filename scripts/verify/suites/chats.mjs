@@ -761,7 +761,7 @@ const PAUSED = `${CHAT} [data-cv-chat-paused]`;
  */
 async function restartShowsPaused(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
-  const device = await openChatTab(ctx, 'ch13', standIns);
+  const device = await openChatTab(ctx, 'ch14', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
   ctx.check(first.text.includes('survives?'), `the question waits in the chat: ${JSON.stringify(first.text)}`);
@@ -771,7 +771,7 @@ async function restartShowsPaused(ctx) {
   const listed = (await ctx.ui.invoke(restarted, 'chat_list')).chats.find((c) => c.chatId === chatId);
   ctx.checkEqual({ live: listed?.live, paused: listed?.paused }, { live: false, paused: true }, 'after the restart the chat is listed as paused, not running');
   await ctx.flows.waitForScreen(restarted, 'hub');
-  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch13'), PASSWORD, { expect: 'unlocked' });
+  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch14'), PASSWORD, { expect: 'unlocked' });
   await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
   const banner = await ctx.ui.waitFor(() => textOf(restarted, PAUSED), { label: 'the paused chat in the Chat tab' });
   for (const line of ['Paused because Conduit closed', 'One approval was waiting:', 'It will be asked again.', 'Nothing restarts by itself.']) {
