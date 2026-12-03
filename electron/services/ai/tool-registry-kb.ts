@@ -1,7 +1,7 @@
 /** Registry entries for the knowledge base, secret and command tools (the MCP server holds the full schemas). */
 
 import type { ToolRegistryEntry } from './tool-registry.js';
-import { ONE_VAULT_NOTE, VAULT_PARAM } from './tool-registry-vault.js';
+import { EVERY_VAULT_NOTE, LIST_VAULT_PARAM, ONE_VAULT_NOTE, VAULT_PARAM } from './tool-registry-vault.js';
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required });
 const s = (description: string) => ({ type: 'string', description });
@@ -15,26 +15,27 @@ export const KB_AND_SECRET_TOOLS: ToolRegistryEntry[] = [
   },
   {
     name: 'kb_context',
-    description: 'List the knowledge articles that apply to an asset (own, folders, vault playbooks) or a folder. Call before working.',
-    parameters: obj({ entry_id: s('Asset entry id'), folder_id: s('Folder id') }),
+    description: 'List the knowledge articles that apply to an asset (own, folders, vault playbooks) or a folder. Call before working.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, entry_id: s('Asset entry id'), folder_id: s('Folder id') }),
     ipcType: 'KbContext',
   },
   {
     name: 'kb_search',
-    description: 'Search every knowledge article by title, tags, summary and body.',
-    parameters: obj({ query: s('Words to look for'), kind: s('Only this kind'), entry_id: s('Only what applies to this asset') }, ['query']),
+    description: 'Search knowledge articles by title, tags, summary and body. With entry_id, name its vault while several are open.' + EVERY_VAULT_NOTE,
+    parameters: obj({ vault: LIST_VAULT_PARAM, query: s('Words to look for'), kind: s('Only this kind'), entry_id: s('Only what applies to this asset') }, ['query']),
     ipcType: 'KbSearch',
   },
   {
     name: 'kb_read',
-    description: 'Read one knowledge article with its revision list.',
-    parameters: obj({ article_id: s('Article id') }, ['article_id']),
+    description: 'Read one knowledge article with its revision list.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, article_id: s('Article id') }, ['article_id']),
     ipcType: 'KbRead',
   },
   {
     name: 'kb_write',
-    description: 'Create or update a knowledge article. Saves at once; the user can review and undo. Use for findings, procedures, fixes and facts the user tells you, rather than your own memory.',
+    description: 'Create or update a knowledge article. Saves at once; the user can review and undo. Use for findings, procedures, fixes and facts the user tells you, rather than your own memory.' + ONE_VAULT_NOTE,
     parameters: obj({
+      vault: VAULT_PARAM,
       article_id: s('Article to update'),
       scope: s('asset, folder or vault (new articles)'),
       entry_id: s('Asset for a new asset article'),
@@ -49,32 +50,32 @@ export const KB_AND_SECRET_TOOLS: ToolRegistryEntry[] = [
   },
   {
     name: 'kb_log',
-    description: 'Add a dated line to the asset change log. Log every change you make on a system.',
-    parameters: obj({ entry_id: s('Asset entry id'), text: s('What changed') }, ['entry_id', 'text']),
+    description: 'Add a dated line to the asset change log. Log every change you make on a system.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, entry_id: s('Asset entry id'), text: s('What changed') }, ['entry_id', 'text']),
     ipcType: 'KbLog',
   },
   {
     name: 'kb_verify',
-    description: 'Mark an article verified (still true) or needs review.',
-    parameters: obj({ article_id: s('Article id'), still_true: { type: 'boolean' }, note: s('What you checked') }, ['article_id', 'still_true']),
+    description: 'Mark an article verified (still true) or needs review.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, article_id: s('Article id'), still_true: { type: 'boolean' }, note: s('What you checked') }, ['article_id', 'still_true']),
     ipcType: 'KbVerify',
   },
   {
     name: 'kb_archive',
-    description: 'Archive an article that no longer applies.',
-    parameters: obj({ article_id: s('Article id') }, ['article_id']),
+    description: 'Archive an article that no longer applies.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, article_id: s('Article id') }, ['article_id']),
     ipcType: 'KbArchive',
   },
   {
     name: 'kb_import_notes',
-    description: 'Move an asset\'s notes into knowledge articles, after the user agrees. Keep secret tokens and refs as they appear.',
-    parameters: obj({ entry_id: s('Asset entry id'), articles: { type: 'array' }, notes_after: s('keep or pointer') }, ['entry_id', 'articles']),
+    description: 'Move an asset\'s notes into knowledge articles, after the user agrees. Keep secret tokens and refs as they appear.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, entry_id: s('Asset entry id'), articles: { type: 'array' }, notes_after: s('keep or pointer') }, ['entry_id', 'articles']),
     ipcType: 'KbImportNotes',
   },
   {
     name: 'kb_dismiss_migration',
-    description: 'The user declined moving this asset\'s notes into articles; stop suggesting it.',
-    parameters: obj({ entry_id: s('Asset entry id') }, ['entry_id']),
+    description: 'The user declined moving this asset\'s notes into articles; stop suggesting it.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, entry_id: s('Asset entry id') }, ['entry_id']),
     ipcType: 'KbDismissMigration',
   },
   {

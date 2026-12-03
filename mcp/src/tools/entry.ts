@@ -91,11 +91,13 @@ export function documentReadDefinition() {
   return {
     name: 'document_read',
     description:
-      'Read the markdown content of a document entry. !!secret!! values show as [SECRET_n] tokens.',
+      'Read the markdown content of a document entry. !!secret!! values show as [SECRET_n] tokens. ' +
+      'vault says which vault the document is in.',
     inputSchema: {
       type: 'object' as const,
       properties: {
         entry_id: { type: 'string', description: 'UUID of the document entry' },
+        vault: VAULT_PARAM,
       },
       required: ['entry_id'],
     },
@@ -104,9 +106,9 @@ export function documentReadDefinition() {
 
 export async function documentRead(
   client: ConduitClient,
-  args: { entry_id: string },
+  args: { entry_id: string; vault?: unknown },
 ): Promise<unknown> {
-  const doc = await client.entryGetDocument(args.entry_id);
+  const doc = await client.entryGetDocument(args.entry_id, args.vault);
 
   return {
     id: doc.id,
@@ -115,6 +117,7 @@ export async function documentRead(
     tags: doc.tags ?? [],
     created_at: doc.created_at ?? '',
     updated_at: doc.updated_at ?? '',
+    ...(doc.vault === undefined ? {} : { vault: doc.vault }),
   };
 }
 
@@ -207,7 +210,7 @@ export function documentCreateDefinition() {
   return {
     name: 'document_create',
     description:
-      'Create a new markdown document entry in the vault. ' +
+      'Create a new markdown document entry in the vault. The result says which vault it was created in. ' +
       SECRET_TOKENS_HELP + ' ' +
       'IMPORTANT: Always show the user the proposed document name and content, and get their approval before calling this tool.',
     inputSchema: {
@@ -221,6 +224,7 @@ export function documentCreateDefinition() {
           items: { type: 'string' },
           description: 'Tags for organization',
         },
+        vault: VAULT_PARAM,
       },
       required: ['name', 'content'],
     },
@@ -229,13 +233,14 @@ export function documentCreateDefinition() {
 
 export async function documentCreate(
   client: ConduitClient,
-  args: { name: string; content: string; folder_id?: string; tags?: string[] },
+  args: { name: string; content: string; folder_id?: string; tags?: string[]; vault?: unknown },
 ): Promise<unknown> {
   return client.documentCreate(
     args.name,
     args.content,
     args.folder_id ?? null,
     args.tags ?? [],
+    args.vault,
   );
 }
 
@@ -245,7 +250,7 @@ export function documentUpdateDefinition() {
   return {
     name: 'document_update',
     description:
-      'Update the content of an existing markdown document entry. ' +
+      'Update the content of an existing markdown document entry. The result says which vault was changed. ' +
       SECRET_TOKENS_HELP + ' ' +
       'IMPORTANT: Always show the user the proposed changes and get their approval before calling this tool.',
     inputSchema: {
@@ -254,6 +259,7 @@ export function documentUpdateDefinition() {
         entry_id: { type: 'string', description: 'UUID of the document entry to update' },
         content: { type: 'string', description: 'New markdown content (replaces existing content)' },
         name: { type: 'string', description: 'New document name (optional, keeps existing if omitted)' },
+        vault: VAULT_PARAM,
       },
       required: ['entry_id', 'content'],
     },
@@ -262,10 +268,10 @@ export function documentUpdateDefinition() {
 
 export async function documentUpdate(
   client: ConduitClient,
-  args: { entry_id: string; content: string; name?: string },
+  args: { entry_id: string; content: string; name?: string; vault?: unknown },
 ): Promise<unknown> {
   if (typeof args.content !== 'string') throw new Error('content must be a string.');
-  return client.documentUpdate(args.entry_id, args.content, args.name ?? null);
+  return client.documentUpdate(args.entry_id, args.content, args.name ?? null, args.vault);
 }
 
 // ---------- entry_list ----------

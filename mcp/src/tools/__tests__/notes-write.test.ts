@@ -91,6 +91,6 @@ describe('document_read and document_update', () => {
     const read = (await documentRead(client, { entry_id: 'd1' })) as { content: string };
     expect(read.content).toBe('API key: [SECRET_1]');
     await documentUpdate(client, { entry_id: 'd1', content: `${read.content}\nRotated: 2026-10` });
-    expect(documentUpdateFn).toHaveBeenCalledWith('d1', 'API key: [SECRET_1]\nRotated: 2026-10', null);
+    expect(documentUpdateFn).toHaveBeenCalledWith('d1', 'API key: [SECRET_1]\nRotated: 2026-10', null, undefined);
   });
 });

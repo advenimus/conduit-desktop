@@ -6,6 +6,7 @@
 
 import type { ConduitClient } from '../ipc-client.js';
 import { applyTextEdits, MAX_TEXT_EDITS, parseTextEdits } from '../text-edits.js';
+import { LIST_VAULT_PARAM, VAULT_PARAM, vaultArg } from './vault-param.js';
 
 const KINDS = ['overview', 'facts', 'procedure', 'troubleshooting', 'contact', 'playbook', 'changelog'];
 const KIND_HELP =
@@ -17,6 +18,7 @@ const SECRETS_HELP =
   'Any !!value!! you write is encrypted into a ref on save.';
 
 const textOf = (v: unknown) => (typeof v === 'string' ? v : '');
+const WRITTEN_HELP = 'The result says which vault was changed.';
 
 // ---------- kb_context ----------
 
@@ -26,18 +28,20 @@ export function kbContextDefinition() {
     description:
       'List the knowledge articles that apply to an asset (its own, then its folders\' from nearest up, then vault playbooks ' +
       'that share a tag or are pinned) or to a folder. Call this before working on an asset. Returns summaries; read the ' +
-      'ones that matter with kb_read. stale means not verified in 90 days; check it before relying on it.',
+      'ones that matter with kb_read in the same vault. stale means not verified in 90 days; check it before relying on it. ' +
+      'vault says which vault the articles are in.',
     inputSchema: {
       type: 'object' as const,
       properties: {
         entry_id: { type: 'string', description: 'Asset entry id (or the id of its open session)' },
         folder_id: { type: 'string', description: 'Folder id, instead of entry_id' },
+        vault: VAULT_PARAM,
       },
     },
   };
 }
 
-export async function kbContext(client: ConduitClient, args: { entry_id?: string; folder_id?: string }): Promise<unknown> {
+export async function kbContext(client: ConduitClient, args: { entry_id?: string; folder_id?: string; vault?: unknown }): Promise<unknown> {
   if (!args.entry_id && !args.folder_id) throw new Error('Give entry_id or folder_id.');
   return client.kbRequest('KbContext', args);
 }
@@ -48,21 +52,24 @@ export function kbSearchDefinition() {
   return {
     name: 'kb_search',
     description:
-      'Search every knowledge article in the vault by words in the title, tags, summary and body. Use it to find how a ' +
-      'problem was solved on other assets. Pass entry_id to search only what applies to one asset.',
+      'Search knowledge articles in every open vault, or in one vault, by words in the title, tags, summary and body. Use it to find how a ' +
+      'problem was solved on other assets. Each hit says which vault it is in: pass that vault with the article id to other tools. ' +
+      'skipped_vaults lists open vaults that were not searched because they are locked. ' +
+      'Pass entry_id (with its vault while several are open) to search only what applies to one asset.',
     inputSchema: {
       type: 'object' as const,
       properties: {
         query: { type: 'string', description: 'Words to look for' },
         kind: { type: 'string', enum: KINDS, description: 'Only this kind' },
         entry_id: { type: 'string', description: 'Only articles that apply to this asset' },
+        vault: LIST_VAULT_PARAM,
       },
       required: ['query'],
     },
   };
 }
 
-export async function kbSearch(client: ConduitClient, args: { query: string; kind?: string; entry_id?: string }): Promise<unknown> {
+export async function kbSearch(client: ConduitClient, args: { query: string; kind?: string; entry_id?: string; vault?: unknown }): Promise<unknown> {
   return client.kbRequest('KbSearch', args);
 }
 
@@ -71,16 +78,18 @@ export async function kbSearch(client: ConduitClient, args: { query: string; kin
 export function kbReadDefinition() {
   return {
     name: 'kb_read',
-    description: 'Read one knowledge article: its body, metadata and revision list. Secrets show as refs you can type with.',
+    description:
+      'Read one knowledge article: its body, metadata and revision list. Secrets show as refs you can type with. ' +
+      'vault says which vault the article is in.',
     inputSchema: {
       type: 'object' as const,
-      properties: { article_id: { type: 'string', description: 'Article id from kb_context or kb_search' } },
+      properties: { article_id: { type: 'string', description: 'Article id from kb_context or kb_search' }, vault: VAULT_PARAM },
       required: ['article_id'],
     },
   };
 }
 
-export async function kbRead(client: ConduitClient, args: { article_id: string }): Promise<unknown> {
+export async function kbRead(client: ConduitClient, args: { article_id: string; vault?: unknown }): Promise<unknown> {
   return client.kbRequest('KbRead', args);
 }
 
@@ -96,7 +105,7 @@ export function kbWriteDefinition() {
       'or files: it is shared with the user\'s other devices and agents. Keep one topic per article and update an existing one rather than adding a near duplicate. ' +
       'To create: give scope (asset, folder or vault), entry_id or folder_id, kind, title and content. ' +
       'To update: give article_id plus content (a full rewrite) or edits (exact find-and-replace, like entry_edit_notes), ' +
-      'and a short reason. ' + KIND_HELP + ' ' + SECRETS_HELP,
+      'and a short reason. ' + WRITTEN_HELP + ' ' + KIND_HELP + ' ' + SECRETS_HELP,
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -125,6 +134,7 @@ export function kbWriteDefinition() {
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags; a vault playbook applies to assets that share one' },
         pinned: { type: 'boolean', description: 'Pin to the top' },
         reason: { type: 'string', description: 'Why you made this change (shown in the article history)' },
+        vault: VAULT_PARAM,
       },
     },
   };
@@ -134,7 +144,7 @@ export async function kbWrite(client: ConduitClient, args: Record<string, unknow
   const { edits: rawEdits, ...rest } = args;
   if (rawEdits === undefined) return client.kbRequest('KbWrite', rest);
   if (typeof rest.article_id !== 'string') throw new Error('edits need an article_id');
-  const current = await client.kbRequest('KbRead', { article_id: rest.article_id });
+  const current = await client.kbRequest('KbRead', { article_id: rest.article_id, ...vaultArg(rest) });
   const edited = applyTextEdits(textOf(current.content), parseTextEdits(rawEdits));
   const result = await client.kbRequest('KbWrite', { ...rest, content: edited.text });
   return { ...result, replacements: edited.replacements };
@@ -147,19 +157,20 @@ export function kbLogDefinition() {
     name: 'kb_log',
     description:
       'Add one dated line to the asset\'s change log (created on first use), newest first. Log every change you make on a ' +
-      'system: installs, config edits, restarts, password rotations. One short sentence per change.',
+      'system: installs, config edits, restarts, password rotations. One short sentence per change. ' + WRITTEN_HELP,
     inputSchema: {
       type: 'object' as const,
       properties: {
         entry_id: { type: 'string', description: 'Asset entry id (or the id of its open session)' },
         text: { type: 'string', description: 'What changed, in one sentence' },
+        vault: VAULT_PARAM,
       },
       required: ['entry_id', 'text'],
     },
   };
 }
 
-export async function kbLog(client: ConduitClient, args: { entry_id: string; text: string }): Promise<unknown> {
+export async function kbLog(client: ConduitClient, args: { entry_id: string; text: string; vault?: unknown }): Promise<unknown> {
   return client.kbRequest('KbLog', args);
 }
 
@@ -170,20 +181,21 @@ export function kbVerifyDefinition() {
     name: 'kb_verify',
     description:
       'Record that you checked an article against the real system. still_true: true stamps it verified; false marks it ' +
-      'needs review (then fix it with kb_write if you know the right content). Verify stale articles you relied on.',
+      'needs review (then fix it with kb_write if you know the right content). Verify stale articles you relied on. ' + WRITTEN_HELP,
     inputSchema: {
       type: 'object' as const,
       properties: {
         article_id: { type: 'string' },
         still_true: { type: 'boolean' },
         note: { type: 'string', description: 'What you checked or what is wrong' },
+        vault: VAULT_PARAM,
       },
       required: ['article_id', 'still_true'],
     },
   };
 }
 
-export async function kbVerify(client: ConduitClient, args: { article_id: string; still_true: boolean; note?: string }): Promise<unknown> {
+export async function kbVerify(client: ConduitClient, args: { article_id: string; still_true: boolean; note?: string; vault?: unknown }): Promise<unknown> {
   return client.kbRequest('KbVerify', args);
 }
 
@@ -192,12 +204,13 @@ export async function kbVerify(client: ConduitClient, args: { article_id: string
 export function kbArchiveDefinition() {
   return {
     name: 'kb_archive',
-    description: 'Archive an article that no longer applies (the asset was rebuilt, the issue is gone). Only the user can delete articles.',
-    inputSchema: { type: 'object' as const, properties: { article_id: { type: 'string' } }, required: ['article_id'] },
+    description:
+      'Archive an article that no longer applies (the asset was rebuilt, the issue is gone). Only the user can delete articles. ' + WRITTEN_HELP,
+    inputSchema: { type: 'object' as const, properties: { article_id: { type: 'string' }, vault: VAULT_PARAM }, required: ['article_id'] },
   };
 }
 
-export async function kbArchive(client: ConduitClient, args: { article_id: string }): Promise<unknown> {
+export async function kbArchive(client: ConduitClient, args: { article_id: string; vault?: unknown }): Promise<unknown> {
   return client.kbRequest('KbArchive', args);
 }
 
@@ -210,7 +223,8 @@ export function kbImportNotesDefinition() {
       'Move an asset\'s notes into knowledge articles. Only after the user agrees (entry_info suggests it when notes look like ' +
       'a knowledge base). Read the notes with entry_info include_notes, split them into articles by topic, and keep any ' +
       '[SECRET_n] tokens or {{secret:...}} refs exactly as they appear so the secrets carry over. notes_after: keep leaves ' +
-      'the notes as they are (default); pointer replaces them with a short line pointing to the Knowledge tab. ' + KIND_HELP,
+      'the notes as they are (default); pointer replaces them with a short line pointing to the Knowledge tab. ' +
+      'The articles go in the same vault as the asset; the result says which vault was changed. ' + KIND_HELP,
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -231,6 +245,7 @@ export function kbImportNotesDefinition() {
           },
         },
         notes_after: { type: 'string', enum: ['keep', 'pointer'] },
+        vault: VAULT_PARAM,
       },
       required: ['entry_id', 'articles'],
     },
@@ -239,7 +254,7 @@ export function kbImportNotesDefinition() {
 
 export async function kbImportNotes(
   client: ConduitClient,
-  args: { entry_id: string; articles: Array<Record<string, unknown>>; notes_after?: string },
+  args: { entry_id: string; articles: Array<Record<string, unknown>>; notes_after?: string; vault?: unknown },
 ): Promise<unknown> {
   if (!Array.isArray(args.articles) || args.articles.length === 0) throw new Error('articles must be a non-empty list');
   return client.kbRequest('KbImportNotes', args);
@@ -251,10 +266,10 @@ export function kbDismissMigrationDefinition() {
   return {
     name: 'kb_dismiss_migration',
     description: 'The user does not want this asset\'s notes moved into articles. Stops entry_info from suggesting it again.',
-    inputSchema: { type: 'object' as const, properties: { entry_id: { type: 'string' } }, required: ['entry_id'] },
+    inputSchema: { type: 'object' as const, properties: { entry_id: { type: 'string' }, vault: VAULT_PARAM }, required: ['entry_id'] },
   };
 }
 
-export async function kbDismissMigration(client: ConduitClient, args: { entry_id: string }): Promise<unknown> {
+export async function kbDismissMigration(client: ConduitClient, args: { entry_id: string; vault?: unknown }): Promise<unknown> {
   return client.kbRequest('KbDismissMigration', args);
 }
