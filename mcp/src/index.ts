@@ -41,8 +41,8 @@ OPTIONS:
 The server uses stdio transport and communicates with the main Conduit
 application via IPC.
 
-For Claude Code integration, run it on the Conduit app's own program (no Node.js needed):
-    claude mcp add conduit -e ELECTRON_RUN_AS_NODE=1 -- "/path/to/Conduit" "/path/to/mcp/dist/index.js"
+For Claude Code integration, run Conduit's agent helper (no Node.js needed):
+    claude mcp add conduit -- "/path/to/Conduit/resources/agent-helper/conduit-mcp"
 `);
 }
 

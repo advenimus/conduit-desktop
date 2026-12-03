@@ -33,6 +33,8 @@ extraResources:
     to: icons/
     filter:
       - "**/*"
+  # The server script stays for setups that start it with the user's own Node.js; Conduit itself
+  # starts it with the agent helper (each platform's extraResources below).
   - from: mcp/dist/
     to: mcp/dist/
     filter:
@@ -44,13 +46,12 @@ extraResources:
   - from: mcp/package.json
     to: mcp/package.json
 afterPack: scripts/afterPack.cjs
-# Other programs must not run Conduit's signed binary with a debugger, a preload or a loose app
-# folder: that would read the secret store (saved unlocks, Quick Unlock) with no prompt
-# (docs/AUTO_UNLOCK.md 6.0). runAsNode stays on: chats and agents start Conduit's MCP server with
-# this program run as Node (ELECTRON_RUN_AS_NODE), since many users have no Node.js
-# (electron/services/ai/conduit-mcp-launch.ts).
+# Other programs must not run Conduit's signed binary as Node, with a debugger, a preload or a loose
+# app folder: Conduit's secret store (saved unlocks, Quick Unlock) trusts this program
+# (docs/AUTO_UNLOCK.md 6.0). Chats and agents start Conduit's MCP server with the agent helper, a
+# program of its own (scripts/agent-helper/, electron/services/ai/conduit-mcp-launch.ts).
 electronFuses:
-  runAsNode: true
+  runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true
@@ -78,6 +79,8 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
   notarize: true
+  # Signs the agent helper with its own identifier and entitlements (scripts/mac-sign.cjs).
+  sign: scripts/mac-sign.cjs
   extendInfo:
     NSLocalNetworkUsageDescription: "Conduit needs access to your local network to connect to devices via SSH, RDP, VNC, and web sessions."
     CFBundleIconName: Icon
@@ -88,6 +91,10 @@ mac:
       to: freerdp/
       filter:
         - "**/*"
+    - from: mcp/helper/darwin-arm64/
+      to: agent-helper/
+      filter:
+        - conduit-mcp
 win:
   icon: build/icons/icon.ico
   artifactName: "${productName}-Setup-${version}.${ext}"
@@ -107,6 +114,10 @@ win:
       to: webview2/
       filter:
         - "**/*"
+    - from: mcp/helper/win32-x64/
+      to: agent-helper/
+      filter:
+        - conduit-mcp.exe
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -125,6 +136,10 @@ linux:
       to: freerdp/
       filter:
         - "**/*"
+    - from: mcp/helper/linux-x64/
+      to: agent-helper/
+      filter:
+        - conduit-mcp
 fileAssociations:
   - ext: conduit
     name: Conduit Vault

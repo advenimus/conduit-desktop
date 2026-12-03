@@ -1,6 +1,6 @@
 // @vitest-environment node
-// Conduit's entry in the user's ~/.claude.json is rewritten to start this build's MCP server with
-// Conduit's own program run as Node.
+// Conduit's entry in the user's ~/.claude.json is rewritten to start this build's MCP server with the
+// agent helper, never with the Conduit program run as Node.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,13 +16,14 @@ vi.mock('../env-config.js', () => ({ getEnvConfig: () => ({ environment: 'previe
 
 const { migrateStaleConduitMcpEntries } = await import('../mcp-migration.js');
 
-const CURRENT = '/Users/sam/conduit-desktop/mcp/dist/index.js';
+const HELPER = '/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp';
+const SCRIPT = '/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js';
 const OLD = '/Users/sam/Github/conduit/mcp/dist/index.js';
 const THIS_BUILD = {
   type: 'stdio',
-  command: process.execPath,
-  args: [CURRENT],
-  env: { ELECTRON_RUN_AS_NODE: '1', CONDUIT_SOCKET_PATH: '/tmp/conduit-test.sock', CONDUIT_ENV: 'preview' },
+  command: HELPER,
+  args: [],
+  env: { CONDUIT_SOCKET_PATH: '/tmp/conduit-test.sock', CONDUIT_ENV: 'preview' },
 };
 
 function writeConfig(config: unknown) {
@@ -40,24 +41,28 @@ afterEach(() => {
 });
 
 describe("Conduit's entry in ~/.claude.json", () => {
-  it("is rewritten from another build's node command to this build, run by Conduit's own program", () => {
+  it("is rewritten from an old checkout's node command to this build's agent helper", () => {
     writeConfig({ mcpServers: { conduit: { type: 'stdio', command: 'node', args: [OLD] } }, projects: { '/p': { mcpServers: { conduit: { command: 'node', args: [OLD] } } } } });
-    expect(migrateStaleConduitMcpEntries(CURRENT)).toBe(2);
+    expect(migrateStaleConduitMcpEntries(HELPER)).toBe(2);
     const config = readConfig();
     expect(config.mcpServers.conduit).toEqual(THIS_BUILD);
     expect(config.projects['/p'].mcpServers.conduit).toEqual(THIS_BUILD);
   });
 
-  it("is rewritten when another build wrote it with that build's own program", () => {
-    writeConfig({ mcpServers: { conduit: { type: 'stdio', command: '/Other/Conduit.app/Contents/MacOS/Conduit', args: [OLD], env: { ELECTRON_RUN_AS_NODE: '1' } } } });
-    expect(migrateStaleConduitMcpEntries(CURRENT)).toBe(1);
-    expect(readConfig().mcpServers.conduit).toEqual(THIS_BUILD);
+  it('is rewritten when it starts a Conduit program as Node, which no longer runs as Node', () => {
+    for (const [program, script] of [['/Other/Conduit.app/Contents/MacOS/Conduit', OLD], ['/Applications/Conduit.app/Contents/MacOS/Conduit', SCRIPT]]) {
+      writeConfig({ mcpServers: { conduit: { type: 'stdio', command: program, args: [script], env: { ELECTRON_RUN_AS_NODE: '1' } } } });
+      expect(migrateStaleConduitMcpEntries(HELPER)).toBe(1);
+      expect(readConfig().mcpServers.conduit).toEqual(THIS_BUILD);
+    }
   });
 
-  it('is left alone when it already points at this build, and other servers are never touched', () => {
+  it("is left alone when it runs this build's helper or the user's own Node on the shipped server, and other servers are never touched", () => {
     const mine = { command: 'npx', args: ['some-server'] };
-    writeConfig({ mcpServers: { conduit: { command: 'node', args: [CURRENT] }, mine } });
-    expect(migrateStaleConduitMcpEntries(CURRENT)).toBe(0);
-    expect(readConfig().mcpServers).toEqual({ conduit: { command: 'node', args: [CURRENT] }, mine });
+    for (const conduit of [THIS_BUILD, { command: 'node', args: [SCRIPT] }]) {
+      writeConfig({ mcpServers: { conduit, mine } });
+      expect(migrateStaleConduitMcpEntries(HELPER)).toBe(0);
+      expect(readConfig().mcpServers).toEqual({ conduit, mine });
+    }
   });
 });

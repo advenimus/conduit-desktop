@@ -11,8 +11,8 @@ import { resolveAgentWorkingDir } from '../agent-working-dir.js';
 import { conduitMcpLaunch } from '../conduit-mcp-launch.js';
 import { standInServerScript, startsWithoutNodeOnPath } from './tool-server-start.js';
 
-const APP = '/Applications/Conduit.app/Contents/MacOS/Conduit';
-const launchOf = (mcpPath: string, app = APP) => conduitMcpLaunch(mcpPath, app);
+const HELPER = '/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp';
+const launchOf = (helperPath: string) => conduitMcpLaunch(helperPath);
 
 describe('cli harness catalog', () => {
   it('hosts only Claude Code and Codex as terminal agents', () => {
@@ -32,16 +32,14 @@ describe('cli harness catalog', () => {
 });
 
 describe('mcp setup commands', () => {
-  const p = '/tmp/conduit/mcp/dist/index.js';
+  const p = HELPER;
   const s = '/tmp/conduit.sock';
 
-  it("start the server with Conduit's own program run as Node, so no Node.js is needed", () => {
+  it('start the server with the agent helper, so no Node.js is needed', () => {
     expect(mcpSetupCommand('claude-code', launchOf(p), s)).toBe(
-      `claude mcp add --transport stdio --scope project conduit -e ELECTRON_RUN_AS_NODE="1" -e CONDUIT_SOCKET_PATH="${s}" -- "${APP}" "${p}"`,
+      `claude mcp add --transport stdio --scope project conduit -e CONDUIT_SOCKET_PATH="${s}" -- "${p}"`,
     );
-    expect(mcpSetupCommand('codex', launchOf(p), s)).toBe(
-      `codex mcp add conduit -e ELECTRON_RUN_AS_NODE="1" -e CONDUIT_SOCKET_PATH="${s}" -- "${APP}" "${p}"`,
-    );
+    expect(mcpSetupCommand('codex', launchOf(p), s)).toBe(`codex mcp add conduit -e CONDUIT_SOCKET_PATH="${s}" -- "${p}"`);
   });
 
   it('exposes a label for every harness', () => {
@@ -100,16 +98,15 @@ describe('resolveAgentWorkingDir', () => {
 
 describe('projectMcpConfigFiles', () => {
   it('always writes .mcp.json', () => {
-    const files = projectMcpConfigFiles('claude-code', launchOf('/mcp/index.js'), '/tmp/sock', 'preview');
+    const files = projectMcpConfigFiles('claude-code', launchOf(HELPER), '/tmp/sock', 'preview');
     const mcpJson = files.find((f) => f.relativePath === '.mcp.json');
     expect(mcpJson).toBeDefined();
     const parsed = JSON.parse(mcpJson!.contents) as {
       mcpServers: { conduit: { command: string; args: string[]; env: Record<string, string> } };
     };
-    expect(parsed.mcpServers.conduit.command).toBe(APP);
-    expect(parsed.mcpServers.conduit.args).toEqual(['/mcp/index.js']);
+    expect(parsed.mcpServers.conduit.command).toBe(HELPER);
+    expect(parsed.mcpServers.conduit.args).toEqual([]);
     expect(parsed.mcpServers.conduit.env).toEqual({
-      ELECTRON_RUN_AS_NODE: '1',
       CONDUIT_SOCKET_PATH: '/tmp/sock',
       CONDUIT_ENV: 'preview',
       CONDUIT_INTERNAL_AGENT: '1',
@@ -132,7 +129,7 @@ describe('projectMcpConfigFiles', () => {
   it('writes .codex/config.toml for Codex, which ignores .mcp.json and passes the session token through', () => {
     const files = projectMcpConfigFiles(
       'codex',
-      launchOf('/Volumes/SSD Storage/conduit/mcp/dist/index.js'),
+      launchOf('/Volumes/SSD Storage/Conduit.app/Contents/Resources/agent-helper/conduit-mcp'),
       '/Users/me/Library/Application Support/conduit-dev/conduit.sock',
       'preview',
     );
@@ -140,12 +137,11 @@ describe('projectMcpConfigFiles', () => {
     expect(codexToml?.contents).toBe(
       [
         '[mcp_servers.conduit]',
-        'command = "/Applications/Conduit.app/Contents/MacOS/Conduit"',
-        'args = ["/Volumes/SSD Storage/conduit/mcp/dist/index.js"]',
+        'command = "/Volumes/SSD Storage/Conduit.app/Contents/Resources/agent-helper/conduit-mcp"',
+        'args = []',
         'env_vars = ["CONDUIT_AGENT_TOKEN"]',
         '',
         '[mcp_servers.conduit.env]',
-        'ELECTRON_RUN_AS_NODE = "1"',
         'CONDUIT_SOCKET_PATH = "/Users/me/Library/Application Support/conduit-dev/conduit.sock"',
         'CONDUIT_ENV = "preview"',
         'CONDUIT_INTERNAL_AGENT = "1"',
@@ -153,7 +149,7 @@ describe('projectMcpConfigFiles', () => {
       ].join('\n'),
     );
 
-    const claudeFiles = projectMcpConfigFiles('claude-code', launchOf('/mcp/index.js'), '/tmp/sock', 'preview');
+    const claudeFiles = projectMcpConfigFiles('claude-code', launchOf(HELPER), '/tmp/sock', 'preview');
     expect(claudeFiles.some((f) => f.relativePath === '.codex/config.toml')).toBe(false);
   });
 
@@ -167,15 +163,13 @@ describe('projectMcpConfigFiles', () => {
   it('escapes Windows paths as TOML basic strings', () => {
     const files = projectMcpConfigFiles(
       'codex',
-      launchOf('C:\\Program Files\\Conduit\\resources\\mcp\\dist\\index.js', 'C:\\Program Files\\Conduit\\Conduit.exe'),
+      launchOf('C:\\Program Files\\Conduit\\resources\\agent-helper\\conduit-mcp.exe'),
       '\\\\.\\pipe\\conduit',
       'production',
     );
     const contents = files.find((f) => f.relativePath === '.codex/config.toml')!.contents;
-    expect(contents).toContain('command = "C:\\\\Program Files\\\\Conduit\\\\Conduit.exe"');
-    expect(contents).toContain(
-      'args = ["C:\\\\Program Files\\\\Conduit\\\\resources\\\\mcp\\\\dist\\\\index.js"]',
-    );
+    expect(contents).toContain('command = "C:\\\\Program Files\\\\Conduit\\\\resources\\\\agent-helper\\\\conduit-mcp.exe"');
+    expect(contents).toContain('args = []');
     expect(contents).toContain('CONDUIT_SOCKET_PATH = "\\\\\\\\.\\\\pipe\\\\conduit"');
   });
 });

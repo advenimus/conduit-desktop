@@ -7,11 +7,11 @@ import path from 'node:path';
 
 export const PATH_WITHOUT_NODE = '/usr/bin:/bin:/usr/sbin:/sbin';
 
-/** A script that stands in for Conduit's MCP server and only says it started. */
+/** A program that stands in for the agent helper and only says it started. */
 export function standInServerScript(): { file: string; remove(): void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-tool-server-'));
-  const file = path.join(dir, 'index.js');
-  fs.writeFileSync(file, "process.stdout.write('started');\n");
+  const file = path.join(dir, 'conduit-mcp');
+  fs.writeFileSync(file, '#!/bin/sh\nprintf started\n', { mode: 0o755 });
   return { file, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 

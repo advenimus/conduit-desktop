@@ -6,8 +6,7 @@
  * the SDK engines (Claude Code, Codex).
  */
 
-import { ipcMain, app, shell } from 'electron';
-import path from 'node:path';
+import { ipcMain, shell } from 'electron';
 import type { AppState } from '../services/state.js';
 import type { EngineType, ChatEngineEvent } from '../services/ai/engines/engine.js';
 import { readSettings, writeSettings } from './settings.js';
@@ -25,6 +24,7 @@ import { checkProvider, findInstall } from '../services/ai/providers/provider-ch
 import { noteOnce } from '../services/ai/providers/provider-help.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
 import { conduitMcpLaunch } from '../services/ai/conduit-mcp-launch.js';
+import { getAgentHelperPath } from '../services/agent-instructions.js';
 
 /**
  * Write the canonical project-scoped `.mcp.json` into the in-app agent's
@@ -34,12 +34,12 @@ import { conduitMcpLaunch } from '../services/ai/conduit-mcp-launch.js';
  * overwritten transparently. Only ever touches conduit-managed agent dirs;
  * never user-chosen working directories.
  */
-function writeAgentMcpConfig(agentDir: string, engineType: EngineType, mcpPath: string): void {
+function writeAgentMcpConfig(agentDir: string, engineType: EngineType, helperPath: string): void {
   try {
     writeProjectMcpFiles(
       agentDir,
       engineType,
-      conduitMcpLaunch(mcpPath),
+      conduitMcpLaunch(helperPath),
       getSocketPath(),
       getEnvConfig().environment,
     );
@@ -57,10 +57,8 @@ export function registerEngineHandlers(state: AppState): void {
   const em = state.engineManager;
   const sendToMainWindow = (channel: string, payload: unknown) => state.getMainWindow()?.webContents.send(channel, payload);
 
-  // Set the MCP server path so SDK engines can spawn it
-  const mcpPath = app.isPackaged
-    ? path.join(process.resourcesPath, 'mcp', 'dist', 'index.js')
-    : path.resolve(app.getAppPath(), 'mcp', 'dist', 'index.js');
+  // The agent helper program, so chats can have their provider start Conduit's MCP server
+  const mcpPath = getAgentHelperPath();
   em.setMcpServerPath(mcpPath);
 
   // Gate MCP path access behind tier check

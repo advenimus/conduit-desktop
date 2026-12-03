@@ -25,7 +25,7 @@ describe("renderer harness catalog", () => {
   });
 
   it("shows the same MCP setup command the main process builds", () => {
-    const launch = conduitMcpLaunch("/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js", "/Applications/Conduit.app/Contents/MacOS/Conduit");
+    const launch = conduitMcpLaunch("/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp");
     for (const id of rendererIds) {
       expect(mcpSetupCommand(id, launch, "/tmp/conduit.sock")).toBe(mainSetupCommand(id, launch, "/tmp/conduit.sock"));
     }

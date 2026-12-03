@@ -23,8 +23,8 @@ function removeCompiledTests(dir) {
 }
 
 /**
- * Compiles electron/ into .verify/<runId>/dist-electron (inside the repo so node_modules resolve)
- * and mcp/ into mcp/dist, the path the MCP client and the app use. Returns the main.js path.
+ * Compiles electron/ into .verify/<runId>/dist-electron (inside the repo so node_modules resolve),
+ * mcp/ into mcp/dist, and the agent helper the MCP client and the app use. Returns the main.js path.
  */
 export async function buildForRun(run) {
   const outDir = path.join(run.runDir, 'dist-electron');
@@ -42,6 +42,13 @@ export async function buildForRun(run) {
   // tsc emits the unit tests too; vitest must never pick up copies from a run directory.
   removeCompiledTests(outDir);
   await runCommand('npx', ['tsc'], { cwd: path.join(REPO, 'mcp'), env: buildEnv(), logFile, timeoutMs: 5 * 60_000, label: 'tsc mcp' });
+  await runCommand(process.execPath, [path.join(REPO, 'scripts', 'agent-helper', 'build.mjs')], {
+    cwd: REPO,
+    env: buildEnv(),
+    logFile,
+    timeoutMs: 5 * 60_000,
+    label: 'agent helper',
+  });
   // Dev builds read tray icons and window icons from <dist-electron>/../resources and ../build.
   for (const dir of ['resources', 'build']) {
     const link = path.join(run.runDir, dir);

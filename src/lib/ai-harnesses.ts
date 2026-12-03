@@ -34,7 +34,7 @@ export function getHarness(id: EngineType): AiHarnessInfo {
   return HARNESSES[id];
 }
 
-/** How the app says to start its MCP server: its own program run as Node (see electron/services/ai/conduit-mcp-launch.ts). */
+/** How the app says to start its MCP server: the agent helper program (see electron/services/ai/conduit-mcp-launch.ts). */
 export interface McpServerLaunch {
   command: string;
   args: string[];

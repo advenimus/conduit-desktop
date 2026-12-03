@@ -10,7 +10,7 @@ import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings } from '../lib/settings-flows.mjs';
 import { restartDevice } from '../lib/trust-flows.mjs';
-import { startServerWithoutNode } from '../lib/mcp.mjs';
+import { deviceAgentHelper, startServerWithoutNode } from '../lib/mcp.mjs';
 import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
 
@@ -161,9 +161,9 @@ async function sendAndReply(ctx) {
   ctx.step(`the chat replied ${JSON.stringify(state.agent)} from one Claude process`);
 }
 
-/** The tool server the app gave the provider starts on a computer with no Node.js, run by the app's own program. */
+/** The tool server the app gave the provider is the agent helper, and starts on a computer with no Node.js. */
 async function checkServerStartsWithoutNode(ctx, device, server, provider) {
-  ctx.check(server && server.command !== 'node', `${provider} was told to start Conduit's tools with the app's own program: ${server?.command}`);
+  ctx.checkEqual(server?.command, deviceAgentHelper(device), `${provider} was told to start Conduit's tools with the agent helper`);
   const tools = await startServerWithoutNode(device, server);
   ctx.check(tools > 0, `the tool server ${provider} was given started with no Node.js on PATH and listed ${tools} tools`);
 }

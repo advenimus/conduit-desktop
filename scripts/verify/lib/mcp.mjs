@@ -1,9 +1,10 @@
-// A stdio MCP client for one device: spawns mcp/dist/index.js against that device's socket.
+// A stdio MCP client for one device: spawns the agent helper (mcp/helper/) against that device's socket.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { REPO } from './run-context.mjs';
+import { helperOutputPath } from '../../agent-helper/plan.mjs';
 import { redact } from './redact.mjs';
 import { withTimeout } from './ui.mjs';
 
@@ -50,20 +51,18 @@ export function mcpServerEnv(device, parentEnv = process.env) {
 const PATH_WITHOUT_NODE = '/usr/bin:/bin:/usr/sbin:/sbin';
 
 /**
- * Starts the MCP server config the app handed a provider (`command`, `args` and the names of its `env`)
- * the way the provider would, with no Node.js on the PATH, against `device`, and lists its tools.
- * The stand-ins' logs hide env values, so the known ones are filled back in. Returns the tool count.
+ * Starts the MCP server config the app handed a provider (`command` and `args`) the way the provider
+ * would, with no Node.js on the PATH, against `device`, and lists its tools. The stand-ins' logs hide
+ * env values, so the known ones are filled back in. Returns the tool count.
  */
 export async function startServerWithoutNode(device, server) {
   const { Client } = mcpRequire('@modelcontextprotocol/sdk/client/index.js');
   const { StdioClientTransport } = mcpRequire('@modelcontextprotocol/sdk/client/stdio.js');
-  const names = Object.keys(server.env ?? {});
   const env = {
     PATH: PATH_WITHOUT_NODE,
     HOME: device.home,
     CONDUIT_ENV: 'preview',
     CONDUIT_SOCKET_PATH: device.socketPath,
-    ...(names.includes('ELECTRON_RUN_AS_NODE') ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
   };
   const logFile = device.run.logPath(`${device.name}.mcp-no-node.log`);
   const transport = new StdioClientTransport({ command: server.command, args: server.args ?? [], cwd: device.root, env, stderr: 'pipe' });
@@ -78,20 +77,25 @@ export async function startServerWithoutNode(device, server) {
   }
 }
 
+/** The agent helper the device's app hands its chats and agents: the one under its launcher/mcp link. */
+export function deviceAgentHelper(device) {
+  return helperOutputPath(path.join(device.root, 'launcher'), `${process.platform}-${process.arch}`);
+}
+
 /**
- * Connects an MCP client to `device` (it must be running). The server runs from the device's
- * launcher/mcp link, so no Conduit build's stale-MCP reaper matches it.
- * Returns {listTools, callTool, callToolRaw, close, serverPid}.
+ * Connects an MCP client to `device` (it must be running), through the same agent helper the app
+ * hands its chats and agents. It runs from the device's launcher/mcp link, so no Conduit build's
+ * stale-MCP reaper matches it. Returns {listTools, callTool, callToolRaw, close, serverPid}.
  */
 export async function connectMcp(device, { clientName = 'conduit-verify' } = {}) {
-  const entry = path.join(device.root, 'launcher', 'mcp', 'dist', 'index.js');
-  if (!fs.existsSync(entry)) throw new Error(`MCP server not built: ${entry} is missing (run buildForRun first)`);
+  const helper = deviceAgentHelper(device);
+  if (!fs.existsSync(helper)) throw new Error(`Agent helper not built: ${helper} is missing (run buildForRun first)`);
   const { Client } = mcpRequire('@modelcontextprotocol/sdk/client/index.js');
   const { StdioClientTransport } = mcpRequire('@modelcontextprotocol/sdk/client/stdio.js');
   const logFile = device.run.logPath(`${device.name}.mcp.log`);
   const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [entry],
+    command: helper,
+    args: [],
     cwd: device.root,
     env: mcpServerEnv(device),
     stderr: 'pipe',
