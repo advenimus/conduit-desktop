@@ -35,7 +35,7 @@ describe('namedVault', () => {
   });
 
   it.each([null, '', 42, {}])('refuses a call that names no vault (%s)', (id) => {
-    expect(() => namedVault(twoVaults(), id)).toThrow(NO_VAULT_NAMED_MESSAGE);
+    expect(() => namedVault(twoVaults(), id)).toThrow('Open a vault first.');
   });
 
   it('refuses a vault that is not open', () => {
@@ -66,6 +66,13 @@ describe('listedVault', () => {
 
   it.each([{ vaultId: 'lin-B' }, { vaultId: null }])('is null for a vault that is not open, so the list is empty (%o)', (args) => {
     expect(listedVault(twoVaults(), args)).toBeNull();
+  });
+
+  it('is the unlocked vault in front for an older caller that sends no arguments', () => {
+    const state = twoVaults();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect(listedVault(state, undefined)).toBe(state.front);
   });
 
   it('is null for the vault in front of an older caller when it is locked', () => {
@@ -100,6 +107,15 @@ describe('logVaultAudit', () => {
     const { state, recordAuditEvent } = auditState();
 
     logVaultAudit(state as never, { id: 'lin-A', kind: 'personal', teamId: null }, { action: 'entry_create' });
+
+    expect(recordAuditEvent).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing for a personal vault that carries a team id, or a fallback with no id', () => {
+    const { state, recordAuditEvent } = auditState();
+
+    logVaultAudit(state as never, { id: 'lin-A', kind: 'personal', teamId: 'team-1' }, { action: 'entry_create' });
+    logVaultAudit(state as never, { id: null, kind: 'team', teamId: 'team-1' }, { action: 'entry_create' });
 
     expect(recordAuditEvent).not.toHaveBeenCalled();
   });

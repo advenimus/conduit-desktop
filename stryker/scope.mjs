@@ -34,6 +34,7 @@ export const securityParts = [
   'electron/services/sync/app-sync-slot.ts',
   'electron/services/sync/app-sync-vaults.ts',
   'electron/services/personal-open-vault.ts',
+  'electron/ipc/named-vault.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

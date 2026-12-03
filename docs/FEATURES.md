@@ -243,7 +243,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Uses system idle time (checked every 30 s)
 - Each vault locks on its own: a lock closes the connections opened from that vault; connections not opened from a vault (a local shell, a quick connect) close once no vault is left open
 - An automatic lock is a normal lock: the app returns to the locked state
-- **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens and the agent tools act on. The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. "Lock Current Vault" locks only the vault in front; the Lock shortcut, closing the window, the idle lock and the screen lock still lock every vault. Closing the vault in front brings the selected personal vault back if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
+- **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens show and the agent tools act on. Every screen call names the vault it shows by its id; the app refuses a call whose vault is not open and unlocked ("This vault is not open. Unlock it and try again.") and never acts on another vault instead. Team audit events and the plan's connection limit follow the vault named. The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. "Lock Current Vault" locks only the vault in front; the Lock shortcut, closing the window, the idle lock and the screen lock still lock every vault. Closing the vault in front brings the selected personal vault back if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
 - With several vaults open, each personal vault keeps its own device lease, heartbeat and soft lock. On Free, another device taking one vault locks only that vault here; a vault behind the one in front shows a short notice instead of the blocking dialog. When the account's device cap locks every personal vault of this device at once, one notice is shown. An agent question about a vault is denied only when that vault locks
 - Each team vault keeps its own sync and its own cloud lock (Pro)
 
@@ -567,6 +567,8 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 ---
 
 ## Import
+
+- With more than one vault open, both imports ask which vault to import into ("Import into", "More than one vault is open.") and wait for an answer. With one vault open they import into it without asking
 
 ### Vault Export/Import (.conduit-export)
 - Exports carry each entry's nesting; folder exports include everything nested under the folder's entries (knowledge articles, embedded secrets, child entries). Import restores the nesting and re-points secret links and embedded-secret owners at the new ids. Command entries import too
