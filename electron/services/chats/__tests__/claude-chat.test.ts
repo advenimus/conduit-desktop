@@ -278,6 +278,15 @@ describe("the chat's tool calls ask the user", () => {
     expect(covers(passes, 'token-1')).toBe(true);
   });
 
+  it("names the chat after the user's own words, not the context Conduit put ahead of them", async () => {
+    const fake = fakeQuery();
+    const { chat, queue } = asking(fake);
+    await chat.send('Context from Conduit: this chat is about the asset "nas-01".\n\nWhy is the pool degraded?', 'Why is the pool degraded?');
+    void (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    expect(queue.listPending()[0].chat).toEqual({ id: 'chat-1', name: 'Why is the pool degraded?' });
+  });
+
   it("ends the call's pass with its result, and every pass with the turn", async () => {
     const fake = fakeQuery();
     const { chat, queue, passes } = asking(fake);
@@ -345,5 +354,57 @@ describe('one Claude process for the whole chat', () => {
     await chat.send('one');
     await expect(chat.send('two')).rejects.toThrow(/reply/);
     expect(await fake.prompts()).toEqual(['one']);
+  });
+});
+
+describe('the model of a Claude chat', () => {
+  const CLAUDE_MODELS = [
+    { value: 'default', displayName: 'Default (recommended)', description: 'The best model for most tasks', resolvedModel: 'claude-x-5' },
+    { value: 'haiku', displayName: 'Haiku', description: 'Fastest' },
+  ];
+  const CHOICES = [
+    { value: 'default', label: 'Default (recommended)', description: 'The best model for most tasks' },
+    { value: 'haiku', label: 'Haiku', description: 'Fastest' },
+  ];
+
+  async function started() {
+    const fake = fakeQuery({}, CLAUDE_MODELS);
+    const { chat, events } = chatWith(fake);
+    await chat.send('hello');
+    await settle();
+    return { fake, chat, events };
+  }
+
+  it("offers the models the chat's own Claude Code lists once it has started", async () => {
+    const { events } = await started();
+    expect(events).toContainEqual({ type: 'model', current: null, choices: CHOICES });
+  });
+
+  it('changes the model for the next replies and says so', async () => {
+    const { fake, chat, events } = await started();
+    await chat.setModel('haiku');
+    expect(fake.modelsSet).toEqual(['haiku']);
+    expect(events.at(-1)).toEqual({ type: 'model', current: 'haiku', choices: CHOICES });
+  });
+
+  it('takes only a model Claude Code offered', async () => {
+    const { fake, chat } = await started();
+    await expect(chat.setModel('gpt-6-luna')).rejects.toThrow('Claude does not offer that model in this chat.');
+    expect(fake.modelsSet).toEqual([]);
+  });
+
+  it('waits for the chat to start before the model can change', async () => {
+    const { chat } = chatWith(fakeQuery({}, CLAUDE_MODELS));
+    await expect(chat.setModel('haiku')).rejects.toThrow('The model can change once the chat has started.');
+  });
+
+  it('starts Claude Code on the model chosen when the chat started, and the default otherwise', async () => {
+    const chosen = fakeQuery({}, CLAUDE_MODELS);
+    const { chat } = chatWith(chosen, { model: 'haiku' });
+    await chat.send('hello');
+    expect(chosen.calls[0].options.model).toBe('haiku');
+    const plain = fakeQuery();
+    await chatWith(plain).chat.send('hello');
+    expect('model' in plain.calls[0].options).toBe(false);
   });
 });

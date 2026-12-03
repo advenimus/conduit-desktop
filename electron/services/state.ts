@@ -33,6 +33,7 @@ import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
 import { codexChatFactory } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
+import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
 import { TeamService } from './team/team-service.js';
 import { TeamVaultManager } from './vault/team-vault-manager.js';
@@ -202,7 +203,11 @@ export class AppState {
     this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
     this.chatHost = new ChatHost(
       {
-        claude: claudeChatFactory({ mcpServerPath: () => this.engineManager.getMcpServerPath(), dataDir: () => this.getDataDir() }),
+        claude: claudeChatFactory({
+          mcpServerPath: () => this.engineManager.getMcpServerPath(),
+          dataDir: () => this.getDataDir(),
+          approvals: () => ({ describe: (tool, input) => describeToolCall(tool, input, this), asksItself: callAsksItself, queue: this.approvalQueue }),
+        }),
         codex: codexChatFactory(codexChats),
       },
       (envelope) => {

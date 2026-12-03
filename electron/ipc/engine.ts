@@ -24,6 +24,7 @@ import {
 import { checkProvider, findInstall } from '../services/ai/providers/provider-check.js';
 import { noteOnce } from '../services/ai/providers/provider-help.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
+import { conduitMcpLaunch } from '../services/ai/conduit-mcp-launch.js';
 
 /**
  * Write the canonical project-scoped `.mcp.json` into the in-app agent's
@@ -38,7 +39,7 @@ function writeAgentMcpConfig(agentDir: string, engineType: EngineType, mcpPath: 
     writeProjectMcpFiles(
       agentDir,
       engineType,
-      mcpPath,
+      conduitMcpLaunch(mcpPath),
       getSocketPath(),
       getEnvConfig().environment,
     );
@@ -88,9 +89,9 @@ export function registerEngineHandlers(state: AppState): void {
 
   // ── MCP server path ─────────────────────────────────────────────────────
 
-  ipcMain.handle('engine_get_mcp_path', () => {
+  ipcMain.handle('engine_get_mcp_launch', () => {
     if (!state.mcpGatekeeper.isAllowed()) return null;
-    return mcpPath;
+    return conduitMcpLaunch(mcpPath);
   });
 
   ipcMain.handle('engine_get_socket_path', () => {

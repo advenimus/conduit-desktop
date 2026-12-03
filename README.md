@@ -38,28 +38,36 @@ Conduit does not ship its own AI. You bring your own: **Claude Code** (Anthropic
 
 ## MCP Quick Start
 
-Register Conduit's MCP server with Claude Code:
+Register Conduit's MCP server with Claude Code. The server runs on Conduit's own program, so you do not need Node.js:
 
 ```bash
 # macOS
-claude mcp add conduit -- node "/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js" \
+claude mcp add conduit \
+  --env ELECTRON_RUN_AS_NODE=1 \
   --env CONDUIT_SOCKET_PATH="$HOME/Library/Application Support/conduit/conduit.sock" \
-  --env CONDUIT_ENV="production"
+  --env CONDUIT_ENV="production" \
+  -- "/Applications/Conduit.app/Contents/MacOS/Conduit" "/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js"
 ```
 
 ```bash
 # Windows (PowerShell)
-claude mcp add conduit -- node "C:\Users\<you>\AppData\Local\Programs\Conduit\resources\mcp\dist\index.js" `
+claude mcp add conduit `
+  --env ELECTRON_RUN_AS_NODE=1 `
   --env CONDUIT_SOCKET_PATH="\\.\pipe\conduit" `
-  --env CONDUIT_ENV="production"
+  --env CONDUIT_ENV="production" `
+  -- "C:\Users\<you>\AppData\Local\Programs\Conduit\Conduit.exe" "C:\Users\<you>\AppData\Local\Programs\Conduit\resources\mcp\dist\index.js"
 ```
 
 ```bash
 # Linux
-claude mcp add conduit -- node "/opt/Conduit/resources/mcp/dist/index.js" \
+claude mcp add conduit \
+  --env ELECTRON_RUN_AS_NODE=1 \
   --env CONDUIT_SOCKET_PATH="$XDG_RUNTIME_DIR/conduit/conduit.sock" \
-  --env CONDUIT_ENV="production"
+  --env CONDUIT_ENV="production" \
+  -- "/opt/Conduit/conduit" "/opt/Conduit/resources/mcp/dist/index.js"
 ```
+
+Conduit's MCP setup dialog shows the exact command for your install.
 
 Then in any Claude Code session:
 

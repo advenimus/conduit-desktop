@@ -1,10 +1,10 @@
 # 055: Use your own API key
 
-**What to build:** Design decision needed from the owner first: How the own-API-key option is set up, given Conduit never handles provider credentials. (Decision D10 in the build README.) Using the user's own API key stays an option for each provider, set up as the decision says, without Conduit handling provider credentials.
+**What to build:** Decision D10: Conduit never asks for, stores, shows or forwards an API key. The user signs the provider's own program in with their key (`claude auth login --console`; `codex login --with-api-key` with the key piped on stdin), and Conduit only detects and shows the active method through the existing sign-in check, with plain help on how to do it in each program. The environment Conduit builds keeps dropping every key and token (decided by default on 2026-12-03 while the owner was away; the owner may revisit). Using the user's own API key stays an option for each provider, set up as the decision says, without Conduit handling provider credentials.
 
 **Blocked by:** 035 (Claude install check and sign-in method), 044 (Codex chats stream a reply)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 3: Native Claude and Codex chats
 

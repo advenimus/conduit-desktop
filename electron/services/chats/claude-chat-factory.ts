@@ -8,12 +8,11 @@ import { agentSessionTokens } from '../agent-session-tokens.js';
 import { findInstall } from '../ai/providers/provider-check.js';
 import { noteOnce } from '../ai/providers/provider-help.js';
 import { getChatInstructions } from '../ai/instructions.js';
+import { conduitMcpLaunch } from '../ai/conduit-mcp-launch.js';
 import { getEnvConfig, getSocketPath } from '../env-config.js';
 import { readSettings, writeSettings } from '../../ipc/settings.js';
 import { ClaudeChat } from './claude-chat.js';
-import { AppState } from '../state.js';
-import { callAsksItself, describeToolCall } from '../../ipc-server/tool-call-question.js';
-import { ChatToolApproval } from './chat-tool-approval.js';
+import { ChatToolApproval, type ChatToolApprovalDeps } from './chat-tool-approval.js';
 import { toolCallPasses } from './tool-call-passes.js';
 import type { ProviderChatFactory } from './chat-host.js';
 
@@ -21,6 +20,8 @@ export interface ClaudeChatFactoryOptions {
   /** Conduit's MCP server script, or null when Conduit's tools are off. */
   mcpServerPath(): string | null;
   dataDir(): string;
+  /** What a chat's questions say about a tool call, and the queue they wait in. */
+  approvals(): Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
 }
 
 async function installWithNoteOnce() {
@@ -39,7 +40,7 @@ function chatFolder(dataDir: string, chatId: string): string {
 }
 
 export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatFactory {
-  return (chatId, emit) =>
+  return (chatId, emit, { model }) =>
     new ClaudeChat(
       {
         query,
@@ -47,11 +48,12 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         conduitServer: (tokenEnv) => {
           const mcpPath = opts.mcpServerPath();
           if (!mcpPath) return null;
+          const launch = conduitMcpLaunch(mcpPath);
           return {
             type: 'stdio',
-            command: 'node',
-            args: [mcpPath],
-            env: { CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
+            command: launch.command,
+            args: launch.args,
+            env: { ...launch.env, CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
           };
         },
         tokens: agentSessionTokens,
@@ -59,16 +61,9 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         instructions: getChatInstructions(),
         chatId,
         toolApproval: (token, chat) => {
-          const state = AppState.getInstance();
-          return new ChatToolApproval({
-            chat,
-            agentName: 'Claude',
-            describe: (tool, input) => describeToolCall(tool, input, state),
-            asksItself: callAsksItself,
-            queue: state.approvalQueue,
-            passes: toolCallPasses.register(token, chat),
-          });
+          return new ChatToolApproval({ ...opts.approvals(), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat) });
         },
+        model,
       },
       emit,
     );

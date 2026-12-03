@@ -7,9 +7,12 @@ import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages from "./ChatMessages";
+import ChatModelControl from "./ChatModelControl";
+import ChatContextChip from "./ChatContextChip";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
+const OTHER_PROVIDER = { claude: "codex", codex: "claude" } as const;
 const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
   { value: "claude", label: "Claude" },
   { value: "codex", label: "Codex" },
@@ -36,8 +39,19 @@ function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscri
   return open ? <span data-cv-chat-status="ready" className="text-meta text-ink-faint">Ready</span> : null;
 }
 
-function Header({ transcript, open, busy, needsYou, onNewChat }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean; onNewChat: () => void }) {
+interface HeaderProps {
+  transcript: ChatTranscript;
+  open: boolean;
+  busy: boolean;
+  needsYou: boolean;
+  onNewChat: () => void;
+  onChooseModel: (model: string | null) => void;
+  onContinueIn: (provider: ChatProvider) => void;
+}
+
+function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onContinueIn }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
+  const other = OTHER_PROVIDER[transcript.provider];
   return (
     <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
       <h1 className="text-body font-semibold text-ink">{open ? "Chat" : "New chat"}</h1>
@@ -50,8 +64,19 @@ function Header({ transcript, open, busy, needsYou, onNewChat }: { transcript: C
         <EngineLogo type={ENGINE_TYPES[transcript.provider]} size={13} />
         {name}
       </span>
+      <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
       {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
       <span className="flex-1" />
+      {open && transcript.messages.length > 0 && (
+        <IconButton
+          data-cv-chat-continue-in={other}
+          icon="arrowsExchange"
+          label={`Continue in ${PROVIDER_NAMES[other]}`}
+          onClick={() => onContinueIn(other)}
+          disabled={busy}
+          disabledReason="Wait for the reply to finish"
+        />
+      )}
       <IconButton icon="plus" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
     </div>
   );
@@ -66,6 +91,10 @@ export default function ChatView() {
   const send = useChatStore((s) => s.send);
   const newChat = useChatStore((s) => s.newChat);
   const chooseProvider = useChatStore((s) => s.chooseProvider);
+  const chooseModel = useChatStore((s) => s.chooseModel);
+  const continueIn = useChatStore((s) => s.continueIn);
+  const context = useChatStore((s) => s.context);
+  const dropContext = useChatStore((s) => s.dropContext);
 
   useEffect(() => listenForChatEvents(), []);
   const questions = useChatQuestions(chatId);
@@ -77,7 +106,15 @@ export default function ChatView() {
 
   return (
     <div data-cv-chat="" className="flex h-full w-full min-w-0 flex-col bg-editor">
-      <Header transcript={transcript} open={chatId !== null} busy={busy} needsYou={questions.length > 0} onNewChat={() => void newChat()} />
+      <Header
+        transcript={transcript}
+        open={chatId !== null}
+        busy={busy}
+        needsYou={questions.length > 0}
+        onNewChat={() => void newChat()}
+        onChooseModel={(model) => void chooseModel(model)}
+        onContinueIn={(provider) => void continueIn(provider)}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
           <EmptyState
@@ -102,6 +139,7 @@ export default function ChatView() {
           <ChatMessages transcript={transcript} pending={pending} footer={cards} />
         )}
       </div>
+      {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
       <ChatComposer
         placeholder={`Message ${name}`}
         busy={busy}

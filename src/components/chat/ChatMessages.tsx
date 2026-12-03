@@ -48,11 +48,21 @@ function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) 
   );
 }
 
-function UserMessage({ text }: { text: string }) {
-  return (
+function UserMessage({ text, context }: { text: string; context?: string }) {
+  const bubble = (
     <p data-cv-chat-user="" className="max-w-[80%] self-end whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
       {text}
     </p>
+  );
+  if (!context) return bubble;
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="flex items-center gap-1 text-meta text-ink-faint">
+        <IconSlot icon="infoCircle" size={12} />
+        {context}
+      </span>
+      {bubble}
+    </div>
   );
 }
 
@@ -71,7 +81,7 @@ export default function ChatMessages({ transcript, pending, footer }: { transcri
   return (
     <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
       {transcript.messages.map((message) => {
-        if (message.role === "user") return <UserMessage key={message.id} text={message.text} />;
+        if (message.role === "user") return <UserMessage key={message.id} text={message.text} context={message.context} />;
         if (message.role === "note") return <Note key={message.id} message={message} />;
         return <AgentMessage key={message.id} blocks={message.blocks} working={transcript.running && message === last} />;
       })}

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEngineEvent } from '../engine.js';
+import { standInServerScript, startsWithoutNodeOnPath } from '../../__tests__/tool-server-start.js';
 
 interface CodexStandIn {
   executable: string;
@@ -41,14 +42,14 @@ function tempDir(prefix: string): string {
   return dir;
 }
 
-function engineOn(tapes: string[]) {
+function engineOn(tapes: string[], mcpPath = '/app/mcp/dist/index.js') {
   const s = createCodexStandIn({ tapes });
   cleanups.push(() => s.close());
   machine.home = tempDir('cv-codex-home-');
   machine.dataDir = tempDir('cv-codex-data-');
   machine.env = { PATH: path.dirname(s.executable), HOME: machine.home };
   const manager = new EngineManager();
-  manager.setMcpServerPath('/app/mcp/dist/index.js');
+  manager.setMcpServerPath(mcpPath);
   const engine = new CodexEngine(manager);
   cleanups.push(() => engine.dispose());
   return { engine, s };
@@ -90,5 +91,17 @@ describe('the Codex chat engine', () => {
     expect(texts.a.trim()).toBe('alpha one two three four five six seven eight');
     expect(texts.b.trim()).toBe('bravo one two three four five six seven eight');
     expect(s.state().log.filter((e) => e.kind === 'launch')).toHaveLength(1);
+  });
+
+  it('gives Codex a tool server that starts with no Node.js on the PATH', async () => {
+    const script = standInServerScript();
+    cleanups.push(script.remove);
+    const { engine, s } = engineOn(['stream-reply'], script.file);
+    const session = await engine.createSession();
+    await engine.sendMessage(session.id, 'SAY slow150 Hello', () => {});
+    const [start] = s.state().log.filter((e) => e.method === 'thread/start');
+    const server = start.params.config['mcp_servers.conduit_app'];
+    // The stand-in's log hides every value of the server's environment.
+    expect(startsWithoutNodeOnPath({ command: server.command, args: server.args })).toBe('started');
   });
 });

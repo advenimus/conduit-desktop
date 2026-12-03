@@ -73,6 +73,15 @@ async function diverge(message) {
   process.exit(EXIT_DIVERGED);
 }
 
+/** The MCP servers the host configured, with only the names of their environment kept. */
+function serversWithEnvHidden(servers) {
+  if (!servers || typeof servers !== 'object') return {};
+  return Object.fromEntries(Object.entries(servers).map(([name, server]) => [
+    name,
+    { ...server, ...(server?.env ? { env: Object.fromEntries(Object.keys(server.env).map((k) => [k, '<set>'])) } : {}) },
+  ]));
+}
+
 function log(entry) {
   updateState((s) => s.log.push(entry));
 }
@@ -98,6 +107,7 @@ async function main() {
   });
   const segment = segments[index];
   const init = await peer.initRequest;
+  log({ kind: 'init', mcpServers: serversWithEnvHidden(init.request?.mcpServers) });
   const chat = new Chat({ segment, init: init.request, state });
   await chat.start(init);
   for (const turn of segment.turns) {

@@ -90,6 +90,21 @@ describe("checking the user's own Claude Code", () => {
     expect(env).not.toMatch(/ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|stray/);
   });
 
+  it('says how to use your own API key in Claude Code itself, never in Conduit', async () => {
+    const claude = track(createClaudeStandIn({ tapes: ['ask-allow-deny'] }));
+    const status = await checkProvider('claude', machine(claude));
+    expect(status.ownKeyHelp).toBe(
+      'To use your own Anthropic API key instead, run `claude auth login --console` in a terminal. Claude Code keeps the key; Conduit never sees it.',
+    );
+  });
+
+  it("shows the user's own Anthropic API key, signed in inside Claude Code, as the active method", async () => {
+    const claude = track(createClaudeStandIn({ tapes: ['api-key-sign-in'] }));
+    const status = await checkProvider('claude', machine(claude));
+    expect(status).toMatchObject({ signIn: { state: 'signed-in', method: 'api-key' }, signInLabel: 'Anthropic API key', help: null, ownKeyHelp: null });
+    expect(JSON.stringify(status)).not.toMatch(/<email>|<org id>|<organisation>/);
+  });
+
   it('never passes on the email or organisation the program reports', async () => {
     const claude = track(createClaudeStandIn({ tapes: ['ask-allow-deny'] }));
     const status = await checkProvider('claude', machine(claude));
@@ -100,6 +115,7 @@ describe("checking the user's own Claude Code", () => {
     const status = await checkProvider('claude', { env: { PATH: '' }, home: emptyHome(), systemFolders: [] });
     expect(status).toMatchObject({ path: null, version: null, judgement: 'missing', signIn: { state: 'unknown' } });
     expect(status.help).toMatch(/Install Claude Code/);
+    expect(status.ownKeyHelp).toBeNull();
     expect(status.chatStart).toEqual({ allowed: false, message: expect.stringMatching(/Claude Code is not installed/) });
   });
 });
@@ -117,9 +133,35 @@ describe("checking the user's own Codex", () => {
       signIn: { state: 'signed-in', method: 'subscription' },
       signInLabel: 'ChatGPT plan',
       help: null,
+      ownKeyHelp:
+        'To use your own OpenAI API key instead, run `printenv OPENAI_API_KEY | codex login --with-api-key` in a terminal where the key is set. Codex keeps the key; Conduit never sees it.',
     });
     expect(JSON.stringify(status)).not.toMatch(/<email>|<user id>/);
     expect(codex.state().diverged).toBeNull();
+  });
+
+  it("shows the user's own OpenAI API key, signed in inside Codex, as the active method", async () => {
+    const codex = track(createCodexStandIn({ tapes: ['account-read-api-key'] }));
+    const status = await checkProvider('codex', machine(codex));
+    expect(status).toMatchObject({ signIn: { state: 'signed-in', method: 'api-key' }, signInLabel: 'OpenAI API key', help: null, ownKeyHelp: null });
+    expect(codex.state().diverged).toBeNull();
+  });
+
+  it('runs Codex without a stray OpenAI key from the parent environment', async () => {
+    const home = emptyHome();
+    const seen = path.join(home, 'env-seen');
+    const codex = path.join(home, '.local', 'bin', 'codex');
+    fs.mkdirSync(path.dirname(codex), { recursive: true });
+    fs.writeFileSync(codex, `#!/bin/sh\nenv >> '${seen}'\necho 'codex-cli 0.173.0'\n`, { mode: 0o755 });
+    const status = await checkProvider('codex', {
+      env: { PATH: '/usr/bin:/bin', HOME: home, OPENAI_API_KEY: 'sk-stray', CODEX_API_KEY: 'stray', CODEX_ACCESS_TOKEN: 'stray' },
+      home,
+      systemFolders: [],
+    });
+    expect(status.path).toBe(codex);
+    const env = fs.readFileSync(seen, 'utf8');
+    expect(env.match(/^HOME=/gm)?.length).toBeGreaterThanOrEqual(2);
+    expect(env).not.toMatch(/OPENAI_API_KEY|CODEX_API_KEY|CODEX_ACCESS_TOKEN|stray/);
   });
 
   it('reports a Codex with no working sign-in as signed out, with help to sign in', async () => {

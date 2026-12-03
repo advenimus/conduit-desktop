@@ -7,6 +7,8 @@
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings } from '../lib/settings-flows.mjs';
+import { startServerWithoutNode } from '../lib/mcp.mjs';
+import { selectOption } from '../lib/ui-forms.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -45,6 +47,7 @@ async function providerCheckOnStandIns(ctx) {
   const signedIn = { claude: await rowText(device, 'claude'), codex: await rowText(device, 'codex') };
   ctx.check(signedIn.claude.includes('Signed in with Claude subscription'), `Claude shows the Claude subscription: ${JSON.stringify(signedIn.claude)}`);
   ctx.check(!/<email>|<org id>|<organisation>|<user id>/.test(JSON.stringify(signedIn)), 'no email, organisation or user id is shown');
+  ctx.check(signedIn.claude.includes('`claude auth login --console`') && signedIn.codex.includes('codex login --with-api-key'), 'each provider says how to use your own API key in its own program');
   await ctx.shot(device, 'settings-ai-providers');
   await cancelSettings(device);
 
@@ -148,7 +151,16 @@ async function sendAndReply(ctx) {
   const chatStarts = (await ctx.providerSpawns(device)).filter((s) => s.program === 'claude' && s.args.includes('stream-json'));
   ctx.checkEqual(chatStarts.length, 1, 'the app started one chat process, and it reached the stand-in');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  const [init] = standIns.claude.state().log.filter((l) => l.kind === 'init');
+  await checkServerStartsWithoutNode(ctx, device, init?.mcpServers?.conduit, 'Claude');
   ctx.step(`the chat replied ${JSON.stringify(state.agent)} from one Claude process`);
+}
+
+/** The tool server the app gave the provider starts on a computer with no Node.js, run by the app's own program. */
+async function checkServerStartsWithoutNode(ctx, device, server, provider) {
+  ctx.check(server && server.command !== 'node', `${provider} was told to start Conduit's tools with the app's own program: ${server?.command}`);
+  const tools = await startServerWithoutNode(device, server);
+  ctx.check(tools > 0, `the tool server ${provider} was given started with no Node.js on PATH and listed ${tools} tools`);
 }
 
 const CODEX_PROMPT = 'SAY slow150 Hello from the stand-in model, streamed in parts.';
@@ -190,6 +202,7 @@ async function codexReply(ctx) {
   const own = start.params.config['mcp_servers.conduit_app'];
   ctx.checkEqual({ timeout: own?.tool_timeout_sec, token: own?.env?.CONDUIT_AGENT_TOKEN }, { timeout: 3600, token: '<set>' }, 'Conduit\'s own tools were attached with a session token and a set tool timeout');
   ctx.check(/[\\/]codex-chat$/.test(start.params.cwd), `the chat ran in Conduit's own folder: ${start.params.cwd}`);
+  await checkServerStartsWithoutNode(ctx, device, own, 'Codex');
 
   await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
   await ctx.ui.waitForText(device, 'Chat with Codex');
@@ -234,7 +247,7 @@ async function waitForReply(ctx, device, replies) {
  */
 async function toolCallAsks(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['ask-allow-deny'] });
-  const device = await openChatTab(ctx, 'ch5', standIns);
+  const device = await openChatTab(ctx, 'ch6', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
 
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with hello.');
@@ -262,6 +275,54 @@ async function toolCallAsks(ctx) {
   ctx.checkEqual(answers, ['allow', 'deny'], 'Claude got Once as allow and Deny as deny');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
   ctx.step(`a tool call asked in the chat; Once ran it, Deny reached the agent: ${JSON.stringify(outputs[1])}`);
+}
+
+const MODEL = `${CHAT} select[aria-label="Model"]`;
+
+function modelState(device) {
+  return device.page.evaluate((css) => {
+    const el = document.querySelector(css);
+    return el ? { value: el.value, options: [...el.options].map((o) => o.value) } : null;
+  }, MODEL);
+}
+
+/**
+ * A Claude chat offers the models its own Claude Code listed at start and changes model between
+ * replies in the same process; a Codex chat takes its model before the first message and keeps it.
+ */
+async function modelPerChat(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['stream-reply'] });
+  const device = await openChatTab(ctx, 'ch5', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  ctx.checkEqual(await modelState(device), null, 'a Claude chat offers no model list before it starts');
+
+  await sendInChat(ctx, device, 'Remember the word APPLE. Reply ok.', 1);
+  await ctx.ui.waitFor(async () => (await modelState(device)) !== null, { label: 'the model list of the Claude chat' });
+  ctx.checkEqual(await modelState(device), { value: '', options: ['', 'claude-haiku-5-5'] }, 'the chat offers the default and the model its Claude Code listed');
+  await selectOption(device, MODEL, 'claude-haiku-5-5');
+  await ctx.ui.waitFor(() => standIns.claude.state().log.some((l) => l.kind === 'control' && l.subtype === 'set_model'), { label: 'the model change reaching Claude Code' });
+  await sendInChat(ctx, device, 'Remember the word BANANA. Reply ok.', 2);
+  ctx.checkEqual((await modelState(device))?.value, 'claude-haiku-5-5', 'the chat shows the model it changed to');
+  await ctx.shot(device, 'claude-model-changed');
+  ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'the model changed in the same Claude process');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
+
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Continue in Codex"]`);
+  await ctx.ui.waitForText(device, 'Summary of the Claude chat');
+  ctx.checkEqual((await modelState(device))?.options, ['', 'gpt-6-luna', 'gpt-6.1-sol'], 'a new Codex chat offers its default and the tested models');
+  await selectOption(device, MODEL, 'gpt-6-luna');
+  await sendInChat(ctx, device, CODEX_PROMPT, 1);
+  await ctx.shot(device, 'codex-model-kept');
+  const [start] = standIns.codex.state().log.filter((e) => e.method === 'thread/start');
+  ctx.checkEqual(start?.params.model, 'gpt-6-luna', 'the Codex thread started on the chosen model');
+  const turn = standIns.codex.state().log.find((e) => e.method === 'turn/start');
+  const told = turn?.params.input?.[0]?.text ?? '';
+  ctx.check(told.includes('carries on from a chat with Claude') && told.includes('User: Remember the word APPLE. Reply ok.') && told.endsWith(CODEX_PROMPT), `the first Codex message carried the summary: ${JSON.stringify(told.slice(0, 160))}`);
+  const state = await chatState(device);
+  ctx.checkEqual(state.user, [CODEX_PROMPT], 'the chat shows the user their own words');
+  ctx.checkEqual(await modelState(device), null, 'the Codex chat keeps its model: no list once it started');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
+  ctx.step('a Claude chat changed model mid-chat; a Codex chat started on its chosen model with the summary');
 }
 
 async function refusesDeviceWithoutStandIns(ctx) {
@@ -309,6 +370,12 @@ export default {
       title: "A Claude chat's tool call asks the user in the chat, and the answer is applied",
       needsBackend: false,
       run: onProviderStandIns(toolCallAsks),
+    },
+    {
+      id: 'model-per-chat',
+      title: 'A Claude chat changes model mid-chat; switching to Codex starts a new chat on a chosen model that carries a summary',
+      needsBackend: false,
+      run: onProviderStandIns(modelPerChat),
     },
     {
       id: 'refuses-device-without-stand-ins',

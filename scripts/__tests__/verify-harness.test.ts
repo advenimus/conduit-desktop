@@ -334,6 +334,7 @@ describe('the chats suite', () => {
       ['send-and-reply', false],
       ['codex-reply', false],
       ['tool-call-asks', false],
+      ['model-per-chat', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([

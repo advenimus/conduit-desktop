@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ENGINE_TYPES as rendererIds, AI_HARNESSES, getHarness, mcpSetupCommand } from "../ai-harnesses";
-import { ENGINE_TYPES as mainIds } from "../../../electron/services/ai/cli-harnesses";
+import { ENGINE_TYPES as mainIds, mcpSetupCommand as mainSetupCommand } from "../../../electron/services/ai/cli-harnesses";
+import { conduitMcpLaunch } from "../../../electron/services/ai/conduit-mcp-launch";
 
 describe("renderer harness catalog", () => {
   it("offers only Claude and Codex as terminal agents", () => {
@@ -20,7 +21,13 @@ describe("renderer harness catalog", () => {
       const harness = getHarness(id);
       expect(harness.name.length).toBeGreaterThan(0);
       expect(harness.cli.length).toBeGreaterThan(0);
-      expect(mcpSetupCommand(id, "/mcp.js", "/tmp.sock").length).toBeGreaterThan(0);
+    }
+  });
+
+  it("shows the same MCP setup command the main process builds", () => {
+    const launch = conduitMcpLaunch("/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js", "/Applications/Conduit.app/Contents/MacOS/Conduit");
+    for (const id of rendererIds) {
+      expect(mcpSetupCommand(id, launch, "/tmp/conduit.sock")).toBe(mainSetupCommand(id, launch, "/tmp/conduit.sock"));
     }
   });
 });
