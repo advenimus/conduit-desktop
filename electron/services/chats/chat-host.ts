@@ -380,6 +380,7 @@ export class ChatHost {
     const chat = this.open(chatId);
     if (!chat.rewind || !chat.switchBack) throw new Error(`${PROVIDER_NAMES[this.providerOf(chatId)]} chats cannot be rewound in this version of Conduit.`);
     if (chat.running) throw new Error('Wait for the reply to finish, then rewind.');
+    if (this.carrying.has(chatId)) throw new Error(CARRYING_ON);
     return chat;
   }
 

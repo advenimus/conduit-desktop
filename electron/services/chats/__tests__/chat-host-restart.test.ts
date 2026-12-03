@@ -31,6 +31,8 @@ class FakeChat implements ProviderChat {
   suspend() {
     this.suspended += 1;
   }
+  async rewind() {}
+  async switchBack() {}
 }
 
 const VAULT = { id: 'vault-a', name: 'Personal' };
@@ -144,6 +146,7 @@ describe('continuing a chat that was working when Conduit closed', () => {
     await h.resume('chat-1', 'claude', POINT, WAITING);
     await settle();
     await expect(h.send('chat-1', 'hello?')).rejects.toThrow('Answer the question in this chat first. The chat carries on once you do.');
+    await expect(h.rewind('chat-1', 'm1', { closeSessions: false })).rejects.toThrow('Answer the question in this chat first. The chat carries on once you do.');
     h.close('chat-1');
     expect(asked[0].signal.aborted).toBe(true);
     await settle();

@@ -28,7 +28,9 @@ function questionText(q: PausedQuestion): string {
 function questionsLine(questions: readonly PausedQuestion[]): string | null {
   if (questions.length === 0) return null;
   const waiting = questions.length === 1 ? "One approval was waiting" : `${count(questions.length)} approvals were waiting`;
-  return `${waiting}: ${listed(questions.map(questionText))}. ${questions.length === 1 ? "It" : "They"} will be asked again.`;
+  const what = listed(questions.map(questionText));
+  const end = /[.?!]$/.test(what) ? "" : ".";
+  return `${waiting}: ${what}${end} ${questions.length === 1 ? "It" : "They"} will be asked again.`;
 }
 
 /** A chat Conduit closed while it was working: what closed, what will be asked again, and Continue. */

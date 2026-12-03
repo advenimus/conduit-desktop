@@ -342,9 +342,9 @@ describe('the chats suite', () => {
       ['screenshots-in-settings', false],
       ['codex-rewind-branch', false],
       ['refuses-device-without-stand-ins', false],
+      ['restart-shows-paused', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'restart-shows-paused',
       'lock-vault-in-use',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
