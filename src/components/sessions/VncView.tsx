@@ -394,6 +394,7 @@ export default function VncView({
   return (
     <div
       ref={containerRef}
+      data-cv-session-screen={sessionId}
       data-session-keyboard
       className="h-full w-full bg-editor overflow-hidden outline-none"
       tabIndex={0}

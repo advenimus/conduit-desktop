@@ -13,6 +13,9 @@ import { webSessionRecord } from '../services/session-record.js';
 import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
 
+/** Session cards show a page no wider than this. */
+const PREVIEW_MAX_WIDTH = 640;
+
 export function registerWebHandlers(): void {
   const state = AppState.getInstance();
 
@@ -101,6 +104,11 @@ export function registerWebHandlers(): void {
   ipcMain.handle('web_session_capture_page', async (_e, args) => {
     const { sessionId } = args ?? {};
     return state.webManager.capturePage(sessionId);
+  });
+
+  ipcMain.handle('web_session_preview', async (_e, args) => {
+    const { sessionId, width } = args ?? {};
+    return state.webManager.capturePreview(sessionId, typeof width === 'number' && width > 0 ? Math.min(width, PREVIEW_MAX_WIDTH) : PREVIEW_MAX_WIDTH);
   });
 
   ipcMain.handle('web_session_capture_and_hide', async (_e, args) => {

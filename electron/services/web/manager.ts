@@ -82,6 +82,8 @@ type AutofillConfig = { usernameSelector?: string; passwordSelector?: string; su
 /** Maximum number of sub-tabs per session */
 const MAX_TABS_PER_SESSION = 12;
 
+const PREVIEW_JPEG_QUALITY = 60;
+
 export class WebSessionManager implements EndsSessions {
   private sessions = new Map<string, WebSession>();
   private readonly ends = new SessionEnds();
@@ -476,6 +478,17 @@ export class WebSessionManager implements EndsSessions {
       throw new Error(`capturePage returned empty image for session ${sessionId}`);
     }
     return `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}`;
+  }
+
+  /** A small JPEG of the active tab for a session card, or '' when there is none to show. */
+  async capturePreview(sessionId: string, width: number): Promise<string> {
+    if (this.wv2Sessions.has(sessionId)) return '';
+    const view = this.sessions.get(sessionId)?.getActiveTab()?.view;
+    if (!view || view.webContents.isDestroyed()) return '';
+    const image = await capturePageReliably(view.webContents);
+    if (image.isEmpty()) return '';
+    const small = image.getSize().width > width ? image.resize({ width, quality: 'good' }) : image;
+    return `data:image/jpeg;base64,${small.toJPEG(PREVIEW_JPEG_QUALITY).toString('base64')}`;
   }
 
   /** Capture a screenshot of the active tab, then hide it. Returns a data URL. */

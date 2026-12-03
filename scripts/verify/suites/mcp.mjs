@@ -391,6 +391,64 @@ async function twoAgents(ctx) {
   ctx.step('after agent A exited, B used and closed its old shell');
 }
 
+const SESSION_TAKEN_OVER = 'SESSION_TAKEN_OVER';
+const WATCH_ONLY = 'An agent is driving this session. You can watch; take over to use it.';
+
+/** Types into the session's terminal with real key presses, as the user would. */
+async function userTypes(device, sessionId, line) {
+  await device.page.evaluate((id) => {
+    const view = [...document.querySelectorAll('[data-cv-driven-session]')].find((el) => el.getAttribute('data-cv-driven-session') === id);
+    view?.querySelector('textarea')?.focus();
+  }, sessionId);
+  await device.page.keyboard.type(line);
+  await device.page.keyboard.press('Enter');
+}
+
+async function takeOver(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('m8');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, path.join(ctx.cloudDir, 'McpTakeOver.conduit'), PASSWORD);
+  const agent = await ctx.connectMcp(device);
+  const pane = async () => (await agent.callToolRaw('terminal_read_pane', { connection_id: shell })).text;
+
+  const { session_id: shell } = await agent.callTool('local_shell_create', {});
+  const before = await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo agent-before' });
+  ctx.check(!before.isError && before.text.includes('agent-before'), `the agent runs a command in the shell it opened: ${before.text.slice(0, 200)}`);
+  await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="agent"]`), { timeoutMs: 15_000, label: 'the tab says the agent is driving' });
+  ctx.step('the agent opened a shell; its tab says the agent is driving');
+
+  const written = await ui.invokeResult(device, 'terminal_write', { sessionId: shell, data: [...'echo user-ipc\r'].map((c) => c.charCodeAt(0)) });
+  ctx.check(!written.ok && written.error.includes(WATCH_ONLY), `the main process refuses the window's input: ${written.error}`);
+  await userTypes(device, shell, 'echo user-keys-while-watching');
+  await ui.sleep(800);
+  ctx.check(!(await pane()).includes('user-keys-while-watching'), 'the user\'s key presses never reach the shell while the agent drives');
+  ctx.step('while the agent drives, the user only watches: IPC input refused, key presses go nowhere');
+
+  await ui.clickText(device, 'Take over', { selector: `[data-cv-driven-session="${shell}"] [data-cv-session-driver] button` });
+  await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="user"]`), { timeoutMs: 10_000, label: 'the tab says the user has control' });
+  const listed = (await ui.invoke(device, 'open_sessions_list')).find((s) => s.sessionId === shell);
+  ctx.checkEqual(listed?.takenOver, true, 'the Open sessions list marks the session taken over');
+  const refused = await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo agent-during' });
+  ctx.check(refused.isError && refused.data?.code === SESSION_TAKEN_OVER, `the agent's acting request is refused after Take over: ${refused.text.slice(0, 300)}`);
+  ctx.check(/took over this session/.test(refused.text), 'the refusal says the user took the session over');
+  const keys = await agent.callToolRaw('terminal_send_keys', { connection_id: shell, keys: 'x' });
+  ctx.check(keys.isError && keys.data?.code === SESSION_TAKEN_OVER, 'the agent cannot send keys either');
+  await userTypes(device, shell, 'echo user-drives-now');
+  await ctx.waitFor(async () => (await pane()).includes('user-drives-now'), { timeoutMs: 10_000, intervalMs: 250, label: 'the user\'s typing reaches the shell after Take over' });
+  ctx.check(!(await pane()).includes('agent-during'), 'the refused command never ran');
+  ctx.step(`after Take over the user types and the agent is refused with ${SESSION_TAKEN_OVER}; reading still works`);
+
+  await ui.clickText(device, 'Hand back', { selector: `[data-cv-driven-session="${shell}"] [data-cv-session-driver] button` });
+  await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="agent"]`), { timeoutMs: 10_000, label: 'the tab says the agent drives again' });
+  const after = await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo agent-after' });
+  ctx.check(!after.isError && after.text.includes('agent-after'), `the agent's request works again after Hand back: ${after.text.slice(0, 200)}`);
+  const again = await ui.invokeResult(device, 'terminal_write', { sessionId: shell, data: [120] });
+  ctx.check(!again.ok && again.error.includes(WATCH_ONLY), 'the user only watches again');
+  await agent.callTool('connection_close', { connection_id: shell });
+  ctx.step('after Hand back the agent works in the shell again and the user only watches');
+}
+
 // Secrets the agent must never see. They live encrypted in hidden credentials; notes, MCP output, errors and the agent activity log must not hold them.
 const NOTE_SECRETS = ['verify-root-pw-7731', 'verify-db-pw-4402', 'verify-api-key-9915'];
 // Notes writes allow 30 calls a minute with a burst of 5 (mcp/src/rate-limiter.ts).
@@ -963,6 +1021,7 @@ export default {
     { id: 'knowledge-sync', title: 'Pro user: an article and its secret reach a second device; concurrent edits resolve to one article', run: knowledgeSync },
     { id: 'knowledge-team', title: 'Team vault: articles and chips upload encrypted and a second member gets them', run: knowledgeTeam },
     { id: 'two-vaults', title: 'Two vaults open on one device: an agent names each vault, opens a session from each, and a missing or wrong vault is refused', run: twoVaults },
+    { id: 'take-over', title: 'Take over: the user only watches an agent\'s shell, then drives it while the agent is refused, and Hand back gives it to the agent again', needsBackend: false, run: takeOver },
     { id: 'session-ends', title: 'Free user: an SSH session the server drops leaves the Open sessions list, and connection_list lists its asset as saved again', run: sessionEnds },
     { id: 'audit', title:"MCP calls are in the app's encrypted agent activity log with their results; a locked vault's activity is hidden; no secret reaches it", run: auditLog },
   ],

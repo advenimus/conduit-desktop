@@ -11,6 +11,7 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
 import { createPathLinkProvider, openTerminalLink } from "../../lib/terminalLinks";
 import { useTerminalFontFamily } from "../../hooks/useTerminalFontFamily";
+import { useWatchOnly } from "../../lib/sessionDriving";
 import "@xterm/xterm/css/xterm.css";
 
 const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
@@ -33,6 +34,20 @@ export function disposeTerminalEntry(sessionId: string): void {
     entry.terminal.dispose();
     terminalRegistry.delete(sessionId);
   }
+}
+
+/** The bottom `rows` lines of what the terminal shows now, for a session card's picture; null with no terminal. */
+export function terminalScreenLines(sessionId: string, rows: number): string[] | null {
+  const entry = terminalRegistry.get(sessionId);
+  if (!entry) return null;
+  const { terminal } = entry;
+  const buffer = terminal.buffer.active;
+  const lines: string[] = [];
+  for (let row = buffer.baseY; row < buffer.baseY + terminal.rows; row++) {
+    lines.push(buffer.getLine(row)?.translateToString(true) ?? "");
+  }
+  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  return lines.slice(-rows);
 }
 
 interface TerminalViewProps {
@@ -164,6 +179,12 @@ export default function TerminalView({
       }
     };
   }, [sessionId]);
+
+  // While an agent drives, the main process answers the terminal's questions and refuses the window's input.
+  const watchOnly = useWatchOnly(sessionId);
+  useEffect(() => {
+    if (terminal) terminal.options.disableStdin = watchOnly;
+  }, [terminal, watchOnly]);
 
   const refit = useCallback(() => fitAddonRef.current?.fit(), []);
   useTerminalFontFamily(terminal, refit);
