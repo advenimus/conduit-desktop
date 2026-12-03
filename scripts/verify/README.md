@@ -238,7 +238,8 @@ Import them directly in a suite (they are not on `ctx`). `suites/sync.mjs` uses 
   `unlockOutcome(d)` (like `flows.waitForUnlockOutcome`, but rides out "Opening..." and the stale-file
   wait, pressing [Open now] after 30 s), `useHereFromTakeover(d)`, `useHereFromDisplaced(d, password)`,
   `conflictCount(d)`, `listConflicts(d)`, `entryById(d, id)`, `waitForEntry(d, id, pred)`,
-  `waitForEntryInUi(d, name)`, `useVersionInReview(d, fieldLabel, value)`, `clickInReview(d, label)`,
+  `waitForEntryInUi(d, name, {folder})` (docks the side bar; folders start closed, so `folder` opens the
+  one the entry is in), `useVersionInReview(d, fieldLabel, value)`, `clickInReview(d, label)`,
   `closeReview(d)`.
 - `sync-files.mjs`: `sharedEntries(file, scratchDir)` (reads the shared file through a private copy, so
   no side files appear next to it), `sqliteHeader(file)` (bytes 18/19), `openLikeIos105(file, scratchDir)`
