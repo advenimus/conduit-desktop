@@ -49,7 +49,29 @@ describe('a run of a scheduled chat', () => {
     expect(shown).toEqual({ type: 'user_message', text: 'Check the backups.', context: 'Scheduled run of Backup check' });
   });
 
-  it('changes nothing a chat shows', async () => {
+  it('records that a run started late, and an on-time run records nothing more', async () => {
+    const { h, published } = host();
+    const late = h.start('claude', { run: { ...RUN, late: true } });
+    await h.send(late, 'Check the backups.');
+    const onTime = h.start('claude', { run: { ...RUN, late: false } });
+    await h.send(onTime, 'Check the backups.');
+    expect(published.filter((p) => p.event.type === 'scheduled_run').map((p) => p.event)).toEqual([
+      { type: 'scheduled_run', schedule_id: RUN.scheduleId, due: RUN.due, late: true },
+      { type: 'scheduled_run', schedule_id: RUN.scheduleId, due: RUN.due },
+    ]);
+  });
+
+  it('a late run shows a note that it ran late, above its first message', async () => {
+    const { h, published } = host();
+    const chatId = h.start('claude', { run: { ...RUN, late: true }, context: { kind: 'scheduled', name: 'Backup check' } });
+    await h.send(chatId, 'Check the backups.');
+    const { messages } = applyChatEvents(newTranscript('claude'), published.map((p) => p.event));
+    expect(messages.map((m) => m.role)).toEqual(['note', 'user']);
+    expect(messages[0]).toMatchObject({ role: 'note', tone: 'info' });
+    expect(messages[0].role === 'note' && messages[0].text).toMatch(/^Ran late\. This run was due .+\. Missed run times run once, not once each\.$/);
+  });
+
+  it('changes nothing an on-time chat shows', async () => {
     const { h, published } = host();
     const chatId = h.start('claude', { run: RUN, context: { kind: 'scheduled', name: 'Backup check' } });
     await h.send(chatId, 'Check the backups.');

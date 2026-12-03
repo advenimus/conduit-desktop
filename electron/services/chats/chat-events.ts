@@ -6,6 +6,7 @@ import type { ApprovalMode } from '../ai/approval-mode-name.js';
 import { rewound, switchedBack } from './chat-rewind.js';
 import { ALL_OPEN_VAULTS, readReach, type VaultReach } from './vault-reach.js';
 import { pausedLine } from './vault-pause-note.js';
+import { lateRunLine } from '../scheduled/run-notes.js';
 
 export type { VaultReach };
 
@@ -76,8 +77,8 @@ export type ChatEvent =
   | { type: 'switched_back'; id: string; at: number }
   /** Which open vaults the chat can reach, when it starts limited and whenever it changes. */
   | { type: 'vault_reach'; reach: VaultReach }
-  /** The chat is a run of the scheduled chat `schedule_id`, started for the run time `due` (ms). Not secret. */
-  | { type: 'scheduled_run'; schedule_id: string; due: number }
+  /** The chat is a run of the scheduled chat `schedule_id`, started for the run time `due` (ms); `late`: it started well after that time. Not secret. */
+  | { type: 'scheduled_run'; schedule_id: string; due: number; late?: true }
   /**
    * A vault the chat used locked: the chat stopped and waits for Continue. `closed` names its sessions
    * in that vault that closed with it (none when another device took the vault: they stay up).
@@ -275,8 +276,9 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return rewound(t, event);
     case 'switched_back':
       return switchedBack(t, event);
-    case 'asset_allowed':
     case 'scheduled_run':
+      return event.late === true ? withMessage(t, { role: 'note', tone: 'info', text: lateRunLine(event.due) }) : t;
+    case 'asset_allowed':
       return t;
     case 'paused':
       return withMessage({ ...t, running: false, ended: true }, { role: 'note', tone: 'info', text: pausedLine(event) });

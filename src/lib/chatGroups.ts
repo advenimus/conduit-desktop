@@ -15,6 +15,8 @@ export interface ChatListEntry {
   activity: ChatActivity;
   /** A run of a scheduled chat. */
   scheduled?: boolean;
+  /** A run of a scheduled chat that started well after its run time. */
+  ranLate?: boolean;
 }
 
 export type ChatGroupId = "working" | "pinned" | "today" | "yesterday" | "earlier" | "archived";

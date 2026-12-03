@@ -20,6 +20,8 @@ export interface ChatListItem {
   paused: boolean;
   /** The scheduled chat this chat is a run of; absent or null for a chat the user started. */
   scheduleId?: string | null;
+  /** A run of a scheduled chat that started well after its run time. */
+  ranLate?: boolean;
 }
 
 interface ChatListAnswer {

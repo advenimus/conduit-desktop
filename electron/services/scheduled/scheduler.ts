@@ -16,6 +16,7 @@ import { latestDue, nextRunAfter } from './schedule-timing.js';
 import { readScheduledChat } from './scheduled-chat.js';
 import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView } from './scheduled-view.js';
 import { runGate, type RunGate } from './scheduled-run-gate.js';
+import { ranLate, waitsOnUnlock } from './run-notes.js';
 
 export type { RunWaiting, ScheduledChatView };
 
@@ -37,6 +38,19 @@ export interface SchedulerDeps {
   readonly vaults: { isOpen(vaultId: string): boolean; anyOpen(): boolean };
   /** Told when the scheduled chats change or a run starts, so the window shows them again. */
   changed(): void;
+  /** Told once when a due run starts waiting for a vault to be unlocked, and once when it stops waiting. */
+  readonly unlockWaits?: UnlockWaits;
+}
+
+export interface UnlockWait {
+  readonly scheduleId: string;
+  readonly name: string;
+  readonly waiting: Exclude<RunWaiting, { on: 'previous_run' }>;
+}
+
+export interface UnlockWaits {
+  waits(wait: UnlockWait): void;
+  done(scheduleId: string): void;
 }
 
 const NOT_FOUND = 'This scheduled chat was not found.';
@@ -50,6 +64,8 @@ export class Scheduler {
   private queue: Promise<unknown> = Promise.resolve();
   /** What waited when the window was last told, so it hears when a due run starts or stops waiting. */
   private toldWaiting = '[]';
+  /** The scheduled chats whose due run waits for an unlock, as last told. */
+  private toldUnlock = new Set<string>();
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -114,6 +130,7 @@ export class Scheduler {
       await this.save();
     });
     this.deps.changed();
+    await this.check();
   }
 
   /** Starts a run at once, paused or not; the next run time stays as it was. Rejects with what to open. */
@@ -148,8 +165,21 @@ export class Scheduler {
       }));
       if (fired || waiting !== this.toldWaiting) this.deps.changed();
       this.toldWaiting = waiting;
+      this.tellUnlockWaits(now);
       this.arm(now);
     });
+  }
+
+  private tellUnlockWaits(now: number): void {
+    const told = this.toldUnlock;
+    this.toldUnlock = new Set();
+    for (const chat of this.mine()) {
+      const waiting = this.waitingOf(chat, now);
+      if (!waitsOnUnlock(waiting)) continue;
+      this.toldUnlock.add(chat.id);
+      if (!told.has(chat.id)) this.deps.unlockWaits?.waits({ scheduleId: chat.id, name: chat.name, waiting });
+    }
+    for (const id of told) if (!this.toldUnlock.has(id)) this.deps.unlockWaits?.done(id);
   }
 
   private arm(now: number): void {
@@ -169,7 +199,7 @@ export class Scheduler {
       approvalMode: chat.approvalMode,
       reach: chat.reach,
       context: { kind: 'scheduled', name: chat.name },
-      run: { scheduleId: chat.id, due },
+      run: { scheduleId: chat.id, due, late: ranLate(due, this.deps.now()) },
     });
     this.replace({ ...chat, since, lastRunChatId: chatId });
     await this.save();

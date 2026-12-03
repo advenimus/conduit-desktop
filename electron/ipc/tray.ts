@@ -14,6 +14,8 @@ import { questionNotices, type NoticeHandlers, type NoticeSpec } from '../servic
 import { trayMenu, trayTitle } from '../services/tray/tray-menu.js';
 import { trayStatus, type TrayInputs } from '../services/tray/tray-status.js';
 import { WindowIntent, type WindowShows } from '../services/tray/window-intent.js';
+import { unlockNotices } from '../services/tray/unlock-notices.js';
+import type { UnlockWait, UnlockWaits } from '../services/scheduled/scheduler.js';
 
 export const TRAY_SHOW_EVENT = 'tray:show';
 
@@ -30,6 +32,22 @@ export const outsideWindowNotices: QuestionNotifier = {
   answered: (requestId, answer) => {
     notices?.answered(requestId, answer);
     questionsChanged?.();
+  },
+};
+
+let unlockWaits: UnlockWaits | null = null;
+/** The runs waiting for an unlock now, kept so a wait the scheduler saw before the tray ran is still told. */
+const waitingOnUnlock = new Map<string, UnlockWait>();
+
+/** Told by the scheduler when a due run waits for an unlock and when it stops; quiet until the tray runs. */
+export const outsideWindowUnlockWaits: UnlockWaits = {
+  waits: (wait) => {
+    waitingOnUnlock.set(wait.scheduleId, wait);
+    unlockWaits?.waits(wait);
+  },
+  done: (scheduleId) => {
+    waitingOnUnlock.delete(scheduleId);
+    unlockWaits?.done(scheduleId);
   },
 };
 
@@ -108,12 +126,22 @@ export function runFromTray({ tray, showMainWindow, picker }: TrayDeps): void {
   };
 
   if (Notification.isSupported()) {
+    const windowInFront = () => {
+      const win = state.getMainWindow();
+      return !!win && win.isVisible() && win.isFocused();
+    };
+    unlockWaits = unlockNotices({
+      show: showNotice,
+      windowInFront,
+      showWindow: () => {
+        app.dock?.show().catch(() => {});
+        showMainWindow();
+      },
+    });
+    for (const wait of waitingOnUnlock.values()) unlockWaits.waits(wait);
     notices = questionNotices({
       show: showNotice,
-      windowInFront: () => {
-        const win = state.getMainWindow();
-        return !!win && win.isVisible() && win.isFocused();
-      },
+      windowInFront,
       answer: (requestId, answer) => {
         state.approvalQueue.answer(requestId, answer);
       },

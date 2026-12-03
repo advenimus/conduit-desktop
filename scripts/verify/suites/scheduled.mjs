@@ -7,6 +7,7 @@
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatReplies, launchScheduledDevice, sendAndWait } from '../lib/scheduled-flows.mjs';
 import { alwaysAskInRunWaits, runFiresOnTime, runPausesOnNeedsYou, runsWithWindowClosed, userCreatesWithoutQuestion } from '../lib/scheduled-run-scenarios.mjs';
+import { catchUpOnceAfterRestart, catchUpOnceAfterSleep, waitsOnUnlock } from '../lib/scheduled-catch-up-scenarios.mjs';
 import { clockOffset, mainNow, sleepGap } from '../lib/trust-flows.mjs';
 
 const PASSWORD = 'verify-scheduled-password-1';
@@ -59,9 +60,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 
 const MOVE = 'move the clock, then make the scheduler check';
 const PENDING = [
-  ['catch-up-once-after-sleep', 'After a sleep that missed several firings, exactly one late run starts, with a note that it ran late', 'needs missed runs to catch up once (sleepGap over several firings)'],
-  ['catch-up-once-after-restart', 'After the app was off past several firings, exactly one late run starts once it runs again, with a note', 'needs missed runs to catch up once (restartDevice keeps the moved clock)'],
-  ['waits-on-unlock', 'A run whose trusted vault is not unlocked since start tells the user it waits on an unlock, then runs once, late, after the unlock', 'needs missed runs to catch up once and the start unlock for trusted vaults'],
   ['agent-change-always-asks', 'An agent creating or changing a scheduled chat asks with Once or Deny only, in every approval mode', 'needs creating or changing a schedule from a chat as an always-ask action'],
   ['free-plan-no-runs', 'On Free scheduled runs are refused; on Pro and Team they run', 'needs the paid plan gate for scheduled chats'],
   ['plan-ends-runs-stop-kept', 'When the paid plan ends runs stop and the scheduled chats are kept; on renewal they run again', 'needs the paid plan gate for scheduled chats'],
@@ -112,6 +110,24 @@ export default {
       title: 'The user creates and changes scheduled chats in the app with no question',
       needsBackend: false,
       run: onProviderStandIns(userCreatesWithoutQuestion),
+    },
+    {
+      id: 'catch-up-once-after-sleep',
+      title: 'After a sleep that missed several run times, exactly one late run starts, with a note that it ran late in the run and the chat list',
+      needsBackend: false,
+      run: onProviderStandIns(catchUpOnceAfterSleep),
+    },
+    {
+      id: 'catch-up-once-after-restart',
+      title: 'After the app was off past several run times, exactly one late run starts once it runs again',
+      needsBackend: false,
+      run: onProviderStandIns(catchUpOnceAfterRestart),
+    },
+    {
+      id: 'waits-on-unlock',
+      title: 'A run whose trusted vault was not unlocked at start tells the user it waits on an unlock, then runs once, late, after the unlock',
+      needsBackend: false,
+      run: onProviderStandIns(waitsOnUnlock),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

@@ -331,6 +331,20 @@ describe('the saved chats store', () => {
     });
   });
 
+  describe('late runs', () => {
+    it('says whether a run started late, on disk and in memory', async () => {
+      const late: ChatEvent = { type: 'scheduled_run', schedule_id: 'f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11', due: START, late: true };
+      await saved(open(), [late, hello, reply]);
+      await saved(open(), [hello, reply], OTHER_CHAT);
+      const listed = (await open().list(OWNER)).chats.map((c) => [c.header.chatId, c.ranLate]);
+      expect(Object.fromEntries(listed)).toEqual({ [CHAT]: true, [OTHER_CHAT]: false });
+      usable = false;
+      const memory = open();
+      await saved(memory, [late, hello]);
+      expect((await memory.list(OWNER)).chats.map((c) => c.ranLate)).toEqual([true]);
+    });
+  });
+
   describe('pin, archive and name', () => {
     const marksFile = (chatId = CHAT) => path.join(dir, `${chatId}.marks`);
     const summary = async (store: ReturnType<typeof open>, viewer: string | null = OWNER) => (await store.list(viewer)).chats.map((c) => [c.title, c.marks]);
@@ -457,7 +471,7 @@ describe('the saved chats store', () => {
       clock += 5;
       await store.append(CHAT, done);
       expect(await store.list(OWNER)).toEqual({
-        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false, scheduleId: null }],
+        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false, scheduleId: null, ranLate: false }],
         damaged: 0,
       });
       expect(await store.list('user-2')).toEqual({ chats: [], damaged: 0 });

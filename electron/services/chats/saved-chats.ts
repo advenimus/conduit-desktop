@@ -66,6 +66,8 @@ export interface SavedChatSummary {
   readonly working: boolean;
   /** The scheduled chat this chat is a run of; null for a chat the user started. */
   readonly scheduleId: string | null;
+  /** A run of a scheduled chat that started well after its run time. */
+  readonly ranLate: boolean;
 }
 
 export interface ChatList {
@@ -110,10 +112,17 @@ const marksAadOf = (chatId: string) => Buffer.from(`conduit-saved-chat-marks-v1:
 
 const dropPicture = (image: unknown): unknown => (keptImage(image)?.kind === 'image' ? { kind: 'removed', reason: 'gone' } : image);
 
+interface RunOf {
+  scheduleId: string | null;
+  ranLate: boolean;
+}
+
 /** A run records its scheduled chat with its first events, so the head of its file holds it. */
-function scheduleOf(events: Iterable<ChatEvent>): string | null {
-  for (const event of events) if (event.type === 'scheduled_run' && typeof event.schedule_id === 'string') return event.schedule_id;
-  return null;
+function runOf(events: Iterable<ChatEvent>): RunOf {
+  for (const event of events) {
+    if (event.type === 'scheduled_run' && typeof event.schedule_id === 'string') return { scheduleId: event.schedule_id, ranLate: event.late === true };
+  }
+  return { scheduleId: null, ranLate: false };
 }
 
 function titleOf(events: Iterable<ChatEvent>): string | null {
@@ -140,7 +149,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   /** Marks read or set this run; a chat with no entry has none on disk yet, or they were not read. */
   const marks = new Map<string, ChatMarks>();
   /** Each listed chat file's head as last read, so listing again reads only files that changed. */
-  const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null; working: boolean; scheduleId: string | null }>();
+  const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null; working: boolean } & RunOf>();
   const shots = chatScreenshots(deps.dir, deps.now);
   let shotsDroppedAt = Number.NEGATIVE_INFINITY;
 
@@ -277,7 +286,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   const eventsOf = (lines: ReadonlyArray<ChatLine | null>): ChatEvent[] => lines.flatMap((l) => (l?.k === 'e' ? [l.event] : []));
 
   /** Reads a chat file's head, and its end when it is longer: the chat's header, title and whether it was working. */
-  const headOf = (chatId: string, size: number): { header: SavedChatHeader | null; title: string | null; working: boolean; scheduleId: string | null } => {
+  const headOf = (chatId: string, size: number): ({ header: SavedChatHeader | null; title: string | null; working: boolean } & RunOf) => {
     const fd = fs.openSync(chatFile(chatId), 'r');
     let head: string;
     let tail: string | null = null;
@@ -299,7 +308,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     const events = eventsOf(lines);
     const last = tail === null ? events : eventsOf(linesOf(chatId, tail));
     const named = [...events, ...last].some((e) => e.type === 'conversation');
-    return { header, title: titleOf(events), working: named && workingAtEnd(last), scheduleId: scheduleOf(events) };
+    return { header, title: titleOf(events), working: named && workingAtEnd(last), ...runOf(events) };
   };
 
   const diskSummaries = (): { chats: SavedChatSummary[]; damaged: number } => {
@@ -313,7 +322,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const head = known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId, size) };
       heads.set(chatId, head);
       if (!head.header) damaged += 1;
-      else chats.push({ header: head.header, title: head.title, updatedAt: mtimeMs, marks: NO_MARKS, working: head.working, scheduleId: head.scheduleId });
+      else chats.push({ header: head.header, title: head.title, updatedAt: mtimeMs, marks: NO_MARKS, working: head.working, scheduleId: head.scheduleId, ranLate: head.ranLate });
     }
     return { chats, damaged };
   };
@@ -331,7 +340,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
         chatId,
         disk
           ? { ...disk, updatedAt: Math.max(disk.updatedAt, updatedAt), working: false }
-          : { header, title: titleOf(events.map((h) => h.event)), updatedAt, marks: NO_MARKS, working: false, scheduleId: scheduleOf(events.map((h) => h.event)) },
+          : { header, title: titleOf(events.map((h) => h.event)), updatedAt, marks: NO_MARKS, working: false, ...runOf(events.map((h) => h.event)) },
       );
     }
     const visible = [...byId.values()].filter((c) => canSee(c.header, viewerId)).map(withMarks);

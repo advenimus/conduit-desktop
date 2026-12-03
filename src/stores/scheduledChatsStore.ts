@@ -3,6 +3,8 @@ import { invoke, listenSync, type UnlistenFn } from "../lib/electron";
 import { SCHEDULED_CHANGED_EVENT, type ScheduledChatView } from "../../electron/services/scheduled/scheduled-view";
 import type { ScheduleTiming } from "../../electron/services/scheduled/schedule-timing";
 import type { ApprovalMode, ChatProvider } from "../lib/chatEvents";
+import { unlockWaitText, waitsOnUnlock } from "../../electron/services/scheduled/run-notes";
+import { toast } from "../components/common/Toast";
 
 export type ScheduledChat = ScheduledChatView;
 
@@ -29,6 +31,21 @@ interface ScheduledChatsState {
 }
 
 let refreshes = 0;
+/** The scheduled chats whose due run waited for an unlock when last listed, so each wait is told once. */
+let waitingOnUnlock = new Set<string>();
+
+/** Tells the user of each run that has started waiting for an unlock since the last list. */
+function tellUnlockWaits(items: readonly ScheduledChat[]): void {
+  const now = new Set<string>();
+  for (const chat of items) {
+    if (!waitsOnUnlock(chat.waiting)) continue;
+    now.add(chat.id);
+    if (waitingOnUnlock.has(chat.id)) continue;
+    const { title, body } = unlockWaitText(chat.name, chat.waiting);
+    toast.warning(title, body);
+  }
+  waitingOnUnlock = now;
+}
 
 /** The signed-in account's scheduled chats as the main process lists them. Changes reject with a message for the user. */
 export const useScheduledChatsStore = create<ScheduledChatsState>((set, get) => ({
@@ -38,7 +55,9 @@ export const useScheduledChatsStore = create<ScheduledChatsState>((set, get) => 
     const asked = ++refreshes;
     try {
       const answer = await invoke<{ scheduled?: ScheduledChat[] } | null>("scheduled_list");
-      if (asked === refreshes && Array.isArray(answer?.scheduled)) set({ items: answer.scheduled });
+      if (asked !== refreshes || !Array.isArray(answer?.scheduled)) return;
+      set({ items: answer.scheduled });
+      tellUnlockWaits(answer.scheduled);
     } catch (err) {
       console.warn("[scheduled] could not list the scheduled chats", err);
     }

@@ -287,8 +287,8 @@ describe('the chat list over IPC', () => {
       status: 'saved',
       damaged: 0,
       chats: [
-        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true, paused: false, scheduleId: null },
-        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false, paused: false, scheduleId: null },
+        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true, paused: false, scheduleId: null, ranLate: false },
+        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false, paused: false, scheduleId: null, ranLate: false },
       ],
     });
   });
@@ -302,6 +302,19 @@ describe('the chat list over IPC', () => {
     await savedChat(saved, NEWER, 'by hand');
     const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string; scheduleId: string | null }> };
     expect(Object.fromEntries(chats.map((c) => [c.chatId, c.scheduleId]))).toEqual({ [OLDER]: schedule, [NEWER]: null });
+  });
+
+  it('lists whether a run of a scheduled chat ran late', async () => {
+    const { ipc, saved } = setup();
+    const schedule = 'f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11';
+    for (const [id, late] of [[OLDER, true], [NEWER, false]] as const) {
+      saved.begin({ chatId: id, provider: 'claude', ownerId: 'user-1', createdAt: 1 });
+      await saved.append(id, { type: 'scheduled_run', schedule_id: schedule, due: 1, ...(late ? { late: true as const } : {}) });
+      await saved.append(id, { type: 'user_message', text: 'check the backups' });
+    }
+    await savedChat(saved, FRESH, 'by hand');
+    const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string; ranLate: boolean }> };
+    expect(Object.fromEntries(chats.map((c) => [c.chatId, c.ranLate]))).toEqual({ [OLDER]: true, [NEWER]: false, [FRESH]: false });
   });
 
   it('lists a chat that was working when Conduit closed as paused, and carries on nothing until Continue', async () => {

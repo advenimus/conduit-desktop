@@ -88,6 +88,11 @@ export default function ChatRow({ entry, open, now, actions }: { entry: ChatList
             <IconSlot icon="clock" size={12} />
           </span>
         )}
+        {entry.ranLate && (
+          <span data-cv-chat-ran-late="" title="This run started late, once, for the run time it missed." className="mr-1 text-meta text-ink-faint">
+            Ran late
+          </span>
+        )}
         <span data-cv-chat-title="">{entry.title}</span>
       </ListRow>
     </div>

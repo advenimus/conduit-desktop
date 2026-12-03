@@ -66,6 +66,8 @@ export interface ChatListItem {
   paused: boolean;
   /** The scheduled chat this chat is a run of; null for a chat the user started. */
   scheduleId: string | null;
+  /** A run of a scheduled chat that started well after its run time. */
+  ranLate: boolean;
 }
 
 export interface ChatListAnswer {
@@ -239,6 +241,7 @@ async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
       running: deps.host.isRunning(c.header.chatId),
       paused: c.working && !deps.host.isOpen(c.header.chatId),
       scheduleId: c.scheduleId,
+      ranLate: c.ranLate,
     }));
   return { status: await deps.saved.status(), damaged, chats: items };
 }

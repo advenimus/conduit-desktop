@@ -19,7 +19,7 @@ const CARD = `${CHAT} [data-cv-chat-question]`;
 const DIALOG = '[role=dialog]';
 
 /** A daily run time two hours after the device's moved clock, on a whole minute: {hour, minute, due}. */
-async function dueInTwoHours(device) {
+export async function dueInTwoHours(device) {
   const at = new Date((await mainNow(device)) + 2 * HOUR);
   at.setSeconds(0, 0);
   return { hour: at.getHours(), minute: at.getMinutes(), due: at.getTime() };
@@ -28,12 +28,12 @@ async function dueInTwoHours(device) {
 const pad = (n) => String(n).padStart(2, '0');
 
 /** The runs of scheduled chats in the chat list, oldest first. */
-async function runs(ctx, device) {
+export async function runs(ctx, device) {
   const { chats } = await ctx.ui.invoke(device, 'chat_list');
   return chats.filter((c) => c.scheduleId).sort((a, b) => a.createdAt - b.createdAt);
 }
 
-function waitForRuns(ctx, device, count, label) {
+export function waitForRuns(ctx, device, count, label) {
   return ctx.ui.waitFor(async () => {
     const found = await runs(ctx, device);
     return found.length === count ? found : null;
@@ -46,13 +46,13 @@ async function passRunTime(device, due) {
   await sleepGap(device, Math.max(0, due - now) + MINUTE);
 }
 
-async function savedEvents(ctx, device, chatId) {
+export async function savedEvents(ctx, device, chatId) {
   return (await ctx.ui.invoke(device, 'chat_saved_read', { chatId })).chat?.events ?? [];
 }
 
 const agentText = (events) => events.filter((e) => e.type === 'text_delta').map((e) => e.text).join('');
 
-function setup(when, over = {}) {
+export function setup(when, over = {}) {
   return {
     name: 'Backup check',
     instructions: 'Check the backups on nas-01.',

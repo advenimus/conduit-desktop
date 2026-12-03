@@ -378,11 +378,11 @@ describe('the scheduled suite', () => {
       ['always-ask-in-run-waits', false],
       ['runs-with-window-closed', false],
       ['user-creates-without-question', false],
+      ['catch-up-once-after-sleep', false],
+      ['catch-up-once-after-restart', false],
+      ['waits-on-unlock', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'catch-up-once-after-sleep',
-      'catch-up-once-after-restart',
-      'waits-on-unlock',
       'agent-change-always-asks',
       'free-plan-no-runs',
       'plan-ends-runs-stop-kept',

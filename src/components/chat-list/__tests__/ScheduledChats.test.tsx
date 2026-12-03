@@ -39,6 +39,7 @@ function scheduled(more: Partial<ScheduledChat> = {}): ScheduledChat {
 }
 
 let list: ScheduledChat[];
+let ranLate: boolean;
 const initialChat = useChatStore.getState();
 const initialList = useChatListStore.getState();
 
@@ -46,10 +47,11 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   list = [scheduled()];
+  ranLate = false;
   invoke.mockReset();
   invoke.mockImplementation(async (channel: string) => {
     if (channel === "chat_list") {
-      const run = { chatId: RUN, provider: "claude", title: "Check the backups on nas-01.", createdAt: NOW, updatedAt: NOW, pinned: false, archived: false, live: false, running: false, paused: false, scheduleId: BACKUPS };
+      const run = { chatId: RUN, provider: "claude", title: "Check the backups on nas-01.", createdAt: NOW, updatedAt: NOW, pinned: false, archived: false, live: false, running: false, paused: false, scheduleId: BACKUPS, ranLate };
       return { status: "saved", damaged: 0, chats: [run] };
     }
     if (channel === "scheduled_list") return { scheduled: list };
@@ -90,6 +92,37 @@ describe("scheduled chats in the chat list", () => {
     const entry = title.closest<HTMLElement>("[data-cv-chat-entry]")!;
     expect(entry.closest("[data-cv-chat-group]")?.getAttribute("data-cv-chat-group")).toBe("today");
     expect(entry.querySelector("[data-cv-chat-scheduled]")).not.toBeNull();
+  });
+
+  it("notes in the list a run that ran late", async () => {
+    ranLate = true;
+    render(<ChatList />);
+    const entry = (await screen.findByText("Check the backups on nas-01.")).closest<HTMLElement>("[data-cv-chat-entry]")!;
+    expect(entry.querySelector("[data-cv-chat-ran-late]")).not.toBeNull();
+    expect(entry.textContent).toContain("Ran late");
+  });
+
+  it("an on-time run has no late note", async () => {
+    render(<ChatList />);
+    const entry = (await screen.findByText("Check the backups on nas-01.")).closest<HTMLElement>("[data-cv-chat-entry]")!;
+    expect(entry.querySelector("[data-cv-chat-ran-late]")).toBeNull();
+    expect(entry.textContent).not.toContain("Ran late");
+  });
+
+  it("tells the user once when a run waits for an unlock, and not for a run that waits on the last one", async () => {
+    const PATCH = "a1b2c3d4-3333-4a3c-9e55-2f0c1f6a7d10";
+    list = [scheduled({ waiting: { on: "previous_run", chatId: RUN } }), scheduled({ id: PATCH, name: "Patch report", waiting: { on: "vaults", vaults: [{ id: "v-work", name: "Work" }] } })];
+    render(<ChatList />);
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
+    expect(toast.warning).toHaveBeenCalledWith("Patch report waits for an unlock", "Its run is due. Unlock Work in Conduit to start it.");
+    await useScheduledChatsStore.getState().refresh();
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    list = [scheduled({ waiting: { on: "any_vault" } }), scheduled({ id: PATCH, name: "Patch report" })];
+    await useScheduledChatsStore.getState().refresh();
+    expect(toast.warning).toHaveBeenLastCalledWith("Backup check waits for an unlock", "Its run is due. Unlock a vault in Conduit to start it.");
+    list = [scheduled({ waiting: { on: "any_vault" } }), scheduled({ id: PATCH, name: "Patch report", waiting: { on: "vaults", vaults: [{ id: "v-work", name: "Work" }] } })];
+    await useScheduledChatsStore.getState().refresh();
+    expect(toast.warning).toHaveBeenCalledTimes(3);
   });
 
   it("says when a scheduled chat is paused, or what a due run waits for", async () => {

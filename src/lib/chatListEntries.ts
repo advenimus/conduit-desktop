@@ -45,6 +45,7 @@ export function chatListEntries(
       archived: item.archived,
       activity: activityOf(item, runningHere, waiting),
       ...(item.scheduleId ? { scheduled: true } : {}),
+      ...(item.scheduleId && item.ranLate ? { ranLate: true } : {}),
     }));
   const words = search ? search.query.toLowerCase().split(/\s+/).filter(Boolean) : [];
   const running = terminals

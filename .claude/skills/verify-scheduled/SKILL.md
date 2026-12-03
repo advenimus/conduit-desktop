@@ -22,9 +22,9 @@ the `verify` skill.
 | `run-pauses-on-needs-you` | runs | A run that needs the user pauses with "needs you", tells the desktop, still waits a day later while the next run waits for it, then the waiting run starts once. |
 | `always-ask-in-run-waits` | runs | In a Full auto run Looks and changes run; an always-ask action waits a day for the user. |
 | `runs-with-window-closed` | runs | A run starts with the window closed to the tray, and the tray shows when it needs you. |
-| `catch-up-once-after-sleep` | pending | A sleep over several firings gives exactly one late run, with a note. |
-| `catch-up-once-after-restart` | pending | The app off over several firings gives exactly one late run once it runs again. |
-| `waits-on-unlock` | pending | A run of a trusted vault not unlocked since start tells the user, then runs once after the unlock. |
+| `catch-up-once-after-sleep` | runs | A sleep over three run times gives exactly one run, for the newest, marked late: a "Ran late" note in the run and in its chat list row. |
+| `catch-up-once-after-restart` | runs | The app off over three run times gives exactly one late run once it runs again and its vault opens. |
+| `waits-on-unlock` | runs | After a restart where the start unlock was skipped and the window closed to the tray, a due run waits and one desktop notification says it waits for an unlock; once unlocked it runs once, late, and the notification goes away. |
 | `agent-change-always-asks` | pending | An agent creating or changing a schedule asks with Once or Deny only, in every mode. |
 | `user-creates-without-question` | runs | The user creates, changes and pauses a scheduled chat in the app with no question. |
 | `free-plan-no-runs` | pending | On Free scheduled runs are refused; on Pro and Team they run. |

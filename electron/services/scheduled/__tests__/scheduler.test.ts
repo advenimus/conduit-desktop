@@ -49,6 +49,7 @@ function world() {
   let saved: unknown[] = [];
   let viewer: string | null = 'user-1';
   const changed = vi.fn();
+  const unlock: string[] = [];
   const deps: SchedulerDeps = {
     store: {
       load: async () => structuredClone(saved),
@@ -72,9 +73,14 @@ function world() {
     viewer: () => viewer,
     vaults: { isOpen: (id) => open.has(id), anyOpen: () => open.size > 0 },
     changed,
+    unlockWaits: {
+      waits: ({ scheduleId, name, waiting }) => unlock.push(`waits ${scheduleId.slice(0, 8)} ${name} ${JSON.stringify(waiting)}`),
+      done: (scheduleId) => unlock.push(`done ${scheduleId.slice(0, 8)}`),
+    },
   };
   return {
     deps,
+    unlock,
     started,
     working,
     open,
@@ -119,7 +125,7 @@ describe('runs on a timer', () => {
       approvalMode: 'full_auto',
       reach: { kind: 'chosen', vaults: [HOME] },
       context: { kind: 'scheduled', name: 'Backup check' },
-      run: { scheduleId: id, due: at(2026, 12, 3, 9, 0) },
+      run: { scheduleId: id, due: at(2026, 12, 3, 9, 0), late: false },
     });
     expect(run.sent).toEqual(['Check the backups on nas-01.']);
     scheduler.stop();
@@ -179,6 +185,123 @@ describe('runs on a timer', () => {
     expect(scheduler.list()).toHaveLength(300);
     await pass(HOUR);
     expect(w.started).toHaveLength(300);
+    scheduler.stop();
+  });
+});
+
+describe('missed runs', () => {
+  it('after a sleep that missed several run times, starts exactly one run, late, for the newest', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    vi.setSystemTime(at(2026, 12, 6, 14, 0));
+    await scheduler.check();
+    expect(w.started.map((s) => s.options.run)).toEqual([{ scheduleId: scheduler.list()[0].id, due: at(2026, 12, 6, 9), late: true }]);
+    await pass(HOUR);
+    expect(w.started).toHaveLength(1);
+    expect(scheduler.list()[0].nextRunAt).toBe(at(2026, 12, 7, 9));
+    scheduler.stop();
+  });
+
+  it('after the app was off past several run times, starts one late run once it runs again', async () => {
+    const w = world();
+    const first = await running(w);
+    await first.create(setup());
+    first.stop();
+    vi.setSystemTime(at(2026, 12, 9, 7, 0));
+    const second = await running(w);
+    expect(w.started.map((s) => [s.options.run?.due, s.options.run?.late])).toEqual([[at(2026, 12, 8, 9), true]]);
+    second.stop();
+  });
+
+  it('a run at its time, or started with Run now, is not late', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    await pass(HOUR);
+    await scheduler.runNow(id);
+    expect(w.started.map((s) => s.options.run?.late)).toEqual([false, false]);
+    scheduler.stop();
+  });
+
+  it('a run that starts more than two minutes after its time is late; up to two minutes is on time', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await scheduler.create(setup({ name: 'Patch report', timing: { kind: 'daily', hour: 9, minute: 1 } }));
+    await pass(HOUR + 3 * MINUTE);
+    vi.setSystemTime(at(2026, 12, 3, 9, 3));
+    w.open.add('v-home');
+    await scheduler.check();
+    expect(w.started.map((s) => [s.options.run?.due, s.options.run?.late])).toEqual([
+      [at(2026, 12, 3, 9, 0), true],
+      [at(2026, 12, 3, 9, 1), false],
+    ]);
+    scheduler.stop();
+  });
+
+  it('a run that waited for a vault to open runs once, late', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(3 * DAY);
+    w.open.add('v-home');
+    await scheduler.check();
+    expect(w.started.map((s) => [s.options.run?.due, s.options.run?.late])).toEqual([[at(2026, 12, 5, 9), true]]);
+    scheduler.stop();
+  });
+});
+
+describe('a run that waits for an unlock', () => {
+  it('tells the user once when a due run starts waiting for a vault to be unlocked, and when it stops', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(2 * HOUR);
+    expect(w.unlock).toEqual([`waits 00000001 Backup check ${JSON.stringify({ on: 'vaults', vaults: [HOME] })}`]);
+    await pass(2 * DAY);
+    await scheduler.check();
+    expect(w.unlock).toHaveLength(1);
+    w.open.add('v-home');
+    await scheduler.check();
+    expect(w.unlock).toEqual([`waits 00000001 Backup check ${JSON.stringify({ on: 'vaults', vaults: [HOME] })}`, 'done 00000001']);
+    expect(w.started.map((s) => s.options.run?.late)).toEqual([true]);
+    scheduler.stop();
+  });
+
+  it('tells of a run that waits for any vault, and not of one that waits for its last run', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup({ reach: { kind: 'all' } }));
+    await pass(HOUR);
+    w.working.add(w.started[0].chatId);
+    await pass(DAY);
+    expect(w.unlock).toEqual([]);
+    w.working.clear();
+    w.open.clear();
+    await scheduler.check();
+    expect(w.unlock).toEqual([`waits 00000001 Backup check ${JSON.stringify({ on: 'any_vault' })}`]);
+    scheduler.stop();
+  });
+
+  it('a wait that ends without a run (paused, removed or signed out) is done too', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    const { id: other } = await scheduler.create(setup({ name: 'Patch report' }));
+    const { id: third } = await scheduler.create(setup({ name: 'Disk report' }));
+    await pass(2 * HOUR);
+    expect(w.unlock).toHaveLength(3);
+    await scheduler.setPaused(id, true);
+    await scheduler.remove(other);
+    expect(w.unlock.slice(3)).toEqual(['done 00000001', 'done 00000002']);
+    w.signIn('user-2');
+    await scheduler.check();
+    expect(w.unlock.slice(5)).toEqual([`done ${third.slice(0, 8)}`]);
     scheduler.stop();
   });
 });
@@ -419,7 +542,7 @@ describe('run now', () => {
     const scheduler = await running(w);
     const { id } = await scheduler.create(setup());
     const chatId = await scheduler.runNow(id);
-    expect(w.started.map((s) => [s.chatId, s.options.run])).toEqual([[chatId, { scheduleId: id, due: at(2026, 12, 3, 8) }]]);
+    expect(w.started.map((s) => [s.chatId, s.options.run])).toEqual([[chatId, { scheduleId: id, due: at(2026, 12, 3, 8), late: false }]]);
     expect(scheduler.list()[0].nextRunAt).toBe(at(2026, 12, 3, 9));
     scheduler.stop();
   });

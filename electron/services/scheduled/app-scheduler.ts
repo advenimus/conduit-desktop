@@ -16,6 +16,7 @@ import { createScheduledChatsStore } from './scheduled-chats-store.js';
 import { SCHEDULED_CHANGED_EVENT } from './scheduled-view.js';
 import { Scheduler } from './scheduler.js';
 import type { ScheduledIpcDeps } from '../../ipc/scheduled.js';
+import { outsideWindowUnlockWaits } from '../../ipc/tray.js';
 
 export const SCHEDULED_CHATS_DIR = path.join('chats', 'scheduled');
 const LOG = '[scheduled]';
@@ -44,6 +45,7 @@ export function appScheduler(): Scheduler {
       const win = state.getMainWindow();
       if (win && !win.isDestroyed()) win.webContents.send(SCHEDULED_CHANGED_EVENT);
     },
+    unlockWaits: outsideWindowUnlockWaits,
   });
   return scheduler;
 }
