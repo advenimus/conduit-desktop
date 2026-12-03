@@ -17,8 +17,10 @@ interface ChatState {
   pending: string | null;
   /** Why the last message could not be sent, for example no Claude Code installed. */
   sendError: string | null;
-  /** Sends the message, starting a chat on the provider first when none is open; false when it failed. */
-  send: (text: string, provider?: ChatProvider) => Promise<boolean>;
+  /** Sends the message, starting a chat on the chosen provider first when none is open; false when it failed. */
+  send: (text: string) => Promise<boolean>;
+  /** Picks the provider of the next chat; a chat keeps its provider once it started. */
+  chooseProvider: (provider: ChatProvider) => void;
   /** Closes the open chat and empties the pane. */
   newChat: () => Promise<void>;
   receive: (envelope: ChatEventEnvelope) => void;
@@ -30,11 +32,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   pending: null,
   sendError: null,
 
-  send: async (text, provider = "claude") => {
+  send: async (text) => {
     set({ pending: text, sendError: null });
     try {
       let chatId = get().chatId;
       if (!chatId) {
+        const provider = get().transcript.provider;
         chatId = (await invoke<{ chatId: string }>("chat_start", { provider })).chatId;
         set({ chatId, transcript: newTranscript(provider) });
       }
@@ -46,6 +49,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } finally {
       set({ pending: null });
     }
+  },
+
+  chooseProvider: (provider) => {
+    if (get().chatId === null) set({ transcript: newTranscript(provider), sendError: null });
   },
 
   newChat: async () => {

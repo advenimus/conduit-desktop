@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgentSessionTokens, AGENT_TOKEN_ENV } from '../../../agent-session-tokens.js';
 import { findInstall } from '../../providers/provider-check.js';
-import type { ChatEvent } from '../codex-chat-events.js';
+import type { ChatEvent } from '../../../chats/chat-events.js';
 import { CodexChats, type CodexChat } from '../codex-chats.js';
 
 interface CodexStandIn {
@@ -88,7 +88,11 @@ describe('a Codex chat', () => {
     const { host } = chats(s);
     const { events, onEvent } = recorder();
     const chat = await host.start({ model: null, onEvent });
-    await chat.send('SAY slow150 Hello from the stand-in model, streamed in parts.');
+    expect(chat.running).toBe(false);
+    const sent = chat.send('SAY slow150 Hello from the stand-in model, streamed in parts.');
+    expect(chat.running).toBe(true);
+    await sent;
+    expect(chat.running).toBe(false);
     expect(events[0]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.' });
     expect(reply(events)).toBe('Hello from the stand-in model, streamed in parts. ');
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });

@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import type { AgentSessionTokens } from '../../agent-session-tokens.js';
 import type { ChatStart } from '../providers/provider-help.js';
 import { CodexAppServer, type CodexTurn, type ThreadSetup } from './codex-app-server.js';
-import { chatEventsFor, type ChatEvent } from './codex-chat-events.js';
+import { chatEventsFor } from './codex-chat-events.js';
+import type { ChatEvent } from '../../chats/chat-events.js';
+import type { ProviderChat } from '../../chats/chat-host.js';
 import type { ConduitServer } from './codex-chat-settings.js';
 
 export interface CodexInstall {
@@ -41,7 +43,7 @@ interface RunningTurn {
   finish: () => void;
 }
 
-export class CodexChat {
+export class CodexChat implements ProviderChat {
   private turn: RunningTurn | null = null;
   private ended = false;
   private readonly unlisten: () => void;
@@ -59,6 +61,11 @@ export class CodexChat {
       },
       exit: () => this.end(STOPPED),
     });
+  }
+
+  /** A reply is in flight. */
+  get running(): boolean {
+    return this.turn !== null;
   }
 
   /** Sends the user's message; settles when the reply has ended. */

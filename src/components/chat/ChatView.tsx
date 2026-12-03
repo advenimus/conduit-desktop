@@ -1,13 +1,17 @@
 import { useEffect } from "react";
-import { EmptyState, IconButton, Spinner } from "../ui";
+import { EmptyState, IconButton, SegmentedControl, Spinner, type SegmentOption } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
-import type { ChatTranscript } from "../../lib/chatEvents";
+import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages from "./ChatMessages";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
+const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
+  { value: "claude", label: "Claude" },
+  { value: "codex", label: "Codex" },
+];
 
 function Status({ transcript, open, busy }: { transcript: ChatTranscript; open: boolean; busy: boolean }) {
   if (busy) {
@@ -51,6 +55,7 @@ export default function ChatView() {
   const sendError = useChatStore((s) => s.sendError);
   const send = useChatStore((s) => s.send);
   const newChat = useChatStore((s) => s.newChat);
+  const chooseProvider = useChatStore((s) => s.chooseProvider);
 
   useEffect(() => listenForChatEvents(), []);
 
@@ -68,6 +73,18 @@ export default function ChatView() {
             title={`Chat with ${name}`}
             description={`${name} runs on your own install and can use only Conduit's tools.`}
             className="h-full justify-center px-6"
+            action={
+              chatId === null && (
+                <SegmentedControl
+                  data-cv-chat-provider-choice=""
+                  aria-label="Provider"
+                  className="mt-2"
+                  options={PROVIDER_OPTIONS}
+                  value={transcript.provider}
+                  onChange={chooseProvider}
+                />
+              )
+            }
           />
         ) : (
           <ChatMessages transcript={transcript} pending={pending} />

@@ -9,7 +9,7 @@ import { getDataDir, getEnvConfig, getSocketPath } from '../../env-config.js';
 import { agentSessionTokens } from '../../agent-session-tokens.js';
 import { findInstall } from '../providers/provider-check.js';
 import { CodexChats, type CodexChat } from '../codex/codex-chats.js';
-import type { ChatEvent } from '../codex/codex-chat-events.js';
+import type { ChatEvent } from '../../chats/chat-events.js';
 
 /** Conduit's own folder for Codex chats, apart from the terminal agent's folder and the user's projects. */
 export const CODEX_CHAT_FOLDER = 'codex-chat';
@@ -41,27 +41,33 @@ function panelEvent(event: ChatEvent): ChatEngineEvent | null {
   }
 }
 
+/** Codex chats on the user's own Codex, in Conduit's own folder, each with Conduit's MCP server. */
+export function appCodexChats(engineManager: Pick<EngineManager, 'getMcpServerPath'>): CodexChats {
+  return new CodexChats({
+    install: () => findInstall('codex'),
+    chatFolder: path.join(getDataDir(), CODEX_CHAT_FOLDER),
+    conduitServer: (tokenEnv) => {
+      const mcpPath = engineManager.getMcpServerPath();
+      if (!mcpPath) return null;
+      return {
+        command: 'node',
+        args: [mcpPath],
+        env: { CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
+      };
+    },
+    tokens: agentSessionTokens,
+  });
+}
+
 export class CodexEngine implements ChatEngine {
   readonly engineType: EngineType = 'codex';
 
   private readonly open = new Map<string, OpenChat>();
   private readonly chats: CodexChats;
 
-  constructor(engineManager: EngineManager) {
-    this.chats = new CodexChats({
-      install: () => findInstall('codex'),
-      chatFolder: path.join(getDataDir(), CODEX_CHAT_FOLDER),
-      conduitServer: (tokenEnv) => {
-        const mcpPath = engineManager.getMcpServerPath();
-        if (!mcpPath) return null;
-        return {
-          command: 'node',
-          args: [mcpPath],
-          env: { CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
-        };
-      },
-      tokens: agentSessionTokens,
-    });
+  /** `chats` is the app's one set of Codex chats, shared with the Chat tab's chat host. */
+  constructor(engineManager: EngineManager, chats: CodexChats = appCodexChats(engineManager)) {
+    this.chats = chats;
   }
 
   async initialize(): Promise<void> {}

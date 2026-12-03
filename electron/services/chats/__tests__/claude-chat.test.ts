@@ -211,6 +211,22 @@ describe("the chat's start and end", () => {
   });
 });
 
+describe('stopping a reply', () => {
+  it('asks Claude to stop the running reply, and does nothing when none runs', async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake);
+    await chat.interrupt();
+    expect(fake.interrupted).toBe(0);
+    await chat.send('hi');
+    await chat.interrupt();
+    expect(fake.interrupted).toBe(1);
+    fake.emit({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: 's-1' });
+    await settle();
+    await chat.interrupt();
+    expect(fake.interrupted).toBe(1);
+  });
+});
+
 describe('tool calls before the chat can ask the user', () => {
   it('refuses every call with a note for the agent and never returns the offered "always allow" rule', async () => {
     const fake = fakeQuery();

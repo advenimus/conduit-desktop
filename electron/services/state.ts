@@ -29,7 +29,8 @@ import { withStartupPathMoved } from '../ipc/startup-vault-core.js';
 import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { EngineManager } from './ai/engines/engine-manager.js';
-import { CodexEngine } from './ai/engines/codex-engine.js';
+import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
+import { codexChatFactory } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
@@ -197,9 +198,13 @@ export class AppState {
     followSessionEnds(this.mcpConnections, [this.terminalManager, this.rdpManager, this.vncManager, this.webManager, this.commandExecutor]);
 
     // Register engine adapters
-    this.engineManager.register(new CodexEngine(this.engineManager));
+    const codexChats = appCodexChats(this.engineManager);
+    this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
     this.chatHost = new ChatHost(
-      { claude: claudeChatFactory({ mcpServerPath: () => this.engineManager.getMcpServerPath(), dataDir: () => this.getDataDir() }) },
+      {
+        claude: claudeChatFactory({ mcpServerPath: () => this.engineManager.getMcpServerPath(), dataDir: () => this.getDataDir() }),
+        codex: codexChatFactory(codexChats),
+      },
       (envelope) => {
         const win = getMainWindow();
         if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, envelope);

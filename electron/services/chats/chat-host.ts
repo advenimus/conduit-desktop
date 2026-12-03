@@ -6,8 +6,14 @@ import type { ChatEvent, ChatEventEnvelope, ChatProvider } from './chat-events.j
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
-  /** Sends the user's message; rejects with a message for the user when the chat cannot take it. */
+  /**
+   * Sends the user's message; rejects with a message for the user when the chat cannot take it. It may
+   * settle when the provider took the message (Claude) or when the reply ended (Codex); the reply
+   * itself arrives as events either way.
+   */
   send(text: string): Promise<void>;
+  /** Stops the running reply, if any. */
+  interrupt(): Promise<void>;
   /** Ends the provider process and anything the chat holds. */
   close(): void;
   /** A reply is in flight. */
@@ -36,9 +42,17 @@ export class ChatHost {
   }
 
   async send(chatId: string, text: string): Promise<void> {
+    await this.open(chatId).send(text);
+  }
+
+  async interrupt(chatId: string): Promise<void> {
+    await this.open(chatId).interrupt();
+  }
+
+  private open(chatId: string): ProviderChat {
     const chat = this.chats.get(chatId);
     if (!chat) throw new Error('This chat is not open.');
-    await chat.send(text);
+    return chat;
   }
 
   close(chatId: string): void {

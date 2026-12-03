@@ -78,6 +78,20 @@ describe("the chat in the Chat tab", () => {
     expect(screen.getAllByText("Which hosts are down?")).toHaveLength(1);
   });
 
+  it("starts a Codex chat when Codex is chosen, shown the same way", async () => {
+    render(<ChatView />);
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(screen.getByText("Chat with Codex")).toBeInTheDocument();
+    typeAndSend("hello");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "hello" }));
+    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex" });
+    emit("chat-1", { type: "user_message", text: "hello" });
+    emit("chat-1", { type: "text_delta", text: "Hi from Codex." });
+    expect(screen.getByText("Hi from Codex.")).toBeInTheDocument();
+    expect(document.querySelector("[data-cv-chat-provider]")?.textContent).toContain("Codex");
+    expect(screen.queryByRole("radio", { name: "Claude" })).not.toBeInTheDocument();
+  });
+
   it("keeps the next message in the same chat", async () => {
     render(<ChatView />);
     typeAndSend("one");

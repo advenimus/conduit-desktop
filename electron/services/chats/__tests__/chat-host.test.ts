@@ -7,6 +7,10 @@ class FakeChat implements ProviderChat {
   sent: string[] = [];
   closed = false;
   running = false;
+  interrupted = 0;
+  async interrupt() {
+    this.interrupted += 1;
+  }
   constructor(readonly chatId: string, readonly emit: (e: ChatEvent) => void) {}
   async send(text: string) {
     this.sent.push(text);
@@ -62,6 +66,15 @@ describe('the chats the host runs', () => {
     await expect(h.send(a, 'hi')).rejects.toThrow(/not open/);
     h.closeAll();
     expect(made[1].closed).toBe(true);
+  });
+
+  it("stops only the named chat's reply", async () => {
+    const { h, made } = host();
+    const a = h.start('claude');
+    h.start('claude');
+    await h.interrupt(a);
+    expect(made.map((c) => c.interrupted)).toEqual([1, 0]);
+    await expect(h.interrupt('chat-9')).rejects.toThrow(/not open/);
   });
 
   it('refuses a provider it cannot run', () => {

@@ -10,6 +10,7 @@ import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
 import type { ChatEvent } from './chat-events.js';
 import { ClaudeStream } from './claude-stream.js';
 import { InputQueue } from './input-queue.js';
+import type { ProviderChat } from './chat-host.js';
 
 export interface ClaudeChatDeps {
   query: (args: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
@@ -41,7 +42,7 @@ interface Running {
   launch: AgentLaunchToken;
 }
 
-export class ClaudeChat {
+export class ClaudeChat implements ProviderChat {
   private process: Running | null = null;
   private turnRunning = false;
   private ended = false;
@@ -64,6 +65,10 @@ export class ClaudeChat {
     this.turnRunning = true;
     running.input.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null } as SDKUserMessage);
     this.emit({ type: 'user_message', text });
+  }
+
+  async interrupt(): Promise<void> {
+    if (this.process && this.turnRunning) await this.process.query.interrupt();
   }
 
   close(): void {

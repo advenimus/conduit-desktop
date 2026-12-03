@@ -2,21 +2,7 @@
 // shared by Claude and Codex chats.
 
 import { providerHelp } from '../providers/provider-help.js';
-
-/**
- * The provider-neutral chat events. Kept here, in the same shape, until the shared chat module joins
- * this file; only the kinds a Codex chat sends are listed.
- */
-export type ChatEvent =
-  | { type: 'user_message'; text: string }
-  | { type: 'text_delta'; text: string }
-  | { type: 'thinking' }
-  | { type: 'tool_call'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean }
-  | { type: 'turn_ended'; outcome: 'done' }
-  | { type: 'turn_ended'; outcome: 'error'; message: string }
-  | { type: 'notice'; text: string }
-  | { type: 'ended'; message?: string };
+import type { ChatEvent } from '../../chats/chat-events.js';
 
 type Params = Record<string, unknown>;
 

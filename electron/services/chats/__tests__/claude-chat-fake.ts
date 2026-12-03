@@ -12,6 +12,7 @@ export interface FakeQuery {
   /** The user messages the chat pushed into the newest query's prompt so far. */
   prompts(): Promise<string[]>;
   closed: number;
+  interrupted: number;
   query: (args: Recorded) => unknown;
 }
 
@@ -21,6 +22,7 @@ export function fakeQuery(account: unknown = {}): FakeQuery {
   const fake: FakeQuery = {
     calls,
     closed: 0,
+    interrupted: 0,
     emit: (msg) => push({ value: msg, done: false }),
     finish: (error) => push(error ?? { value: undefined, done: true }),
     async prompts() {
@@ -46,6 +48,7 @@ export function fakeQuery(account: unknown = {}): FakeQuery {
         return: async () => ({ value: undefined, done: true }),
         close: () => { fake.closed += 1; push({ value: undefined, done: true }); },
         accountInfo: async () => account,
+        interrupt: async () => { fake.interrupted += 1; },
       };
     },
   };
