@@ -246,6 +246,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens and the agent tools act on. The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. "Lock Current Vault" locks only the vault in front; the Lock shortcut, closing the window, the idle lock and the screen lock still lock every vault. Closing the vault in front brings the selected personal vault back if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
 - With several vaults open, each personal vault keeps its own device lease, heartbeat and soft lock. On Free, another device taking one vault locks only that vault here; a vault behind the one in front shows a short notice instead of the blocking dialog. When the account's device cap locks every personal vault of this device at once, one notice is shown. An agent question about a vault is denied only when that vault locks
 - Each team vault keeps its own sync and its own cloud lock (Pro)
+- Each open personal vault keeps its own backups: local backup, cloud backup, the file watcher of a vault opened in place, and the master password they use. Locking a vault, or another device taking it, stops only that vault's backups; the others keep running. Settings > Backup and the backup status show the selected personal vault's backups
 
 ### Quick Unlock (Biometric)
 - **Touch ID / Apple Watch unlock** (macOS): Unlock personal vaults using Touch ID, Apple Watch, or system password instead of re-entering the master password
@@ -294,7 +295,8 @@ A structured memory that agents and the user build up about every asset. Data co
 ### Local Backup
 - Encrypted local folder backup with AES-256-GCM (domain-separated from cloud/vault encryption)
 - User-selectable backup folder via native OS folder picker
-- Debounced automatic backup on vault mutation (5s after last change)
+- Debounced automatic backup on vault mutation (5s after last change), for each open vault on its own
+- One backup folder for every vault: each file carries its vault's id, so two vaults never replace each other's backups, and each vault lists and prunes only its own (files from before this keep showing for every vault)
 - Manual "Backup Now" trigger
 - Configurable retention period (default 30 days) with automatic pruning
 - Atomic writes (write to .tmp, then rename) for crash safety
@@ -415,6 +417,7 @@ Whole-file encrypted backups to the server's `vaults` storage bucket. This is a 
 - Periodic automatic backup and manual trigger
 - Mutation tracking for incremental backups
 - Restore from cloud backup with master password validation
+- A restore (cloud or local) goes into the vault the backup came from, read from the backup itself: into that vault when it is open, even behind another vault, and only that vault is locked for a whole-file replace. A backup is never written over another vault, open or closed; such a restore is refused with "This backup is of another vault. Open and unlock the vault it came from, then restore it again."
 - Restoring into the vault the sync engine is running offers a preview, a rollback, or restore as a new vault (a plain file overwrite would be undone by the next merge). A synced vault that is not open is refused with "Open and unlock this vault first". Private vaults (inside the data folder) keep the whole-file replace
 - Enable/disable toggle (persisted in vault metadata); the new-vault form's "cloud backup" box (checked by default on Pro and Team) turns it on at creation, and a vault turned on while empty uploads its first backup after its first edit, so no backup is of an empty vault
 - Backup snapshot names carry milliseconds and a random tag, so two uploads in the same second each keep a snapshot

@@ -77,7 +77,6 @@ const fakeState = {
   currentVaultPath: path.join(tmp, 'default.conduit'),
   currentMasterPassword: null as string | null,
   vault: { isUnlocked: () => world.held.has(fakeState.currentVaultPath) },
-  backupVault: null as unknown,
   teamVaultManager: { getActiveVault: () => null, getActiveVaultId: () => null, openVaultIds: () => [] },
   appSync: {
     lineageForPath: async (p: string) => LINEAGE[p] ?? null,
@@ -95,7 +94,6 @@ const fakeState = {
   },
   getMainWindow: () => null,
 };
-fakeState.backupVault = fakeState.vault;
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => fakeState } }));
 
 const events = await import('../vault-events.js');
@@ -204,7 +202,7 @@ describe('choosing the startup vaults one by one', () => {
     expect(world.settings.startup_vault).toEqual([work, home]);
   });
 
-  it('turning it on for a second vault keeps the first one\'s, and seals the password of the vault in front only', async () => {
+  it('turning it on for a second vault keeps the first one\'s saved unlock', async () => {
     world.settings = { startup_vault: work };
     world.entries.delete('L2');
     fakeState.currentVaultPath = HOME;
@@ -215,17 +213,5 @@ describe('choosing the startup vaults one by one', () => {
     expect(world.entries.get('L1')?.password).toBe('work-pw');
     expect(world.entries.get('L2')?.password).toBe('home-typed');
     expect(world.settings.startup_vault).toEqual([work, home]);
-  });
-
-  it('refuses to seal while the password held is another vault\'s', async () => {
-    fakeState.currentVaultPath = HOME;
-    world.held.add(HOME);
-    fakeState.currentMasterPassword = 'work-typed';
-    fakeState.backupVault = { other: true };
-    try {
-      await expect(call('auto_unlock_enable', { proof: { kind: 'password', password: 'work-typed' } })).rejects.toThrow('Unlock the vault again to turn this on.');
-    } finally {
-      fakeState.backupVault = fakeState.vault;
-    }
   });
 });

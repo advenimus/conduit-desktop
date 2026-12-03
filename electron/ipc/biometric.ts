@@ -20,10 +20,8 @@ import {
   resolveBiometricKeys,
 } from './biometric-lineage.js';
 import { openPersonalAndFinish, parseUnlockOptions } from './vault-unlock.js';
-import { selectedVaultPassword } from './selected-vault-password.js';
 
 const UNLOCK_REASON = 'Unlock your Conduit vault';
-const UNLOCK_AGAIN_MESSAGE = 'Unlock this vault again to set up Quick Unlock.';
 const NOT_SELECTED_MESSAGE = 'This vault is no longer selected. Choose it again to unlock it.';
 
 function record(args: unknown): Readonly<Record<string, unknown>> {
@@ -74,9 +72,10 @@ export function registerBiometricHandlers(): void {
    * Must be called while the vault is unlocked (master password available).
    */
   ipcMain.handle('biometric_enable', async () => {
-    if (!state.vault.isUnlocked()) throw new Error('Vault must be unlocked to enable biometric');
-    const password = selectedVaultPassword(state);
-    if (!password) throw new Error(UNLOCK_AGAIN_MESSAGE);
+    const password = state.currentMasterPassword;
+    if (!state.vault.isUnlocked() || !password) {
+      throw new Error('Vault must be unlocked to enable biometric');
+    }
     await biometric.storePassword(await currentBiometricKey(state), password);
   });
 

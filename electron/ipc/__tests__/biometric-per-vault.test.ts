@@ -37,7 +37,6 @@ const fakeState = {
   currentVaultPath: WORK,
   unlocked: false,
   vault: vaultObject,
-  backupVault: vaultObject as unknown,
   currentMasterPassword: null as string | null,
   appSync: {
     lineageForPath: async (p: string) => LINEAGE[p] ?? null,
@@ -66,7 +65,6 @@ beforeEach(() => {
   opened.length = 0;
   fakeState.currentVaultPath = WORK;
   fakeState.unlocked = false;
-  fakeState.backupVault = vaultObject;
   fakeState.currentMasterPassword = null;
 });
 
@@ -91,15 +89,11 @@ describe('Touch ID per vault', () => {
     expect(opened).toEqual([]);
   });
 
-  it('setting it up stores the selected vault\'s own password, and never another vault\'s', async () => {
+  it('setting it up stores the selected vault\'s password under that vault\'s own key', async () => {
     fakeState.currentVaultPath = HOME;
     fakeState.unlocked = true;
     fakeState.currentMasterPassword = 'home-pw';
     await call('biometric_enable');
     expect(stored.get('lineage:L2')).toBe('home-pw');
-    stored.delete('lineage:L2');
-    fakeState.backupVault = { another: 'vault' };
-    await expect(call('biometric_enable')).rejects.toThrow('Unlock this vault again');
-    expect(stored.has('lineage:L2')).toBe(false);
   });
 });

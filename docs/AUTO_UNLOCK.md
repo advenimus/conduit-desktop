@@ -941,6 +941,6 @@ Several vaults can be open together, so several can open at startup, each with i
 
 **Saved unlocks per vault.** A stale saved password, release, Make my own copy, Remove from Recents and "Stop Opening at Startup" forget only that vault's entry. Sign-out, any change of account, Clear All and a seal refused by a weak store still forget every entry.
 
-**Touch ID per vault.** `biometric_unlock` takes the `vaultPath` the unlock screen shows and refuses before any prompt when another vault is selected by then. It opens the selected vault with that vault's own entry only. Turning Touch ID or automatic unlock on seals the selected vault's password only while the password held belongs to it (it follows the vault unlocked last); otherwise it is refused and the user unlocks that vault again.
+**Touch ID per vault.** `biometric_unlock` takes the `vaultPath` the unlock screen shows and refuses before any prompt when another vault is selected by then. It opens the selected vault with that vault's own entry only. Turning Touch ID or automatic unlock on seals the selected vault's own master password: each open vault holds its own (`electron/services/vault/vault-backup-set.ts`), so it is never the password of the vault unlocked last.
 
 **Live.** `startup` scenario `several-vaults-at-start`: two vaults with a saved unlock open by themselves at start, each once, with a lease each; a third set to open at start asks for its own password.

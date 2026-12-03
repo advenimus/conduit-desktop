@@ -72,9 +72,7 @@ async function checkProof(deps: EnableDeps, proof: EnableProof, lineageId: strin
 
 export async function enableAutoUnlock(deps: EnableDeps, proof: EnableProof): Promise<void> {
   const held = deps.masterPassword();
-  if (!deps.isPersonalUnlocked()) throw new Error(NOT_UNLOCKED_MESSAGE);
-  // With several vaults open, the password held may be another vault's: this one must be unlocked again.
-  if (held === null) throw new Error(PROOF_EXPIRED_MESSAGE);
+  if (!deps.isPersonalUnlocked() || held === null) throw new Error(NOT_UNLOCKED_MESSAGE);
   const lineageId = await deps.currentLineage();
   if (lineageId === null) throw new Error("Conduit couldn't identify this vault. Try again after it finishes opening.");
   await checkProof(deps, proof, lineageId, held);

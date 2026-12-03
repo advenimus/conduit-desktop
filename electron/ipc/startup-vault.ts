@@ -34,7 +34,6 @@ import { openPersonalAndFinish } from './vault-unlock.js';
 import { parseAutoUnlockArgs, runAutoUnlock } from './auto-unlock-open.js';
 import { enableAutoUnlock, parseProof } from './auto-unlock-enable.js';
 import { isBiometricEnabledForPath } from './biometric-lineage.js';
-import { selectedVaultPassword } from './selected-vault-password.js';
 import { watchAccountChange, type AutoUnlockEvent, type LifecycleDeps } from './auto-unlock-lifecycle.js';
 
 export const STARTUP_AGAIN_EVENT = 'vault-startup-again';
@@ -267,7 +266,7 @@ function enableDeps(state: AppState) {
         return state.appSync.currentLineageId();
       }
     },
-    masterPassword: () => selectedVaultPassword(state),
+    masterPassword: () => state.currentMasterPassword,
     hasRecentUnlock: (lineageId: string) => recentUnlock !== null && recentUnlock.lineageId === lineageId && Date.now() - recentUnlock.at < PROOF_WINDOW_MS,
     clearRecentUnlock: () => {
       recentUnlock = null;

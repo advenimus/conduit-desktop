@@ -69,7 +69,6 @@ const fakeState = {
   currentVaultPath: path.join(tmp, 'default.conduit'),
   currentMasterPassword: null as string | null,
   vault: { isUnlocked: () => fakeState.currentMasterPassword !== null },
-  backupVault: null as unknown,
   teamVaultManager: { getActiveVault: () => null, getActiveVaultId: () => null, openVaultIds: () => [] },
   appSync: { lineageForPath: async () => world.lineage, currentLineageId: () => world.lineage, heldForPath: () => null },
   authService: {
@@ -83,7 +82,6 @@ const fakeState = {
   },
   getMainWindow: () => null,
 };
-fakeState.backupVault = fakeState.vault;
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => fakeState } }));
 
 const events = await import('../vault-events.js');
