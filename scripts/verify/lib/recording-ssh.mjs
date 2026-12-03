@@ -6,7 +6,7 @@ import { newHostKey } from './ssh-host-key.mjs';
 
 const require = createRequire(import.meta.url);
 
-/** Starts the server on 127.0.0.1 with a free port. Returns {port, received(), close()}. */
+/** Starts the server on 127.0.0.1 with a free port. Returns {port, received(), dropClients(), close()}. */
 export async function startRecordingSsh() {
   const { Server } = require('ssh2');
   const hostKey = newHostKey();
@@ -36,6 +36,10 @@ export async function startRecordingSsh() {
   return {
     port: server.address().port,
     received: () => received,
+    /** Ends every connection from the server's side, as a server that goes away does; it keeps listening. */
+    dropClients: () => {
+      for (const c of clients) c.end();
+    },
     close: () =>
       new Promise((resolve) => {
         for (const c of clients) c.end();

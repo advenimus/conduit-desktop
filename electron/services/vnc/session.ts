@@ -12,6 +12,7 @@
 
 import { BrowserWindow } from 'electron';
 import { VncWsBridgeManager, type WsBridge } from './ws-bridge.js';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 export interface VncConfig {
   host: string;
@@ -51,10 +52,13 @@ export class VncSession {
   private _width = 0;
   private _height = 0;
   private _serverName = '';
+  private readonly onEnded: () => void;
 
-  constructor(id: string, config: VncConfig) {
+  /** onEnded: the window's viewer lost the server, from either side. */
+  constructor(id: string, config: VncConfig, onEnded: () => void = () => {}) {
     this.id = id;
     this._config = config;
+    this.onEnded = onEnded;
   }
 
   get state(): VncSessionState {
@@ -136,6 +140,7 @@ export class VncSession {
         });
       }
     }
+    this.onEnded();
   }
 
   /**
@@ -170,8 +175,9 @@ export class VncSession {
 
 const MCP_REQUEST_TIMEOUT_MS = 10_000;
 
-export class VncSessionManager {
+export class VncSessionManager implements EndsSessions {
   private _sessions: Map<string, VncSession> = new Map();
+  private readonly ends = new SessionEnds();
   private _bridgeManager = new VncWsBridgeManager();
   private _pendingMcpRequests: Map<string, PendingMcpRequest> = new Map();
   private _mcpRequestCounter = 0;
@@ -194,9 +200,19 @@ export class VncSessionManager {
     if (this._sessions.has(id)) {
       throw new Error(`VNC session already exists: ${id}`);
     }
-    const session = new VncSession(id, config);
+    const session: VncSession = new VncSession(id, config, () => this.ended(id, session));
     this._sessions.set(id, session);
     return session;
+  }
+
+  /** Hears every session that ends: the server or the connection goes away, or it is disconnected. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
+  }
+
+  /** A session the server ended stays held, so its tab can show why, until it is disconnected. */
+  private ended(id: string, session: VncSession): void {
+    if (this._sessions.get(id) === session) this.ends.report(id, session);
   }
 
   async connect(id: string): Promise<{ wsUrl: string }> {
@@ -208,6 +224,7 @@ export class VncSessionManager {
     const session = this._sessions.get(id);
     if (session) {
       session.disconnect(this._bridgeManager);
+      this.ended(id, session);
       this._sessions.delete(id);
     }
   }

@@ -41,6 +41,7 @@ import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
 import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } from './session-record.js';
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
+import { followSessionEnds } from './session-ends.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
 import { lockWhenAccountEnds } from '../ipc/sign-out-lock.js';
@@ -189,6 +190,7 @@ export class AppState {
     this.commandExecutor = new CommandExecutor();
     this.backups = this.createBackups();
     this.backupAccount = { cloudSync: new CloudSyncService(this.authService, () => {}), localBackup: new LocalBackupService(() => {}) };
+    followSessionEnds(this.mcpConnections, [this.terminalManager, this.rdpManager, this.vncManager, this.webManager, this.commandExecutor]);
 
     // Register engine adapters
     this.engineManager.register(new ClaudeCodeEngine(this.engineManager));

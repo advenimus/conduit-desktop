@@ -85,7 +85,6 @@ export function registerWebHandlers(): void {
 
   ipcMain.handle('web_session_close', async (_e, args) => {
     const { sessionId } = args ?? {};
-    state.mcpConnections.delete(sessionId);
     state.webManager.closeSession(sessionId);
   });
 

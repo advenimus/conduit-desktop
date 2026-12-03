@@ -16,6 +16,7 @@ import type { RdpEngine, RdpEngineConfig, RdpBitmapUpdate, CursorUpdate, Clipboa
 import { createRdpEngine } from './engines/factory.js';
 import { clipboardCall, readClipboardFiles, writeClipboardFiles, clipboardHasFiles } from './clipboard-files.js';
 import * as input from './input.js';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 /** How long after our own clipboard write lands to skip local→remote sync. */
 const ECHO_SUPPRESS_MS = 2000;
@@ -45,6 +46,7 @@ export class RdpSession {
   private frameBuffer: FrameBuffer;
   private engine: RdpEngine | null = null;
   private readonly getWindow: () => RdpWindow | null;
+  private readonly onEnded: () => void;
 
   /** Batch frame emissions — accumulates bitmap updates within a 2ms window */
   private frameEmitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,9 +77,11 @@ export class RdpSession {
   /** Current desktop scale factor (100 = 1x, 200 = 2x Retina, etc.) */
   private currentScaleFactor = 100;
 
-  constructor(id: string, config: RdpEngineConfig, getWindow: () => RdpWindow | null = () => null) {
+  /** onEnded: the connection closed after it was up, from either side. */
+  constructor(id: string, config: RdpEngineConfig, getWindow: () => RdpWindow | null = () => null, onEnded: () => void = () => {}) {
     this.id = id;
     this.getWindow = getWindow;
+    this.onEnded = onEnded;
     this.config = config;
     this.frameBuffer = new FrameBuffer(config.width, config.height);
     this.currentScaleFactor = config.desktopScaleFactor ?? 100;
@@ -136,6 +140,8 @@ export class RdpSession {
           // If we're still waiting to resolve the connect promise, this is unexpected
           if (wasConnecting) {
             reject(new Error(error || 'Connection closed during setup'));
+          } else {
+            this.onEnded();
           }
         },
         // Resize callback (server-initiated after display control resize)
@@ -1149,8 +1155,9 @@ function buttonToNumber(button: input.MouseButton): number {
 /**
  * RDP session manager — holds all active sessions.
  */
-export class RdpSessionManager {
+export class RdpSessionManager implements EndsSessions {
   private sessions = new Map<string, RdpSession>();
+  private readonly ends = new SessionEnds();
 
   constructor(private readonly getWindow: () => RdpWindow | null = () => null) {}
 
@@ -1159,11 +1166,21 @@ export class RdpSessionManager {
     return this.sessions.get(sessionId);
   }
 
+  /** Hears every session that ends: the server disconnects it, the connection drops, or it is removed. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
+  }
+
   /** Create and store a new session */
   create(sessionId: string, config: RdpEngineConfig): RdpSession {
-    const session = new RdpSession(sessionId, config, this.getWindow);
+    const session: RdpSession = new RdpSession(sessionId, config, this.getWindow, () => this.ended(sessionId, session));
     this.sessions.set(sessionId, session);
     return session;
+  }
+
+  /** A session ended by the server stays held, so its tab can show why, until it is removed. */
+  private ended(sessionId: string, session: RdpSession): void {
+    if (this.sessions.get(sessionId) === session) this.ends.report(sessionId, session);
   }
 
   /** Remove a session */
@@ -1171,6 +1188,8 @@ export class RdpSessionManager {
     const session = this.sessions.get(sessionId);
     if (session) {
       await session.disconnect();
+      if (this.sessions.get(sessionId) !== session) return;
+      this.ended(sessionId, session);
       this.sessions.delete(sessionId);
     }
   }

@@ -1,7 +1,7 @@
 /**
- * The open-session list behind connection_list: live sessions from the session record, each with
- * the vault it was opened from, then the saved assets of every open vault the list reaches that
- * are not open.
+ * The open-session list behind connection_list: the sessions in the session record (a session that
+ * ends leaves it), each with the vault it was opened from, then the saved assets of every open vault
+ * the list reaches that are not open.
  */
 
 import type { AppState } from '../services/state.js';
@@ -35,16 +35,6 @@ export interface ConnectionListing {
 
 /** Web sessions are listed from the web manager; command runs are not listed. */
 const LISTED_SEPARATELY: ReadonlySet<string> = new Set(['web', 'command']);
-
-function isLive(state: AppState, c: SessionRecord): boolean {
-  switch (c.connection_type) {
-    case 'rdp': return !!state.rdpManager.get(c.session_id)?.isConnected();
-    case 'vnc': return !!state.vncManager.get(c.session_id)?.isConnected;
-    case 'web': return state.webManager.listSessions().some((s) => s.id === c.session_id);
-    case 'command': return true;
-    default: return state.terminalManager.isConnected(c.session_id);
-  }
-}
 
 function hostOf(url: string): string {
   try { return new URL(url).hostname; } catch { return url; }
@@ -97,10 +87,6 @@ export function listConnections(
   };
   const named = reached.ref();
   const listed = (c: SessionRecord | undefined): boolean => !onlyNamed || (c !== undefined && sameVault(c.origin.vault, named));
-
-  for (const c of [...state.mcpConnections.values()]) {
-    if (!isLive(state, c)) state.mcpConnections.delete(c.session_id);
-  }
 
   const connections: ListedConnection[] = [...state.mcpConnections.values()]
     .filter((c) => !LISTED_SEPARATELY.has(c.connection_type) && listed(c))
