@@ -128,12 +128,11 @@ describe("a chat's vault reach", () => {
     expect(reachEvents()).toEqual([{ chatId: 'chat-saved', event: { type: 'vault_reach', reach: WORK } }]);
   });
 
-  it('refuses to limit a Codex chat, whose requests are not yet tied to it, at start and later', () => {
-    const { h, reaches, made } = host();
-    expect(() => h.start('codex', { reach: WORK })).toThrow('Codex chats reach every open vault for now.');
-    expect(made).toEqual([]);
-    const chatId = h.start('codex');
-    expect(() => h.setReach(chatId, WORK)).toThrow('Codex chats reach every open vault for now.');
-    expect(reaches.of(chatId)).toEqual(ALL_OPEN_VAULTS);
+  it('limits a Codex chat as it limits a Claude chat, at start and later', () => {
+    const { h, reaches } = host();
+    const chatId = h.start('codex', { reach: WORK });
+    expect(reaches.of(chatId)).toEqual(WORK);
+    h.setReach(chatId, CLINIC);
+    expect(reaches.of(chatId)).toEqual(CLINIC);
   });
 });

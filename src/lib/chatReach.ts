@@ -3,11 +3,8 @@
 import type { VaultReach } from "./chatEvents";
 import type { OpenVaultView } from "../stores/open-vault-list";
 
-export { REACH_HELD_FOR } from "../../electron/services/chats/vault-reach";
-
 export const ALL_OPEN_VAULTS_LABEL = "All open vaults";
 export const LATER_VAULTS_NOTE = "Includes vaults you open later";
-export const CODEX_REACH_NOTE = "Codex chats reach every open vault for now.";
 
 export interface ReachRow {
   readonly id: string;

@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Popover } from "../ui";
 import { toast } from "../common/Toast";
 import { useVaultStore } from "../../stores/vaultStore";
-import type { ChatProvider, VaultReach } from "../../lib/chatEvents";
+import type { VaultReach } from "../../lib/chatEvents";
 import { reachChips } from "../../lib/chatReach";
 import ChatReachPicker from "./ChatReachPicker";
 
@@ -25,9 +25,8 @@ function Chips({ reach }: { reach: VaultReach }) {
 }
 
 /** The vaults the chat can reach, in its header; a chat running here changes them from the chips. */
-export default function ChatReachChips({ reach, provider, editable, onChange }: {
+export default function ChatReachChips({ reach, editable, onChange }: {
   reach: VaultReach;
-  provider: ChatProvider;
   editable: boolean;
   onChange: (reach: VaultReach) => Promise<void>;
 }) {
@@ -61,7 +60,7 @@ export default function ChatReachChips({ reach, provider, editable, onChange }: 
         <Chips reach={reach} />
       </button>
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)}>
-        <ChatReachPicker reach={reach} provider={provider} onChange={change} />
+        <ChatReachPicker reach={reach} onChange={change} />
       </Popover>
     </>
   );

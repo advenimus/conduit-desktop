@@ -123,11 +123,11 @@ describe("which vaults a chat can reach", () => {
     expect(box("Old servers").checked).toBe(true);
   });
 
-  it("lets a Codex chat reach only all open vaults for now, and says why", () => {
+  it("lets a Codex chat choose its vaults as a Claude chat does", () => {
     render(<ChatView />);
     act(() => useChatStore.getState().chooseProvider("codex"));
-    expect(box("All open vaults").disabled).toBe(true);
-    expect(within(picker()).getByText("Codex chats reach every open vault for now.")).toBeInTheDocument();
+    expect(box("All open vaults").disabled).toBe(false);
+    expect(within(picker()).queryByText(/for now/)).toBeNull();
   });
 
   it("shows the chat's own reach when a limited chat is opened from its saved file", async () => {

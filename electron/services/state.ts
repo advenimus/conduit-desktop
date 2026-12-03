@@ -220,8 +220,15 @@ export class AppState {
     this.backupAccount = { cloudSync: new CloudSyncService(this.authService, () => {}), localBackup: new LocalBackupService(() => {}) };
     followSessionEnds(this.mcpConnections, [this.terminalManager, this.rdpManager, this.vncManager, this.webManager, this.commandExecutor]);
 
+    // What a chat's questions say about a tool call, within the chat's vault reach, and the queue they wait in.
+    const chatToolApprovals = (chatId: string) => ({
+      describe: (tool: string, input: Record<string, unknown>) => describeToolCall(tool, input, this, chatReaches.of(chatId)),
+      asksItself: callAsksItself,
+      queue: this.approvalQueue,
+    });
+
     // Register engine adapters
-    const codexChats = appCodexChats(this.engineManager, () => ({ describe: (tool, input) => describeToolCall(tool, input, this), asksItself: callAsksItself, queue: this.approvalQueue }));
+    const codexChats = appCodexChats(this.engineManager, chatToolApprovals);
     this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
     const recorder = (this.chatRecorder = chatRecorder({
       store: appSavedChats,
@@ -234,11 +241,7 @@ export class AppState {
         claude: claudeChatFactory({
           mcpServerPath: () => this.engineManager.getMcpServerPath(),
           dataDir: () => this.getDataDir(),
-          approvals: (chatId) => ({
-            describe: (tool, input) => describeToolCall(tool, input, this, chatReaches.of(chatId)),
-            asksItself: callAsksItself,
-            queue: this.approvalQueue,
-          }),
+          approvals: chatToolApprovals,
         }),
         codex: codexChatFactory(codexChats),
       },

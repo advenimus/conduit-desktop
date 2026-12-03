@@ -78,7 +78,7 @@ function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, on
       </span>
       <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
       <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
-      <ChatReachChips reach={transcript.reach} provider={transcript.provider} editable={open && !transcript.ended} onChange={onChooseReach} />
+      <ChatReachChips reach={transcript.reach} editable={open && !transcript.ended} onChange={onChooseReach} />
       {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
       <span className="flex-1" />
       {open && transcript.messages.length > 0 && (
@@ -180,7 +180,7 @@ export default function ChatView() {
                   />
                   <div className="mt-2 flex flex-col items-center gap-1.5">
                     <span className="text-meta text-ink-muted">Can reach</span>
-                    <ChatReachPicker reach={transcript.reach} provider={transcript.provider} onChange={(reach) => void chooseReach(reach)} />
+                    <ChatReachPicker reach={transcript.reach} onChange={(reach) => void chooseReach(reach)} />
                   </div>
                   <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
                     Start in a terminal instead

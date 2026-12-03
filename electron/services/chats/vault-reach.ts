@@ -1,7 +1,7 @@
 // Which open vaults a chat can reach: every open vault (including vaults opened later), or the
 // vaults the user chose. Pure: no Node or DOM imports, so the main process and the renderer share it.
 
-import type { ChatEvent, ChatProvider } from './chat-events.js';
+import type { ChatEvent } from './chat-events.js';
 
 export interface ReachVault {
   readonly id: string;
@@ -67,17 +67,4 @@ export function savedReach(events: readonly ChatEvent[]): VaultReach {
     if (event.type === 'vault_reach') return readReach(event.reach);
   }
   return ALL_OPEN_VAULTS;
-}
-
-/**
- * Providers whose tool requests the main process ties to one chat, so a limited reach holds for
- * them. A Codex chat's requests reach the main process without its chat yet; set codex to true once
- * they carry it.
- */
-export const REACH_HELD_FOR: Readonly<Record<ChatProvider, boolean>> = Object.freeze({ claude: true, codex: false });
-
-/** Why a chat on the provider cannot have the reach; null when it can. */
-export function reachRefusal(provider: ChatProvider, reach: VaultReach): string | null {
-  if (reach.kind === 'all' || REACH_HELD_FOR[provider]) return null;
-  return 'Codex chats reach every open vault for now. Start a Claude chat to limit which vaults it can reach.';
 }

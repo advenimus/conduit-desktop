@@ -8,7 +8,7 @@ import type { EngineManager } from './engine-manager.js';
 import { getDataDir, getEnvConfig, getSocketPath } from '../../env-config.js';
 import { agentSessionTokens } from '../../agent-session-tokens.js';
 import { findInstall } from '../providers/provider-check.js';
-import { CodexChats, type CodexChat } from '../codex/codex-chats.js';
+import { CodexChats, type CodexChat, type CodexChatsDeps } from '../codex/codex-chats.js';
 import { conduitMcpLaunch } from '../conduit-mcp-launch.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import { ChatToolApproval, type ChatToolApprovalDeps } from '../../chats/chat-tool-approval.js';
@@ -48,6 +48,12 @@ function panelEvent(event: ChatEvent): ChatEngineEvent | null {
   }
 }
 
+/** A Codex chat's tool approval: Claude's, with the chat's session token in the same pass registry and its rules. */
+export function codexToolApproval(approvals: CodexChatApprovals): NonNullable<CodexChatsDeps['toolApproval']> {
+  return (token, chat, emit) =>
+    new ChatToolApproval({ ...approvals(chat().id), chat, agentName: 'Codex', passes: toolCallPasses.register(token, chat), rules: chatApprovals, emit });
+}
+
 /**
  * Codex chats on the user's own Codex, in Conduit's own folder, each with Conduit's MCP server. With
  * `approvals`, a chat's tool calls go through its approval mode and questions like a Claude chat's,
@@ -68,12 +74,7 @@ export function appCodexChats(engineManager: Pick<EngineManager, 'getMcpServerPa
       };
     },
     tokens: agentSessionTokens,
-    ...(approvals
-      ? {
-          toolApproval: (token, chat, emit) =>
-            new ChatToolApproval({ ...approvals(chat().id), chat, agentName: 'Codex', passes: toolCallPasses.register(token, chat), rules: chatApprovals, emit }),
-        }
-      : {}),
+    ...(approvals ? { toolApproval: codexToolApproval(approvals) } : {}),
   });
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { ALL_OPEN_VAULTS, chosenReach, readReach, reachesVault, reachRefusal, savedReach } from '../vault-reach.js';
+import { ALL_OPEN_VAULTS, chosenReach, readReach, reachesVault, savedReach } from '../vault-reach.js';
 import type { ChatEvent } from '../chat-events.js';
 
 const NAMES: Record<string, string> = { 'lin-work': 'Work', 'tv-clinic': 'Clinic' };
@@ -62,10 +62,4 @@ describe('which vaults a chat reaches', () => {
     expect(savedReach([widened, limited, said])).toEqual(limited.reach);
   });
 
-  it('lets only a provider whose requests are tied to their chat be limited', () => {
-    const limited = chosenReach(['lin-work'], nameOf);
-    expect(reachRefusal('claude', limited)).toBeNull();
-    expect(reachRefusal('codex', ALL_OPEN_VAULTS)).toBeNull();
-    expect(reachRefusal('codex', limited)).toBe('Codex chats reach every open vault for now. Start a Claude chat to limit which vaults it can reach.');
-  });
 });

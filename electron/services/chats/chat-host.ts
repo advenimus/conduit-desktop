@@ -10,7 +10,7 @@ import { shownMessageIndex } from './chat-rewind.js';
 import { chatLines, type ChatLines } from './chat-lines.js';
 import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
-import { ALL_OPEN_VAULTS, reachRefusal, savedReach, type VaultReach } from './vault-reach.js';
+import { ALL_OPEN_VAULTS, savedReach, type VaultReach } from './vault-reach.js';
 import type { ChatReaches } from './chat-reach.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
@@ -160,8 +160,6 @@ export class ChatHost {
     const factory = this.factories[provider];
     if (!factory) throw new Error(`${PROVIDER_NAMES[provider]} chats are not available in this version of Conduit.`);
     const reach = options.reach ?? ALL_OPEN_VAULTS;
-    const refusal = reachRefusal(provider, reach);
-    if (refusal) throw new Error(refusal);
     const chatId = this.newId();
     this.onStart(chatId, provider);
     if (options.context) {
@@ -198,8 +196,6 @@ export class ChatHost {
   /** The chat's next requests reach only these vaults; a request already running keeps the vault it chose. */
   setReach(chatId: string, reach: VaultReach): void {
     this.open(chatId);
-    const refusal = reachRefusal(this.providerOf(chatId), reach);
-    if (refusal) throw new Error(refusal);
     this.options.reaches?.set(chatId, reach);
     this.reachRecorders.get(chatId)?.({ type: 'vault_reach', reach });
   }
