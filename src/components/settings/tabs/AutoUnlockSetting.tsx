@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { savedPathsOf, useStartupVaultStore, type StartupStatus } from "../../../stores/startupVaultStore";
-import { useVaultStore } from "../../../stores/vaultStore";
+import { autoUnlockOnFor, savedPathsOf, useStartupVaultStore, type StartupStatus } from "../../../stores/startupVaultStore";
+import { personalInFront, useVaultStore } from "../../../stores/vaultStore";
 import { AUTO_UNLOCK_SHORT_WARNING, toastAutoUnlockOff, vaultName } from "../../../lib/startup-vault-copy";
 import { errorText } from "../../../lib/errorText";
 import AutoUnlockWarningDialog from "../../vault/AutoUnlockWarningDialog";
@@ -23,6 +23,7 @@ function unusableText(status: StartupStatus): string {
 /** Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5). */
 export default function AutoUnlockSetting({ notice }: AutoUnlockSettingProps) {
   const status = useStartupVaultStore((s) => s.status);
+  const personalId = useVaultStore(personalInFront);
   const { vaultType, currentVaultPath } = useVaultStore();
   const [showWarning, setShowWarning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,7 +68,7 @@ export default function AutoUnlockSetting({ notice }: AutoUnlockSettingProps) {
       );
     }
     if (!status.store.usable) return notice(<p className="text-body text-ink-muted">{unusableText(status)}</p>);
-    const on = status.currentOn;
+    const on = autoUnlockOnFor(status, personalId);
     return (
       <div className="space-y-3">
         <Card className="flex items-center justify-between gap-4">

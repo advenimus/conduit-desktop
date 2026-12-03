@@ -13,7 +13,7 @@ const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
 let menuLabels: string[] = [];
 
 function status(over: Partial<StartupStatus> = {}): StartupStatus {
-  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVault: { kind: "personal", path: WORK, lineageId: "L1" }, savedPath: WORK, currentOn: true, ...over };
+  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVaults: [{ kind: "personal", path: WORK, lineageId: "L1" }], savedPaths: [WORK], onVaultIds: ["L1"], ...over };
 }
 
 beforeEach(() => {

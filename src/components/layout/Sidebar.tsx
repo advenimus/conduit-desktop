@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ChevronDownIcon, ClockIcon, LockOpenIcon } from "../../lib/icons";
-import { useStartupVaultStore } from "../../stores/startupVaultStore";
+import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { Badge, Button, Callout, IconButton, SearchInput, cx } from "../ui";
 import EntryTree from "../entries/EntryTree";
@@ -8,7 +8,7 @@ import { TeamInvitationBanner } from "./TeamInvitationBanner";
 import VaultContextBar from "./VaultContextBar";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
 import { useEntryStore } from "../../stores/entryStore";
-import { useVaultStore } from "../../stores/vaultStore";
+import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { useSidebarStore, selectIsDocked } from "../../stores/sidebarStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useTeamStore, type TeamVaultSummary } from "../../stores/teamStore";
@@ -64,7 +64,8 @@ export default function Sidebar() {
   const canCreateEntries = useTeamStore((s) => s.canCreate);
   const { isTeamMember } = useAuthStore();
   const { vaultType, teamVaultId, isNetworkVault } = useVaultStore();
-  const autoUnlockOn = useStartupVaultStore((s) => s.status?.currentOn ?? false) && vaultType === "personal";
+  const personalId = useVaultStore(personalInFront);
+  const autoUnlockOn = useStartupVaultStore((s) => autoUnlockOnFor(s.status, personalId));
   const { isTrialing, trialDaysRemaining, trialEligible, trialUrgency } = useTierStore();
   const [trialPromoDismissed, setTrialPromoDismissed] = useState(() =>
     localStorage.getItem("conduit:trial-promo-dismissed") === "true"

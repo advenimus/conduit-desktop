@@ -43,7 +43,7 @@ describe("SyncLayer", () => {
     expect(screen.getByText("Waiting for the synced vault from MacBook...")).toBeInTheDocument();
     expect(screen.queryByText(/Stop waiting/)).toBeNull();
     fireEvent.click(screen.getByText("Continue anyway"));
-    expect(invoke).toHaveBeenCalledWith("vault_session_open_now", undefined);
+    expect(invoke).toHaveBeenCalledWith("vault_session_open_now", { lineageId: null });
   });
 });
 

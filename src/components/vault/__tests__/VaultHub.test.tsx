@@ -147,14 +147,14 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
   const status = (over: Record<string, unknown>) => ({
     platform: "darwin",
     store: { usable: true, reason: "ok", storeName: "system keychain" },
-    startupVault: { kind: "personal", path: ACME, lineageId: "L1" },
-    savedPath: null,
-    currentOn: false,
+    startupVaults: [{ kind: "personal", path: ACME, lineageId: "L1" }],
+    savedPaths: [],
+    onVaultIds: [],
     ...over,
   });
 
   it("marks the startup vault with a Startup badge and the open-lock icon with screen reader text", async () => {
-    invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ savedPath: ACME }) : undefined));
+    invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ savedPaths: [ACME] }) : undefined));
     useVaultStore.setState({ recentVaults: [SCRATCH, ACME] });
     render(<VaultHub />);
     await nextTask();
@@ -181,7 +181,7 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
 
   it("Open at Startup adds the vault beside the others, with no confirm", async () => {
     invoke.mockImplementation(async (channel) => {
-      if (channel === "auto_unlock_status") return status({ startupVault: { kind: "personal", path: ACME, lineageId: "A" }, savedPath: ACME });
+      if (channel === "auto_unlock_status") return status({ startupVaults: [{ kind: "personal", path: ACME, lineageId: "A" }], savedPaths: [ACME] });
       if (channel === "show_context_menu_popup") return "start";
       if (channel === "startup_vault_add") return status({});
       return undefined;
@@ -196,7 +196,7 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
   });
 
   it("Clear All asks first only when it would forget a saved unlock", async () => {
-    invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ savedPath: ACME }) : channel === "settings_clear_recent_vaults" ? [] : undefined));
+    invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ savedPaths: [ACME] }) : channel === "settings_clear_recent_vaults" ? [] : undefined));
     useVaultStore.setState({ recentVaults: [ACME] });
     const { default: StartupConfirmHost } = await import("../StartupConfirmHost");
     render(
@@ -217,7 +217,7 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
   });
 
   it("Clear All is one click without a saved unlock", async () => {
-    invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ savedPath: null }) : channel === "settings_clear_recent_vaults" ? [] : undefined));
+    invoke.mockImplementation(async (channel) => (channel === "auto_unlock_status" ? status({ savedPaths: [] }) : channel === "settings_clear_recent_vaults" ? [] : undefined));
     useVaultStore.setState({ recentVaults: [ACME] });
     render(<VaultHub />);
     await nextTask();
@@ -229,12 +229,12 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
   it("the row menu offers the startup actions and stops only that vault opening at startup", async () => {
     let menuItems: { id: string; label: string }[] = [];
     invoke.mockImplementation(async (channel, args) => {
-      if (channel === "auto_unlock_status") return status({ savedPath: ACME });
+      if (channel === "auto_unlock_status") return status({ savedPaths: [ACME] });
       if (channel === "show_context_menu_popup") {
         menuItems = (args as { items: { id: string; label: string }[] }).items;
         return "stop";
       }
-      if (channel === "startup_vault_remove") return { status: status({ startupVault: { kind: "hub" } }), forgot: true };
+      if (channel === "startup_vault_remove") return { status: status({ startupVaults: [] }), forgot: true };
       return undefined;
     });
     useVaultStore.setState({ recentVaults: [ACME] });

@@ -11,7 +11,7 @@ const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
 let current: StartupStatus;
 
 function status(over: Partial<StartupStatus> = {}): StartupStatus {
-  return { platform: "linux", store: { usable: true, reason: "ok", storeName: "system keyring" }, startupVault: null, savedPath: null, currentOn: false, ...over };
+  return { platform: "linux", store: { usable: true, reason: "ok", storeName: "system keyring" }, startupVaults: null, savedPaths: [], onVaultIds: [], ...over };
 }
 
 function renderTab() {
@@ -25,7 +25,13 @@ beforeEach(() => {
     return false;
   });
   window.electron = { platform: "linux", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
-  useVaultStore.setState({ vaultType: "personal", currentVaultPath: WORK, isUnlocked: true });
+  useVaultStore.setState({
+    vaultType: "personal",
+    currentVaultPath: WORK,
+    isUnlocked: true,
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: WORK, unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
 });
 
 afterEach(() => {
@@ -55,7 +61,7 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
   });
 
   it("on: the short warning and the store line; switching off acts at once", async () => {
-    current = status({ startupVault: { kind: "personal", path: WORK, lineageId: "L" }, savedPath: WORK, currentOn: true });
+    current = status({ startupVaults: [{ kind: "personal", path: WORK, lineageId: "L" }], savedPaths: [WORK], onVaultIds: ["L"] });
     renderTab();
     await nextTask();
     expect(screen.getByText(/Locking still asks for the password/)).toBeInTheDocument();
@@ -66,7 +72,7 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
   });
 
   it("another vault that has it on keeps it: turning it on here moves nothing", async () => {
-    current = status({ savedPath: "/v/Home.conduit" });
+    current = status({ savedPaths: ["/v/Home.conduit"] });
     renderTab();
     await nextTask();
     expect(screen.getByText("Open Work without the master password when Conduit starts")).toBeInTheDocument();
@@ -83,7 +89,7 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
 
   it("a team vault gets the personal-vaults notice and a Turn Off link when a personal vault has it", async () => {
     useVaultStore.setState({ vaultType: "team" });
-    current = status({ savedPath: "/v/Home.conduit" });
+    current = status({ savedPaths: ["/v/Home.conduit"] });
     renderTab();
     await nextTask();
     expect(screen.getByText(/Automatic unlock is for personal vaults/)).toBeInTheDocument();

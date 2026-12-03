@@ -13,7 +13,7 @@ const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
 let current: StartupStatus;
 
 function status(over: Partial<StartupStatus> = {}): StartupStatus {
-  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVault: null, savedPath: null, currentOn: false, ...over };
+  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVaults: null, savedPaths: [], onVaultIds: [], ...over };
 }
 
 beforeEach(() => {
@@ -81,7 +81,7 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
   });
 
   it("asks before choosing another vault while one unlocks automatically", async () => {
-    current = status({ startupVault: { kind: "personal", path: WORK, lineageId: "L" }, savedPath: WORK });
+    current = status({ startupVaults: [{ kind: "personal", path: WORK, lineageId: "L" }], savedPaths: [WORK] });
     const onOpenSecurity = vi.fn();
     render(<StartupVaultSetting onOpenSecurity={onOpenSecurity} />);
     await nextTask();

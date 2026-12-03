@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import ConflictReviewPanel from "../ConflictReviewPanel";
 import ConflictFieldRow from "../ConflictFieldRow";
 import { useSyncStore } from "../../../stores/syncStore";
+import { useVaultStore } from "../../../stores/vaultStore";
 import type { ConflictGroup, FieldConflict, SyncStateResponse } from "../../../types/sync";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
@@ -55,6 +56,10 @@ beforeEach(() => {
   invoke.mockImplementation(handler);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useSyncStore.setState({ state: syncState, conflicts: groups, view: { kind: "review", row: null } });
+  useVaultStore.setState({
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/v", unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
 });
 
 afterEach(() => {
@@ -75,7 +80,7 @@ describe("ConflictReviewPanel", () => {
     render(<ConflictReviewPanel initialRow={null} />);
     fireEvent.click(screen.getByText("Keep newest for all"));
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("sync_resolve_group", { request: { kind: "bulk", choice: "keep-newest-all" } }),
+      expect(invoke).toHaveBeenCalledWith("sync_resolve_group", { request: { kind: "bulk", choice: "keep-newest-all" }, lineageId: "L" }),
     );
   });
 
@@ -92,6 +97,7 @@ describe("ConflictFieldRow", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("sync_resolve", {
         request: { kind: "field", key: hostField.key, choice: { kind: "version", versionId: "v2" } },
+        lineageId: "L",
       }),
     );
   });
@@ -99,7 +105,7 @@ describe("ConflictFieldRow", () => {
   it("[Decide later] snoozes with the field's key", async () => {
     render(<ConflictFieldRow field={hostField} itemTitle="Prod server" />);
     fireEvent.click(screen.getByText("Decide later"));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_snooze", { snoozeKey: "snooze-host" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_snooze", { snoozeKey: "snooze-host", lineageId: "L" }));
   });
 
   it("[Enter a different value...] sends the typed value", async () => {
@@ -111,6 +117,7 @@ describe("ConflictFieldRow", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("sync_resolve", {
         request: { kind: "field", key: hostField.key, choice: { kind: "value", value: "10.0.0.7" } },
+        lineageId: "L",
       }),
     );
   });

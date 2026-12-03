@@ -20,12 +20,18 @@ const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
 
 function status(over: Partial<StartupStatus> = {}): StartupStatus {
-  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVault: null, savedPath: null, currentOn: false, ...over };
+  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVaults: null, savedPaths: [], onVaultIds: [], ...over };
 }
 
 beforeEach(() => {
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
-  useVaultStore.setState({ currentVaultPath: VAULT, biometricAvailable: false, biometricEnabled: false });
+  useVaultStore.setState({
+    currentVaultPath: VAULT,
+    biometricAvailable: false,
+    biometricEnabled: false,
+    openVaults: [{ id: "W", kind: "personal", name: null, teamId: null, path: VAULT, unlocked: true, lockedReason: null }],
+    activeVaultId: "W",
+  });
   useStartupVaultStore.setState({ status: status() });
   useAuthStore.setState({ isTeamMember: false });
   toasts.length = 0;
@@ -64,7 +70,7 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     fireEvent.change(screen.getByPlaceholderText("Enter master password"), { target: { value: "nope" } });
     fireEvent.click(turnOn);
     await nextTask();
-    expect(invoke).toHaveBeenCalledWith("auto_unlock_enable", { proof: { kind: "password", password: "nope" } });
+    expect(invoke).toHaveBeenCalledWith("auto_unlock_enable", { vaultId: "W", proof: { kind: "password", password: "nope" } });
     expect(document.querySelector("[data-cv-error]")).toHaveTextContent("That password didn't work.");
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -90,12 +96,12 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
   });
 
   it("after the unlock proof runs out, asks for the password in place instead of a dead end", async () => {
-    invoke.mockRejectedValueOnce(new Error(PROOF_EXPIRED_MESSAGE)).mockResolvedValueOnce(status({ savedPath: VAULT, currentOn: true }));
+    invoke.mockRejectedValueOnce(new Error(PROOF_EXPIRED_MESSAGE)).mockResolvedValueOnce(status({ savedPaths: [VAULT], onVaultIds: ["W"] }));
     const onClose = vi.fn();
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={onClose} />);
     fireEvent.click(screen.getByRole("button", { name: "Turn On" }));
     await nextTask();
-    expect(invoke).toHaveBeenCalledWith("auto_unlock_enable", { proof: { kind: "recent-unlock" } });
+    expect(invoke).toHaveBeenCalledWith("auto_unlock_enable", { vaultId: "W", proof: { kind: "recent-unlock" } });
     expect(document.querySelector("[data-cv-error]")).toBeNull();
     expect(screen.getByText(/Enter your master password to turn this on/)).toBeInTheDocument();
     const turnOn = screen.getByRole("button", { name: "Turn On" });
@@ -103,7 +109,7 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     fireEvent.change(screen.getByPlaceholderText("Enter master password"), { target: { value: "pw" } });
     fireEvent.click(turnOn);
     await nextTask();
-    expect(invoke).toHaveBeenLastCalledWith("auto_unlock_enable", { proof: { kind: "password", password: "pw" } });
+    expect(invoke).toHaveBeenLastCalledWith("auto_unlock_enable", { vaultId: "W", proof: { kind: "password", password: "pw" } });
     expect(onClose).toHaveBeenCalledWith(true);
   });
 
@@ -118,8 +124,8 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
 
   it("another vault with a saved unlock keeps it: the line says both open, and Turn On says only that it is on", async () => {
     const home = "/v/Home.conduit";
-    useStartupVaultStore.setState({ status: status({ startupVault: { kind: "personal", path: home, lineageId: "H" }, savedPath: home }) });
-    invoke.mockResolvedValueOnce(status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }, { kind: "personal", path: VAULT, lineageId: "W" }], savedPaths: [home, VAULT], currentOn: true }));
+    useStartupVaultStore.setState({ status: status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }], savedPaths: [home] }) });
+    invoke.mockResolvedValueOnce(status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }, { kind: "personal", path: VAULT, lineageId: "W" }], savedPaths: [home, VAULT], onVaultIds: ["W"] }));
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
     expect(screen.getByText("Conduit will also open Work when it starts.")).toBeInTheDocument();
     expect(screen.queryByText(/will stop unlocking automatically/)).toBeNull();
@@ -131,7 +137,7 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
   it("Use Touch ID Instead adds this vault to the startup vaults and leaves the other vault's saved unlock", async () => {
     const home = "/v/Home.conduit";
     useVaultStore.setState({ biometricAvailable: true, biometricEnabled: true });
-    useStartupVaultStore.setState({ status: status({ startupVault: { kind: "personal", path: home, lineageId: "H" }, savedPath: home }) });
+    useStartupVaultStore.setState({ status: status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }], savedPaths: [home] }) });
     invoke.mockResolvedValueOnce(status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }, { kind: "personal", path: VAULT, lineageId: "W" }] }));
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Use Touch ID Instead" }));
@@ -141,7 +147,7 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
   });
 
   it("names no other vault when this vault is the one saved", () => {
-    useStartupVaultStore.setState({ status: status({ startupVault: { kind: "personal", path: VAULT, lineageId: "W" }, savedPath: VAULT }) });
+    useStartupVaultStore.setState({ status: status({ startupVaults: [{ kind: "personal", path: VAULT, lineageId: "W" }], savedPaths: [VAULT] }) });
     render(<AutoUnlockWarningDialog mode="settings" onClose={vi.fn()} />);
     expect(screen.queryByText(/will stop unlocking automatically/)).toBeNull();
   });

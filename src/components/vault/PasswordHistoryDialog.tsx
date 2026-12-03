@@ -9,6 +9,7 @@ import { ClockIcon, LockIcon, UserIcon } from "../../lib/icons";
 import { Button, Dialog, EmptyState, IconButton, Spinner } from "../ui";
 import { errorText } from "../../lib/errorText";
 import { vaultInvoke } from "../../lib/vaultInvoke";
+import { useVaultStore } from "../../stores/vaultStore";
 
 interface PasswordHistoryDialogProps {
   entryId: string;
@@ -22,7 +23,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
   const [visiblePasswords, setVisiblePasswords] = useState<Set<string>>(new Set());
   const { profile, authMode } = useAuthStore();
   const { myVaultRole } = useTeamStore();
-  const [vaultType, setVaultType] = useState<string>("personal");
+  const vaultType = useVaultStore((s) => s.vaultType);
 
   const limit = getPasswordHistoryLimit(profile, authMode);
 
@@ -41,18 +42,8 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
     }
   };
 
-  const loadVaultType = async () => {
-    try {
-      const type = await invoke<string>("vault_get_type");
-      setVaultType(type);
-    } catch {
-      // Default to personal if we can't determine vault type
-    }
-  };
-
   useEffect(() => {
     loadHistory();
-    loadVaultType();
   }, [entryId]);
 
   const handleDelete = async (historyId: string) => {

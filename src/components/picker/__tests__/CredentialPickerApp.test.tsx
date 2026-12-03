@@ -10,12 +10,6 @@ stubScrollIntoView();
 
 const unlockedVault: Invoke = async (channel) => {
   switch (channel) {
-    case "vault_exists":
-      return true;
-    case "vault_get_type":
-      return "personal";
-    case "vault_is_unlocked":
-      return true;
     case "credential_list":
       return META;
     case "credential_get":
@@ -121,8 +115,21 @@ describe("CredentialPickerApp", () => {
     expect(invoke).toHaveBeenCalledWith("credential_get", { id: "c1", vaultId: "tv-clinic" });
   });
 
-  it("shows the unlock prompt when the vault is locked", async () => {
-    await mount(async (channel) => (channel === "vault_exists" ? true : channel === "vault_get_type" ? "personal" : false));
+  it("shows the unlock prompt of the last vault file when no vault is open", async () => {
+    const { invoke } = await mount(async (channel) => {
+      switch (channel) {
+        case "open_vaults_list":
+          return { vaults: [], activeId: null };
+        case "vault_get_path":
+          return "/v/a.conduit";
+        case "vault_exists":
+          return true;
+        default:
+          return null;
+      }
+    });
+    expect(invoke).toHaveBeenCalledWith("vault_exists", { filePath: "/v/a.conduit" });
+    expect(invoke.mock.calls.map(([channel]) => channel)).not.toContain("credential_list");
     expect(screen.getByText("Vault is locked")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Enter master password...")).toHaveAttribute("type", "password");
   });

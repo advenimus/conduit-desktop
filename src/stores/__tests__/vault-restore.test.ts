@@ -25,7 +25,13 @@ beforeEach(() => {
   invoke.mockReset();
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useSyncStore.setState({ view: null });
-  useVaultStore.setState({ isUnlocked: true, isLoading: false, error: null });
+  useVaultStore.setState({
+    isUnlocked: true,
+    isLoading: false,
+    error: null,
+    openVaults: [{ id: "L1", kind: "personal", name: null, teamId: null, path: "/v.conduit", unlocked: true, lockedReason: null }],
+    activeVaultId: "L1",
+  });
 });
 
 describe("backup restore into a vault the sync engine runs", () => {
@@ -41,7 +47,7 @@ describe("backup restore into a vault the sync engine runs", () => {
     const calls = restoreCalls();
     expect(calls[calls.length - 1]).toEqual([
       "cloud_backup_restore",
-      { storagePath: "u1/v/1.enc", masterPassword: "pw", vaultName: "Vault", mode: "new-vault", targetPath: "/n.conduit" },
+      { storagePath: "u1/v/1.enc", masterPassword: "pw", vaultName: "Vault", vaultId: "L1", mode: "new-vault", targetPath: "/n.conduit" },
     ]);
   });
 
@@ -51,8 +57,8 @@ describe("backup restore into a vault the sync engine runs", () => {
     answer({ mode: "rollback", applied: 3 });
     await openPreview().apply("rollback", null);
     expect(restoreCalls().map(([ch, args]) => [ch, args])).toEqual([
-      ["cloud_vault_restore", { masterPassword: "pw" }],
-      ["cloud_vault_restore", { masterPassword: "pw", mode: "rollback", targetPath: null }],
+      ["cloud_vault_restore", { masterPassword: "pw", vaultId: "L1" }],
+      ["cloud_vault_restore", { masterPassword: "pw", vaultId: "L1", mode: "rollback", targetPath: null }],
     ]);
   });
 

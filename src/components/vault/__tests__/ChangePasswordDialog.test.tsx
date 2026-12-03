@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
 import ChangePasswordDialog from "../ChangePasswordDialog";
 import { useSyncStore } from "../../../stores/syncStore";
+import { useVaultStore } from "../../../stores/vaultStore";
 import type { SyncStateResponse } from "../../../types/sync";
 
 vi.mock("../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -40,6 +41,10 @@ async function submit() {
 beforeEach(() => {
   invoke.mockResolvedValue(undefined);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
+  useVaultStore.setState({
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
 });
 
 afterEach(() => {
@@ -59,6 +64,7 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
     fireEvent.click(box);
     await submit();
     expect(invoke).toHaveBeenCalledWith("vault_change_password", {
+      vaultId: "L",
       currentPassword: "old-password-1",
       newPassword: "new-password-1",
       eraseRecentlyDeleted: true,
@@ -71,7 +77,7 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
     render(<ChangePasswordDialog onClose={vi.fn()} />);
     fill("old-password-1", "new-password-1");
     await submit();
-    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ eraseRecentlyDeleted: false }));
+    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "L", eraseRecentlyDeleted: false }));
   });
 
   it("hides the option when the vault is not synced", async () => {
@@ -80,7 +86,7 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
     expect(screen.queryByLabelText(ERASE_LABEL)).toBeNull();
     fill("old-password-1", "new-password-1");
     await submit();
-    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ eraseRecentlyDeleted: false }));
+    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "L", eraseRecentlyDeleted: false }));
   });
 });
 

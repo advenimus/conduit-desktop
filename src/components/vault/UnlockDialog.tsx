@@ -150,7 +150,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
     try {
       const [available, shouldPrompt] = await Promise.all([
         invoke<boolean>("biometric_available"),
-        invoke<boolean>("biometric_should_prompt"),
+        invoke<boolean>("biometric_should_prompt", { vaultPath: useVaultStore.getState().currentVaultPath }),
       ]);
       if (available && shouldPrompt) {
         setShowBiometricSetup(true);
@@ -242,7 +242,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
   const handleBiometricSetupDismiss = async () => {
     // Mark prompt as dismissed for this specific vault
     try {
-      await invoke("biometric_dismiss_prompt");
+      await invoke("biometric_dismiss_prompt", { vaultPath: useVaultStore.getState().currentVaultPath });
     } catch {
       // Best-effort
     }
