@@ -1,6 +1,6 @@
 ---
 name: verify-pairing
-description: Run only the live pairing suite (a stand-in phone talking to the real Conduit host through the real relay service on this computer) against the real Conduit app and a local Appwrite. Use after changing the relay service (relay/), the relay link, pairing, removing remotes, the host side of the remote chat link, approving or rewinding from the phone, host states, phone push, the pairing plan gate or scheduled chats from the phone, or when asked to verify pairing live. Fully isolated; takes under a minute plus the app build.
+description: Run only the live pairing suite (a stand-in phone talking to the real Conduit host through the real relay service on this computer) against the real Conduit app and a local Appwrite. Use after changing the relay service (relay/), the relay link, pairing, removing remotes, the host side of the remote chat link, approving or rewinding from the phone, host states, phone push, the pairing plan gate or scheduled chats from the phone, or when asked to verify pairing live. Fully isolated; takes about a minute plus the app build.
 ---
 
 # /verify-pairing: pairing suite
@@ -19,10 +19,10 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 | `relay-needs-a-session` | runs | The relay refuses no session, a malformed, forged or signed-out one (401), a Free plan (403), and a removed, foreign or wrong-host link (404); a valid one opens. |
 | `relay-rechecks-an-expired-session` | runs | With an 8 s session, the link that sends no fresh one closes with 4401 at expiry, the refreshed one stays; signing a user out everywhere closes their open link at the next re-check, and only theirs. |
 | `host-reconnects-after-a-drop` | pending | The host link comes back by itself after a drop. |
-| `pair-the-stand-in-remote` | pending | QR code, the same short code on both sides, fresh link keys. |
-| `qr-code-expires` | pending | An old QR code no longer pairs. |
-| `replayed-frame-refused` | pending | A frame sent again is refused. |
-| `paired-phone-takes-no-device-slot` | pending | A paired phone uses no device slot. |
+| `pair-the-stand-in-remote` | runs | Settings, Remotes, Pair a remote shows a QR code; the stand-in phone scans it off the screen, both sides show the same 6-digit code, both confirm, and the phone gets a fresh link secret; the server row is active and the link keys are on disk only sealed. |
+| `qr-code-expires` | runs | With the host's clock moved past five minutes, a phone scanning the code gets no answer, the host says the code expired, and nothing is paired. |
+| `replayed-frame-refused` | runs | A first handshake message sent again gets no answer and the code stays; a confirm frame sent again ends the pairing and nothing is kept. |
+| `paired-phone-takes-no-device-slot` | runs | With the host's vault open, pairing a phone adds no device to the account's vault leases. |
 | `remove-from-the-host` | pending | Removing at the host cuts access at once. |
 | `remove-from-another-device` | pending | Removing from another signed-in device cuts access at once. |
 | `read-a-chat-and-send` | pending | The remote reads a chat and sends a message. |
@@ -45,11 +45,10 @@ the run.
 
 ## The stand-ins
 
-The relay is the real service. The remote and the host probe are placeholders: the remote only sends
-and receives bytes with a user's session; the host probe opens the link from the device's main process
-because the app has no host link yet; pairing rows are written as the service. The changes that build
-pairing and the host side of the remote link replace them or teach them the real protocol. Nothing
-leaves this computer.
+The relay is the real service. The stand-in phone speaks the real pairing protocol (`docs/PAIRING.md`)
+on the app's own modules. For the relay-only scenarios a host probe opens the link from the device's
+main process and pairing rows are written as the service; the host side of the remote chat link
+replaces the probe. Nothing leaves this computer.
 
 ## Prerequisites (the harness checks or fixes these itself)
 
