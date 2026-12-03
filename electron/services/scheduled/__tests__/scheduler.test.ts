@@ -152,7 +152,7 @@ describe('runs on a timer', () => {
 
   it.each([
     ['weekly', { kind: 'weekly', weekday: 1, hour: 7, minute: 30 }, at(2026, 12, 7, 7, 30)],
-    ['monthly', { kind: 'monthly', day: 1, hour: 8, minute: 0 }, at(2027, 1, 1, 8, 0)],
+    ['monthly', { kind: 'monthly', day: 4, hour: 8, minute: 0 }, at(2026, 12, 4, 8, 0)],
     ['every so many hours', { kind: 'hours', every: 6, from: at(2026, 12, 3, 8) }, at(2026, 12, 3, 14, 0)],
   ] as const)('fires a %s timer at its run time', async (_kind, timing, due) => {
     const w = world();
