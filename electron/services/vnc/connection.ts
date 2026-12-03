@@ -1,0 +1,157 @@
+/**
+ * One VNC connection held by the main process with rfb2: it logs in, keeps a copy of the remote
+ * screen whether or not a view is open, and reports when the server or the network ends it.
+ */
+
+import net from 'node:net';
+import { Framebuffer, RfbClient, RfbError, type Update } from 'rfb2';
+import { VNC_LOGIN_TIMEOUT_MS, vncLoginOptions, type VncConfig } from './login.js';
+import { vncErrorMessage, type VncErrorContext } from './login-error.js';
+
+export interface VncFrame {
+  width: number;
+  height: number;
+  /** The whole screen, 4 bytes a pixel, alpha 255. */
+  rgba: Buffer;
+}
+
+/** TCP keepalive after this long idle, so a network that drops without closing is noticed. */
+const KEEPALIVE_DELAY_MS = 10_000;
+
+/** A TCP socket to the server, connected, with keepalive on. */
+function openSocket(config: VncConfig, timeoutMs: number): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ host: config.host, port: config.port });
+    socket.setNoDelay(true);
+    socket.setKeepAlive(true, KEEPALIVE_DELAY_MS);
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new RfbError('TIMEOUT', 'the server did not accept the connection in time'));
+    }, timeoutMs);
+    socket.once('connect', () => {
+      clearTimeout(timer);
+      socket.off('error', failed);
+      resolve(socket);
+    });
+    const failed = (err: Error) => {
+      clearTimeout(timer);
+      reject(new RfbError('CONNECTION_FAILED', err.message, { cause: err }));
+    };
+    socket.once('error', failed);
+  });
+}
+
+function hasPixels(update: Update): boolean {
+  return update.rects.some((rect) => rect.type === 'pixels' || rect.type === 'copy');
+}
+
+/** At most about 30 updates a second, so a busy screen does not keep the main process decoding. */
+const MIN_UPDATE_INTERVAL_MS = 33;
+
+const SERVER_CLOSED = 'The VNC server closed the connection.';
+
+export class VncConnection {
+  private framebuffer: Framebuffer | null = null;
+  private picture = false;
+  private opened = false;
+  private closing = false;
+  private lastError: RfbError | null = null;
+  private lastRequest = 0;
+  private pump: ReturnType<typeof setTimeout> | undefined;
+
+  private constructor(
+    readonly client: RfbClient,
+    private readonly context: VncErrorContext,
+    private readonly onEnded: (message: string) => void,
+  ) {
+    client.once('connect', () => {
+      // rfb2 asked for the first full update as it connected; the framebuffer starts at the agreed size.
+      this.framebuffer = Framebuffer.attach(client);
+      this.lastRequest = Date.now();
+    });
+    client.on('update', (update) => this.updated(update));
+    client.on('error', (err) => {
+      this.lastError = err;
+    });
+    client.on('warning', (warning) => console.warn(`[VNC] ${warning.message}`));
+    client.on('close', () => this.closed());
+  }
+
+  /**
+   * Connects and logs in; rejects with a plain message. Afterwards `onEnded` hears, once, that the
+   * server or the network ended the connection; a close Conduit starts is not reported.
+   */
+  static async open(
+    config: VncConfig,
+    onEnded: (message: string) => void,
+    { timeoutMs = VNC_LOGIN_TIMEOUT_MS }: { timeoutMs?: number } = {},
+  ): Promise<VncConnection> {
+    const deadline = Date.now() + timeoutMs;
+    const context: VncErrorContext = { host: config.host, port: config.port, missing: [] };
+    try {
+      const socket = await openSocket(config, timeoutMs);
+      const client = new RfbClient({
+        ...vncLoginOptions(config),
+        stream: socket,
+        timeout: Math.max(1, deadline - Date.now()),
+        credentials: ({ needs }) => {
+          context.missing = needs;
+          return {};
+        },
+      });
+      const connection = new VncConnection(client, context, onEnded);
+      await new Promise<void>((resolve, reject) => {
+        client.once('connect', resolve);
+        client.once('close', () => reject(connection.lastError ?? new RfbError('CONNECTION_CLOSED', 'closed while logging in')));
+      });
+      connection.opened = true;
+      return connection;
+    } catch (err) {
+      throw new Error(vncErrorMessage(err, context));
+    }
+  }
+
+  get width(): number {
+    return this.client.width;
+  }
+
+  get height(): number {
+    return this.client.height;
+  }
+
+  /** The current picture of the remote screen; null until the server has sent one. */
+  frame(): VncFrame | null {
+    if (!this.picture || !this.framebuffer) return null;
+    const { width, height } = this.framebuffer;
+    return { width, height, rgba: this.framebuffer.toRgba(this.client.colorMap) };
+  }
+
+  /**
+   * Always one incremental request in flight: some servers (TigerVNC) answer the first full
+   * request with only the screen size and send pixels after an incremental one.
+   */
+  private updated(update: Update): void {
+    if (hasPixels(update)) this.picture = true;
+    const wait = Math.max(0, this.lastRequest + MIN_UPDATE_INTERVAL_MS - Date.now());
+    this.pump = setTimeout(() => this.requestNext(), wait);
+  }
+
+  private requestNext(): void {
+    this.pump = undefined;
+    if (!this.client.connected) return;
+    this.lastRequest = Date.now();
+    this.client.requestUpdate(true);
+  }
+
+  private closed(): void {
+    clearTimeout(this.pump);
+    if (!this.opened || this.closing) return;
+    this.onEnded(this.lastError ? vncErrorMessage(this.lastError, this.context) : SERVER_CLOSED);
+  }
+
+  async close(): Promise<void> {
+    this.closing = true;
+    clearTimeout(this.pump);
+    await this.client.close();
+  }
+}

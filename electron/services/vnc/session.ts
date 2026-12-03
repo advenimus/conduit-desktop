@@ -1,25 +1,19 @@
 /**
  * VNC session lifecycle management.
  *
- * Post-noVNC migration: the session is a lightweight bridge lifecycle
- * manager + MCP relay. All VNC protocol handling, rendering, and input
- * happens in the renderer via noVNC's RFB class.
- *
- * The main process creates a WebSocket-to-TCP bridge so noVNC can
- * connect to the VNC server. MCP tools relay through the renderer
- * via request/response IPC.
+ * The main process holds each session's VNC connection (rfb2): it logs in, keeps the current
+ * picture with or without a view, and the session ends when that connection ends. The window's
+ * noVNC view is a second, shared viewer of the same screen through a WebSocket-to-TCP bridge;
+ * MCP tools still relay through it.
  */
 
 import { BrowserWindow } from 'electron';
 import { VncWsBridgeManager, type WsBridge } from './ws-bridge.js';
+import { VncConnection } from './connection.js';
+import type { VncConfig } from './login.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
-export interface VncConfig {
-  host: string;
-  port: number;
-  password?: string;
-  username?: string;
-}
+export type { VncConfig } from './login.js';
 
 export type VncSessionState =
   | 'disconnected'
@@ -47,14 +41,12 @@ export class VncSession {
   readonly id: string;
   private _config: VncConfig;
   private _state: VncSessionState = 'disconnected';
+  private _connection: VncConnection | null = null;
   private _bridge: WsBridge | null = null;
   private _wsUrl: string | null = null;
-  private _width = 0;
-  private _height = 0;
-  private _serverName = '';
   private readonly onEnded: () => void;
 
-  /** onEnded: the window's viewer lost the server, from either side. */
+  /** onEnded: the server or the network ended the session's connection. */
   constructor(id: string, config: VncConfig, onEnded: () => void = () => {}) {
     this.id = id;
     this._config = config;
@@ -66,11 +58,11 @@ export class VncSession {
   }
 
   get width(): number {
-    return this._width;
+    return this._connection?.width ?? 0;
   }
 
   get height(): number {
-    return this._height;
+    return this._connection?.height ?? 0;
   }
 
   get isConnected(): boolean {
@@ -85,9 +77,14 @@ export class VncSession {
     return this._config;
   }
 
+  /** The main-process connection; null until logged in. */
+  get connection(): VncConnection | null {
+    return this._connection;
+  }
+
   /**
-   * Create the WS-TCP bridge. The actual VNC connection happens in the
-   * renderer when noVNC connects to the returned WebSocket URL.
+   * Logs in from the main process, then opens the bridge the window's viewer connects through.
+   * Rejects with a plain message when the login fails.
    */
   async connect(bridgeManager: VncWsBridgeManager): Promise<{ wsUrl: string }> {
     if (this._state !== 'disconnected') {
@@ -97,15 +94,15 @@ export class VncSession {
     this._state = 'connecting';
 
     try {
-      this._bridge = await bridgeManager.create(
-        this.id,
-        this._config.host,
-        this._config.port
-      );
+      this._connection = await VncConnection.open(this._config, (message) => this.serverEnded(message));
+      this._bridge = await bridgeManager.create(this.id, this._config.host, this._config.port);
       this._wsUrl = this._bridge.wsUrl;
-      // State stays 'connecting' until renderer reports noVNC connected
+      this._state = 'connected';
+      console.log(`[VNC] Session ${this.id} connected: ${this.width}x${this.height} ${this._connection.client.name}`);
       return { wsUrl: this._wsUrl };
     } catch (err) {
+      void this._connection?.close();
+      this._connection = null;
       this._state = 'disconnected';
       this._bridge = null;
       this._wsUrl = null;
@@ -113,42 +110,27 @@ export class VncSession {
     }
   }
 
-  /**
-   * Called by renderer when noVNC reports connected.
-   */
-  notifyConnected(width?: number, height?: number, serverName?: string): void {
-    this._state = 'connected';
-    if (width !== undefined) this._width = width;
-    if (height !== undefined) this._height = height;
-    if (serverName !== undefined) this._serverName = serverName;
-    console.log(`[VNC] Session ${this.id} connected: ${this._width}x${this._height} ${this._serverName}`);
-  }
-
-  /**
-   * Called by renderer when noVNC disconnects.
-   */
-  notifyDisconnected(error?: string): void {
+  private serverEnded(message: string): void {
     this._state = 'disconnected';
-    console.log(`[VNC] Session ${this.id} disconnected${error ? `: ${error}` : ''}`);
+    console.log(`[VNC] Session ${this.id} disconnected: ${message}`);
 
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) {
         win.webContents.send('vnc:status', {
           sessionId: this.id,
           status: 'disconnected',
-          error: error || null,
+          error: message,
         });
       }
     }
     this.onEnded();
   }
 
-  /**
-   * Tear down the bridge and disconnect.
-   */
+  /** Close the connection and tear down the bridge. */
   disconnect(bridgeManager: VncWsBridgeManager): void {
     this._state = 'disconnecting';
     bridgeManager.destroy(this.id);
+    void this._connection?.close();
     this._bridge = null;
     this._wsUrl = null;
     this._state = 'disconnected';
@@ -160,14 +142,14 @@ export class VncSession {
       state: this._state,
       host: this._config.host,
       port: this._config.port,
-      width: this._width,
-      height: this._height,
-      serverName: this._serverName,
+      width: this.width,
+      height: this.height,
+      serverName: this._connection?.client.name ?? '',
     };
   }
 
   getDimensions(): { width: number; height: number } {
-    return { width: this._width, height: this._height };
+    return { width: this.width, height: this.height };
   }
 }
 
@@ -215,9 +197,15 @@ export class VncSessionManager implements EndsSessions {
     if (this._sessions.get(id) === session) this.ends.report(id, session);
   }
 
+  /** A session whose login fails is dropped, so its id can be opened again. */
   async connect(id: string): Promise<{ wsUrl: string }> {
     const session = this.getOrThrow(id);
-    return session.connect(this._bridgeManager);
+    try {
+      return await session.connect(this._bridgeManager);
+    } catch (err) {
+      if (this._sessions.get(id) === session) this._sessions.delete(id);
+      throw err;
+    }
   }
 
   disconnect(id: string): void {

@@ -1,10 +1,8 @@
 /**
  * VNC IPC handler registration.
  *
- * Post-noVNC migration: the main process manages the WS-TCP bridge
- * lifecycle and relays MCP commands to/from the renderer. All VNC
- * protocol handling, rendering, and user input happens in the renderer
- * via noVNC's RFB class.
+ * The main process logs each session in and holds its connection; the window's noVNC view
+ * connects as a second viewer through the WS-TCP bridge, and MCP commands still relay through it.
  */
 
 import { ipcMain } from 'electron';
@@ -15,7 +13,7 @@ import { openingManualSession, registerManualSession } from './manual-session.js
 export function registerVncHandlers(): void {
   const vncManager = AppState.getInstance().vncManager;
 
-  // ── Bridge lifecycle ──────────────────────────────────────────────
+  // ── Session lifecycle ─────────────────────────────────────────────
 
   ipcMain.handle(
     'vnc_connect',
@@ -77,32 +75,6 @@ export function registerVncHandlers(): void {
         username: session.config.username,
       },
     };
-  });
-
-  /**
-   * Renderer reports noVNC connected.
-   */
-  ipcMain.handle('vnc_notify_connected', async (_e, args: {
-    sessionId: string;
-    width?: number;
-    height?: number;
-    serverName?: string;
-  }) => {
-    const session = vncManager.getOrThrow(args.sessionId);
-    session.notifyConnected(args.width, args.height, args.serverName);
-  });
-
-  /**
-   * Renderer reports noVNC disconnected.
-   */
-  ipcMain.handle('vnc_notify_disconnected', async (_e, args: {
-    sessionId: string;
-    error?: string;
-  }) => {
-    const session = vncManager.get(args.sessionId);
-    if (session) {
-      session.notifyDisconnected(args.error);
-    }
   });
 
   /**

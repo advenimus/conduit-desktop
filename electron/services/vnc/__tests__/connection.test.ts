@@ -1,0 +1,204 @@
+// @vitest-environment node
+/**
+ * A VNC connection in the main process: it logs in, keeps the current picture of the remote
+ * screen with no view open, and says when the server ends it.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FakeVncServer, type FakeVncServerOptions, type Rgb } from './fake-vnc-server.js';
+import { VncConnection } from '../connection.js';
+import type { VncConfig } from '../login.js';
+
+const servers: FakeVncServer[] = [];
+const connections: VncConnection[] = [];
+
+afterEach(async () => {
+  await Promise.all(connections.splice(0).map((c) => c.close()));
+  await Promise.all(servers.splice(0).map((s) => s.close()));
+});
+
+async function serve(options: FakeVncServerOptions): Promise<FakeVncServer> {
+  const server = await FakeVncServer.start(options);
+  servers.push(server);
+  return server;
+}
+
+async function open(server: FakeVncServer, login: Omit<VncConfig, 'host' | 'port'> = {}, onEnded: (message: string) => void = () => {}) {
+  const connection = await VncConnection.open({ host: '127.0.0.1', port: server.port, ...login }, onEnded);
+  connections.push(connection);
+  return connection;
+}
+
+/** The colour of the top-left pixel, once there is a picture. */
+async function pictureColour(connection: VncConnection): Promise<Rgb> {
+  let colour: Rgb | null = null;
+  await vi.waitFor(() => {
+    const frame = connection.frame();
+    expect(frame).not.toBeNull();
+    colour = [frame!.rgba[0]!, frame!.rgba[1]!, frame!.rgba[2]!];
+  });
+  return colour!;
+}
+
+describe('VNC connection in the main process', () => {
+  it('logs in to a server that needs no login and keeps a picture of its screen with no view', async () => {
+    const server = await serve({ offers: [1] });
+
+    const connection = await open(server);
+
+    expect(await pictureColour(connection)).toEqual([0x33, 0x66, 0x99]);
+    expect(connection.frame()).toMatchObject({ width: 4, height: 3 });
+    expect(server.shared).toEqual([true]);
+  });
+
+  const USER = { username: 'ana', password: 'pässwörd-1' };
+  const PASSWORD = { password: 'secret12' };
+  it.each([
+    ['a VNC password', 2, PASSWORD, {}],
+    ['Apple Remote Desktop (macOS Screen Sharing)', 30, USER, {}],
+    ['RSA-AES 256 with a password', 129, PASSWORD, {}],
+    ['RSA-AES with a password', 5, PASSWORD, {}],
+    ['RSA-AES 256, handshake only', 130, PASSWORD, {}],
+    ['RSA-AES, handshake only', 6, PASSWORD, {}],
+    ['RSA-AES with a username and password', 129, USER, { rsaAesCredentials: 1 as const }],
+    ['MS Logon II (UltraVNC)', 113, USER, {}],
+    ['Tight with a VNC password', 16, PASSWORD, {}],
+  ])('logs in with %s and gets a picture', async (_name, type, login, extra) => {
+    const server = await serve({ offers: [type], ...login, ...extra });
+
+    const connection = await open(server, login);
+
+    expect(server.chosen).toEqual([type]);
+    expect(server.logins).toEqual([expect.objectContaining({ type, ok: true })]);
+    expect(await pictureColour(connection)).toEqual([0x33, 0x66, 0x99]);
+  });
+});
+
+describe('a VNC connection keeps its picture current', () => {
+  it('follows changes on the remote screen', async () => {
+    const server = await serve({ offers: [1] });
+    const connection = await open(server);
+    await pictureColour(connection);
+
+    server.paint([0x10, 0x20, 0x30]);
+
+    await vi.waitFor(() => expect(connection.frame()!.rgba.subarray(0, 3)).toEqual(Buffer.from([0x10, 0x20, 0x30])));
+  });
+
+  it('asks for at most about 30 updates a second while the screen keeps changing', async () => {
+    const server = await serve({ offers: [1] });
+    const connection = await open(server);
+    await pictureColour(connection);
+    const before = server.requests.length;
+
+    const painting = setInterval(() => server.paint([Math.random() * 255, 0, 0]), 1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    clearInterval(painting);
+
+    const asked = server.requests.length - before;
+    expect(asked).toBeGreaterThan(2);
+    expect(asked).toBeLessThanOrEqual(12);
+  });
+});
+
+describe('a VNC connection ends', () => {
+  it('when the server goes away, once, saying so', async () => {
+    const server = await serve({ offers: [1] });
+    const ended: string[] = [];
+    const connection = await open(server, {}, (message) => ended.push(message));
+    await pictureColour(connection);
+
+    server.dropAll();
+
+    await vi.waitFor(() => expect(ended).toEqual(['The VNC server closed the connection.']));
+    expect(connection.frame()).not.toBeNull();
+  });
+
+  it('when the server sends something it should not, saying what went wrong', async () => {
+    const server = await serve({ offers: [1] });
+    const ended: string[] = [];
+    const connection = await open(server, {}, (message) => ended.push(message));
+    await pictureColour(connection);
+
+    server.sendToAll(Buffer.from([0x63]));
+
+    await vi.waitFor(() => expect(ended).toHaveLength(1));
+    expect(ended[0]).toMatch(/^The VNC connection failed: /);
+  });
+
+  it('not when Conduit closes it', async () => {
+    const server = await serve({ offers: [1] });
+    const ended: string[] = [];
+    const connection = await open(server, {}, (message) => ended.push(message));
+
+    await connection.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(ended).toEqual([]);
+    await vi.waitFor(() => expect(server.connections).toBe(0));
+  });
+});
+
+describe('a VNC login that fails says why in plain words', () => {
+  async function failure(options: FakeVncServerOptions, login: Omit<VncConfig, 'host' | 'port'>): Promise<string> {
+    const server = await serve(options);
+    return open(server, login).then(() => 'logged in', (e: Error) => e.message);
+  }
+
+  it('a wrong password', async () => {
+    expect(await failure({ offers: [2], password: 'right' }, { password: 'wrong' })).toBe(
+      'The VNC server did not accept the login. Check the username and password.',
+    );
+  });
+
+  it('a server that wants a password when the entry has none', async () => {
+    expect(await failure({ offers: [2], password: 'right' }, { password: '' })).toBe(
+      "This VNC server needs a password. Add it to the entry's credential.",
+    );
+  });
+
+  it('a server that wants a username when the entry has none', async () => {
+    expect(await failure({ offers: [129], password: 'pw', rsaAesCredentials: 1 }, { password: 'pw' })).toBe(
+      "This VNC server needs a username and password. Add both to the entry's credential.",
+    );
+  });
+
+  it('a server that offers only logins Conduit does not use (anonymous TLS, clear text)', async () => {
+    const server = await serve({ offers: [19] });
+    const message = await open(server, { password: 'pw' }).then(() => 'logged in', (e: Error) => e.message);
+    expect(message).toBe('This VNC server offers no login method Conduit supports.');
+    expect(server.chosen).toEqual([]);
+  });
+
+  it('a server that blocks logins after too many failed tries', async () => {
+    expect(await failure({ offers: [2], refuse: 'Too many security failures' }, { password: 'pw' })).toBe(
+      'The VNC server is refusing logins for now after too many failed tries. Wait a moment and try again.',
+    );
+  });
+
+  it('a server that refuses the connection says its reason', async () => {
+    expect(await failure({ offers: [2], refuse: 'No more viewers' }, { password: 'pw' })).toBe(
+      'The VNC server refused the connection: No more viewers',
+    );
+  });
+
+  it('nothing listening at the address', async () => {
+    const server = await serve({ offers: [1] });
+    const port = server.port;
+    await server.close();
+    servers.splice(servers.indexOf(server), 1);
+    const message = await VncConnection.open({ host: '127.0.0.1', port }, () => {}).then(() => 'logged in', (e: Error) => e.message);
+    expect(message).toBe(`Could not reach the VNC server at 127.0.0.1:${port}.`);
+  });
+
+  it('a server that never answers', async () => {
+    const silent = (await import('node:net')).createServer(() => undefined);
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const port = (silent.address() as { port: number }).port;
+    try {
+      const message = await VncConnection.open({ host: '127.0.0.1', port }, () => {}, { timeoutMs: 200 }).then(() => 'logged in', (e: Error) => e.message);
+      expect(message).toBe(`The VNC server at 127.0.0.1:${port} did not answer in time.`);
+    } finally {
+      silent.close();
+    }
+  });
+});

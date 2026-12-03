@@ -103,32 +103,16 @@ export default function VncView({
           if (destroyed) return;
           setIsConnected(true);
           setError(null);
-
-          // Report to main process
-          const width = rfb._fbWidth || 0;
-          const height = rfb._fbHeight || 0;
-          const serverName = rfb._fbName || "";
-          invoke("vnc_notify_connected", {
-            sessionId,
-            width,
-            height,
-            serverName,
-          }).catch(() => {});
         });
 
+        // The session's own connection lives in the main process, which reports its end
+        // (vnc:status); this view only shows that it lost its own copy of the screen.
         rfb.addEventListener(
           "disconnect",
           (e: CustomEvent<{ clean: boolean }>) => {
             if (destroyed) return;
             setIsConnected(false);
-            const errorMsg = e.detail.clean
-              ? undefined
-              : "Connection lost";
-            if (errorMsg) setError(errorMsg);
-            invoke("vnc_notify_disconnected", {
-              sessionId,
-              error: errorMsg,
-            }).catch(() => {});
+            if (!e.detail.clean) setError("Connection lost");
           }
         );
 
