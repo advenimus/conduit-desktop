@@ -5,6 +5,8 @@
 // user's own MCP servers. These were checked on the tested Codex version only; a newer one may read
 // settings this list does not cancel.
 
+import { TOOL_CLASSES, type ToolClass } from '../tool-classes.js';
+
 export interface ConduitServer {
   command: string;
   args: string[];
@@ -64,6 +66,22 @@ const USER_CONFIG_OFF = {
   model_reasoning_effort: REASONING_EFFORT,
 } as const;
 
+/** How Codex treats a call of a tool of each class before it runs it. */
+const APPROVAL_BY_CLASS: Readonly<Record<ToolClass, 'prompt'>> = Object.freeze({ look: 'prompt', act: 'prompt', 'always-ask': 'prompt' });
+
+/**
+ * Codex asks Conduit about every call of every class: the chat's mode can change at any time but
+ * Codex reads this only when a thread opens, and a call Codex ran unasked would wait for its answer in
+ * the main process, where a wait past about 30 seconds hands the call back to the model.
+ */
+export function codexApprovalMode(toolClass: ToolClass): 'prompt' {
+  return APPROVAL_BY_CLASS[toolClass];
+}
+
+function toolApprovals(): Record<string, { approval_mode: 'prompt' }> {
+  return Object.fromEntries(Object.entries(TOOL_CLASSES).map(([tool, toolClass]) => [tool, { approval_mode: codexApprovalMode(toolClass) }]));
+}
+
 /** A name that works as one key in a dotted config path. */
 const PLAIN_NAME = /^[A-Za-z0-9_-]+$/;
 
@@ -95,6 +113,7 @@ export function chatSettings({ cwd, model, userMcpServers, conduitServer }: Chat
       env: conduitServer.env,
       default_tools_approval_mode: 'prompt',
       tool_timeout_sec: TOOL_TIMEOUT_SEC,
+      tools: toolApprovals(),
     };
   }
   return {

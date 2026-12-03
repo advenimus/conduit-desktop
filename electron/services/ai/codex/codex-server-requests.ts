@@ -1,7 +1,7 @@
-// How a Codex chat answers the questions Codex sends it. Every answer is a no: tool calls cannot be
-// put to the user yet, and file changes, commands and extra access are never allowed in a Conduit
-// chat. Anything else gets an error, so a chat never waits on an answer that never comes. No answer
-// is ever an "always" choice.
+// How a Codex chat answers the requests Codex sends it, other than the tool approvals its chat rules
+// answer: file changes, commands and extra access are never allowed in a Conduit chat, and a tool call
+// in a chat with no rules to answer it is said no to. Anything else gets an error, so a chat never
+// waits on an answer that never comes. No answer is ever an "always" choice.
 
 export type ServerRequestReply =
   | { result: Record<string, unknown> }
@@ -29,7 +29,7 @@ export function answerServerRequest(method: string, params: Record<string, unkno
       const tool = name === null ? 'a tool' : `the tool "${name}"`;
       return {
         reply: { result: { action: 'decline', content: null, _meta: null } },
-        notice: `Codex asked to use ${tool}. Conduit cannot ask you about Codex tool calls yet, so it said no.`,
+        notice: `Codex asked to use ${tool}. Conduit cannot ask you about tool calls in this chat, so it said no.`,
       };
     }
     case 'item/fileChange/requestApproval':

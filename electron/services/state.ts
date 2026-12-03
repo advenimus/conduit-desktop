@@ -220,7 +220,7 @@ export class AppState {
     followSessionEnds(this.mcpConnections, [this.terminalManager, this.rdpManager, this.vncManager, this.webManager, this.commandExecutor]);
 
     // Register engine adapters
-    const codexChats = appCodexChats(this.engineManager);
+    const codexChats = appCodexChats(this.engineManager, () => ({ describe: (tool, input) => describeToolCall(tool, input, this), asksItself: callAsksItself, queue: this.approvalQueue }));
     this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
     const recorder = (this.chatRecorder = chatRecorder({
       store: appSavedChats,

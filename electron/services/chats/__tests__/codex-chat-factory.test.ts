@@ -25,7 +25,7 @@ class FakeCodexChat {
 
 function setup(fail: Error | null = null, model: string | null = null) {
   const opened: FakeCodexChat[] = [];
-  const asked: Array<{ model: string | null; onEvent: (e: ChatEvent) => void }> = [];
+  const asked: Array<{ model: string | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }> = [];
   let release!: () => void;
   let gate: Promise<void> | null = null;
   const unused = async (): Promise<never> => {
@@ -35,7 +35,7 @@ function setup(fail: Error | null = null, model: string | null = null) {
     resume: unused,
     fork: unused,
     listTurns: unused,
-    start: async (options: { model: string | null; onEvent: (e: ChatEvent) => void }) => {
+    start: async (options: { model: string | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }) => {
       asked.push(options);
       if (gate) await gate;
       if (fail) throw fail;
@@ -64,6 +64,13 @@ describe('a Codex chat in the chat host', () => {
     asked[0].onEvent({ type: 'text_delta', text: 'hi' });
     expect(events).toEqual([{ type: 'text_delta', text: 'hi' }]);
     expect(opened[0].sent).toEqual(['one', 'two']);
+  });
+
+  it('names the chat to its thread by its id and the user\'s own words in its first message, for its questions', async () => {
+    const { chat, asked } = setup();
+    await chat.send('Told first.\n\nPatch   web-01 please', 'Patch   web-01 please');
+    await chat.send('and db-01');
+    expect(asked[0].chat()).toEqual({ id: 'chat-1', name: 'Patch web-01 please' });
   });
 
   it('passes on why Codex could not open the chat, and tries again with the next message', async () => {
