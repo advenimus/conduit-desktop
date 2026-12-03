@@ -83,7 +83,7 @@ async function gateInChat(
   const detail = deps.describe(request, toolClass);
   ctx.connection.waiting?.();
   const kind = outcome === 'ask_always' ? 'always_ask' : 'normal';
-  const chatScope = kind === 'normal' && deps.rules.offersAsset(call);
+  const chatScope = deps.rules.offersAsset(call);
   const answer = await deps.queue.ask(
     { kind, vault, agent_name: ctx.agentName, detail, chat_scope: chatScope, chat, mode: deps.rules.modeOf(chat.id) },
     ctx.connection.stopped,

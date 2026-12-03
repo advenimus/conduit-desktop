@@ -26,7 +26,7 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
 function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean }) {
   if (needsYou) {
     return (
-      <span data-cv-chat-status="needs-you" className="flex items-center gap-1 rounded-full bg-warning-bg px-2 text-meta text-warning">
+      <span data-cv-chat-status="needs-you" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning-bg px-2 text-meta text-warning">
         <IconSlot icon="lock" size={12} />
         Needs you
       </span>
@@ -34,7 +34,7 @@ function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscri
   }
   if (busy) {
     return (
-      <span data-cv-chat-status="running" className="flex items-center gap-1 rounded-full bg-selected px-2 text-meta text-ink-secondary">
+      <span data-cv-chat-status="running" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
         <Spinner size={12} />
         Running
       </span>

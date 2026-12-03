@@ -226,9 +226,14 @@ describe('the rules a saved chat holds', () => {
       { type: 'asset_allowed', vault_id: '', asset_id: 'entry:web-01', tool_class: 'act' },
       { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 7, tool_class: 'act' },
       { type: 'asset_allowed', vault_id: 'vault-a', asset_id: '', tool_class: 'act' },
+      { type: 'asset_allowed', vault_id: 7, asset_id: 'entry:web-01', tool_class: 'act' },
       { type: 'approval_mode', mode: 'yolo' },
     ] as unknown as ChatEvent[];
     expect(savedRules(odd)).toEqual({ mode: 'ask', passes: [] });
+  });
+
+  it('reads a recorded mode change that names no mode as Ask', () => {
+    expect(savedRules([{ type: 'approval_mode', mode: 'full_auto' }, { type: 'approval_mode' }] as unknown as ChatEvent[]).mode).toBe('ask');
   });
 });
 

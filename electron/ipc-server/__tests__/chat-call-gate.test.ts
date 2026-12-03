@@ -220,6 +220,15 @@ describe("a chat's approval mode in the main process", () => {
     expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('run');
   });
 
+  it('adds nothing to the chat on Once', async () => {
+    const { rules, queue, run } = setup();
+    const result = run();
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    expect(await result).toEqual(OK);
+    expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('ask_normal');
+  });
+
   it('offers only Once or Deny for a request that names no asset', async () => {
     const { queue, run } = setup({ asset: null });
     void run();

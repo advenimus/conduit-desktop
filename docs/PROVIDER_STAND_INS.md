@@ -139,6 +139,7 @@ real provider.
 | `hook-timeout-blocks-call` | A hook past its timeout blocks the call |
 | `long-wait-40m`, `long-wait-150m` | One approval held for a long time, then allowed |
 | `error-result` | Constructed from `resume-session-at-in-place`: a turn that ends in an error result |
+| `chat-modes` | Constructed from `mode-full-auto`: eight turns of one process, each calling one real Conduit tool (`entry_info`, `entry_update_notes`, `credential_delete`) on made-up asset ids, built from its allowed `echo` turn and its denied `delete_entry` turn; the host answers each by the chat's mode, a "This asset in this chat" answer or the user |
 | `api-key-sign-in` | Constructed from `mode-full-auto`: a chat on the user's own Anthropic API key (`apiKeySource` "/login managed key"), so `claude auth status` answers with an API key sign-in |
 | `defer-and-resume`, `defer-resume-with-message`, `defer-resume-input-closed` | Reference only (the defer hook, which Conduit does not use) |
 | `resume-session-at-in-place` | Reference only (starts in a session recorded elsewhere) |

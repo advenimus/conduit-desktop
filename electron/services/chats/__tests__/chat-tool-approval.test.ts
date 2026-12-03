@@ -252,6 +252,18 @@ describe('"This asset in this chat"', () => {
     expect(ruleEvents.at(-1)).toEqual({ type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' });
   });
 
+  it('is not given by Once: the next call on that asset asks again', async () => {
+    const set = setUp();
+    const first = set.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    set.queue.answer(set.queue.listPending()[0].request_id, { choice: 'once' });
+    await first;
+    expect(set.rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('ask_normal');
+    void set.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(set.queue.listPending()).toHaveLength(1);
+  });
+
   it('lets the next call on that asset run without a question', async () => {
     const { ask, queue } = await answeredForAsset();
     expect((await ask()).behavior).toBe('allow');

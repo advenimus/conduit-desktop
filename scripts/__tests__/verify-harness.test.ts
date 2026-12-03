@@ -348,13 +348,14 @@ describe('the chats suite', () => {
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
   });
 
-  it('the approvals suite holds the chat checks it will run as pending; the external-agents suite runs its terminal chat check', async () => {
+  it('the approvals suite runs its chat modes check and holds the chat checks it will run as pending; the external-agents suite runs its terminal chat check', async () => {
     const real = await runner.loadSuites();
     const pendingIds = (id: string) =>
       ((real.find((s) => s.id === id)?.scenarios ?? []) as Array<Scenario & { pending?: string }>).filter((sc) => sc.pending).map((sc) => sc.id);
-    expect(pendingIds('approvals')).toEqual(['chat-modes', 'answer-from-needs-you', 'codex-chat-approvals']);
+    expect(pendingIds('approvals')).toEqual(['answer-from-needs-you', 'codex-chat-approvals']);
     expect(pendingIds('external-agents')).toEqual([]);
     expect(real.find((s) => s.id === 'external-agents')?.scenarios.map((sc) => sc.id)).toContain('terminal-chat-gated');
+    expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('chat-modes');
   });
 });
 

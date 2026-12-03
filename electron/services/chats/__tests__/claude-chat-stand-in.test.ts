@@ -61,6 +61,11 @@ const VAULT = { id: 'vault-a', name: 'Northwind IT' };
 /** The probe tools the mode recordings call, by the class they stand for. */
 const PROBE_CLASSES: Readonly<Record<string, ToolClass>> = { list_hosts: 'look', echo: 'act', delete_entry: 'always-ask' };
 
+function assetOf(input: Record<string, unknown>): string | null {
+  const id = input.entry_id ?? input.credential_id ?? input.id;
+  return typeof id === 'string' ? `entry:${id}` : null;
+}
+
 function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
   const standIn = createClaudeStandIn({ tapes });
   cleanups.push(() => standIn.close());
@@ -94,7 +99,7 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
               toolClass,
               vault: VAULT,
               targetId: null,
-              assetId: typeof input.id === 'string' ? `entry:${input.id}` : null,
+              assetId: assetOf(input),
               detail: { type: 'tool_call', tool, tool_class: toolClass, target: null, summary: String(input.text ?? '') },
             };
           },
@@ -125,7 +130,7 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
     }
     throw new Error('no question was asked');
   };
-  return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, question, workDir };
+  return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, rules, question, workDir };
 }
 
 describe('a Claude chat streams its replies (provider stand-ins)', () => {
@@ -256,6 +261,46 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
       expect(standIn.state().diverged).toBeNull();
       if (mode === 'full_auto') expect(asked).toEqual([['delete_entry', ['once', 'deny']]]);
     }
+  });
+
+  it('follows mode changes and "This asset in this chat" answers through one chat', async () => {
+    const { standIn, queue, rules, turn } = startChat(['chat-modes'], 'ask');
+    const asked: string[] = [];
+    const answers: Record<string, 'once' | 'asset_in_chat' | 'deny'> = {};
+    queue.setNotifier({
+      asked: (q) => {
+        const detail = q.detail as { tool: string; summary: string | null };
+        const key = `${detail.tool} ${(q.choices as string[]).join('/')}`;
+        asked.push(key);
+        const choice = answers[detail.tool] ?? 'once';
+        queueMicrotask(() => queue.answer(q.request_id, choice === 'deny' ? { choice, note: null } : { choice }));
+      },
+      answered: () => {},
+    });
+    const ask = 'once/asset_in_chat/deny';
+
+    answers.entry_info = 'asset_in_chat';
+    await turn('Look at web-01.');
+    await turn('Note that web-01 is patched.');
+    await turn('Look at web-01 again.');
+    expect(asked).toEqual([`entry_info ${ask}`, `entry_update_notes ${ask}`]);
+
+    rules.setMode('chat-1', 'ask_for_changes');
+    answers.entry_update_notes = 'asset_in_chat';
+    await turn('Look at db-01.');
+    await turn('Note on db-01 that it is tuned.');
+    await turn('Note on db-01 that it is tuned again.');
+    expect(asked.slice(2)).toEqual([`entry_update_notes ${ask}`]);
+
+    rules.setMode('chat-1', 'full_auto');
+    answers.credential_delete = 'deny';
+    await turn('Note on app-01 that it runs by itself.');
+    await turn('Delete the old credential.');
+    expect(asked.slice(3)).toEqual(['credential_delete once/deny']);
+    expect(standIn.state().log.filter((l) => l.kind === 'canUseTool').map((l) => (l as { behavior?: string }).behavior)).toEqual([
+      'allow', 'allow', 'allow', 'allow', 'allow', 'allow', 'allow', 'deny',
+    ]);
+    expect(standIn.state().diverged).toBeNull();
   });
 
   it("ends the chat's session token when the chat closes", async () => {

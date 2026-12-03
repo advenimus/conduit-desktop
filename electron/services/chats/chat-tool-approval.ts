@@ -97,7 +97,7 @@ export class ChatToolApproval {
         vault,
         agent_name: this.deps.agentName,
         detail: call.detail,
-        chat_scope: kind === 'normal' && this.deps.rules.offersAsset(asked),
+        chat_scope: this.deps.rules.offersAsset(asked),
         chat: this.deps.chat(),
         mode: this.deps.rules.modeOf(chatId),
       },

@@ -113,7 +113,7 @@ export class ChatApprovals {
 
   /** An earlier "This asset in this chat" answer covers the call. Never decides an always-ask action. */
   coveredByAsset(chatId: string, call: ChatCall): boolean {
-    return call.assetId !== null && !!this.chats.get(chatId)?.passes.some((pass) => passCovers(pass, call));
+    return !!this.chats.get(chatId)?.passes.some((pass) => passCovers(pass, call));
   }
 
   decide(chatId: string, call: ChatCall): ToolCallOutcome {
