@@ -1,0 +1,97 @@
+/**
+ * How the desktop learns a team admin's agent trust setting: it reads the team rows the signed-in
+ * user can see (the setting) and the team vault rows (which team each vault belongs to). It reads
+ * them at start, when the account changes, when a team vault opens, before a grant, when Settings,
+ * Team opens, and every few minutes while a team vault is trusted or open. A read that fails keeps
+ * the last answer; until one works for this account, every team vault is not allowed.
+ */
+
+import { parseTeamTrustSnapshot, TeamTrustPolicy, teamTrustToEnd, type TeamTrustAnswer } from './team-trust-policy.js';
+import type { TrustRecord } from './vault-trust-rules.js';
+
+export const TEAM_TRUST_CHECK_EVERY_MS = 5 * 60_000;
+
+export interface TeamTrustDeps {
+  account(): string | null;
+  /** The team rows (id, agent_trust_allowed) and team vault rows (id, team_id) the account can see. */
+  readRows(): Promise<{ readonly teams: unknown; readonly vaults: unknown }>;
+}
+
+export interface TeamTrust {
+  answer(vaultId: string): TeamTrustAnswer;
+  allowed(vaultId: string): boolean;
+  allowedVaultIds(): string[];
+  teamIdOf(vaultId: string): string | null;
+  /** The trusted team vaults whose team admin turned agent trust off. */
+  blocked(records: readonly TrustRecord[]): TrustRecord[];
+  /** True when the rows were read for the account still signed in. */
+  refresh(): Promise<boolean>;
+  onRefreshed(cb: () => void): void;
+}
+
+const errName = (err: unknown): string => (err instanceof Error ? err.name : 'Error');
+
+export function createTeamTrust(deps: TeamTrustDeps): TeamTrust {
+  const policy = new TeamTrustPolicy();
+  const listeners: (() => void)[] = [];
+  const refresh = async (): Promise<boolean> => {
+    const account = deps.account();
+    if (account === null) {
+      policy.clear();
+      return false;
+    }
+    let rows: { readonly teams: unknown; readonly vaults: unknown };
+    try {
+      rows = await deps.readRows();
+    } catch (err) {
+      console.warn('[team-trust] reading the team agent trust setting failed', { name: errName(err) });
+      return false;
+    }
+    if (deps.account() !== account) return false;
+    policy.set(account, parseTeamTrustSnapshot(rows.teams, rows.vaults));
+    for (const cb of listeners) {
+      try {
+        cb();
+      } catch (err) {
+        console.error('[team-trust] a listener failed', { name: errName(err) });
+      }
+    }
+    return true;
+  };
+  return {
+    answer: (vaultId) => policy.answer(deps.account(), vaultId),
+    allowed: (vaultId) => policy.allowed(deps.account(), vaultId),
+    allowedVaultIds: () => policy.allowedVaultIds(deps.account()),
+    teamIdOf: (vaultId) => policy.teamIdOf(deps.account(), vaultId),
+    blocked: (records) => teamTrustToEnd(records, policy, deps.account()),
+    refresh,
+    onRefreshed: (cb) => {
+      listeners.push(cb);
+    },
+  };
+}
+
+export interface TeamTrustWatchDeps {
+  refresh(): Promise<boolean>;
+  /** A team vault is trusted or open here. */
+  needed(): boolean;
+  onAccountChange(cb: () => void): void;
+}
+
+/** Starts the checks; returns the stop function. */
+export function startTeamTrustWatch(deps: TeamTrustWatchDeps): () => void {
+  let running = true;
+  const check = (): void => {
+    if (running) void deps.refresh();
+  };
+  check();
+  deps.onAccountChange(check);
+  const timer = setInterval(() => {
+    if (deps.needed()) check();
+  }, TEAM_TRUST_CHECK_EVERY_MS);
+  timer.unref?.();
+  return () => {
+    running = false;
+    clearInterval(timer);
+  };
+}

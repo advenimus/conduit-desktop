@@ -119,7 +119,7 @@ export class StartUnlock {
   private async find(): Promise<StartUnlockVault[]> {
     const out: StartUnlockVault[] = [];
     for (const r of this.deps.records()) {
-      // A team vault never reaches here: none can be trusted until a team admin can allow it.
+      // A trusted team vault is not listed: it has no master password or Touch ID entry and opens from the vault list.
       if (r.kind !== 'personal' || r.path === null || !(await this.holds(r.path, r.vaultId))) continue;
       out.push({ vaultId: r.vaultId, name: vaultDisplayName(r.path), path: r.path, touchId: this.deps.hasTouchId(r.vaultId), open: this.deps.isOpen(r.vaultId) });
     }

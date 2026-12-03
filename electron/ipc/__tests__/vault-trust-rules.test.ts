@@ -20,6 +20,7 @@ interface World {
   records: TrustRecord[];
   writes: TrustRecord[][];
   asked: string[];
+  allowedTeamVaults: string[];
   open: Map<unknown, { kind: 'personal' | 'team'; path: string | null; unlocked: boolean; held: string | null }>;
 }
 
@@ -35,7 +36,7 @@ function deps(): TrustDeps {
     now: () => NOW,
     teamTrustAllowed: (vaultId) => {
       w.asked.push(vaultId);
-      return false;
+      return w.allowedTeamVaults.includes(vaultId);
     },
     target: (vaultId) => {
       const v = w.open.get(vaultId);
@@ -49,6 +50,7 @@ beforeEach(() => {
     records: [],
     writes: [],
     asked: [],
+    allowedTeamVaults: [],
     open: new Map([['lin-1', { kind: 'personal', path: '/v/home.conduit', unlocked: true, held: PASSWORD }]]),
   };
 });
@@ -93,6 +95,33 @@ describe('granting trust', () => {
       expect(() => grantTrust(deps(), { vaultId, password: PASSWORD })).toThrow(TEAM_NEEDS_ADMIN_MESSAGE);
     }
     expect(w.asked).toEqual(['team-1', 'team-2']);
+    expect(w.writes).toEqual([]);
+  });
+
+  it("trusts an open team vault its team admin allows with no password, since a team vault has none", () => {
+    w.allowedTeamVaults = ['team-1', 'team-2'];
+    w.open.set('team-1', { kind: 'team', path: null, unlocked: true, held: null });
+    w.open.set('team-2', { kind: 'team', path: null, unlocked: true, held: null });
+    expect(grantTrust(deps(), { vaultId: 'team-1', password: undefined })).toEqual({ vaultId: 'team-1', kind: 'team', path: null, grantedAt: NOW });
+    grantTrust(deps(), { vaultId: 'team-2', password: 'typed anyway' });
+    expect(w.records).toEqual([
+      { vaultId: 'team-1', kind: 'team', path: null, grantedAt: NOW },
+      { vaultId: 'team-2', kind: 'team', path: null, grantedAt: NOW },
+    ]);
+    expect(JSON.stringify(w.writes)).not.toContain('typed anyway');
+  });
+
+  it('refuses a team vault its admin allows while it is not open and unlocked here', () => {
+    w.allowedTeamVaults = ['team-locked', 'team-gone'];
+    w.open.set('team-locked', { kind: 'team', path: null, unlocked: false, held: null });
+    for (const vaultId of ['team-locked', 'team-gone']) expect(() => grantTrust(deps(), { vaultId, password: undefined })).toThrow(NOT_OPEN_MESSAGE);
+    expect(w.writes).toEqual([]);
+  });
+
+  it("a team admin's allow never lets a personal vault skip its password", () => {
+    w.allowedTeamVaults = ['lin-1'];
+    expect(() => grantTrust(deps(), { vaultId: 'lin-1', password: '' })).toThrow(PASSWORD_REQUIRED_MESSAGE);
+    expect(() => grantTrust(deps(), { vaultId: 'lin-1', password: 'not it' })).toThrow(WRONG_PASSWORD_MESSAGE);
     expect(w.writes).toEqual([]);
   });
 

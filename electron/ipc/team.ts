@@ -8,6 +8,7 @@
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import { logAudit } from '../services/audit.js';
+import { teamTrust } from './team-trust-ipc.js';
 
 export function registerTeamHandlers(): void {
   const state = AppState.getInstance();
@@ -15,6 +16,7 @@ export function registerTeamHandlers(): void {
   // ── Team info ────────────────────────────────────────────────
 
   ipcMain.handle('team_get', async () => {
+    void teamTrust().refresh();
     return state.teamService.getTeam();
   });
 
