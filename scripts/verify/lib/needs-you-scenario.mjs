@@ -59,9 +59,9 @@ async function sendAndWaitForQuestion(ctx, device, text) {
 
 export async function answerFromNeedsYou(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['chat-modes'] });
-  const device = await ctx.launchDevice('ap6', { env: standIns.env });
+  const device = await ctx.launchDevice('ap7', { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
-  await ctx.flows.createVault(device, vaultAt(ctx, 'ap6'), PASSWORD);
+  await ctx.flows.createVault(device, vaultAt(ctx, 'ap7'), PASSWORD);
   await ctx.ui.clickSelector(device, CHAT_TAB);
   await ctx.ui.waitForText(device, 'Chat with Claude');
   await ctx.ui.waitFor(async () => (await device.page.$(MODE)) !== null, { label: 'the mode of the new chat' });
