@@ -89,12 +89,6 @@ export function clearSecretScrubber(): void {
   scrubber.clear();
 }
 
-/** Scrubs text with the open vault's secret values; null when no vault is open to scrub with. */
-export function vaultScrubber(state: Pick<GuardState, 'getActiveVault'>): ((text: string) => string) | null {
-  const vault = state.getActiveVault() as GuardVault | undefined;
-  return scrubberFor(vault && vault.isUnlocked() ? [vault] : []);
-}
-
 /** Scrubs text with the secret values of every vault given; null when there is none to scrub with. */
 export function scrubberFor(vaults: readonly unknown[]): ((text: string) => string) | null {
   if (vaults.length === 0) return null;

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearSecretScrubber, guardSecrets, vaultScrubber } from '../secret-guard.js';
+import { clearSecretScrubber, guardSecrets, scrubberFor } from '../secret-guard.js';
 import { credentialGetResponse } from '../credential-reveal.js';
 import { ApprovalQueue } from '../../services/approval-queue.js';
 import { successResponse } from '../ipc-response.js';
@@ -105,10 +105,9 @@ describe('guardSecrets', () => {
     expect(res.payload).toEqual({ content: `DB_PASSWORD={{secret:${SECRET}|Local admin}}` });
   });
 
-  it('scrubs other text with the open vault, and offers no scrubber while it is locked', () => {
-    expect(vaultScrubber(state)?.('mysql -phunter2-long')).toBe(`mysql -p{{secret:${SECRET}|Local admin}}`);
-    vault = fakeVault(false);
-    expect(vaultScrubber(state)).toBeNull();
+  it('scrubs other text with every vault given, and offers no scrubber with none', () => {
+    expect(scrubberFor([vault])?.('mysql -phunter2-long')).toBe(`mysql -p{{secret:${SECRET}|Local admin}}`);
+    expect(scrubberFor([])).toBeNull();
   });
 
   describe('when the vault blocks reads before the reply is scrubbed (another device took it over)', () => {

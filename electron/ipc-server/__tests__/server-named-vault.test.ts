@@ -359,6 +359,13 @@ describe('the action log records the vault the call names', () => {
     expect(teamAuditEventOf(records[0])).toMatchObject({ action: 'entry_create', teamVaultId: CLINIC.id });
   });
 
+  it('a search of every open vault keeps every vault\'s secret values out of the record', async () => {
+    clinic.createEntry({ name: 'clinic secret', entry_type: 'credential', username: 'c', password: 'clinic-only-value-77' });
+    await ok('EntrySearch', { query: 'work-secret-value clinic-only-value-77' });
+    expect(records).toHaveLength(1);
+    expect(JSON.stringify(records[0])).not.toMatch(/work-secret-value|clinic-only-value-77/);
+  });
+
   it('a refused call records no vault', async () => {
     await refused('EntryGetInfo', { id: ASSET });
     expect(records.map((r) => [r.vault, r.result, r.error_code])).toEqual([[null, 'failed', 'VAULT_REQUIRED']]);
