@@ -42,6 +42,22 @@ describe('an answer carried over a restart', () => {
     expect(answers.take('chat-1', { ...CALL, input: { keys: ['a', 'b'] } })).toEqual({ choice: 'once' });
   });
 
+  it('takes only the answer that covers the call, leaving the chat\'s others', () => {
+    const answers = new RestartAnswers();
+    const other = { ...CALL, tool: 'web_type' };
+    answers.carry('chat-1', CALL, { choice: 'once' });
+    answers.carry('chat-1', other, { choice: 'deny', note: null });
+    expect(answers.take('chat-1', other)).toEqual({ choice: 'deny', note: null });
+    expect(answers.take('chat-1', CALL)).toEqual({ choice: 'once' });
+  });
+
+  it('tells apart inputs whose values read alike once joined, and takes empty values', () => {
+    const answers = new RestartAnswers();
+    answers.carry('chat-1', { ...CALL, input: { n: [1, 2], empty: null } }, { choice: 'once' });
+    expect(answers.take('chat-1', { ...CALL, input: { n: [12], empty: null } })).toBeNull();
+    expect(answers.take('chat-1', { ...CALL, input: { n: [1, 2], empty: null } })).toEqual({ choice: 'once' });
+  });
+
   it('keeps each answer of a chat apart, and drops them all when told', () => {
     const answers = new RestartAnswers();
     const other = { ...CALL, tool: 'web_type' };

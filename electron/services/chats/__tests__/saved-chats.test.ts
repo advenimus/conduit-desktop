@@ -487,6 +487,15 @@ describe('the saved chats store', () => {
       expect((await store.list(OWNER)).chats.map((c) => c.updatedAt)).toEqual([fs.statSync(chatFile()).mtimeMs]);
       expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; chats are kept until the app quits', { name: 'Error' });
     });
+
+    it('does not list a saved chat as working once it ran in this run of the app and kept its events in memory', async () => {
+      const store = open();
+      await saved(store, [{ type: 'conversation', id: 'session-1', model: null }, hello, reply]);
+      expect((await open().list(OWNER)).chats.map((c) => c.working)).toEqual([true]);
+      fs.chmodSync(chatFile(), 0o400);
+      await store.append(CHAT, reply);
+      expect((await store.list(OWNER)).chats.map((c) => c.working)).toEqual([false]);
+    });
   });
 
   describe('when the saved chats key cannot be opened', () => {

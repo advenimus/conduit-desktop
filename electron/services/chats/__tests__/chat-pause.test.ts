@@ -28,6 +28,20 @@ describe('a chat that was working when the record ends', () => {
     expect(workingAtEnd([said('hi'), call('t1'), asked('t1'), { type: 'question_taken_down', id: 't1', reason: 'agent_stopped' }])).toBe(true);
   });
 
+  it('reads a record that starts in the middle of a reply, as the end of a long chat is read', () => {
+    const middle: ChatEvent[] = [
+      { type: 'thinking' },
+      { type: 'text_delta', text: 'wor' },
+      call('t1'),
+      { type: 'tool_result', id: 't1', output: 'ok', isError: false },
+      asked('t1'),
+      { type: 'question_answered', id: 't1', choice: 'once', note: null },
+      { type: 'question_taken_down', id: 't1', reason: 'agent_stopped' },
+    ];
+    for (const event of middle) expect([event.type, workingAtEnd([event])]).toEqual([event.type, true]);
+    expect(workingAtEnd([{ type: 'notice', text: 'note' }])).toBe(false);
+  });
+
   it('was not working once the reply ended, the chat ended, or the chat went back or switched', () => {
     expect(workingAtEnd([])).toBe(false);
     expect(workingAtEnd([said('hi'), ended])).toBe(false);
@@ -35,6 +49,8 @@ describe('a chat that was working when the record ends', () => {
     expect(workingAtEnd([said('hi'), { type: 'ended', message: 'Claude stopped.' }])).toBe(false);
     expect(workingAtEnd([said('hi'), ended, { type: 'rewound', id: 'p1', messageId: 'id-hi', at: 1 }])).toBe(false);
     expect(workingAtEnd([said('hi'), ended, { type: 'switched_back', id: 'p1', at: 1 }])).toBe(false);
+    expect(workingAtEnd([{ type: 'text_delta', text: 'x' }, { type: 'rewound', id: 'p1', messageId: 'id-hi', at: 1 }])).toBe(false);
+    expect(workingAtEnd([{ type: 'text_delta', text: 'x' }, { type: 'switched_back', id: 'p1', at: 1 }])).toBe(false);
   });
 
   it('looks past what is said outside a reply: notes, the sign-in, the model, the mode, the conversation and This asset answers', () => {
@@ -101,7 +117,13 @@ describe('what a paused chat says', () => {
       { type: 'tool_result', id: 't3', output: JSON.stringify({ session_id: 'sess-3' }), isError: false },
       call('t4', 'mcp__conduit__connection_close', { connection_id: 'sess-2' }),
       { type: 'tool_result', id: 't4', output: '{}', isError: false },
-      call('t5'),
+      call('t5', 'mcp__conduit__connection_close', { connection_id: 'sess-1' }),
+      { type: 'tool_result', id: 't5', output: 'no such connection', isError: true },
+      call('t6', 'mcp__conduit__terminal_execute', { connection_id: 'sess-3', command: 'exit' }),
+      { type: 'tool_result', id: 't6', output: '{}', isError: false },
+      call('t7', 'mcp__conduit__connection_close', null),
+      { type: 'tool_result', id: 't7', output: '{}', isError: false },
+      call('t8'),
     ]);
     expect(paused?.sessions).toEqual([{ id: 'sess-1', name: 'Router admin' }, { id: 'sess-3', name: null }]);
   });

@@ -62,11 +62,8 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
   };
 
   return {
-    started: (chatId, provider) => {
-      if (!stopped) deps.store().begin({ chatId, provider, ownerId: deps.ownerId(), createdAt: deps.now() });
-    },
+    started: (chatId, provider) => deps.store().begin({ chatId, provider, ownerId: deps.ownerId(), createdAt: deps.now() }),
     record: ({ chatId, event }) => {
-      if (stopped) return;
       if (event.type === 'text_delta') {
         streaming.set(chatId, (streaming.get(chatId) ?? '') + event.text);
         return;

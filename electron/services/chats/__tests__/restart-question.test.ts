@@ -74,11 +74,12 @@ describe('a question asked again after a restart', () => {
   });
 
   it('on Once records the answer under the old call and carries it for the call again', async () => {
-    const { ask, answerWith, events, restart } = setUp();
+    const { ask, answerWith, events, restart, rules } = setUp();
     const outcome = ask();
     await answerWith({ choice: 'once' });
     expect(await outcome).toEqual({ question: QUESTION, result: 'allowed', message: null });
     expect(events).toEqual([{ type: 'question_answered', id: 'toolu_old', choice: 'once', note: null }]);
+    expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: VAULT.id, assetId: 'entry:router' })).toBe('ask_normal');
     expect(restart.take(CHAT.id, { tool: 'web_click', input: INPUT, vaultId: VAULT.id, kind: 'normal' })).toEqual({ choice: 'once' });
   });
 
@@ -137,7 +138,9 @@ describe('a question asked again after a restart', () => {
 
   it('cannot ask about a call whose saved input is not an object', async () => {
     const { ask, described } = setUp();
-    expect((await ask({ ...QUESTION, input: 'df -h' }))?.result).toBe('cannot');
+    for (const input of ['df -h', null, ['df', '-h']]) {
+      expect(await ask({ ...QUESTION, input })).toEqual({ question: { ...QUESTION, input }, result: 'cannot', message: 'Conduit could not read what the call was given.' });
+    }
     expect(described).toEqual([]);
   });
 
