@@ -11,6 +11,7 @@ import type { ConduitVault } from '../../services/vault/vault.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
 import { openRdpSession, openSshSession, openVncSession, buildRdpEngineConfigFromEntry } from '../open-session.js';
 import { openSessionsForEntry, sessionClaims, sessionInUseResponse } from '../agent-sessions.js';
+import { sessionTakenOverResponse } from '../taken-over.js';
 import type { AgentIdentity } from '../session-claims.js';
 import type { RequestVault } from '../request-vault.js';
 import { sessionVaultField } from '../session-vault.js';
@@ -76,6 +77,8 @@ export async function openEntrySession(
 /** The entry's open session, reported with the vault and entry it was itself opened from. */
 function reusedSession(state: AppState, agent: AgentIdentity, entry: Entry): IpcResponse | null {
   const existing = openSessionsForEntry(state, entry);
+  const takenOver = existing.find((id) => state.sessionDrivers.isTakenOver(id));
+  if (takenOver) return sessionTakenOverResponse(state, takenOver) as IpcResponse;
   const claims = sessionClaims(state);
   const holder = existing.map((id) => claims.holder(id)).find((h) => h && h.id !== agent.id);
   if (holder) return sessionInUseResponse(holder, entry.entry_type) as IpcResponse;

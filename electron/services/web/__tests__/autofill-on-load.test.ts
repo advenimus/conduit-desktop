@@ -84,6 +84,7 @@ vi.mock('../../state.js', () => ({ AppState: { getInstance: () => state } }));
 
 const { WebSessionManager } = await import('../manager.js');
 const { SessionRegistry } = await import('../../session-record.js');
+const { SessionDrivers } = await import('../../session-drivers.js');
 const { OpenVaultRegistry } = await import('../../open-vaults.js');
 const { registerWebHandlers } = await import('../../../ipc/web.js');
 const { runAsCaller } = await import('../../request-caller.js');
@@ -120,9 +121,11 @@ function fakeState() {
   const mainWindow = fakeMainWindow();
   const openVaults = new OpenVaultRegistry<ReturnType<typeof assetVault>>();
   openVaults.open({ id: 'lin-A', kind: 'personal', vault: assetVault() });
+  const mcpConnections = new SessionRegistry();
   return {
     openVaults,
-    mcpConnections: new SessionRegistry(),
+    mcpConnections,
+    sessionDrivers: new SessionDrivers(mcpConnections),
     vault: { isUnlocked: () => true },
     teamVaultManager: { getActiveVaultId: () => null as string | null },
     getMainWindow: () => mainWindow,

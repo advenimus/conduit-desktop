@@ -17,9 +17,11 @@ import {
   terminalSessionId,
 } from './agent-requests.js';
 import { gatewayIdOf } from '../services/rdp/gateway-config.js';
+import { takenOverRefusal } from './taken-over.js';
 
 interface RecordedSession {
   readonly session_id: string;
+  readonly name?: string;
   readonly connection_type: string;
   readonly host: string | null;
   readonly port: number | null;
@@ -36,6 +38,8 @@ export interface SessionLookup {
   readonly rdpManager: { get(sessionId: string): unknown };
   readonly vncManager: { get(sessionId: string): unknown };
   readonly webManager: { listSessions(): ReadonlyArray<{ readonly id: string }> };
+  /** Sessions the user took over; no agent acts in them until the user hands them back. */
+  readonly sessionDrivers: { isTakenOver(sessionId: string): boolean };
 }
 
 interface Response {
@@ -119,9 +123,10 @@ function openedSessionId(payload: unknown): string | null {
 }
 
 /**
- * Runs one MCP request under the claim rules: an agent may not act in a session another live agent
- * holds, a session an agent opens or acts in becomes its own, and closing a session frees it. No
- * caller may use the terminal a CLI agent itself runs in.
+ * Runs one MCP request under the claim rules: no caller acts in a session the user took over, an
+ * agent may not act in a session another live agent holds, a session an agent opens or acts in
+ * becomes its own, and closing a session frees it. No caller may use the terminal a CLI agent
+ * itself runs in.
  */
 export async function runWithAgentClaims(
   request: { type: string; payload?: Record<string, unknown> },
@@ -136,6 +141,9 @@ export async function runWithAgentClaims(
       payload: { code: 'NOT_FOUND', message: `Session not found: ${terminalId}. It is an AI agent's own terminal, which Conduit tools cannot use.` },
     };
   }
+
+  const takenOver = takenOverRefusal(request, state);
+  if (takenOver) return takenOver;
 
   const store = sessionClaims(state);
   const sessionId = actingSessionId(request.type, request.payload);

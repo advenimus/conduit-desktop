@@ -1,0 +1,88 @@
+/** A session an agent opens shows as a card in the chat, with who drives it and Take over or Hand back. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import SessionCard from "../SessionCard";
+import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
+import { openBesideChat } from "../../../lib/openBesideChat";
+
+vi.mock("../../common/Toast", () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
+vi.mock("../../../lib/openBesideChat", () => ({ openBesideChat: vi.fn() }));
+vi.mock("../SessionPreview", () => ({ default: () => <div data-testid="preview" /> }));
+
+const DC: OpenSession = {
+  sessionId: "s-dc", name: "hd-dc01", connectionType: "rdp", vault: null, entryId: "e-2",
+  openedBy: { kind: "external_agent", name: "Claude Code" }, takenOver: false,
+};
+
+const calls: string[] = [];
+const invoke = vi.fn(async (channel: string) => {
+  calls.push(channel);
+  return true;
+});
+
+beforeEach(() => {
+  calls.length = 0;
+  invoke.mockClear();
+  vi.mocked(openBesideChat).mockReset();
+  vi.mocked(openBesideChat).mockImplementation(() => calls.push("open beside chat"));
+  window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => undefined), removeListener: vi.fn() };
+  useOpenSessionsStore.setState({ sessions: [DC] });
+});
+
+const card = () => document.querySelector<HTMLElement>("[data-cv-session-card]");
+
+describe("SessionCard", () => {
+  it("shows the agent's session with a live picture, and says the agent is using it", () => {
+    render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.dataset.cvSessionCard).toBe("agent");
+    expect(card()?.textContent).toContain("hd-dc01");
+    expect(card()?.textContent).toContain("RDP");
+    expect(card()?.textContent).toContain("Agent is using it");
+    expect(screen.getByTestId("preview")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open in tab" })).toBeTruthy();
+  });
+
+  it("Take over always opens the full tab beside the chat, then takes the session over", async () => {
+    render(<SessionCard sessionId="s-dc" />);
+    fireEvent.click(screen.getByRole("button", { name: "Take over" }));
+    await waitFor(() => expect(calls).toEqual(["open beside chat", "session_take_over"]));
+    expect(openBesideChat).toHaveBeenCalledWith(DC);
+    expect(invoke).toHaveBeenCalledWith("session_take_over", { sessionId: "s-dc" });
+  });
+
+  it("Open in tab opens the full tab and leaves the agent driving", () => {
+    render(<SessionCard sessionId="s-dc" />);
+    fireEvent.click(screen.getByRole("button", { name: "Open in tab" }));
+    expect(openBesideChat).toHaveBeenCalledWith(DC);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("after Take over says the user has control, and Hand back gives it to the agent", async () => {
+    useOpenSessionsStore.setState({ sessions: [{ ...DC, takenOver: true }] });
+    render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.dataset.cvSessionCard).toBe("user");
+    expect(card()?.textContent).toContain("You have control");
+    expect(card()?.textContent).toContain("The agent waits on this session until you hand it back.");
+    expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hand back" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("session_hand_back", { sessionId: "s-dc" }));
+  });
+
+  it("a session the user opened offers only Open in tab", () => {
+    useOpenSessionsStore.setState({ sessions: [{ ...DC, openedBy: { kind: "manual" } }] });
+    render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.dataset.cvSessionCard).toBe("manual");
+    expect(card()?.textContent).toContain("Manual session");
+    expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open in tab" })).toBeTruthy();
+  });
+
+  it("a session that ended shows as closed, with no picture and no actions", () => {
+    useOpenSessionsStore.setState({ sessions: [] });
+    render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.dataset.cvSessionCard).toBe("closed");
+    expect(card()?.textContent).toContain("This session is closed.");
+    expect(screen.queryByTestId("preview")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});

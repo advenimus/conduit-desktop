@@ -422,8 +422,8 @@ describe("PaneTabBar agent mark", () => {
   it("marks only the tabs of sessions an external agent opened, naming the agent as self-declared", () => {
     useOpenSessionsStore.setState({
       sessions: [
-        { sessionId: "s-rdp", name: "DC-01", connectionType: "rdp", vault: null, entryId: "e-rdp", openedBy: { kind: "external_agent", name: "Claude Code" } },
-        { sessionId: "s-term", name: "Local Shell", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "manual" } },
+        { sessionId: "s-rdp", name: "DC-01", connectionType: "rdp", vault: null, entryId: "e-rdp", openedBy: { kind: "external_agent", name: "Claude Code" }, takenOver: false },
+        { sessionId: "s-term", name: "Local Shell", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "manual" }, takenOver: false },
       ],
     });
     const { tab } = setup({ sessions: WITH_CHAT });

@@ -10,14 +10,14 @@ import { useVaultStore } from "../../../stores/vaultStore";
 
 const NAS: OpenSession = {
   sessionId: "s-nas", name: "nas-01", connectionType: "ssh",
-  vault: { kind: "personal", vaultId: "lineage-1" }, entryId: "e-1", openedBy: { kind: "manual" },
+  vault: { kind: "personal", vaultId: "lineage-1" }, entryId: "e-1", openedBy: { kind: "manual" }, takenOver: false,
 };
 const DC: OpenSession = {
   sessionId: "s-dc", name: "hd-dc01", connectionType: "rdp",
-  vault: { kind: "team", vaultId: "tv-1" }, entryId: "e-2", openedBy: { kind: "external_agent", name: "Claude Code" },
+  vault: { kind: "team", vaultId: "tv-1" }, entryId: "e-2", openedBy: { kind: "external_agent", name: "Claude Code" }, takenOver: false,
 };
 const SHELL: OpenSession = {
-  sessionId: "s-shell", name: "Terminal", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "manual" },
+  sessionId: "s-shell", name: "Terminal", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "manual" }, takenOver: false,
 };
 
 beforeEach(() => {

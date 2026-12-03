@@ -175,6 +175,20 @@ describe("saved chats in the Chat tab", () => {
     expect(invoke).toHaveBeenCalledWith("chat_saved_latest");
   });
 
+  it("shows the card of a session a saved chat opened as closed after a restart", async () => {
+    const opened: ChatEvent[] = [
+      { type: "user_message", text: "Open nas-01" },
+      { type: "tool_call", id: "toolu_1", name: "mcp__conduit__connection_open_entry", input: { entry_id: "e-1" } },
+      { type: "tool_result", id: "toolu_1", output: JSON.stringify({ id: "8f3e2a10-0000-4000-8000-000000000001" }), isError: false },
+      { type: "turn_ended", outcome: "done" },
+    ];
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: opened, skipped: 0, live: false } });
+    render(<ChatView />);
+    expect(await screen.findByText("This session is closed.")).toBeInTheDocument();
+    expect(document.querySelector("[data-cv-session-card]")?.getAttribute("data-cv-session-card")).toBe("closed");
+    expect(screen.queryByRole("button", { name: "Take over" })).not.toBeInTheDocument();
+  });
+
   it("goes on with a saved chat that is still running in the app", async () => {
     savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents.slice(0, 3), skipped: 0, live: true } });
     render(<ChatView />);

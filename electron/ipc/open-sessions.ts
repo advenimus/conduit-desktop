@@ -1,11 +1,13 @@
 /**
- * The session record for the renderer, read only: every live session, the vault and entry it was
- * opened from, and who opened it. Read on request and pushed after every change.
+ * The session record for the renderer: every live session, the vault and entry it was opened from,
+ * who opened it and whether the user took it over. Read on request and pushed after every change.
+ * Take over and Hand back of an agent's session are asked for here.
  */
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import type { SessionRegistry, SessionVault } from '../services/session-record.js';
+import type { SessionDrivers } from '../services/session-drivers.js';
 import { agentDisplayName } from '../ipc-server/agent-names.js';
 
 export const OPEN_SESSIONS_CHANGED_EVENT = 'open-sessions:changed';
@@ -22,9 +24,11 @@ export interface OpenSessionSummary {
   readonly vault: SessionVault | null;
   readonly entryId: string | null;
   readonly openedBy: OpenSessionOpener;
+  /** The user took this agent's session over; its agent waits until Hand back. */
+  readonly takenOver: boolean;
 }
 
-export function listOpenSessions(registry: SessionRegistry): OpenSessionSummary[] {
+export function listOpenSessions(registry: SessionRegistry, drivers: SessionDrivers): OpenSessionSummary[] {
   return [...registry.values()].map((r) => ({
     sessionId: r.session_id,
     name: r.name,
@@ -34,18 +38,33 @@ export function listOpenSessions(registry: SessionRegistry): OpenSessionSummary[
     openedBy: r.origin.openedBy.kind === 'manual'
       ? { kind: 'manual' }
       : { kind: 'external_agent', name: r.origin.openedBy.agent?.client?.trim() ? agentDisplayName(r.origin.openedBy.agent) : null },
+    takenOver: drivers.isTakenOver(r.session_id),
   }));
 }
 
-export function pushOpenSessions(registry: SessionRegistry, send: (channel: string, payload: OpenSessionSummary[]) => void): void {
-  registry.onChange(() => send(OPEN_SESSIONS_CHANGED_EVENT, listOpenSessions(registry)));
+export function pushOpenSessions(
+  registry: SessionRegistry,
+  drivers: SessionDrivers,
+  send: (channel: string, payload: OpenSessionSummary[]) => void,
+): void {
+  const push = () => send(OPEN_SESSIONS_CHANGED_EVENT, listOpenSessions(registry, drivers));
+  registry.onChange(push);
+  drivers.onChange(push);
+}
+
+function sessionIdOf(args: unknown): string {
+  const id = (args as { sessionId?: unknown } | null)?.sessionId;
+  if (typeof id !== 'string' || id.length === 0) throw new Error('No session was named.');
+  return id;
 }
 
 export function registerOpenSessionHandlers(): void {
   const state = AppState.getInstance();
-  pushOpenSessions(state.mcpConnections, (channel, payload) => {
+  pushOpenSessions(state.mcpConnections, state.sessionDrivers, (channel, payload) => {
     const win = state.getMainWindow();
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   });
-  ipcMain.handle('open_sessions_list', () => listOpenSessions(state.mcpConnections));
+  ipcMain.handle('open_sessions_list', () => listOpenSessions(state.mcpConnections, state.sessionDrivers));
+  ipcMain.handle('session_take_over', (_e, args: unknown) => state.sessionDrivers.takeOver(sessionIdOf(args)));
+  ipcMain.handle('session_hand_back', (_e, args: unknown) => state.sessionDrivers.handBack(sessionIdOf(args)));
 }

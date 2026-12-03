@@ -186,7 +186,7 @@ describe("VaultPanel header", () => {
 
   it("puts the Open sessions list at the top of the vault area, under the header, above every vault section and in none", () => {
     useOpenSessionsStore.setState({
-      sessions: [{ sessionId: "s-1", name: "nas-01", connectionType: "ssh", vault: null, entryId: null, openedBy: { kind: "manual" } }],
+      sessions: [{ sessionId: "s-1", name: "nas-01", connectionType: "ssh", vault: null, entryId: null, openedBy: { kind: "manual" }, takenOver: false }],
     });
     setup();
     const list = screen.getByRole("region", { name: "Open sessions" });

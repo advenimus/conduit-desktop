@@ -6,6 +6,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 
 const { listOpenSessions, pushOpenSessions, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
 const { MANUAL, SessionRegistry, externalAgent } = await import('../../services/session-record.js');
+const { SessionDrivers } = await import('../../services/session-drivers.js');
 import type { SessionOrigin, SessionRecord } from '../../services/session-record.js';
 
 function record(id: string, name: string, type: string, origin: SessionOrigin): SessionRecord {
@@ -26,10 +27,10 @@ describe('open sessions list', () => {
     }));
     registry.register(record('s-3', 'Local Shell', 'local_shell', { vault: null, entryId: null, openedBy: MANUAL }));
 
-    expect(listOpenSessions(registry)).toEqual([
-      { sessionId: 's-1', name: 'nas-01', connectionType: 'ssh', vault: personal, entryId: 'e-1', openedBy: { kind: 'manual' } },
-      { sessionId: 's-2', name: 'hd-dc01', connectionType: 'rdp', vault: team, entryId: 'e-2', openedBy: { kind: 'external_agent', name: 'Claude Code' } },
-      { sessionId: 's-3', name: 'Local Shell', connectionType: 'local_shell', vault: null, entryId: null, openedBy: { kind: 'manual' } },
+    expect(listOpenSessions(registry, new SessionDrivers(registry))).toEqual([
+      { sessionId: 's-1', name: 'nas-01', connectionType: 'ssh', vault: personal, entryId: 'e-1', openedBy: { kind: 'manual' }, takenOver: false },
+      { sessionId: 's-2', name: 'hd-dc01', connectionType: 'rdp', vault: team, entryId: 'e-2', openedBy: { kind: 'external_agent', name: 'Claude Code' }, takenOver: false },
+      { sessionId: 's-3', name: 'Local Shell', connectionType: 'local_shell', vault: null, entryId: null, openedBy: { kind: 'manual' }, takenOver: false },
     ]);
   });
 
@@ -39,7 +40,7 @@ describe('open sessions list', () => {
     registry.register(record('s-2', 'web', 'web', { vault: null, entryId: null, openedBy: externalAgent({ id: 'a', pid: 1, client: '  ' }) }));
     registry.register(record('s-3', 'web', 'web', { vault: null, entryId: null, openedBy: externalAgent({ id: 'agent-9', pid: 4242, client: 'my-helper' }) }));
 
-    const listed = listOpenSessions(registry);
+    const listed = listOpenSessions(registry, new SessionDrivers(registry));
     expect(listed.map((s) => s.openedBy)).toEqual([
       { kind: 'external_agent', name: null },
       { kind: 'external_agent', name: null },
@@ -54,7 +55,7 @@ describe('open sessions push', () => {
   it('sends the whole list after every session that opens or closes', () => {
     const registry = new SessionRegistry();
     const send = vi.fn();
-    pushOpenSessions(registry, send);
+    pushOpenSessions(registry, new SessionDrivers(registry), send);
 
     registry.register(record('s-1', 'nas-01', 'ssh', { vault: personal, entryId: 'e-1', openedBy: MANUAL }));
     expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, [expect.objectContaining({ sessionId: 's-1' })]);
@@ -62,5 +63,25 @@ describe('open sessions push', () => {
     registry.delete('s-1');
     expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, []);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Take over in the list', () => {
+  const agent = externalAgent({ id: 'agent-7', pid: 4242, client: 'claude-code' });
+
+  it('marks a session the user took over, and sends the list after Take over and Hand back', () => {
+    const registry = new SessionRegistry();
+    const drivers = new SessionDrivers(registry);
+    const send = vi.fn();
+    pushOpenSessions(registry, drivers, send);
+    registry.register(record('s-1', 'hd-dc01', 'rdp', { vault: team, entryId: 'e-2', openedBy: agent }));
+
+    drivers.takeOver('s-1');
+    expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, [expect.objectContaining({ sessionId: 's-1', takenOver: true })]);
+    expect(listOpenSessions(registry, drivers)[0].takenOver).toBe(true);
+
+    drivers.handBack('s-1');
+    expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, [expect.objectContaining({ sessionId: 's-1', takenOver: false })]);
+    expect(send).toHaveBeenCalledTimes(3);
   });
 });
