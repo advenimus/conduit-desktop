@@ -13,6 +13,7 @@ import {
   listLocalBackups, localBackupNow, openBackupManager, openLocalRestorePreview, pressCloudBackupToggle, restoreFromBackupManager,
 } from '../lib/backup-flows.mjs';
 import { cloudObjects, inspectVaultFile, localBackupContent, sha256File, strayFilesIn, waitForLocalBackup, waitNewCloudBackup } from '../lib/backup-files.mjs';
+import { setSidebar } from '../lib/restyle-data.mjs';
 import { cancelSettings } from '../lib/settings-flows.mjs';
 import { sharedEntries } from '../lib/sync-files.mjs';
 import { waitForEntry } from '../lib/sync-flows.mjs';
@@ -199,7 +200,8 @@ async function rollbackSyncs(ctx) {
   await checkRolledBack(ctx, a, base, { changedBy: user.email });
   await checkRolledBack(ctx, b, base, { changedBy: user.email });
   ctx.step(`b2b has the rolled-back vault and the "rollback" history row ${((Date.now() - t0) / 1000).toFixed(1)} s after the rollback`);
-  await ctx.flows.refreshEntries(b);
+  // Home lists no entries by name and test windows start with the side bar hidden: the entry tree shows them.
+  await setSidebar(b, 'docked');
   await ctx.ui.waitForText(b, base.gone.name, { timeoutMs: 15_000 });
   await ctx.shot(b, 'rollback-synced');
 }
