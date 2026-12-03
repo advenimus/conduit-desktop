@@ -6,6 +6,7 @@ import { useEntryStore } from "../../../stores/entryStore";
 import { useTeamStore } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useStartupVaultStore } from "../../../stores/startupVaultStore";
 import type { OpenVaultsReport } from "../../../stores/open-vault-list";
 
 vi.hoisted(() => {
@@ -122,6 +123,15 @@ describe("the Vaults panel with several vaults", () => {
     expect(old.querySelector("[data-cv-vault-body]")).toBeNull();
     expect(within(sectionOf("Clients")).getByTitle("Open")).toBeTruthy();
     expect(within(sectionOf("Clients")).getByRole("button", { name: "Lock Clients" })).toBeTruthy();
+  });
+
+  it("marks the vault in front that unlocks by itself on this computer, and no other", async () => {
+    useStartupVaultStore.setState({ status: { currentOn: true } } as never);
+    await setup();
+    const marked = [...document.querySelectorAll("[data-cv-auto-unlock-indicator]")];
+    useStartupVaultStore.setState({ status: null } as never);
+    expect(marked.map((m) => m.closest("[data-cv-vault-section]")!.getAttribute("data-cv-vault-name"))).toEqual(["Home lab"]);
+    expect(marked[0].getAttribute("title")).toBe("Open. Unlocks automatically on this computer");
   });
 
   it("leaves the trust slot empty until trust exists", async () => {

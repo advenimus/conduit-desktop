@@ -15,20 +15,20 @@ export function dragData(vaultId: string | null, items: readonly DraggedItem[]):
 }
 
 function isItem(value: unknown): value is DraggedItem {
-  const v = value as Partial<DraggedItem> | null;
-  return typeof v === "object" && v !== null && typeof v.id === "string" && typeof v.kind === "string";
+  const v = value as Partial<DraggedItem> | null | undefined;
+  return typeof v?.id === "string" && typeof v?.kind === "string";
 }
 
 /** Null for anything that is not a tree drag. */
 export function parseDragData(raw: string): TreeDrag | null {
-  let parsed: unknown;
+  let parsed: unknown = null;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return null;
+    // Not JSON: not a tree drag.
   }
   const v = parsed as { vaultId?: unknown; items?: unknown } | null;
-  if (typeof v !== "object" || v === null || !Array.isArray(v.items) || !v.items.every(isItem)) return null;
+  if (!Array.isArray(v?.items) || !v.items.every(isItem)) return null;
   if (v.vaultId !== null && typeof v.vaultId !== "string") return null;
   return { vaultId: v.vaultId, items: v.items };
 }

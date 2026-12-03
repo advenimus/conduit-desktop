@@ -5,6 +5,7 @@ import { LockIcon } from "../../lib/icons";
 import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
+import { useStartupVaultStore } from "../../stores/startupVaultStore";
 import type { EntryMeta } from "../../types/entry";
 import type { PanelVault } from "./panel-vaults";
 import VaultSection from "./VaultSection";
@@ -34,6 +35,8 @@ interface VaultListProps {
 export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListProps) {
   const { sections, collapsed, toggle } = useVaultSections();
   const entriesOf = useEntriesOf();
+  // The start-up setting tells about the personal vault in front only.
+  const autoUnlockOn = useStartupVaultStore((s) => s.status?.currentOn ?? false);
   const query = searchQuery.trim();
 
   if (query) {
@@ -79,6 +82,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             onToggle={() => toggle(vault.key)}
             onLock={() => void lockSection(vault)}
             onUnlock={() => void unlockSection(vault)}
+            autoUnlock={autoUnlockOn && vault.front && vault.kind === "personal" && vault.state === "open"}
           >
             <EntryTree vault={treeVault(vault)} showFavoritesOnly={showFavoritesOnly} />
           </VaultSection>

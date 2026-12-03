@@ -68,14 +68,38 @@ describe("panelVaults", () => {
     expect([section.state, section.lockedReason]).toEqual(["unavailable", "open_elsewhere"]);
   });
 
-  it("names an open team vault the main process has not named yet by the team's list", () => {
-    const [section] = panelVaults({
-      openVaults: [team("tv-1", "", { name: null })],
+  it("names an open team vault the main process has not named yet by the team's list, else Team vault", () => {
+    const sections = panelVaults({
+      openVaults: [team("tv-1", "", { name: null }), team("tv-9", "", { name: null })],
       activeVaultId: "tv-1",
       recentVaults: [],
-      teamVaults: [{ id: "tv-1", name: "Northwind IT" }],
+      teamVaults: [{ id: "tv-0", name: "Other" }, { id: "tv-1", name: "Northwind IT" }],
     });
-    expect(section.name).toBe("Northwind IT");
+    expect(sections.filter((s) => s.state === "open").map((s) => s.name)).toEqual(["Northwind IT", "Team vault"]);
+  });
+
+  it("names a locked team vault with no name Team vault, and gives locked vaults their own keys and kinds", () => {
+    const sections = panelVaults({
+      openVaults: [],
+      activeVaultId: null,
+      recentVaults: ["/v/Old.conduit"],
+      teamVaults: [{ id: "tv-2", name: "" }],
+    });
+    expect(sections.map((s) => [s.key, s.kind, s.name, s.front])).toEqual([
+      ["file:/v/Old.conduit", "personal", "Old", false],
+      ["team:tv-2", "team", "Team vault", false],
+    ]);
+  });
+
+  it("gives a team vault no file, even one not reported yet while a personal file is on screen", () => {
+    const [section] = panelVaults({
+      openVaults: [{ id: "unreported:team", kind: "team", name: "Clinic", teamId: null, unlocked: true, lockedReason: null }],
+      activeVaultId: "unreported:team",
+      recentVaults: [],
+      teamVaults: [],
+      currentVaultPath: "/v/Home lab.conduit",
+    });
+    expect([section.name, section.path]).toEqual(["Clinic", null]);
   });
 
   it("names a vault the main process has not reported yet by the file on screen", () => {

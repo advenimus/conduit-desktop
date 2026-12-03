@@ -3,6 +3,7 @@ import { ChevronDownIcon, ChevronRightIcon, LockIcon, LockOpenIcon } from "../..
 import { Badge, Button, IconButton, cx } from "../ui";
 import type { PanelVault } from "./panel-vaults";
 import type { VaultLockReason } from "../../stores/open-vault-list";
+import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 
 const SOFT_LOCK_TEXT: Readonly<Record<VaultLockReason, string>> = {
   open_elsewhere: "Open on another device",
@@ -16,6 +17,8 @@ interface VaultSectionProps {
   onToggle: () => void;
   onLock: () => void;
   onUnlock: () => void;
+  /** This computer unlocks the vault by itself at start. */
+  autoUnlock?: boolean;
   /** The vault's tree; only drawn while it is open and expanded. */
   children?: ReactNode;
 }
@@ -25,7 +28,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -59,8 +62,14 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
             {expandable && (collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />)}
           </span>
-          <span data-cv-vault-lock-state="" className="flex size-5 shrink-0 items-center justify-center" title={lockLabel} aria-label={lockLabel}>
+          <span
+            data-cv-vault-lock-state=""
+            data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined}
+            className="flex size-5 shrink-0 items-center justify-center"
+            title={autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}
+          >
             {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
+            <span className="sr-only">{autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}</span>
           </span>
           <span
             data-cv-vault-title=""

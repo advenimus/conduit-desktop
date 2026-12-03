@@ -44,17 +44,26 @@ export function vaultFileName(filePath: string): string {
   return filePath.replace(/.*[/\\]/, "").replace(/\.conduit$/, "") || PERSONAL_FALLBACK_NAME;
 }
 
+function personalPath(v: OpenVaultView, input: PanelVaultsInput): string | null {
+  return v.path ?? (isUnreportedId(v.id) ? input.currentVaultPath ?? null : null);
+}
+
+/** A team vault the main process has not named yet goes by the team's own list. */
+function teamName(v: OpenVaultView, input: PanelVaultsInput): string {
+  return v.name || input.teamVaults.find((t) => t.id === v.id)?.name || TEAM_FALLBACK_NAME;
+}
+
 function openSection(v: OpenVaultView, input: PanelVaultsInput): PanelVault {
-  const path = v.kind === "personal" ? v.path ?? (isUnreportedId(v.id) ? input.currentVaultPath ?? null : null) : null;
-  const teamName = v.kind === "team" ? v.name || input.teamVaults.find((t) => t.id === v.id)?.name : null;
-  const fallback = v.kind === "team" ? teamName || TEAM_FALLBACK_NAME : path ? vaultFileName(path) : PERSONAL_FALLBACK_NAME;
+  const team = v.kind === "team";
+  const path = team ? null : personalPath(v, input);
+  const fallback = team ? teamName(v, input) : path ? vaultFileName(path) : PERSONAL_FALLBACK_NAME;
   return {
     key: v.id,
     vaultId: v.id,
     kind: v.kind,
     name: v.displayName || fallback,
     path,
-    teamVaultId: v.kind === "team" ? v.id : null,
+    teamVaultId: team ? v.id : null,
     state: v.unlocked ? "open" : "unavailable",
     lockedReason: v.lockedReason,
     front: v.id === input.activeVaultId,
@@ -67,8 +76,8 @@ function lockedSection(kind: VaultKind, key: string, name: string, path: string 
 
 export function panelVaults(input: PanelVaultsInput): PanelVault[] {
   const open = input.openVaults.map((v) => openSection(v, input));
-  const openPaths = new Set(open.flatMap((s) => (s.path ? [s.path] : [])));
-  const openTeams = new Set(open.flatMap((s) => (s.teamVaultId ? [s.teamVaultId] : [])));
+  const openPaths = new Set<string | null>(open.map((s) => s.path));
+  const openTeams = new Set<string | null>(open.map((s) => s.teamVaultId));
   const lockedFiles = [...new Set(input.recentVaults)]
     .filter((p) => !openPaths.has(p))
     .slice(0, RECENT_LOCKED_LIMIT)

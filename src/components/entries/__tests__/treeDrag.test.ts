@@ -12,8 +12,21 @@ describe("tree drag data", () => {
   });
 
   it("refuses anything else", () => {
-    for (const raw of ["not json", "[]", '{"items":[{"id":1}]}', '{"vaultId":3,"items":[]}', "null"]) {
-      expect(parseDragData(raw)).toBeNull();
-    }
+    const refused = [
+      "not json",
+      "[]",
+      "null",
+      '"text"',
+      '{"vaultId":null}',
+      '{"vaultId":3,"items":[]}',
+      '{"items":[]}',
+      '{"vaultId":null,"items":[null]}',
+      '{"vaultId":null,"items":["e1"]}',
+      '{"vaultId":null,"items":[{"id":1,"kind":"entry"}]}',
+      '{"vaultId":null,"items":[{"id":"e1"}]}',
+      '{"vaultId":null,"items":[{"kind":"entry"}]}',
+      '{"vaultId":null,"items":[{"id":"e1","kind":"entry"},{"id":"e2"}]}',
+    ];
+    for (const raw of refused) expect(parseDragData(raw), raw).toBeNull();
   });
 });
