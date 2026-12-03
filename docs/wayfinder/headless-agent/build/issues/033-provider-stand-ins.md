@@ -10,6 +10,8 @@
 
 **Type:** HITL (provider sign-in to record the streams)
 
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md); streams to replay in [findings/031-streams/](../findings/031-streams/) (format, what was scrubbed, and how to re-record are in the findings).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: the fake program replays a recorded Claude stream and a recorded Codex stream; a changed shape or a version stamp mismatch fails loudly.
 - [ ] Recordings cover approvals per mode, resume, fork rewind, and a process dying mid-approval.

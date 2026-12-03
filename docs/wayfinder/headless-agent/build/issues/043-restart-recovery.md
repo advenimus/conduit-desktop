@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md) (a killed process is not re-asked by the CLI; re-ask from Conduit's record and resume with a message; do not rely on `defer`).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): a provider process dying mid-approval: after restart the question is asked again.
 - [ ] Unit: running chats show paused with a note; the agent is told its sessions are gone; nothing resumes until Continue.

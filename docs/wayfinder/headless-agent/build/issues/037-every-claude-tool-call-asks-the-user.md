@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md) (`canUseTool` waited 150 minutes with no timeout; a hook past its timeout blocks the call; do not return the offered `suggestions`; keep the input stream open).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): every tool call raises a question; Once lets the call run; Deny with a note reaches the agent; a long wait never times out (fake clock).
 - [ ] Live suite `chats`: a tool call asks and the answer is applied.
