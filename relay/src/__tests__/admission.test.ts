@@ -10,7 +10,7 @@ import { testJwt } from './fake-appwrite.ts';
 const HOST = 'h1';
 const LINK = 'l1';
 
-function gate(opts: { account?: Backend['account']; access?: Backend['access']; sockets?: number; queue?: number } = {}) {
+function gate(opts: { account?: Backend['account']; access?: Backend['access']; sockets?: number; queue?: number; budget?: boolean } = {}) {
   const calls: string[] = [];
   const backend: Backend = {
     account: opts.account ?? (async (jwt) => (calls.push('account'), { userId: JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).userId })),
@@ -18,7 +18,7 @@ function gate(opts: { account?: Backend['account']; access?: Backend['access']; 
   };
   const limiter = createCallLimiter(1, opts.queue ?? 10);
   const cache = createAccessCache({ ttlMs: 0, missRefreshMs: 0, now: Date.now, load: (jwt) => limiter.run(() => backend.access(jwt)) });
-  const g = createGate({ backend, limiter, cache, now: Date.now, socketsOf: () => opts.sockets ?? 0, maxSocketsPerUser: 3 });
+  const g = createGate({ backend, limiter, cache, now: Date.now, socketsOf: () => opts.sockets ?? 0, maxSocketsPerUser: 3, takeRevoke: () => opts.budget ?? true });
   return { g, calls, limiter };
 }
 
@@ -52,6 +52,7 @@ describe('deciding a link upgrade', () => {
         now: () => t,
         socketsOf: () => 0,
         maxSocketsPerUser: 3,
+        takeRevoke: () => true,
       });
     expect(await at(expiresAt).admit(req(jwt))).toMatchObject({ ok: false, status: 401 });
     expect(await at(expiresAt - 1).admit(req(jwt))).toMatchObject({ ok: true });
@@ -112,5 +113,31 @@ describe('checking an open link again', () => {
     expect(await gate({ account: down }).g.recheck('u1', jwt, HOST, LINK)).toEqual({ ok: false, status: 'unknown' });
     expect(await gate({ access: down }).g.recheck('u1', jwt, HOST, LINK)).toEqual({ ok: false, status: 'unknown' });
     await expect(gate({ account: async () => Promise.reject(new Error('bug')) }).g.recheck('u1', jwt, HOST, LINK)).rejects.toThrow('bug');
+  });
+});
+
+describe('deciding whether a link was removed', () => {
+  it("says removed only when the backend's fresh answer for the caller no longer has the link", async () => {
+    const jwt = testJwt('u1');
+    expect(await gate().g.revoke(jwt, LINK)).toEqual({ ok: true, userId: 'u1', removed: false });
+    expect(await gate().g.revoke(jwt, 'gone')).toEqual({ ok: true, userId: 'u1', removed: true });
+    const k = gate();
+    await k.g.revoke(jwt, LINK);
+    await k.g.revoke(jwt, LINK);
+    expect(k.calls).toEqual(['account', 'access', 'account', 'access']);
+  });
+
+  it('refuses without a valid session, past the budget, and when the backend cannot say', async () => {
+    const jwt = testJwt('u1');
+    expect(await gate().g.revoke(null, LINK)).toEqual({ ok: false, status: 401, reason: 'session' });
+    expect(await gate().g.revoke(testJwt('u1', { expiresInSeconds: -1 }), LINK)).toEqual({ ok: false, status: 401, reason: 'session' });
+    expect(await gate({ account: async () => UNAUTHORIZED }).g.revoke(jwt, LINK)).toEqual({ ok: false, status: 401, reason: 'session' });
+    expect(await gate({ access: async () => UNAUTHORIZED }).g.revoke(jwt, LINK)).toEqual({ ok: false, status: 401, reason: 'session' });
+    const spent = gate({ budget: false });
+    expect(await spent.g.revoke(jwt, LINK)).toEqual({ ok: false, status: 429, reason: 'user-limit' });
+    expect(spent.calls).toEqual(['account']);
+    const down = async () => Promise.reject(new BackendError('down'));
+    expect(await gate({ access: down }).g.revoke(jwt, LINK)).toEqual({ ok: false, status: 503, reason: 'busy' });
+    await expect(gate({ access: async () => Promise.reject(new Error('bug')) }).g.revoke(jwt, LINK)).rejects.toThrow('bug');
   });
 });

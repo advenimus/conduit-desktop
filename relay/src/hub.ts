@@ -157,6 +157,19 @@ export class Hub {
     reader.port.onDrain(() => this.stopWaiting(reader));
   }
 
+  /**
+   * Takes every socket of `userId`'s link `linkId` off the hub, on any host, and closes it with
+   * `code`, so no frame of the link moves after this. Returns how many were cut.
+   */
+  cut(userId: string, linkId: string, code: number, reason: string): number {
+    const doomed = [...this.members()].filter((m) => m.userId === userId && m.linkId === linkId);
+    for (const m of doomed) {
+      this.leave(m);
+      m.port.close(code, reason);
+    }
+    return doomed.length;
+  }
+
   /** Every member, for heartbeats and shutdown. */
   *members(): Iterable<Member> {
     for (const link of this.links.values()) {

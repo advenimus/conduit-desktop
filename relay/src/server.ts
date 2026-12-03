@@ -9,9 +9,11 @@ import { appwriteBackend, type Backend } from './appwrite.ts';
 import { createCallLimiter } from './call-limiter.ts';
 import type { RelayConfig } from './config.ts';
 import { Hub, type Member, type Port } from './hub.ts';
-import { CLOSE, closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry } from './link-policy.ts';
-import { parseLinkRequest, type LinkRequest } from './link-request.ts';
+import { CLOSE, closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
+import { parseLinkRequest, parseRevokeRequest, type LinkRequest } from './link-request.ts';
 import { jsonLog, type Log } from './log.ts';
+import { createRevokedLinks } from './revoked-links.ts';
+import { keyedBuckets } from './token-bucket.ts';
 
 export const MAX_FRAME_BYTES = 65_544;
 
@@ -95,7 +97,17 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       return { cancel: () => clearTimeout(t) };
     },
   });
-  const gate = createGate({ backend, limiter, cache, now, socketsOf: (u) => hub.socketsOf(u), maxSocketsPerUser: config.maxSocketsPerUser });
+  const revokeBudget = keyedBuckets(REVOKE.burst, REVOKE.refillMs, now);
+  const revoked = createRevokedLinks({ keepMs: REVOKE.rememberMs, now });
+  const gate = createGate({
+    backend,
+    limiter,
+    cache,
+    now,
+    socketsOf: (u) => hub.socketsOf(u),
+    maxSocketsPerUser: config.maxSocketsPerUser,
+    takeRevoke: (u) => revokeBudget.take(u),
+  });
   const sessions = new Set<Session>();
   const counters = { forwarded: 0, dropped: 0, limited: 0 };
   let pendingUpgrades = 0;
@@ -162,6 +174,10 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   };
 
   const onOpen = (ws: WebSocket, req: LinkRequest, admitted: Extract<Admission, { ok: true }>) => {
+    if (revoked.has(admitted.userId, req.linkId)) {
+      log('link-refused', { status: CLOSE.link, reason: 'removed' });
+      return ws.close(CLOSE.link, 'link removed');
+    }
     const member: Member = { userId: admitted.userId, hostId: req.hostId, linkId: req.linkId, role: req.role, port: wsPort(ws) };
     const s: Session = { member, ws, jwt: admitted.jwt, expiresAt: admitted.expiresAt, alive: true, refreshing: false, lastRefreshAt: -Infinity, closed: false };
     sessions.add(s);
@@ -207,9 +223,33 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     );
   };
 
+  const answer = (res: http.ServerResponse, status: number, retryAfterSeconds?: number) => {
+    if (res.headersSent) return;
+    res.writeHead(status, retryAfterSeconds === undefined ? {} : { 'retry-after': String(retryAfterSeconds) }).end();
+  };
+
+  /** A device that removed a link asks to cut it now, with its own session; only links the backend no longer has are cut. */
+  const revoke = (req: http.IncomingMessage, res: http.ServerResponse, linkId: string, jwt: string | null) => {
+    req.resume();
+    if (draining) return answer(res, 503, config.retryAfterSeconds);
+    void gate.revoke(jwt, linkId).then(
+      (r) => {
+        if (r.ok && r.removed) {
+          revoked.add(r.userId, linkId);
+          log('link-revoked', { cut: hub.cut(r.userId, linkId, CLOSE.link, 'link removed') });
+        }
+        const status = revokeStatus(r);
+        answer(res, status, refusalRetry(status, config.retryAfterSeconds));
+      },
+      () => answer(res, 500),
+    );
+  };
+
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://relay.invalid').pathname;
     if (req.method === 'GET' && path === `${config.basePath}/health`) return health(res);
+    const revokeReq = parseRevokeRequest(req.method, req.url ?? '/', req.headers.authorization, config.basePath);
+    if (revokeReq) return revoke(req, res, revokeReq.linkId, revokeReq.jwt);
     res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not found"}');
   });
 
@@ -249,7 +289,11 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       s.ws.ping();
     }
   }, config.pingMs);
-  const sweeper = setInterval(() => cache.sweep(), Math.max(1_000, config.accessCacheMs));
+  const sweeper = setInterval(() => {
+    cache.sweep();
+    revoked.sweep();
+    revokeBudget.sweep();
+  }, Math.max(1_000, config.accessCacheMs));
   const statsTimer = setInterval(() => log('stats', { sockets: hub.socketCount, links: hub.linkCount, ...counters }), 60_000);
   statsTimer.unref();
 

@@ -1,4 +1,4 @@
-import type { Verdict } from './admission.ts';
+import type { Revocation, Verdict } from './admission.ts';
 
 export const MAX_CONTROL_BYTES = 8 * 1024;
 const MAX_TIMER_MS = 2_147_483_647;
@@ -10,6 +10,15 @@ export const CLOSE = {
   plan: 4403,
   link: 4404,
 } as const;
+
+/** Revokes one user may ask for: a burst, then one per refill; and how long a cut link is remembered. */
+export const REVOKE = { burst: 10, refillMs: 3_000, rememberMs: 60 * 60_000 } as const;
+
+/** The HTTP answer to a revoke: 204 cut, 409 the link is still live so nothing was cut, else the refusal. */
+export function revokeStatus(r: Revocation): number {
+  if (!r.ok) return r.status;
+  return r.removed ? 204 : 409;
+}
 
 /** The one control message a client may send: a fresh JWT. Anything else is null. */
 export function parseControl(data: Buffer): { type: 'refresh'; jwt: string } | null {

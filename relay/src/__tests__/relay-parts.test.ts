@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createAccessCache } from '../access-cache.ts';
 import { type Access, appwriteBackend, BackendError, UNAUTHORIZED } from '../appwrite.ts';
 import { BusyError, createCallLimiter } from '../call-limiter.ts';
-import { tokenBucket } from '../token-bucket.ts';
+import { createRevokedLinks } from '../revoked-links.ts';
+import { keyedBuckets, tokenBucket } from '../token-bucket.ts';
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -115,6 +116,43 @@ describe('the handshake budget of a link', () => {
 
 const access = (allowed: boolean, links: [string, string][]): Access => ({ pairingAllowed: allowed, links: new Map(links) });
 
+describe('a budget per user', () => {
+  it("gives each key its own burst, refills it, and forgets a key once its bucket would be full again", () => {
+    let t = 0;
+    const b = keyedBuckets(2, 100, () => t);
+    expect([b.take('u'), b.take('u'), b.take('u'), b.take('v')]).toEqual([true, true, false, true]);
+    t = 100;
+    expect([b.take('u'), b.take('u')]).toEqual([true, false]);
+    t = 199;
+    b.sweep();
+    expect(b.size).toBe(2);
+    t = 200;
+    b.sweep();
+    expect(b.size).toBe(1);
+    t = 300;
+    b.sweep();
+    expect(b.size).toBe(0);
+    expect([b.take('u'), b.take('u'), b.take('u')]).toEqual([true, true, false]);
+  });
+});
+
+describe('the links cut because they were removed', () => {
+  it("remembers a cut link per user for a while, apart from other users' links", () => {
+    let t = 0;
+    const r = createRevokedLinks({ keepMs: 1_000, now: () => t });
+    r.add('u', 'l1');
+    t = 500;
+    r.add('v', 'l2');
+    expect([r.has('u', 'l1'), r.has('v', 'l1'), r.has('u', 'l2'), r.has('v', 'l2')]).toEqual([true, false, false, true]);
+    t = 999;
+    r.sweep();
+    expect(r.size).toBe(2);
+    t = 1_000;
+    r.sweep();
+    expect([r.has('u', 'l1'), r.has('v', 'l2'), r.size]).toEqual([false, true, 1]);
+  });
+});
+
 describe("the cache of each user's plan and links", () => {
   function cache(ttlMs = 1_000, missRefreshMs = 100) {
     let t = 0;
@@ -177,6 +215,34 @@ describe("the cache of each user's plan and links", () => {
     k.answer(access(true, []));
     await k.c.lookup('u', 'j2', 'l1');
     expect(k.loads).toEqual(['j1', 'j2']);
+  });
+
+  it('asks again at once on a reload, keeps that answer, and never lets an older answer that comes later replace it', async () => {
+    let t = 0;
+    const answers: ((a: Access) => void)[] = [];
+    const c = createAccessCache({ ttlMs: 1_000, missRefreshMs: 100, now: () => t, load: () => new Promise<Access>((r) => answers.push(r)) });
+    const old = c.lookup('u', 'j1', 'l1');
+    const fresh = c.reload('u', 'j2');
+    expect(answers).toHaveLength(2);
+    answers[1]!(access(true, []));
+    await fresh;
+    answers[0]!(access(true, [['l1', 'h1']]));
+    expect(((await old) as Access).links.has('l1')).toBe(true);
+    t = 50;
+    expect(((await c.lookup('u', 'j3', 'l1')) as Access).links.has('l1')).toBe(false);
+    expect(answers).toHaveLength(2);
+  });
+
+  it('reloads even while an answer is fresh, and keeps no refused session', async () => {
+    const k = cache();
+    await k.c.lookup('u', 'j1', 'l1');
+    k.answer(access(true, []));
+    expect(((await k.c.reload('u', 'j2')) as Access).links.size).toBe(0);
+    expect(((await k.c.lookup('u', 'j3', 'l1')) as Access).links.size).toBe(0);
+    expect(k.loads).toEqual(['j1', 'j2']);
+    k.answer(UNAUTHORIZED);
+    expect(await k.c.reload('v', 'j4')).toBe(UNAUTHORIZED);
+    expect(k.c.size).toBe(1);
   });
 
   it('drops answers once they are past the ttl', async () => {

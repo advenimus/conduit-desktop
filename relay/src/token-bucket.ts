@@ -3,6 +3,38 @@ export interface TokenBucket {
   take(): boolean;
 }
 
+export interface KeyedBuckets {
+  /** Takes one token from `key`'s bucket if there is one. */
+  take(key: string): boolean;
+  /** Forgets buckets unused long enough to have filled up again. */
+  sweep(): void;
+  readonly size: number;
+}
+
+/** One bucket per key, each like tokenBucket. */
+export function keyedBuckets(burst: number, refillMs: number, now: () => number): KeyedBuckets {
+  const buckets = new Map<string, { bucket: TokenBucket; usedAt: number }>();
+  const fullAfterMs = burst * refillMs;
+  return {
+    get size() {
+      return buckets.size;
+    },
+    take(key) {
+      let entry = buckets.get(key);
+      if (!entry) {
+        entry = { bucket: tokenBucket(burst, refillMs, now), usedAt: now() };
+        buckets.set(key, entry);
+      }
+      entry.usedAt = now();
+      return entry.bucket.take();
+    },
+    sweep() {
+      const t = now();
+      for (const [key, entry] of buckets) if (t - entry.usedAt >= fullAfterMs) buckets.delete(key);
+    },
+  };
+}
+
 /** Up to `burst` tokens, refilled one per `refillMs`. */
 export function tokenBucket(burst: number, refillMs: number, now: () => number): TokenBucket {
   let tokens = burst;

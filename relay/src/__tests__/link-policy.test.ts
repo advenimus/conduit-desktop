@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry } from '../link-policy.ts';
+import { closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry, revokeStatus } from '../link-policy.ts';
 
 describe('what an open link may say to the relay', () => {
   it('reads a refresh carrying a JWT and nothing else', () => {
@@ -52,5 +52,15 @@ describe('the timing of session checks', () => {
 describe('what a refused upgrade tells the client', () => {
   it('asks the client to wait only when the relay is busy or the user has too many links', () => {
     expect([401, 403, 404, 429, 503].map((s) => refusalRetry(s, 7))).toEqual([undefined, undefined, undefined, 7, 7]);
+  });
+});
+
+describe('the answer to a revoke', () => {
+  it('is 204 once a removed link is cut, 409 when the link is still live, and the refusal otherwise', () => {
+    expect(revokeStatus({ ok: true, userId: 'u', removed: true })).toBe(204);
+    expect(revokeStatus({ ok: true, userId: 'u', removed: false })).toBe(409);
+    expect(revokeStatus({ ok: false, status: 401, reason: 'session' })).toBe(401);
+    expect(revokeStatus({ ok: false, status: 429, reason: 'user-limit' })).toBe(429);
+    expect(revokeStatus({ ok: false, status: 503, reason: 'busy' })).toBe(503);
   });
 });

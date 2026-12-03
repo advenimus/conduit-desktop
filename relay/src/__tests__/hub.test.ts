@@ -114,6 +114,23 @@ describe('the link table', () => {
     expect(h.linkCount).toBe(4);
   });
 
+  it("cuts every socket of one user's link, on any host, at once, and nothing of other links or users", () => {
+    const { h } = hub();
+    const host = member('u', 'host');
+    const remote = member('u', 'remote');
+    const elsewhere = member('u', 'remote', 'l1', 'h2');
+    const others = [member('u', 'remote', 'l2'), member('v', 'remote'), member('v', 'host')];
+    for (const m of [host, remote, elsewhere, ...others]) h.join(m);
+    expect(h.cut('u', 'l1', 4404, 'link removed')).toBe(3);
+    for (const m of [host, remote, elsewhere]) expect(m.port.closed).toEqual([4404, 'link removed']);
+    for (const o of others) expect(o.port.closed).toBeNull();
+    expect(h.forward(remote, Buffer.from([3]))).toBe('no-peer');
+    expect(host.port.frames()).toEqual([]);
+    expect([h.socketCount, h.socketsOf('u'), h.socketsOf('v'), h.linkCount]).toEqual([3, 1, 2, 2]);
+    expect(h.forward(others[1]!, Buffer.from([3, 1]))).toBe('sent');
+    expect(h.cut('u', 'l1', 4404, 'link removed')).toBe(0);
+  });
+
   it('replaces an older socket on the same side with 4409 and ignores its later leave', () => {
     const { h } = hub();
     const older = member('u', 'host');

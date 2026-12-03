@@ -38,3 +38,26 @@ export function parseLinkRequest(rawUrl: string, authorization: string | string[
   if (role !== 'host' && role !== 'remote') return null;
   return { hostId, linkId, role, jwt: bearer(authorization) };
 }
+
+export interface RevokeRequest {
+  linkId: string;
+  jwt: string | null;
+}
+
+/**
+ * Reads a request to cut a removed link: `POST <base>/revoke?link=<uuid>` with the session as
+ * `Authorization: Bearer <jwt>`. Null when it is not one.
+ */
+export function parseRevokeRequest(method: string | undefined, rawUrl: string, authorization: string | string[] | undefined, basePath: string): RevokeRequest | null {
+  if (method !== 'POST') return null;
+  let url: URL;
+  try {
+    url = new URL(rawUrl, 'http://relay.invalid');
+  } catch {
+    return null;
+  }
+  if (url.pathname !== `${basePath}/revoke`) return null;
+  const linkId = String(url.searchParams.get('link'));
+  if (!UUID.test(linkId)) return null;
+  return { linkId, jwt: bearer(authorization) };
+}

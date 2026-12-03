@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { jwtClaims } from '../jwt-claims.ts';
-import { parseLinkRequest } from '../link-request.ts';
+import { parseLinkRequest, parseRevokeRequest } from '../link-request.ts';
 import { testJwt } from './fake-appwrite.ts';
 
 const HOST = '0b6f1c1e-6d0a-4a59-9d55-0a4f3c2b1a90';
@@ -74,5 +74,27 @@ describe('reading what a JWT claims', () => {
     ];
     for (const jwt of bad) expect(jwtClaims(jwt), jwt).toBeNull();
     expect(jwtClaims(`h.${part({ userId: 'u', exp: 2 })}`)).toEqual({ userId: 'u', expiresAt: 2000 });
+  });
+});
+
+describe('reading a revoke', () => {
+  it('reads the link id and the bearer session of a POST to the revoke path', () => {
+    expect(parseRevokeRequest('POST', `/v1/relay/revoke?link=${LINK}`, `Bearer ${JWT}`, '/v1/relay')).toEqual({ linkId: LINK, jwt: JWT });
+    expect(parseRevokeRequest('POST', `/v1/relay/revoke?link=${LINK}`, undefined, '/v1/relay')).toEqual({ linkId: LINK, jwt: null });
+    expect(parseRevokeRequest('POST', `/v1/relay/revoke?link=${LINK}`, 'Basic abc', '/v1/relay')).toEqual({ linkId: LINK, jwt: null });
+  });
+
+  it('is not a revoke for another method or path, or without a lowercase uuid link id', () => {
+    const refused: [string | undefined, string][] = [
+      ['GET', `/v1/relay/revoke?link=${LINK}`],
+      [undefined, `/v1/relay/revoke?link=${LINK}`],
+      ['POST', `/v1/relay/link?link=${LINK}`],
+      ['POST', `/relay/revoke?link=${LINK}`],
+      ['POST', '/v1/relay/revoke'],
+      ['POST', `/v1/relay/revoke?link=${LINK.toUpperCase()}`],
+      ['POST', `/v1/relay/revoke?link=${LINK}x`],
+      ['POST', 'http://[bad'],
+    ];
+    for (const [method, url] of refused) expect(parseRevokeRequest(method, url, `Bearer ${JWT}`, '/v1/relay'), `${method} ${url}`).toBeNull();
   });
 });

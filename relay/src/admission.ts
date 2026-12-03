@@ -13,6 +13,8 @@ export type Refusal =
 
 export type Admission = { ok: true; userId: string; jwt: string; expiresAt: number } | ({ ok: false } & Refusal);
 
+export type Revocation = { ok: true; userId: string; removed: boolean } | ({ ok: false } & Extract<Refusal, { status: 401 | 429 | 503 }>);
+
 export type Verdict = { ok: true } | { ok: false; status: 401 | 403 | 404 } | { ok: false; status: 'unknown' };
 
 export interface Gate {
@@ -22,6 +24,11 @@ export interface Gate {
   refresh(userId: string, jwt: string): Promise<{ ok: true; expiresAt: number } | { ok: false; status: 401 | 'unknown' }>;
   /** Checks an open link again: the session, then the plan and the link. Backend trouble is 'unknown'. */
   recheck(userId: string, jwt: string, hostId: string, linkId: string): Promise<Verdict>;
+  /**
+   * Asks the backend afresh, as the caller, whether `linkId` is still one of their live links, and
+   * keeps that answer for later upgrades. Removed means the caller's own fresh answer lacks it.
+   */
+  revoke(jwt: string | null, linkId: string): Promise<Revocation>;
 }
 
 export interface GateDeps {
@@ -31,6 +38,8 @@ export interface GateDeps {
   now: () => number;
   socketsOf: (userId: string) => number;
   maxSocketsPerUser: number;
+  /** One more revoke for this user now, or false past their budget. */
+  takeRevoke: (userId: string) => boolean;
 }
 
 const SESSION = { status: 401, reason: 'session' } as const;
@@ -101,6 +110,21 @@ export function createGate(deps: GateDeps): Gate {
         return verdict.ok ? verdict : { ok: false, status: verdict.status };
       } catch (err) {
         if (transient(err)) return { ok: false, status: 'unknown' };
+        throw err;
+      }
+    },
+
+    async revoke(jwt, linkId) {
+      if (jwt === null) return { ok: false, ...SESSION };
+      try {
+        const session = await sessionUser(jwt);
+        if (session === UNAUTHORIZED) return { ok: false, ...SESSION };
+        if (!deps.takeRevoke(session.userId)) return { ok: false, status: 429, reason: 'user-limit' };
+        const access = await cache.reload(session.userId, jwt);
+        if (access === UNAUTHORIZED) return { ok: false, ...SESSION };
+        return { ok: true, userId: session.userId, removed: !access.links.has(linkId) };
+      } catch (err) {
+        if (transient(err)) return { ok: false, ...BUSY };
         throw err;
       }
     },
