@@ -168,6 +168,19 @@ describe("DeviceSetupDialog", () => {
     expect(footer()).toEqual(["Back", "Recover"]);
     expect(screen.getByRole("button", { name: "Recover" })).toBeDisabled();
   });
+
+  it("on a computer with no system keyring, says the team key is kept only until Conduit quits", async () => {
+    const NOTE = "This computer has no system keyring, so Conduit keeps your team key only until it quits. You'll recover it again each time Conduit starts.";
+    for (const hasBackup of [false, true]) {
+      replies = { identity_key_has_backup: { value: hasBackup }, key_store_status: { value: { usable: false, reason: "weak" } } };
+      await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={vi.fn()} />);
+      expect(within(dialog()).getByText(NOTE)).toBeInTheDocument();
+      cleanup();
+    }
+    replies = { identity_key_has_backup: { value: true }, key_store_status: { value: { usable: true, reason: "ok" } } };
+    await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={vi.fn()} />);
+    expect(within(dialog()).queryByText(NOTE)).toBeNull();
+  });
 });
 
 describe("DeviceAuthApprovalDialog", () => {

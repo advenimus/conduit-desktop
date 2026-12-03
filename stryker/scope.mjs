@@ -112,6 +112,9 @@ export const securityParts = [
   'electron/services/sync/app-sync-facts.ts',
   'electron/services/session-login.ts',
   'electron/services/autotype/login-steps.ts',
+  'electron/services/secure-store/key-store-rule.ts',
+  'electron/services/secure-store/key-store.ts',
+  'electron/services/vault/team-key-store.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

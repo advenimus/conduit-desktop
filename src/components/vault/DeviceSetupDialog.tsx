@@ -5,6 +5,9 @@ import { CheckIcon, DesktopIcon, KeyIcon, type IconComponent } from "../../lib/i
 import { Button, Callout, Dialog, Spinner, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
 
+const NO_KEY_STORE_NOTE =
+  "This computer has no system keyring, so Conduit keeps your team key only until it quits. You'll recover it again each time Conduit starts.";
+
 interface DeviceSetupDialogProps {
   onComplete: () => void;
   onSkip: () => void;
@@ -43,6 +46,18 @@ export default function DeviceSetupDialog({
   const [pollTimer, setPollTimer] = useState<ReturnType<typeof setInterval> | null>(null);
   // Tracks mode before error so "Back" returns to the right screen
   const [errorReturnMode, setErrorReturnMode] = useState<SetupMode>("first-time");
+
+  const [keyStoreProtects, setKeyStoreProtects] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    invoke<{ usable: boolean } | undefined>("key_store_status")
+      .then((status) => {
+        if (!cancelled && status) setKeyStoreProtects(status.usable);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   // On mount, check if user has an existing key backup
   useEffect(() => {
@@ -216,6 +231,12 @@ export default function DeviceSetupDialog({
         <div className="flex items-center justify-center py-8">
           <Spinner size={24} className="text-ink-muted" />
         </div>
+      )}
+
+      {!keyStoreProtects && (mode === "first-time" || mode === "choose") && (
+        <Callout tone="warning" title="Kept only until Conduit quits">
+          {NO_KEY_STORE_NOTE}
+        </Callout>
       )}
 
       {mode === "first-time" && (

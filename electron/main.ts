@@ -32,6 +32,7 @@ import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
 import { describeDeepLink } from './services/deep-link-log.js';
 import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteSecondInstance } from './ipc/startup-vault.js';
+import { sweepUnprotectedSecrets } from './ipc/key-store.js';
 import { installZoomKeys, registerAppZoomKeyHandler, stepAppZoom } from './ipc/zoom-keys.js';
 import { SKIP_SWITCH } from './services/vault/startup-modifiers.js';
 import { reportFullScreen, titleBarOptions } from './window-title-bar.js';
@@ -845,6 +846,7 @@ app.whenReady().then(async () => {
   }
 
   initStartupVault({ switchSet: app.commandLine.hasSwitch(SKIP_SWITCH) });
+  sweepUnprotectedSecrets();
   if (process.argv.some((arg) => arg.startsWith('conduit://'))) noteLaunchUrl();
 
   // Personal-vault sync needs app 'ready' (powerMonitor, window focus) and must exist before IPC.

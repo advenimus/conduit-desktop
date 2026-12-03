@@ -17,7 +17,7 @@ import path from 'node:path';
 import { safeStorage } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
 import { getDataDir } from '../env-config.js';
-import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store/secure-store.js';
+import { createTeamKeyStore } from './team-key-store.js';
 
 // ---------- Constants ----------
 
@@ -86,52 +86,26 @@ export function derivePublicKey(privateDer: Buffer): Buffer {
   return publicKeyObj.export({ type: 'spki', format: 'der' }) as Buffer;
 }
 
-/**
- * Store the private key sealed by the OS secure store.
- * Written to `{dataDir}/conduit-identity-key-{userId}.enc`.
- */
-export async function storePrivateKey(privateDer: Buffer, userId: string): Promise<void> {
-  const dataDir = getDataDir();
-  fs.mkdirSync(dataDir, { recursive: true });
+const teamKeys = createTeamKeyStore({ source: () => ({ store: safeStorage, platform: process.platform }), dataDir: getDataDir });
 
-  const filePath = path.join(dataDir, `conduit-identity-key-${userId}.enc`);
-
-  if (!(await secureStoreAvailable(safeStorage))) {
-    // Fallback: store base64-encoded (less secure, but functional)
-    fs.writeFileSync(filePath, privateDer.toString('base64'), 'utf-8');
-    return;
-  }
-
-  fs.writeFileSync(filePath, await sealSecret(safeStorage, privateDer.toString('base64')));
+/** Store the private key sealed by the OS secure store, or for this run only where nothing protects it. */
+export function storePrivateKey(privateDer: Buffer, userId: string): Promise<void> {
+  return teamKeys.store(privateDer, userId);
 }
 
-/**
- * Load the private key from the user-scoped encrypted file.
- * Returns null if no key exists for this user.
- */
-export async function loadPrivateKey(userId: string): Promise<Buffer | null> {
-  const dataDir = getDataDir();
-  const filePath = path.join(dataDir, `conduit-identity-key-${userId}.enc`);
-
-  if (!fs.existsSync(filePath)) return null;
-
-  const raw = fs.readFileSync(filePath);
-
-  if (!(await secureStoreAvailable(safeStorage))) {
-    return Buffer.from(raw.toString('utf-8'), 'base64');
-  }
-
-  const b64 = await openSecret(safeStorage, raw, (sealed) => fs.writeFileSync(filePath, sealed));
-  return Buffer.from(b64, 'base64');
+/** This user's private key on this computer, or null. */
+export function loadPrivateKey(userId: string): Promise<Buffer | null> {
+  return teamKeys.load(userId);
 }
 
-/**
- * Check if a local identity private key exists for a specific user.
- */
-export function hasPrivateKey(userId: string): boolean {
-  const dataDir = getDataDir();
-  const filePath = path.join(dataDir, `conduit-identity-key-${userId}.enc`);
-  return fs.existsSync(filePath);
+/** Whether this computer has a usable private key for this user. */
+export function hasPrivateKey(userId: string): Promise<boolean> {
+  return teamKeys.has(userId);
+}
+
+/** At start: no unsealed or weakly sealed team key stays on disk. */
+export function sweepTeamKeyCopies(): Promise<void> {
+  return teamKeys.sweep();
 }
 
 // ---------- VEK (Vault Encryption Key) ----------

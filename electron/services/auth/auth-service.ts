@@ -506,7 +506,7 @@ export class AuthService {
   private async persistSession(saved: SavedSession): Promise<void> {
     const turn = ++this.sessionFileTurn;
     try {
-      await writeSessionFile(safeStorage, this.sessionFilePath, JSON.stringify(saved), () => turn === this.sessionFileTurn);
+      await writeSessionFile(safeStorage, process.platform, this.sessionFilePath, JSON.stringify(saved), () => turn === this.sessionFileTurn);
     } catch (err) {
       console.warn('[auth] Failed to persist session:', err);
     }
@@ -515,7 +515,7 @@ export class AuthService {
   /** The saved session, or null when missing, unreadable, or written by a build from before the move to Appwrite. */
   private async loadPersistedSession(): Promise<SavedSession | null> {
     try {
-      const json = await readSessionFile(safeStorage, this.sessionFilePath);
+      const json = await readSessionFile(safeStorage, process.platform, this.sessionFilePath);
       if (json === null) return null;
       const parsed = JSON.parse(json) as Partial<SavedSession>;
       if (typeof parsed.session_secret !== 'string' || !parsed.user?.id) return null;

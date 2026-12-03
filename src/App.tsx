@@ -120,6 +120,7 @@ function NotificationStack() {
 }
 
 const AI_PANEL_DIVIDER_WIDTH = 4;
+const KEY_STORE_NOTE_MS = 12_000;
 
 /** Cached auth: the centered strip under the accent line (spec 3.8). It has no role="status": the harness reads only sync banners by role. */
 function OfflineBanner() {
@@ -205,6 +206,15 @@ function App() {
   }, []);
 
   useEffect(() => installPinnedTabGuard(), []);
+
+  // Main gives the note once per start, so a reloaded window does not show it again.
+  useEffect(() => {
+    invoke<{ title: string; message: string } | null>("key_store_note_take")
+      .then((note) => {
+        if (note) toast.warning(note.title, { message: note.message, duration: KEY_STORE_NOTE_MS });
+      })
+      .catch(() => {});
+  }, []);
   useEffect(preloadHomeSettings, []);
 
   // Initialize auth on mount
