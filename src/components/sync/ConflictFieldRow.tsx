@@ -67,17 +67,14 @@ function VersionValue({ field, text }: { field: FieldConflict; text: string }) {
 }
 
 function VersionLine({ field, version, busy, names, onUse }: VersionLineProps) {
-  const [revealed, setRevealed] = useState<string | null>(null);
-  const toggleReveal = async () => {
-    if (revealed !== null) {
-      setRevealed(null);
-      return;
-    }
+  // A secret version is copied by the main process, never shown here.
+  const copySecret = async () => {
     try {
-      const res = await syncApi.revealSecret(field.key, version.id);
-      setRevealed(res.plaintext ?? "(empty)");
+      const res = await syncApi.copySecret(field.key, version.id);
+      if (res.copied) toast.success(`${field.label} copied`);
+      else toast.error("This version has no value to copy");
     } catch (err) {
-      toast.error("Could not show the value", errorText(err, "Try again."));
+      toast.error("Could not copy the value", errorText(err, "Try again."));
     }
   };
   return (
@@ -85,10 +82,10 @@ function VersionLine({ field, version, busy, names, onUse }: VersionLineProps) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <VersionValue field={field} text={versionText(field, version, revealed, names)} />
+            <VersionValue field={field} text={versionText(field, version, null, names)} />
           </div>
           {version.masked && canUseVersion(version) && (
-            <IconButton size="sm" icon={revealed === null ? "eye" : "eyeOff"} label={revealed === null ? "Show" : "Hide"} onClick={() => void toggleReveal()} />
+            <IconButton size="sm" icon="copy" label="Copy" onClick={() => void copySecret()} />
           )}
           {version.provisional && (
             <Badge tone="accent" className="shrink-0">In use now</Badge>
@@ -159,7 +156,7 @@ export default function ConflictFieldRow({ field, itemTitle, compact = false }: 
       {field.invariantGuard && <p className="text-label text-ink-muted">Two versions were kept after a repair.</p>}
       {field.secret && SINGLE_VERSION_KEY_REGS.has(field.key.reg) && (
         <p className="text-label text-warning">
-          The versions you don't pick are removed from this item. Reveal and copy any key you still need before you choose.
+          The versions you don't pick are removed from this item. Copy any key you still need before you choose.
         </p>
       )}
       <div>

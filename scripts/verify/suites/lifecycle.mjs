@@ -17,6 +17,7 @@ import { bytesContaining, entryStorage, fileSha256, historyPasswordCiphers, stor
 import { connectExternalAgent } from '../lib/external-agents.mjs';
 import { endSessions } from '../lib/backend.mjs';
 import { emitLockScreen, idleChecks, renameVaultFromMenu, stubSystemIdle, unlockShownDialog, waitRecentlyDeleted } from '../lib/lifecycle-flows.mjs';
+import { storedEntry } from '../lib/stored-secrets.mjs';
 
 const PW = 'verify-lifecycle-password-1';
 /** The account device cap every plan has (account_max_active_devices = 5, docs/PLAN_ENFORCEMENT.md 4.7). */
@@ -65,7 +66,7 @@ function waitShared(ctx, file, pred, label, timeoutMs = CONVERGE_MS) {
 }
 
 async function passwordOf(ctx, device, id) {
-  return (await ctx.ui.invoke(device, 'entry_get_full', { id }))?.password ?? null;
+  return (await storedEntry(device, id))?.password ?? null;
 }
 
 function waitLease(ctx, email, uuid, status, timeoutMs) {

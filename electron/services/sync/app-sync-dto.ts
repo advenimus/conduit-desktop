@@ -430,7 +430,7 @@ export type PasswordFlowResult =
 
 // ---------- Conflicts (7.2, 7.3) ----------
 
-/** Secrets and binary values are masked (value null, masked true); reveal with sync_reveal_secret. */
+/** Secrets and binary values are masked (value null, masked true); the main process copies them with sync_copy_secret. */
 export type SyncValueDto = string | number | null;
 
 export type VersionSource =

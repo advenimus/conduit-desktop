@@ -1,11 +1,11 @@
 /**
  * IPC channels of personal-vault review (docs/MULTI_DEVICE_SYNC.md 4.7, 4.9, 5.10, 7; channel
- * list in 11.1): the conflict queue, secrets reveal and recovery, candidate merges, held changes from older apps, targeted
+ * list in 11.1): the conflict queue, copying and recovering secrets, candidate merges, held changes from older apps, targeted
  * undo and Recently deleted. Every write runs in the engine's lane (app-sync-review.ts). The
  * argument object is validated here; keys and choices are validated again in app-sync-dto-map.
  */
 
-import { ipcMain } from 'electron';
+import { clipboard, ipcMain } from 'electron';
 import * as review from '../services/sync/app-sync-review.js';
 import type { EngineVault } from '../services/sync/app-sync-review.js';
 import { AppState } from '../services/state.js';
@@ -52,9 +52,13 @@ export function registerSyncReviewHandlers(deps: SyncReviewDeps = defaultDeps(),
   on('sync_resolve', (a) => review.resolve(v(a), requireRecord(a.request, 'request')));
   on('sync_resolve_group', (a) => review.resolveGroup(v(a), requireRecord(a.request, 'request')));
   on('sync_snooze', (a) => review.snooze(v(a), requireString(a.snoozeKey, 'snooze key')));
-  on('sync_reveal_secret', (a) => ({
-    plaintext: review.reveal(v(a), requireRecord(a.key, 'field'), requireString(a.versionId, 'version')),
-  }));
+  // A secret version is copied here, never sent to the window.
+  on('sync_copy_secret', (a) => {
+    const plaintext = review.reveal(v(a), requireRecord(a.key, 'field'), requireString(a.versionId, 'version'));
+    if (plaintext === null) return { copied: false };
+    clipboard.writeText(plaintext);
+    return { copied: true };
+  });
   on('sync_recover_undecryptable', async (a) => ({
     ok: await review.recoverSecret(v(a), requireRecord(a.key, 'field'), requireString(a.versionId, 'version'), requirePassword(a.oldPassword, 'password')),
   }));

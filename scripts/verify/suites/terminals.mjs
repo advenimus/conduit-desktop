@@ -4,7 +4,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
 import { openEntry, withStores } from '../lib/restyle-data.mjs';
-import { secretCalls, secretHits, watchForSecrets } from '../lib/secret-watch.mjs';
+import { addSecretProbe, callSecretProbe, removeSecretProbe, SECRET_PROBE_CHANNEL, secretCalls, secretHits, watchForSecrets } from '../lib/secret-watch.mjs';
+import { secretsWriteOnly } from '../lib/secrets-write-only-scenario.mjs';
 
 const PASSWORD = 'verify-terminals-pw-1';
 const TABS = 25;
@@ -141,6 +142,8 @@ async function loginsStayInMain(ctx) {
   const rdp = await flows.addEntry(device, { name: 'rdp-login', entry_type: 'rdp', host: '127.0.0.1', port: rdpPort, username: 'verify', password: RDP_PW });
   ctx.step(`two SSH entries, a stored login and an RDP entry, each with its own password; SSH on ${ssh.port}, RDP stand-in on ${rdpPort}`);
 
+  await addSecretProbe(ui, device, SSH_PW);
+  ctx.run.onCleanup('remove the secret probe', () => removeSecretProbe(ui, device).catch(() => undefined));
   const watching = await watchForSecrets(ui, device, [SSH_PW, PICKED_PW, OTHER_PW, RDP_PW]);
   ctx.check(watching.ok, 'the main process IPC can be watched');
   ctx.step(`watching ${watching.channels} IPC channels: every call from the window, every answer and every message to it`);
@@ -161,7 +164,7 @@ async function loginsStayInMain(ctx) {
   ctx.step("typing the entry's password into its tab reached the server from the main process");
 
   const shown = await ui.invoke(device, 'entry_resolve_credential', { id: own.id });
-  ctx.check(shown?.username === 'verify' && shown?.password === null && shown?.has_password === true, `the window sees who signs in and that there is a password: ${JSON.stringify(shown)}`);
+  ctx.check(shown?.username === 'verify' && !('password' in shown) && shown?.has_password === true, `the window sees who signs in and that there is a password: ${JSON.stringify(shown)}`);
 
   await openEntry(device, rdp.id);
   const rdpEnd = await ctx.waitFor(async () => {
@@ -177,9 +180,9 @@ async function loginsStayInMain(ctx) {
   ctx.checkEqual(await secretHits(ui, device), [], 'no call from the window, no answer to it and no message to it held an SSH or RDP password');
   await ctx.shot(device, 'ssh-rdp-logins');
 
-  // The watch itself: an answer that does hold a password is seen. The entry editor reads the whole entry.
-  await ui.invoke(device, 'entry_get_full', { id: own.id });
-  ctx.checkEqual(await secretHits(ui, device), ['answer to entry_get_full (secret 1)'], 'the watch sees a password in an answer that holds it');
+  // The watch itself: an answer that does hold a password is seen.
+  await callSecretProbe(ui, device);
+  ctx.checkEqual(await secretHits(ui, device), [`answer to ${SECRET_PROBE_CHANNEL} (secret 1)`], 'the watch sees a password in an answer that holds it');
   ctx.step('the window never received an SSH or RDP password while opening, typing or reading who signs in');
 }
 
@@ -198,6 +201,12 @@ export default {
       title: 'SSH and RDP entries open from ids: the main process reads each login from the vault, signs in, types it, and the window never receives an SSH or RDP password',
       needsBackend: false,
       run: loginsStayInMain,
+    },
+    {
+      id: 'secrets-write-only',
+      title: 'Saved secrets are write-only in the window: the entry page, the editor, password history, the one-time password and secret chips work while no answer or message to the window holds a saved secret',
+      needsBackend: false,
+      run: secretsWriteOnly,
     },
   ],
 };

@@ -5,6 +5,8 @@
  */
 
 import { VAULT_NOT_NAMED_MESSAGE } from '../ipc/manual-session.js';
+import { isHiddenConfig } from './knowledge/kb-model.js';
+import { RD_GATEWAY_CREDENTIAL_TYPE } from './rdp/gateway-config.js';
 import type { SessionOrigin } from './session-record.js';
 import { ENTRY_TIER_LOCKED_MESSAGE, isEntryTierLockedIn, type TierEntry, type TierLockState } from './tier-lock.js';
 
@@ -22,6 +24,18 @@ export interface StoredLogin {
 export interface LoginVault {
   resolveCredential(entryId: string): StoredLogin | null;
   getCredential(id: string): StoredLogin;
+  getEntryMeta(id: string): { entry_type: string; credential_type?: string | null; config?: unknown };
+}
+
+export const NOT_A_LOGIN_MESSAGE = 'That is not a stored login. Pick one from the list.';
+
+/** A picked stored login: a credential the user sees in the pickers, not a gateway, an article or a secret in notes. */
+function pickedLogin(vault: LoginVault, id: string): StoredLogin {
+  const meta = vault.getEntryMeta(id);
+  if (meta.entry_type !== 'credential' || meta.credential_type === RD_GATEWAY_CREDENTIAL_TYPE || isHiddenConfig(meta.config)) {
+    throw new Error(NOT_A_LOGIN_MESSAGE);
+  }
+  return vault.getCredential(id);
 }
 
 export interface SessionLogin {
@@ -66,12 +80,12 @@ export function sessionLogin(
     return login({ username: typed.username, password: typed.password, domain: typed.domain, private_key: typed.privateKey });
   }
   if (vault === null) throw new Error(VAULT_NOT_NAMED_MESSAGE);
-  return credentialId !== undefined ? login(vault.getCredential(credentialId)) : entryLogin(vault, entryId!);
+  return credentialId !== undefined ? login(pickedLogin(vault, credentialId)) : entryLogin(vault, entryId!);
 }
 
 /** The slice of an open vault a session opened from an entry reads. */
 export interface EntryLoginVault extends LoginVault {
-  getEntryMeta(id: string): { host?: string | null; port?: number | null };
+  getEntryMeta(id: string): ReturnType<LoginVault['getEntryMeta']> & { host?: string | null; port?: number | null };
   listEntries(): readonly TierEntry[];
 }
 
@@ -113,19 +127,11 @@ export function openingAddress<V extends EntryLoginVault>(
   return { host: from.host, port: from.port ?? defaultPort };
 }
 
-/** Entry types whose login is used only in the main process: the window never receives its password or key. */
-const LOGIN_STAYS_IN_MAIN: ReadonlySet<string> = new Set(['ssh', 'rdp']);
+export type WindowLogin<T> = Omit<T, 'password' | 'private_key'> & { has_password: boolean; has_private_key: boolean };
 
-export function loginStaysInMain(entryType: string): boolean {
-  return LOGIN_STAYS_IN_MAIN.has(entryType);
-}
-
-export type WindowLogin<T> = T & { has_password: boolean; has_private_key: boolean };
-
-/** What the window may see of an entry's resolved login: for SSH and RDP, who signs in but not the password or key. */
-export function loginForWindow<T extends StoredLogin>(entryType: string, resolved: T | null): WindowLogin<T> | null {
+/** What the window may see of an entry's resolved login: who signs in, and whether there is a password or key. */
+export function loginForWindow<T extends StoredLogin>(resolved: T | null): WindowLogin<T> | null {
   if (resolved === null) return null;
-  const flags = { has_password: present(resolved.password) !== undefined, has_private_key: present(resolved.private_key) !== undefined };
-  if (!loginStaysInMain(entryType)) return { ...resolved, ...flags };
-  return { ...resolved, password: null, private_key: null, ...flags };
+  const { password, private_key, ...rest } = resolved;
+  return { ...rest, has_password: present(password) !== undefined, has_private_key: present(private_key) !== undefined };
 }

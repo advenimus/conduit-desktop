@@ -4,6 +4,7 @@ import remarkSecret from "./remarkSecret";
 import remarkSecretRef from "./remarkSecretRef";
 import SecretSpan from "./SecretSpan";
 import SecretChip from "./SecretChip";
+import HiddenSecret from "./HiddenSecret";
 import { MARKDOWN_PROSE_CLASSES } from "./markdownProseClasses";
 import type { ComponentPropsWithoutRef } from "react";
 
@@ -22,6 +23,7 @@ function SecretSpanBridge(props: ComponentPropsWithoutRef<"span">) {
       />
     );
   }
+  if (className.includes("conduit-secret-token")) return <HiddenSecret />;
   const secret = data["data-secret"];
   if (className.includes("conduit-secret") && typeof secret === "string") {
     return <SecretSpan secret={secret} />;

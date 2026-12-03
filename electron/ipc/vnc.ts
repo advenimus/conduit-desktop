@@ -10,6 +10,8 @@ import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import { handleUserInput } from './user-input.js';
 import { openingManualSession, registerManualSession } from './manual-session.js';
+import { openingLogin } from '../services/session-login.js';
+import type { ConduitVault } from '../services/vault/vault.js';
 
 export function registerVncHandlers(): void {
   const vncManager = AppState.getInstance().vncManager;
@@ -22,20 +24,24 @@ export function registerVncHandlers(): void {
       sessionId: string;
       host: string;
       port?: number;
+      /** Only for a quick connect; an entry's login is read from its vault. */
       password?: string;
       username?: string;
+      /** A stored login the user picked, in the named vault. */
+      credentialId?: string | null;
       /** The open vault the entry is in; absent for a quick connect. */
       vaultId?: string | null;
       /** The entry the user opened; absent for a quick connect. */
       entryId?: string | null;
     }) => {
       const state = AppState.getInstance();
-      const opening = openingManualSession(state, { vaultId: args.vaultId, entryId: args.entryId });
+      const opening = openingManualSession<ConduitVault>(state, { vaultId: args.vaultId, entryId: args.entryId, uses: [args.credentialId] });
+      const login = openingLogin(state, opening, args.credentialId, { username: args.username, password: args.password });
       await vncManager.create(args.sessionId, {
         host: args.host,
         port: args.port ?? 5900,
-        password: args.password,
-        username: args.username,
+        password: login.password,
+        username: login.username,
       });
       const { wsUrl } = await vncManager.connect(args.sessionId);
 
@@ -51,10 +57,6 @@ export function registerVncHandlers(): void {
       return {
         ...session.getInfo(),
         wsUrl,
-        credentials: {
-          password: args.password,
-          username: args.username,
-        },
       };
     }
   );

@@ -4,7 +4,7 @@ import EntryDashboard from "../EntryDashboard";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import type { ReachabilityResult } from "../../../types/dashboard";
-import type { EntryFull, EntryMeta, ResolvedCredential } from "../../../types/entry";
+import type { EntryDetail, EntryMeta, ResolvedCredential } from "../../../types/entry";
 import { entry } from "./fixtures";
 import { resetReachabilityCache } from "../reachability/useReachability";
 
@@ -14,7 +14,16 @@ vi.hoisted(() => {
 
 vi.mock("../../sync/EntryConflictInline", () => ({ default: () => null }));
 const copyEntryPassword = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("../../../lib/entryLogin", () => ({ copyEntryPassword }));
+const copyEntrySecret = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../lib/entryLogin", () => ({ copyEntryPassword, copyEntrySecret }));
+const totpCode = vi.hoisted(() => ({ value: null as null | { code: string; remainingSeconds: number; period: number } }));
+const totpAsked = vi.hoisted(() => [] as (string | null)[]);
+vi.mock("../../../lib/entryTotp", () => ({
+  useEntryTotp: (id: string | null) => {
+    totpAsked.push(id);
+    return id ? totpCode.value : null;
+  },
+}));
 
 const api = vi.hoisted(() => ({ checkReachability: vi.fn(), historyForEntry: vi.fn() }));
 vi.mock("../../../lib/dashboardApi", () => ({ dashboardApi: api }));
@@ -33,15 +42,14 @@ const SSH = entry({
 const updateEntry = vi.fn();
 const openEntry = vi.fn();
 
-async function setup(meta: EntryMeta = SSH, full: Partial<EntryFull> = {}) {
-  // As the main process answers: an SSH or RDP entry's login comes without its password.
-  const hidden = meta.entry_type === "ssh" || meta.entry_type === "rdp";
-  const credential = { source: "inline", username: "admin", password: hidden ? null : "s3cret", has_password: true } as ResolvedCredential;
+async function setup(meta: EntryMeta = SSH, detail: Partial<EntryDetail> = {}) {
+  // As the main process answers: who signs in and which secrets are saved, never their values.
+  const credential = { source: "inline", source_entry_id: meta.id, source_folder_id: null, username: "admin", domain: null, has_password: true, has_private_key: false } as ResolvedCredential;
   useEntryStore.setState({
     entries: [meta],
     openEntry,
     updateEntry,
-    getEntry: vi.fn(async () => ({ ...meta, password: "s3cret", private_key: null, totp_secret: null, ...full })),
+    getEntry: vi.fn(async () => ({ ...meta, has_password: true, has_private_key: false, has_totp: false, ...detail })),
     resolveCredential: vi.fn(async () => credential),
   } as never);
   const view = render(<EntryDashboard entryId={meta.id} />);
@@ -53,6 +61,9 @@ const buttonNames = (root: HTMLElement) =>
   [...root.querySelectorAll("button")].map((b) => b.getAttribute("title") ?? b.textContent?.trim());
 
 beforeEach(() => {
+  totpCode.value = null;
+  totpAsked.length = 0;
+  copyEntrySecret.mockClear();
   updateEntry.mockReset();
   openEntry.mockReset();
   api.checkReachability.mockReset();
@@ -114,20 +125,27 @@ describe("EntryDashboard (restyle)", () => {
     }
   });
 
-  it("never shows an SSH or RDP password: the main process copies it", async () => {
-    await setup();
+  it.each(["ssh", "rdp", "web", "vnc", "credential"] as const)("never shows a %s entry's password: the main process copies it", async (type) => {
+    await setup(entry({ id: "x1", name: "x", entry_type: type, host: "h", username: "admin" }));
     expect(screen.queryByTitle("Reveal password")).toBeNull();
-    expect(screen.queryByText("s3cret")).toBeNull();
+    expect(screen.getByText("\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022")).toBeInTheDocument();
     fireEvent.click(screen.getByTitle("Copy password"));
-    expect(copyEntryPassword).toHaveBeenCalledWith("e1");
+    expect(copyEntryPassword).toHaveBeenCalledWith("x1");
   });
 
-  it("reveals a website entry's password on request", async () => {
-    await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example", username: "admin" }));
-    expect(screen.getByTitle("Reveal password")).toHaveClass("size-5");
-    fireEvent.click(screen.getByTitle("Reveal password"));
-    expect(screen.getByText("s3cret")).toBeInTheDocument();
-    expect(screen.getByTitle("Hide password")).toBeInTheDocument();
+  it("shows the current one-time password from the main process and copies it there", async () => {
+    totpCode.value = { code: "287082", remainingSeconds: 12, period: 30 };
+    await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example" }), { has_totp: true });
+    expect(totpAsked).toContain("w1");
+    expect(screen.getByText(/287/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("Copy code"));
+    expect(copyEntrySecret).toHaveBeenCalledWith("w1", "totp");
+  });
+
+  it("asks for no one-time password when none is saved", async () => {
+    await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example" }));
+    expect(totpAsked.every((id) => id === null)).toBe(true);
+    expect(screen.queryByText("One-Time Password")).toBeNull();
   });
 
   it("keeps Open Document for documents and no open button for credentials", async () => {

@@ -4,6 +4,8 @@ import CredentialPicker from "../../vault/CredentialPicker";
 import Field from "../Field";
 import type { GatewayLoginChoice } from "../gatewayForm";
 import { IconButton, PasswordInput, Radio, RadioGroup, TextInput } from "../../ui";
+import SavedSecretNote from "../SavedSecretNote";
+import { typeSecret, type SecretDraft } from "../../../lib/savedSecret";
 
 const HINT = "text-meta text-ink-muted";
 const PICKER_BUTTON =
@@ -14,8 +16,8 @@ interface GatewayLoginTabProps {
   setLogin: (login: GatewayLoginChoice) => void;
   username: string;
   setUsername: (v: string) => void;
-  password: string;
-  setPassword: (v: string) => void;
+  password: SecretDraft;
+  setPassword: (v: SecretDraft) => void;
   domain: string;
   setDomain: (v: string) => void;
   credentialId: string | null;
@@ -56,7 +58,8 @@ export default function GatewayLoginTab({
             <TextInput value={username} onChange={(e) => setUsername(e.target.value)} placeholder="CORP\alice" />
           </Field>
           <Field label="Password">
-            <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput value={password.typed} onChange={(e) => setPassword(typeSecret(password, e.target.value))} />
+            <SavedSecretNote draft={password} what="password" onChange={setPassword} />
           </Field>
           <Field label="Domain">
             <TextInput value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="CORP" />

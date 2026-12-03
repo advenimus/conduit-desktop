@@ -51,6 +51,7 @@ const ENTRIES: FakeEntry[] = [
 const TEAM_ENTRIES: FakeEntry[] = [
   { id: 't-ssh', name: 'Clinic server', entry_type: 'ssh', host: '10.1.0.9', port: 22 },
   { id: 't-cmd', name: 'Clinic backup', entry_type: 'command', host: null, port: null, config: { command: 'true', runAsMode: 'current' } },
+  { id: 't-login', name: 'Clinic login', entry_type: 'credential', host: null, port: null },
 ];
 
 function fakeVault(entries: FakeEntry[] = ENTRIES) {
@@ -185,7 +186,7 @@ describe('sessions the user opens record their vault, entry and Manual', () => {
   });
 
   it("a quick-connect SSH session with a stored login records the login's vault and no entry", async () => {
-    await invoke('ssh_session_create', { host: '10.9.9.9', port: 22, vaultId: 'tv-clinic', credentialId: 't-ssh' });
+    await invoke('ssh_session_create', { host: '10.9.9.9', port: 22, vaultId: 'tv-clinic', credentialId: 't-login' });
 
     expect(origins()).toEqual([['ssh-1', { vault: CLINIC, entryId: null, openedBy: MANUAL }]]);
     expect(state.mcpConnections.get('ssh-1')?.name).toBe('SSH 10.9.9.9');

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import { errorText } from "../../lib/errorText";
-import { countPlaintextSecrets, readEmbedded } from "../../lib/kb";
+import { readEmbedded } from "../../lib/kb";
+import { countUnencryptedSecrets } from "./unencrypted";
 import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import ConfirmDialog from "../common/ConfirmDialog";
@@ -21,7 +22,7 @@ export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
   const [confirmCleanup, setConfirmCleanup] = useState(false);
 
   const content = (entry.config as { content?: unknown })?.content;
-  const plaintext = countPlaintextSecrets(entry.notes) + countPlaintextSecrets(typeof content === "string" ? content : null);
+  const plaintext = countUnencryptedSecrets(entry.notes) + countUnencryptedSecrets(typeof content === "string" ? content : null);
 
   const run = async (command: string, done: (n: number) => string) => {
     setBusy(true);

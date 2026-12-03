@@ -71,8 +71,9 @@ export const syncApi = {
   resolve: (request: ResolveRequest) => syncInvoke<ResolveResult>("sync_resolve", { request }),
   resolveGroup: (request: ResolveGroupRequest) => syncInvoke<ResolveResult>("sync_resolve_group", { request }),
   snooze: (snoozeKey: string) => syncInvoke<ResolveResult>("sync_snooze", { snoozeKey }),
-  revealSecret: (key: SyncRegKey, versionId: string) =>
-    syncInvoke<{ plaintext: string | null }>("sync_reveal_secret", { key, versionId }),
+  /** Copies a secret version in the main process; the window never receives it. */
+  copySecret: (key: SyncRegKey, versionId: string) =>
+    syncInvoke<{ copied: boolean }>("sync_copy_secret", { key, versionId }),
   recoverUndecryptable: (key: SyncRegKey, versionId: string, oldPassword: string) =>
     syncInvoke<{ ok: boolean }>("sync_recover_undecryptable", { key, versionId, oldPassword }),
 

@@ -119,7 +119,10 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
 ### 2.2 Where refs are resolved
 
 - **Apps:** a secret ref renders as a chip showing the label (or the secret's current name, which
-  wins when they differ). The chip can reveal, copy and, on desktop, auto-type the value.
+  wins when they differ). The chip can reveal, copy and, on desktop, auto-type the value. On desktop
+  the chip copies and types through the main process and does not reveal: the window never receives
+  the value. A plain-text span (section 10) reaches the desktop window as a `[SECRET_n]` token, as it
+  does for agents, and a save from the window gets the stored value back before the conversion.
 - **Agents (desktop only):** typing tools swap refs for values inside the main process. The promise:
   agents use your secrets without seeing them, a secret is only typed into the asset it belongs to,
   and anything else needs your OK.

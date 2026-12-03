@@ -1,5 +1,6 @@
 /**
- * IPC handlers for unified entry CRUD. Each call names the open vault it acts on.
+ * IPC handlers for unified entry CRUD. Each call names the open vault it acts on. Saved secrets
+ * are write-only here: answers say which are saved, and plain-text secrets in text are tokens.
  */
 
 import { ipcMain, shell, app } from 'electron';
@@ -10,6 +11,7 @@ import * as fs from 'fs';
 import { cloneBorrowedSecrets, createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
 import { buildRdpFileText, rdpFileGatewayConfig } from '../services/rdp/rdp-file.js';
 import { listedVault, logVaultAudit, vaultFor, type TargetVault } from './named-vault.js';
+import { entryForWindow, metaForWindow, restoredWindowText } from '../services/window-secrets.js';
 
 type Named<T> = T & { vaultId?: unknown };
 
@@ -33,17 +35,12 @@ export function registerEntryHandlers(): void {
 
   // ── entry_list ──────────────────────────────────────────────────
   ipcMain.handle('entry_list', async (_e, args?: Named<object>) => {
-    return listedVault(state, args)?.listEntries() ?? [];
+    return (listedVault(state, args)?.listEntries() ?? []).map(metaForWindow);
   });
 
-  // ── entry_get (metadata only) ─────────────────────────────────
+  // ── entry_get (which secrets are saved, never their values) ───
   ipcMain.handle('entry_get', async (_e, args: Named<{ id: string }>) => {
-    return vaultFor(state, args).vault.getEntryMeta(args.id);
-  });
-
-  // ── entry_get_full (with decrypted secrets) ───────────────────
-  ipcMain.handle('entry_get_full', async (_e, args: Named<{ id: string }>) => {
-    return vaultFor(state, args).vault.getEntry(args.id);
+    return entryForWindow(vaultFor(state, args).vault.getEntry(args.id));
   });
 
   // ── entry_create ──────────────────────────────────────────────
@@ -97,7 +94,7 @@ export function registerEntryHandlers(): void {
       details: { entry_type: args.entry_type, folder_id: args.folder_id ?? null },
     });
 
-    return { ...entry, secrets_converted: converted };
+    return { ...metaForWindow(entry), secrets_converted: converted };
   });
 
   // ── entry_duplicate ────────────────────────────────────────────
@@ -116,7 +113,7 @@ export function registerEntryHandlers(): void {
       details: { source_entry_id: args.id, entry_type: entry.entry_type },
     });
 
-    return entry;
+    return metaForWindow(entry);
   });
 
   // ── entry_update ──────────────────────────────────────────────
@@ -145,7 +142,8 @@ export function registerEntryHandlers(): void {
   }>) => {
     const target = vaultFor(state, args);
     const vault = target.vault;
-    const { id, vaultId: _vaultId, ...input } = args;
+    const { id, vaultId: _vaultId, ...sent } = args;
+    const input = restoredWindowText(vault.getEntryMeta(id), sent);
 
     let previousName: string | undefined;
     try { previousName = vault.getEntryMeta(id)?.name; } catch {}
@@ -195,7 +193,7 @@ export function registerEntryHandlers(): void {
       },
     });
 
-    return { ...result, secrets_converted: converted };
+    return { ...metaForWindow(result), secrets_converted: converted };
   });
 
   // ── entry_delete ──────────────────────────────────────────────
@@ -258,7 +256,7 @@ export function registerEntryHandlers(): void {
       },
     });
 
-    return result;
+    return metaForWindow(result);
   });
 
   // ── entry_open_external ─────────────────────────────────────

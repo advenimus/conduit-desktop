@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
-import type { EntryMeta, EntryFull, FolderData, ResolvedCredential, EntryType, RdpEntryConfig, WebEntryConfig } from "../types/entry";
-import type { CredentialDto } from "../types/credential";
+import type { EntryMeta, EntryDetail, FolderData, ResolvedCredential, EntryType, RdpEntryConfig, WebEntryConfig } from "../types/entry";
 import { useSessionStore } from "./sessionStore";
 import { useSettingsStore } from "./settingsStore";
 import { useVaultStore } from "./vaultStore";
@@ -12,7 +11,6 @@ import { describeGatewayAddress, gatewayIdOf, isRdGateway } from "../lib/rdpGate
 import { toast } from "../components/common/Toast";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { errorText } from "../lib/errorText";
-import { loginStaysInMain } from "../lib/loginInMain";
 import { isHiddenEntry } from "../lib/kb";
 import { entriesVaultId } from "./entryVault";
 import { vaultInvoke } from "../lib/vaultInvoke";
@@ -167,7 +165,7 @@ interface EntryState extends VaultEntriesShape {
     credential_type?: string | null;
     totp_secret?: string | null;
   }) => Promise<EntryMeta | null>;
-  getEntry: (id: string, vaultId?: string | null) => Promise<EntryFull>;
+  getEntry: (id: string, vaultId?: string | null) => Promise<EntryDetail>;
   updateEntry: (id: string, updates: Partial<EntryMeta> & { password?: string | null; private_key?: string | null; totp_secret?: string | null }, vaultId?: string | null) => Promise<EntryMeta | null>;
   deleteEntry: (id: string, vaultId?: string | null) => Promise<void>;
   duplicateEntry: (id: string, vaultId?: string | null) => Promise<EntryMeta | null>;
@@ -255,10 +253,6 @@ function rdpGatewayMetadata(gatewayId: string | undefined, entries: EntryMeta[])
   };
 }
 
-function loginReadInMain(entry: EntryMeta): boolean {
-  return loginStaysInMain(entry.entry_type);
-}
-
 /**
  * Shared connection logic used by openEntry and openEntryWithCredential.
  * Handles adding sessions and invoking protocol-specific IPC for SSH/RDP/VNC/Web.
@@ -266,7 +260,6 @@ function loginReadInMain(entry: EntryMeta): boolean {
  */
 async function connectEntry(
   entry: EntryMeta,
-  cred: ResolvedCredential | null,
   sessionStore: ReturnType<typeof useSessionStore.getState>,
   vaultId: string | null,
   credentialId?: string,
@@ -349,10 +342,9 @@ async function connectEntry(
       sessionId: entry.id,
       host: entry.host,
       port: entry.port ?? 5900,
-      password: cred?.password ?? "",
-      username: cred?.username ?? undefined,
       vaultId,
       entryId: entry.id,
+      ...picked,
     });
     sessionStore.updateSessionStatus(entry.id, "connected");
     return;
@@ -485,7 +477,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
   },
 
   getEntry: async (id, vaultId) => {
-    return await vaultInvoke<EntryFull>("entry_get_full", { id }, vaultId);
+    return await vaultInvoke<EntryDetail>("entry_get", { id }, vaultId);
   },
 
   updateEntry: async (id, updates, vaultIdArg) => {
@@ -746,8 +738,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     try {
       const vaultId = await targetVault(vaultIdArg);
-      const cred = loginReadInMain(entry) ? null : await get().resolveCredential(id, vaultId);
-      await connectEntry(entry, cred, sessionStore, vaultId);
+      await connectEntry(entry, sessionStore, vaultId);
     } catch (err) {
       const msg = errorText(err, "Connection failed");
       sessionStore.updateSessionStatus(entry.id, "disconnected", msg);
@@ -773,21 +764,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     try {
       const vaultId = await targetVault(vaultIdArg);
-      if (loginReadInMain(entry)) {
-        await connectEntry(entry, null, sessionStore, vaultId, credentialId);
-        return;
-      }
-      const credDto = await vaultInvoke<CredentialDto>("credential_get", { id: credentialId }, vaultId);
-      const cred: ResolvedCredential = {
-        source: 'explicit',
-        source_entry_id: credentialId,
-        source_folder_id: null,
-        username: credDto.username,
-        password: credDto.password,
-        domain: credDto.domain,
-        private_key: credDto.private_key,
-      };
-      await connectEntry(entry, cred, sessionStore, vaultId);
+      await connectEntry(entry, sessionStore, vaultId, credentialId);
     } catch (err) {
       const msg = errorText(err, "Connection failed");
       sessionStore.updateSessionStatus(entry.id, "disconnected", msg);

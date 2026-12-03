@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Using an entry's login from the window's screens: the window learns who signs in, while the main
- * process copies and types the password itself. For SSH and RDP no answer holds the password or key.
+ * process copies and types the password itself. No answer holds the password or key, for any entry type.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -96,16 +96,12 @@ beforeEach(() => {
 });
 
 describe("what the window learns of an entry's login", () => {
-  it.each(['web1', 'win'])('for the %s entry: who signs in, never the password or key', async (id) => {
+  it.each(['web1', 'win', 'site'])('for the %s entry: who signs in, never the password or key', async (id) => {
     const answer = await invoke('entry_resolve_credential', { id, vaultId: 'lin-A' });
 
-    expect(answer).toMatchObject({ username: 'ana', password: null, private_key: null, has_password: true, has_private_key: true });
+    expect(answer).toMatchObject({ username: 'ana', has_password: true, has_private_key: true });
     expect(text(answer)).not.toContain(SECRET_PW);
     expect(text(answer)).not.toContain(SECRET_KEY);
-  });
-
-  it('for a website entry: the whole login, as before', async () => {
-    expect(await invoke('entry_resolve_credential', { id: 'site', vaultId: 'lin-A' })).toMatchObject({ password: SECRET_PW });
   });
 
   it('refuses an entry the plan has locked', async () => {

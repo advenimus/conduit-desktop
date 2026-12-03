@@ -9,6 +9,7 @@ import { evaluateIn } from '../lib/selectors.mjs';
 import { setSidebar } from '../lib/restyle-data.mjs';
 import { createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
+import { storedEntry } from '../lib/stored-secrets.mjs';
 
 const PASSWORD = 'verify-mcp-password-1';
 const REQUIRED_TOOLS = ['entry_list', 'entry_info', 'entry_search', 'entry_update_notes', 'entry_edit_notes', 'document_create', 'document_update', 'credential_list'];
@@ -180,7 +181,7 @@ async function writesSync(ctx) {
 
   const onA = await ui.invoke(a, 'entry_get', { id: entry.id });
   ctx.checkEqual(onA.notes, notes, 'm3a entry store (IPC entry_get) has the edited MCP notes with the secret ref intact');
-  const secretOnA = await ui.invoke(a, 'entry_get_full', { id: secretRef.id });
+  const secretOnA = await storedEntry(a, secretRef.id);
   ctx.checkEqual([secretOnA.password, secretOnA.parent_entry_id, secretOnA.config?.embedded?.owner_id], ['mcp-verify-secret', entry.id, entry.id], 'm3a holds the value in an encrypted secret owned by the entry');
   const docOnA = await ui.invoke(a, 'entry_get', { id: doc.id });
   ctx.checkEqual([docOnA.name, docOnA.entry_type, docOnA.config?.content], [docName, 'document', docV2], 'm3a entry store has the MCP document');
@@ -193,9 +194,9 @@ async function writesSync(ctx) {
     const [e, d, sec] = await Promise.all([
       ui.invoke(b, 'entry_get', { id: entry.id }),
       ui.invoke(b, 'entry_get', { id: doc.id }),
-      ui.invokeResult(b, 'entry_get_full', { id: secretRef.id }),
+      storedEntry(b, secretRef.id),
     ]);
-    return e.notes === notes && d.name === docName && d.config?.content === docV2 && sec.ok && sec.value?.password === 'mcp-verify-secret';
+    return e.notes === notes && d.name === docName && d.config?.content === docV2 && sec?.password === 'mcp-verify-secret';
   }, { timeoutMs: SYNC_DEADLINE_MS, intervalMs: 500, label: 'm3b receives the MCP notes, the encrypted secret and the document' });
   ctx.step(`m3b received all four MCP writes ${((Date.now() - wroteAt) / 1000).toFixed(1)} s after the last one`);
   // The value lives only in an encrypted column: no vault file, working copy, journal or log holds it.
@@ -502,7 +503,7 @@ async function notesSecrets(ctx) {
   await flows.updateEntry(device, entry.id, { notes: NOTES_V1 });
   const mcp = await trackedMcp(ctx, device);
   const stored = async () => (await ui.invoke(device, 'entry_get', { id: entry.id })).notes;
-  const valueOf = async (id) => (await ui.invoke(device, 'entry_get_full', { id })).password;
+  const valueOf = async (id) => (await storedEntry(device, id))?.password ?? null;
   const noSecretIn = (label, text) => {
     const leaked = NOTE_SECRETS.filter((v) => text.includes(v));
     ctx.checkEqual(leaked, [], `${label} shows no secret value`);
@@ -752,8 +753,8 @@ async function knowledgeSync(ctx) {
   const [ref] = secretRefsIn(onA.content);
   ctx.check(!!ref && !onA.content.includes(KB_SYNC_SECRET), `the article on k1a holds a ref, not the value: ${onA.content}`);
   await ctx.waitFor(async () => {
-    const [article, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: art.id }), ui.invokeResult(b, 'entry_get_full', { id: ref.id })]);
-    return article.ok && article.value.config?.content === onA.content && secret.ok && secret.value.password === KB_SYNC_SECRET;
+    const [article, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: art.id }), storedEntry(b, ref.id)]);
+    return article.ok && article.value.config?.content === onA.content && secret?.password === KB_SYNC_SECRET;
   }, { timeoutMs: SYNC_DEADLINE_MS, intervalMs: 500, label: 'k1b receives the article and its secret' });
   ctx.step('k1b received the article and decrypts its embedded secret');
   const fromB = await mcpB.call('kb_context', { entry_id: entry.id });
@@ -837,8 +838,8 @@ async function knowledgeTeam(ctx) {
   await openTeamVault(b, vault.id);
   await flows.refreshEntries(b);
   await ctx.waitFor(async () => {
-    const [art, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: article.id }), ui.invokeResult(b, 'entry_get_full', { id: ref.id })]);
-    return art.ok && art.value.parent_entry_id === asset.id && art.value.config?.kb?.kind === 'facts' && secret.ok && secret.value.password === KB_TEAM_SECRET;
+    const [art, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: article.id }), storedEntry(b, ref.id)]);
+    return art.ok && art.value.parent_entry_id === asset.id && art.value.config?.kb?.kind === 'facts' && secret?.password === KB_TEAM_SECRET;
   }, { timeoutMs: 60_000, intervalMs: 1_000, label: 'k2b gets the article under its asset and decrypts the chip' });
   const listed = (await flows.listEntries(b)).filter((e) => !e.config?.kb && !e.config?.embedded).map((e) => e.name);
   ctx.checkEqual(listed, ['team-web-01'], 'k2b lists only the asset; the article and the secret stay hidden');

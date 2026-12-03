@@ -115,6 +115,7 @@ export const securityParts = [
   'electron/services/secure-store/key-store-rule.ts',
   'electron/services/secure-store/key-store.ts',
   'electron/services/vault/team-key-store.ts',
+  'electron/services/window-secrets.ts',
   'relay/src/link-request.ts',
   'relay/src/jwt-claims.ts',
   'relay/src/call-limiter.ts',

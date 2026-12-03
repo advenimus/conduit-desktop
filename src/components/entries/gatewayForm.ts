@@ -65,7 +65,8 @@ export function gatewayLinkedCredentialId(config: unknown, legacyCredentialId: s
 interface GatewayLoginFields {
   credentialId: string | null;
   username: string;
-  password: string;
+  /** The editor's write-only password: typed, undefined to keep the saved one, or null for none. */
+  password: string | null | undefined;
   domain: string;
 }
 
@@ -75,7 +76,7 @@ export function gatewayLoginColumns(login: GatewayLoginChoice, fields: GatewayLo
     return {
       credential_id: null,
       username: fields.username.trim() || null,
-      password: fields.password || null,
+      password: fields.password,
       domain: fields.domain.trim() || null,
     };
   }
