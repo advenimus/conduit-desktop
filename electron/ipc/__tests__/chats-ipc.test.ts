@@ -32,6 +32,9 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     setModel: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
+    rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
+    rewind: vi.fn(async () => {}),
+    switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }) => {}),
   };
   const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
@@ -42,6 +45,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
   const settings = { autoDeleteDays: 0 };
   const scrub = { fn: null as ((text: string) => string) | null };
   const removeWorkFolder = vi.fn();
+  const sessions = { end: vi.fn(async (_chatId: string, _close: boolean) => {}) };
   const ipc = new FakeIpc();
   registerChatHandlers(
     {
@@ -53,10 +57,11 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
       scrub: () => scrub.fn,
       removeWorkFolder,
       now: () => NOW,
+      sessions,
     },
     ipc,
   );
-  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder };
+  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, text: string, ownerId: string | null = 'user-1') {
@@ -70,6 +75,26 @@ describe('chat IPC', () => {
     const { host, ipc } = setup();
     expect(await ipc.invoke('chat_start', { provider: 'claude' })).toEqual({ chatId: 'chat-1' });
     expect(host.start).toHaveBeenCalledWith('claude', {});
+  });
+
+  it('says what a rewind changes, rewinds with the sessions kept open unless asked, and switches back', async () => {
+    const { host, ipc } = setup();
+    expect(await ipc.invoke('chat_rewind_plan', { chatId: 'chat-1', messageId: 'msg-2' })).toEqual({ text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] });
+    await expect(ipc.invoke('chat_rewind_plan', { chatId: 'chat-1', messageId: 'msg-9' })).rejects.toThrow('That message is not in the chat any more.');
+    await ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2' });
+    await ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2', closeSessions: true });
+    expect(host.rewind.mock.calls).toEqual([['chat-1', 'msg-2', { closeSessions: false }], ['chat-1', 'msg-2', { closeSessions: true }]]);
+    await ipc.invoke('chat_switch_back', { chatId: 'chat-1', part: 'part-1' });
+    expect(host.switchBack).toHaveBeenCalledWith('chat-1', 'part-1');
+  });
+
+  it('refuses a rewind that names no message or part, or says yes or no to closing sessions in another way', async () => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_rewind', { chatId: 'chat-1' })).rejects.toThrow('No message was named.');
+    await expect(ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2', closeSessions: 'yes' })).rejects.toThrow('Say whether to close the sessions.');
+    await expect(ipc.invoke('chat_switch_back', { chatId: 'chat-1', part: '' })).rejects.toThrow('No hidden part was named.');
+    expect(host.rewind).not.toHaveBeenCalled();
+    expect(host.switchBack).not.toHaveBeenCalled();
   });
 
   it('sends a message to a chat and closes it', async () => {
@@ -337,5 +362,35 @@ describe('continuing a saved chat over IPC', () => {
     const { ipc, host } = await savedCodexChat();
     host.resume.mockRejectedValue(new Error('Codex did not take Conduit\'s settings for this chat, so the chat did not continue: the chat may change files ("workspaceWrite").'));
     await expect(ipc.invoke('chat_continue', { chatId: OLDER })).rejects.toThrow(/so the chat did not continue/);
+  });
+});
+
+describe("a chat's sessions when the chat is put away", () => {
+  it('close when the chat is archived or deleted, unless the user keeps them open', async () => {
+    const { ipc, saved, sessions } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await savedChat(saved, NEWER, 'newer');
+    await ipc.invoke('chat_mark', { chatId: OLDER, archived: true });
+    await ipc.invoke('chat_mark', { chatId: NEWER, archived: true, closeSessions: false });
+    await ipc.invoke('chat_delete', { chatId: NEWER });
+    await ipc.invoke('chat_delete', { chatId: OLDER, closeSessions: false });
+    expect(sessions.end.mock.calls).toEqual([[OLDER, true], [NEWER, false], [NEWER, true], [OLDER, false]]);
+  });
+
+  it('are left alone by pinning, naming and unarchiving', async () => {
+    const { ipc, saved, sessions } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await ipc.invoke('chat_mark', { chatId: OLDER, pinned: true, name: 'x' });
+    await ipc.invoke('chat_mark', { chatId: OLDER, archived: false });
+    expect(sessions.end).not.toHaveBeenCalled();
+  });
+
+  it('refuses a close choice that is not yes or no, before changing anything', async () => {
+    const { ipc, saved, sessions } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await expect(ipc.invoke('chat_delete', { chatId: OLDER, closeSessions: 'yes' })).rejects.toThrow(/sessions/);
+    await expect(ipc.invoke('chat_mark', { chatId: OLDER, archived: true, closeSessions: 1 })).rejects.toThrow(/sessions/);
+    expect(sessions.end).not.toHaveBeenCalled();
+    expect(await saved.read(OLDER, 'user-1')).not.toBeNull();
   });
 });

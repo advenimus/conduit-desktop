@@ -16,6 +16,14 @@ import { useTerminalChatStore } from "./terminalChatStore";
 /** The asset a new chat is about, with the vault it is in. */
 export type AssetTarget = Omit<Extract<ChatContext, { kind: "asset" }>, "kind">;
 
+/** What a rewind would change, as the main process works it out (`chat_rewind_plan`). */
+export interface RewindPlan {
+  text: string;
+  messages: number;
+  staysDone: Array<{ id: string; tool: string; target: string | null; summary: string | null; outcome: "running" | "done" | "error" }>;
+  sessions: string[];
+}
+
 /** saved: chats are saved encrypted on this computer. not_saved: no secure storage here. unreadable: saved chats' key can't be opened. */
 export type SavedChatsStatus = "saved" | "not_saved" | "unreadable";
 
@@ -65,6 +73,14 @@ interface ChatState {
   draft: number;
   /** Changes when a chat takes a message, ends a reply or ends, so the chat list knows to look again. */
   activity: number;
+  /** Text to put back in the message box, after a rewind; `key` changes each time. */
+  refill: { text: string; key: number } | null;
+  /** What rewinding the open chat to before its message would change. */
+  rewindPlan: (messageId: string) => Promise<RewindPlan>;
+  /** Rewinds the open chat to before its message; its text goes back in the box. Rejects with a message for the user. */
+  rewind: (messageId: string, closeSessions: boolean) => Promise<void>;
+  /** Switches the open chat back to one of its hidden parts. Rejects with a message for the user. */
+  switchBack: (part: string) => Promise<void>;
   /** Sends the message, starting a chat on the chosen provider first when none is open; false when it failed. */
   send: (text: string) => Promise<boolean>;
   /** Picks the provider of the next chat; a chat keeps its provider once it started. */
@@ -120,6 +136,27 @@ export const useChatStore = create<ChatState>((set, get) => ({
   parked: {},
   draft: 0,
   activity: 0,
+  refill: null,
+
+  rewindPlan: async (messageId) => {
+    const chatId = get().chatId;
+    if (chatId === null) throw new Error("This chat is not open.");
+    return invoke<RewindPlan>("chat_rewind_plan", { chatId, messageId });
+  },
+
+  rewind: async (messageId, closeSessions) => {
+    const chatId = get().chatId;
+    if (chatId === null) throw new Error("This chat is not open.");
+    const message = get().transcript.messages.find((m) => m.role === "user" && m.messageId === messageId);
+    await invoke("chat_rewind", { chatId, messageId, closeSessions });
+    if (get().chatId === chatId && message?.role === "user") set((s) => ({ refill: { text: message.text, key: (s.refill?.key ?? 0) + 1 } }));
+  },
+
+  switchBack: async (part) => {
+    const chatId = get().chatId;
+    if (chatId === null) throw new Error("This chat is not open.");
+    await invoke("chat_switch_back", { chatId, part });
+  },
 
   send: async (text) => {
     set({ pending: text, sendError: null });

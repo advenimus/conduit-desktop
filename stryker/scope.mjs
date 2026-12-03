@@ -73,6 +73,9 @@ export const securityParts = [
   'electron/ipc-server/chat-call-gate.ts',
   'electron/ipc-server/tool-call-question.ts',
   'electron/services/chats/chat-search.ts',
+  'electron/ipc-server/chat-sessions.ts',
+  'electron/services/chat-sessions-end.ts',
+  'electron/services/chat-session-idle.ts',
   'electron/services/chats/chat-images.ts',
   'electron/services/chats/chat-screenshots.ts',
 ];

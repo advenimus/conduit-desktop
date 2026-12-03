@@ -55,4 +55,14 @@ describe("open sessions store", () => {
     stop();
     expect(useOpenSessionsStore.getState().sessions).toEqual([NAS]);
   });
+
+  it("takes a chat's session with its chat's id and name, and nothing less", () => {
+    const shell = { ...NAS, sessionId: "s-3", openedBy: { kind: "chat", chatId: "chat-1", name: "Patch servers" } };
+    const stop = watchOpenSessions();
+    pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.([shell]);
+    pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.([{ ...shell, openedBy: { kind: "chat", name: "Patch servers" } }]);
+    pushed.get(OPEN_SESSIONS_CHANGED_EVENT)?.([{ ...shell, openedBy: { kind: "chat", chatId: "chat-1", name: null } }]);
+    stop();
+    expect(useOpenSessionsStore.getState().sessions).toEqual([shell]);
+  });
 });

@@ -1,5 +1,5 @@
 /**
- * IPC for native chats: start a chat on a provider, send it the user's messages, continue a saved one, close it, and list,
+ * IPC for native chats: start a chat on a provider, send it the user's messages, continue a saved one, rewind it, close it, and list,
  * open, search, pin, archive, name and delete the signed-in account's saved chats. What the chat does
  * comes back as ChatEventEnvelopes on CHAT_EVENT_CHANNEL (published by the chat host).
  */
@@ -23,7 +23,7 @@ import { readSettings } from './settings.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning' | 'resume'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
@@ -35,6 +35,8 @@ export interface ChatIpcDeps {
   /** Removes the chat's own working folder, which a deleted chat no longer needs. */
   removeWorkFolder(chatId: string): void;
   now(): number;
+  /** Ends the sessions a chat owns when the chat is archived or deleted: closed, or kept as manual sessions. */
+  sessions?: { end(chatId: string, close: boolean): Promise<void> };
 }
 
 /** One row of the chat list, as the renderer shows it. */
@@ -141,6 +143,24 @@ function queryOf(raw: unknown): string {
 }
 
 const NOT_FOUND = 'This chat was not found.';
+/** Longer than any id Conduit gives a message or a hidden part. */
+const ID_LIMIT = 100;
+
+function idOf(raw: unknown, name: 'messageId' | 'part', missing: string): string {
+  const id = field(raw, name);
+  if (typeof id !== 'string' || id === '' || id.length > ID_LIMIT) throw new Error(missing);
+  return id;
+}
+
+const messageIdOf = (raw: unknown) => idOf(raw, 'messageId', 'No message was named.');
+
+/** A rewind leaves the sessions open unless the user ticks the box to close them. */
+function rewindClosesSessions(raw: unknown): boolean {
+  const value = field(raw, 'closeSessions');
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw new Error('Say whether to close the sessions.');
+  return value;
+}
 
 function textOf(raw: unknown): string {
   const text = field(raw, 'text');
@@ -188,21 +208,33 @@ async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
   return { status: await deps.saved.status(), damaged, chats: items };
 }
 
+/** Whether to close the chat's sessions as it is put away; they close unless the user keeps them. */
+function closeSessionsOf(raw: unknown): boolean {
+  const value = field(raw, 'closeSessions');
+  if (value === undefined) return true;
+  if (typeof value !== 'boolean') throw new Error("Say whether to close the chat's sessions.");
+  return value;
+}
+
 async function markChat(deps: ChatIpcDeps, raw: unknown): Promise<ChatMarks> {
   const chatId = chatIdOf(raw);
   const change = marksChangeOf(raw, deps.scrub);
+  const closeSessions = closeSessionsOf(raw);
   const marks = await deps.saved.mark(chatId, deps.viewerId(), change);
   if (!marks) throw new Error(NOT_FOUND);
   // An archived chat is put away: whatever it was doing stops.
   if (change.archived === true && deps.host.isOpen(chatId)) deps.host.close(chatId);
+  if (change.archived === true) await deps.sessions?.end(chatId, closeSessions);
   return marks;
 }
 
 async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
+  const closeSessions = closeSessionsOf(raw);
   const viewer = deps.viewerId();
   if ((await deps.saved.read(chatId, viewer)) === null) throw new Error(NOT_FOUND);
   if (deps.host.isOpen(chatId)) deps.host.close(chatId);
+  await deps.sessions?.end(chatId, closeSessions);
   await deps.saved.remove(chatId, viewer);
   deps.removeWorkFolder(chatId);
 }
@@ -230,6 +262,7 @@ function appDeps(): ChatIpcDeps {
     scrub: () => openVaultsScrub(state.openVaults),
     removeWorkFolder: (chatId) => removeChatWorkFolder(getDataDir(), chatId),
     now: () => Date.now(),
+    sessions: { end: (chatId, close) => state.endChatSessions(chatId, close) },
   };
 }
 
@@ -247,6 +280,19 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
     await deps.host.send(chatId, textOf(raw));
   });
   ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
+  ipc.handle('chat_rewind_plan', async (_e, raw) => {
+    const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
+    if (!plan) throw new Error('That message is not in the chat any more.');
+    return plan;
+  });
+  ipc.handle('chat_rewind', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    await deps.host.rewind(chatId, messageIdOf(raw), { closeSessions: rewindClosesSessions(raw) });
+  });
+  ipc.handle('chat_switch_back', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    await deps.host.switchBack(chatId, idOf(raw, 'part', 'No hidden part was named.'));
+  });
   ipc.handle('chat_close', async (_e, raw) => {
     deps.host.close(chatIdOf(raw));
   });

@@ -2,7 +2,7 @@
 // note shown once), Conduit's MCP server with a session token, and a folder of its own per chat.
 
 import fs from 'node:fs';
-import { query } from '@anthropic-ai/claude-agent-sdk';
+import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
 import { agentSessionTokens } from '../agent-session-tokens.js';
 import { findInstall } from '../ai/providers/provider-check.js';
 import { noteOnce } from '../ai/providers/provider-help.js';
@@ -57,6 +57,7 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         },
         tokens: agentSessionTokens,
         workDir: chatFolder(opts.dataDir(), chatId),
+        sessions: { fork: forkSession, messages: (sessionId) => getSessionMessages(sessionId) },
         instructions: getChatInstructions(),
         chatId,
         toolApproval: (token, chat, record) =>

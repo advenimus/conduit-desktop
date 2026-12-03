@@ -1,10 +1,10 @@
 # 048: Rewind for Codex chats
 
-**What to build:** Design decision needed from the owner first: What to show for a session opened in a rewound part: it stays live, but its session card is gone from the chat. (Decision D7 in the build README.) Rewind works the same way in Codex chats, using Codex's non-destructive fork, never its destructive revert.
+**What to build:** Owner decision D7: a session opened in a rewound part stays live and stays in the Open sessions list; the rewind marker in the chat lists the sessions opened in the hidden part that are still open, each with "Open in tab" and "Close". (decided by default on 2026-12-03 while the owner was away; the owner may revisit) Rewind works the same way in Codex chats, using Codex's non-destructive fork, never its destructive revert.
 
 **Blocked by:** 046 (Codex chats saved and resumed), 047 (Rewind for Claude chats)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 3: Native Claude and Codex chats
 

@@ -29,6 +29,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   question: true,
   question_answered: true,
   question_taken_down: true,
+  rewound: true,
+  switched_back: true,
   // The provider's conversation id (a Codex thread) and model: not secret, and what Continue resumes.
   conversation: true,
 };

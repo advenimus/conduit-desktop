@@ -1,12 +1,12 @@
 /**
  * The session record for the renderer: every live session, the vault and entry it was opened from,
  * who opened it and whether the user took it over. Read on request and pushed after every change.
- * Take over and Hand back of an agent's session are asked for here.
+ * Take over and Hand back of an agent's session, and closing a session no tab shows, are asked for here.
  */
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import type { SessionRegistry, SessionVault } from '../services/session-record.js';
+import type { SessionOpener, SessionRegistry, SessionVault } from '../services/session-record.js';
 import type { SessionDrivers } from '../services/session-drivers.js';
 import { agentDisplayName } from '../ipc-server/agent-names.js';
 
@@ -15,7 +15,15 @@ export const OPEN_SESSIONS_CHANGED_EVENT = 'open-sessions:changed';
 /** An external agent is shown by the name it gives itself; its connection id and process stay in main. */
 export type OpenSessionOpener =
   | { readonly kind: 'manual' }
-  | { readonly kind: 'external_agent'; readonly name: string | null };
+  | { readonly kind: 'external_agent'; readonly name: string | null }
+  /** The chat that owns the session, by its id and its name when it opened the session. */
+  | { readonly kind: 'chat'; readonly chatId: string; readonly name: string };
+
+function openerOf(openedBy: SessionOpener): OpenSessionOpener {
+  if (openedBy.kind === 'manual') return { kind: 'manual' };
+  if (openedBy.kind === 'chat') return { kind: 'chat', chatId: openedBy.chat.id, name: openedBy.chat.name };
+  return { kind: 'external_agent', name: openedBy.agent?.client?.trim() ? agentDisplayName(openedBy.agent) : null };
+}
 
 export interface OpenSessionSummary {
   readonly sessionId: string;
@@ -35,9 +43,7 @@ export function listOpenSessions(registry: SessionRegistry, drivers: SessionDriv
     connectionType: r.connection_type,
     vault: r.origin.vault,
     entryId: r.origin.entryId,
-    openedBy: r.origin.openedBy.kind === 'manual'
-      ? { kind: 'manual' }
-      : { kind: 'external_agent', name: r.origin.openedBy.agent?.client?.trim() ? agentDisplayName(r.origin.openedBy.agent) : null },
+    openedBy: openerOf(r.origin.openedBy),
     takenOver: drivers.isTakenOver(r.session_id),
   }));
 }
@@ -67,4 +73,10 @@ export function registerOpenSessionHandlers(): void {
   ipcMain.handle('open_sessions_list', () => listOpenSessions(state.mcpConnections, state.sessionDrivers));
   ipcMain.handle('session_take_over', (_e, args: unknown) => state.sessionDrivers.takeOver(sessionIdOf(args)));
   ipcMain.handle('session_hand_back', (_e, args: unknown) => state.sessionDrivers.handBack(sessionIdOf(args)));
+  // Closes a live session by id, whether or not a tab shows it (an agent's session may have none).
+  ipcMain.handle('open_session_close', async (_e, args: unknown) => {
+    const id = sessionIdOf(args);
+    if (state.mcpConnections.get(id) === undefined) return;
+    await state.closeSessions([id]);
+  });
 }

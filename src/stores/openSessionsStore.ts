@@ -3,10 +3,11 @@ import { invoke } from "../lib/electron";
 
 export const OPEN_SESSIONS_CHANGED_EVENT = "open-sessions:changed";
 
-/** Who opened a session: the user from the app's screens, or an external agent by the name it gives itself. */
+/** Who opened a session: the user from the app's screens, an external agent by the name it gives itself, or the chat that owns it. */
 export type OpenSessionOpener =
   | { readonly kind: "manual" }
-  | { readonly kind: "external_agent"; readonly name: string | null };
+  | { readonly kind: "external_agent"; readonly name: string | null }
+  | { readonly kind: "chat"; readonly chatId: string; readonly name: string };
 
 /** One live session as the main process's session record reports it (`open_sessions_list`). */
 export interface OpenSession {
@@ -22,9 +23,10 @@ export interface OpenSession {
 }
 
 function isOpener(v: unknown): v is OpenSessionOpener {
-  const o = v as { kind?: unknown; name?: unknown } | null;
+  const o = v as { kind?: unknown; name?: unknown; chatId?: unknown } | null;
   if (typeof o !== "object" || o === null) return false;
   if (o.kind === "manual") return true;
+  if (o.kind === "chat") return typeof o.chatId === "string" && typeof o.name === "string";
   return o.kind === "external_agent" && (o.name === null || typeof o.name === "string");
 }
 

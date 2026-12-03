@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Button, EmptyState, IconButton, IconSlot, SegmentedControl, Spinner, type SegmentOption } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
@@ -7,7 +7,9 @@ import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
-import ChatMessages from "./ChatMessages";
+import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
+import RewindDialog from "./RewindDialog";
+import { toast } from "../common/Toast";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
@@ -102,6 +104,9 @@ export default function ChatView() {
   const continueChat = useChatStore((s) => s.continueChat);
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
+  const refill = useChatStore((s) => s.refill);
+  const switchBack = useChatStore((s) => s.switchBack);
+  const [rewinding, setRewinding] = useState<{ messageId: string; text: string } | null>(null);
 
   const shownTerminal = useTerminalChatStore((s) => s.openId);
   const startTerminal = useTerminalChatStore((s) => s.start);
@@ -119,6 +124,15 @@ export default function ChatView() {
   const busy = pending !== null || transcript.running;
   const canContinue = chatId !== null && transcript.ended && transcript.continuable;
   const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
+  // Only a chat that runs here can go back or switch versions; a saved one that ended is read only.
+  const actions: ChatRewindActions | undefined =
+    chatId !== null && !transcript.ended
+      ? {
+          busy,
+          onRewind: (messageId, text) => setRewinding({ messageId, text }),
+          onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", err instanceof Error ? err.message : String(err))),
+        }
+      : undefined;
 
   return (
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
@@ -158,7 +172,7 @@ export default function ChatView() {
             }
           />
         ) : (
-          <ChatMessages transcript={transcript} pending={pending} footer={cards} />
+          <ChatMessages transcript={transcript} pending={pending} footer={cards} actions={actions} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
@@ -183,7 +197,9 @@ export default function ChatView() {
         endedText={canContinue ? "Continue the chat to send a message." : undefined}
         error={sendError}
         onSend={(text) => send(text)}
+        refill={refill}
       />
+      {rewinding && <RewindDialog messageId={rewinding.messageId} text={rewinding.text} onClose={() => setRewinding(null)} />}
     </div>
   );
 }

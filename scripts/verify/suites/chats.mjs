@@ -70,7 +70,8 @@ function chatState(device) {
   return device.page.evaluate((chat) => {
     const root = document.querySelector(chat);
     if (!root) return null;
-    const texts = (sel) => [...root.querySelectorAll(sel)].map((el) => el.innerText.trim());
+    // A hidden part shown at its marker is not part of the chat the agent remembers.
+    const texts = (sel) => [...root.querySelectorAll(sel)].filter((el) => !el.closest('[data-cv-chat-hidden]')).map((el) => el.innerText.trim());
     return {
       user: texts('[data-cv-chat-user]'),
       agent: texts('[data-cv-chat-agent]'),
@@ -376,9 +377,9 @@ async function savedAcrossRestart(ctx) {
  */
 async function screenshotsInSettings(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
-  const device = await ctx.launchDevice('ch10', { env: standIns.env });
+  const device = await ctx.launchDevice('ch11', { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
-  await ctx.flows.createVault(device, vaultAt(ctx, 'ch10'), PASSWORD);
+  await ctx.flows.createVault(device, vaultAt(ctx, 'ch11'), PASSWORD);
   ctx.checkEqual(await ctx.ui.invoke(device, 'chat_screenshots_count'), { count: 0 }, 'no screenshots are saved yet');
 
   await openSettings(device, 'ai/agent');
@@ -564,6 +565,76 @@ async function twoChatsAtOnce(ctx) {
   ctx.step(`two chats ran side by side; ${lateDeltas.length} Codex reply parts arrived while the Claude chat was open`);
 }
 
+const CHERRY = 'Remember the word CHERRY. Reply ok.';
+const LIST_WORDS = 'List every word I asked you to remember, comma separated, nothing else.';
+const DATE = 'Remember the word DATE. Reply ok.';
+const DIALOG = '[role="dialog"]';
+const MARKER = (how) => `${CHAT} [data-cv-chat-part="${how}"]`;
+
+const textOf = (device, css) => device.page.evaluate((sel) => document.querySelector(sel)?.innerText ?? null, css);
+const boxText = (device) => device.page.evaluate((sel) => document.querySelector(sel)?.value ?? null, MESSAGE_BOX);
+const resumedIds = (standIns) => standIns.claude.state().log.filter((l) => l.kind === 'launch').map((l) => {
+  const at = l.args.findIndex((a) => a === '--resume' || a.startsWith('--resume='));
+  return at === -1 ? null : l.args[at].includes('=') ? l.args[at].split('=')[1] : l.args[at + 1];
+});
+
+/**
+ * Rewind on your own message: the confirm step says what goes back and what stays done, the chat goes
+ * back with your old text in the box, and the part rewound past waits behind a marker. The agent then
+ * remembers only what came before (a fork of its session), and switching back resumes the original.
+ */
+async function rewindBranch(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind-switch-back'] });
+  const device = await openChatTab(ctx, 'ch10', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  for (const [i, text] of [APPLE, BANANA, CHERRY].entries()) await sendInChat(ctx, device, text, i + 1);
+  const original = standIns.claude.state().ids['00000000-0000-4000-8000-000000000003'];
+
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
+  const confirm = await textOf(device, DIALOG);
+  ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes(BANANA), `the confirm step names the message: ${JSON.stringify(confirm)}`);
+  ctx.check(confirm.includes('What goes back') && confirm.includes('The agent forgets everything after this point'), 'the confirm step says the conversation goes back');
+  ctx.check(confirm.includes('What stays done') && confirm.includes('changed nothing on servers or in vaults'), 'the confirm step says what stays done (nothing, in this chat)');
+  await setTheme(ctx, device, 'dark');
+  await ctx.shot(device, 'rewind-confirm-dark');
+  await ctx.ui.clickText(device, 'Rewind', { exact: true, selector: `${DIALOG} button` });
+
+  await ctx.ui.waitFor(async () => (await textOf(device, MARKER('rewound'))) !== null, { label: 'the marker of the hidden part' });
+  ctx.checkEqual(await boxText(device), BANANA, 'your old text is back in the box');
+  const rewound = await chatState(device);
+  ctx.checkEqual({ user: rewound.user, agent: rewound.agent }, { user: [APPLE], agent: ['ok'] }, 'the chat went back to before the message');
+  ctx.check((await textOf(device, MARKER('rewound'))).includes('2 messages are hidden'), 'the marker says what is hidden');
+  await ctx.shot(device, 'rewind-text-back-dark');
+
+  await ctx.ui.typeInto(device, MESSAGE_BOX, '');
+  await sendInChat(ctx, device, LIST_WORDS, 2);
+  ctx.checkEqual((await chatState(device)).agent, ['ok', 'APPLE'], 'the agent remembers only what came before the rewind');
+  const afterRewind = resumedIds(standIns);
+  ctx.check(afterRewind.length === 2 && afterRewind[1] !== null && afterRewind[1] !== original, `the next message resumed a fork, not the original session: ${JSON.stringify(afterRewind)}`);
+
+  await ctx.ui.clickText(device, 'Show hidden part', { exact: true, selector: `${MARKER('rewound')} button` });
+  await ctx.ui.waitFor(async () => (await textOf(device, `${MARKER('rewound')} [data-cv-chat-hidden]`))?.includes(CHERRY), { label: 'the hidden part shown' });
+  await setTheme(ctx, device, 'light');
+  await ctx.shot(device, 'rewind-hidden-part-light');
+  await ctx.ui.clickText(device, 'Switch back to this version', { exact: true, selector: `${MARKER('rewound')} button` });
+  await ctx.ui.waitFor(async () => (await textOf(device, MARKER('switched_back'))) !== null, { label: 'switched back' });
+  const back = await chatState(device);
+  ctx.checkEqual(back.user, [APPLE, BANANA, CHERRY], 'switching back shows the hidden version again');
+  ctx.check((await textOf(device, MARKER('switched_back'))).includes('1 message is hidden'), 'the version left is kept behind the marker');
+  await sendInChat(ctx, device, DATE, 4);
+  const afterSwitch = resumedIds(standIns);
+  ctx.checkEqual(afterSwitch.length, 3, 'switching back started one more Claude process');
+  ctx.checkEqual(afterSwitch[2], original, 'switching back resumed the original session as it was');
+  await ctx.shot(device, 'rewind-switched-back-light');
+
+  const saved = await ctx.ui.invoke(device, 'chat_saved_latest');
+  const kinds = saved.chat?.events.filter((e) => e.type === 'rewound' || e.type === 'switched_back').map((e) => e.type);
+  ctx.checkEqual(kinds, ['rewound', 'switched_back'], 'the saved chat keeps the rewind and the switch as marker lines');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step(`rewound to before message 2, the fork answered ${JSON.stringify(rewound.agent.concat('APPLE'))}, then switched back to the original session`);
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -576,7 +647,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 
 const PENDING = [
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
-  ['rewind-branch', 'Rewind on an own message goes back, returns the old text to the box and keeps the rewound part behind a marker', 'needs rewind for Claude chats'],
   ['lock-vault-in-use', 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on', 'needs locking a vault that chats are using'],
 ];
 
@@ -631,6 +701,12 @@ export default {
       title: 'Two chats at once: one keeps running while the other is open, switching keeps both, and the list pins and finds them',
       needsBackend: false,
       run: onProviderStandIns(twoChatsAtOnce),
+    },
+    {
+      id: 'rewind-branch',
+      title: 'Rewind on an own message goes back, returns the old text to the box and keeps the rewound part behind a marker',
+      needsBackend: false,
+      run: onProviderStandIns(rewindBranch),
     },
     {
       id: 'screenshots-in-settings',

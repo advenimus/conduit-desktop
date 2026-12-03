@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChatEvents, newTranscript } from '../chat-events.js';
+import { applyChatEvents, newTranscript, withoutScreenshots } from '../chat-events.js';
 
 describe('a chat transcript built from provider-neutral events', () => {
   it('shows the user message, then the reply streamed in order as one agent message', () => {
@@ -77,6 +77,14 @@ describe('a chat transcript built from provider-neutral events', () => {
     const after = applyChatEvents(before, [{ type: 'user_message', text: 'x' }, { type: 'text_delta', text: 'y' }]);
     expect(before.messages).toEqual([]);
     expect(after.provider).toBe('codex');
+  });
+
+  it('shows every picture as no longer kept after the user deleted them, in hidden parts too', () => {
+    const shot = { kind: 'image' as const, mediaType: 'image/png' as const, data: 'AAAA' };
+    const agent = { role: 'agent' as const, id: 'm1', blocks: [{ kind: 'tool' as const, id: 't', name: 'x', input: {}, status: 'done' as const, images: [shot, { kind: 'removed' as const, reason: 'expired' as const }] }] };
+    const t = { ...newTranscript('claude'), messages: [agent, { role: 'part' as const, id: 'p1', how: 'rewound' as const, at: 1, hidden: [agent] }] };
+    const gone = { ...agent, blocks: [{ ...agent.blocks[0], images: [{ kind: 'removed', reason: 'gone' }, { kind: 'removed', reason: 'expired' }] }] };
+    expect(withoutScreenshots(t).messages).toEqual([gone, { role: 'part', id: 'p1', how: 'rewound', at: 1, hidden: [gone] }]);
   });
 
   it('shows the pictures a tool returned with its result, and a removed one as removed', () => {

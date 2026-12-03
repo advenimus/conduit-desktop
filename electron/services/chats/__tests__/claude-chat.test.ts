@@ -26,6 +26,7 @@ function chatWith(fake: FakeQuery, over: Partial<ClaudeChatDeps> = {}) {
       },
     },
     workDir: '/data/chats/c1',
+    sessions: { fork: async () => ({ sessionId: 'unused' }), messages: async () => [] },
     instructions: 'You are an agent inside Conduit.',
     chatId: 'chat-1',
     toolApproval: (token, chat) =>
@@ -98,7 +99,7 @@ describe('the reply as chat events', () => {
     fake.emit({ type: 'result', subtype: 'success', is_error: false, result: 'PELICAN', session_id: 's-1' });
     await settle();
     expect(events).toEqual([
-      { type: 'user_message', text: 'remember' },
+      { type: 'user_message', text: 'remember', id: expect.any(String) },
       { type: 'thinking' },
       { type: 'text_delta', text: 'P' },
       { type: 'text_delta', text: 'ELICAN' },
@@ -167,7 +168,7 @@ describe("the chat's start and end", () => {
     await chat.send('hi');
     expect(events.slice(0, 2)).toEqual([
       { type: 'notice', text: 'Claude Code 2.2.0 is newer than the version Conduit was tested with (2.1.335).' },
-      { type: 'user_message', text: 'hi' },
+      { type: 'user_message', text: 'hi', id: expect.any(String) },
     ]);
   });
 
