@@ -60,7 +60,7 @@ const OUTSIDE = {
 
 function item(chatId: string, title: string): ChatListItem {
   const at = Date.now() - 60_000;
-  return { chatId, provider: "claude", title, createdAt: at, updatedAt: at, pinned: false, archived: false, live: false, running: false };
+  return { chatId, provider: "claude", title, createdAt: at, updatedAt: at, pinned: false, archived: false, live: false, running: false, paused: false };
 }
 
 let pending: unknown[];

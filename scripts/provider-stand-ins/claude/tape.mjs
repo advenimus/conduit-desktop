@@ -9,8 +9,11 @@ import { pinnedVersions, StandInError } from '../errors.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CLAUDE_TAPES_DIR = path.join(HERE, 'tapes');
 
-/** Steps the stand-in acts on. */
-const REPLAYED = new Set(['sdk', 'canUseTool', 'canUseToolAnswer', 'hook', 'kill']);
+/**
+ * Steps the stand-in acts on. `hostQuits` is where a constructed recording has the host quit while a
+ * call waits: the process stops with the host, as at a `kill`, and that is no divergence.
+ */
+const REPLAYED = new Set(['sdk', 'canUseTool', 'canUseToolAnswer', 'hook', 'kill', 'hostQuits']);
 /** Notes the recording script wrote; kept for people reading the tape, never replayed. */
 const NOTES = new Set(['process', 'closeInputAfterWait', 'tick', 'state', 'run', 'summary', 'accountInfo', 'done', 'thrown']);
 
@@ -71,7 +74,7 @@ const isTail = (step) => step.kind === 'sdk' && step.data.type === 'command_life
 
 /**
  * One provider process per segment: a new segment starts at a `process` note, where the recording
- * script's sub-run label changes, and after a `kill`. Each segment's turns end at a result (or at a
+ * script's sub-run label changes, and after a `kill` or `hostQuits`. Each segment's turns end at a result (or at a
  * kill); every turn starts with a message from the host. Segments with no turns are dropped.
  */
 export function segmentTape(tape) {
@@ -93,7 +96,7 @@ export function segmentTape(tape) {
       lastLabel = label;
     }
     if (REPLAYED.has(step.kind)) current.push(step);
-    if (step.kind === 'kill') close();
+    if (step.kind === 'kill' || step.kind === 'hostQuits') close();
   }
   close();
   return raw.map(toTurns).filter((turns) => turns.length > 0).map((turns) => ({ turns, sessionPlaceholder: sessionOf(turns) }));

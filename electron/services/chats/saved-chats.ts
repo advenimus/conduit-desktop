@@ -15,6 +15,7 @@ import { canSee, isChatId, parseChatLine, type ChatLine, type SavedChatHeader } 
 import { changeMarks, NO_MARKS, parseMarks, type ChatMarks, type ChatMarksChange } from './chat-marks.js';
 import { chatScreenshots, mapImages, pictureCount, withoutPictures } from './chat-screenshots.js';
 import { keptImage } from './chat-images.js';
+import { workingAtEnd } from './chat-pause.js';
 import { secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
 import { createLocalKey, FILE_MODE, openLine, openLocalKey, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
 
@@ -24,6 +25,8 @@ const MARKS_EXT = '.marks';
 const LOG = '[chats]';
 /** The head of a chat file read to list it: its header and first message are near the start. */
 const HEAD_BYTES = 64 * 1024;
+/** The end of a longer chat file read to list it: whether a reply was running is told by its last events. */
+const TAIL_BYTES = 64 * 1024;
 export const TITLE_MAX = 80;
 /** How often a running app looks for screenshots that turned 30 days old. */
 const DROP_EVERY_MS = 60 * 60 * 1000;
@@ -59,6 +62,8 @@ export interface SavedChatSummary {
   /** The chat's last event; marking it does not change this. */
   readonly updatedAt: number;
   readonly marks: ChatMarks;
+  /** Its record ends while a reply was running (Conduit closed while the chat was working), and it named a conversation to continue on. */
+  readonly working: boolean;
 }
 
 export interface ChatList {
@@ -127,7 +132,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   /** Marks read or set this run; a chat with no entry has none on disk yet, or they were not read. */
   const marks = new Map<string, ChatMarks>();
   /** Each listed chat file's head as last read, so listing again reads only files that changed. */
-  const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null }>();
+  const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null; working: boolean }>();
   const shots = chatScreenshots(deps.dir, deps.now);
   let shotsDroppedAt = Number.NEGATIVE_INFINITY;
 
@@ -255,23 +260,38 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     return chat && canSee(chat.header, viewerId) ? chat : null;
   };
 
-  const headOf = (chatId: string): { header: SavedChatHeader | null; title: string | null } => {
-    const buf = Buffer.alloc(HEAD_BYTES);
+  const linesOf = (chatId: string, text: string): Array<ChatLine | null> =>
+    text.split('\n').map((raw) => {
+      const opened = raw === '' ? null : openLine(key as Buffer, aadOf(chatId), raw);
+      return opened === null ? null : parseChatLine(opened);
+    });
+
+  const eventsOf = (lines: ReadonlyArray<ChatLine | null>): ChatEvent[] => lines.flatMap((l) => (l?.k === 'e' ? [l.event] : []));
+
+  /** Reads a chat file's head, and its end when it is longer: the chat's header, title and whether it was working. */
+  const headOf = (chatId: string, size: number): { header: SavedChatHeader | null; title: string | null; working: boolean } => {
     const fd = fs.openSync(chatFile(chatId), 'r');
-    let length: number;
+    let head: string;
+    let tail: string | null = null;
     try {
-      length = fs.readSync(fd, buf, 0, HEAD_BYTES, 0);
+      const buf = Buffer.alloc(HEAD_BYTES);
+      head = buf.subarray(0, fs.readSync(fd, buf, 0, HEAD_BYTES, 0)).toString('utf8');
+      if (size > HEAD_BYTES) {
+        const end = Buffer.alloc(TAIL_BYTES);
+        const from = Math.max(0, size - TAIL_BYTES);
+        // The first line read from the middle is cut short, so it is left out.
+        tail = end.subarray(0, fs.readSync(fd, end, 0, TAIL_BYTES, from)).toString('utf8').split('\n').slice(1).join('\n');
+      }
     } finally {
       fs.closeSync(fd);
     }
-    const lines = buf.subarray(0, length).toString('utf8').split('\n').map((raw) => {
-      const text = raw === '' ? null : openLine(key as Buffer, aadOf(chatId), raw);
-      return text === null ? null : parseChatLine(text);
-    });
+    const lines = linesOf(chatId, head);
     const first = lines[0];
     const header = first?.k === 'h' && first.header.chatId === chatId ? first.header : null;
-    const events = lines.flatMap((l) => (l?.k === 'e' ? [l.event] : []));
-    return { header, title: titleOf(events) };
+    const events = eventsOf(lines);
+    const last = tail === null ? events : eventsOf(linesOf(chatId, tail));
+    const named = [...events, ...last].some((e) => e.type === 'conversation');
+    return { header, title: titleOf(events), working: named && workingAtEnd(last) };
   };
 
   const diskSummaries = (): { chats: SavedChatSummary[]; damaged: number } => {
@@ -282,10 +302,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const chatId = name.slice(0, -CHAT_EXT.length);
       const { mtimeMs, size } = fs.statSync(chatFile(chatId));
       const known = heads.get(chatId);
-      const head = known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId) };
+      const head = known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId, size) };
       heads.set(chatId, head);
       if (!head.header) damaged += 1;
-      else chats.push({ header: head.header, title: head.title, updatedAt: mtimeMs, marks: NO_MARKS });
+      else chats.push({ header: head.header, title: head.title, updatedAt: mtimeMs, marks: NO_MARKS, working: head.working });
     }
     return { chats, damaged };
   };
@@ -298,7 +318,13 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const header = headers.get(chatId) as SavedChatHeader;
       const disk = byId.get(chatId);
       const updatedAt = events[events.length - 1].at;
-      byId.set(chatId, disk ? { ...disk, updatedAt: Math.max(disk.updatedAt, updatedAt) } : { header, title: titleOf(events.map((h) => h.event)), updatedAt, marks: NO_MARKS });
+      // A chat with events held in memory ran in this run of the app, so it is not one a restart stopped.
+      byId.set(
+        chatId,
+        disk
+          ? { ...disk, updatedAt: Math.max(disk.updatedAt, updatedAt), working: false }
+          : { header, title: titleOf(events.map((h) => h.event)), updatedAt, marks: NO_MARKS, working: false },
+      );
     }
     const visible = [...byId.values()].filter((c) => canSee(c.header, viewerId)).map(withMarks);
     return { chats: visible.sort((a, b) => b.updatedAt - a.updatedAt), damaged };

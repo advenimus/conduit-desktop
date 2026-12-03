@@ -10,6 +10,11 @@ import { shownMessageIndex } from './chat-rewind.js';
 import { chatLines, type ChatLines } from './chat-lines.js';
 import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
+import { pausedChat, type PausedChat, type PausedQuestion } from './chat-pause.js';
+import { chatName } from './chat-name.js';
+import { CONTINUED, RESTART_LABEL, restartNote } from './restart-note.js';
+import type { AskedAgain } from './restart-question.js';
+import type { ChatRef } from '../request-caller.js';
 import { ALL_OPEN_VAULTS, savedReach, type VaultReach } from './vault-reach.js';
 import type { ChatReaches } from './chat-reach.js';
 
@@ -26,6 +31,11 @@ export interface ProviderChat {
   interrupt(): Promise<void>;
   /** Ends the provider process and anything the chat holds. */
   close(): void;
+  /**
+   * Stops the provider process of a chat with no reply running, keeping the chat: the next message
+   * starts it again on the same conversation. Absent when the provider keeps nothing per chat.
+   */
+  suspend?(): void;
   /** A reply is in flight. */
   readonly running: boolean;
   /** Changes the model for the next replies; absent when the provider keeps a chat on the model it started with. */
@@ -43,9 +53,20 @@ export interface ChatHostOptions {
   now(): number;
   /** Closes the sessions a rewind was asked to close, those still open that the user has not taken over. */
   closeSessions(sessionIds: readonly string[]): Promise<void>;
+  /**
+   * Asks again, in the approval queue, a question that was waiting when Conduit closed; null when the
+   * chat closed before the answer. Absent: such a question cannot be asked again here.
+   */
+  askAgain?(chat: ChatRef, provider: ChatProvider, question: PausedQuestion, emit: (event: ChatEvent) => void, stopped: AbortSignal): Promise<AskedAgain | null>;
   /** Each open chat's vault reach, read by the main process for every request the chat sends. */
   reaches?: Pick<ChatReaches, 'begin' | 'set' | 'end'>;
 }
+
+/** How long a chat waits with no reply running before its provider process stops. */
+export const CHAT_IDLE_STOP_MS = 10 * 60_000;
+
+const CARRYING_ON = 'Answer the question in this chat first. The chat carries on once you do.';
+const CANNOT_ASK_AGAIN = 'Conduit could not ask the user about it again.';
 
 const NO_REWIND_OPTIONS: ChatHostOptions = {
   now: () => Date.now(),
@@ -65,6 +86,8 @@ export interface ProviderChatResume {
   model: string | null;
   /** The saved chat's lines: what the agent remembers now and what each hidden part keeps. */
   lines?: ChatLines;
+  /** The chat's first message as the user wrote it, which names the chat in its questions. */
+  firstMessage?: string | null;
 }
 
 /** Opens a saved chat's conversation again with the provider; rejects with a message for the user when it cannot. */
@@ -102,6 +125,11 @@ export class ChatHost {
   private readonly resuming = new Map<string, { closed: boolean }>();
   /** What a provider says while a chat goes back or switches, published after the marker. */
   private readonly held = new Map<string, ChatEvent[]>();
+  /** Chats carrying on after a restart: asking a question again, then telling the agent. */
+  private readonly carrying = new Map<string, AbortController>();
+  /** A message Conduit sends for the user, shown as the user's own words with a label. */
+  private readonly told = new Map<string, { asSent: string; text: string; context: string }>();
+  private readonly idle = new Map<string, ReturnType<typeof setTimeout>>();
   /** How each chat records a change of its vault reach: with its first event while a new chat is quiet. */
   private readonly reachRecorders = new Map<string, (event: ChatEvent) => void>();
 
@@ -126,8 +154,11 @@ export class ChatHost {
    * The chat carries on in the approval mode and with the "This asset" answers it recorded; a chat
    * saved before chats had modes carries on in Ask. It reaches the vaults it last recorded; a chat that
    * never limited its reach reaches every open vault.
+   *
+   * A chat that was working when Conduit closed was paused: it asks again the questions that were
+   * waiting, then tells the agent Conduit restarted, with `ownWords` when the user typed any.
    */
-  async resume(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[] = []): Promise<void> {
+  async resume(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[] = [], ownWords: string | null = null): Promise<void> {
     const resumer = this.resumers[provider];
     if (!resumer) throw new Error(`${PROVIDER_NAMES[provider]} chats cannot continue after a restart yet. Start a new chat to carry on.`);
     if (this.resuming.has(chatId)) throw new Error('This chat is already continuing.');
@@ -135,25 +166,76 @@ export class ChatHost {
     this.close(chatId);
     const state = { closed: false };
     this.resuming.set(chatId, state);
+    let paused: PausedChat | null = null;
     try {
       const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved));
       const rules = savedRules(saved);
       this.rules?.begin(chatId, rules.mode ?? 'ask', emit, rules.passes);
       this.options.reaches?.begin(chatId, savedReach(saved));
       this.reachRecorders.set(chatId, emit);
-      const chat = await resumer(chatId, emit, { ...point, lines: chatLines(saved) });
+      const firstMessage = saved.find((e): e is Extract<ChatEvent, { type: 'user_message' }> => e.type === 'user_message')?.text ?? null;
+      const chat = await resumer(chatId, emit, { ...point, lines: chatLines(saved), firstMessage });
       if (state.closed) {
         chat.close();
         throw new Error('This chat was closed.');
       }
       this.providers.set(chatId, provider);
       this.chats.set(chatId, chat);
+      paused = pausedChat(saved);
+      if (paused) void this.carryOn(chatId, provider, { id: chatId, name: chatName(provider, firstMessage) }, paused, ownWords);
+      else this.idleFrom(chatId);
     } catch (err) {
       this.forget(chatId);
       throw err;
     } finally {
       this.resuming.delete(chatId);
     }
+    if (ownWords !== null && paused === null) await this.send(chatId, ownWords);
+  }
+
+  /** Asks again what was waiting, then tells the agent Conduit restarted; a failure is noted in the chat. */
+  private async carryOn(chatId: string, provider: ChatProvider, chat: ChatRef, paused: PausedChat, ownWords: string | null): Promise<void> {
+    const stop = new AbortController();
+    this.carrying.set(chatId, stop);
+    const emit = this.emitters.get(chatId)!;
+    try {
+      const asked: AskedAgain[] = [];
+      for (const question of paused.questions) {
+        const again = this.options.askAgain
+          ? await this.options.askAgain(chat, provider, question, emit, stop.signal)
+          : { question, result: 'cannot' as const, message: CANNOT_ASK_AGAIN };
+        if (again === null || stop.signal.aborted) return;
+        asked.push(again);
+      }
+      const asSent = restartNote(asked, ownWords);
+      const text = ownWords ?? CONTINUED;
+      this.told.set(chatId, { asSent, text, context: RESTART_LABEL });
+      this.carrying.delete(chatId);
+      await this.open(chatId).send(asSent, text);
+    } catch (err) {
+      if (!stop.signal.aborted) emit({ type: 'notice', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      if (this.carrying.get(chatId) === stop) this.carrying.delete(chatId);
+      this.told.delete(chatId);
+    }
+  }
+
+  /** The provider process of a chat with no reply running stops after a while; the next message starts it again. */
+  private idleFrom(chatId: string): void {
+    this.stillBusy(chatId);
+    const chat = this.chats.get(chatId);
+    if (!chat?.suspend) return;
+    const timer = setTimeout(() => {
+      this.idle.delete(chatId);
+      if (this.chats.get(chatId) === chat && !chat.running && !this.carrying.has(chatId)) chat.suspend!();
+    }, CHAT_IDLE_STOP_MS);
+    timer.unref?.();
+    this.idle.set(chatId, timer);
+  }
+
+  private stillBusy(chatId: string): void {
+    clearTimeout(this.idle.get(chatId));
+    this.idle.delete(chatId);
   }
 
   start(provider: ChatProvider, options: ChatStartOptions = {}): string {
@@ -212,6 +294,8 @@ export class ChatHost {
       const shown = this.shown(chatId, event);
       const current = this.transcripts.get(chatId);
       if (current) this.transcripts.set(chatId, applyChatEvent(current, shown));
+      if (event.type === 'user_message') this.stillBusy(chatId);
+      if (event.type === 'turn_ended') this.idleFrom(chatId);
       this.publish({ chatId, event: shown });
     };
     this.emitters.set(chatId, emit);
@@ -257,6 +341,7 @@ export class ChatHost {
 
   async send(chatId: string, text: string): Promise<void> {
     const chat = this.open(chatId);
+    if (this.carrying.has(chatId)) throw new Error(CARRYING_ON);
     const first = this.firstMessages.get(chatId);
     if (!first) return chat.send(text, text);
     const asSent = withContext(first.context, text);
@@ -270,6 +355,11 @@ export class ChatHost {
 
   /** The first message as the user wrote it, with the context's label; the context is then told. */
   private shown(chatId: string, event: ChatEvent): ChatEvent {
+    const told = this.told.get(chatId);
+    if (event.type === 'user_message' && told && event.text === told.asSent) {
+      this.told.delete(chatId);
+      return { ...event, text: told.text, context: told.context };
+    }
     const first = this.firstMessages.get(chatId);
     if (event.type !== 'user_message' || !first?.sent || event.text !== first.sent.asSent) return event;
     this.firstMessages.delete(chatId);
@@ -313,6 +403,7 @@ export class ChatHost {
     const chat = this.open(chatId);
     if (!chat.rewind || !chat.switchBack) throw new Error(`${PROVIDER_NAMES[this.providerOf(chatId)]} chats cannot be rewound in this version of Conduit.`);
     if (chat.running) throw new Error('Wait for the reply to finish, then rewind.');
+    if (this.carrying.has(chatId)) throw new Error(CARRYING_ON);
     return chat;
   }
 
@@ -330,6 +421,7 @@ export class ChatHost {
     const chat = this.chats.get(chatId);
     const resuming = this.resuming.get(chatId);
     if (resuming) resuming.closed = true;
+    this.carrying.get(chatId)?.abort();
     this.forget(chatId);
     chat?.close();
   }
@@ -342,6 +434,9 @@ export class ChatHost {
     this.emitters.delete(chatId);
     this.contexts.delete(chatId);
     this.held.delete(chatId);
+    this.carrying.delete(chatId);
+    this.told.delete(chatId);
+    this.stillBusy(chatId);
     this.rules?.end(chatId);
     this.reachRecorders.delete(chatId);
     // In the same turn as the chat's close, so no request of its token runs between with no reach.

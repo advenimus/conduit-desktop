@@ -34,7 +34,9 @@ import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.j
 import { ChatHost } from './chats/chat-host.js';
 import { chatApprovals } from './chats/chat-approvals.js';
 import { chatReaches } from './chats/chat-reach.js';
-import { claudeChatFactory } from './chats/claude-chat-factory.js';
+import { claudeChatFactory, claudeChatResumer } from './chats/claude-chat-factory.js';
+import { askAgain } from './chats/restart-question.js';
+import { restartAnswers } from './chats/restart-answers.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
 import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
@@ -236,13 +238,14 @@ export class AppState {
       scrub: () => openVaultsScrub(this.openVaults),
       now: () => Date.now(),
     }));
+    const claudeChats = {
+      mcpServerPath: () => this.engineManager.getMcpServerPath(),
+      dataDir: () => this.getDataDir(),
+      approvals: chatToolApprovals,
+    };
     this.chatHost = new ChatHost(
       {
-        claude: claudeChatFactory({
-          mcpServerPath: () => this.engineManager.getMcpServerPath(),
-          dataDir: () => this.getDataDir(),
-          approvals: chatToolApprovals,
-        }),
+        claude: claudeChatFactory(claudeChats),
         codex: codexChatFactory(codexChats),
       },
       (envelope) => {
@@ -253,12 +256,21 @@ export class AppState {
       },
       randomUUID,
       recorder.started,
-      { codex: codexChatResumer(codexChats) },
+      { claude: claudeChatResumer(claudeChats), codex: codexChatResumer(codexChats) },
       {
         now: () => Date.now(),
         // A session the user took over is theirs now, so a rewind leaves it open.
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
         reaches: chatReaches,
+        // A question asked again is described within the chat's vault reach, as when it was first asked.
+        askAgain: (chat, provider, question, emit, stopped) =>
+          askAgain(
+            { ...chatToolApprovals(chat.id), rules: chatApprovals, restart: restartAnswers, agentName: provider === 'claude' ? 'Claude' : 'Codex' },
+            chat,
+            question,
+            emit,
+            stopped,
+          ),
       },
       chatApprovals,
     );

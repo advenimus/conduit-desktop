@@ -86,6 +86,9 @@ export const securityParts = [
   'electron/ipc-server/chat-vault-reach.ts',
   'electron/services/ai/codex/codex-tool-requests.ts',
   'electron/services/ai/codex/codex-tool-approval.ts',
+  'electron/services/chats/restart-answers.ts',
+  'electron/services/chats/restart-question.ts',
+  'electron/services/chats/chat-pause.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

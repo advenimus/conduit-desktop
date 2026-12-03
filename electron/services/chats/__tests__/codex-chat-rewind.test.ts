@@ -161,7 +161,7 @@ describe('rewinding a Codex chat that continued after a restart', () => {
     await before.host.send(chatId, 'SAY first answer');
     await before.host.send(chatId, 'SAY second answer');
     const extra: ChatEvent = { type: 'user_message', id: 'never-reached-codex', text: 'lost' };
-    const saved = [...before.events(), extra];
+    const saved: ChatEvent[] = [...before.events(), extra, { type: 'turn_ended', outcome: 'error', message: 'Codex could not start the reply.' }];
     before.host.closeAll();
     await before.chats.dispose();
 

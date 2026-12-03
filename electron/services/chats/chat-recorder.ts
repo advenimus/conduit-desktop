@@ -22,8 +22,13 @@ export interface ChatRecorderDeps {
 export interface ChatRecorder {
   started(chatId: string, provider: ChatProvider): void;
   record(envelope: ChatEventEnvelope): void;
-  /** Saves the reply text still streaming in every chat; call before the app quits. */
+  /** Saves the reply text still streaming in every chat. */
   flushAll(): void;
+  /**
+   * Saves the reply text still streaming, then nothing more: call as the app quits, before it closes
+   * the chats, so a chat that was working reads back after the restart as it was, the same as after a crash.
+   */
+  stop(): void;
 }
 
 function scrubOrFail(deps: ChatRecorderDeps): Scrub | null {
@@ -38,15 +43,22 @@ function scrubOrFail(deps: ChatRecorderDeps): Scrub | null {
 
 export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
   const streaming = new Map<string, string>();
+  let stopped = false;
 
   // The store writes in the order events come and never rejects.
-  const save = (chatId: string, event: ChatEvent) => void deps.store().append(chatId, redactChatEvent(event, scrubOrFail(deps)));
+  const save = (chatId: string, event: ChatEvent) => {
+    if (!stopped) void deps.store().append(chatId, redactChatEvent(event, scrubOrFail(deps)));
+  };
 
   const flush = (chatId: string): void => {
     const text = streaming.get(chatId);
     if (text === undefined) return;
     streaming.delete(chatId);
     save(chatId, { type: 'text_delta', text });
+  };
+
+  const flushAll = (): void => {
+    for (const chatId of [...streaming.keys()]) flush(chatId);
   };
 
   return {
@@ -59,8 +71,10 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
       flush(chatId);
       save(chatId, event);
     },
-    flushAll: () => {
-      for (const chatId of [...streaming.keys()]) flush(chatId);
+    flushAll,
+    stop: () => {
+      flushAll();
+      stopped = true;
     },
   };
 }

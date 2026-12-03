@@ -4,7 +4,8 @@
 // of action on that asset for the rest of the chat; Deny goes back to the agent with the user's note.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
-import { ApprovalQueue } from '../../approval-queue.js';
+import { ApprovalQueue, type Answer } from '../../approval-queue.js';
+import { RestartAnswers } from '../restart-answers.js';
 import { ChatToolApproval, type ChatToolApprovalDeps, type DescribedCall } from '../chat-tool-approval.js';
 import { ToolCallPasses } from '../tool-call-passes.js';
 import { ChatApprovals } from '../chat-approvals.js';
@@ -414,5 +415,61 @@ describe('how long a pass lasts', () => {
     const { approval, covered } = await allowed();
     approval.end('chat_closed');
     expect(covered()).toBe(false);
+  });
+});
+
+describe('a call the user already answered after a restart', () => {
+  const INPUT = { connection_id: 'session-1', command: 'df -h' };
+  const CALL = { tool: 'terminal_execute', input: INPUT, vaultId: VAULT.id, kind: 'normal' as const };
+
+  function carried(answer: Answer) {
+    const restart = new RestartAnswers();
+    restart.carry(CHAT.id, CALL, answer);
+    const events: ChatEvent[] = [];
+    const set = setUp({ restart, emit: (e) => events.push(e) });
+    return { ...set, restart, events };
+  }
+
+  it('runs on the answer given, without asking twice, and records the question as answered', async () => {
+    const { queue, ask, covered, events } = carried({ choice: 'once' });
+    expect(await ask('mcp__conduit__terminal_execute', INPUT)).toEqual({ behavior: 'allow', updatedInput: INPUT });
+    expect(queue.listPending()).toEqual([]);
+    expect(covered()).toBe(true);
+    expect(events.map((e) => e.type)).toEqual(['question', 'question_answered']);
+    expect(events[1]).toEqual({ type: 'question_answered', id: 'toolu_1', choice: 'once', note: null });
+  });
+
+  it('gives a call the user denied back to the agent with the note, without asking', async () => {
+    const { queue, ask, covered } = carried({ choice: 'deny', note: 'not on Fridays' });
+    const result = await ask('mcp__conduit__terminal_execute', INPUT);
+    expect(result.behavior).toBe('deny');
+    expect((result as { message: string }).message).toContain('Their note: not on Fridays.');
+    expect(queue.listPending()).toEqual([]);
+    expect(covered()).toBe(false);
+  });
+
+  it('asks as usual about the next same call, and about any other call', async () => {
+    const { queue, ask } = carried({ choice: 'once' });
+    await ask('mcp__conduit__terminal_execute', INPUT);
+    void ask('mcp__conduit__terminal_execute', INPUT);
+    void ask('mcp__conduit__terminal_execute', { ...INPUT, command: 'rm -rf /tmp/x' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queue.listPending()).toHaveLength(2);
+  });
+
+  it('is dropped when the reply ends or the chat ends, before the agent called again', async () => {
+    for (const stop of ['turn', 'chat'] as const) {
+      const { approval, restart } = carried({ choice: 'once' });
+      if (stop === 'turn') approval.turnEnded();
+      else approval.end('process_ended');
+      expect(restart.take(CHAT.id, CALL)).toBeNull();
+    }
+  });
+
+  it('never decides a call the mode lets run: that call runs as before', async () => {
+    const restart = new RestartAnswers();
+    restart.carry(CHAT.id, CALL, { choice: 'deny', note: null });
+    const { ask } = setUp({ restart }, 'full_auto');
+    expect(await ask('mcp__conduit__terminal_execute', INPUT)).toEqual({ behavior: 'allow', updatedInput: INPUT });
   });
 });

@@ -750,8 +750,64 @@ async function codexRewindBranch(ctx) {
   ctx.step('a Codex chat rewound onto a fork of its thread, then switched back to the original thread');
 }
 
+const PAUSED = `${CHAT} [data-cv-chat-paused]`;
+
+/**
+ * Conduit quits while a Claude chat waits on a question. After the restart the chat is paused: the list
+ * puts it in Working now as Paused, the chat says what closed and that the question will be asked
+ * again, and no Claude process starts. Continue starts one on the saved session and asks the question
+ * again in the chat; on Once the agent is told, calls the tool again under a new id, and the call runs
+ * with no second question.
+ */
+async function restartShowsPaused(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
+  const device = await openChatTab(ctx, 'ch14', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
+  ctx.check(first.text.includes('survives?'), `the question waits in the chat: ${JSON.stringify(first.text)}`);
+  const [{ chatId }] = (await ctx.ui.invoke(device, 'chat_list')).chats;
+
+  const restarted = await restartDevice(ctx, device, { env: standIns.env });
+  const listed = (await ctx.ui.invoke(restarted, 'chat_list')).chats.find((c) => c.chatId === chatId);
+  ctx.checkEqual({ live: listed?.live, paused: listed?.paused }, { live: false, paused: true }, 'after the restart the chat is listed as paused, not running');
+  await ctx.flows.waitForScreen(restarted, 'hub');
+  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch14'), PASSWORD, { expect: 'unlocked' });
+  await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
+  const banner = await ctx.ui.waitFor(() => textOf(restarted, PAUSED), { label: 'the paused chat in the Chat tab' });
+  for (const line of ['Paused because Conduit closed', 'One approval was waiting:', 'It will be asked again.', 'Nothing restarts by itself.']) {
+    ctx.check(banner.includes(line), `the paused chat says "${line}": ${JSON.stringify(banner)}`);
+  }
+  ctx.checkEqual((await chatState(restarted)).status, 'paused', 'the chat header says Paused');
+  const row = (await chatList(restarted)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.id === chatId);
+  ctx.checkEqual({ group: row?.group, activity: row?.activity }, { group: 'working', activity: 'paused' }, 'the list shows it in Working now as Paused');
+  ctx.checkEqual(await questionCard(restarted), null, 'no question is asked before Continue');
+  const launches = () => standIns.claude.state().log.filter((l) => l.kind === 'launch');
+  ctx.checkEqual(launches().length, 1, 'no Claude process started after the restart: nothing carries on by itself');
+  await ctx.shot(restarted, 'chat-paused-after-restart');
+
+  await ctx.ui.clickText(restarted, 'Continue', { exact: true, selector: `${PAUSED} button` });
+  const again = await ctx.ui.waitFor(() => questionCard(restarted), { label: 'the question asked again' });
+  ctx.check(again.text.includes('survives?'), `Continue asks the waiting question again in the chat: ${JSON.stringify(again.text)}`);
+  ctx.checkEqual(launches().length, 2, 'Continue started one Claude process');
+  ctx.checkEqual(await textOf(restarted, PAUSED), null, 'the chat is no longer paused');
+  await ctx.shot(restarted, 'chat-paused-asked-again');
+  await ctx.ui.clickText(restarted, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.waitFor(async () => (await toolOutputs(restarted)).includes('echo: survives?') && (await chatState(restarted))?.status === 'ready', { label: 'the call run after Continue' });
+  const after = await chatState(restarted);
+  ctx.checkEqual(after.user, ['Call echo with survives?', 'Continue'], 'the chat shows Continue as the message that carried on');
+  ctx.check((await ctx.ui.bodyText(restarted)).includes('Conduit told the agent it restarted'), 'the Continue message says Conduit told the agent it restarted');
+  await ctx.shot(restarted, 'chat-paused-continued');
+
+  const answers = standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
+  ctx.checkEqual(answers, [null, 'allow'], 'the call the agent made again ran on the answer given, asked once');
+  const saved = await ctx.ui.invoke(restarted, 'chat_saved_latest');
+  const answered = saved.chat?.events.filter((e) => e.type === 'question_answered').map((e) => e.choice);
+  ctx.checkEqual(answered, ['once', 'once'], 'the saved chat holds the answer under the old call and the call made again');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step('a chat Conduit closed under came back paused, asked its question again on Continue and ran the call once');
+}
+
 const PENDING = [
-  ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
   ['lock-vault-in-use', 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on', 'needs locking a vault that chats are using'],
 ];
 
@@ -836,6 +892,12 @@ export default {
       title: 'A chat scenario cannot start a device without the provider stand-ins',
       needsBackend: false,
       run: onProviderStandIns(refusesDeviceWithoutStandIns),
+    },
+    {
+      id: 'restart-shows-paused',
+      title: 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue',
+      needsBackend: false,
+      run: onProviderStandIns(restartShowsPaused),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

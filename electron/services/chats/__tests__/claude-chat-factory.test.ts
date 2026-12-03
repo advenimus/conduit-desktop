@@ -23,7 +23,8 @@ vi.mock('../../env-config.js', () => ({
   getEnvConfig: () => ({ environment: 'preview' }),
 }));
 
-const { claudeChatFactory } = await import('../claude-chat-factory.js');
+const { claudeChatFactory, claudeChatResumer } = await import('../claude-chat-factory.js');
+const { chatLines } = await import('../chat-lines.js');
 const { ApprovalQueue } = await import('../../approval-queue.js');
 
 const cleanups: Array<() => void> = [];
@@ -45,6 +46,30 @@ describe("a Claude chat's tool server", () => {
     const server = (sdk.fake.calls[0].options.mcpServers as Record<string, { command: string; args: string[]; env: Record<string, string> }>).conduit;
     expect(server.env).toMatchObject({ CONDUIT_SOCKET_PATH: '/tmp/conduit-test.sock', CONDUIT_ENV: 'preview', CONDUIT_INTERNAL_AGENT: '1' });
     expect(startsWithoutNodeOnPath(server)).toBe('started');
+    chat.close();
+  });
+
+  it('continues a saved chat on the session its line in front is on, starting at once with the same options', async () => {
+    sdk.fake = fakeQuery();
+    const script = standInServerScript();
+    cleanups.push(script.remove);
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-claude-data-'));
+    cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+    const lines = chatLines([
+      { type: 'conversation', id: 'session-a', model: null },
+      { type: 'user_message', text: 'one', id: 'm1' },
+      { type: 'user_message', text: 'two', id: 'm2' },
+      { type: 'rewound', id: 'part-1', messageId: 'm2', at: 1 },
+      { type: 'conversation', id: 'session-b', model: null },
+    ]);
+    const options = { mcpServerPath: () => script.file, dataDir: () => dataDir, approvals: () => ({ describe: () => ({ kind: 'refused' as const, message: 'not asked here' }), asksItself: () => false, queue: new ApprovalQueue() }) };
+    const chat = await claudeChatResumer(options)('chat-1', () => {}, { conversationId: 'session-b', model: null, lines, firstMessage: 'one' });
+    expect(sdk.fake.calls).toHaveLength(1);
+    expect(sdk.fake.calls[0].options).toMatchObject({ resume: 'session-b', strictMcpConfig: true, settingSources: [], tools: [] });
+    expect(sdk.fake.calls[0].options).not.toHaveProperty('resumeSessionAt');
+    await chat.switchBack!('part-1');
+    await chat.send('three');
+    expect(sdk.fake.calls[1].options).toMatchObject({ resume: 'session-a' });
     chat.close();
   });
 });

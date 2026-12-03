@@ -16,6 +16,8 @@ export interface ChatListItem {
   live: boolean;
   /** A reply is in flight. */
   running: boolean;
+  /** Conduit closed while it was working; it waits for Continue. */
+  paused: boolean;
 }
 
 interface ChatListAnswer {

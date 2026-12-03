@@ -14,6 +14,7 @@ import type { ChatEvent } from '../../chats/chat-events.js';
 import { ChatToolApproval, type ChatToolApprovalDeps } from '../../chats/chat-tool-approval.js';
 import { toolCallPasses } from '../../chats/tool-call-passes.js';
 import { chatApprovals } from '../../chats/chat-approvals.js';
+import { restartAnswers } from '../../chats/restart-answers.js';
 
 /** What a chat's questions say about a tool call, and the queue they wait in, for the chat `chatId`. */
 export type CodexChatApprovals = (chatId: string) => Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
@@ -48,10 +49,21 @@ function panelEvent(event: ChatEvent): ChatEngineEvent | null {
   }
 }
 
-/** A Codex chat's tool approval: Claude's, with the chat's session token in the same pass registry and its rules. */
+/**
+ * A Codex chat's tool approval: Claude's, with the chat's session token in the same pass registry, its
+ * rules, and the answers given to questions asked again after a restart.
+ */
 export function codexToolApproval(approvals: CodexChatApprovals): NonNullable<CodexChatsDeps['toolApproval']> {
   return (token, chat, emit) =>
-    new ChatToolApproval({ ...approvals(chat().id), chat, agentName: 'Codex', passes: toolCallPasses.register(token, chat), rules: chatApprovals, emit });
+    new ChatToolApproval({
+      ...approvals(chat().id),
+      chat,
+      agentName: 'Codex',
+      passes: toolCallPasses.register(token, chat),
+      rules: chatApprovals,
+      emit,
+      restart: restartAnswers,
+    });
 }
 
 /**

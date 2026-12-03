@@ -15,6 +15,7 @@ import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
 import ChatWaitingBar from "./ChatWaitingBar";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
+import ChatPausedBanner from "./ChatPausedBanner";
 import ChatReachChips from "./ChatReachChips";
 import ChatReachPicker from "./ChatReachPicker";
 import type { VaultReach } from "../../lib/chatEvents";
@@ -28,7 +29,15 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
   { value: "codex", label: "Codex" },
 ];
 
-function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean }) {
+function Status({ transcript, open, busy, needsYou, paused }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean; paused: boolean }) {
+  if (paused) {
+    return (
+      <span data-cv-chat-status="paused" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
+        <IconSlot icon="history" size={12} />
+        Paused
+      </span>
+    );
+  }
   if (needsYou) {
     return (
       <span data-cv-chat-status="needs-you" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning-bg px-2 text-meta text-warning">
@@ -54,6 +63,7 @@ interface HeaderProps {
   open: boolean;
   busy: boolean;
   needsYou: boolean;
+  paused: boolean;
   onNewChat: () => void;
   onChooseModel: (model: string | null) => void;
   onChooseMode: (mode: ApprovalMode) => void;
@@ -61,13 +71,13 @@ interface HeaderProps {
   onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
+function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
     <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
       <h1 className="text-body font-semibold text-ink">{open ? "Chat" : "New chat"}</h1>
-      <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} />
+      <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
       <span
         data-cv-chat-provider=""
         title="The provider is fixed for this chat. Start a new chat to switch."
@@ -112,6 +122,8 @@ export default function ChatView() {
   const chooseMode = useChatStore((s) => s.chooseApprovalMode);
   const continueIn = useChatStore((s) => s.continueIn);
   const continueChat = useChatStore((s) => s.continueChat);
+  const paused = useChatStore((s) => s.paused);
+  const [continuing, setContinuing] = useState(false);
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
   const refill = useChatStore((s) => s.refill);
@@ -133,7 +145,11 @@ export default function ChatView() {
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0 && questions.length === 0;
   const busy = pending !== null || transcript.running;
-  const canContinue = chatId !== null && transcript.ended && transcript.continuable;
+  const canContinue = chatId !== null && transcript.ended && transcript.continuable && paused === null;
+  const carryOn = (text?: string) => {
+    setContinuing(true);
+    return continueChat(text).finally(() => setContinuing(false));
+  };
   const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; a saved one that ended is read only.
   const actions: ChatRewindActions | undefined =
@@ -152,6 +168,7 @@ export default function ChatView() {
         open={chatId !== null}
         busy={busy}
         needsYou={questions.length > 0}
+        paused={paused !== null}
         onNewChat={() => void newChat()}
         onChooseModel={(model) => void chooseModel(model)}
         onChooseMode={(mode) => void chooseMode(mode)}
@@ -208,14 +225,15 @@ export default function ChatView() {
           </Button>
         </div>
       )}
+      {paused && <ChatPausedBanner paused={paused} busy={continuing} onContinue={() => void carryOn()} />}
       <ChatWaitingBar questions={questions} />
       <ChatComposer
-        placeholder={`Message ${name}`}
-        busy={busy}
-        ended={transcript.ended}
+        placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
+        busy={busy || continuing}
+        ended={transcript.ended && paused === null}
         endedText={canContinue ? "Continue the chat to send a message." : undefined}
         error={sendError}
-        onSend={(text) => send(text)}
+        onSend={(text) => (paused ? carryOn(text) : send(text))}
         refill={refill}
       />
       {rewinding && <RewindDialog messageId={rewinding.messageId} text={rewinding.text} onClose={() => setRewinding(null)} />}

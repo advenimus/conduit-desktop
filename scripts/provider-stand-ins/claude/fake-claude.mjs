@@ -4,7 +4,8 @@
 // - an error result is followed by exit code 1, so the SDK yields the result and then throws;
 // - a tool call reached after the host closed the input is refused without asking;
 // - a process killed while a call waits leaves no trace of the call in the session file, and the
-//   call is not asked again until the host sends a new message.
+//   call is not asked again until the host sends a new message;
+// - a host that quits while a call waits, where the recording says so, stops the process the same way.
 // It never contacts a provider.
 
 import fs from 'node:fs';
@@ -241,6 +242,12 @@ class Chat {
         log({ kind: 'kill', signal: step.data.signal });
         process.kill(process.pid, step.data.signal ?? 'SIGKILL');
         await new Promise(() => {});
+      } else if (step.kind === 'hostQuits') {
+        this.saveIds();
+        const extra = await peer.nextPrompt();
+        if (extra !== null) await diverge(`the recording "${this.tape.name}" has the host quit while a call waits; the host sent another message`);
+        log({ kind: 'hostQuits' });
+        process.exit(0);
       }
     }
     this.saveIds();
@@ -305,7 +312,7 @@ class Chat {
   async askHost(step, answerStep, turn) {
     const asked = this.materialize(step.data);
     if (peer.ended) return this.refuse(asked, turn);
-    if (answerStep?.kind === 'kill') {
+    if (answerStep?.kind === 'kill' || answerStep?.kind === 'hostQuits') {
       log({ kind: 'canUseTool', toolName: asked.toolName, behavior: null });
       return peer.send({ type: 'control_request', request_id: asked.requestId ?? randomUUID(), request: this.permissionRequest(asked) });
     }

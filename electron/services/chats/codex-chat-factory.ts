@@ -85,6 +85,12 @@ class CodexLinesChat implements ProviderChat {
     this.chat?.close();
   }
 
+  /** Lets go of the thread while no reply runs; the next message resumes it. */
+  suspend(): void {
+    if (this.closed || this.running) return;
+    this.detach();
+  }
+
   /** Opens the thread of the line in front now, so a refusal shows at once. */
   async open(): Promise<void> {
     await this.opened();

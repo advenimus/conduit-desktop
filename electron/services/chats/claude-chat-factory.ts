@@ -10,12 +10,16 @@ import { getChatInstructions } from '../ai/instructions.js';
 import { conduitMcpLaunch } from '../ai/conduit-mcp-launch.js';
 import { getEnvConfig, getSocketPath } from '../env-config.js';
 import { readSettings, writeSettings } from '../../ipc/settings.js';
-import { ClaudeChat } from './claude-chat.js';
+import { ClaudeChat, type ClaudeChatResume, type SavedClaudeLine } from './claude-chat.js';
 import { ChatToolApproval, type ChatToolApprovalDeps } from './chat-tool-approval.js';
 import { toolCallPasses } from './tool-call-passes.js';
 import { chatApprovals } from './chat-approvals.js';
 import { chatWorkFolder } from './chat-work-folder.js';
-import type { ProviderChatFactory } from './chat-host.js';
+import { restartAnswers } from './restart-answers.js';
+import { NO_LINES, type AgentLine } from './chat-lines.js';
+import { usableConversation } from './chat-record.js';
+import type { ChatEvent } from './chat-events.js';
+import type { ProviderChatFactory, ProviderChatResumer } from './chat-host.js';
 
 export interface ClaudeChatFactoryOptions {
   /** Conduit's MCP server script, or null when Conduit's tools are off. */
@@ -39,32 +43,64 @@ function chatFolder(dataDir: string, chatId: string): string {
   return dir;
 }
 
-export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatFactory {
-  return (chatId, emit, { model }) =>
-    new ClaudeChat(
-      {
-        query,
-        findInstall: installWithNoteOnce,
-        conduitServer: (tokenEnv) => {
-          const mcpPath = opts.mcpServerPath();
-          if (!mcpPath) return null;
-          const launch = conduitMcpLaunch(mcpPath);
-          return {
-            type: 'stdio',
-            command: launch.command,
-            args: launch.args,
-            env: { ...launch.env, CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
-          };
-        },
-        tokens: agentSessionTokens,
-        workDir: chatFolder(opts.dataDir(), chatId),
-        sessions: { fork: forkSession, messages: (sessionId) => getSessionMessages(sessionId) },
-        instructions: getChatInstructions(),
-        chatId,
-        toolApproval: (token, chat, record) =>
-          new ChatToolApproval({ ...opts.approvals(chatId), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat), rules: chatApprovals, emit: record }),
-        model,
+function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event: ChatEvent) => void, model: string | null, resume?: ClaudeChatResume): ClaudeChat {
+  return new ClaudeChat(
+    {
+      query,
+      findInstall: installWithNoteOnce,
+      conduitServer: (tokenEnv) => {
+        const mcpPath = opts.mcpServerPath();
+        if (!mcpPath) return null;
+        const launch = conduitMcpLaunch(mcpPath);
+        return {
+          type: 'stdio',
+          command: launch.command,
+          args: launch.args,
+          env: { ...launch.env, CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
+        };
       },
-      emit,
-    );
+      tokens: agentSessionTokens,
+      workDir: chatFolder(opts.dataDir(), chatId),
+      sessions: { fork: forkSession, messages: (sessionId) => getSessionMessages(sessionId) },
+      instructions: getChatInstructions(),
+      chatId,
+      toolApproval: (token, chat, record) =>
+        new ChatToolApproval({
+          ...opts.approvals(chatId),
+          chat,
+          agentName: 'Claude',
+          passes: toolCallPasses.register(token, chat),
+          rules: chatApprovals,
+          emit: record,
+          restart: restartAnswers,
+        }),
+      model,
+      ...(resume ? { resume } : {}),
+    },
+    emit,
+  );
+}
+
+export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatFactory {
+  return (chatId, emit, { model }) => claudeChat(opts, chatId, emit, model);
+}
+
+const savedLine = (line: AgentLine): SavedClaudeLine => ({
+  sessionId: usableConversation(line)?.conversationId ?? null,
+  messageIds: line.messages.flatMap((m) => (m.id === null ? [] : [m.id])),
+});
+
+/**
+ * A saved Claude chat starts a process on its saved session at once (a plain resume, never a cut of
+ * the session in place), so a refusal shows before the user types. The lines of its hidden parts
+ * come back too, so it can switch back to them.
+ */
+export function claudeChatResumer(opts: ClaudeChatFactoryOptions): ProviderChatResumer {
+  return async (chatId, emit, { conversationId, model, lines = NO_LINES, firstMessage = null }) => {
+    const hidden = new Map([...lines.hidden].map(([part, line]) => [part, savedLine(line)]));
+    const current = { ...savedLine(lines.current), sessionId: conversationId };
+    const chat = claudeChat(opts, chatId, emit, model, { current, hidden, firstMessage });
+    await chat.open();
+    return chat;
+  };
 }

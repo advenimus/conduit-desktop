@@ -36,6 +36,21 @@ export interface ClaudeChatDeps {
   toolApproval(token: string, chat: () => ChatRef, emit: (event: ChatEvent) => void): ChatToolApproval;
   /** The model to start on; absent or null leaves the choice to Claude Code. */
   model?: string | null;
+  /** A saved chat carrying on: the sessions its lines are on, and its first message. */
+  resume?: ClaudeChatResume;
+}
+
+/** One line of a saved chat as Claude Code keeps it: its session, and the ids of the user's messages on it. */
+export interface SavedClaudeLine {
+  sessionId: string | null;
+  messageIds: readonly string[];
+}
+
+export interface ClaudeChatResume {
+  current: SavedClaudeLine;
+  /** The line each hidden part keeps, by the part's id. */
+  hidden: ReadonlyMap<string, SavedClaudeLine>;
+  firstMessage: string | null;
 }
 
 const NO_TOOLS = "Conduit's tools are not available right now, so the chat cannot start.";
@@ -46,6 +61,9 @@ const NOT_OFFERED = 'Claude does not offer that model in this chat.';
 const BUSY = 'Wait for the reply to finish, then rewind.';
 const NOT_REWOUND = 'Claude could not go back to that message. The chat is as it was.';
 const NO_PART = 'That hidden part can no longer be switched back to.';
+
+/** A saved line, with each message's id as Claude Code knows it: the same, unless the line was forked before the restart. */
+const lineOf = (saved: SavedClaudeLine): Line => ({ sessionId: saved.sessionId, ids: new Map(saved.messageIds.map((id) => [id, id])) });
 
 /**
  * One line of the conversation as Claude Code keeps it: its session, and the id Claude Code gives each
@@ -76,12 +94,32 @@ export class ClaudeChat implements ProviderChat {
   private line: Line = { sessionId: null, ids: new Map() };
   /** The lines of the chat's hidden parts, to switch back to. */
   private readonly hidden = new Map<string, Line>();
+  /** The session last recorded as the chat's conversation. */
+  private recorded: string | null = null;
 
   constructor(
     private readonly deps: ClaudeChatDeps,
     private readonly emit: (event: ChatEvent) => void,
   ) {
     this.model = deps.model ?? null;
+    const resume = deps.resume;
+    if (!resume) return;
+    this.line = lineOf(resume.current);
+    for (const [part, line] of resume.hidden) this.hidden.set(part, lineOf(line));
+    this.firstMessage = resume.firstMessage;
+    this.recorded = resume.current.sessionId;
+  }
+
+  /** Starts the chat's Claude process with no message, so a refusal shows before the user types. */
+  async open(): Promise<void> {
+    if (this.ended) throw new Error(ENDED);
+    this.process ??= await this.start();
+  }
+
+  /** Stops the Claude process of a chat with no reply running; the next message resumes the same session. */
+  suspend(): void {
+    if (this.ended || this.turnRunning) return;
+    this.stopProcess();
   }
 
   /** A turn is in flight. */
@@ -119,6 +157,7 @@ export class ClaudeChat implements ProviderChat {
     this.hidden.set(part, this.line);
     this.line = next;
     this.stopProcess();
+    this.recordConversation();
   }
 
   /** The agent remembers the hidden part `part` again; the line it remembered so far becomes that part. */
@@ -160,12 +199,12 @@ export class ClaudeChat implements ProviderChat {
     running.query.close();
   }
 
-  /** Changes the model for the next replies, to one the chat's Claude Code listed. */
+  /** Changes the model for the next replies, to one the chat's Claude Code listed; a stopped process starts on it. */
   async setModel(model: string): Promise<void> {
     if (this.ended) throw new Error(ENDED);
-    if (!this.process) throw new Error(NOT_STARTED);
+    if (!this.process && this.choices.length === 0) throw new Error(NOT_STARTED);
     if (!this.choices.some((c) => c.value === model)) throw new Error(NOT_OFFERED);
-    await this.process.query.setModel(model);
+    await this.process?.query.setModel(model);
     this.model = model;
     this.emit({ type: 'model', current: model, choices: this.choices });
   }
@@ -252,7 +291,10 @@ export class ClaudeChat implements ProviderChat {
     try {
       for await (const msg of running.query as AsyncIterable<SDKMessage>) {
         if (running !== this.process) continue;
-        if (typeof msg.session_id === 'string') this.line.sessionId = msg.session_id;
+        if (typeof msg.session_id === 'string') {
+          this.line.sessionId = msg.session_id;
+          this.recordConversation();
+        }
         showSignIn(signIn.observe(msg as unknown as { type: string }));
         for (const event of stream.events(msg)) {
           if (event.type === 'tool_result') running.approval.toolResult(event.id);
@@ -273,6 +315,14 @@ export class ClaudeChat implements ProviderChat {
       running.input.close();
       running.launch.release();
     }
+  }
+
+  /** Records the session the agent remembers now as the chat's conversation, when it changed, so a saved chat continues on it. */
+  private recordConversation(): void {
+    const sessionId = this.line.sessionId;
+    if (sessionId === null || sessionId === this.recorded) return;
+    this.recorded = sessionId;
+    this.emit({ type: 'conversation', id: sessionId, model: this.model });
   }
 
   private finish(message: string | undefined): void {

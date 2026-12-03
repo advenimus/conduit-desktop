@@ -289,6 +289,34 @@ describe('the saved chats store', () => {
       await saved(store, [{ type: 'user_message', text: 'y'.repeat(80) }]);
       expect((await store.list(OWNER)).chats.map((c) => c.title)).toEqual(['y'.repeat(80)]);
     });
+
+    it('says which chats were working when their record ends with a conversation to continue on, a long one read from its end', async () => {
+      const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'];
+      const long = Array.from({ length: 60 }, (_, i): ChatEvent => ({ type: 'text_delta', text: `${i} ${'z'.repeat(3000)}` }));
+      const named: ChatEvent = { type: 'conversation', id: 'session-1', model: null };
+      const store = open();
+      await saved(store, [named, hello, reply], ids[0]);
+      await saved(store, [named, hello, reply, done], ids[1]);
+      await saved(store, [named, hello, ...long, done, { type: 'notice', text: 'note' }], ids[2]);
+      await saved(store, [named, hello, done, { type: 'user_message', text: 'again' }, ...long], ids[3]);
+      await saved(store, [hello, reply], CHAT);
+      expect(fs.statSync(chatFile(ids[2])).size).toBeGreaterThan(2 * 64 * 1024);
+      const { chats } = await open().list(OWNER);
+      expect(Object.fromEntries(chats.map((c) => [c.header.chatId, [c.working, c.title]]))).toEqual({
+        [ids[0]]: [true, hello.type === 'user_message' && hello.text],
+        [ids[1]]: [false, hello.type === 'user_message' && hello.text],
+        [ids[2]]: [false, hello.type === 'user_message' && hello.text],
+        [ids[3]]: [true, hello.type === 'user_message' && hello.text],
+        [CHAT]: [false, hello.type === 'user_message' && hello.text],
+      });
+    });
+
+    it('never lists a chat kept only in memory as working: it did not survive a restart', async () => {
+      usable = false;
+      const store = open();
+      await saved(store, [{ type: 'conversation', id: 'session-1', model: null }, hello, reply]);
+      expect((await store.list(OWNER)).chats.map((c) => c.working)).toEqual([false]);
+    });
   });
 
   describe('pin, archive and name', () => {
@@ -417,7 +445,7 @@ describe('the saved chats store', () => {
       clock += 5;
       await store.append(CHAT, done);
       expect(await store.list(OWNER)).toEqual({
-        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null } }],
+        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false }],
         damaged: 0,
       });
       expect(await store.list('user-2')).toEqual({ chats: [], damaged: 0 });
@@ -458,6 +486,15 @@ describe('the saved chats store', () => {
       expect((await store.read(CHAT, OWNER))?.events).toEqual([hello, reply]);
       expect((await store.list(OWNER)).chats.map((c) => c.updatedAt)).toEqual([fs.statSync(chatFile()).mtimeMs]);
       expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; chats are kept until the app quits', { name: 'Error' });
+    });
+
+    it('does not list a saved chat as working once it ran in this run of the app and kept its events in memory', async () => {
+      const store = open();
+      await saved(store, [{ type: 'conversation', id: 'session-1', model: null }, hello, reply]);
+      expect((await open().list(OWNER)).chats.map((c) => c.working)).toEqual([true]);
+      fs.chmodSync(chatFile(), 0o400);
+      await store.append(CHAT, reply);
+      expect((await store.list(OWNER)).chats.map((c) => c.working)).toEqual([false]);
     });
   });
 

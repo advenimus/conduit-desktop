@@ -126,6 +126,20 @@ describe('chats saved as they go', () => {
     expect((await store.read(IDS[1], 'user-1'))?.events).toEqual([{ type: 'text_delta', text: 'two' }]);
   });
 
+  it('saves nothing the chats say as the app closes them, so a chat working at the quit reads back as working', async () => {
+    const recorder = chatRecorder({ store: () => store, ownerId: () => owner, now: () => 1000, scrub: () => null });
+    recorder.started(IDS[0], 'claude');
+    recorder.record({ chatId: IDS[0], event: { type: 'user_message', text: 'hi' } });
+    recorder.record({ chatId: IDS[0], event: { type: 'text_delta', text: 'work' } });
+    recorder.stop();
+    recorder.record({ chatId: IDS[0], event: { type: 'question_taken_down', id: 't1', reason: 'chat_closed' } });
+    recorder.record({ chatId: IDS[0], event: { type: 'ended' } });
+    recorder.started(IDS[1], 'codex');
+    recorder.record({ chatId: IDS[1], event: { type: 'user_message', text: 'late' } });
+    expect((await store.read(IDS[0], 'user-1'))?.events).toEqual([{ type: 'user_message', text: 'hi' }, { type: 'text_delta', text: 'work' }]);
+    expect(await store.read(IDS[1], 'user-1')).toBeNull();
+  });
+
   it('saves a chat carried over to the other provider as a new chat, the old one kept, with its first message labelled', async () => {
     const h = host();
     const first = h.start('claude');
