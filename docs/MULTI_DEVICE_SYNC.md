@@ -803,6 +803,18 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 - **Which vaults:** every vault takes the server lease, including vaults inside the app's own data folder (red team #25). Owner claims, working copies and the copy scanner apply to shared vaults (3.2: decided by `realpath`, so a `default.conduit` symlinked into Dropbox counts as shared).
 - **Keys:** vault = `lineage_id`; device = `device_uuid`; running copy = `session_nonce`.
 
+### 6.1a Several vaults on one device (December 2026)
+
+The desktop can hold several personal vaults open at once, beside any number of team vaults. Opening one never closes another. Nothing changed on the server: the lease row is per account, vault and device, heartbeat and release act on one row, and the 5-device cap counts devices, not vaults.
+
+- **One lease per open vault**, keyed by lineage id. A vault is never held twice on a device: an open of a lineage already open is refused after the peek and before the acquire, because a second lease of one vault key on one device supersedes the first (`electron/services/sync/app-sync-vaults.ts`, `app-sync-slot.ts`; `OpenDeps.isOpenHere`).
+- **One lease call in flight per device.** The server serialises acquire, heartbeat, release and abandon of an account under one guard and answers clashes it cannot retry with `40001`, so every lease call of every vault goes through one queue (`electron/services/vault-session/lease-call-queue.ts`). This covers resume from sleep (every vault beats at once), several unlocks in a row and quit. Peek and owner release are not queued.
+- **One Realtime subscription per device**, filtered by `device_id`; each row is routed to the runtime of its `vault_key` (`realtime-shared.ts`).
+- **Busy per vault.** Each vault reports the sessions and jobs recorded against it (by registry id); the vault opened first also reports the rest of the device (sessions of no vault or of a team vault), so the server's sum stays the device total (`app-sync-busy.ts`). The displaced notice still shows the device total.
+- **Locks are per vault.** A lock of one vault releases only its lease; a take-over or plan-limit displacement soft-locks only that vault. A `device_cap` displacement hits every personal vault of the device; each soft-locks, and the window gets one notice (`device-cap-notice.ts`).
+- **Quit** closes every vault at once within `QUIT_FLUSH_CAP_MS` in all. Their releases queue one at a time; a vault still waiting when the budget ends keeps its lease until the server expires it (90 s), as after a crash.
+- **The vault in front.** The open-vault registry (`electron/services/open-vaults.ts`) names one vault in front; the single-vault accessors (`AppState.vault`, `getActiveVault()`) and the sync IPC act on it. Answers to a reconnect conflict and to stale-file waits name their vault (`lineageId`). The main process pushes every change of the registry to the window (`open-vaults:changed`).
+
 ### 6.2 Timings
 
 | Item | Value |
@@ -810,7 +822,7 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 | Lease time limit | 90 s, server time |
 | Heartbeat | Every 30 s while unlocked (desktop) or in the foreground (iOS) |
 | `p_active` | Desktop: `powerMonitor.getSystemIdleTime() < 60` or the window was focused in the last 60 s. iOS: in the foreground. |
-| `p_busy` | Desktop: `{sessions: open terminal/RDP/VNC/web/command sessions, jobs: running MCP or agent jobs}`. iOS: `{sessions: open SSH sessions}`. |
+| `p_busy` | Desktop: `{sessions: open terminal/RDP/VNC/web/command sessions, jobs: running MCP or agent jobs}`, per vault with several open (6.1a). iOS: `{sessions: open SSH sessions}`. |
 | Displacement signal | Realtime UPDATE on the device's own row (about 1-2 s); fallback: next heartbeat (at most 30 s) or iOS returning to the foreground |
 | Early in-use check | Before the password prompt, 3 s timeout, skipped when offline |
 | Final save when displaced | At most 15 s (merge + publish), then soft lock regardless |

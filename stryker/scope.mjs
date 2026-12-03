@@ -27,6 +27,13 @@ export const securityParts = [
   'electron/services/action-log/action-log-store.ts',
   'electron/services/action-log/team-audit.ts',
   'electron/ipc-server/action-logging.ts',
+  'electron/services/vault-session/lease-call-queue.ts',
+  'electron/services/vault-session/realtime-shared.ts',
+  'electron/services/vault-session/device-cap-notice.ts',
+  'electron/services/sync/app-sync-busy.ts',
+  'electron/services/sync/app-sync-slot.ts',
+  'electron/services/sync/app-sync-vaults.ts',
+  'electron/services/personal-open-vault.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read
