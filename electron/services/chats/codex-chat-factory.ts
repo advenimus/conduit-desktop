@@ -3,7 +3,7 @@
 // too old, settings Codex did not accept) rejects that message with the reason.
 
 import type { ChatEvent } from './chat-events.js';
-import type { ProviderChat, ProviderChatFactory } from './chat-host.js';
+import type { ProviderChat, ProviderChatFactory, ProviderChatResumer } from './chat-host.js';
 
 export interface CodexChatOpener {
   start(options: { model: string | null; onEvent: (event: ChatEvent) => void }): Promise<ProviderChat>;
@@ -56,4 +56,13 @@ class OpensOnFirstMessage implements ProviderChat {
 
 export function codexChatFactory(chats: CodexChatOpener): ProviderChatFactory {
   return (_chatId, emit, { model }) => new OpensOnFirstMessage(() => chats.start({ model, onEvent: emit }));
+}
+
+export interface CodexChatResumeOpener {
+  resume(options: { threadId: string; model: string | null; onEvent: (event: ChatEvent) => void }): Promise<{ chat: ProviderChat }>;
+}
+
+/** A saved Codex chat opens its thread again at once, so a refusal shows before the user types. */
+export function codexChatResumer(chats: CodexChatResumeOpener): ProviderChatResumer {
+  return async (_chatId, emit, { conversationId, model }) => (await chats.resume({ threadId: conversationId, model, onEvent: emit })).chat;
 }

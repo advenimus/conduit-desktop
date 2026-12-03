@@ -4,8 +4,9 @@ import { useOpenSessionsStore, type OpenSession } from "../stores/openSessionsSt
 import { toast } from "../components/common/Toast";
 
 /**
- * Who drives a session, as the main process reports it. An agent drives a session it opened and the
- * user only watches; after Take over the user drives and the agent waits until Hand back.
+ * Who drives a session, as the main process reports it. An external agent or a chat's agent drives
+ * a session it opened and the user only watches; after Take over the user drives and the agent
+ * waits until Hand back.
  */
 export type Driving =
   | { readonly kind: "user" }
@@ -15,7 +16,7 @@ export type Driving =
 const USER: Driving = { kind: "user" };
 
 export function drivingOf(session: OpenSession | undefined): Driving {
-  if (!session || session.openedBy.kind !== "external_agent") return USER;
+  if (!session || session.openedBy.kind === "manual") return USER;
   const agent = openerLabel(session.openedBy);
   return session.takenOver ? { kind: "taken_over", agent } : { kind: "agent", agent };
 }

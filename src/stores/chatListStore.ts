@@ -34,9 +34,12 @@ interface ChatListState {
   matches: string[] | null;
   refresh: () => Promise<void>;
   search: (query: string) => Promise<void>;
-  /** Pins or unpins, archives or unarchives, or renames ("" goes back to the first message). */
-  mark: (chatId: string, change: { pinned?: boolean; archived?: boolean; name?: string }) => Promise<void>;
-  remove: (chatId: string) => Promise<void>;
+  /**
+   * Pins or unpins, archives or unarchives, or renames ("" goes back to the first message).
+   * `closeSessions` says whether archiving closes the chat's sessions or keeps them as manual sessions.
+   */
+  mark: (chatId: string, change: { pinned?: boolean; archived?: boolean; name?: string; closeSessions?: boolean }) => Promise<void>;
+  remove: (chatId: string, closeSessions?: boolean) => Promise<void>;
 }
 
 let refreshes = 0;
@@ -80,8 +83,8 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
     await get().refresh();
   },
 
-  remove: async (chatId) => {
-    await invoke("chat_delete", { chatId });
+  remove: async (chatId, closeSessions) => {
+    await invoke("chat_delete", closeSessions === undefined ? { chatId } : { chatId, closeSessions });
     await get().refresh();
   },
 }));

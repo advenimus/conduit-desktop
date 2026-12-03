@@ -10,8 +10,10 @@ import { AppState } from '../services/state.js';
 function refuseWhileAgentDrives(args: unknown): void {
   const sessionId = (args as { sessionId?: unknown } | null | undefined)?.sessionId;
   if (typeof sessionId !== 'string') return;
-  const refusal = AppState.getInstance().sessionDrivers.userInputRefusal(sessionId);
+  const state = AppState.getInstance();
+  const refusal = state.sessionDrivers.userInputRefusal(sessionId);
   if (refusal) throw new Error(refusal);
+  state.chatSessionIdle.touched(sessionId);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each channel names its own argument shape

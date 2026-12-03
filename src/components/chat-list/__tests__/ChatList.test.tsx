@@ -14,6 +14,7 @@ import { useTerminalChatStore } from "../../../stores/terminalChatStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { getAllLeaves, useLayoutStore } from "../../../stores/layoutStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
 import { newTranscript } from "../../../lib/chatEvents";
 import { CHAT_SESSION_ID } from "../../../lib/dashboardSessions";
 
@@ -187,5 +188,51 @@ describe("the chat list", () => {
     saved = [];
     render(<ChatList />);
     expect(await screen.findByText("No chats yet")).toBeInTheDocument();
+  });
+});
+
+describe("putting away a chat that has open sessions", () => {
+  const SHELL: OpenSession = {
+    sessionId: "s-1", name: "web-01", connectionType: "ssh", vault: null, entryId: null,
+    openedBy: { kind: "chat", chatId: PRINTER, name: "Move the printer share" }, takenOver: false,
+  };
+
+  beforeEach(() => useOpenSessionsStore.setState({ sessions: [SHELL] }));
+  afterEach(() => useOpenSessionsStore.setState({ sessions: [] }));
+
+  it("asks before archiving, and closes the chat's sessions by default", async () => {
+    await shown();
+    fireEvent.click(within(row("Move the printer share")).getByRole("button", { name: "Archive" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("1 open session");
+    expect(within(dialog).getByRole("checkbox", { name: /Close it now/ })).toBeChecked();
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Archive" })));
+    expect(invoke).toHaveBeenCalledWith("chat_mark", { chatId: PRINTER, archived: true, closeSessions: true });
+  });
+
+  it("keeps the sessions open as manual sessions when the user unticks the box", async () => {
+    await shown();
+    fireEvent.click(within(row("Move the printer share")).getByRole("button", { name: "Archive" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Close it now/ }));
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Archive" })));
+    expect(invoke).toHaveBeenCalledWith("chat_mark", { chatId: PRINTER, archived: true, closeSessions: false });
+  });
+
+  it("offers to close them when deleting", async () => {
+    await shown();
+    fireEvent.click(within(row("Move the printer share")).getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Close it now/ }));
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Delete" })));
+    expect(invoke).toHaveBeenCalledWith("chat_delete", { chatId: PRINTER, closeSessions: false });
+  });
+
+  it("archives at once a chat with no open sessions", async () => {
+    await shown();
+    await act(async () => fireEvent.click(within(row("Check the nightly backups")).getByRole("button", { name: "Archive" })));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("chat_mark", { chatId: BACKUPS, archived: true });
   });
 });

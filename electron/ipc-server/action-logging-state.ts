@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeAction } from '../services/action-log/action-sink.js';
 import type { RecordAsset } from '../services/action-log/action-record.js';
-import type { SessionRecord } from '../services/session-record.js';
+import { openedByAgent, type SessionRecord } from '../services/session-record.js';
 import type { ActionLogging, LoggedRequest } from './action-logging.js';
 import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { parseAgentIdentity } from './agent-requests.js';
@@ -35,8 +35,7 @@ function assetOf(state: ActionLoggingState, reached: RequestVault | null, reques
 
 function isOwnSession(state: ActionLoggingState, request: LoggedRequest, sessionId: string): boolean {
   const agent = parseAgentIdentity(request.agent);
-  const openedBy = state.mcpConnections.get(sessionId)?.origin.openedBy;
-  return !!agent && openedBy?.kind === 'external_agent' && openedBy.agent?.id === agent.id;
+  return openedByAgent(state.mcpConnections.get(sessionId)?.origin.openedBy, agent);
 }
 
 /** `reached` is the vault the request reaches; null when the request was refused for the vault it named. */

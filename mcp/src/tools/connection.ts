@@ -187,7 +187,8 @@ export function connectionOpenEntryDefinition() {
       'Get entry_id values from connection_list, entry_list, or entry_search. ' +
       'SSH always opens a new session of your own, so use it when another agent is working in that entry\'s session. ' +
       'RDP and VNC return the entry\'s open session when no other agent is using it (reused: true, with the vault and entry ' +
-      'that session was opened from), and fail with SESSION_IN_USE when one is: then tell the user instead of retrying.',
+      'that session was opened from), and fail with SESSION_IN_USE when one is (SESSION_OF_ANOTHER_CHAT when another ' +
+      'Conduit chat has it): then tell the user instead of retrying.',
     inputSchema: {
       type: 'object' as const,
       properties: {

@@ -104,6 +104,7 @@ export default function ChatView() {
   const chooseModel = useChatStore((s) => s.chooseModel);
   const chooseMode = useChatStore((s) => s.chooseApprovalMode);
   const continueIn = useChatStore((s) => s.continueIn);
+  const continueChat = useChatStore((s) => s.continueChat);
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
 
@@ -121,6 +122,7 @@ export default function ChatView() {
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0 && questions.length === 0;
   const busy = pending !== null || transcript.running;
+  const canContinue = chatId !== null && transcript.ended && transcript.continuable;
   const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
 
   return (
@@ -174,11 +176,19 @@ export default function ChatView() {
           </Button>
         </div>
       )}
+      {canContinue && (
+        <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-1">
+          <Button size="sm" icon="playerPlay" onClick={() => void continueChat()}>
+            Continue
+          </Button>
+        </div>
+      )}
       <ChatWaitingBar questions={questions} />
       <ChatComposer
         placeholder={`Message ${name}`}
         busy={busy}
         ended={transcript.ended}
+        endedText={canContinue ? "Continue the chat to send a message." : undefined}
         error={sendError}
         onSend={(text) => send(text)}
       />

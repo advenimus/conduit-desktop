@@ -59,6 +59,9 @@ function Actions({ state, session }: { state: CardState; session: OpenSession })
       {state === "user" && <Button size="sm" icon="robot" onClick={() => void handBackSession(session.sessionId, session.name)}>Hand back</Button>}
       <Button size="sm" variant="ghost" icon="externalLink" onClick={open}>Open in tab</Button>
       {state === "user" && <span className="truncate text-meta text-ink-faint">The agent waits on this session until you hand it back.</span>}
+      {state === "agent" && session.openedBy.kind === "chat" && (
+        <span data-cv-session-card-closes="" className="ml-auto truncate text-meta text-ink-faint">Closes 30 min after the agent is done</span>
+      )}
     </>
   );
 }

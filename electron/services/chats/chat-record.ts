@@ -29,9 +29,27 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   question: true,
   question_answered: true,
   question_taken_down: true,
+  // The provider's conversation id (a Codex thread) and model: not secret, and what Continue resumes.
+  conversation: true,
   approval_mode: true,
   asset_allowed: true,
 };
+
+/** Longer than any provider's conversation id. */
+const CONVERSATION_ID_MAX = 200;
+
+/** Where a saved chat continues: the latest conversation it named, or null when it named none usable. */
+export function resumePoint(events: readonly ChatEvent[]): { conversationId: string; model: string | null } | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (event.type !== 'conversation') continue;
+    const { id, model } = event as { id: unknown; model: unknown };
+    if (typeof id !== 'string' || id === '' || id.length > CONVERSATION_ID_MAX) return null;
+    if (model !== null && typeof model !== 'string') return null;
+    return { conversationId: id, model };
+  }
+  return null;
+}
 
 const PROVIDERS: Record<ChatProvider, true> = { claude: true, codex: true };
 

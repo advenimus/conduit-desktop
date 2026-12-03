@@ -93,10 +93,19 @@ describe('a Codex chat', () => {
     expect(chat.running).toBe(true);
     await sent;
     expect(chat.running).toBe(false);
-    expect(events[0]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.' });
+    expect(events[1]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.' });
     expect(reply(events)).toBe('Hello from the stand-in model, streamed in parts. ');
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
     expect(s.state().diverged).toBeNull();
+  });
+
+  it('names its Codex thread and model first, so the saved chat can continue on it', async () => {
+    const s = standIn(['stream-reply']);
+    const { host } = chats(s);
+    const { events, onEvent } = recorder();
+    const chat = await host.start({ model: 'gpt-6-luna', onEvent });
+    expect(events).toEqual([{ type: 'conversation', id: chat.threadId, model: 'gpt-6-luna' }]);
+    expect(chat.threadId).toMatch(/\S/);
   });
 
   it('runs with the built-in tools removed, the user\'s own config cancelled and Conduit\'s tools attached under a name of its own', async () => {
@@ -192,7 +201,7 @@ describe('a Codex chat', () => {
     const { events, onEvent } = recorder();
     const chat = await host.start({ model: null, onEvent });
     await chat.send('SAY write a note');
-    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped. Start a new chat to carry on.' });
+    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped.' });
     await expect(chat.send('again')).rejects.toThrow(/ended/);
   });
 
@@ -227,15 +236,19 @@ describe('Codex chats together', () => {
     await first.host.dispose();
 
     const second = chats(s);
-    const resumed = await second.host.resume({ threadId, model: null, onEvent: () => {} });
+    const resumedEvents = recorder();
+    const resumed = await second.host.resume({ threadId, model: null, onEvent: resumedEvents.onEvent });
     expect(resumed.turns.map((t) => t.status)).toEqual(['completed', 'completed']);
+    expect(resumedEvents.events).toEqual([]);
     await resumed.chat.send('SAY third answer after resume');
     const firstTurnId = resumed.turns.at(-1)!.id;
     await second.host.dispose();
 
     const third = chats(s);
-    const fork = await third.host.fork({ threadId, lastTurnId: firstTurnId, model: null, onEvent: () => {} });
+    const forkEvents = recorder();
+    const fork = await third.host.fork({ threadId, lastTurnId: firstTurnId, model: null, onEvent: forkEvents.onEvent });
     expect(fork.chat.threadId).not.toBe(threadId);
+    expect(forkEvents.events).toEqual([{ type: 'conversation', id: fork.chat.threadId, model: null }]);
     expect(fork.turns).toHaveLength(1);
     await third.host.listTurns(threadId);
     await fork.chat.send('SAY answer on the rewound branch');
@@ -249,5 +262,16 @@ describe('Codex chats together', () => {
     expect(clientRequests(s, 'thread/resume')[0].params.excludeTurns).toBe(true);
     expect(clientRequests(s, 'config/read')).toHaveLength(3);
     expect(s.state().diverged).toBeNull();
+  });
+
+  it('refuse to continue a conversation Codex no longer has, and say so plainly', async () => {
+    const s = standIn(['resume-part2']);
+    const tokens = new IssuedTokens();
+    const { host } = chats(s, tokens);
+    await expect(host.resume({ threadId: 'a-thread-codex-never-had', model: null, onEvent: () => {} })).rejects.toThrow(
+      /^Codex could not open this chat's conversation again, so the chat cannot continue \(.+\)\. Start a new chat to carry on\.$/,
+    );
+    expect(tokens.isValid(tokens.issued[0])).toBe(false);
+    expect(clientRequests(s, 'turn/start')).toEqual([]);
   });
 });
