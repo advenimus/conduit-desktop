@@ -79,7 +79,7 @@ export interface SearchHit extends ArticleSummary {
   snippet: string;
 }
 
-const MAX_HITS = 25;
+export const MAX_HITS = 25;
 
 function snippetAround(content: string, term: string): string {
   const i = content.toLowerCase().indexOf(term);

@@ -78,10 +78,10 @@ export type IpcRequest =
   | { type: 'WebSessionReload'; payload: { session_id: string } }
   | { type: 'CommandExecute'; payload: { entry_id: string; timeout_ms: number } & VaultField }
   | { type: 'EntryGetInfo'; payload: { id: string; include_notes: boolean } & VaultField }
-  | { type: 'EntryGetDocument'; payload: { id: string } }
+  | { type: 'EntryGetDocument'; payload: { id: string; vault?: unknown } }
   | { type: 'EntryUpdateNotes'; payload: { id: string; notes: string } & VaultField }
-  | { type: 'DocumentCreate'; payload: { name: string; content: string; folder_id: string | null; tags: string[] } }
-  | { type: 'DocumentUpdate'; payload: { id: string; content: string; name: string | null } }
+  | { type: 'DocumentCreate'; payload: { name: string; content: string; folder_id: string | null; tags: string[]; vault?: unknown } }
+  | { type: 'DocumentUpdate'; payload: { id: string; content: string; name: string | null; vault?: unknown } }
   | { type: 'EntryList'; payload: { entry_type: string | null; folder_id: string | null; tags: string[] | null; limit: number | null } & VaultField }
   | { type: 'EntrySearch'; payload: { query: string; entry_type: string | null; limit: number | null } & VaultField }
   | { type: 'SshKeyGenerate'; payload: { name: string; type: 'ed25519' | 'rsa' | 'ecdsa'; bits: number | null; curve: string | null; comment: string | null; tags: string[] } & VaultField }
@@ -920,10 +920,10 @@ export class ConduitClient {
     });
   }
 
-  async entryGetDocument(id: string): Promise<Record<string, unknown>> {
+  async entryGetDocument(id: string, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'EntryGetDocument',
-      payload: { id },
+      payload: { id, ...vaultArg({ vault }) },
     });
   }
 
@@ -939,10 +939,11 @@ export class ConduitClient {
     content: string,
     folderId: string | null,
     tags: string[],
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'DocumentCreate',
-      payload: { name, content, folder_id: folderId, tags },
+      payload: { name, content, folder_id: folderId, tags, ...vaultArg({ vault }) },
     });
   }
 
@@ -950,10 +951,11 @@ export class ConduitClient {
     id: string,
     content: string,
     name: string | null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'DocumentUpdate',
-      payload: { id, content, name },
+      payload: { id, content, name, ...vaultArg({ vault }) },
     });
   }
 

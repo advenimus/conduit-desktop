@@ -10,6 +10,11 @@ const VAULT_TOOLS = [
   'secret_create', 'secret_rotate', 'secret_commit', 'secret_discard', 'secret_capture', 'secret_reveal',
 ];
 
+const DOCUMENT_AND_KNOWLEDGE_TOOLS = [
+  'document_read', 'document_create', 'document_update', 'kb_context', 'kb_search', 'kb_read', 'kb_write', 'kb_log',
+  'kb_verify', 'kb_archive', 'kb_import_notes', 'kb_dismiss_migration',
+];
+
 const SESSION_VAULT_TOOLS = ['connection_open_entry', 'connection_list'];
 const TYPING_TOOLS = ['terminal_execute', 'terminal_send_keys', 'rdp_type', 'vnc_type', 'website_type', 'website_fill_input'];
 
@@ -21,6 +26,14 @@ describe('agent instructions teach the vault parameter', () => {
       expect(text).toMatch(/`vault`/);
       expect(text).toMatch(/skipped_vaults/);
       expect(text).not.toContain('— ');
+    });
+
+    it(`${file} says on every document and knowledge base tool that it takes a vault`, () => {
+      expect(text).toMatch(/kb_search covers every open vault/);
+      for (const tool of DOCUMENT_AND_KNOWLEDGE_TOOLS) {
+        const line = text.split('\n').find((l) => l.startsWith(`- **${tool}**`));
+        expect([tool, line]).toEqual([tool, expect.stringMatching(/vault \(its id or name|vault names one/)]);
+      }
     });
 
     it(`${file} says on every entry and credential tool that it takes a vault`, () => {

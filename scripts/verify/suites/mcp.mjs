@@ -854,7 +854,32 @@ async function twoVaults(ctx) {
   ctx.checkEqual(notes.notes, 'Written by an agent in the first vault', 'the write landed in the first vault while the second is in front');
   ctx.step('writes named the vault they changed');
 
+  await twoVaultsKnowledge(ctx, mcp, { first, second, FIRST, SECOND });
   await twoVaultSessions(ctx, device, mcp, { FIRST, SECOND, firstSsh, secondSsh });
+}
+
+/** Documents and knowledge articles in two open vaults: each call names its vault; a knowledge search covers both. */
+async function twoVaultsKnowledge(ctx, mcp, { first, second, FIRST, SECOND }) {
+  const doc = await mcp.call('document_create', { name: 'v2-runbook', content: 'Restart the second web server.', vault: 'McpSecond' });
+  ctx.checkEqual(doc.vault, SECOND, 'document_create says which vault it saved to');
+  const read = await mcp.call('document_read', { entry_id: doc.id, vault: SECOND.id });
+  ctx.checkEqual([read.content, read.vault], ['Restart the second web server.', SECOND], 'document_read reads the document from the vault it names');
+  ctx.checkEqual(errorCode(await mcp.callRaw('document_read', { entry_id: doc.id })), 'VAULT_REQUIRED', 'document_read without vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('document_update', { entry_id: doc.id, content: 'x', vault: FIRST.id })), 'NOT_FOUND', 'a document of the other vault is not changed');
+  ctx.step('the agent wrote and read a document by naming its vault');
+
+  const article = (entry, vault, text) => mcp.call('kb_write', { scope: 'asset', entry_id: entry.id, kind: 'troubleshooting', title: `v2 dns ${text}`, content: `Flush dns on ${text}.`, vault });
+  const a1 = await article(first, FIRST.id, 'first');
+  const a2 = await article(second, 'McpSecond', 'second');
+  ctx.checkEqual([a1.vault, a2.vault], [FIRST, SECOND], 'kb_write says which vault each article was saved to');
+  const hits = await mcp.call('kb_search', { query: 'v2 dns' });
+  ctx.checkEqual(hits.results.map((h) => [h.title, h.vault]).sort(), [['v2 dns first', FIRST], ['v2 dns second', SECOND]], 'kb_search with no vault covers both vaults, each hit naming its vault');
+  ctx.checkEqual(hits.skipped_vaults, [], 'no open vault was skipped by kb_search');
+  ctx.checkEqual((await mcp.call('kb_read', { article_id: a2.id, vault: 'McpSecond' })).vault, SECOND, 'kb_read reads the article from the vault it names');
+  ctx.checkEqual(errorCode(await mcp.callRaw('kb_read', { article_id: a1.id })), 'VAULT_REQUIRED', 'kb_read without vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('kb_read', { article_id: a1.id, vault: SECOND.id })), 'NOT_FOUND', 'an article of the other vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('kb_log', { entry_id: first.id, text: 'x' })), 'VAULT_REQUIRED', 'kb_log without vault is refused');
+  ctx.step('knowledge calls named their vault, a search covered both, and a missing or wrong vault was refused');
 }
 
 /** Sessions of two open vaults: each is opened from its vault, listed with it, and types its own vault's secrets. */

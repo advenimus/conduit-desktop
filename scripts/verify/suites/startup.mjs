@@ -374,9 +374,12 @@ async function teamStartup(ctx) {
   const tv = await createTeamVault(d, team, `Startup team ${ctx.run.shortId}`);
   await ctx.ui.invoke(d, 'startup_vault_set', { kind: 'team', teamVaultId: tv.id });
   ctx.checkEqual(readDeviceSettings(d).startup_vault, { kind: 'team', teamVaultId: tv.id }, 'the team vault is the startup vault');
-  const r = await relaunch(ctx, d);
+  // The team open is held, so the opening screen stays up until the harness has seen it.
+  const r = await relaunch(ctx, d, { env: { CV_HOLD_IPC: 'team_vault_open' } });
+  await ctx.ui.waitForText(r.d, 'Go to Vault Hub', { timeoutMs: 60_000 });
+  ctx.check((await ctx.ui.bodyText(r.d)).includes('Connecting to team vault...'), 'the opening screen had "Go to Vault Hub"');
+  await ctx.ui.mainEval(r.d, () => globalThis.__cvReleaseIpc('team_vault_open'), undefined, { label: 'release the team open' });
   const watched = await watchScreens(r.d, async (screen) => screen === 'main' && (await ctx.ui.invoke(r.d, 'vault_get_type')) === 'team', { intervalMs: 50 });
-  ctx.check(watched.texts.some((t) => t.includes('Connecting to team vault...') && t.includes('Go to Vault Hub')), 'the opening screen had "Go to Vault Hub"');
   ctx.check(!watched.seen.includes('hub'), `no Vault Hub on the way (${watched.seen.join(' > ')})`);
   await ctx.shot(r.d, 'team-opened');
 }
