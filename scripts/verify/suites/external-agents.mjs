@@ -185,5 +185,7 @@ export default {
     { id: 'switch-off-refuses', title: 'With "Allow external agents" off (the default) an outside program is refused with the message; on, it connects and stays on after a restart; off again, it is refused', needsBackend: false, run: switchOffRefuses },
     { id: 'activity-names-the-agent', title: "An outside program's call shows in Settings > Agent activity under the name it gave itself, marked self-declared", needsBackend: false, run: activityNamesTheAgent },
     { id: 'one-mode-for-all', title: 'With the switch on, one approval mode covers every external agent and starts at Ask for changes', needsBackend: false, run: oneModeForAll },
+    // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
+    { id: 'terminal-chat-gated', title: 'A terminal chat is gated like an external agent, and with "Allow external agents" off it behaves as the setting says', pending: 'needs terminal chats' },
   ],
 };

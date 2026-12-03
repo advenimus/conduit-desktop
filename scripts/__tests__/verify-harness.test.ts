@@ -323,6 +323,38 @@ describe('the trust suite', () => {
   });
 });
 
+describe('the chats suite', () => {
+  it('runs its stand-in checks without the backend and lists every chat check still to build as pending', async () => {
+    const real = await runner.loadSuites();
+    const suite = real.find((s) => s.id === 'chats');
+    expect(suite?.optIn).toBeUndefined();
+    const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
+    expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
+      ['provider-check-on-stand-ins', false],
+      ['refuses-device-without-stand-ins', false],
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
+      'send-and-reply',
+      'tool-call-asks',
+      'saved-across-restart',
+      'restart-shows-paused',
+      'codex-reply',
+      'codex-saved-across-restart',
+      'rewind-branch',
+      'lock-vault-in-use',
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
+  });
+
+  it('the approvals and external-agents suites hold the chat checks they will run as pending', async () => {
+    const real = await runner.loadSuites();
+    const pendingIds = (id: string) =>
+      ((real.find((s) => s.id === id)?.scenarios ?? []) as Array<Scenario & { pending?: string }>).filter((sc) => sc.pending).map((sc) => sc.id);
+    expect(pendingIds('approvals')).toEqual(['chat-modes', 'answer-from-needs-you', 'codex-chat-approvals']);
+    expect(pendingIds('external-agents')).toEqual(['terminal-chat-gated']);
+  });
+});
+
 const { mcpServerEnv } =(await import('../verify/lib/mcp.mjs' as string)) as {
   mcpServerEnv(device: { home: string; socketPath: string }, parentEnv: Record<string, string | undefined>): Record<string, string>;
 };

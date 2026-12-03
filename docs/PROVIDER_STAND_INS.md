@@ -61,7 +61,9 @@ runs the stand-in instead, through `spawn`, `spawnSync`, `execFile` and `execFil
 points `CLAUDE_CONFIG_DIR` and `CODEX_HOME` into the stand-in folder. This switch lives in the
 harness's launcher (`scripts/verify/lib/provider-redirect.mjs`), never in the app. A device launched
 without it starts whatever is installed, as before, so a chat scenario must always pass
-`standIns.env`. The `smoke` suite's `provider-stand-ins` scenario checks the switch end to end.
+`standIns.env`; wrap its run in `onProviderStandIns` (`scripts/verify/lib/chat-guard.mjs`), which fails
+the scenario before a device without that env starts. The `smoke` suite's `provider-stand-ins` scenario
+checks the switch end to end, and the `chats` suite (`npm run verify:chats`) holds the chat scenarios.
 
 ## What fails loudly
 
