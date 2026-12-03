@@ -106,12 +106,12 @@ function questionOf(open: OpenVault<unknown>): QuestionVault {
   return { id, name: vaultNameOf(open) };
 }
 
-/** One open vault, by its registry id. Every read checks it is still that vault and still open. */
-export function namedVault<V>(state: RequestVaultState, id: string): RequestVault<V> {
-  const chosen = state.openVaults.get(id);
+/** One open vault of the registry. Every read checks it is still that vault and still open. */
+export function namedVault<V>(state: RequestVaultState, chosen: OpenVault<unknown>): RequestVault<V> {
+  const { id } = chosen;
   const current = (): OpenVault<unknown> | null => {
     const now = state.openVaults.get(id);
-    return now !== null && chosen !== null && now.vault === chosen.vault && isOpenNow(now) ? now : null;
+    return now !== null && now.vault === chosen.vault && isOpenNow(now) ? now : null;
   };
   const unlocked = (): V | null => (current()?.vault as V | undefined) ?? null;
   return {
@@ -130,14 +130,14 @@ export function namedVault<V>(state: RequestVaultState, id: string): RequestVaul
       const open = current();
       return open === null ? null : { ...questionOf(open), kind: open.kind };
     },
-    ref: () => (chosen === null ? null : { kind: chosen.kind, vaultId: id }),
+    ref: () => ({ kind: chosen.kind, vaultId: id }),
     locked: (message) => {
       const reason = state.openVaults.get(id)?.lockReason as LockedReasonCode | null | undefined;
       if (reason) return { type: 'Error', payload: { code: VAULT_LOCKED_CODE, message: lockedMessageOf(reason), reason } };
       return errorResponse(VAULT_LOCKED_CODE, message);
     },
     hasConflict: (entryId) => {
-      if (chosen?.kind !== 'personal' || current() === null || state.appSync === undefined) return false;
+      if (chosen.kind !== 'personal' || current() === null || state.appSync === undefined) return false;
       try {
         return state.appSync.hasConflictForEntry(entryId, id);
       } catch (err) {
@@ -186,8 +186,7 @@ interface VaultRequest {
   readonly payload?: Record<string, unknown>;
 }
 
-function refusalOf(choice: Extract<VaultChoice, { kind: 'refused' }>): IpcResponse {
-  const payload = choice.reason === undefined ? { code: choice.code, message: choice.message } : { code: choice.code, message: choice.message, reason: choice.reason };
+function refusalOf({ kind: _kind, ...payload }: Extract<VaultChoice, { kind: 'refused' }>): IpcResponse {
   return { type: 'Error', payload };
 }
 
@@ -198,7 +197,7 @@ export function chooseRequestVault<V>(request: VaultRequest, state: RequestVault
   const choice = chooseVault(request.payload?.vault, use, state.openVaults.list().map(optionOf));
   switch (choice.kind) {
     case 'refused': return { kind: 'refused', response: refusalOf(choice) };
-    case 'named': return { kind: 'reached', vault: namedVault(state, choice.id) };
+    case 'named': return { kind: 'reached', vault: namedVault(state, state.openVaults.get(choice.id) as OpenVault<unknown>) };
     case 'every': return { kind: 'reached', vault: everyVault(state) };
     default: return { kind: 'reached', vault: frontVault(state) };
   }
@@ -206,7 +205,7 @@ export function chooseRequestVault<V>(request: VaultRequest, state: RequestVault
 
 function labelOfVault(state: RequestVaultState, ref: SessionVault): string {
   const open = state.openVaults.get(ref.vaultId);
-  return open === null || open.kind !== ref.kind ? 'a vault that is not open' : `the vault ${listedVaults([optionOf(open)])}`;
+  return open === null ? 'a vault that is not open' : `the vault ${listedVaults([optionOf(open)])}`;
 }
 
 /**
@@ -216,10 +215,11 @@ function labelOfVault(state: RequestVaultState, ref: SessionVault): string {
  */
 export function pairingRefusal(request: VaultRequest, state: RequestVaultState, reached: RequestVault<ReachedVault>): IpcResponse | null {
   if (reached.kind !== 'named') return null;
-  const vault = reached.unlocked();
-  const ref = reached.ref();
-  if (vault === null || ref === null) return reached.locked('The vault is locked. Ask the user to unlock it in Conduit.');
-  const label = reached.reached()[0].label as VaultLabel;
+  const [reach] = reached.reached();
+  if (reach === undefined) return reached.locked('The vault is locked. Ask the user to unlock it in Conduit.');
+  const { vault } = reach;
+  const label = reach.label as VaultLabel;
+  const ref = reached.ref() as SessionVault;
   for (const id of entryIdsOf(request)) {
     const session = state.mcpConnections.get(id);
     if (session?.origin.vault && !sameVault(session.origin.vault, ref)) {
