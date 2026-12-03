@@ -18,9 +18,13 @@ const EXTERNAL_AGENT_MODES: ReadonlyArray<{ value: ExternalAgentMode; label: str
 ];
 
 const EXTERNAL_AGENT_MODE_HELP =
-  "One mode for every external agent. Ask: every action needs your OK, even looking. Ask for changes: looking is free, " +
+  "One mode for every external agent and every terminal chat. Ask: every action needs your OK, even looking. Ask for changes: looking is free, " +
   "changes need your OK. Full auto: actions run without asking. Always-ask actions, like deleting an entry or revealing " +
   "a secret, ask in every mode.";
+
+const ALLOW_EXTERNAL_AGENTS_HELP =
+  "While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode. " +
+  "Terminal chats work with this off, because Conduit starts them itself. Their actions still follow the external agent approval mode.";
 
 export default function AiTab({ settings, setSettings }: TabProps) {
   const engineAvailability = useAiStore((s) => s.engineAvailability);
@@ -94,7 +98,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
 
       <SettingsRow
         title="Allow external agents"
-        description="While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode."
+        description={ALLOW_EXTERNAL_AGENTS_HELP}
         toggle={
           <Switch
             label="Allow external agents"

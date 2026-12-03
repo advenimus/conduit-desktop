@@ -335,12 +335,12 @@ describe('TerminalManager session counts', () => {
     }
   });
 
-  it('starts an agent terminal with the extra environment and reports when it ends, whether it exits or is closed', () => {
+  it('starts an agent terminal with exactly the environment it is given and reports when it ends, whether it exits or is closed', () => {
     const manager = new TerminalManager(() => null);
     try {
       const ended: string[] = [];
       manager.createAgentTerminal({ command: 'claude', env: { CONDUIT_AGENT_TOKEN: 't1' }, onExit: () => ended.push('first') });
-      expect(fakes.state.lastOpts).toMatchObject({ command: 'claude', env: { CONDUIT_AGENT_TOKEN: 't1' } });
+      expect(fakes.state.lastOpts).toMatchObject({ command: 'claude', env: { CONDUIT_AGENT_TOKEN: 't1' }, inheritEnv: false });
       fakes.state.lastPty!.exit(0);
       expect(ended).toEqual(['first']);
 

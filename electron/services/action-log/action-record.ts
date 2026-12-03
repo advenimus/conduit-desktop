@@ -31,7 +31,7 @@ const APPROVALS: readonly RecordedApproval[] = [
   'none_needed', 'not_asked', 'once', 'asset_in_chat', 'denied', 'mode_ask', 'mode_ask_for_changes', 'mode_full_auto',
 ];
 const TOOL_CLASSES: readonly ToolClass[] = ['look', 'act', 'always-ask'];
-const CALLERS: readonly Caller[] = ['conduit', 'outside'];
+const CALLERS: readonly Caller[] = ['conduit', 'terminal', 'outside'];
 const VAULT_KINDS = ['personal', 'team'] as const;
 
 /** Codes for a request Conduit's own rules stopped before it ran. */

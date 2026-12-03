@@ -69,6 +69,17 @@ without it starts whatever is installed, as before, so a chat scenario must alwa
 the scenario before a device without that env starts. The `smoke` suite's `provider-stand-ins` scenario
 checks the switch end to end, and the `chats` suite (`npm run verify:chats`) holds the chat scenarios.
 
+## In a terminal pane
+
+Started with no arguments, as a terminal chat starts them, `claude` and `codex` run a small terminal
+mode (`terminal.mjs`) instead of a recording. It reads the MCP config Conduit wrote in its working
+folder (`.mcp.json` for Claude, `.codex/config.toml` for Codex), starts Conduit's server the way the
+real program does (Claude Code passes its own environment plus the config's; Codex only a few basic
+variables, the config's and those named in `env_vars`), and calls a tool when the line
+`call <tool> <json arguments>` is typed. The state log gets a `terminal` entry (working folder and
+variable names, never values) and a `tool-call` entry per call. The live suite's switch also covers
+`node-pty`, so a terminal chat in a test device always runs the stand-in.
+
 ## What fails loudly
 
 A stand-in stops with a clear message (Claude: an error result, then the SDK throws; Codex: a

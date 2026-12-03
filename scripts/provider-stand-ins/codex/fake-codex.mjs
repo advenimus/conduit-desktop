@@ -12,6 +12,7 @@ import { pinnedVersions } from '../errors.mjs';
 import { writeStateFile } from '../state-file.mjs';
 import { compareClientMessage } from './match.mjs';
 import { configReadAnswer, loadCodexTape } from './tape.mjs';
+import { runTerminal } from '../terminal.mjs';
 
 const EXIT_DIVERGED = 3;
 
@@ -25,17 +26,20 @@ if (args.includes('--version') || args.includes('-V')) {
   process.stdout.write(`${version}\n`);
   process.exit(0);
 }
-if (!stateFile || args[0] !== 'app-server') {
-  process.stderr.write('[codex stand-in] only `codex app-server` and `codex --version` are recorded\n');
-  process.exit(2);
-}
-
 const readState = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 function updateState(fn) {
   const state = readState();
   fn(state);
   writeStateFile(stateFile, state);
   return state;
+}
+
+if (stateFile && args.length === 0) {
+  await runTerminal({ program: 'codex', log: (entry) => updateState((s) => s.log.push(entry)) });
+}
+if (!stateFile || args[0] !== 'app-server') {
+  process.stderr.write('[codex stand-in] only `codex app-server` and `codex --version` are recorded\n');
+  process.exit(2);
 }
 
 const send = (msg) => new Promise((resolve) => process.stdout.write(`${JSON.stringify(msg)}\n`, () => resolve()));

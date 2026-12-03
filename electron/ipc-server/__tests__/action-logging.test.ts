@@ -14,6 +14,7 @@ function setup(over: Partial<ActionLogging> = {}) {
     now: () => clock,
     newId: () => 'id-1',
     callerOf: () => 'outside',
+    conduitNameOf: () => null,
     admitted: () => true,
     userId: () => 'user-1',
     vault: () => ({ id: '/v/work.conduit', name: 'work', kind: 'personal' }),
@@ -84,6 +85,12 @@ describe('logging a request', () => {
     const { logging, written } = setup();
     await logRequest({ type: 'EntryList', payload: {} }, logging, async () => OK);
     expect(written[0].agent).toEqual({ caller: 'outside', name: null, self_declared: true });
+  });
+
+  it('names a terminal chat by the name Conduit gave it, not the name its program declares', async () => {
+    const { logging, written } = setup({ callerOf: () => 'terminal', conduitNameOf: () => 'Codex terminal chat' });
+    await logRequest(request(), logging, async () => OK);
+    expect(written[0].agent).toEqual({ caller: 'terminal', name: 'Codex terminal chat', self_declared: false });
   });
 
   it('answers the request even when the record cannot be written', async () => {

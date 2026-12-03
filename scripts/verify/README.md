@@ -390,8 +390,12 @@ before anything starts, a device whose env is not from a `ctx.providerStandIns(.
 same scenario, and after launch checks in the device's main process that the launcher's provider
 switch is on. A restart passes the same `standIns.env` again (`restartDevice(ctx, d, { env })`).
 Devices are `ch1` and up; new scenarios keep the `ch` prefix. The switch covers `spawn`, `spawnSync`,
-`execFile` and `execFileSync`, and puts the stand-ins first on the device's PATH; a `node-pty`
-terminal reaches them only through that PATH.
+`execFile`, `execFileSync` and `node-pty`'s `spawn` (a terminal chat, recorded with `terminal: true`),
+and puts the stand-ins first on the device's PATH. Started with no arguments in a terminal, a
+stand-in runs its terminal mode (`scripts/provider-stand-ins/terminal.mjs`): typing
+`call <tool> <json>` makes it call Conduit's tool through the MCP server the app configured, and
+`standIns.claude.state().log` shows each start (`terminal`, with variable names only) and call
+(`tool-call`).
 
 ### Settings file (`lib/settings-file.mjs`)
 

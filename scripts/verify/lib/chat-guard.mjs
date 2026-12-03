@@ -11,7 +11,8 @@ function switchIsOn(ctx, device, binDir) {
     device,
     (_electron, expected) =>
       process.env.CV_PROVIDER_STAND_INS === expected &&
-      ['spawn', 'spawnSync', 'execFile', 'execFileSync'].every((name) => process.getBuiltinModule('node:child_process')[name].name === 'redirectProvider'),
+      ['spawn', 'spawnSync', 'execFile', 'execFileSync'].every((name) => process.getBuiltinModule('node:child_process')[name].name === 'redirectProvider') &&
+      process.getBuiltinModule('node:module').createRequire(process.env.CV_MAIN_JS)('node-pty').spawn.name === 'redirectProvider',
     binDir,
     { label: 'check the provider switch' },
   );

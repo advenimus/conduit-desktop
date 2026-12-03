@@ -59,6 +59,7 @@ export const securityParts = [
   'electron/services/ai/providers/sign-in.ts',
   'electron/services/ai/codex/codex-chat-settings.ts',
   'electron/services/ai/codex/codex-server-requests.ts',
+  'electron/services/ai/terminal-chat-launch.ts',
   'electron/services/secure-store/sealed-lines.ts',
   'electron/services/chats/saved-chats.ts',
   'electron/services/chats/chat-record.ts',

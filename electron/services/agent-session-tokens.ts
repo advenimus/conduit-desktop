@@ -10,12 +10,21 @@ export const AGENT_TOKEN_ENV = 'CONDUIT_AGENT_TOKEN';
 
 const TOKEN_BYTES = 32;
 
-export class AgentSessionTokens {
-  private readonly live = new Set<string>();
+/**
+ * Who holds a token. A native chat's tool calls are approved inside the chat. A terminal chat runs
+ * the provider's own program, which Conduit cannot see inside, so its calls are approved like an
+ * external agent's, under the name Conduit gave it.
+ */
+export type TokenHolder = { readonly kind: 'chat' } | { readonly kind: 'terminal'; readonly name: string };
 
-  issue(): string {
+const CHAT: TokenHolder = { kind: 'chat' };
+
+export class AgentSessionTokens {
+  private readonly live = new Map<string, TokenHolder>();
+
+  issue(holder: TokenHolder = CHAT): string {
     const token = randomBytes(TOKEN_BYTES).toString('hex');
-    this.live.add(token);
+    this.live.set(token, holder);
     return token;
   }
 
@@ -24,12 +33,26 @@ export class AgentSessionTokens {
   }
 
   isValid(raw: unknown): boolean {
-    return typeof raw === 'string' && this.live.has(raw);
+    return this.holderOf(raw) !== null;
+  }
+
+  /** The holder of a live token; null for anything else. */
+  holderOf(raw: unknown): TokenHolder | null {
+    return typeof raw === 'string' ? (this.live.get(raw) ?? null) : null;
   }
 
   /** A token for an agent Conduit is about to start: add `env` to its environment, call `release` when it ends. */
   forNewAgent(): AgentLaunchToken {
-    const token = this.issue();
+    return this.launch(CHAT);
+  }
+
+  /** A token for a terminal chat Conduit is about to start, named as its questions and log show it. */
+  forTerminalChat(name: string): AgentLaunchToken {
+    return this.launch({ kind: 'terminal', name });
+  }
+
+  private launch(holder: TokenHolder): AgentLaunchToken {
+    const token = this.issue(holder);
     return { env: { [AGENT_TOKEN_ENV]: token }, release: () => this.revoke(token) };
   }
 }

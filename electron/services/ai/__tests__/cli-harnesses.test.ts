@@ -3,7 +3,6 @@ import path from 'node:path';
 import {
   ENGINE_TYPES,
   getHarness,
-  getLaunchSpec,
   isKnownEngineType,
   mcpSetupCommand,
   projectMcpConfigFiles,
@@ -28,11 +27,6 @@ describe('cli harness catalog', () => {
     }
     expect(isKnownEngineType('not-a-real-engine')).toBe(false);
     expect(isKnownEngineType('')).toBe(false);
-  });
-
-  it('maps each engine to the interactive CLI launch spec', () => {
-    expect(getLaunchSpec('claude-code')).toEqual({ command: 'claude', args: [] });
-    expect(getLaunchSpec('codex')).toEqual({ command: 'codex', args: [] });
   });
 
 });

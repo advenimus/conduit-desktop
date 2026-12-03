@@ -25,6 +25,8 @@ export interface ActionLogging {
   readonly now: () => number;
   readonly newId: () => string;
   readonly callerOf: (request: LoggedRequest) => Caller;
+  /** The name Conduit gave the caller when it started it (a terminal chat), or null. */
+  readonly conduitNameOf: (request: LoggedRequest) => string | null;
   /** False when the "Allow external agents" switch refuses the request: its record reads nothing from the vault. */
   readonly admitted: (caller: Caller) => boolean;
   readonly userId: () => string | null;
@@ -61,7 +63,7 @@ function factsBefore(request: LoggedRequest, logging: ActionLogging): Before {
     at: logging.now(),
     userId: read('account', logging.userId),
     caller,
-    agentName: agent?.client ? agentDisplayName(agent) : null,
+    agentName: logging.conduitNameOf(request) ?? (agent?.client ? agentDisplayName(agent) : null),
     requestType: request.type,
     toolClass: read('tool class', () => logging.classOf(request)),
     vault: read('vault', logging.vault),
