@@ -47,8 +47,17 @@ describe('secure store', () => {
     store.available = false;
     expect(await secureStoreAvailable(store)).toBe(false);
     store.isAsyncEncryptionAvailable = async () => {
-      throw new Error('no keyring');
+      throw new RangeError('no keyring');
     };
     expect(await secureStoreAvailable(store)).toBe(false);
+    expect(console.warn).toHaveBeenCalledWith('[secure-store] the secure store could not say whether it is available', { name: 'RangeError' });
+  });
+
+  it('names a failure that is not an Error plainly in the log', async () => {
+    store.isAsyncEncryptionAvailable = async () => {
+      throw 'keyring gone';
+    };
+    expect(await secureStoreAvailable(store)).toBe(false);
+    expect(console.warn).toHaveBeenCalledWith(expect.any(String), { name: 'Error' });
   });
 });
