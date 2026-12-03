@@ -94,6 +94,12 @@ describe('what a question about a tool call names', () => {
     expect(call).toMatchObject({ toolClass: 'always-ask', vault: { name: 'Work and Clinic' }, targetId: null, detail: { tool: 'echo', summary: 'hello' } });
   });
 
+  it('reads a session named as session_id as it is, and only names connection_id as the session when session_id is not given', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('echo', { session_id: 's-1' }, state)).detail.target).toBe('web-01');
+    expect(asked(describeToolCall('echo', { session_id: 's-1', connection_id: 'gone' }, state)).detail.target).toBe('web-01');
+  });
+
   it('names no asset for a session or entry it cannot find', () => {
     const { state } = setup();
     expect(asked(describeToolCall('terminal_read_pane', { connection_id: 'gone', vault: 'Work' }, state)).detail.target).toBeNull();
