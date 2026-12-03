@@ -29,7 +29,7 @@ import {
   parseReadScreenRequest,
   parseSendKeysRequest,
 } from './terminal-requests.js';
-import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
+import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
 import { describeRequest } from './request-detail.js';
@@ -166,7 +166,7 @@ async function answerRequest(
   if (mismatch) return mismatch;
 
   const agent = parseAgentIdentity(request.agent);
-  const gate = { caller, agentName: agentDisplayName(agent), connection: { stopped: signal, waiting } };
+  const gate = { caller, agentName: conduitNameOf(request, externalAgents) ?? agentDisplayName(agent), connection: { stopped: signal, waiting } };
   const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => dispatchRequest(r, state, agent, reached);
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>

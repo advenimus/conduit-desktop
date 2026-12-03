@@ -8,6 +8,8 @@ import { cancelSettings, externalAgentModeShown, setAllowExternalAgents, setExte
 import { askAndAnswer, pendingQuestions } from '../lib/approval-flows.mjs';
 import { readDeviceSettings } from '../lib/settings-file.mjs';
 import { activityFilesHold, agentActivity, agentActivityRows } from '../lib/agent-activity.mjs';
+import { onProviderStandIns } from '../lib/chat-guard.mjs';
+import { invoke } from '../lib/ui.mjs';
 
 const PASSWORD = 'verify-external-password-1';
 
@@ -177,6 +179,102 @@ async function oneModeForAll(ctx) {
   ctx.step('quit and reopened: the mode stayed Ask');
 }
 
+const TERMINAL_CHAT = '[data-cv-terminal-chat]';
+const STRAY_KEY = 'verify-stray-key-not-real';
+
+/** The terminal chat's pane id, once its program runs. */
+function terminalSession(device) {
+  return device.page.evaluate((css) => document.querySelector(`${css} [data-agent-session]`)?.getAttribute('data-agent-session') ?? null, TERMINAL_CHAT);
+}
+
+/** Types `line` and Enter into the terminal chat, as the user would at its prompt. */
+function typeInTerminal(device, sessionId, line) {
+  return invoke(device, 'terminal_write', { sessionId, data: [...Buffer.from(`${line}\r`)] });
+}
+
+const terminalStarts = (standIns) => standIns.claude.state().log.filter((e) => e.kind === 'terminal');
+const toolCalls = (standIns) => standIns.claude.state().log.filter((e) => e.kind === 'tool-call');
+
+/** Types `call <tool> <args>` into the terminal chat and waits for the stand-in to log the answer. */
+async function callFromTerminal(ctx, device, standIns, sessionId, tool, args = {}) {
+  const before = toolCalls(standIns).length;
+  await typeInTerminal(device, sessionId, `call ${tool} ${JSON.stringify(args)}`);
+  return ctx.waitFor(() => toolCalls(standIns)[before] ?? null, { timeoutMs: 60_000, label: `the terminal chat's ${tool} call ends` });
+}
+
+/**
+ * A terminal chat runs the provider's own program (a stand-in) in a terminal pane in the Chat tab. With
+ * "Allow external agents" off, as on a fresh install, it still uses Conduit's tools, because Conduit
+ * started it and gave it its own token, while an outside program stays refused. Its calls go through
+ * the external agent approval mode (Ask for changes: looking runs, acting asks over the window) under
+ * the name Conduit gave it, and the log says Conduit started it. A stray API key never reaches it.
+ */
+async function terminalChatGated(ctx) {
+  const { flows } = ctx;
+  const standIns = ctx.providerStandIns({ claude: ['mode-ask'] });
+  const device = await ctx.launchDevice('ch20', {
+    env: { ...standIns.env, ANTHROPIC_API_KEY: STRAY_KEY },
+    settings: { allow_external_agents: undefined, external_agent_mode: undefined },
+  });
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'ch20'), PASSWORD);
+  const entry = await flows.addEntry(device, { name: 'ch20 web server', host: '10.70.0.20' });
+
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.clickText(device, 'Start in a terminal instead', { exact: true });
+  const sessionId = await ctx.ui.waitFor(() => terminalSession(device), { label: 'the terminal chat runs its program' });
+  const strip = await device.page.evaluate((css) => document.querySelector(`${css} [data-cv-terminal-chat-strip]`)?.innerText ?? '', TERMINAL_CHAT);
+  ctx.check(strip.includes('No rewind') && strip.includes('No session cards'), `the strip lists what a terminal chat lacks: ${JSON.stringify(strip)}`);
+  ctx.check(strip.includes('Works with "Allow external agents" off. Its actions follow the external agent approval mode: Ask for changes.'), 'the strip says it works with the switch off, under the external agent approval mode');
+
+  const starts = (await ctx.providerSpawns(device)).filter((s) => s.terminal);
+  // React's development double mount starts the pane's program twice and ends the first at once.
+  ctx.check(starts.length > 0 && starts.every((s) => s.program === 'claude' && s.args.length === 0), `the terminal pane started Claude with no arguments, and the switch ran the stand-in: ${JSON.stringify(starts)}`);
+  ctx.check(starts[0].command.startsWith('/'), `the program was started by the full path the install check found (${starts[0].command})`);
+  const started = await ctx.waitFor(
+    () => terminalStarts(standIns).filter((e) => !processGone(e.pid)).at(-1) ?? null,
+    { label: 'the stand-in runs in the terminal' },
+  );
+  ctx.check(started.envNames.includes('CONDUIT_AGENT_TOKEN'), 'the program got its terminal chat token');
+  ctx.check(!started.envNames.includes('ANTHROPIC_API_KEY'), `the stray API key did not reach the program (${started.envNames.join(' ')})`);
+  ctx.step(`terminal chat started: ${starts[0].command}`);
+
+  const outside = await connectExternalAgent(ctx, device);
+  ctx.checkEqual((await outsideCall(outside)).outcome, 'refused', 'an outside program is still refused with the switch off');
+
+  const look = await callFromTerminal(ctx, device, standIns, sessionId, 'entry_list');
+  ctx.check(!look.isError && look.text.includes(entry.name), `with the switch off the terminal chat's Look call ran without asking: ${look.text.slice(0, 120)}`);
+  ctx.checkEqual(await pendingQuestions(device), [], 'nothing was asked for looking');
+
+  const denied = await askAndAnswer(device, () => callFromTerminal(ctx, device, standIns, sessionId, 'local_shell_create'), 'Deny', { timeoutMs: 60_000 });
+  ctx.checkEqual(denied.question?.request.agent_name, 'Claude terminal chat', 'the Act call asked over the window, naming the terminal chat');
+  ctx.check(denied.result.isError && denied.result.text.includes('did not allow'), `Deny refused it: ${denied.result.text.slice(0, 120)}`);
+  await ctx.shot(device, 'terminal-chat');
+  const allowed = await askAndAnswer(device, () => callFromTerminal(ctx, device, standIns, sessionId, 'local_shell_create'), 'Allow once', { timeoutMs: 60_000 });
+  ctx.check(allowed.question !== null && !allowed.result.isError, `Allow once ran it: ${allowed.result.text.slice(0, 120)}`);
+  ctx.step('Ask for changes covers the terminal chat: Look runs, Act asks over the window');
+
+  const records = (await agentActivity(device)).page.items.filter((r) => r.tool === 'entry_list' || r.tool === 'local_shell_create');
+  ctx.checkEqual(
+    records.map((r) => [r.tool, r.agent.caller, r.agent.name, r.agent.self_declared, r.result]).map(String).sort(),
+    [
+      ['entry_list', 'outside', outside.name, true, 'refused'],
+      ['entry_list', 'terminal', 'Claude terminal chat', false, 'ran'],
+      ['local_shell_create', 'terminal', 'Claude terminal chat', false, 'denied'],
+      ['local_shell_create', 'terminal', 'Claude terminal chat', false, 'ran'],
+    ].map(String).sort(),
+    'the activity log names the terminal chat as Conduit started it',
+  );
+
+  // The allowed local shell opened in a tab of its own; the terminal chat is still in the Chat tab.
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.clickText(device, 'Open as a normal chat', { exact: true });
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await ctx.waitFor(() => processGone(started.pid), { timeoutMs: 10_000, label: "the terminal chat's program ends" });
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the stand-in saw nothing unexpected');
+  ctx.step('"Open as a normal chat" ended the program and opened a normal chat');
+}
+
 export default {
   id: 'external-agents',
   title: 'Programs outside Conduit using its tools',
@@ -186,6 +284,6 @@ export default {
     { id: 'activity-names-the-agent', title: "An outside program's call shows in Settings > Agent activity under the name it gave itself, marked self-declared", needsBackend: false, run: activityNamesTheAgent },
     { id: 'one-mode-for-all', title: 'With the switch on, one approval mode covers every external agent and starts at Ask for changes', needsBackend: false, run: oneModeForAll },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
-    { id: 'terminal-chat-gated', title: 'A terminal chat is gated like an external agent, and with "Allow external agents" off it behaves as the setting says', pending: 'needs terminal chats' },
+    { id: 'terminal-chat-gated', title: 'A terminal chat works with "Allow external agents" off and is gated like an external agent: Look runs, Act asks over the window', needsBackend: false, run: onProviderStandIns(terminalChatGated) },
   ],
 };

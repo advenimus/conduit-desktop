@@ -19,19 +19,27 @@ export function providerOf(command) {
 
 /**
  * Patches `childProcess` (the node:child_process module object) so provider programs start from
- * `binDir`. Every redirected start is pushed to `record` as { program, command, args }. Returns false
- * and changes nothing when `binDir` is empty.
+ * `binDir`. Every redirected start is pushed to `record` as { program, command, args }. `pty`, the
+ * node-pty module, gets the same switch on `spawn`, so a terminal chat runs the stand-in even when the
+ * app found the program by its full path; those starts are recorded with `terminal: true`. Returns
+ * false and changes nothing when `binDir` is empty.
  */
-export function installProviderRedirect(childProcess, binDir, record = []) {
+export function installProviderRedirect(childProcess, binDir, record = [], pty = null) {
   if (!binDir) return false;
-  const target = (command, args) => {
+  const target = (command, args, extra = {}) => {
     const program = providerOf(command);
     if (program === null) return command;
     const standIn = path.join(binDir, program);
     if (!fs.existsSync(standIn)) throw new Error(`This test device has no ${program} stand-in (CV_PROVIDER_STAND_INS=${binDir})`);
-    record.push({ program, command, args: Array.isArray(args) ? [...args] : [] });
+    record.push({ program, command, args: Array.isArray(args) ? [...args] : [], ...extra });
     return standIn;
   };
+  if (pty) {
+    const original = pty.spawn;
+    pty.spawn = function redirectProvider(file, args, ...rest) {
+      return original.call(this, target(file, args, { terminal: true }), args, ...rest);
+    };
+  }
   for (const name of WRAPPED) {
     const original = childProcess[name];
     const wrapped = function redirectProvider(command, args, ...rest) {

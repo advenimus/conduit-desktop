@@ -29,6 +29,13 @@ describe("AiTab", () => {
     expect(
       screen.getByText(
         "While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode.",
+        { exact: false },
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Terminal chats work with this off, because Conduit starts them itself. Their actions still follow the external agent approval mode.",
+        { exact: false },
       ),
     ).toBeTruthy();
 
@@ -45,7 +52,7 @@ describe("AiTab", () => {
     const select = screen.getByRole("combobox", { name: "External agent approval mode" }) as HTMLSelectElement;
     expect(select.value).toBe("ask_for_changes");
     expect([...select.options].map((o) => o.text)).toEqual(["Ask", "Ask for changes", "Full auto"]);
-    expect(screen.getByText(/One mode for every external agent\./)).toBeTruthy();
+    expect(screen.getByText(/One mode for every external agent and every terminal chat\./)).toBeTruthy();
 
     fireEvent.change(select, { target: { value: "full_auto" } });
     expect(setSettings).toHaveBeenCalledWith({ ...settings, external_agent_mode: "full_auto" });
