@@ -86,6 +86,14 @@ export function signedInApp(signedIn = true) {
     webManager: { listSessions: () => [] },
     getMainWindow: () => mainWindow,
     getActiveVault: () => (teamOpen.has(TEAM_ID) ? team : personal),
+    // The registry holds the personal vault while it is unlocked and the team vault while it is open.
+    openVaults: {
+      list: () => [
+        ...(personal.isUnlocked() ? [{ id: PERSONAL_LINEAGE, kind: 'personal', vault: personal, name: null, teamId: null, lockReason: null }] : []),
+        ...(teamOpen.has(TEAM_ID) ? [{ id: TEAM_ID, kind: 'team', vault: team, name: 'Ops team', teamId: 'team-a', lockReason: null }] : []),
+      ],
+      get: (id: string) => state.openVaults.list().find((o) => o.id === id) ?? null,
+    },
     closeSessionsOf: async (locked: unknown) => void closedSessions.push(locked),
     appSync: {
       hasSession: () => personal.isUnlocked(),
