@@ -9,6 +9,7 @@ import { connectExternalAgent } from '../lib/external-agents.mjs';
 import { readDeviceSettings } from '../lib/settings-file.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
+import { mainEval } from '../lib/ui.mjs';
 import {
   advanceClock,
   clockOffset,
@@ -205,6 +206,81 @@ async function grantAndRemoveScenario(ctx) {
   ctx.step('trust kept across a restart, then removed with one click and no password');
 }
 
+const START_UNLOCK = '[data-cv-start-unlock]';
+const startUnlockRow = (name) => `${START_UNLOCK} [data-cv-start-unlock-vault="${name}"]`;
+const touchIdPrompts = (device) => mainEval(device, () => globalThis.__cvTouchId?.prompts.length ?? null, undefined, { label: 'count Touch ID prompts' });
+
+/** A vault created, given Touch ID if asked, trusted with its password, then locked. Returns its id. */
+async function trustedVaultAt(ctx, device, file, password, { touchId = false, trust = true } = {}) {
+  const { flows, ui } = ctx;
+  await flows.createVault(device, file, password);
+  const { vaults } = await ui.invoke(device, 'open_vaults_list');
+  const vaultId = vaults.find((v) => v.path === file).id;
+  if (touchId) await ui.invoke(device, 'biometric_enable', { vaultId });
+  if (trust) await ui.invoke(device, 'vault_trust_grant', { vaultId, password });
+  await flows.lockVault(device);
+  return vaultId;
+}
+
+const unlockedAt = (ctx, device, file) => ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: file });
+
+/**
+ * After a restart one prompt lists the trusted vaults, and no untrusted one. One Touch ID opens every
+ * trusted vault set up for it, each from its own entry; the one without Touch ID asks for its password.
+ * At the next start, skipping opens nothing: an agent is told the vaults are locked, and the prompt
+ * does not come back in that run. Touch ID answers through the launcher's switch, never the OS.
+ */
+async function startUnlockAfterRestart(ctx) {
+  const { ui } = ctx;
+  const dir = path.dirname(vaultAt(ctx, 'tr6'));
+  const [home, work, old, notes] = ['Home', 'Work', 'Old servers', 'Notes'].map((n) => path.join(dir, `${n}.conduit`));
+  const pw = (name) => `verify-trust-${name.toLowerCase().replace(' ', '-')}-1`;
+  const env = { CV_FAKE_TOUCH_ID: 'success' };
+  const device = await ctx.launchDevice('tr6', { env });
+  await ctx.flows.enterLocalMode(device);
+  await trustedVaultAt(ctx, device, home, pw('Home'), { touchId: true });
+  await trustedVaultAt(ctx, device, work, pw('Work'), { touchId: true });
+  await trustedVaultAt(ctx, device, old, pw('Old servers'));
+  await trustedVaultAt(ctx, device, notes, pw('Notes'), { trust: false });
+  ctx.checkEqual((await ui.invoke(device, 'vault_trust_list')).map((r) => r.path), [home, work, old], 'Home, Work and Old servers are trusted; Notes is not');
+  ctx.step('three trusted vaults (two with Touch ID) and one untrusted, all locked');
+
+  const r1 = await restartDevice(ctx, device, { env });
+  await ui.waitFor(() => ui.exists(r1, START_UNLOCK), { timeoutMs: 60_000, label: 'the start unlock prompt' });
+  const rows = await r1.page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-cv-start-unlock-vault]`)].map((e) => [e.getAttribute('data-cv-start-unlock-vault'), e.innerText]), START_UNLOCK);
+  ctx.checkEqual(rows.map(([n]) => n), ['Home', 'Work', 'Old servers'], 'one prompt lists the trusted vaults, and not Notes');
+  ctx.check(rows[0][1].includes('Touch ID') && rows[1][1].includes('Touch ID') && rows[2][1].includes('Password'), `Home and Work unlock with Touch ID, Old servers with its password: ${JSON.stringify(rows)}`);
+  ctx.checkEqual(await touchIdPrompts(r1), 0, 'nothing asked Touch ID before the click');
+  await ctx.shot(r1, 'start-unlock-prompt');
+
+  await ui.clickText(r1, 'Unlock with Touch ID', { exact: true, selector: `${START_UNLOCK} button` });
+  await ui.waitFor(async () => (await unlockedAt(ctx, r1, home)) && (await unlockedAt(ctx, r1, work)), { label: 'Home and Work open' });
+  ctx.checkEqual(await touchIdPrompts(r1), 1, 'one Touch ID opened both');
+  ctx.checkEqual(await unlockedAt(ctx, r1, old), false, 'Old servers, with no Touch ID, still waits for its password');
+  await ui.waitFor(async () => (await r1.page.evaluate((sel) => document.querySelector(sel)?.innerText ?? '', startUnlockRow('Home'))).includes('Open'), { label: 'Home marked open' });
+  await ctx.shot(r1, 'after-touch-id');
+
+  await ui.typeInto(r1, `${startUnlockRow('Old servers')} input[type="password"]`, pw('Old servers'));
+  await ui.clickText(r1, 'Unlock Old servers', { exact: true, selector: `${START_UNLOCK} button` });
+  await ui.waitFor(async () => !(await ui.exists(r1, START_UNLOCK)), { label: 'the prompt closes once all are open' });
+  ctx.checkEqual(await unlockedAt(ctx, r1, old), true, 'Old servers opened with its password');
+  ctx.checkEqual(await unlockedAt(ctx, r1, notes), false, 'Notes, not trusted, stays locked');
+  ctx.checkEqual(await touchIdPrompts(r1), 1, 'still one Touch ID in all');
+  ctx.step('restart: one prompt, one Touch ID opened Home and Work, Old servers opened with its password');
+
+  const r2 = await restartDevice(ctx, r1, { env });
+  const agent = await connectExternalAgent(ctx, r2);
+  await ui.waitFor(() => ui.exists(r2, START_UNLOCK), { timeoutMs: 60_000, label: 'the prompt at the next start' });
+  await ui.clickText(r2, 'Not now', { exact: true, selector: `${START_UNLOCK} button` });
+  await ui.waitFor(async () => !(await ui.exists(r2, START_UNLOCK)), { label: 'the prompt closes on Not now' });
+  for (const file of [home, work, old]) ctx.checkEqual(await unlockedAt(ctx, r2, file), false, `${path.basename(file)} stays locked after skipping`);
+  ctx.checkEqual((await entryListOutcome(agent)).outcome, VAULT_LOCKED, 'an agent is told the vaults are locked, so its chat waits');
+  ctx.checkEqual(await touchIdPrompts(r2), 0, 'skipping asked no Touch ID');
+  ctx.checkEqual(await ui.invoke(r2, 'start_unlock_begin'), null, 'the prompt does not come back in this run');
+  await ctx.shot(r2, 'skipped');
+  ctx.step('next start: Not now opens nothing and the agent waits on locked vaults');
+}
+
 export default {
   id: 'trust',
   title: 'Trusted vaults and running from the tray',
@@ -214,7 +290,7 @@ export default {
     { id: 'move-the-clock', title: "The main process's clock moves forward, a sleep gap reports suspend and resume, and a restart keeps the moved time", needsBackend: false, run: moveTheClockScenario },
     { id: 'grant-and-remove', title: 'Trust is granted with the master password after a warning, shows its badge, and is removed with one click', needsBackend: false, run: grantAndRemoveScenario },
     { id: 'team-vault-needs-admin', title: 'A team vault can be trusted only when a team admin allows it', pending: 'needs the team admin policy for agent trust' },
-    { id: 'start-unlock-after-restart', title: 'After a restart one prompt lists the trusted vaults; Touch ID opens those set up for it, the rest ask for their password, skipping leaves chats waiting', pending: 'needs the start unlock prompt for trusted vaults' },
+    { id: 'start-unlock-after-restart', title: 'After a restart one prompt lists the trusted vaults; Touch ID opens those set up for it, the rest ask for their password, skipping leaves chats waiting', needsBackend: false, run: startUnlockAfterRestart },
     { id: 'ends-on-sign-out', title: 'Signing out ends trust for every vault on this computer', pending: 'needs trust and its sign-out trigger' },
     { id: 'ends-on-password-change', title: "Changing a vault's master password ends its trust on every computer", pending: 'needs trust and its master password change trigger' },
     { id: 'ends-on-lost-rights', title: 'Leaving the team, or a vault that belongs to another account, ends trust', pending: 'needs trust and its lost rights trigger' },

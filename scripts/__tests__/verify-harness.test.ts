@@ -303,11 +303,11 @@ describe('the trust suite', () => {
       ['restart', false],
       ['move-the-clock', false],
       ['grant-and-remove', false],
+      ['start-unlock-after-restart', false],
       ['web-session-window-closed', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'team-vault-needs-admin',
-      'start-unlock-after-restart',
       'ends-on-sign-out',
       'ends-on-password-change',
       'ends-on-lost-rights',

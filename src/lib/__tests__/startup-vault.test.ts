@@ -16,6 +16,7 @@ const { useVaultStore } = await import("../../stores/vaultStore");
 const { useStartupVaultStore } = await import("../../stores/startupVaultStore");
 const { useSyncStore } = await import("../../stores/syncStore");
 const { useAuthStore } = await import("../../stores/authStore");
+const { useStartUnlockStore } = await import("../../stores/startUnlockStore");
 const { default: FullScreenSpinner } = await import("../../components/common/FullScreenSpinner");
 
 const WORK = "/v/Work.conduit";
@@ -56,6 +57,60 @@ function onUnlockRequest() {
 afterEach(() => {
   document.removeEventListener("conduit:unlock-vault", onUnlockRequest);
   cleanup();
+});
+
+// Before the runStartupVault cases: the last of them leaves a start running that never finishes.
+describe("the start unlock prompt after the startup vaults", () => {
+  const TRUSTED_WORK = { vaultId: "lin-work", name: "Work", path: WORK, touchId: true, open: false };
+  const HOME = { vaultId: "lin-home", name: "Home", path: "/v/Home.conduit", touchId: false, open: false };
+
+  beforeEach(() => {
+    useStartUnlockStore.setState({ vaults: null, errors: {}, busy: false });
+  });
+
+  it("lists the trusted vaults still locked once the startup vaults are done", async () => {
+    replies.vault_startup_plan = () => ({ kind: "hub" });
+    replies.start_unlock_begin = () => [TRUSTED_WORK, HOME];
+    replies.start_unlock_vaults = () => [TRUSTED_WORK, HOME];
+    await runStartupVault();
+    expect(useStartUnlockStore.getState().vaults).toEqual([TRUSTED_WORK, HOME]);
+  });
+
+  it("a trusted startup vault is asked for in the prompt, not in its own unlock dialog", async () => {
+    replies.vault_startup_plan = () => ({ kind: "personal", path: WORK, name: "Work", auto: false });
+    replies.start_unlock_begin = () => [TRUSTED_WORK];
+    replies.start_unlock_vaults = () => [TRUSTED_WORK];
+    await runStartupVault();
+    expect(unlockRequests).toEqual([]);
+    expect(useStartUnlockStore.getState().vaults).toEqual([TRUSTED_WORK]);
+  });
+
+  it("with several startup vaults, the trusted one is left to the prompt too", async () => {
+    replies.vault_startup_plan = () => ({ kind: "several", steps: [{ kind: "personal", path: WORK, name: "Work", auto: false, vaultId: "lin-work" }], missing: [] });
+    replies.start_unlock_begin = () => [TRUSTED_WORK];
+    replies.start_unlock_vaults = () => [TRUSTED_WORK];
+    await runStartupVault();
+    expect(unlockRequests).toEqual([]);
+    expect(useStartUnlockStore.getState().vaults).toEqual([TRUSTED_WORK]);
+  });
+
+  it("a trusted vault that opened at start by its saved unlock is not asked for; with none locked there is no prompt", async () => {
+    replies.vault_startup_plan = () => ({ kind: "personal", path: WORK, name: "Work", auto: true });
+    replies.vault_auto_unlock = () => ({ ok: true });
+    replies.start_unlock_begin = () => [TRUSTED_WORK];
+    replies.start_unlock_vaults = () => [{ ...TRUSTED_WORK, open: true }];
+    await runStartupVault();
+    expect(useStartUnlockStore.getState().vaults).toBeNull();
+    expect(calls).toContain("start_unlock_end");
+  });
+
+  it("nothing trusted: no prompt", async () => {
+    replies.vault_startup_plan = () => ({ kind: "hub" });
+    replies.start_unlock_begin = () => null;
+    await runStartupVault();
+    expect(useStartUnlockStore.getState().vaults).toBeNull();
+    expect(calls).not.toContain("start_unlock_vaults");
+  });
 });
 
 describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {

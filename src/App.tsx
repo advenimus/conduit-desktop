@@ -54,6 +54,7 @@ import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialo
 import ApprovalDialog from "./components/ai/ApprovalDialog";
 import LockVaultWarning from "./components/vault/LockVaultWarning";
 import TrustVaultDialog from "./components/vault/TrustVaultDialog";
+import StartUnlockDialog from "./components/vault/StartUnlockDialog";
 import { useTrustStore, watchTrust } from "./stores/trustStore";
 import NeedsYouNotices from "./components/chat-list/NeedsYouNotices";
 import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
@@ -1072,6 +1073,7 @@ function App() {
               onSkip={() => setShowDeviceSetup(false)}
             />
           )}
+          <StartUnlockDialog />
           <SyncLayer />
         </div>
       );
@@ -1307,6 +1309,7 @@ function App() {
         <ApprovalDialog />
         <LockVaultWarning />
         <TrustVaultDialog />
+        <StartUnlockDialog />
         <NeedsYouNotices />
 
         <SyncLayer />

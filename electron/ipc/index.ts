@@ -18,6 +18,7 @@ import { registerUpdaterHandlers } from './updater.js';
 import { registerVaultHandlers } from './vault.js';
 import { registerOpenVaultHandlers } from './open-vaults.js';
 import { registerVaultTrustHandlers } from './vault-trust.js';
+import { registerStartUnlockHandlers } from './start-unlock.js';
 import { registerOpenSessionHandlers } from './open-sessions.js';
 import { registerVncHandlers } from './vnc.js';
 import { registerWebHandlers } from './web.js';
@@ -62,6 +63,7 @@ export function registerIpcHandlers(): void {
   registerVaultHandlers();
   registerOpenVaultHandlers();
   registerVaultTrustHandlers();
+  registerStartUnlockHandlers();
   registerOpenSessionHandlers();
 
   // ── Approval commands ───────────────────────────────────────────────

@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { BrowserWindow, Tray, View, app, globalShortcut, ipcMain } from 'electron';
 import { clockFromLaunchEnv } from './movable-clock.mjs';
 import { installProviderRedirect } from './provider-redirect.mjs';
+import { installFakeTouchId } from './fake-touch-id.mjs';
 
 const appData = process.env.CV_APPDATA;
 const mainJs = process.env.CV_MAIN_JS;
@@ -79,6 +80,8 @@ const pty = process.env.CV_PROVIDER_STAND_INS ? createRequire(mainJs)('node-pty'
 if (installProviderRedirect(cp, process.env.CV_PROVIDER_STAND_INS, globalThis.__cvProviderSpawns, pty)) {
   process.env.PATH = \`\${process.env.CV_PROVIDER_STAND_INS}:\${process.env.PATH ?? ''}\`;
 }
+// CV_FAKE_TOUCH_ID=success|cancelled: Touch ID answers so with no OS prompt; __cvTouchId.prompts lists each one.
+globalThis.__cvTouchId = installFakeTouchId(cp, process.env.CV_FAKE_TOUCH_ID);
 syncBuiltinESMExports();
 
 // Toast recorder for the harness: the renderer pushes every toast list to the overlay window over
@@ -209,6 +212,7 @@ export function writeLauncher(root, { version }) {
   fs.writeFileSync(path.join(dir, 'main.mjs'), LAUNCHER_MAIN);
   fs.copyFileSync(path.join(HERE, 'movable-clock.mjs'), path.join(dir, 'movable-clock.mjs'));
   fs.copyFileSync(path.join(HERE, 'provider-redirect.mjs'), path.join(dir, 'provider-redirect.mjs'));
+  fs.copyFileSync(path.join(HERE, 'fake-touch-id.mjs'), path.join(dir, 'fake-touch-id.mjs'));
   // app.getAppPath() is this directory; the app registers <appPath>/mcp/dist/index.js with agents.
   linkIfMissing(path.join(REPO, 'mcp'), path.join(dir, 'mcp'));
   // The RDP engine looks for its helper under <appPath>/freerdp-helper/bundle.

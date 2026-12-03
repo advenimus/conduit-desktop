@@ -19,7 +19,7 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `move-the-clock` | runs | The main process's clock moves 30 days; an 8 hour sleep reports suspend, then resume 8 hours later; a restart keeps the moved time; the harness's own clock never moves. |
 | `grant-and-remove` | runs | Trust needs the master password and a warning, shows its badge, and goes with one click. |
 | `team-vault-needs-admin` | pending | A team vault can be trusted only when a team admin allows it. |
-| `start-unlock-after-restart` | pending | After a restart one prompt lists the trusted vaults; skipping leaves chats waiting. |
+| `start-unlock-after-restart` | runs | After a restart one prompt lists the trusted vaults and no untrusted one; one Touch ID (answered by the harness, never the OS) opens the two set up for it, the third opens with its password; at the next start Not now opens nothing and an agent is told the vaults are locked. |
 | `ends-on-sign-out` | pending | Signing out ends trust for every vault on this computer. |
 | `ends-on-password-change` | pending | A master password change ends trust on every computer. |
 | `ends-on-lost-rights` | pending | Leaving the team, or a vault of another account, ends trust. |

@@ -41,7 +41,7 @@ function openLineageAt(state: AppState, vaultPath: string): string | null {
 }
 
 /** The stored password was superseded by a change on another device: its entry is useless now. */
-function isSupersededBiometric(err: unknown): boolean {
+export function isSupersededBiometric(err: unknown): boolean {
   return err instanceof PersonalVaultOpenError && err.payload.code === 'VAULT_PASSWORD_CHANGED_ELSEWHERE' && err.payload.deleteBiometric;
 }
 

@@ -47,6 +47,12 @@ export interface BiometricService {
    */
   retrievePassword(vaultKey: string, reason: string): Promise<string>;
 
+  /**
+   * One prompt, then the stored password of each vault named, by key. A vault with no entry, or
+   * one that cannot be read, is left out. Rejects if the user cancels or biometric fails.
+   */
+  retrievePasswords(vaultKeys: readonly string[], reason: string): Promise<Map<string, string>>;
+
   /** Touch ID (or the device passcode) confirms the person, with no stored password involved. */
   authenticate(reason: string): Promise<boolean>;
 
@@ -226,7 +232,26 @@ class MacOSBiometricService implements BiometricService {
       throw new Error('No biometric credential stored for this vault');
     }
 
-    // Prompt for Touch ID / Apple Watch / device passcode
+    await this.promptOrThrow(reason);
+    const password = await this.openStored(vaultKey);
+    if (password === null) throw new Error('Stored biometric credential is corrupted. Please unlock with your password.');
+    return password;
+  }
+
+  async retrievePasswords(vaultKeys: readonly string[], reason: string): Promise<Map<string, string>> {
+    const stored = vaultKeys.filter((key) => fs.existsSync(getEncFilePath(key)));
+    if (stored.length === 0) throw new Error('No biometric credential stored for these vaults');
+    await this.promptOrThrow(reason);
+    const out = new Map<string, string>();
+    for (const key of stored) {
+      const password = await this.openStored(key);
+      if (password !== null) out.set(key, password);
+    }
+    return out;
+  }
+
+  /** Touch ID, Apple Watch or the device passcode. */
+  private async promptOrThrow(reason: string): Promise<void> {
     const result = await runAuthHelper('auth', reason);
     if (result === 'cancelled') {
       throw new Error('Authentication was cancelled');
@@ -234,15 +259,17 @@ class MacOSBiometricService implements BiometricService {
     if (result !== 'success') {
       throw new Error(result.startsWith('error:') ? result.slice(6) : 'Authentication failed');
     }
+  }
 
-    // Auth succeeded — decrypt the stored password
+  /** Only after a prompt succeeded. A corrupted entry is removed so the user isn't stuck; null then. */
+  private async openStored(vaultKey: string): Promise<string | null> {
+    const filePath = getEncFilePath(vaultKey);
     try {
       const encrypted = fs.readFileSync(filePath);
       return await openSecret(safeStorage, encrypted, (sealed) => fs.writeFileSync(filePath, sealed));
     } catch {
-      // Corrupted file — clean it up so the user isn't stuck
       this.removePassword(vaultKey);
-      throw new Error('Stored biometric credential is corrupted. Please unlock with your password.');
+      return null;
     }
   }
 
@@ -286,6 +313,10 @@ class StubBiometricService implements BiometricService {
   }
 
   async retrievePassword(_vaultKey: string, _reason: string): Promise<string> {
+    throw new Error('Biometric unlock is not supported on this platform');
+  }
+
+  async retrievePasswords(_vaultKeys: readonly string[], _reason: string): Promise<Map<string, string>> {
     throw new Error('Biometric unlock is not supported on this platform');
   }
 
