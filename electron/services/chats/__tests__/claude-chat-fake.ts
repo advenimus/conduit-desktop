@@ -13,16 +13,19 @@ export interface FakeQuery {
   prompts(): Promise<string[]>;
   closed: number;
   interrupted: number;
+  /** The models the chat asked Claude to switch to. */
+  modelsSet: Array<string | undefined>;
   query: (args: Recorded) => unknown;
 }
 
-export function fakeQuery(account: unknown = {}): FakeQuery {
+export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQuery {
   const calls: Recorded[] = [];
   const streams: Array<{ queue: Array<IteratorResult<unknown> | Error>; waiting: ((r: IteratorResult<unknown> | Error) => void) | null; seen: string[] }> = [];
   const fake: FakeQuery = {
     calls,
     closed: 0,
     interrupted: 0,
+    modelsSet: [],
     emit: (msg) => push({ value: msg, done: false }),
     finish: (error) => push(error ?? { value: undefined, done: true }),
     async prompts() {
@@ -49,6 +52,8 @@ export function fakeQuery(account: unknown = {}): FakeQuery {
         close: () => { fake.closed += 1; push({ value: undefined, done: true }); },
         accountInfo: async () => account,
         interrupt: async () => { fake.interrupted += 1; },
+        supportedModels: async () => models,
+        setModel: async (model?: string) => { fake.modelsSet.push(model); },
       };
     },
   };

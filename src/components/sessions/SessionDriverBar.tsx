@@ -1,11 +1,16 @@
 import { Button, IconSlot, cx } from "../ui";
 import { drivingOf, handBackSession, takeOverSession, useOpenSession } from "../../lib/sessionDriving";
+import ManualSessionBar from "./ManualSessionBar";
 
-/** Over an agent's session in its full tab: who is driving it, with Take over or Hand back. */
+/**
+ * The one bar over a session's full tab. An agent's session: who is driving it, with Take over or
+ * Hand back. A session the user opened to an asset: Start a chat about it.
+ */
 export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
   const session = useOpenSession(sessionId);
   const driving = drivingOf(session);
-  if (!session || driving.kind === "user") return null;
+  if (!session) return null;
+  if (driving.kind === "user") return <ManualSessionBar sessionId={sessionId} />;
   const user = driving.kind === "taken_over";
 
   return (

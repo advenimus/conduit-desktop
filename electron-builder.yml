@@ -46,8 +46,9 @@ extraResources:
 afterPack: scripts/afterPack.cjs
 # Other programs must not run Conduit's signed binary with a debugger, a preload or a loose app
 # folder: that would read the secret store (saved unlocks, Quick Unlock) with no prompt
-# (docs/AUTO_UNLOCK.md 6.0). runAsNode is still on, though chats no longer use it: they run the user's
-# own Claude Code, not a copy inside the app started with ELECTRON_RUN_AS_NODE.
+# (docs/AUTO_UNLOCK.md 6.0). runAsNode stays on: chats and agents start Conduit's MCP server with
+# this program run as Node (ELECTRON_RUN_AS_NODE), since many users have no Node.js
+# (electron/services/ai/conduit-mcp-launch.ts).
 electronFuses:
   runAsNode: true
   enableNodeOptionsEnvironmentVariable: false

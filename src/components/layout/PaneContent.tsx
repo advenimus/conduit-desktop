@@ -22,7 +22,7 @@ import SessionDriverBar from "../sessions/SessionDriverBar";
 import WatchOnlyGuard from "../sessions/WatchOnlyGuard";
 import { useWatchOnly } from "../../lib/sessionDriving";
 
-/** Session kinds an agent can drive, with the bar that says who drives and the user's input held while it does. */
+/** Session kinds with one bar over their tab (who drives it, or Start a chat about a manual session's asset), the user's input held while an agent drives. */
 const DRIVABLE: ReadonlySet<string> = new Set(["local_shell", "ssh", "rdp", "vnc", "web"]);
 
 function DrivenSession({ sessionId, children }: { sessionId: string; children: ReactNode }) {

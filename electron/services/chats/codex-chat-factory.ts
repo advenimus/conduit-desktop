@@ -55,5 +55,5 @@ class OpensOnFirstMessage implements ProviderChat {
 }
 
 export function codexChatFactory(chats: CodexChatOpener): ProviderChatFactory {
-  return (_chatId, emit) => new OpensOnFirstMessage(() => chats.start({ model: null, onEvent: emit }));
+  return (_chatId, emit, { model }) => new OpensOnFirstMessage(() => chats.start({ model, onEvent: emit }));
 }

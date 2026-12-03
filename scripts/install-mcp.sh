@@ -8,10 +8,14 @@
 #   macOS app:   /Applications/Conduit.app/Contents/Resources/mcp/dist/index.js
 #   Windows app: %LOCALAPPDATA%/Programs/Conduit/resources/mcp/dist/index.js
 #   Linux app:   /opt/Conduit/resources/mcp/dist/index.js
+#
+# An installed app's server runs on the app's own program (ELECTRON_RUN_AS_NODE=1), so it needs no
+# Node.js. A development build runs on node.
 
 set -e
 
 CONDUIT_MCP_ENTRY=""
+CONDUIT_MCP_RUNNER="node"
 
 # Check explicit argument first
 if [ -n "$1" ]; then
@@ -39,9 +43,11 @@ if [ -z "$CONDUIT_MCP_ENTRY" ]; then
     # macOS
     if [ -f "/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js" ]; then
         CONDUIT_MCP_ENTRY="/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js"
+        CONDUIT_MCP_RUNNER="/Applications/Conduit.app/Contents/MacOS/Conduit"
     # Linux
     elif [ -f "/opt/Conduit/resources/mcp/dist/index.js" ]; then
         CONDUIT_MCP_ENTRY="/opt/Conduit/resources/mcp/dist/index.js"
+        CONDUIT_MCP_RUNNER="/opt/Conduit/conduit"
     fi
 fi
 
@@ -50,6 +56,7 @@ if [ -z "$CONDUIT_MCP_ENTRY" ] && [ -n "$LOCALAPPDATA" ]; then
     WIN_PATH="$LOCALAPPDATA/Programs/Conduit/resources/mcp/dist/index.js"
     if [ -f "$WIN_PATH" ]; then
         CONDUIT_MCP_ENTRY="$WIN_PATH"
+        CONDUIT_MCP_RUNNER="$LOCALAPPDATA/Programs/Conduit/Conduit.exe"
     fi
 fi
 
@@ -69,7 +76,7 @@ if [ -z "$CONDUIT_MCP_ENTRY" ]; then
 fi
 
 echo "Installing Conduit MCP server to Claude Code..."
-echo "Entry: node $CONDUIT_MCP_ENTRY"
+echo "Entry: $CONDUIT_MCP_RUNNER $CONDUIT_MCP_ENTRY"
 echo ""
 
 # Check if claude CLI is available
@@ -80,13 +87,14 @@ if ! command -v claude &> /dev/null; then
     echo "Add the following to your Claude Code MCP config:"
     echo ""
     echo "  Name: conduit"
-    echo "  Command: node $CONDUIT_MCP_ENTRY"
+    echo "  Command: \"$CONDUIT_MCP_RUNNER\" \"$CONDUIT_MCP_ENTRY\""
+    if [ "$CONDUIT_MCP_RUNNER" != "node" ]; then echo "  Environment: ELECTRON_RUN_AS_NODE=1"; fi
     echo ""
     exit 0
 fi
 
 # Add to Claude Code
-claude config add mcp conduit --command "node $CONDUIT_MCP_ENTRY"
+claude mcp add conduit -e ELECTRON_RUN_AS_NODE=1 -- "$CONDUIT_MCP_RUNNER" "$CONDUIT_MCP_ENTRY"
 
 echo ""
 echo "Conduit MCP server added to Claude Code!"

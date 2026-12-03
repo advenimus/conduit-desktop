@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process';
 import { findProgram, type FindProgramOptions } from './find-program.js';
 import { buildProviderEnv } from './provider-env.js';
-import { chatStart, providerHelp, PROVIDER_NAMES, type ChatStart, type InstallJudgement } from './provider-help.js';
+import { chatStart, ownKeyHelp, providerHelp, PROVIDER_NAMES, type ChatStart, type InstallJudgement } from './provider-help.js';
 import { TESTED_VERSIONS, judgeVersion, readVersion, type ProviderProgram } from './provider-versions.js';
 import { claudeSignInFromAuthStatus, codexSignInFromAccount, signInLabel, type SignIn } from './sign-in.js';
 import { readCodexAccount } from './codex-account-probe.js';
@@ -24,6 +24,8 @@ export interface ProviderStatus {
   signInLabel: string;
   /** Install, update or sign-in help, or null when nothing is needed. */
   help: string | null;
+  /** How to switch to the user's own API key inside the program, or null. */
+  ownKeyHelp: string | null;
   chatStart: ChatStart;
 }
 
@@ -73,6 +75,7 @@ export async function checkProvider(program: ProviderProgram, options: ProviderC
     signIn,
     signInLabel: signInLabel(program, signIn),
     help: providerHelp(program, install.judgement, signIn),
+    ownKeyHelp: ownKeyHelp(program, install.judgement, signIn),
     chatStart: install.chatStart,
   };
 }

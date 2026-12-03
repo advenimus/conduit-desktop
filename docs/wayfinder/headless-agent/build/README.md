@@ -120,6 +120,7 @@ HITL:
 | [034](issues/034-live-suite-skeleton-chats.md) | Live suite skeleton: chats | 3 | AFK | ready-for-agent | 025, 033 |
 | [035](issues/035-claude-install-check-and-sign-in-method.md) | Claude install check and sign-in method | 3 | AFK | ready-for-agent | 025, 033 |
 | [036](issues/036-tracer-a-claude-chat-streams-a-reply.md) | Tracer: a Claude chat streams a reply | 3 | AFK | ready-for-agent | 034, 035 |
+| [036a](issues/036a-chats-start-their-tool-server-without-node.md) | Chats start their tool server without Node.js | 3 | AFK | ready-for-agent | 036, 044 |
 | [037](issues/037-every-claude-tool-call-asks-the-user.md) | Every Claude tool call asks the user | 3 | AFK | ready-for-agent | 003, 004, 036 |
 | [038](issues/038-approval-modes-and-approval-cards.md) | Approval modes and approval cards | 3 | AFK | needs-owner-decision | 021, 037 |
 | [039](issues/039-needs-you-view-and-in-app-notices.md) | "Needs you" view and in-app notices | 3 | AFK | ready-for-agent | 038 |
@@ -138,7 +139,7 @@ HITL:
 | [052](issues/052-locking-a-vault-that-chats-are-using.md) | Locking a vault that chats are using | 3 | AFK | ready-for-agent | 015, 016, 043 |
 | [053](issues/053-terminal-chats.md) | Terminal chats | 3 | AFK | needs-owner-decision | 007, 008, 036 |
 | [054](issues/054-provider-and-model-per-chat-start-a-chat-about-this-asset.md) | Provider and model per chat; "Start a chat about this asset" | 3 | AFK | ready-for-agent | 027, 044 |
-| [055](issues/055-use-your-own-api-key.md) | Use your own API key | 3 | AFK | needs-owner-decision | 035, 044 |
+| [055](issues/055-use-your-own-api-key.md) | Use your own API key | 3 | AFK | ready-for-agent | 035, 044 |
 | [056](issues/056-prefactor-one-main-window-reference.md) | Prefactor: one main window reference | 4 | AFK | ready-for-agent | None |
 | [057](issues/057-spike-windows-without-a-window.md) | Spike: Windows without a window | 4 | HITL | ready-for-agent | None |
 | [058](issues/058-spike-linux-without-a-window.md) | Spike: Linux without a window | 4 | HITL | ready-for-agent | None |
@@ -199,7 +200,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D7.** What to show for a session opened in a rewound part: it stays live, but its session card is gone from the chat. Gates 047, 048.
 - **D8.** The wording for a chat that reaches all open vaults, including vaults opened later. Gates 051.
 - **D9.** Whether terminal chats need "Allow external agents" on, or work with it off because Conduit starts them itself. They are treated as external agents either way, under the external agent approval mode. Recommendation: they work with the switch off. The user starts them inside Conduit, and Conduit can give them its own session token, so they are not "outside Conduit". Needing the switch would make users open Conduit to every program on the computer just to use the fallback. Gates 053.
-- **D10.** How the own-API-key option is set up, given Conduit never handles provider credentials. Gates 055.
+- **D10.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): Conduit never asks for, stores, shows or forwards an API key. A user who wants their own key signs the provider's program in with it, in that program: `claude auth login --console` for Claude Code (kept as its "/login managed key"), and `codex login --with-api-key` (the key piped on stdin) for Codex (kept in its own auth store). Conduit's environment for the programs keeps dropping every key and token, so a stray key never reaches a chat. Settings, AI shows the active method ("Anthropic API key", "OpenAI API key") through the existing sign-in check, with one line of help per program on how to switch to a key. Gates 055.
 - **D11.** Whether the window shows that trusted vaults stay open after window close and screen lock (today only the tray says how many vaults are open). Gates 066, 072.
 - **D12.** The team admin policy for agent trust: its backend field, its screens, and how much detail the team audit log records for agent actions. Gates 073.
 - **D13.** Windows and Linux specifics for the tray, start at login and key storage. Gates 074, 075.

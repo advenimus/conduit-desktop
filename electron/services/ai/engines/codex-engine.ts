@@ -9,6 +9,7 @@ import { getDataDir, getEnvConfig, getSocketPath } from '../../env-config.js';
 import { agentSessionTokens } from '../../agent-session-tokens.js';
 import { findInstall } from '../providers/provider-check.js';
 import { CodexChats, type CodexChat } from '../codex/codex-chats.js';
+import { conduitMcpLaunch } from '../conduit-mcp-launch.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 
 /** Conduit's own folder for Codex chats, apart from the terminal agent's folder and the user's projects. */
@@ -49,10 +50,11 @@ export function appCodexChats(engineManager: Pick<EngineManager, 'getMcpServerPa
     conduitServer: (tokenEnv) => {
       const mcpPath = engineManager.getMcpServerPath();
       if (!mcpPath) return null;
+      const launch = conduitMcpLaunch(mcpPath);
       return {
-        command: 'node',
-        args: [mcpPath],
-        env: { CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
+        command: launch.command,
+        args: launch.args,
+        env: { ...launch.env, CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
       };
     },
     tokens: agentSessionTokens,

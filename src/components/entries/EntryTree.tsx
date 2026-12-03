@@ -15,6 +15,7 @@ import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import ConfirmDialog from "../common/ConfirmDialog";
 import ConflictDot from "../sync/ConflictDot";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
+import { isAsset, startChatAboutAsset } from "../../lib/startChatAboutAsset";
 import { newEntrySubmenu, newFolderItem, newHereSubmenu, parseCreateAction, runCreateAction } from "./createMenu";
 import { getTypeableActiveSession, typeIntoActiveSession, typeUsernameTabPassword, globalTypeText, globalTypeUsernameTabPassword } from "../../utils/autotype";
 import { toast } from "../common/Toast";
@@ -661,6 +662,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
             });
           }
           items.push({ id: "open_with", label: "Open With", icon: "ellipsis", children: openWithChildren });
+          if (vault && isAsset(node.entryType)) items.push({ id: "start_chat", label: "Start a Chat About This Asset", icon: "messageChatbot" });
         }
         items.push({ id: "view_info", label: "View Info", icon: "infoCircle" });
         items.push({ id: "sep0", label: "", type: "separator" });
@@ -721,6 +723,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         break;
       case "open":
         openEntry(node.id);
+        break;
+      case "start_chat":
+        if (vault) void startChatAboutAsset({ asset: { id: node.id, name: node.name, type: node.entryType ?? "" }, vault: { id: vault.id, name: vault.name } });
         break;
       case "view_info":
         if (node.kind === "folder") openFolderView(node.id);

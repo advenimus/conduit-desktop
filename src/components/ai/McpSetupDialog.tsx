@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "../../lib/electron";
 import { toast } from "../common/Toast";
 import { MCP_TOOL_COMMANDS } from "./mcpCommands";
+import type { McpServerLaunch } from "../../lib/ai-harnesses";
 import { Button, Dialog, IconButton, Spinner } from "../ui";
 
 interface McpSetupDialogProps {
@@ -9,12 +10,12 @@ interface McpSetupDialogProps {
 }
 
 export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
-  const [mcpPath, setMcpPath] = useState<string | null>(null);
+  const [launch, setLaunch] = useState<McpServerLaunch | null>(null);
   const [socketPath, setSocketPath] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    invoke<string>("engine_get_mcp_path").then(setMcpPath).catch(() => {});
+    invoke<McpServerLaunch | null>("engine_get_mcp_launch").then(setLaunch).catch(() => {});
     invoke<string>("engine_get_socket_path").then(setSocketPath).catch(() => {});
   }, []);
 
@@ -54,12 +55,12 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
           An agent you run outside Conduit can use its tools only while Allow external agents is on in Settings, under AI.
         </p>
 
-        {!mcpPath || !socketPath ? (
+        {!launch || !socketPath ? (
           <Spinner size={16} text="Loading MCP path..." className="text-label text-ink-muted" />
         ) : (
           <div className="space-y-2">
             {MCP_TOOL_COMMANDS.map((tool, idx) => {
-              const cmd = tool.command(mcpPath, socketPath);
+              const cmd = tool.command(launch, socketPath);
               const copied = copiedIdx === idx;
               return (
                 <div key={tool.label}>

@@ -36,8 +36,8 @@ standIn.close();
 - The recorded MCP server (`conduit_probe` with `echo`, `list_hosts`, `delete_entry`) is renamed to
   the one server the host configures, so tool names read `mcp__<your server>__echo`. The stand-in
   never starts that server; tool results come from the recording.
-- `standIn.state()` shows what happened: `log` (each launch with its arguments, each prompt, each
-  question and answer) and `diverged` (the first loud failure, or null).
+- `standIn.state()` shows what happened: `log` (each launch with its arguments, the MCP servers the
+  host configured with their environment values hidden, each prompt, each question and answer) and `diverged` (the first loud failure, or null).
 
 Codex: start `<executable> app-server` and talk JSON-RPC over its stdio, as Conduit will. Use the
 thread and turn ids the stand-in hands out. A list of recordings plays one per app-server process,
@@ -126,6 +126,7 @@ real provider.
 | `hook-timeout-blocks-call` | A hook past its timeout blocks the call |
 | `long-wait-40m`, `long-wait-150m` | One approval held for a long time, then allowed |
 | `error-result` | Constructed from `resume-session-at-in-place`: a turn that ends in an error result |
+| `api-key-sign-in` | Constructed from `mode-full-auto`: a chat on the user's own Anthropic API key (`apiKeySource` "/login managed key"), so `claude auth status` answers with an API key sign-in |
 | `defer-and-resume`, `defer-resume-with-message`, `defer-resume-input-closed` | Reference only (the defer hook, which Conduit does not use) |
 | `resume-session-at-in-place` | Reference only (starts in a session recorded elsewhere) |
 
@@ -137,7 +138,7 @@ real provider.
 | `resume-part1`, `resume-part2`, `fork-rewind` | Resume in a new process, then a fork at turn 1 |
 | `process-dies-mid-approval-part1`, `-part2` | Killed with a question open, then the restart |
 | `signed-out` | The real provider with an expired sign-in |
-| `account-read-signed-out`, `account-read-chatgpt` | Constructed from `signed-out`: the install check's `initialize` and `account/read` alone, answered with no login and with a ChatGPT login |
+| `account-read-signed-out`, `account-read-chatgpt`, `account-read-api-key` | Constructed from `signed-out`: the install check's `initialize` and `account/read` alone, answered with no login, with a ChatGPT login and with an API key login |
 
 A constructed recording has `"constructed": true` in its header and says what it was built from.
 

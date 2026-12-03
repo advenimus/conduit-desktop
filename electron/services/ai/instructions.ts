@@ -8,6 +8,7 @@
  */
 
 import { TOOL_REGISTRY } from './tool-registry.js';
+import type { McpServerLaunch } from './conduit-mcp-launch.js';
 
 // ── Reusable instruction sections ────────────────────────────────────────────
 
@@ -190,7 +191,7 @@ export function getChatInstructions(): string {
  * agent working directory. Includes MCP setup and a concise tool reference.
  */
 export function getExternalClaudeMd(opts: {
-  mcpServerPath: string;
+  mcpLaunch: McpServerLaunch;
   socketPath: string;
   conduitEnv: string;
 }): string {
@@ -211,9 +212,10 @@ export function getExternalClaudeMd(opts: {
     ``,
     '```bash',
     `claude mcp add conduit \\`,
+    ...Object.entries(opts.mcpLaunch.env).map(([key, value]) => `  --env ${key}="${value}" \\`),
     `  --env CONDUIT_SOCKET_PATH="${opts.socketPath}" \\`,
     `  --env CONDUIT_ENV="${opts.conduitEnv}" \\`,
-    `  -- node "${opts.mcpServerPath}"`,
+    `  -- ${[opts.mcpLaunch.command, ...opts.mcpLaunch.args].map((part) => `"${part}"`).join(' ')}`,
     '```',
     ``,
     `## Available Tools`,
@@ -229,7 +231,7 @@ export function getExternalClaudeMd(opts: {
  * working directory. Includes MCP configuration and a concise tool reference.
  */
 export function getExternalAgentsMd(opts: {
-  mcpServerPath: string;
+  mcpLaunch: McpServerLaunch;
   socketPath: string;
   conduitEnv: string;
 }): string {
@@ -247,17 +249,18 @@ export function getExternalAgentsMd(opts: {
     `The Conduit MCP server is already registered for this directory in \`.mcp.json\`. If it is unavailable, add this to your MCP config:`,
     ``,
     '```json',
-    `{`,
-    `  "conduit": {`,
-    `    "type": "stdio",`,
-    `    "command": "node",`,
-    `    "args": ["${opts.mcpServerPath}"],`,
-    `    "env": {`,
-    `      "CONDUIT_SOCKET_PATH": "${opts.socketPath}",`,
-    `      "CONDUIT_ENV": "${opts.conduitEnv}"`,
-    `    }`,
-    `  }`,
-    `}`,
+    JSON.stringify(
+      {
+        conduit: {
+          type: 'stdio',
+          command: opts.mcpLaunch.command,
+          args: opts.mcpLaunch.args,
+          env: { ...opts.mcpLaunch.env, CONDUIT_SOCKET_PATH: opts.socketPath, CONDUIT_ENV: opts.conduitEnv },
+        },
+      },
+      null,
+      2,
+    ),
     '```',
     ``,
     `## Available Tools`,

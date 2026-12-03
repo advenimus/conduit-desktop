@@ -55,6 +55,19 @@ describe("SessionDriverBar", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("session_hand_back", { sessionId: "s-dc" }));
   });
 
+  it("is the one bar over a session tab: a manual asset session gets Start a chat, an agent's session does not", () => {
+    const asset: OpenSession = { ...MANUAL, sessionId: "s-asset", vault: { kind: "personal", vaultId: "lineage-1" } };
+    useOpenSessionsStore.setState({ sessions: [AGENTS, asset] });
+    const { container, rerender } = render(<SessionDriverBar sessionId="s-asset" />);
+    expect(container.querySelectorAll("[data-cv-manual-session-bar]")).toHaveLength(1);
+    expect(bar()).toBeNull();
+    expect(screen.getByRole("button", { name: "Start a chat about nas-01" })).toBeTruthy();
+
+    rerender(<SessionDriverBar sessionId="s-dc" />);
+    expect(container.querySelectorAll("[data-cv-manual-session-bar]")).toHaveLength(0);
+    expect(container.querySelectorAll("[data-cv-session-driver]")).toHaveLength(1);
+  });
+
   it("tells the user when the session could not be taken over", async () => {
     answer = false;
     render(<SessionDriverBar sessionId="s-dc" />);
