@@ -16,6 +16,7 @@ import { deniedMessage } from '../../ipc-server/external-agent-gate.js';
 import type { PassBook } from './tool-call-passes.js';
 import type { ChatEvent, QuestionTakenDown } from './chat-events.js';
 import type { ChatApprovals, ChatCall } from './chat-approvals.js';
+import type { RestartAnswers } from './restart-answers.js';
 
 /** The MCP server name Claude sees; its tools read mcp__conduit__<tool>. */
 export const CONDUIT_SERVER = 'conduit';
@@ -50,9 +51,11 @@ export interface ChatToolApprovalDeps {
   readonly rules: Pick<ChatApprovals, 'decide' | 'offersAsset' | 'allowAsset' | 'modeOf'>;
   /** Records the chat's questions in its events, so a saved chat can ask them again after a restart. */
   readonly emit?: (event: ChatEvent) => void;
+  /** Answers the user gave after a restart, each covering the agent's next same call once. */
+  readonly restart?: Pick<RestartAnswers, 'take' | 'drop'>;
 }
 
-const NO_VAULT = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
+export const NO_VAULT = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
 const CHAT_ENDED = 'This chat has ended.';
 
 const deny = (message: string): PermissionResult => ({ behavior: 'deny', message });
@@ -91,7 +94,8 @@ export class ChatToolApproval {
     const kind = outcome === 'ask_always' ? 'always_ask' : 'normal';
     this.deps.emit?.({ type: 'question', id, tool, input, kind, vault, detail: call.detail });
 
-    const answer = await this.deps.queue.ask(
+    const carried = this.deps.restart?.take(chatId, { tool, input, vaultId: vault.id, kind }) ?? null;
+    const answer = carried ?? await this.deps.queue.ask(
       {
         kind,
         vault,
@@ -127,6 +131,7 @@ export class ChatToolApproval {
 
   turnEnded(): void {
     this.deps.passes.closeAll();
+    this.deps.restart?.drop(this.deps.chat().id);
   }
 
   /** The chat closed or its Claude process ended: its questions go away and nothing more runs. */
@@ -135,6 +140,7 @@ export class ChatToolApproval {
     this.endedBy = reason;
     this.stop.abort();
     this.deps.passes.release();
+    this.deps.restart?.drop(this.deps.chat().id);
     this.deps.queue.denyForChat(this.deps.chat().id, CHAT_ENDED);
   }
 }

@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { pausedChat, workingAtEnd } from '../chat-pause.js';
+import type { ChatEvent } from '../chat-events.js';
+
+const VAULT = { id: 'vault-a', name: 'Home' };
+const said = (text: string): ChatEvent => ({ type: 'user_message', text, id: `id-${text}` });
+const call = (id: string, name = 'mcp__conduit__echo', input: unknown = { text: id }): ChatEvent => ({ type: 'tool_call', id, name, input });
+const asked = (id: string, tool = 'echo'): Extract<ChatEvent, { type: 'question' }> => ({
+  type: 'question',
+  id,
+  tool,
+  input: { text: id },
+  kind: 'normal',
+  vault: VAULT,
+  detail: { type: 'tool_call', tool, tool_class: 'act', target: 'Router admin', summary: `Click ${id}` },
+});
+const ended: ChatEvent = { type: 'turn_ended', outcome: 'done' };
+
+describe('a chat that was working when the record ends', () => {
+  it('was working while a reply was in flight: a message, its reply streaming, or a call running', () => {
+    expect(workingAtEnd([said('hi')])).toBe(true);
+    expect(workingAtEnd([said('hi'), { type: 'text_delta', text: 'wor' }])).toBe(true);
+    expect(workingAtEnd([said('hi'), { type: 'thinking' }])).toBe(true);
+    expect(workingAtEnd([said('hi'), call('t1')])).toBe(true);
+    expect(workingAtEnd([said('hi'), call('t1'), { type: 'tool_result', id: 't1', output: 'ok', isError: false }])).toBe(true);
+    expect(workingAtEnd([said('hi'), call('t1'), asked('t1')])).toBe(true);
+    expect(workingAtEnd([said('hi'), call('t1'), asked('t1'), { type: 'question_answered', id: 't1', choice: 'once', note: null }])).toBe(true);
+    expect(workingAtEnd([said('hi'), call('t1'), asked('t1'), { type: 'question_taken_down', id: 't1', reason: 'agent_stopped' }])).toBe(true);
+  });
+
+  it('was not working once the reply ended, the chat ended, or the chat went back or switched', () => {
+    expect(workingAtEnd([])).toBe(false);
+    expect(workingAtEnd([said('hi'), ended])).toBe(false);
+    expect(workingAtEnd([said('hi'), { type: 'turn_ended', outcome: 'error', message: 'no' }])).toBe(false);
+    expect(workingAtEnd([said('hi'), { type: 'ended', message: 'Claude stopped.' }])).toBe(false);
+    expect(workingAtEnd([said('hi'), ended, { type: 'rewound', id: 'p1', messageId: 'id-hi', at: 1 }])).toBe(false);
+    expect(workingAtEnd([said('hi'), ended, { type: 'switched_back', id: 'p1', at: 1 }])).toBe(false);
+  });
+
+  it('looks past what is said outside a reply: notes, the sign-in, the model, the mode, the conversation and This asset answers', () => {
+    const outside: ChatEvent[] = [
+      { type: 'notice', text: 'note' },
+      { type: 'sign_in', label: 'Claude subscription' },
+      { type: 'model', current: null, choices: [] },
+      { type: 'approval_mode', mode: 'ask' },
+      { type: 'conversation', id: 'session-1', model: null },
+      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:1', tool_class: 'act' },
+    ];
+    expect(workingAtEnd([said('hi'), ...outside])).toBe(true);
+    expect(workingAtEnd([said('hi'), ended, ...outside])).toBe(false);
+  });
+});
+
+describe('what a paused chat says', () => {
+  it('is nothing for a chat that was not working', () => {
+    expect(pausedChat([said('hi'), ended])).toBeNull();
+  });
+
+  it('names the question that was waiting, as it was asked', () => {
+    const question = asked('t1');
+    const paused = pausedChat([said('hi'), call('t1'), question]);
+    const { type: _type, ...waiting } = question;
+    expect(paused?.questions).toEqual([waiting]);
+  });
+
+  it('names only the questions still open in the reply that was running', () => {
+    const paused = pausedChat([
+      said('one'),
+      call('t0'),
+      asked('t0'),
+      ended,
+      said('two'),
+      call('t1'),
+      asked('t1'),
+      { type: 'question_answered', id: 't1', choice: 'once', note: null },
+      call('t2'),
+      asked('t2'),
+      call('t3'),
+      asked('t3'),
+      { type: 'question_taken_down', id: 't3', reason: 'agent_stopped' },
+    ]);
+    expect(paused?.questions.map((q) => q.id)).toEqual(['t2']);
+  });
+
+  it('has no question when the chat was working with none waiting', () => {
+    expect(pausedChat([said('hi'), { type: 'text_delta', text: 'wor' }])).toEqual({ questions: [], sessions: [] });
+  });
+
+  it('lists the sessions the chat opened and did not close itself, by name when its question named one', () => {
+    const opened = (id: string, session: string): ChatEvent[] => [
+      call(id, 'mcp__conduit__connection_open', { entry_id: id }),
+      asked(id, 'connection_open'),
+      { type: 'question_answered', id, choice: 'once', note: null },
+      { type: 'tool_result', id, output: JSON.stringify({ id: session }), isError: false },
+    ];
+    const paused = pausedChat([
+      said('hi'),
+      ...opened('t1', 'sess-1'),
+      ...opened('t2', 'sess-2'),
+      call('t3', 'local_shell_create', {}),
+      { type: 'tool_result', id: 't3', output: JSON.stringify({ session_id: 'sess-3' }), isError: false },
+      call('t4', 'mcp__conduit__connection_close', { connection_id: 'sess-2' }),
+      { type: 'tool_result', id: 't4', output: '{}', isError: false },
+      call('t5'),
+    ]);
+    expect(paused?.sessions).toEqual([{ id: 'sess-1', name: 'Router admin' }, { id: 'sess-3', name: null }]);
+  });
+});

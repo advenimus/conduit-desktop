@@ -33,7 +33,9 @@ import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { chatApprovals } from './chats/chat-approvals.js';
-import { claudeChatFactory } from './chats/claude-chat-factory.js';
+import { claudeChatFactory, claudeChatResumer } from './chats/claude-chat-factory.js';
+import { askAgain } from './chats/restart-question.js';
+import { restartAnswers } from './chats/restart-answers.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
 import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
@@ -228,13 +230,15 @@ export class AppState {
       scrub: () => openVaultsScrub(this.openVaults),
       now: () => Date.now(),
     }));
+    const describe = (tool: string, input: Record<string, unknown>) => describeToolCall(tool, input, this);
+    const claudeChats = {
+      mcpServerPath: () => this.engineManager.getMcpServerPath(),
+      dataDir: () => this.getDataDir(),
+      approvals: () => ({ describe, asksItself: callAsksItself, queue: this.approvalQueue }),
+    };
     this.chatHost = new ChatHost(
       {
-        claude: claudeChatFactory({
-          mcpServerPath: () => this.engineManager.getMcpServerPath(),
-          dataDir: () => this.getDataDir(),
-          approvals: () => ({ describe: (tool, input) => describeToolCall(tool, input, this), asksItself: callAsksItself, queue: this.approvalQueue }),
-        }),
+        claude: claudeChatFactory(claudeChats),
         codex: codexChatFactory(codexChats),
       },
       (envelope) => {
@@ -245,11 +249,19 @@ export class AppState {
       },
       randomUUID,
       recorder.started,
-      { codex: codexChatResumer(codexChats) },
+      { claude: claudeChatResumer(claudeChats), codex: codexChatResumer(codexChats) },
       {
         now: () => Date.now(),
         // A session the user took over is theirs now, so a rewind leaves it open.
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
+        askAgain: (chat, provider, question, emit, stopped) =>
+          askAgain(
+            { describe, queue: this.approvalQueue, rules: chatApprovals, restart: restartAnswers, agentName: provider === 'claude' ? 'Claude' : 'Codex' },
+            chat,
+            question,
+            emit,
+            stopped,
+          ),
       },
       chatApprovals,
     );

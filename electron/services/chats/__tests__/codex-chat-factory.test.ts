@@ -196,5 +196,36 @@ describe('a saved Codex chat continuing', () => {
     expect(fork.closed).toBe(1);
     expect(events).toEqual([]);
   });
-});
 
+  it('lets go of its thread while idle, and resumes the same thread with the next message', async () => {
+    const started = new FakeCodexChat();
+    const resumed = new FakeCodexChat();
+    const resumedOn: string[] = [];
+    let onEvent: (e: ChatEvent) => void = () => {};
+    const chat = codexChatFactory({
+      start: async (options) => {
+        onEvent = options.onEvent;
+        return started;
+      },
+      resume: async (options) => {
+        resumedOn.push(options.threadId);
+        return { chat: resumed, turns: [] };
+      },
+      fork: async () => {
+        throw new Error('not in this test');
+      },
+      listTurns: async () => [],
+    })('chat-1', () => {}, { model: null });
+    await chat.send('one');
+    onEvent({ type: 'conversation', id: 'thread-1', model: null });
+    started.running = true;
+    chat.suspend!();
+    expect(started.closed).toBe(0);
+    started.running = false;
+    chat.suspend!();
+    expect(started.closed).toBe(1);
+    await chat.send('two');
+    expect(resumedOn).toEqual(['thread-1']);
+    expect(resumed.sent).toEqual(['two']);
+  });
+});

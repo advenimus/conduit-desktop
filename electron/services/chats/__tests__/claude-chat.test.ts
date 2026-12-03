@@ -102,6 +102,7 @@ describe('the reply as chat events', () => {
     await settle();
     expect(events).toEqual([
       { type: 'user_message', text: 'remember', id: expect.any(String) },
+      { type: 'conversation', id: 's-1', model: null },
       { type: 'thinking' },
       { type: 'text_delta', text: 'P' },
       { type: 'text_delta', text: 'ELICAN' },
@@ -127,6 +128,7 @@ describe('the reply as chat events', () => {
     fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', is_error: true, content: [{ type: 'text', text: 'not run' }] }] }, session_id: 's-1', parent_tool_use_id: null });
     await settle();
     expect(events.slice(1)).toEqual([
+      { type: 'conversation', id: 's-1', model: null },
       { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__echo', input: { text: 'hi' } },
       { type: 'tool_result', id: 'toolu_1', output: 'not run', isError: true },
     ]);
@@ -421,5 +423,113 @@ describe('the model of a Claude chat', () => {
     const plain = fakeQuery();
     await chatWith(plain).chat.send('hello');
     expect('model' in plain.calls[0].options).toBe(false);
+  });
+});
+
+describe('a Claude chat across a restart', () => {
+  const result = { type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 's-1' };
+
+  it("records the Claude session it is on as the chat's conversation, once, so a saved chat can continue on it", async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake, { model: 'haiku' });
+    await chat.send('one');
+    fake.emit(assistant('msg_1', [{ type: 'text', text: 'ok' }]));
+    fake.emit(result);
+    await settle();
+    await chat.send('two');
+    fake.emit(result);
+    await settle();
+    expect(events.filter((e) => e.type === 'conversation')).toEqual([{ type: 'conversation', id: 's-1', model: 'haiku' }]);
+    expect(events.findIndex((e) => e.type === 'conversation')).toBeLessThan(events.findIndex((e) => e.type === 'text_delta'));
+  });
+
+  it('opens a saved session on its own, with the same options, and takes the next message there', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake, { resume: { current: { sessionId: 's-1', messageIds: ['m1'] }, firstMessage: 'Set up the VPN', hidden: new Map() } });
+    await chat.open();
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0].options).toMatchObject({ resume: 's-1', strictMcpConfig: true, tools: [], settingSources: [], permissionMode: 'default' });
+    expect(fake.calls[0].options).not.toHaveProperty('resumeSessionAt');
+    expect(fake.calls[0].options).not.toHaveProperty('forkSession');
+    expect(await fake.prompts()).toEqual([]);
+    await chat.send('carry on');
+    fake.emit(result);
+    await settle();
+    expect(fake.calls).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'conversation')).toEqual([]);
+  });
+
+  it('names its questions after the first message the user wrote before the restart', async () => {
+    const fake = fakeQuery();
+    const queue = new ApprovalQueue();
+    const { chat } = chatWith(fake, {
+      resume: { current: { sessionId: 's-1', messageIds: ['m1'] }, firstMessage: 'Set up the VPN', hidden: new Map() },
+      toolApproval: (token, chatRef) =>
+        new ChatToolApproval({
+          chat: chatRef,
+          agentName: 'Claude',
+          describe: (tool) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, assetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: null } }),
+          asksItself: () => false,
+          queue,
+          passes: new ToolCallPasses().register(token, chatRef),
+          rules: new ChatApprovals(),
+        }),
+    });
+    await chat.send('carry on');
+    void (fake.calls[0].options.canUseTool as (n: string, i: unknown, o: unknown) => Promise<unknown>)('mcp__conduit__echo', {}, { signal: new AbortController().signal, suggestions: [], toolUseID: 't1' });
+    await settle();
+    expect(queue.listPending()[0].chat).toEqual({ id: 'chat-1', name: 'Set up the VPN' });
+  });
+
+  it('switches back to a hidden part it had before the restart, on that part’s session', async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake, { resume: { current: { sessionId: 's-fork', messageIds: [] }, firstMessage: 'one', hidden: new Map([['part-1', { sessionId: 's-1', messageIds: ['m1'] }]]) } });
+    await chat.switchBack('part-1');
+    await chat.send('back again');
+    expect(fake.calls[0].options.resume).toBe('s-1');
+  });
+});
+
+describe('an idle Claude chat', () => {
+  const CHOICES_SDK = [{ value: 'haiku', displayName: 'Haiku', description: 'Fastest' }];
+
+  it('stops its process without ending the chat, and the next message resumes the same session', async () => {
+    const fake = fakeQuery({}, CHOICES_SDK);
+    const { chat, events, released } = chatWith(fake);
+    await chat.send('one');
+    fake.emit({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 's-1' });
+    await settle();
+    chat.suspend();
+    await settle();
+    expect(fake.closed).toBe(1);
+    expect(released).toEqual(['token-1']);
+    expect(events.some((e) => e.type === 'ended')).toBe(false);
+    await chat.send('two');
+    expect(fake.calls).toHaveLength(2);
+    expect(fake.calls[1].options.resume).toBe('s-1');
+    expect(await fake.prompts()).toEqual(['two']);
+  });
+
+  it('does not stop a reply that is running', async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake);
+    await chat.send('one');
+    chat.suspend();
+    expect(fake.closed).toBe(0);
+    expect(chat.running).toBe(true);
+  });
+
+  it('still changes the model while stopped, for the next reply', async () => {
+    const fake = fakeQuery({}, CHOICES_SDK);
+    const { chat, events } = chatWith(fake);
+    await chat.send('one');
+    fake.emit({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 's-1' });
+    await settle();
+    chat.suspend();
+    await chat.setModel('haiku');
+    expect(events.at(-1)).toEqual({ type: 'model', current: 'haiku', choices: [{ value: 'haiku', label: 'Haiku', description: 'Fastest' }] });
+    await chat.send('two');
+    expect(fake.calls[1].options.model).toBe('haiku');
+    await expect(chat.setModel('gpt-6-luna')).rejects.toThrow('Claude does not offer that model in this chat.');
   });
 });
