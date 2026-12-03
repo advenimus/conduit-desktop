@@ -164,6 +164,7 @@ describe("AppShell words", () => {
       "New chat",
       "No chats yet",
       "Resize vaults",
+      "Scheduled",
       "Search chats",
       "Vaults",
     ]);
@@ -185,6 +186,7 @@ describe("AppShell words", () => {
       "New chat",
       "No chats yet",
       "Resize vaults",
+      "Scheduled",
       "Search chats",
       "Show in this panel",
       "Vaults",

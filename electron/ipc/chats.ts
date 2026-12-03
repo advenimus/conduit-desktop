@@ -64,6 +64,8 @@ export interface ChatListItem {
   running: boolean;
   /** Not open here, and its record ends while it was working: Conduit closed under it. It waits for Continue. */
   paused: boolean;
+  /** The scheduled chat this chat is a run of; null for a chat the user started. */
+  scheduleId: string | null;
 }
 
 export interface ChatListAnswer {
@@ -236,6 +238,7 @@ async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
       live: deps.host.isOpen(c.header.chatId),
       running: deps.host.isRunning(c.header.chatId),
       paused: c.working && !deps.host.isOpen(c.header.chatId),
+      scheduleId: c.scheduleId,
     }));
   return { status: await deps.saved.status(), damaged, chats: items };
 }

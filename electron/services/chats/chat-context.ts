@@ -1,5 +1,5 @@
-// What a new chat is told ahead of the user's first message: the asset it is about, or a summary
-// carried over from a chat on the other provider. Pure: no Node or DOM imports, so both sides share it.
+// What a new chat is told ahead of the user's first message: the asset it is about, a summary
+// carried over from a chat on the other provider, or that it is a run of a scheduled chat. Pure: no Node or DOM imports, so both sides share it.
 
 import type { ChatProvider, ChatTranscript } from './chat-events.js';
 
@@ -9,7 +9,9 @@ export type ChatContext =
       asset: { id: string; name: string; type: string };
       vault: { id: string; name: string };
     }
-  | { kind: 'carry_over'; from: ChatProvider; summary: string };
+  | { kind: 'carry_over'; from: ChatProvider; summary: string }
+  /** Only the main process's scheduler starts a chat with this; the window cannot send it. */
+  | { kind: 'scheduled'; name: string };
 
 const TYPE_NAMES: Readonly<Record<string, string>> = { ssh: 'SSH', rdp: 'RDP', vnc: 'VNC', web: 'web', command: 'command' };
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
@@ -18,6 +20,13 @@ const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 
 const quoted = (name: string): string => JSON.stringify(name.replace(/\s+/g, ' ').trim());
 
 function preamble(context: ChatContext): string {
+  if (context.kind === 'scheduled') {
+    return [
+      `Context from Conduit: this chat is a run of the scheduled chat ${quoted(context.name)}, started by itself on a timer.`,
+      'The user may not be watching. When an action needs their OK, Conduit asks them and the run waits for the answer.',
+      'The instructions they saved follow.',
+    ].join(' ');
+  }
   if (context.kind === 'carry_over') {
     return [
       `Context from Conduit: this chat carries on from a chat with ${PROVIDER_NAMES[context.from]}. A summary of that chat follows.`,
@@ -42,6 +51,7 @@ export function withContext(context: ChatContext, text: string): string {
 
 /** The context as the user sees it on their first message. */
 export function contextLabel(context: ChatContext): string {
+  if (context.kind === 'scheduled') return `Scheduled run of ${context.name}`;
   if (context.kind === 'carry_over') return `Summary of the ${PROVIDER_NAMES[context.from]} chat`;
   return `About ${context.asset.name} in ${context.vault.name}`;
 }

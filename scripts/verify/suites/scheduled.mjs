@@ -1,10 +1,12 @@
 // Scheduled chats: chats that run by themselves on a timer. Scheduled chats are chats, so every
 // scenario is wrapped in onProviderStandIns and never runs the owner's real Claude Code or Codex. The
 // runnable scenarios prove the plumbing: a stand-in chat device whose main clock the harness moves.
-// The scheduled chat checks are pending until the changes that build them replace them with runs.
+// Runs are driven by moving the clock past a run time and waking the computer, which makes the
+// scheduler check. The checks still pending wait for the changes that build them.
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatReplies, launchScheduledDevice, sendAndWait } from '../lib/scheduled-flows.mjs';
+import { alwaysAskInRunWaits, runFiresOnTime, runPausesOnNeedsYou, runsWithWindowClosed, userCreatesWithoutQuestion } from '../lib/scheduled-run-scenarios.mjs';
 import { clockOffset, mainNow, sleepGap } from '../lib/trust-flows.mjs';
 
 const PASSWORD = 'verify-scheduled-password-1';
@@ -57,15 +59,10 @@ async function refusesDeviceWithoutStandIns(ctx) {
 
 const MOVE = 'move the clock, then make the scheduler check';
 const PENDING = [
-  ['run-fires-on-time', 'A daily scheduled chat starts a run once its time passes, and the run shows as a normal chat in the Scheduled group', `needs scheduled chats on a timer (${MOVE})`],
-  ['run-pauses-on-needs-you', 'A run that needs the user pauses with "needs you", tells the desktop, and still waits a day later; nothing times out', `needs scheduled chats on a timer (${MOVE}; advanceClock a day while it waits)`],
-  ['always-ask-in-run-waits', "An always-ask action in a run waits even when the scheduled chat's own approval mode lets its other actions run", 'needs scheduled chats with their own approval mode'],
-  ['runs-with-window-closed', 'A run starts with the window closed to the tray, and the tray shows when it needs you', 'needs scheduled chats and running from the tray'],
   ['catch-up-once-after-sleep', 'After a sleep that missed several firings, exactly one late run starts, with a note that it ran late', 'needs missed runs to catch up once (sleepGap over several firings)'],
   ['catch-up-once-after-restart', 'After the app was off past several firings, exactly one late run starts once it runs again, with a note', 'needs missed runs to catch up once (restartDevice keeps the moved clock)'],
   ['waits-on-unlock', 'A run whose trusted vault is not unlocked since start tells the user it waits on an unlock, then runs once, late, after the unlock', 'needs missed runs to catch up once and the start unlock for trusted vaults'],
   ['agent-change-always-asks', 'An agent creating or changing a scheduled chat asks with Once or Deny only, in every approval mode', 'needs creating or changing a schedule from a chat as an always-ask action'],
-  ['user-creates-without-question', 'The user creates and changes scheduled chats in the app with no question', 'needs creating scheduled chats in the app'],
   ['free-plan-no-runs', 'On Free scheduled runs are refused; on Pro and Team they run', 'needs the paid plan gate for scheduled chats'],
   ['plan-ends-runs-stop-kept', 'When the paid plan ends runs stop and the scheduled chats are kept; on renewal they run again', 'needs the paid plan gate for scheduled chats'],
 ];
@@ -85,6 +82,36 @@ export default {
       title: 'A scheduled chat scenario cannot start a device without the provider stand-ins, even with a moved clock',
       needsBackend: false,
       run: onProviderStandIns(refusesDeviceWithoutStandIns),
+    },
+    {
+      id: 'run-fires-on-time',
+      title: 'A daily scheduled chat starts one run once its time passes, and the run shows as a normal chat marked as a scheduled run',
+      needsBackend: false,
+      run: onProviderStandIns(runFiresOnTime),
+    },
+    {
+      id: 'run-pauses-on-needs-you',
+      title: 'A run that needs the user pauses with "needs you", tells the desktop, and still waits a day later; nothing times out and the next run waits for it',
+      needsBackend: false,
+      run: onProviderStandIns(runPausesOnNeedsYou),
+    },
+    {
+      id: 'always-ask-in-run-waits',
+      title: "An always-ask action in a run waits even when the scheduled chat's own approval mode lets its other actions run",
+      needsBackend: false,
+      run: onProviderStandIns(alwaysAskInRunWaits),
+    },
+    {
+      id: 'runs-with-window-closed',
+      title: 'A run starts with the window closed to the tray, and the tray shows when it needs you',
+      needsBackend: false,
+      run: onProviderStandIns(runsWithWindowClosed),
+    },
+    {
+      id: 'user-creates-without-question',
+      title: 'The user creates and changes scheduled chats in the app with no question',
+      needsBackend: false,
+      run: onProviderStandIns(userCreatesWithoutQuestion),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

@@ -1,0 +1,209 @@
+import { useState } from "react";
+import { Button, Callout, Dialog, FormField, Select, TextInput, Textarea } from "../ui";
+import ChatReachPicker from "../chat/ChatReachPicker";
+import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
+import { WEEKDAYS } from "../../lib/scheduleLabels";
+import type { ApprovalMode, ChatProvider, VaultReach } from "../../lib/chatEvents";
+import type { ScheduledChat, ScheduledChatForm } from "../../stores/scheduledChatsStore";
+
+const NAME_MAX = 80;
+const HOURS_MAX = 24;
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const PROVIDERS: ReadonlyArray<{ value: ChatProvider; label: string }> = [
+  { value: "claude", label: "Claude" },
+  { value: "codex", label: "Codex" },
+];
+const REPEATS = [
+  { value: "daily", label: "Every day" },
+  { value: "weekly", label: "Every week" },
+  { value: "monthly", label: "Every month" },
+  { value: "hours", label: "Every so many hours" },
+] as const;
+type Repeats = (typeof REPEATS)[number]["value"];
+
+interface Draft {
+  name: string;
+  instructions: string;
+  provider: ChatProvider;
+  approvalMode: ApprovalMode;
+  reach: VaultReach;
+  repeats: Repeats;
+  time: string;
+  weekday: number;
+  day: number;
+  every: number;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function draftOf(chat: ScheduledChat | null): Draft {
+  const blank: Draft = { name: "", instructions: "", provider: "claude", approvalMode: "ask_for_changes", reach: { kind: "all" }, repeats: "daily", time: "09:00", weekday: 1, day: 1, every: 6 };
+  if (!chat) return blank;
+  const t = chat.timing;
+  const timed = t.kind === "hours" ? {} : { time: `${pad(t.hour)}:${pad(t.minute)}` };
+  return {
+    ...blank,
+    ...timed,
+    name: chat.name,
+    instructions: chat.instructions,
+    provider: chat.provider,
+    approvalMode: chat.approvalMode,
+    reach: chat.reach,
+    repeats: t.kind,
+    ...(t.kind === "weekly" ? { weekday: t.weekday } : {}),
+    ...(t.kind === "monthly" ? { day: t.day } : {}),
+    ...(t.kind === "hours" ? { every: t.every } : {}),
+  };
+}
+
+function timingOf(d: Draft): ScheduledChatForm["timing"] {
+  if (d.repeats === "hours") return { kind: "hours", every: d.every };
+  const [hour, minute] = d.time.split(":").map(Number);
+  if (d.repeats === "weekly") return { kind: "weekly", weekday: d.weekday, hour, minute };
+  if (d.repeats === "monthly") return { kind: "monthly", day: d.day, hour, minute };
+  return { kind: "daily", hour, minute };
+}
+
+function formOf(d: Draft, model: string | null): ScheduledChatForm {
+  return {
+    name: d.name,
+    instructions: d.instructions,
+    provider: d.provider,
+    model,
+    approvalMode: d.approvalMode,
+    reach: d.reach.kind === "all" ? "all" : d.reach.vaults.map((v) => v.id),
+    timing: timingOf(d),
+  };
+}
+
+function WhenFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft>) => void }) {
+  return (
+    <div className="flex gap-2">
+      <FormField label="Repeats" className="flex-1">
+        <Select aria-label="Repeats" value={draft.repeats} onChange={(e) => set({ repeats: e.target.value as Repeats })}>
+          {REPEATS.map((r) => (
+            <option key={r.value} value={r.value}>
+              {r.label}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      {draft.repeats === "weekly" && (
+        <FormField label="Day of the week" className="flex-1">
+          <Select aria-label="Day of the week" value={draft.weekday} onChange={(e) => set({ weekday: Number(e.target.value) })}>
+            {WEEKDAYS.map((name, i) => (
+              <option key={name} value={i}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      )}
+      {draft.repeats === "monthly" && (
+        <FormField label="Day of the month" className="w-32" description={draft.day > 28 ? "Or the month's last day" : undefined}>
+          <Select aria-label="Day of the month" value={draft.day} onChange={(e) => set({ day: Number(e.target.value) })}>
+            {DAYS.map((day) => (
+              <option key={day} value={day}>
+                {day}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      )}
+      {draft.repeats === "hours" ? (
+        <FormField label="Hours between runs" className="w-36" description="Counted from when you save">
+          <TextInput aria-label="Hours between runs" type="number" min={1} max={HOURS_MAX} value={draft.every} onChange={(e) => set({ every: Number(e.target.value) })} />
+        </FormField>
+      ) : (
+        <FormField label="Time" className="w-32">
+          <TextInput aria-label="Time" type="time" required value={draft.time} onChange={(e) => set({ time: e.target.value })} />
+        </FormField>
+      )}
+    </div>
+  );
+}
+
+/** Creates a scheduled chat, or changes one: what it says, when it runs, its approval mode and its vaults. */
+export default function ScheduledChatDialog({ chat, onSave, onClose }: {
+  chat: ScheduledChat | null;
+  onSave: (form: ScheduledChatForm) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(() => draftOf(chat));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(formOf(draft, chat?.model ?? null));
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      title={chat ? "Change scheduled chat" : "New scheduled chat"}
+      description="It runs by itself on a timer. Each run shows up as a chat, and stops to ask when it needs you."
+      onClose={onClose}
+      width={520}
+      data-cv-scheduled-dialog=""
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={saving}>
+            {chat ? "Save" : "Create"}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <FormField label="Name">
+          <TextInput aria-label="Name" value={draft.name} maxLength={NAME_MAX} autoFocus onChange={(e) => set({ name: e.target.value })} />
+        </FormField>
+        <FormField label="Instructions" description="Sent to the agent as the first message of each run.">
+          <Textarea aria-label="Instructions" rows={4} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
+        </FormField>
+        <WhenFields draft={draft} set={set} />
+        <div className="flex gap-2">
+          <FormField label="Agent" className="w-32">
+            <Select aria-label="Agent" value={draft.provider} onChange={(e) => set({ provider: e.target.value as ChatProvider })}>
+              {PROVIDERS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField label="Approval mode" className="flex-1" description={draft.approvalMode === "full_auto" ? FULL_AUTO_NOTE : MODE_HINTS[draft.approvalMode]}>
+            <Select aria-label="Approval mode" value={draft.approvalMode} onChange={(e) => set({ approvalMode: e.target.value as ApprovalMode })}>
+              {APPROVAL_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MODE_LABELS[m]}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        </div>
+        <div>
+          <span className="mb-1 block text-label font-semibold text-ink-secondary">Can reach</span>
+          <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} />
+        </div>
+        {error && <Callout tone="danger">{error}</Callout>}
+      </div>
+    </Dialog>
+  );
+}

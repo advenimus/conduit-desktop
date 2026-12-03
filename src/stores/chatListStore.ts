@@ -18,6 +18,8 @@ export interface ChatListItem {
   running: boolean;
   /** Conduit closed while it was working; it waits for Continue. */
   paused: boolean;
+  /** The scheduled chat this chat is a run of; absent or null for a chat the user started. */
+  scheduleId?: string | null;
 }
 
 interface ChatListAnswer {

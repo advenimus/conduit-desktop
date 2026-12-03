@@ -1,0 +1,60 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { ChatHost, type ProviderChat } from '../chat-host.js';
+import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { applyChatEvents, newTranscript } from '../chat-events.js';
+
+class FakeChat implements ProviderChat {
+  running = false;
+  sent: string[] = [];
+  constructor(readonly emit: (e: ChatEvent) => void) {}
+  async send(text: string) {
+    this.sent.push(text);
+    this.emit({ type: 'user_message', text });
+  }
+  async interrupt() {}
+  close() {}
+}
+
+function host() {
+  const published: ChatEventEnvelope[] = [];
+  const made: FakeChat[] = [];
+  const factory = (_id: string, emit: (e: ChatEvent) => void) => {
+    const chat = new FakeChat(emit);
+    made.push(chat);
+    return chat;
+  };
+  const h = new ChatHost({ claude: factory }, (envelope) => published.push(envelope), () => 'chat-1');
+  return { h, published, made };
+}
+
+const RUN = { scheduleId: 'f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11', due: 1_800_000_000_000 };
+
+describe('a run of a scheduled chat', () => {
+  it('is a normal chat whose first event names the scheduled chat and the run time', async () => {
+    const { h, published } = host();
+    const chatId = h.start('claude', { run: RUN, context: { kind: 'scheduled', name: 'Backup check' } });
+    expect(published).toEqual([]);
+    await h.send(chatId, 'Check the backups.');
+    expect(published[0]).toEqual({ chatId, event: { type: 'scheduled_run', schedule_id: RUN.scheduleId, due: RUN.due } });
+  });
+
+  it('tells the agent it runs on a timer, and shows the user the instructions labelled as a scheduled run', async () => {
+    const { h, published, made } = host();
+    const chatId = h.start('claude', { run: RUN, context: { kind: 'scheduled', name: 'Backup check' } });
+    await h.send(chatId, 'Check the backups.');
+    expect(made[0].sent[0]).toContain('scheduled chat "Backup check"');
+    expect(made[0].sent[0]).toContain('Check the backups.');
+    const shown = published.find((p) => p.event.type === 'user_message')?.event;
+    expect(shown).toEqual({ type: 'user_message', text: 'Check the backups.', context: 'Scheduled run of Backup check' });
+  });
+
+  it('changes nothing a chat shows', async () => {
+    const { h, published } = host();
+    const chatId = h.start('claude', { run: RUN, context: { kind: 'scheduled', name: 'Backup check' } });
+    await h.send(chatId, 'Check the backups.');
+    const run = applyChatEvents(newTranscript('claude'), published.map((p) => p.event));
+    const plain = applyChatEvents(newTranscript('claude'), published.filter((p) => p.event.type !== 'scheduled_run').map((p) => p.event));
+    expect(run).toEqual(plain);
+  });
+});

@@ -13,6 +13,10 @@ const SAVING = [
   'electron/services/chats/app-saved-chats.ts',
   'electron/services/secure-store/sealed-lines.ts',
   'electron/ipc/chats.ts',
+  'electron/services/scheduled/scheduled-chats-store.ts',
+  'electron/services/scheduled/scheduler.ts',
+  'electron/services/scheduled/app-scheduler.ts',
+  'electron/ipc/scheduled.ts',
 ];
 /** Anything that reaches the backend or the network. */
 const REACHES_OUT = /from '[^']*(backend|appwrite|cloud-sync|auth-service|realtime|node:https?|node:net|node:dgram)[^']*'|\bfetch\(|\bgetDb\(|net\.request/;

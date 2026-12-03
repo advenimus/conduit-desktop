@@ -44,7 +44,7 @@ in all); each suite alone adds about 8 s of setup.
 | `pairing` | 23 (1 run, 22 pending) | about 7 s | `verify-pairing` | Phones paired to a host, run as remotes. Runs today: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and frames never reach another account. Pending: the relay's session checks and reconnect, pairing with a QR code and short code, replay refusal, no device slot, removing remotes, reading and sending chats, starting chats, no hand takeover, approving and rewinding from the remote, host states, push texts, the paid gate, scheduled chats from the remote |
 | `password` | 4 | 50 s | `verify-data` | Master-password change on a synced vault |
 | `resilience` | 5 | 148 s | `verify-data` | Offline open and reconnect, cached tier, team vaults, export and import |
-| `scheduled` | 13 (2 run, 11 pending) | about 10 s | `verify-scheduled` | Scheduled chats, always on the provider stand-ins and with the movable clock. Runs today: a stand-in chat device launched a day ahead reads the moved time in its main process, a chat replies and the chat list dates it a day ahead, and after an 8 hour sleep gap (suspend, then resume) the same chat replies again; a scheduled chat scenario cannot start a device without the stand-ins env. Pending: a run fires on time and shows in the Scheduled group, a run pauses on "needs you" and never times out, always-ask actions in a run wait, runs with the window closed, catch-up once after a sleep and after a restart, waiting on an unlock, an agent creating or changing a schedule always asks, the user creates one with no question, the paid plan gate and a plan ending |
+| `scheduled` | 13 (7 run, 6 pending) | about 1 min | `verify-scheduled` | Scheduled chats, always on the provider stand-ins and with the movable clock. Runs today: a stand-in chat device launched a day ahead reads the moved time in its main process, a chat replies and the chat list dates it a day ahead, and after an 8 hour sleep gap (suspend, then resume) the same chat replies again; a scheduled chat scenario cannot start a device without the stand-ins env; a daily scheduled chat made in the app starts one run once the clock passes its time, as a normal chat marked as a scheduled run; a run that needs the user pauses with "needs you" (Needs you, Working now, a notification), still waits a day later while the next run waits for it, and once answered the waiting run starts once; in a Full auto run Looks and changes run and an always-ask action waits a day for the user; with the window closed to the tray a run starts and the tray shows it needs the user; the user creates, changes and pauses a scheduled chat with no question. Pending: catch-up once after a sleep and after a restart, waiting on an unlock, an agent creating or changing a schedule always asks, the paid plan gate and a plan ending |
 | `smoke` | 4 | about 11 s | none | Harness health, and the provider stand-ins: a device launched with them runs them for every Claude Code and Codex start, and an Agent SDK chat in the device replays a recording |
 | `startup` | 13 | 230 s | `verify-data` | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2, 13): relaunch, lock keeps asking, escape hatch, Go to Vault Hub, stale saved password, no automatic take-over, missing file, sign-out and account switch, external agents right after an automatic unlock, team startup vault, several vaults at start (two unlock by themselves, a third asks for its own password) |
 | `sync` | 9 | about 2 min | `verify-sync` | Take-over, merge and conflicts, plan changes, leases, owner claims, legacy writer, one device holding two personal vaults (a lease each, release of one, a Free take-over of one), file safety |
@@ -396,10 +396,14 @@ Import it directly in a suite. `suites/scheduled.mjs` uses it with the trust sui
 - Driving a scheduler: `advanceClock` or `sleepGap` move only the main process's `Date`, and timers do
   not fire early. A scheduler that waits on a `setTimeout` for its next firing never sees the move. So
   the scheduler re-checks what is due from `Date.now()` on powerMonitor `resume` (which `sleepGap`
-  emits, and which catch-up needs anyway) and through a check a scenario can start after
-  `advanceClock`. A missed-run scenario over a restart uses `restartDevice(ctx, d, { env:
+  emits, and which catch-up needs anyway), so scenarios move the clock with `sleepGap`. The app also
+  checks at least once a minute, when a vault opens and when a chat stops working. A missed-run scenario over a restart uses `restartDevice(ctx, d, { env:
   standIns.env })`, which keeps the moved clock. The renderer keeps the real time, so what it shows
   as "Today" or a time of day follows the real clock, not the moved one.
+
+The run scenarios live in `lib/scheduled-run-scenarios.mjs`. They create a scheduled chat in the app
+(the Scheduled button at the foot of the chat list) or over `scheduled_create`, move the clock past
+its run time with `sleepGap`, and find runs as `chat_list` items with a `scheduleId`.
 
 Devices are `sc1` and up; new scenarios keep the `sc` prefix.
 

@@ -1,0 +1,231 @@
+/**
+ * Scheduled chats on this computer, and the timer that starts their runs. Each run is a normal chat
+ * on the chat host, started in the scheduled chat's own approval mode with its vaults, its
+ * instructions as the first message. A run that needs the user waits in the approval queue like any
+ * chat: nothing here closes it or answers for it, and the scheduled chat's next run waits until it
+ * is done. A run time that passed while the run could not start (its vaults not open, or the last
+ * run still working) runs once as soon as it can; missed times never pile up.
+ *
+ * The timer checks at each run time and at least every minute, so a moved or slept clock is seen;
+ * the app also checks when a vault opens, the account changes, a chat stops working or the computer
+ * wakes.
+ */
+
+import type { ChatHost } from '../chats/chat-host.js';
+import { latestDue, nextRunAfter } from './schedule-timing.js';
+import { readScheduledChat } from './scheduled-chat.js';
+import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView } from './scheduled-view.js';
+import { runGate, type RunGate } from './scheduled-run-gate.js';
+
+export type { RunWaiting, ScheduledChatView };
+
+export const CHECK_EVERY_MS = 60_000;
+
+export interface ScheduledChatsStore {
+  /** Every account's scheduled chats as saved, unchecked. */
+  load(): Promise<unknown[]>;
+  save(chats: readonly ScheduledChat[]): Promise<void>;
+}
+
+export interface SchedulerDeps {
+  readonly store: ScheduledChatsStore;
+  readonly host: Pick<ChatHost, 'start' | 'send' | 'isWorking'>;
+  now(): number;
+  newId(): string;
+  /** The account signed in now; null in local mode. */
+  viewer(): string | null;
+  readonly vaults: { isOpen(vaultId: string): boolean; anyOpen(): boolean };
+  /** Told when the scheduled chats change or a run starts, so the window shows them again. */
+  changed(): void;
+}
+
+const NOT_FOUND = 'This scheduled chat was not found.';
+const LOG = '[scheduled]';
+
+export class Scheduler {
+  private chats: ScheduledChat[] = [];
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+  /** Every change and check runs after the ones before it, so a run time never starts twice. */
+  private queue: Promise<unknown> = Promise.resolve();
+  /** What waited when the window was last told, so it hears when a due run starts or stops waiting. */
+  private toldWaiting = '[]';
+
+  constructor(private readonly deps: SchedulerDeps) {}
+
+  /** Reads the saved scheduled chats, then checks for runs that are due. */
+  async start(): Promise<void> {
+    this.stopped = false;
+    await this.serial(async () => {
+      const raw = await this.deps.store.load();
+      this.chats = raw.map(readScheduledChat).filter((c): c is ScheduledChat => c !== null);
+    });
+    await this.check();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** The signed-in account's scheduled chats, oldest first. */
+  list(): ScheduledChatView[] {
+    const now = this.deps.now();
+    return this.mine().map((chat) => ({
+      ...chat,
+      nextRunAt: chat.paused ? null : nextRunAfter(chat.timing, Math.max(chat.since, now)),
+      waiting: this.waitingOf(chat, now),
+    }));
+  }
+
+  create(setup: ScheduledChatSetup): Promise<ScheduledChatView> {
+    return this.change(async () => {
+      const now = this.deps.now();
+      const chat: ScheduledChat = { ...setup, id: this.deps.newId(), ownerId: this.deps.viewer(), paused: false, createdAt: now, since: now, lastRunChatId: null };
+      this.chats = [...this.chats, chat];
+      return chat.id;
+    });
+  }
+
+  /** A new timing counts from now, so a run time it already passed today does not run. */
+  update(id: string, setup: ScheduledChatSetup): Promise<ScheduledChatView> {
+    return this.change(async () => {
+      const chat = this.own(id);
+      const retimed = JSON.stringify(setup.timing) !== JSON.stringify(chat.timing);
+      this.replace({ ...chat, ...setup, since: retimed ? this.deps.now() : chat.since });
+      return id;
+    });
+  }
+
+  /** Resuming skips the run times it was paused for. */
+  setPaused(id: string, paused: boolean): Promise<ScheduledChatView> {
+    return this.change(async () => {
+      const chat = this.own(id);
+      if (chat.paused !== paused) this.replace({ ...chat, paused, since: paused ? chat.since : Math.max(chat.since, this.deps.now()) });
+      return id;
+    });
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.serial(async () => {
+      this.own(id);
+      this.chats = this.chats.filter((c) => c.id !== id);
+      await this.save();
+    });
+    this.deps.changed();
+  }
+
+  /** Starts a run at once, paused or not; the next run time stays as it was. Rejects with what to open. */
+  runNow(id: string): Promise<string> {
+    return this.serial(async () => {
+      const chat = this.own(id);
+      const gate = this.gateOf(chat);
+      if (gate.kind === 'wait_for_vaults') throw new Error(`Open ${gate.vaults.map((v) => v.name).join(', ')} first. This scheduled chat reaches ${gate.vaults.length === 1 ? 'it' : 'them'}.`);
+      if (gate.kind !== 'start') throw new Error('Open a vault first.');
+      const chatId = await this.fire(chat, this.deps.now(), chat.since);
+      this.deps.changed();
+      return chatId;
+    });
+  }
+
+  /** Starts each run that is due and can start, then sets the timer for the next check. */
+  check(): Promise<void> {
+    return this.serial(async () => {
+      if (this.stopped) return;
+      const now = this.deps.now();
+      let fired = false;
+      for (const chat of this.mine()) {
+        const due = chat.paused ? null : latestDue(chat.timing, chat.since, now);
+        if (due !== null && this.waitingOf(chat, now) === null) {
+          await this.fire(chat, due, due);
+          fired = true;
+        }
+      }
+      const waiting = JSON.stringify(this.mine().flatMap((c) => {
+        const w = this.waitingOf(c, now);
+        return w === null ? [] : [[c.id, w]];
+      }));
+      if (fired || waiting !== this.toldWaiting) this.deps.changed();
+      this.toldWaiting = waiting;
+      this.arm(now);
+    });
+  }
+
+  private arm(now: number): void {
+    if (this.timer) clearTimeout(this.timer);
+    const next = Math.min(...this.mine().filter((c) => !c.paused).map((c) => nextRunAfter(c.timing, Math.max(c.since, now))));
+    const delay = Math.min(CHECK_EVERY_MS, Math.max(0, next - now));
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.check().catch((err) => console.error(`${LOG} the check for due runs failed`, { name: err instanceof Error ? err.name : 'Error' }));
+    }, delay);
+    this.timer.unref?.();
+  }
+
+  private async fire(chat: ScheduledChat, due: number, since: number): Promise<string> {
+    const chatId = this.deps.host.start(chat.provider, {
+      model: chat.model,
+      approvalMode: chat.approvalMode,
+      reach: chat.reach,
+      context: { kind: 'scheduled', name: chat.name },
+      run: { scheduleId: chat.id, due },
+    });
+    this.replace({ ...chat, since, lastRunChatId: chatId });
+    await this.save();
+    // Not awaited: a reply can wait on the user for as long as it takes.
+    this.deps.host.send(chatId, chat.instructions).catch((err: unknown) => {
+      console.warn(`${LOG} a run did not take its instructions`, { message: err instanceof Error ? err.message : String(err) });
+    });
+    return chatId;
+  }
+
+  private waitingOf(chat: ScheduledChat, now: number): RunWaiting | null {
+    if (chat.paused || latestDue(chat.timing, chat.since, now) === null) return null;
+    if (chat.lastRunChatId !== null && this.deps.host.isWorking(chat.lastRunChatId)) return { on: 'previous_run', chatId: chat.lastRunChatId };
+    const gate = this.gateOf(chat);
+    if (gate.kind === 'wait_for_vaults') return { on: 'vaults', vaults: gate.vaults };
+    return gate.kind === 'wait_for_any_vault' ? { on: 'any_vault' } : null;
+  }
+
+  private gateOf(chat: ScheduledChat): RunGate {
+    return runGate({ owner: chat.ownerId, viewer: this.deps.viewer(), reach: chat.reach, isOpen: (id) => this.deps.vaults.isOpen(id), anyOpen: this.deps.vaults.anyOpen() });
+  }
+
+  private mine(): ScheduledChat[] {
+    const viewer = this.deps.viewer();
+    return this.chats.filter((c) => c.ownerId === viewer);
+  }
+
+  private own(id: string): ScheduledChat {
+    const chat = this.mine().find((c) => c.id === id);
+    if (!chat) throw new Error(NOT_FOUND);
+    return chat;
+  }
+
+  private replace(chat: ScheduledChat): void {
+    this.chats = this.chats.map((c) => (c.id === chat.id ? chat : c));
+  }
+
+  private save(): Promise<void> {
+    return this.deps.store.save(this.chats);
+  }
+
+  /** Applies a change, saves, tells the window and checks for due runs; resolves to the changed chat. */
+  private async change(apply: () => Promise<string>): Promise<ScheduledChatView> {
+    const id = await this.serial(async () => {
+      const changed = await apply();
+      await this.save();
+      return changed;
+    });
+    this.deps.changed();
+    await this.check();
+    return this.list().find((c) => c.id === id) as ScheduledChatView;
+  }
+
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(work);
+    this.queue = next.catch(() => {});
+    return next;
+  }
+}

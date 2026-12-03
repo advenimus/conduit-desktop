@@ -18,6 +18,8 @@ import { chatSessionCount } from "../../lib/chatSessions";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
 import { waitingChatIds } from "../../lib/needsYou";
 import NeedsYouView, { ListViewTabs } from "./NeedsYouView";
+import ScheduledChats from "./ScheduledChats";
+import { listenForScheduledChanges, useScheduledChatsStore } from "../../stores/scheduledChatsStore";
 
 /** Waits for a pause in typing before searching, and for a burst of chat events to pass before listing. */
 const SEARCH_DELAY_MS = 200;
@@ -79,14 +81,41 @@ function Group({ group, openId, now, actions }: { group: ChatGroup; openId: stri
   );
 }
 
+/** A toggle at the foot of the list that shows or hides a group: Scheduled, Archived. */
+function FootToggle({ icon, label, count, open, onToggle, ...rest }: {
+  icon: "calendar" | "archive";
+  label: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+} & Record<`data-${string}`, string>) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={cx("flex h-row w-full items-center gap-1.5 rounded px-2 text-body text-ink-secondary hover:bg-hover", open && "text-ink")}
+      {...rest}
+    >
+      <IconSlot icon={icon} size={16} className="text-ink-muted" />
+      <span className="flex-1 text-left">{label}</span>
+      {count > 0 && <span className="tabular-nums text-meta text-ink-faint">{count}</span>}
+      <IconSlot icon={open ? "chevronDown" : "chevronRight"} size={12} className="text-ink-faint" />
+    </button>
+  );
+}
+
 /** Keeps the list in step: on start, when the account changes, and after chats take messages or finish replies. */
 function useListRefresh(): void {
   const refresh = useChatListStore((s) => s.refresh);
+  const refreshScheduled = useScheduledChatsStore((s) => s.refresh);
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const activity = useChatStore((s) => s.activity);
   useEffect(() => {
     void refresh();
-  }, [refresh, userId]);
+    void refreshScheduled();
+  }, [refresh, refreshScheduled, userId]);
+  useEffect(() => listenForScheduledChanges(), []);
   useEffect(() => {
     if (activity === 0) return;
     const timer = setTimeout(() => void refresh(), REFRESH_DELAY_MS);
@@ -116,6 +145,8 @@ export default function ChatList() {
   const terminals = useTerminalChatStore((s) => s.chats);
   const shownTerminal = useTerminalChatStore((s) => s.openId);
   const [showArchived, setShowArchived] = useState(false);
+  const [showScheduled, setShowScheduled] = useState(false);
+  const scheduled = useScheduledChatsStore((s) => s.items);
   const [renaming, setRenaming] = useState<ChatListEntry | null>(null);
   const [deleting, setDeleting] = useState<ChatListEntry | null>(null);
   const [archiving, setArchiving] = useState<ChatListEntry | null>(null);
@@ -177,25 +208,32 @@ export default function ChatList() {
         {shownGroups.map((group) => (
           <Group key={group.id} group={group} openId={openId} now={now} actions={actions} />
         ))}
+        {showScheduled && !searching && <ScheduledChats items={scheduled} now={now} openRun={(chatId) => actions.open({ id: chatId, kind: "native" } as ChatListEntry)} />}
         {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-label text-ink-muted">No chats match</p>}
-        {!searching && entries.length === 0 && (
+        {!searching && entries.length === 0 && !showScheduled && (
           <EmptyState icon="message" title="No chats yet" description="Chats with an agent show up here." className="justify-center px-6" />
         )}
       </div>
-      {view === "all" && !searching && archivedCount > 0 && (
+      {view === "all" && !searching && (
         <div className="shrink-0 border-t border-divider p-1">
-          <button
-            type="button"
-            aria-expanded={showArchived}
-            data-cv-chat-archived-toggle=""
-            onClick={() => setShowArchived((v) => !v)}
-            className={cx("flex h-row w-full items-center gap-1.5 rounded px-2 text-body text-ink-secondary hover:bg-hover", showArchived && "text-ink")}
-          >
-            <IconSlot icon="archive" size={16} className="text-ink-muted" />
-            <span className="flex-1 text-left">Archived</span>
-            <span className="tabular-nums text-meta text-ink-faint">{archivedCount}</span>
-            <IconSlot icon={showArchived ? "chevronDown" : "chevronRight"} size={12} className="text-ink-faint" />
-          </button>
+          <FootToggle
+            icon="calendar"
+            label="Scheduled"
+            count={scheduled.length}
+            open={showScheduled}
+            data-cv-scheduled-toggle=""
+            onToggle={() => setShowScheduled((v) => !v)}
+          />
+          {archivedCount > 0 && (
+            <FootToggle
+              icon="archive"
+              label="Archived"
+              count={archivedCount}
+              open={showArchived}
+              data-cv-chat-archived-toggle=""
+              onToggle={() => setShowArchived((v) => !v)}
+            />
+          )}
         </div>
       )}
       {renaming && <RenameChatDialog entry={renaming} onRename={(name) => void rename(renaming, name)} onCancel={() => setRenaming(null)} />}

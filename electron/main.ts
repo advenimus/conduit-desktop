@@ -24,6 +24,7 @@ import { windowBackground } from './services/appearance-palette.js';
 import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
 import { runFromTray } from './ipc/tray.js';
+import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
 import { devServerUrl } from './services/env-config.js';
@@ -854,6 +855,7 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   buildAppMenu();
   app.on('before-quit', startTeamTrust(AppState.getInstance()));
+  startAppScheduler();
 
   // Fire anonymous telemetry — no-op if POSTHOG_API_KEY isn't set or if
   // the user has opted out in Settings.
@@ -1054,6 +1056,7 @@ app.on('before-quit', (event) => {
   try {
     const state = AppState.getInstance();
     state.webManager.destroyAll();
+    stopAppScheduler();
     state.chatRecorder.stop();
     state.chatHost.closeAll();
     state.mcpGatekeeper.shutdown();
