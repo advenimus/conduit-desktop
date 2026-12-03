@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { applyChatEvents, newTranscript } from '../chat-events.js';
+
+describe('a chat transcript built from provider-neutral events', () => {
+  it('shows the user message, then the reply streamed in order as one agent message', () => {
+    const t = applyChatEvents(newTranscript('claude'), [
+      { type: 'user_message', text: 'Which hosts are down?' },
+      { type: 'text_delta', text: 'P' },
+      { type: 'text_delta', text: 'ELI' },
+      { type: 'text_delta', text: 'CAN' },
+    ]);
+    expect(t.running).toBe(true);
+    expect(t.messages).toEqual([
+      { role: 'user', id: 'm0', text: 'Which hosts are down?' },
+      { role: 'agent', id: 'm1', blocks: [{ kind: 'text', text: 'PELICAN' }] },
+    ]);
+  });
+
+  it('ends the turn, and a second turn starts a new agent message', () => {
+    const t = applyChatEvents(newTranscript('claude'), [
+      { type: 'user_message', text: 'one' },
+      { type: 'text_delta', text: 'ok' },
+      { type: 'turn_ended', outcome: 'done' },
+      { type: 'user_message', text: 'two' },
+      { type: 'text_delta', text: 'fine' },
+      { type: 'turn_ended', outcome: 'done' },
+    ]);
+    expect(t.running).toBe(false);
+    expect(t.messages.map((m) => (m.role === 'agent' ? m.blocks : m.role))).toEqual([
+      'user', [{ kind: 'text', text: 'ok' }], 'user', [{ kind: 'text', text: 'fine' }],
+    ]);
+  });
+
+  it('puts a tool call between text blocks and marks it by its result', () => {
+    const t = applyChatEvents(newTranscript('claude'), [
+      { type: 'user_message', text: 'echo hi' },
+      { type: 'thinking' },
+      { type: 'text_delta', text: 'Calling.' },
+      { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__echo', input: { text: 'hi' } },
+      { type: 'tool_result', id: 'toolu_1', output: 'not run', isError: true },
+      { type: 'text_delta', text: 'It was not run.' },
+    ]);
+    const agent = t.messages[1];
+    expect(agent).toEqual({
+      role: 'agent',
+      id: 'm1',
+      blocks: [
+        { kind: 'thinking' },
+        { kind: 'text', text: 'Calling.' },
+        { kind: 'tool', id: 'toolu_1', name: 'mcp__conduit__echo', input: { text: 'hi' }, status: 'error', output: 'not run' },
+        { kind: 'text', text: 'It was not run.' },
+      ],
+    });
+  });
+
+  it('shows a failed turn and an ended chat as notes, and keeps the sign-in label', () => {
+    const t = applyChatEvents(newTranscript('claude'), [
+      { type: 'sign_in', label: 'Claude subscription' },
+      { type: 'notice', text: 'Newer than tested.' },
+      { type: 'user_message', text: 'hi' },
+      { type: 'turn_ended', outcome: 'error', message: 'Prompt is too long' },
+      { type: 'ended', message: 'Claude stopped.' },
+    ]);
+    expect(t.signIn).toBe('Claude subscription');
+    expect(t.running).toBe(false);
+    expect(t.ended).toBe(true);
+    expect(t.messages).toEqual([
+      { role: 'note', id: 'm0', tone: 'info', text: 'Newer than tested.' },
+      { role: 'user', id: 'm1', text: 'hi' },
+      { role: 'note', id: 'm2', tone: 'error', text: 'Prompt is too long' },
+      { role: 'note', id: 'm3', tone: 'error', text: 'Claude stopped.' },
+    ]);
+  });
+
+  it('never changes the transcript it was given', () => {
+    const before = newTranscript('codex');
+    const after = applyChatEvents(before, [{ type: 'user_message', text: 'x' }, { type: 'text_delta', text: 'y' }]);
+    expect(before.messages).toEqual([]);
+    expect(after.provider).toBe('codex');
+  });
+});

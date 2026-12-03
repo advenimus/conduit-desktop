@@ -1,0 +1,110 @@
+// What a chat's provider did, in one shape for Claude and Codex alike, and the transcript the chat
+// pane folds those events into. The main process sends ChatEventEnvelopes on CHAT_EVENT_CHANNEL; the
+// renderer applies them with applyChatEvent. Pure: no Node or DOM imports, so both sides share it.
+
+export type ChatProvider = 'claude' | 'codex';
+
+export const CHAT_EVENT_CHANNEL = 'chat:event';
+
+export type ChatEvent =
+  /** The user's message reached the provider; a turn starts. */
+  | { type: 'user_message'; text: string }
+  /** More of the agent's reply text, in order. */
+  | { type: 'text_delta'; text: string }
+  /** The agent started thinking. Providers do not always share the text, so none is carried. */
+  | { type: 'thinking' }
+  | { type: 'tool_call'; id: string; name: string; input: unknown }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  | { type: 'turn_ended'; outcome: 'done' }
+  | { type: 'turn_ended'; outcome: 'error'; message: string }
+  /** How the provider is signed in, for example "Claude subscription". */
+  | { type: 'sign_in'; label: string }
+  /** A note for the user, for example that the provider version is newer than tested. */
+  | { type: 'notice'; text: string }
+  /** The provider process is gone; the chat takes no more messages. */
+  | { type: 'ended'; message?: string };
+
+export interface ChatEventEnvelope {
+  chatId: string;
+  event: ChatEvent;
+}
+
+export type AgentBlock =
+  | { kind: 'text'; text: string }
+  | { kind: 'thinking' }
+  | { kind: 'tool'; id: string; name: string; input: unknown; status: 'running' | 'done' | 'error'; output?: string };
+
+export type ChatMessage =
+  | { role: 'user'; id: string; text: string }
+  | { role: 'agent'; id: string; blocks: AgentBlock[] }
+  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string };
+
+export interface ChatTranscript {
+  provider: ChatProvider;
+  messages: ChatMessage[];
+  /** A turn is in flight. */
+  running: boolean;
+  /** The provider process is gone. */
+  ended: boolean;
+  signIn: string | null;
+}
+
+export function newTranscript(provider: ChatProvider): ChatTranscript {
+  return { provider, messages: [], running: false, ended: false, signIn: null };
+}
+
+const nextId = (t: ChatTranscript): string => `m${t.messages.length}`;
+
+function withMessage(t: ChatTranscript, message: Omit<ChatMessage, 'id'>): ChatTranscript {
+  return { ...t, messages: [...t.messages, { ...message, id: nextId(t) } as ChatMessage] };
+}
+
+/** The transcript with one more block in the current agent message (a new one when the last message is not the agent's). */
+function withAgentBlocks(t: ChatTranscript, change: (blocks: AgentBlock[]) => AgentBlock[]): ChatTranscript {
+  const last = t.messages.at(-1);
+  if (last?.role === 'agent') {
+    return { ...t, messages: [...t.messages.slice(0, -1), { ...last, blocks: change(last.blocks) }] };
+  }
+  return withMessage(t, { role: 'agent', blocks: change([]) });
+}
+
+function appendText(blocks: AgentBlock[], text: string): AgentBlock[] {
+  const last = blocks.at(-1);
+  if (last?.kind === 'text') return [...blocks.slice(0, -1), { kind: 'text', text: last.text + text }];
+  return [...blocks, { kind: 'text', text }];
+}
+
+function finishTool(blocks: AgentBlock[], id: string, output: string, isError: boolean): AgentBlock[] {
+  return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output } : b));
+}
+
+export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
+  switch (event.type) {
+    case 'user_message':
+      return { ...withMessage(t, { role: 'user', text: event.text }), running: true };
+    case 'text_delta':
+      return withAgentBlocks(t, (blocks) => appendText(blocks, event.text));
+    case 'thinking':
+      return withAgentBlocks(t, (blocks) => [...blocks, { kind: 'thinking' }]);
+    case 'tool_call':
+      return withAgentBlocks(t, (blocks) => [...blocks, { kind: 'tool', id: event.id, name: event.name, input: event.input, status: 'running' }]);
+    case 'tool_result':
+      return withAgentBlocks(t, (blocks) => finishTool(blocks, event.id, event.output, event.isError));
+    case 'turn_ended': {
+      const ended = { ...t, running: false };
+      return event.outcome === 'error' ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
+    }
+    case 'sign_in':
+      return { ...t, signIn: event.label };
+    case 'notice':
+      return withMessage(t, { role: 'note', tone: 'info', text: event.text });
+    case 'ended': {
+      const ended = { ...t, running: false, ended: true };
+      return event.message ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
+    }
+  }
+}
+
+export function applyChatEvents(t: ChatTranscript, events: readonly ChatEvent[]): ChatTranscript {
+  return events.reduce(applyChatEvent, t);
+}
