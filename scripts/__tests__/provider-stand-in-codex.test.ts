@@ -10,7 +10,7 @@ interface CodexStandIn {
   close(): void;
 }
 const { createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[] }): CodexStandIn;
+  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[] }): CodexStandIn;
 };
 
 type Msg = Record<string, any>;
@@ -141,13 +141,47 @@ describe('the Codex stand-in app-server', () => {
     expect(s.state().diverged).toContain('approvalsReviewer');
   });
 
-  it('fails loudly on a request the recordings left out, and says why config/read is missing', async () => {
+  it('fails loudly on a request the recordings left out', async () => {
     const s = standIn('stream-reply');
     const server = appServer(s);
     await start(server);
-    const reply = await server.request('config/read', { includeLayers: false });
-    expect(reply.error.message).toContain('the recording\'s client sent "thread/start" here; this client sent "config/read"');
-    expect(reply.error.message).toContain('decoy CODEX_HOME');
+    const reply = await server.request('thread/list', {});
+    expect(reply.error.message).toContain('the recording\'s client sent "thread/start" here; this client sent "thread/list"');
+    expect((await server.exit).code).toBe(3);
+  });
+
+  it('answers config/read outside the recordings, from the decoy config with the user\'s own server names', async () => {
+    const s = createCodexStandIn({ tapes: ['stream-reply'], userMcpServers: ['conduit', 'tmux'] });
+    standIns.push(s);
+    const server = appServer(s);
+    await start(server);
+    const config = await server.request('config/read', { includeLayers: false });
+    expect(Object.keys(config.result.config.mcp_servers)).toEqual(['conduit', 'tmux']);
+    expect(config.result.config.approvals_reviewer).toBeNull();
+    const started = await server.request('thread/start', chatSettings());
+    expect(started.result.thread.id).toBeTruthy();
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('answers config/read with no servers of the user\'s own by default', async () => {
+    const s = standIn('stream-reply');
+    const server = appServer(s);
+    await start(server);
+    const config = await server.request('config/read', {});
+    expect(config.result.config.mcp_servers).toEqual({});
+  });
+
+  it('logs what each client request sent, with environment values hidden', async () => {
+    const s = standIn('stream-reply');
+    const server = appServer(s);
+    await start(server);
+    const settings = chatSettings();
+    settings.config['mcp_servers.conduit_app'] = { ...CONDUIT_SERVER, env: { CONDUIT_AGENT_TOKEN: 'not-a-real-token' } };
+    await server.request('thread/start', settings);
+    const logged = s.state().log.find((e) => e.method === 'thread/start') as { params: Msg };
+    expect(logged.params.approvalsReviewer).toBe('user');
+    expect(logged.params.config['mcp_servers.conduit_app'].env).toEqual({ CONDUIT_AGENT_TOKEN: '<set>' });
+    expect(JSON.stringify(s.state())).not.toContain('not-a-real-token');
   });
 
   it('asks every time in prompt mode: the first answer is accept, the second decline', async () => {

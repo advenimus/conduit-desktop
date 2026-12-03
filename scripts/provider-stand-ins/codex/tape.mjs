@@ -46,3 +46,21 @@ export function loadCodexTape(nameOrPath, { versions = pinnedVersions().codex } 
   });
   return { name, file, header, steps, referenceOnly: null, constructed: header.constructed === true };
 }
+
+const CONFIG_READ_DECOY = path.join(HERE, 'config-read-decoy.json');
+
+/**
+ * The answer to `config/read`: Codex 0.173's real answer from a decoy Codex home with an empty
+ * config, plus one made-up stdio entry per name in `userMcpServers`. Conduit reads only the names.
+ */
+export function configReadAnswer(userMcpServers, { versions = pinnedVersions().codex } = {}) {
+  const decoy = JSON.parse(fs.readFileSync(CONFIG_READ_DECOY, 'utf8'));
+  if (decoy.header?.codex !== versions.codexVersion) {
+    throw new StandInError(
+      `The config/read decoy was made with ${decoy.header?.codex}, but the stand-ins are pinned to ${versions.codexVersion}. ` +
+        'Re-record it (docs/PROVIDER_STAND_INS.md).',
+    );
+  }
+  const servers = Object.fromEntries(userMcpServers.map((name) => [name, { command: 'decoy-mcp-server', args: [], enabled: true }]));
+  return { ...decoy.result, config: { ...decoy.result.config, mcp_servers: servers } };
+}

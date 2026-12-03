@@ -21,7 +21,7 @@ is the `verify` skill.
 | `tool-call-asks` | pending | A Claude chat's tool call asks the user, and the answer is applied. |
 | `saved-across-restart` | pending | Send, quit and reopen: the chat is there. |
 | `restart-shows-paused` | pending | After a restart a running chat shows as paused with a note; nothing resumes until Continue. |
-| `codex-reply` | pending | A Codex chat replies. |
+| `codex-reply` | runs | A Codex chat started in the Chat tab replies in parts into the same pane as a Claude reply, on one app-server with Conduit's settings and tools and the user's own `conduit` server off. |
 | `codex-saved-across-restart` | pending | A Codex chat survives quit and reopen on the same conversation. |
 | `rewind-branch` | pending | Rewind goes back, returns the old text to the box and keeps the rewound part behind a marker. |
 | `lock-vault-in-use` | pending | Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening lets it carry on. |

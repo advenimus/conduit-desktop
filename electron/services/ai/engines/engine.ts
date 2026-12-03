@@ -78,6 +78,8 @@ export type ChatEngineEvent =
   | { type: 'usage'; inputTokens: number; outputTokens: number }
   /** How the provider is signed in, from the chat's start-up, for example "Claude subscription". */
   | { type: 'sign_in'; label: string }
+  /** A note for the user, for example that Conduit said no to a request from the provider. */
+  | { type: 'notice'; text: string }
   | { type: 'error'; message: string }
   | { type: 'done' };
 

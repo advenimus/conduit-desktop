@@ -39,4 +39,9 @@ export interface StandInOptions {
 }
 
 export function createClaudeStandIn(options: StandInOptions): ClaudeStandIn;
-export function createCodexStandIn(options: StandInOptions): CodexStandIn;
+export interface CodexStandInOptions extends StandInOptions {
+  /** The names `config/read` reports as the user's own MCP servers (default none). */
+  userMcpServers?: string[];
+}
+
+export function createCodexStandIn(options: CodexStandInOptions): CodexStandIn;

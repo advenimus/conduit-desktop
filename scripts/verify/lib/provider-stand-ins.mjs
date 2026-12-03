@@ -8,13 +8,16 @@ import { createClaudeStandIn, createCodexStandIn } from '../../provider-stand-in
 
 let made = 0;
 
-/** `claude` and `codex` are lists of recording names; leave one out to give the device no such program. */
-export function prepareProviderStandIns(run, { claude, codex } = {}) {
+/**
+ * `claude` and `codex` are lists of recording names; leave one out to give the device no such program.
+ * `codexUserMcpServers` are the MCP server names the stand-in's config/read reports as the user's own.
+ */
+export function prepareProviderStandIns(run, { claude, codex, codexUserMcpServers = [] } = {}) {
   if (!claude && !codex) throw new Error('providerStandIns needs claude or codex recordings');
   const dir = path.join(run.tmpRoot, `provider-stand-ins-${++made}`);
   fs.mkdirSync(dir, { recursive: true });
   const claudeStandIn = claude ? createClaudeStandIn({ tapes: claude, dir }) : null;
-  const codexStandIn = codex ? createCodexStandIn({ tapes: codex, dir }) : null;
+  const codexStandIn = codex ? createCodexStandIn({ tapes: codex, dir, userMcpServers: codexUserMcpServers }) : null;
   return {
     dir,
     claude: claudeStandIn,

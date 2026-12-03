@@ -332,13 +332,13 @@ describe('the chats suite', () => {
     expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
       ['provider-check-on-stand-ins', false],
       ['send-and-reply', false],
+      ['codex-reply', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'tool-call-asks',
       'saved-across-restart',
       'restart-shows-paused',
-      'codex-reply',
       'codex-saved-across-restart',
       'rewind-branch',
       'lock-vault-in-use',

@@ -1,0 +1,105 @@
+// Newline-delimited JSON-RPC with a `codex app-server` process over its stdio: requests with their
+// answers, notifications, and the requests Codex sends back.
+
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import readline from 'node:readline';
+import type { ServerRequestReply } from './codex-server-requests.js';
+
+type Params = Record<string, unknown>;
+
+/** Every request Conduit sends is answered at once (a reply streams through notifications). */
+const REQUEST_TIMEOUT_MS = 60_000;
+
+export class CodexRpcError extends Error {}
+
+interface Pending {
+  method: string;
+  resolve: (result: unknown) => void;
+  reject: (err: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+export interface CodexRpcHandlers {
+  notification(method: string, params: Params): void;
+  serverRequest(method: string, params: Params): ServerRequestReply;
+  /** The process is gone; every open request has been rejected. */
+  exit(): void;
+}
+
+export class CodexRpc {
+  private nextId = 1;
+  private readonly pending = new Map<number, Pending>();
+  private closed = false;
+
+  constructor(private readonly child: ChildProcessWithoutNullStreams, private readonly handlers: CodexRpcHandlers) {
+    readline.createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => this.receive(line));
+    readline.createInterface({ input: child.stderr, crlfDelay: Infinity }).on('line', (line) => console.log(`[codex] ${line}`));
+    child.stdin.on('error', () => this.end('Codex closed its input'));
+    child.on('error', (err) => this.end(`Codex could not start: ${err.message}`));
+    child.on('close', () => this.end('Codex stopped'));
+  }
+
+  get isOpen(): boolean {
+    return !this.closed;
+  }
+
+  request(method: string, params: Params): Promise<unknown> {
+    if (this.closed) return Promise.reject(new CodexRpcError('Codex stopped'));
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new CodexRpcError(`Codex did not answer "${method}" in time`));
+      }, REQUEST_TIMEOUT_MS);
+      this.pending.set(id, { method, resolve, reject, timer });
+      this.write({ id, method, params });
+    });
+  }
+
+  notify(method: string): void {
+    this.write({ method });
+  }
+
+  /** Closes Codex's input, which ends the app-server. */
+  close(): void {
+    if (!this.closed) this.child.stdin.end();
+  }
+
+  private write(msg: Record<string, unknown>): void {
+    if (!this.closed && this.child.stdin.writable) this.child.stdin.write(`${JSON.stringify(msg)}\n`);
+  }
+
+  private receive(line: string): void {
+    let msg: { id?: unknown; method?: unknown; params?: unknown; result?: unknown; error?: { message?: unknown } };
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      console.warn('[codex] a line that is not JSON:', line.slice(0, 200));
+      return;
+    }
+    const params = (msg.params ?? {}) as Params;
+    if (typeof msg.method === 'string' && msg.id !== undefined) {
+      this.write({ id: msg.id, ...this.handlers.serverRequest(msg.method, params) });
+    } else if (typeof msg.method === 'string') {
+      this.handlers.notification(msg.method, params);
+    } else if (typeof msg.id === 'number') {
+      this.settle(msg.id, msg.error ? new CodexRpcError(String(msg.error.message ?? 'Codex refused the request')) : null, msg.result);
+    }
+  }
+
+  private settle(id: number, error: Error | null, result: unknown): void {
+    const pending = this.pending.get(id);
+    if (!pending) return;
+    this.pending.delete(id);
+    clearTimeout(pending.timer);
+    if (error) pending.reject(error);
+    else pending.resolve(result);
+  }
+
+  private end(why: string): void {
+    if (this.closed) return;
+    this.closed = true;
+    for (const [id] of this.pending) this.settle(id, new CodexRpcError(why), undefined);
+    this.handlers.exit();
+  }
+}

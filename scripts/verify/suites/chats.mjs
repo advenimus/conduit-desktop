@@ -71,6 +71,7 @@ function chatState(device) {
       notes: texts('[data-cv-chat-note]'),
       status: root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
       signIn: root.querySelector('[data-cv-chat-sign-in]')?.innerText ?? null,
+      provider: root.querySelector('[data-cv-chat-provider]')?.innerText.trim() ?? null,
       firstTab: document.querySelector('[data-tabbar] [data-cv-tab]')?.getAttribute('data-cv-tab') ?? null,
     };
   }, CHAT);
@@ -92,18 +93,35 @@ async function sendInChat(ctx, device, text, replies, shotWhileRunning) {
   }, { label: `reply ${replies} in the chat` });
 }
 
+/** A device with a vault open and the Chat tab shown. */
+async function openChatTab(ctx, name, standIns) {
+  const device = await ctx.launchDevice(name, { env: standIns.env });
+  await ctx.flows.enterLocalMode(device);
+  await ctx.flows.createVault(device, vaultAt(ctx, name), PASSWORD);
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  return device;
+}
+
+/** Records, in the main process, every chat event sent to the window, so a renderer reload cannot lose one. */
+function recordChatEvents(ctx, device) {
+  return ctx.ui.mainEval(device, (electron) => {
+    const contents = electron.BrowserWindow.getAllWindows()[0].webContents;
+    const send = contents.send.bind(contents);
+    globalThis.__cvChatEvents = [];
+    contents.send = (channel, ...args) => {
+      if (channel === 'chat:event') globalThis.__cvChatEvents.push(args[0]);
+      return send(channel, ...args);
+    };
+  }, undefined, { label: 'record the chat events' });
+}
+
 /**
  * The Chat tab, first in the middle pane, starts a Claude chat on the first message; each message gets
  * its reply streamed into the pane, all from one Claude process with only Conduit's tools.
  */
 async function sendAndReply(ctx) {
-  const { flows } = ctx;
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
-  const device = await ctx.launchDevice('ch3', { env: standIns.env });
-  await flows.enterLocalMode(device);
-  await flows.createVault(device, vaultAt(ctx, 'ch3'), PASSWORD);
-
-  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  const device = await openChatTab(ctx, 'ch3', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
   ctx.checkEqual((await chatState(device)).firstTab, '__chat__', 'the chat is the first tab in the middle pane');
 
@@ -133,6 +151,55 @@ async function sendAndReply(ctx) {
   ctx.step(`the chat replied ${JSON.stringify(state.agent)} from one Claude process`);
 }
 
+const CODEX_PROMPT = 'SAY slow150 Hello from the stand-in model, streamed in parts.';
+const CODEX_REPLY = 'Hello from the stand-in model, streamed in parts. ';
+
+/**
+ * A Codex chat on the stand-in, started from the Chat tab like a Claude chat: the reply streams in
+ * parts into the same pane, every program start went to the stand-in, and the chat ran with Conduit's
+ * settings, its own tools and the user's own `conduit` server off.
+ */
+async function codexReply(ctx) {
+  const standIns = ctx.providerStandIns({ codex: ['stream-reply'], codexUserMcpServers: ['conduit'] });
+  const device = await openChatTab(ctx, 'ch4', standIns);
+  await recordChatEvents(ctx, device);
+
+  await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  await sendInChat(ctx, device, CODEX_PROMPT, 1);
+  await ctx.shot(device, 'codex-chat-reply');
+
+  const state = await chatState(device);
+  ctx.checkEqual(state.provider, 'Codex', 'the chat header names Codex');
+  ctx.checkEqual(state.user, [CODEX_PROMPT], 'the message shows in the chat');
+  ctx.checkEqual(state.agent, [CODEX_REPLY.trim()], 'the reply shows in the chat, as a Claude reply does');
+  ctx.checkEqual(state.notes, [], 'no error or note in the chat');
+
+  const events = (await ctx.ui.mainEval(device, () => globalThis.__cvChatEvents, undefined, { label: 'read the chat events' })).map((e) => e.event);
+  const deltas = events.filter((e) => e.type === 'text_delta').map((e) => e.text);
+  ctx.check(deltas.length > 1, `the reply arrived in ${deltas.length} parts`);
+  ctx.checkEqual(deltas.join(''), CODEX_REPLY, 'the reply reads in order');
+  ctx.checkEqual(events.at(-1), { type: 'turn_ended', outcome: 'done' }, 'the reply ended');
+
+  const [start] = standIns.codex.state().log.filter((e) => e.method === 'thread/start');
+  ctx.checkEqual(
+    { reviewer: start.params.approvalsReviewer, sandbox: start.params.sandbox, shell: start.params.config['features.shell_tool'], users: start.params.config['mcp_servers.conduit.enabled'] },
+    { reviewer: 'user', sandbox: 'read-only', shell: false, users: false },
+    'the chat asked the user about approvals, stayed read-only, had no shell and the user\'s own conduit server off',
+  );
+  const own = start.params.config['mcp_servers.conduit_app'];
+  ctx.checkEqual({ timeout: own?.tool_timeout_sec, token: own?.env?.CONDUIT_AGENT_TOKEN }, { timeout: 3600, token: '<set>' }, 'Conduit\'s own tools were attached with a session token and a set tool timeout');
+  ctx.check(/[\\/]codex-chat$/.test(start.params.cwd), `the chat ran in Conduit's own folder: ${start.params.cwd}`);
+
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  const starts = (await ctx.providerSpawns(device)).map(startLine);
+  ctx.checkEqual([...new Set(starts)].sort(), ['codex --version', 'codex app-server'], 'every start the app made went to the Codex stand-in');
+  ctx.checkEqual(starts.filter((s) => s === 'codex app-server').length, 1, 'one app-server served the chat');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
+  ctx.step(`a Codex chat replied in the Chat tab: ${JSON.stringify(deltas.join(''))}`);
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -147,7 +214,6 @@ const PENDING = [
   ['tool-call-asks', "A Claude chat's tool call asks the user, and the answer is applied", 'needs every Claude tool call to ask the user'],
   ['saved-across-restart', 'Send, quit and reopen: the chat is there', 'needs chats saved encrypted on the host'],
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
-  ['codex-reply', 'A Codex chat replies', 'needs Codex chats that stream a reply'],
   ['codex-saved-across-restart', 'A Codex chat survives quit and reopen on the same conversation', 'needs Codex chats saved and resumed'],
   ['rewind-branch', 'Rewind on an own message goes back, returns the old text to the box and keeps the rewound part behind a marker', 'needs rewind for Claude chats'],
   ['lock-vault-in-use', 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on', 'needs locking a vault that chats are using'],
@@ -168,6 +234,12 @@ export default {
       title: 'A sent message gets a streamed reply in the chat, the first tab in the middle pane',
       needsBackend: false,
       run: onProviderStandIns(sendAndReply),
+    },
+    {
+      id: 'codex-reply',
+      title: 'A Codex chat in the Chat tab replies, streamed in parts, with Conduit\'s settings and tools',
+      needsBackend: false,
+      run: onProviderStandIns(codexReply),
     },
     {
       id: 'refuses-device-without-stand-ins',

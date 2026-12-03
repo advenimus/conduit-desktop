@@ -1,0 +1,249 @@
+// @vitest-environment node
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AgentSessionTokens, AGENT_TOKEN_ENV } from '../../../agent-session-tokens.js';
+import { findInstall } from '../../providers/provider-check.js';
+import type { ChatEvent } from '../codex-chat-events.js';
+import { CodexChats, type CodexChat } from '../codex-chats.js';
+
+interface CodexStandIn {
+  dir: string;
+  executable: string;
+  codexHome: string;
+  state(): { diverged: string | null; log: Array<Record<string, any>>; position: { tape: number } };
+  close(): void;
+}
+const { createCodexStandIn } = (await import('../../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
+  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[] }): CodexStandIn;
+};
+
+const cleanups: Array<() => unknown> = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
+});
+
+function tempDir(prefix: string): string {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function standIn(tapes: string[], userMcpServers: string[] = []): CodexStandIn {
+  const s = createCodexStandIn({ tapes, userMcpServers });
+  cleanups.push(() => s.close());
+  return s;
+}
+
+const MCP_PATH = '/app/mcp/dist/index.js';
+
+class IssuedTokens extends AgentSessionTokens {
+  readonly issued: string[] = [];
+  override issue(): string {
+    const token = super.issue();
+    this.issued.push(token);
+    return token;
+  }
+}
+
+function chats(s: CodexStandIn | null, tokens = new AgentSessionTokens()) {
+  const home = tempDir('cv-codex-home-');
+  const chatFolder = path.join(tempDir('cv-codex-data-'), 'codex-chat');
+  const env = s ? { PATH: path.dirname(s.executable), HOME: home } : { PATH: '', HOME: home };
+  const host = new CodexChats({
+    install: () => findInstall('codex', { env, home, systemFolders: [] }),
+    chatFolder,
+    conduitServer: (tokenEnv) => ({ command: 'node', args: [MCP_PATH], env: { CONDUIT_SOCKET_PATH: '/tmp/conduit-test.sock', ...tokenEnv } }),
+    tokens,
+  });
+  cleanups.push(() => host.dispose());
+  return { host, chatFolder, tokens };
+}
+
+function recorder() {
+  const events: ChatEvent[] = [];
+  return { events, onEvent: (e: ChatEvent) => events.push(e) };
+}
+
+const reply = (events: ChatEvent[]) => events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('');
+const clientRequests = (s: CodexStandIn, method: string) => s.state().log.filter((e) => e.kind === 'client' && e.method === method);
+
+const BUILT_IN_TOOLS_OFF = {
+  'features.shell_tool': false,
+  'features.unified_exec': false,
+  'features.view_image': false,
+  'features.image_generation': false,
+  'features.goals': false,
+  'features.sleep_tool': false,
+  'features.tool_suggest': false,
+  'features.memories': false,
+  'agents.enabled': false,
+  web_search: 'disabled',
+};
+
+describe('a Codex chat', () => {
+  it('streams the reply to a sent message, in order', async () => {
+    const s = standIn(['stream-reply']);
+    const { host } = chats(s);
+    const { events, onEvent } = recorder();
+    const chat = await host.start({ model: null, onEvent });
+    await chat.send('SAY slow150 Hello from the stand-in model, streamed in parts.');
+    expect(events[0]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.' });
+    expect(reply(events)).toBe('Hello from the stand-in model, streamed in parts. ');
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('runs with the built-in tools removed, the user\'s own config cancelled and Conduit\'s tools attached under a name of its own', async () => {
+    const s = standIn(['stream-reply'], ['conduit', 'tmux']);
+    const { host, chatFolder } = chats(s);
+    const chat = await host.start({ model: null, onEvent: () => {} });
+    await chat.send('hello');
+    expect(clientRequests(s, 'config/read')).toHaveLength(1);
+    const [start] = clientRequests(s, 'thread/start');
+    expect(start.params).toMatchObject({ cwd: chatFolder, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'read-only' });
+    expect(start.params.config).toMatchObject({
+      ...BUILT_IN_TOOLS_OFF,
+      'features.hooks': false,
+      'features.plugins': false,
+      'features.apps': false,
+      notify: [],
+      'skills.include_instructions': false,
+      'mcp_servers.conduit.enabled': false,
+      'mcp_servers.tmux.enabled': false,
+      'mcp_servers.conduit_app': {
+        command: 'node',
+        args: [MCP_PATH],
+        env: { CONDUIT_SOCKET_PATH: '<set>', [AGENT_TOKEN_ENV]: '<set>' },
+        default_tools_approval_mode: 'prompt',
+        tool_timeout_sec: 3600,
+      },
+    });
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('marks its tool calls as Conduit-started for as long as the chat is open', async () => {
+    const s = standIn(['stream-reply']);
+    const tokens = new IssuedTokens();
+    const { host } = chats(s, tokens);
+    const chat = await host.start({ model: null, onEvent: () => {} });
+    expect(tokens.issued).toHaveLength(1);
+    expect(tokens.isValid(tokens.issued[0])).toBe(true);
+    chat.close();
+    expect(tokens.isValid(tokens.issued[0])).toBe(false);
+  });
+
+  it('writes nothing into its folder or anywhere a project config could be', async () => {
+    const s = standIn(['stream-reply']);
+    const { host, chatFolder } = chats(s);
+    const chat = await host.start({ model: null, onEvent: () => {} });
+    await chat.send('hello');
+    expect(fs.readdirSync(chatFolder)).toEqual([]);
+    expect(fs.readdirSync(s.codexHome)).toEqual([]);
+  });
+
+  it('says a file change was refused, and Codex is told no', async () => {
+    const s = standIn(['file-change-declined']);
+    const { host } = chats(s);
+    const { events, onEvent } = recorder();
+    const chat = await host.start({ model: null, onEvent });
+    await chat.send('SAY change a file');
+    expect(events).toContainEqual({ type: 'notice', text: 'Codex asked to change files on this computer. Conduit chats never change files, so it said no.' });
+    expect(s.state().log.filter((e) => e.kind === 'client' && e.method === null).map((e) => e.result)).toEqual([{ decision: 'decline' }]);
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('stops a reply on request', async () => {
+    const s = standIn(['interrupt']);
+    const { host } = chats(s);
+    const { events, onEvent } = recorder();
+    const chat = await host.start({ model: null, onEvent });
+    const sent = chat.send('SAY slow400 a long answer');
+    await chat.interrupt();
+    await sent;
+    expect(clientRequests(s, 'turn/interrupt')).toHaveLength(1);
+    expect(clientRequests(s, 'turn/interrupt')[0].params.turnId).toBeTruthy();
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('does not start when Codex answers with settings other than Conduit\'s, here an AI reviewer from the user\'s config', async () => {
+    // The one recording from the real provider: its client sent no reviewer setting, and Codex 0.173
+    // answered with the reviewer from the user's own config.
+    const s = standIn(['signed-out']);
+    const tokens = new IssuedTokens();
+    const { host } = chats(s, tokens);
+    await expect(host.start({ model: null, onEvent: () => {} })).rejects.toThrow(
+      'Codex did not take Conduit\'s settings for this chat, so the chat did not start: approvals go to "auto_review", not to you.',
+    );
+    expect(tokens.isValid(tokens.issued[0])).toBe(false);
+    expect(clientRequests(s, 'turn/start')).toEqual([]);
+  });
+
+  it('ends when Codex stops', async () => {
+    const s = standIn(['process-dies-mid-approval-part1']);
+    const { host } = chats(s);
+    const { events, onEvent } = recorder();
+    const chat = await host.start({ model: null, onEvent });
+    await chat.send('SAY write a note');
+    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped. Start a new chat to carry on.' });
+    await expect(chat.send('again')).rejects.toThrow(/ended/);
+  });
+
+  it('does not start without Codex, and says how to install it', async () => {
+    const { host, chatFolder } = chats(null);
+    await expect(host.start({ model: null, onEvent: () => {} })).rejects.toThrow(/Codex is not installed on this computer\. Install Codex/);
+    expect(fs.existsSync(chatFolder)).toBe(false);
+  });
+});
+
+describe('Codex chats together', () => {
+  it('share one app-server, and each gets its own reply while both stream at once', async () => {
+    const s = standIn(['two-chats-at-once']);
+    const { host } = chats(s);
+    const alpha = recorder();
+    const bravo = recorder();
+    const [a, b] = [await host.start({ model: null, onEvent: alpha.onEvent }), await host.start({ model: null, onEvent: bravo.onEvent })];
+    await Promise.all([a.send('SAY slow400 alpha one two three four five six seven eight'), b.send('SAY slow400 bravo one two three four five six seven eight')]);
+    expect(reply(alpha.events).trim()).toBe('alpha one two three four five six seven eight');
+    expect(reply(bravo.events).trim()).toBe('bravo one two three four five six seven eight');
+    expect(s.state().log.filter((e) => e.kind === 'launch')).toHaveLength(1);
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('send the full settings again when a chat resumes on a new app-server, and when it forks', async () => {
+    const s = standIn(['resume-part1', 'resume-part2', 'fork-rewind'], ['conduit']);
+    const first = chats(s);
+    const chat: CodexChat = await first.host.start({ model: null, onEvent: () => {} });
+    await chat.send('SAY first answer');
+    await chat.send('SAY second answer');
+    const threadId = chat.threadId;
+    await first.host.dispose();
+
+    const second = chats(s);
+    const resumed = await second.host.resume({ threadId, model: null, onEvent: () => {} });
+    expect(resumed.turns.map((t) => t.status)).toEqual(['completed', 'completed']);
+    await resumed.chat.send('SAY third answer after resume');
+    const firstTurnId = resumed.turns.at(-1)!.id;
+    await second.host.dispose();
+
+    const third = chats(s);
+    const fork = await third.host.fork({ threadId, lastTurnId: firstTurnId, model: null, onEvent: () => {} });
+    expect(fork.chat.threadId).not.toBe(threadId);
+    expect(fork.turns).toHaveLength(1);
+    await third.host.listTurns(threadId);
+    await fork.chat.send('SAY answer on the rewound branch');
+
+    for (const method of ['thread/start', 'thread/resume', 'thread/fork']) {
+      const [sent] = clientRequests(s, method);
+      expect(sent.params, method).toMatchObject({ approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'read-only' });
+      expect(sent.params.config, method).toMatchObject({ ...BUILT_IN_TOOLS_OFF, 'mcp_servers.conduit.enabled': false });
+      expect(sent.params.config['mcp_servers.conduit_app'], method).toMatchObject({ tool_timeout_sec: 3600 });
+    }
+    expect(clientRequests(s, 'thread/resume')[0].params.excludeTurns).toBe(true);
+    expect(clientRequests(s, 'config/read')).toHaveLength(3);
+    expect(s.state().diverged).toBeNull();
+  });
+});

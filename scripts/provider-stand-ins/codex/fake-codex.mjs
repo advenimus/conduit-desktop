@@ -11,12 +11,9 @@ import readline from 'node:readline';
 import { pinnedVersions } from '../errors.mjs';
 import { writeStateFile } from '../state-file.mjs';
 import { compareClientMessage } from './match.mjs';
-import { loadCodexTape } from './tape.mjs';
+import { configReadAnswer, loadCodexTape } from './tape.mjs';
 
 const EXIT_DIVERGED = 3;
-const HINTS = {
-  'config/read': 'config/read was left out of the recordings because it carries the user\'s whole config; record one against a decoy CODEX_HOME (docs/PROVIDER_STAND_INS.md)',
-};
 
 const argv = process.argv.slice(2);
 const stateAt = argv.indexOf('--stand-in-state');
@@ -52,6 +49,24 @@ async function diverge(message, replyTo) {
   process.exit(EXIT_DIVERGED);
 }
 
+/** Environment values the client hands an MCP server (a session token, for example) never reach the log. */
+function hideEnv(value) {
+  if (Array.isArray(value)) return value.map(hideEnv);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, k === 'env' && v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).map((n) => [n, '<set>'])) : hideEnv(v)]),
+  );
+}
+
+/**
+ * config/read is answered outside the recordings: the recorded client's config/read carried the
+ * recorder's whole config, so it was left out. The answer is a real one from a decoy Codex home, with
+ * the stand-in's decoy server names as the user's own MCP servers.
+ */
+function answersOutsideRecording(msg) {
+  return msg.method === 'config/read' && msg.id !== undefined;
+}
+
 /** Client messages in arrival order; null once the client closed the input. */
 class Inbox {
   constructor() {
@@ -66,6 +81,11 @@ class Inbox {
         msg = JSON.parse(line);
       } catch {
         void diverge(`the client sent a line that is not JSON: ${line.slice(0, 200)}`);
+        return;
+      }
+      if (answersOutsideRecording(msg)) {
+        updateState((st) => st.log.push({ kind: 'client', method: msg.method, params: hideEnv(msg.params ?? {}), outsideRecording: true }));
+        void send({ id: msg.id, result: configReadAnswer(readState().userMcpServers ?? []) });
         return;
       }
       const w = this.waiters.shift();
@@ -107,11 +127,18 @@ async function main() {
       if (actual === null) process.exit(0);
       const problems = compareClientMessage(step.msg, actual);
       if (problems.length > 0) {
-        const hint = HINTS[actual.method] ? ` (${HINTS[actual.method]})` : '';
-        await diverge(`recording "${tape.name}": ${problems.join('; ')}${hint}`, actual.method !== undefined ? actual.id : undefined);
+        await diverge(`recording "${tape.name}": ${problems.join('; ')}`, actual.method !== undefined ? actual.id : undefined);
       }
       if (step.msg.method !== undefined && step.msg.id !== undefined) clientIds.set(step.msg.id, actual.id);
-      updateState((s) => s.log.push({ kind: 'client', method: actual.method ?? null, answered: actual.method === undefined ? actual.id : undefined }));
+      updateState((s) =>
+        s.log.push({
+          kind: 'client',
+          method: actual.method ?? null,
+          answered: actual.method === undefined ? actual.id : undefined,
+          params: actual.method !== undefined ? hideEnv(actual.params ?? {}) : undefined,
+          result: actual.method === undefined ? actual.result : undefined,
+        }),
+      );
     } else if (step.msg?.sig ?? step.sig) {
       process.kill(process.pid, step.msg?.sig ?? step.sig);
       await new Promise(() => {});

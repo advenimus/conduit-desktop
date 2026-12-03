@@ -4,8 +4,7 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import readline from 'node:readline';
-
-const CLIENT_INFO = { name: 'conduit', title: 'Conduit', version: '1' };
+import { CODEX_CLIENT_INFO } from '../codex/codex-app-server.js';
 const ACCOUNT_READ_ID = 2;
 
 /** The `account/read` result, or null when Codex did not answer in time or answered with an error. */
@@ -49,6 +48,6 @@ export function readCodexAccount(executable: string, env: Record<string, string>
     child.on('error', () => finish(null));
     child.on('close', () => finish(null));
     child.stdin.on('error', () => finish(null));
-    send({ id: 1, method: 'initialize', params: { clientInfo: CLIENT_INFO, capabilities: { experimentalApi: true, requestAttestation: false } } });
+    send({ id: 1, method: 'initialize', params: { clientInfo: CODEX_CLIENT_INFO, capabilities: { experimentalApi: true, requestAttestation: false } } });
   });
 }
