@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, smoke, sync, trust; 137 scenarios, some pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, smoke, sync, terminals, trust; 138 scenarios, some pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -44,6 +44,9 @@ not fail the run (unless `--strict`).
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
 - `ipc-and-mcp`: in local mode an entry is created, renamed and deleted, and an MCP client on the device sees each change.
 - `removed-default-agent`: a saved default agent Conduit no longer hosts opens Claude Code, with a one-time notice naming it.
+
+**terminals** (many terminal tabs; `node scripts/verify/run.mjs terminals`, under 30 s)
+- `many-tabs`: 25 local shell tabs idle cheaply, each draws with a live WebGL context when brought to the front, the browser never takes a context away, and an agent's shell keeps its size while its tab is in the back.
 
 **chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, under 15 s)
 - `provider-check-on-stand-ins`: the app's own check for Claude and Codex starts both from the PATH, reaches only the provider stand-ins, and every start is recorded.
@@ -144,7 +147,7 @@ node scripts/verify/run.mjs --help
 
 Exit code 0 means every phase, scenario and cleanup step passed; 1 means something failed; 2 means
 bad arguments. Suites run in file-name order: approvals, backup, chats, copies, external-agents, lifecycle,
-mcp, ownership, pairing, password, resilience, smoke, startup, sync, trust (sync after the others but trust, so its `file-safety` watch also sees what the suites before it
+mcp, ownership, pairing, password, resilience, smoke, startup, sync, terminals, trust (sync after the others but terminals and trust, so its `file-safety` watch also sees what the suites before it
 left in the cloud folder). Test windows appear on screen: leave them alone.
 
 The run id looks like `20260926-163755-1596d7`; the first output line prints it. Device roots live

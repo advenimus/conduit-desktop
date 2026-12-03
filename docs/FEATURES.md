@@ -870,7 +870,8 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Focused pane tracking**: Click inside a pane to set focus; the focused pane's tab bar holds the AI panel toggle
 - **Session preservation**: Terminal and command sessions (xterm.js instances) preserved across split/collapse via global registries — no loss of scrollback or history
 - **RDP resize**: Immediate CSS scaling on split, followed by debounced native RDPEDISP resize with HiDPI/Retina support
-- **Terminal resize**: FitAddon recomputes rows/cols on container resize; backend notified via `terminal_resize`
+- **Terminal resize**: FitAddon recomputes rows/cols on container resize; backend notified via `terminal_resize`. A terminal in a hidden tab is never refitted, so its shell keeps its size while the tab is in the back
+- **Many terminal tabs**: Only the 8 terminals shown most recently keep a WebGL renderer (the browser allows about 16 per page); the rest draw with xterm's DOM renderer until brought to the front. A lost WebGL context falls back to the DOM renderer until the terminal is shown again
 - **Layout-changed event**: All session types listen for `conduit:layout-changed` to adapt to pane size changes
 - **Native webview handling**: Webviews hidden during drag operations to prevent overlay conflicts with drop zones
 - **New session from pane**: "+" button in pane tab bar to create a new local shell session directly in that pane
