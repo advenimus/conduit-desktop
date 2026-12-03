@@ -53,11 +53,38 @@ describe('the list of paired phones', () => {
   it('leaves out rows that are not active or not shaped like a pairing', async () => {
     const { r } = remotes({
       rows: async () => ({
-        data: [row('p1', HERE, { status: 'removed' }), row('p2', HERE, { status: 'pending' }), { id: 5 }, null, row('p3', HERE, { remote_name: 7 }), row('p4', HERE, { remote_name: null, host_name: null })],
+        data: [
+          row('p1', HERE, { status: 'removed' }),
+          row('p2', HERE, { status: 'pending' }),
+          { ...row('x', HERE), id: 5 },
+          { ...row('p5', HERE), host_id: 5 },
+          null,
+          row('p3', HERE, { remote_name: 7 }),
+          row('p6', HERE, { host_name: 7 }),
+          row('p7', HERE, { created_at: 5 }),
+          row('p8', HERE, { created_at: 'not a time' }),
+          row('p4', HERE, { remote_name: null, host_name: null, last_used_at: 'not a time' }),
+        ],
         error: null,
       }),
     });
-    expect((await r.list()).remotes.map((x) => [x.id, x.remoteName, x.hostName])).toEqual([['p4', null, null]]);
+    expect((await r.list()).remotes.map((x) => [x.id, x.remoteName, x.hostName, x.lastUsedAt])).toEqual([['p4', null, null, null]]);
+  });
+
+  it("orders each computer's phones by last use, unused last, and this computer's before any other", async () => {
+    const used = (id: string, host: string, at: string | null) => row(id, host, { last_used_at: at });
+    const rows = [
+      used('t1', THERE, '2026-12-01T00:00:00.000Z'),
+      used('h1', HERE, null),
+      used('t2', THERE, '2026-12-02T00:00:00.000Z'),
+      used('h2', HERE, '2026-12-01T00:00:00.000Z'),
+      used('t3', THERE, null),
+      used('h3', HERE, '2026-12-02T00:00:00.000Z'),
+    ];
+    for (const data of [rows, [...rows].reverse()]) {
+      const { r } = remotes({ rows: async () => ({ data, error: null }) });
+      expect((await r.list()).remotes.map((x) => x.id)).toEqual(['h3', 'h2', 'h1', 't2', 't1', 't3']);
+    }
   });
 
   it('says plainly when signed out or when the list cannot be read', async () => {
@@ -67,7 +94,9 @@ describe('the list of paired phones', () => {
       "Couldn't load your paired phones. Check your connection and try again.",
     );
     await expect(remotes({ rows: async () => Promise.reject(new TypeError('fetch failed')) }).r.list()).rejects.toThrow("Couldn't load your paired phones.");
+    await expect(remotes({ rows: async () => ({ data: { not: 'a list' }, error: null }) }).r.list()).rejects.toThrow("Couldn't load your paired phones.");
     expect(warn).toHaveBeenCalledWith('[remote] could not list paired phones', { code: '500' });
+    expect(warn).toHaveBeenCalledWith('[remote] could not list paired phones', { code: 'bad-answer' });
     expect(warn).toHaveBeenCalledWith('[remote] could not list paired phones', { code: 'TypeError' });
     warn.mockRestore();
   });
@@ -75,8 +104,11 @@ describe('the list of paired phones', () => {
 
 describe('removing a paired phone', () => {
   it('removes it on the server naming this device, then has the relay cut it, then drops it here', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { r, calls } = remotes();
     await r.remove('p1');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
     expect(calls).toEqual([
       ['rpc', 'pairing_remove', { p_id: 'p1', p_device_name: 'Studio Mac' }],
       ['revoke', 'p1'],
@@ -92,6 +124,8 @@ describe('removing a paired phone', () => {
     const unreachable = remotes({ rpc: async () => Promise.reject(new TypeError('fetch failed')) });
     await expect(unreachable.r.remove('p1')).rejects.toThrow("Couldn't remove the phone.");
     expect(unreachable.calls).toEqual([]);
+    expect(warn).toHaveBeenCalledWith('[remote] removing a paired phone failed', { code: 'P0002' });
+    expect(warn).toHaveBeenCalledWith('[remote] removing a paired phone failed', { code: 'TypeError' });
     await expect(remotes({ account: () => null }).r.remove('p1')).rejects.toThrow('Sign in to remove a paired phone.');
     warn.mockRestore();
   });
