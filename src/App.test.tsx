@@ -14,6 +14,7 @@ const OPEN_VAULT: Readonly<Record<string, unknown>> = {
   entry_list: [],
   folder_list: [],
   credential_list: [],
+  team_check_invitations: [],
 };
 
 function stubElectron(authMode: AuthMode, { pending, replies = {} }: { pending?: Promise<unknown>; replies?: Readonly<Record<string, unknown>> } = {}): void {

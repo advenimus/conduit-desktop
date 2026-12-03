@@ -1,10 +1,10 @@
 # 025: New shell layout
 
-**What to build:** Design decision needed from the owner first: The final name of the vault panel ("Vaults" in the mockups), and how a long vault name such as "Birchwood Clinic" fits instead of being cut short. (Decision D3 in the build README.) The new chat-first shell: chats on the left (empty for now), the middle pane, vaults on the right. On a narrow window the left and right fold into one rail you switch. Glossary terms are used on screen.
+**What to build:** Owner decision D3 (2026-12-03): the vault panel is named "Vaults". A long vault name wraps to a second line and is cut short only after two lines, with the full name shown on hover. The vault panel can be dragged wider. The new chat-first shell: chats on the left (empty for now), the middle pane, vaults on the right. On a narrow window the left and right fold into one rail you switch. Glossary terms are used on screen.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 

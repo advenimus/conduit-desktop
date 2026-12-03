@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import Sidebar from "../Sidebar";
+import VaultPanel from "../VaultPanel";
 import { useAuthStore } from "../../../stores/authStore";
 import { useEntryStore } from "../../../stores/entryStore";
-import { useSidebarStore } from "../../../stores/sidebarStore";
+import { useShellStore } from "../../../stores/shellStore";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useTeamStore, type TeamVaultSummary } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
@@ -82,18 +82,11 @@ interface Setup {
   trial?: { days: number; urgency: "none" | "moderate" | "urgent" };
   onboarding?: boolean;
   review?: number;
-  docked?: boolean;
+  placement?: "pane" | "rail";
 }
 
 function setup(opts: Setup = {}) {
   const team = opts.team;
-  useSidebarStore.setState({
-    isExpanded: true,
-    isPinned: opts.docked ?? true,
-    viewportWidth: 1280,
-    expandedWidth: 250,
-    rightPanelWidth: 0,
-  });
   useVaultStore.setState({
     isUnlocked: true,
     currentVaultPath: opts.vaultPath ?? VAULT_PATH,
@@ -128,10 +121,11 @@ function setup(opts: Setup = {}) {
     trialUrgency: opts.trial?.urgency ?? "none",
   } as never);
   useSyncStore.setState({ state: team ? null : syncState(opts.review ?? 0) } as never);
-  return render(<Sidebar />);
+  return render(<VaultPanel placement={opts.placement ?? "pane"} />);
 }
 
 const header = () => document.querySelector("[data-cv-sidebar-header]") as HTMLElement;
+const vaultRow = () => document.querySelector("[data-cv-vault-row]") as HTMLElement;
 const footer = () => document.querySelector("[data-cv-sidebar-footer]") as HTMLElement;
 const buttonsIn = (el: HTMLElement) => [...el.querySelectorAll("button")];
 const describeButton = (b: HTMLButtonElement) => ({
@@ -155,42 +149,57 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Sidebar header", () => {
-  it("keeps today's controls in today's order, titles and names, less the close button", () => {
+describe("VaultPanel header", () => {
+  it("names the panel Vaults and keeps today's controls, then Hide vaults", () => {
     setup();
     expect(header().className).toContain("h-tabstrip");
+    expect(header().hasAttribute("data-cv-titlebar")).toBe(true);
+    expect(within(header()).getByText("Vaults")).toBeTruthy();
     expect(buttonsIn(header()).map(describeButton)).toEqual([
-      { title: "Unpin sidebar so it auto-hides (Ctrl+Shift+B)", aria: "Unpin sidebar", text: undefined, pressed: "true" },
-      { text: "Acme Infrastructure", title: VAULT_PATH, aria: undefined, pressed: undefined },
       { title: "Show favorites only", aria: "Show favorites only", text: undefined, pressed: undefined },
       { title: "New Entry (Ctrl+E)", aria: "New Entry", text: undefined, pressed: undefined },
       { title: "New Folder (Ctrl+Shift+N)", aria: "New Folder", text: undefined, pressed: undefined },
+      { title: "Hide vaults (Ctrl+B)", aria: "Hide vaults", text: undefined, pressed: undefined },
     ]);
-    expect(header().querySelector("[data-cv-vault-switcher]")?.textContent).toBe("Acme Infrastructure");
   });
 
-  it("truncates a 60-character vault name before the buttons and keeps all five clickable", () => {
+  it("hides the vault panel from its header", () => {
+    useShellStore.setState({ chatsOpen: true, vaultsOpen: true, viewportWidth: 1440, vaultWidth: 288, rightPanelWidth: 0 });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Hide vaults" }));
+    expect(useShellStore.getState().vaultsOpen).toBe(false);
+  });
+
+  it("in the rail, keeps the controls on a plain row with no title and no hide button, since the rail's switch names it", () => {
+    setup({ placement: "rail" });
+    expect(within(header()).queryByText("Vaults")).toBeNull();
+    expect(header().hasAttribute("data-cv-titlebar")).toBe(false);
+    expect(header().hasAttribute("data-cv-pane-header")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Hide vaults" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
+  });
+
+  it("shows the vault's name on its own row, with its file on hover", () => {
+    setup();
+    const switcher = vaultRow().querySelector("[data-cv-vault-switcher]") as HTMLButtonElement;
+    expect(switcher.textContent).toBe("Acme Infrastructure");
+    expect(switcher.title).toBe(`Acme Infrastructure\n${VAULT_PATH}`);
+  });
+
+  it("wraps a long vault name to a second line, cuts it short after two, and shows it whole on hover", () => {
     setup({ vaultPath: `/tmp/vaults/${LONG_NAME}.conduit` });
-    const switcher = header().querySelector("[data-cv-vault-switcher]") as HTMLButtonElement;
+    const switcher = vaultRow().querySelector("[data-cv-vault-switcher]") as HTMLButtonElement;
     const name = within(switcher).getByText(LONG_NAME);
-    expect(name.className).toMatch(/\bmin-w-0\b/);
-    expect(name.className).toMatch(/\btruncate\b/);
+    expect(name.className).toMatch(/\bline-clamp-2\b/);
+    expect(name.className).toMatch(/\bwrap-anywhere\b/);
+    expect(name.className).not.toMatch(/\btruncate\b/);
+    expect(switcher.title.split("\n")[0]).toBe(LONG_NAME);
     expect(switcher.className).toMatch(/\bmin-w-0\b/);
-    expect(switcher.className).toMatch(/\bmax-w-full\b/);
-    const wrapper = switcher.parentElement as HTMLElement;
-    expect(wrapper.className).toMatch(/\bflex-1\b/);
-    expect(wrapper.className).toMatch(/\bmin-w-0\b/);
-    const rightGroup = wrapper.nextElementSibling as HTMLElement;
-    expect(rightGroup.className).toMatch(/\bshrink-0\b/);
-    for (const b of buttonsIn(header())) expect(b.className).not.toMatch(/\babsolute\b/);
 
     const events: string[] = [];
     const record = (e: Event) => events.push(e.type);
     document.addEventListener("conduit:new-entry", record);
     document.addEventListener("conduit:new-folder", record);
-    const togglePin = vi.fn();
-    useSidebarStore.setState({ togglePin });
-
     fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
     fireEvent.click(screen.getByRole("button", { name: "New Folder" }));
     fireEvent.click(screen.getByRole("button", { name: "Show favorites only" }));
@@ -198,11 +207,9 @@ describe("Sidebar header", () => {
     fireEvent.click(switcher);
     expect(screen.getByText("Lock Current Vault")).toBeTruthy();
     fireEvent.click(switcher);
-    fireEvent.click(screen.getByRole("button", { name: "Unpin sidebar" }));
 
     expect(events).toEqual(["conduit:new-folder"]);
     expect(showContextMenu).toHaveBeenCalledTimes(1);
-    expect(togglePin).toHaveBeenCalledTimes(1);
     document.removeEventListener("conduit:new-entry", record);
     document.removeEventListener("conduit:new-folder", record);
   });
@@ -246,7 +253,7 @@ const treeArea = () => document.querySelector("[data-cv-sidebar-tree]") as HTMLE
 const lastMenu = () => showContextMenu.mock.calls[showContextMenu.mock.calls.length - 1] as unknown[];
 const ids = (items: unknown) => (items as MenuItem[]).map((i) => (i.type === "separator" ? "sep" : i.id));
 
-describe("Sidebar create menus", () => {
+describe("VaultPanel create menus", () => {
   it("opens the + menu under the button with every type, the type picker and New Folder", async () => {
     setup();
     const plus = screen.getByRole("button", { name: "New Entry" });
@@ -331,11 +338,11 @@ describe("Sidebar create menus", () => {
   });
 });
 
-describe("Sidebar vault switcher menu", () => {
+describe("VaultPanel vault switcher menu", () => {
   it("opens under the switcher with today's rows as buttons", () => {
     setup();
-    fireEvent.click(header().querySelector("[data-cv-vault-switcher]")!);
-    const menu = header().querySelector("[data-context-menu]") as HTMLElement;
+    fireEvent.click(vaultRow().querySelector("[data-cv-vault-switcher]")!);
+    const menu = vaultRow().querySelector("[data-context-menu]") as HTMLElement;
     expect(menu.className).toContain("w-[280px]");
     expect(menu.className).toContain("bg-overlay");
     expect(menu.textContent).toContain("Personal Vaults");
@@ -350,7 +357,7 @@ describe("Sidebar vault switcher menu", () => {
   });
 });
 
-describe("Sidebar body", () => {
+describe("VaultPanel body", () => {
   it("keeps the search field, its placeholder and the clear button", () => {
     setup();
     const search = document.querySelector("[data-cv-sidebar-search]") as HTMLElement;
@@ -366,24 +373,25 @@ describe("Sidebar body", () => {
     expect(input.value).toBe("");
   });
 
-  it("orders the rows of L-6: header, search, tree, footer", () => {
+  it("orders the rows: header, vault name, search, tree, footer", () => {
     setup();
     const panel = document.querySelector("[data-sidebar-panel]") as HTMLElement;
     const rows = [...panel.children] as HTMLElement[];
     const index = (el: Element | null) => rows.findIndex((r) => r === el || r.contains(el));
     const head = index(header());
+    const name = index(vaultRow());
     const search = index(document.querySelector("[data-cv-sidebar-search]"));
     const tree = index(screen.getByText("db-01"));
     const foot = index(footer());
-    expect(head).toBeLessThan(search);
+    expect(head).toBeLessThan(name);
+    expect(name).toBeLessThan(search);
     expect(search).toBeLessThan(tree);
     expect(tree).toBeLessThan(foot);
-    expect(foot).toBe(rows.length - 2);
-    expect(rows[rows.length - 1].className).toContain("cursor-col-resize");
+    expect(foot).toBe(rows.length - 1);
   });
 });
 
-describe("Sidebar footer", () => {
+describe("VaultPanel footer", () => {
   it("keeps the count, the sync button, Home, Knowledge and Settings, then the local-mode sign-in link", () => {
     setup();
     expect(footer().className).toContain("border-divider");
@@ -460,14 +468,16 @@ describe("Sidebar footer", () => {
   });
 });
 
-describe("Sidebar team vault", () => {
-  it("tints the header and shows the team context bar with its dot and settings", () => {
+describe("VaultPanel team vault", () => {
+  it("tints the vault's row and shows the team context bar with its dot and settings", () => {
     setup({ team: "editor", signedIn: "authenticated" });
-    expect(header().className).toContain("bg-team");
-    expect(header().className).toContain("border-l-team-border-strong");
-    expect(within(header()).getByRole("button", { name: /Acme Team Vault/ }).textContent).toBe("Acme Team Vault");
+    expect(vaultRow().className).toContain("bg-team");
+    expect(vaultRow().className).toContain("border-l-team-border-strong");
+    const switcher = within(vaultRow()).getByRole("button", { name: /Acme Team Vault/ });
+    expect(switcher.textContent).toBe("Acme Team Vault");
+    expect(switcher.title).toBe("Acme Team Vault");
 
-    const bar = header().nextElementSibling as HTMLElement;
+    const bar = vaultRow().nextElementSibling as HTMLElement;
     expect(bar.className).toContain("h-section");
     expect(bar.className).toContain("bg-team");
     expect(within(bar).getByTitle("Synced").tagName).toBe("SPAN");
@@ -481,7 +491,7 @@ describe("Sidebar team vault", () => {
   });
 });
 
-describe("Sidebar cards", () => {
+describe("VaultPanel cards", () => {
   it("shows the trial card with today's texts and dismisses it", () => {
     setup({ signedIn: "authenticated", trialCard: true });
     const title = screen.getByText("Try Pro free for 30 days");
