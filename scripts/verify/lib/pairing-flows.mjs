@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import jsqr from 'jsqr';
-import { signIn, waitForScreen } from './flows.mjs';
+import { createVault, signIn, waitForScreen } from './flows.mjs';
+import { vaultAt } from './scenario-helpers.mjs';
 import { clickText, mainEval, waitFor, withTimeout } from './ui.mjs';
 import { openSettings } from './settings-flows.mjs';
 import { startRelayService } from './relay-service.mjs';
@@ -16,6 +17,7 @@ import { linkUrl } from './pairing-remote.mjs';
 
 const jsQR = jsqr.default ?? jsqr;
 const PAIR_DIALOG = '[data-cv-pair-remote]';
+const HOST_VAULT_PASSWORD = 'Correct-Horse-9';
 
 /** The real relay for one scenario, stopped when the scenario ends (and at run cleanup). */
 export async function startScenarioRelay(ctx, env = {}) {
@@ -95,11 +97,15 @@ export async function relayHealth(relay) {
   return (await fetch(`${relay.http}/health`)).json();
 }
 
-/** A signed-in host whose app reaches `relay`. `env` adds launch variables (for example CV_CLOCK). */
+/**
+ * A signed-in host whose app reaches `relay`, with a new vault open (Settings opens from the
+ * workspace). `env` adds launch variables (for example CV_CLOCK).
+ */
 export async function launchHost(ctx, name, relay, user, { env = {} } = {}) {
   const device = await ctx.launchDevice(name, { env: { ...env, CONDUIT_DEV_RELAY_URL: relay.url } });
   await waitForScreen(device, 'auth');
   await signIn(device, user);
+  await createVault(device, vaultAt(ctx, name), HOST_VAULT_PASSWORD);
   return device;
 }
 

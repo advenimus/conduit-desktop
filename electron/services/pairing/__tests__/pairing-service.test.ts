@@ -19,7 +19,7 @@ interface FakeLink {
   state(state: 'waiting' | 'stopped', detail?: string): void;
 }
 
-function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknown>) => RpcResult>>; canKeep?: boolean; account?: string | null; addFails?: boolean; addGate?: Promise<void> } = {}) {
+function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknown>) => RpcResult>>; canKeep?: boolean; account?: string | null; addFails?: boolean; addGate?: Promise<void>; hostIdFails?: boolean } = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const views: PairingWindowView[] = [];
   const kept: LinkRecord[] = [];
@@ -51,7 +51,10 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
       calls.push({ fn, args });
       return answers[fn]!(args);
     },
-    hostId: async () => HOST_ID,
+    hostId: async () => {
+      if (opts.hostIdFails) throw new Error('EACCES /private/path');
+      return HOST_ID;
+    },
     hostName: () => 'Studio Mac',
     links,
     openLink: (o) => {
@@ -190,6 +193,9 @@ describe('pairing a phone from the host app', () => {
     expect(await signedOut.service.start()).toMatchObject({ phase: 'failed', reason: 'signed-out' });
     const free = world({ rpc: { pairing_start: () => ({ data: null, error: { code: '42501', message: 'Pairing a phone is part of Pro and Team.' } }) } });
     expect(await free.service.start()).toMatchObject({ phase: 'failed', reason: 'plan', message: 'Pairing a phone is part of Pro and Team.' });
+    const broken = world({ hostIdFails: true });
+    expect(await broken.service.start()).toMatchObject({ phase: 'failed', reason: 'offline' });
+    expect(broken.relays).toEqual([]);
     const offline = world({ rpc: { pairing_start: () => ({ data: null, error: { code: 'FETCH', message: 'network' } }) } });
     expect(await offline.service.start()).toMatchObject({ phase: 'failed', reason: 'offline' });
     expect(offline.relays).toEqual([]);
@@ -223,6 +229,24 @@ describe('pairing a phone from the host app', () => {
     await w.service.start();
     expect(w.relays[1].stopped).toBe(true);
     expect(w.relays).toHaveLength(3);
+  });
+
+  it('runs starts one after another: two at once end with one code showing and the first one ended', async () => {
+    let n = 0;
+    const w = world({
+      rpc: {
+        pairing_start: () => ({
+          data: { id: `6f1c2b8a-3d4e-4f50-9a61-7b8c9d0e1f2${n++}`, host_id: HOST_ID, expires_at: new Date(SERVER_NOW + 300_000).toISOString(), server_now: new Date(SERVER_NOW).toISOString() },
+          error: null,
+        }),
+      },
+    });
+    const [first, second] = await Promise.all([w.service.start(), w.service.start()]);
+    expect(first.phase).toBe('showing');
+    expect(second.phase).toBe('showing');
+    expect(w.relays.map((r) => r.stopped)).toEqual([true, false]);
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_cancel', 'pairing_start']);
+    expect(w.last().phase).toBe('showing');
   });
 
   it('ignores a confirm when nothing is being compared', async () => {

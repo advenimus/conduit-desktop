@@ -92,6 +92,8 @@ const failed = (reason: PairingFailure, message = PAIRING_MESSAGES[reason]): Pai
 export function createPairingService(deps: PairingServiceDeps): PairingService {
   let current: PairingWindowView = { phase: 'idle' };
   let run: Run | null = null;
+  /** Starts run one at a time: a second one waits, then ends the first. */
+  let queue: Promise<unknown> = Promise.resolve();
 
   const show = (view: PairingWindowView): PairingWindowView => {
     current = view;
@@ -187,6 +189,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       onState: (state, detail) => {
         const r = holder.run;
         if (!r || settled(r)) return;
+        if (state === 'stopped' || state === 'waiting') console.info('[pairing] relay link', { state, detail: detail ?? null });
         if (state === 'stopped') void close(r, failed('offline'), true);
         else if (state === 'waiting' && detail === 'plan') void close(r, failed('plan'), true);
       },
@@ -206,13 +209,22 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
 
   return {
     view: () => current,
-    async start() {
-      if (run?.saving) return current;
-      await stopCurrent();
-      const account = deps.account();
-      if (account === null) return show(failed('signed-out'));
-      show({ phase: 'starting' });
-      return begin(account);
+    start() {
+      const next = queue.then(async () => {
+        if (run?.saving) return current;
+        await stopCurrent();
+        const account = deps.account();
+        if (account === null) return show(failed('signed-out'));
+        show({ phase: 'starting' });
+        try {
+          return await begin(account);
+        } catch (err) {
+          console.warn('[pairing] starting a pairing failed', { name: err instanceof Error ? err.name : 'Error' });
+          return show(failed('offline'));
+        }
+      });
+      queue = next.catch(() => undefined);
+      return next;
     },
     async confirm(match) {
       const r = run;

@@ -1,8 +1,6 @@
 // Pairing scenarios of the pairing suite: the real app pairs the stand-in remote through the real
 // relay, the stand-in scanning the QR code off the app's screen.
 
-import { createVault } from './flows.mjs';
-import { vaultAt } from './scenario-helpers.mjs';
 import { advanceClock } from './trust-flows.mjs';
 import { userJwt } from './backend.mjs';
 import { scanAndJoin } from './pairing-remote.mjs';
@@ -53,6 +51,7 @@ export async function pairTheStandInRemote(ctx) {
   const user = await ctx.createUser('pro');
   const device = await launchHost(ctx, 'pa2', relay, user);
   const { qr, phone, phoneCode, hostCode, host } = await scanAndCompare(ctx, relay, user, device);
+  await ctx.shot(device, 'pairing-code-check');
   ctx.checkEqual(qr.startsWith('conduit-pair-v1:'), true, 'the QR code on screen scans to a Conduit pairing offer');
   ctx.checkEqual(phone.offer.expiresAt - Date.now() > QR_LIFETIME_MS - 60_000, true, 'the QR code is good for about five minutes');
   ctx.checkEqual((await pairingRow(ctx, phone.offer.pairingId))?.status, 'pending', 'the pairing waits on the server, pending');
@@ -64,6 +63,7 @@ export async function pairTheStandInRemote(ctx) {
   ctx.step(`both sides show ${hostCode}`);
 
   const linked = await confirmBoth(device, phone);
+  await ctx.shot(device, 'pairing-paired');
   ctx.checkEqual(linked?.t, 'linked', 'after both confirm, the phone gets its link inside the encrypted session');
   ctx.checkEqual(linked.linkId, phone.offer.pairingId, 'the link id is the pairing the relay routes');
   ctx.checkEqual(linked.linkSecret.equals(phone.offer.secret), false, 'the link secret is fresh, not the QR secret');
@@ -93,6 +93,7 @@ export async function qrCodeExpires(ctx) {
   const device = await launchHost(ctx, 'pa3', relay, user, { env: { CV_CLOCK: '0' } });
   const qr = await showPairingCode(device);
   const phone = await joinFromPhone(ctx, relay, user, qr);
+  await ctx.shot(device, 'pairing-qr-code');
   await advanceClock(device, QR_LIFETIME_MS + 1_000);
   ctx.step("the host showed a QR code, then its clock moved past the code's five minutes");
 
@@ -119,7 +120,11 @@ export async function replayedFrameRefused(ctx) {
   phone.resendLast();
   const state = await waitForPairPhase(device, 'failed');
   ctx.checkEqual(state.text.includes('The connection to the phone broke.'), true, 'a replayed confirm frame is refused and ends the pairing');
-  ctx.checkEqual((await pairingRow(ctx, phone.offer.pairingId))?.status, 'removed', 'the pending pairing is ended on the server');
+  const ended = await ctx.waitFor(async () => ((await pairingRow(ctx, phone.offer.pairingId))?.status === 'removed' ? true : null), {
+    timeoutMs: 10_000,
+    label: 'the pending pairing ends on the server',
+  });
+  ctx.checkEqual(ended, true, 'the pending pairing is ended on the server');
   ctx.checkEqual(pairingFiles(device).some((f) => f.name.startsWith('links-')), false, 'the host kept no link');
   ctx.step('a frame sent again on the link was refused: nothing paired');
 }
@@ -128,7 +133,6 @@ export async function pairedPhoneTakesNoDeviceSlot(ctx) {
   const relay = await startScenarioRelay(ctx);
   const user = await ctx.createUser('pro');
   const device = await launchHost(ctx, 'pa5', relay, user);
-  await createVault(device, vaultAt(ctx, 'pa5'), 'Correct-Horse-9');
   const before = await ctx.waitFor(async () => {
     const leases = await ctx.leaseRows(user.email);
     return leases.length > 0 ? leases : null;
