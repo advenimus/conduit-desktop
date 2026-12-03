@@ -10,6 +10,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 const { useEntryStore } = await import("../../../stores/entryStore");
+const { useVaultStore } = await import("../../../stores/vaultStore");
 const { default: MarkdownRenderer } = await import("../MarkdownRenderer");
 const { invoke } = await import("../../../lib/electron");
 
@@ -23,6 +24,7 @@ const secret = {
 
 beforeEach(() => {
   act(() => useEntryStore.setState({ entries: [], hiddenEntries: [secret as never] }));
+  act(() => useVaultStore.setState({ openVaults: [{ id: "lin-A", kind: "personal", name: null, teamId: null, unlocked: true, lockedReason: null }], activeVaultId: "lin-A" }));
   vi.mocked(invoke).mockClear();
 });
 
@@ -33,7 +35,7 @@ describe("secret chips", () => {
     expect(screen.queryByText("hunter2-long")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reveal Local admin (renamed)" }));
     await waitFor(() => expect(screen.getByText("hunter2-long")).toBeInTheDocument());
-    expect(invoke).toHaveBeenCalledWith("entry_get_full", { id: ID });
+    expect(invoke).toHaveBeenCalledWith("entry_get_full", { id: ID, vaultId: "lin-A" });
   });
 
   it("marks a ref whose secret is gone", () => {

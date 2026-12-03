@@ -8,6 +8,7 @@ import type { PasswordHistoryEntry } from "../../types/entry";
 import { ClockIcon, LockIcon, UserIcon } from "../../lib/icons";
 import { Button, Dialog, EmptyState, IconButton, Spinner } from "../ui";
 import { errorText } from "../../lib/errorText";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface PasswordHistoryDialogProps {
   entryId: string;
@@ -28,7 +29,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
   const loadHistory = async () => {
     setLoading(true);
     try {
-      const entries = await invoke<PasswordHistoryEntry[]>("password_history_list", {
+      const entries = await vaultInvoke<PasswordHistoryEntry[]>("password_history_list", {
         entry_id: entryId,
         limit,
       });
@@ -56,7 +57,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
 
   const handleDelete = async (historyId: string) => {
     try {
-      await invoke("password_history_delete", { id: historyId });
+      await vaultInvoke("password_history_delete", { id: historyId });
       setHistory((prev) => prev.filter((h) => h.id !== historyId));
       toast.success("History entry deleted");
     } catch (err) {

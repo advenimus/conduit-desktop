@@ -39,11 +39,13 @@ export function SelectStep({
   onPickFile,
   loading,
   error,
+  disabled = false,
 }: {
   filePath: string | null;
   onPickFile: () => void;
   loading: boolean;
   error: string | null;
+  disabled?: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -57,7 +59,7 @@ export function SelectStep({
         <button
           type="button"
           onClick={onPickFile}
-          disabled={loading}
+          disabled={loading || disabled}
           className="flex h-control w-full items-center gap-2 rounded border border-input-border bg-input px-1.5 text-left text-body hover:bg-hover disabled:opacity-40"
         >
           <FileImportIcon size={16} className="shrink-0 text-ink-muted" />

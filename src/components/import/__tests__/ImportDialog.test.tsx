@@ -3,6 +3,7 @@ import { render, screen, fireEvent, cleanup, act } from "@testing-library/react"
 import ImportDialog from "../ImportDialog";
 import type { ImportPreviewEntry } from "../ImportSteps";
 import { clickScrim, closeButton, pressEscape, topPanel } from "../../common/__tests__/dialogClose";
+import { useVaultStore } from "../../../stores/vaultStore";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 
@@ -29,6 +30,10 @@ const RESULT = { totalParsed: 2, imported: 1, skipped: 0, errors: 1, entries: [{
 let finishImport: (value: unknown) => void = () => {};
 
 beforeEach(() => {
+  useVaultStore.setState({
+    openVaults: [{ id: "lin-A", kind: "personal", name: null, teamId: null, path: "/v/Home.conduit", unlocked: true, lockedReason: null }],
+    activeVaultId: "lin-A",
+  });
   invoke.mockImplementation((channel) => {
     if (channel === "import_pick_rdm_file") return Promise.resolve("/tmp/export.rdm");
     if (channel === "import_parse_rdm") return Promise.resolve(PREVIEW);

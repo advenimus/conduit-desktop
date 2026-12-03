@@ -69,12 +69,12 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
 
   useEffect(() => {
     if (!entryId) return;
-    invoke<{ enabled?: boolean } | null>("web_session_get_autofill_config", { entryId })
+    invoke<{ enabled?: boolean } | null>("web_session_get_autofill_config", { sessionId, entryId })
       .then((config) => {
         setAutofillEnabled(config?.enabled ?? false);
       })
       .catch(() => setAutofillEnabled(false));
-  }, [entryId]);
+  }, [sessionId, entryId]);
 
   // ── Autofill handler ──────────────────────────────────────────
 
@@ -206,12 +206,13 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
     setPickerSaving(true);
     try {
       await invoke("web_session_save_autofill_selectors", {
+        sessionId,
         entryId,
         selectors: pickedSelectors,
       });
       const config = await invoke<{ enabled?: boolean } | null>(
         "web_session_get_autofill_config",
-        { entryId }
+        { sessionId, entryId }
       );
       setAutofillEnabled(config?.enabled ?? true);
       setPickerActive(false);
