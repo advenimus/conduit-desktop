@@ -75,15 +75,9 @@ export async function vncScreenshot(
   const nativeWidth = result.nativeWidth;
   const nativeHeight = result.nativeHeight;
 
-  // VNC backend doesn't currently honor max_width — image is always native size.
-  // Compute reported image dimensions consistently with the documented contract.
-  let imageWidth = nativeWidth;
-  let imageHeight = nativeHeight;
-  if (maxWidth && nativeWidth > maxWidth) {
-    const scale = maxWidth / nativeWidth;
-    imageWidth = maxWidth;
-    imageHeight = Math.round(nativeHeight * scale);
-  }
+  // An older app sends no image size: its image is always full size.
+  const imageWidth = result.imageWidth ?? nativeWidth;
+  const imageHeight = result.imageHeight ?? nativeHeight;
 
   if (imageWidth > 0 && imageHeight > 0) {
     scaleMap.set(args.connection_id, {

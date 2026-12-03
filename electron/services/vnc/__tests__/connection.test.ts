@@ -40,6 +40,17 @@ async function pictureColour(connection: VncConnection): Promise<Rgb> {
 }
 
 describe('VNC connection in the main process', () => {
+  it('waits for the first picture, and gives up after the limit when none comes', async () => {
+    const server = await serve({ offers: [1] });
+    const connection = await open(server);
+
+    expect(await connection.picture(5_000)).toMatchObject({ width: 4, height: 3 });
+
+    const silent = await serve({ offers: [1], noPixels: true });
+    const blank = await open(silent);
+    expect(await blank.picture(100)).toBeNull();
+  });
+
   it('logs in to a server that needs no login and keeps a picture of its screen with no view', async () => {
     const server = await serve({ offers: [1] });
 

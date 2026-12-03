@@ -3,14 +3,15 @@
  *
  * The main process holds each session's VNC connection (rfb2): it logs in, keeps the current
  * picture with or without a view, and the session ends when that connection ends. The window's
- * noVNC view is a second, shared viewer of the same screen through a WebSocket-to-TCP bridge;
- * MCP tools still relay through it.
+ * noVNC view is a second, shared viewer of the same screen through a WebSocket-to-TCP bridge.
+ * Agent tools act on the main-process connection, so they need no view.
  */
 
 import { BrowserWindow } from 'electron';
 import { VncWsBridgeManager, type WsBridge } from './ws-bridge.js';
 import { VncConnection } from './connection.js';
 import type { VncConfig } from './login.js';
+import * as input from './input.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 export type { VncConfig } from './login.js';
@@ -29,12 +30,6 @@ export interface VncSessionInfo {
   width: number;
   height: number;
   serverName: string;
-}
-
-interface PendingMcpRequest {
-  resolve: (result: unknown) => void;
-  reject: (err: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
 }
 
 export class VncSession {
@@ -151,18 +146,59 @@ export class VncSession {
   getDimensions(): { width: number; height: number } {
     return { width: this.width, height: this.height };
   }
+
+  // ── Input, sent on the main-process connection (framebuffer pixels) ──
+
+  private live(): VncConnection {
+    if (!this.isConnected || !this._connection) throw new Error('VNC session not connected');
+    return this._connection;
+  }
+
+  /** A pointer position on the screen, in whole framebuffer pixels. */
+  private at(connection: VncConnection, x: number, y: number): input.Point {
+    const clamp = (v: number, size: number) =>
+      Math.min(Math.max(0, Math.round(Number.isFinite(v) ? v : 0)), Math.max(0, size - 1));
+    return { x: clamp(x, connection.width), y: clamp(y, connection.height) };
+  }
+
+  click(x: number, y: number, button?: string, double = false): void {
+    const c = this.live();
+    const p = this.at(c, x, y);
+    input.click(c.client, p.x, p.y, button, double);
+  }
+
+  mouseMove(x: number, y: number): void {
+    const c = this.live();
+    const p = this.at(c, x, y);
+    input.move(c.client, p.x, p.y);
+  }
+
+  mouseScroll(x: number, y: number, delta: number, vertical = true): void {
+    const c = this.live();
+    const p = this.at(c, x, y);
+    input.scroll(c.client, p.x, p.y, Number.isFinite(delta) ? delta : 0, vertical);
+  }
+
+  mouseDrag(from: input.Point, to: input.Point, button?: string): void {
+    const c = this.live();
+    input.drag(c.client, this.at(c, from.x, from.y), this.at(c, to.x, to.y), button);
+  }
+
+  type(text: string): void {
+    input.typeText(this.live().client, text);
+  }
+
+  sendKey(key: string, modifiers: readonly string[] = [], action: input.KeyAction = 'press'): void {
+    input.sendKey(this.live().client, key, modifiers, action);
+  }
 }
 
 // ── Session Manager ───────────────────────────────────────────────────
-
-const MCP_REQUEST_TIMEOUT_MS = 10_000;
 
 export class VncSessionManager implements EndsSessions {
   private _sessions: Map<string, VncSession> = new Map();
   private readonly ends = new SessionEnds();
   private _bridgeManager = new VncWsBridgeManager();
-  private _pendingMcpRequests: Map<string, PendingMcpRequest> = new Map();
-  private _mcpRequestCounter = 0;
 
   get bridgeManager(): VncWsBridgeManager {
     return this._bridgeManager;
@@ -228,60 +264,4 @@ export class VncSessionManager implements EndsSessions {
     return Array.from(this._sessions.values()).map((s) => s.getInfo());
   }
 
-  // ── MCP request/response relay ──────────────────────────────────────
-
-  /**
-   * Send an MCP action request to the renderer and wait for the response.
-   * The renderer handles the action via noVNC and responds via vnc_mcp_response.
-   */
-  async sendMcpRequest(
-    sessionId: string,
-    action: string,
-    params: Record<string, unknown> = {}
-  ): Promise<unknown> {
-    const session = this.getOrThrow(sessionId);
-    if (session.state !== 'connected') {
-      throw new Error('VNC session not connected');
-    }
-
-    const requestId = `mcp_${++this._mcpRequestCounter}`;
-
-    return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this._pendingMcpRequests.delete(requestId);
-        reject(new Error(`MCP request timed out: ${action}`));
-      }, MCP_REQUEST_TIMEOUT_MS);
-
-      this._pendingMcpRequests.set(requestId, { resolve, reject, timer });
-
-      // Send to renderer
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.isDestroyed()) {
-          win.webContents.send('vnc:mcp_request', {
-            requestId,
-            sessionId,
-            action,
-            params,
-          });
-        }
-      }
-    });
-  }
-
-  /**
-   * Handle MCP response from the renderer.
-   */
-  handleMcpResponse(requestId: string, result?: unknown, error?: string): void {
-    const pending = this._pendingMcpRequests.get(requestId);
-    if (!pending) return;
-
-    clearTimeout(pending.timer);
-    this._pendingMcpRequests.delete(requestId);
-
-    if (error) {
-      pending.reject(new Error(error));
-    } else {
-      pending.resolve(result);
-    }
-  }
 }

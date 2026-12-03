@@ -8,8 +8,9 @@
  */
 
 import sharp from 'sharp';
+import { encodeRgba, type ImageFormat } from '../screen-image.js';
 
-export type ImageFormat = { type: 'png' } | { type: 'jpeg'; quality: number };
+export type { ImageFormat } from '../screen-image.js';
 
 export class FrameBuffer {
   private width: number;
@@ -176,26 +177,8 @@ export class FrameBuffer {
 
   /** Encode the full frame buffer to PNG or JPEG using sharp */
   async encode(format: ImageFormat, maxWidth?: number): Promise<{ buffer: Buffer; width: number; height: number }> {
-    let outputWidth = this.width;
-    let outputHeight = this.height;
-
-    // Clone for sharp to avoid mutation during encoding
-    let img = sharp(this.toRgbaClone(), {
-      raw: { width: this.width, height: this.height, channels: 4 },
-    });
-
-    if (maxWidth && this.width > maxWidth) {
-      const scale = maxWidth / this.width;
-      outputWidth = maxWidth;
-      outputHeight = Math.round(this.height * scale);
-      img = img.resize({ width: maxWidth, withoutEnlargement: true });
-    }
-
-    const buffer = format.type === 'png'
-      ? await img.png().toBuffer()
-      : await img.jpeg({ quality: format.quality }).toBuffer();
-
-    return { buffer, width: outputWidth, height: outputHeight };
+    // Clone so frames arriving while sharp encodes do not change the picture.
+    return encodeRgba(this.toRgbaClone(), this.width, this.height, format, maxWidth);
   }
 
   /**
