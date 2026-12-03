@@ -460,7 +460,6 @@ async function dispatchRequest(
       case 'WebSessionClose': {
         const { session_id } = request.payload as { session_id: string };
         try {
-          state.mcpConnections.delete(session_id);
           state.webManager.closeSession(session_id);
           return successResponse({ success: true });
         } catch (e) {

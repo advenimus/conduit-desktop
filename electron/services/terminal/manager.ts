@@ -26,6 +26,7 @@ import { AnsiStripper } from './ansi.js';
 import { CommandExecution, type ExecIo, type ExecResult } from './command-execution.js';
 import { DisplayFilter } from './display-filter.js';
 import { TerminalError } from './errors.js';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 import { OutputCapture } from './output-capture.js';
 import { ScreenMirror, type ScreenSnapshot } from './screen-mirror.js';
 import {
@@ -130,8 +131,9 @@ function commandPreview(command: string): string {
 
 // ── TerminalManager ──────────────────────────────────────────────────
 
-export class TerminalManager {
+export class TerminalManager implements EndsSessions {
   private sessions = new Map<string, SessionEntry>();
+  private readonly ends = new SessionEnds();
   private agentSessionIds = new Set<string>();
   private getMainWindow: () => BrowserWindow | null;
 
@@ -141,6 +143,11 @@ export class TerminalManager {
    */
   constructor(getMainWindow: () => BrowserWindow | null) {
     this.getMainWindow = getMainWindow;
+  }
+
+  /** Hears every session that ends: its shell or command exits, its connection drops, or it is closed. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
   }
 
   // ── Local shell ──────────────────────────────────────────────────
@@ -193,7 +200,7 @@ export class TerminalManager {
       display: new DisplayFilter((text) => this.show(id, entry, text)),
     };
     pty.pty.onData((data: string) => this.ingest(entry, data));
-    pty.pty.onExit(() => this.notifyClosed(entry));
+    pty.pty.onExit(() => this.ended(id, entry));
     this.sessions.set(id, entry);
     return entry;
   }
@@ -223,7 +230,7 @@ export class TerminalManager {
     // Attached BEFORE connect() so MOTD/banner data is never lost. The decoder
     // keeps multi-byte characters intact across chunk boundaries.
     session.on('data', (data: Buffer) => this.ingest(entry, decoder.write(data)));
-    session.on('close', () => this.notifyClosed(entry));
+    session.on('close', () => this.ended(id, entry));
 
     try {
       await session.connect();
@@ -565,8 +572,15 @@ export class TerminalManager {
     for (const listener of [...entry.closeListeners]) listener();
   }
 
+  /** The shell or connection is gone, whether or not the window started reading it. */
+  private ended(sessionId: string, entry: SessionEntry): void {
+    this.notifyClosed(entry);
+    if (this.sessions.get(sessionId) === entry) this.ends.report(sessionId, entry);
+  }
+
   private removeSession(sessionId: string, entry: SessionEntry): void {
     if (this.sessions.get(sessionId) === entry) {
+      this.ends.report(sessionId, entry);
       this.sessions.delete(sessionId);
       this.agentSessionIds.delete(sessionId);
     }

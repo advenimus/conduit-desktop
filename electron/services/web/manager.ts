@@ -25,6 +25,9 @@ import * as interaction from './web-interaction.js';
 import { mayFillLogin } from './autofill-rule.js';
 import { currentCaller } from '../request-caller.js';
 import { capturePageReliably } from './capture.js';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
+
+const PAGE_CLOSED_MESSAGE = 'The page closed itself.';
 
 type Bounds = { x: number; y: number; width: number; height: number };
 
@@ -78,8 +81,9 @@ type AutofillConfig = { usernameSelector?: string; passwordSelector?: string; su
 /** Maximum number of sub-tabs per session */
 const MAX_TABS_PER_SESSION = 12;
 
-export class WebSessionManager {
+export class WebSessionManager implements EndsSessions {
   private sessions = new Map<string, WebSession>();
+  private readonly ends = new SessionEnds();
   /** WebView2 sessions — maps sessionId to the ACTIVE tab's WebView2Session.
    *  Updated when switching/closing tabs. All existing code that does
    *  wv2Sessions.get(sessionId) automatically gets the active tab's session. */
@@ -110,6 +114,11 @@ export class WebSessionManager {
   constructor(getMainWindow: () => BrowserWindow | null, host: ViewHost | null) {
     this.getMainWindow = getMainWindow;
     this.host = host;
+  }
+
+  /** Hears every session that ends: it is closed, or its last page closed itself. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
   }
 
   /** Sends to the main window open now; dropped when there is none. */
@@ -363,6 +372,9 @@ export class WebSessionManager {
   closeSession(sessionId: string): void {
     const session = this.sessions.get(sessionId);
     if (!session) return;
+    // Out of the map before its pages close, so their closing is not taken for the page closing itself.
+    this.ends.report(sessionId, session);
+    this.sessions.delete(sessionId);
 
     // Cancel any pending downloads for this session
     this.cancelDownloadsForSession(sessionId);
@@ -400,7 +412,6 @@ export class WebSessionManager {
           });
         }
       }
-      this.sessions.delete(sessionId);
       return;
     }
 
@@ -412,8 +423,6 @@ export class WebSessionManager {
         }
       }
     }
-
-    this.sessions.delete(sessionId);
   }
 
   /** Hide a session's active tab webview by handing it to the host. */
@@ -699,6 +708,8 @@ export class WebSessionManager {
 
     const wasActive = session.activeTabId === tabId;
     const wasShown = this.isOnScreen(tab);
+    // Out of the session before its page closes, so that closing is not taken for the page closing itself.
+    session.removeTab(tabId);
 
     // Close WebView2 helper process for this tab (if any)
     const tabWv2 = this.wv2TabMap.get(tabId);
@@ -717,8 +728,6 @@ export class WebSessionManager {
         tab.view.webContents.close();
       }
     }
-
-    session.removeTab(tabId);
 
     if (session.tabs.length === 0) {
       return { lastTab: true };
@@ -1154,6 +1163,15 @@ export class WebSessionManager {
     return tab;
   }
 
+  /** A tab's page is gone without being closed here: the tab leaves; with no tab left the session has ended. */
+  private pageClosedItself(session: WebSession, tab: WebTab): void {
+    if (this.sessions.get(session.id) !== session || !session.getTab(tab.id)) return;
+    if (!this.closeTab(session.id, tab.id).lastTab) return;
+    session.state = 'disconnected';
+    this.send('web:status', { sessionId: session.id, status: 'disconnected', error: PAGE_CLOSED_MESSAGE });
+    this.ends.report(session.id, session);
+  }
+
   /** Initialize a tab's WebContentsView at DIP `bounds`: on screen when `shown`, else in the host. */
   private initTabView(session: WebSession, tab: WebTab, bounds: Bounds, shown: boolean): void {
     const view = new WebContentsView({ webPreferences: { backgroundThrottling: false } });
@@ -1222,13 +1240,15 @@ export class WebSessionManager {
     });
 
     wv2.on('closed', () => {
+      // Closing a tab or session takes its helper out of the map first; one still in it closed itself.
+      const closedItself = this.wv2TabMap.get(tabId) === wv2;
       this.wv2TabMap.delete(tabId);
       // If this was the active session pointer, remove it
       if (this.wv2Sessions.get(sessionId) === wv2) {
         this.wv2Sessions.delete(sessionId);
       }
       const session = this.sessions.get(sessionId);
-      if (session) session.state = 'disconnected';
+      if (closedItself && session) this.pageClosedItself(session, tab);
     });
 
     // ── Download events ──
@@ -1310,6 +1330,13 @@ export class WebSessionManager {
   private setupTabEventHandlers(session: WebSession, tab: WebTab, view: WebContentsView): void {
     const sessionId = session.id;
     const tabId = tab.id;
+    const webContentsId = view.webContents.id;
+
+    // ── The page closed itself (window.close()) ──
+    view.webContents.once('destroyed', () => {
+      this.webContentsIdMap.delete(webContentsId);
+      this.pageClosedItself(session, tab);
+    });
 
     // ── Certificate errors ──
     view.webContents.on('certificate-error', (event, url, error, certificate, callback) => {

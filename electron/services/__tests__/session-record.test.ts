@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { MANUAL, SessionRegistry, commandSessionRecord, webSessionRecord, type SessionRecord } from '../session-record.js';
+import { SessionEnds, followSessionEnds } from '../session-ends.js';
 
 const origin = { vault: null, entryId: null, openedBy: MANUAL };
 const shell: SessionRecord = {
@@ -25,6 +26,23 @@ describe('SessionRegistry change listeners', () => {
     expect(heard).toBe(4);
     registry.clear();
     expect(heard).toBe(4);
+  });
+});
+
+describe('the session record follows sessions that end', () => {
+  it('forgets a session any manager reports ended, and keeps the rest', () => {
+    const terminals = new SessionEnds();
+    const pages = new SessionEnds();
+    const registry = new SessionRegistry();
+    followSessionEnds(registry, [{ onSessionEnded: (l) => terminals.on(l) }, { onSessionEnded: (l) => pages.on(l) }]);
+    registry.register(shell);
+    registry.register(webSessionRecord('web-1', 'https://example.com', origin));
+    registry.register(commandSessionRecord('cmd-1', 'Restart', origin));
+
+    terminals.report('shell-1', {});
+    pages.report('web-1', {});
+
+    expect([...registry.values()].map((r) => r.session_id)).toEqual(['cmd-1']);
   });
 });
 

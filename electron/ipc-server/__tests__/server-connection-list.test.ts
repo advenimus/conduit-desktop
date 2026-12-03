@@ -83,17 +83,21 @@ describe('ConnectionList (pinned before the session record change)', () => {
     ]);
   });
 
-  it('drops a session whose connection has closed and lists its entry as saved', async () => {
-    state.mcpConnections.set('ssh-gone', record('ssh-gone', 'ssh', 'Web server', '10.0.0.5', 22, { vault: PERSONAL, entryId: 'e-ssh', openedBy: manual }));
-
-    const listed = await list();
-
-    expect(listed.map((c) => [c.id, c.status])).toEqual([
+  it('lists a session that ended as its saved entry, since an ended session has left the session record', async () => {
+    expect((await list()).map((c) => [c.id, c.status])).toEqual([
       ['e-ssh', 'disconnected'],
       ['e-rdp', 'disconnected'],
       ['e-site', 'disconnected'],
     ]);
-    expect(state.mcpConnections.has('ssh-gone')).toBe(false);
+  });
+
+  it('lists and keeps every session in the session record, as one whose viewer has not connected yet', async () => {
+    state.mcpConnections.set('vnc-1', record('vnc-1', 'vnc', 'Screen', 'screen.lan', 5900, { vault: PERSONAL, entryId: null, openedBy: agentA }));
+
+    const listed = await list();
+
+    expect(listed[0]).toMatchObject({ id: 'vnc-1', connection_type: 'vnc', status: 'connected' });
+    expect(state.mcpConnections.has('vnc-1')).toBe(true);
   });
 });
 

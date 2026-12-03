@@ -60,7 +60,6 @@ export function registerVncHandlers(): void {
   );
 
   ipcMain.handle('vnc_disconnect', async (_e, args: { sessionId: string }) => {
-    AppState.getInstance().mcpConnections.delete(args.sessionId);
     vncManager.disconnect(args.sessionId);
   });
 

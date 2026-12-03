@@ -222,7 +222,6 @@ export function registerTerminalHandlers(): void {
       const sessionId = args?.sessionId;
       if (!sessionId) throw new Error('sessionId is required');
       state.terminalManager.close(sessionId);
-      state.mcpConnections.delete(sessionId);
     },
   );
 

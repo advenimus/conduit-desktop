@@ -919,6 +919,35 @@ async function twoVaultSessions(ctx, device, mcp, { FIRST, SECOND, firstSsh, sec
   await secondSsh.server.stop();
 }
 
+/** A session the far side ends leaves the open-session list, and its asset is listed as saved again. */
+async function sessionEnds(ctx) {
+  const { ui } = ctx;
+  const user = await ctx.createUser('free');
+  const [device] = await signedInDevices(ctx, user, ['se']);
+  await createSharedVault(ctx, device, 'McpSessionEnds.conduit');
+  const { server, asset } = await sshAsset(ctx, device, 'ends', 'pw-session-ends-4410');
+  const mcp = await trackedMcp(ctx, device);
+  const openIds = async () => (await ui.invoke(device, 'open_sessions_list')).map((s) => s.sessionId);
+  const listed = async () => (await mcp.call('connection_list', {})).connections.filter((c) => c.entry_id === asset.id).map((c) => [c.id, c.status]);
+
+  const opened = await mcp.call('connection_open_entry', { entry_id: asset.id });
+  ctx.check((await openIds()).includes(opened.id), 'the Open sessions list shows the agent\'s SSH session');
+  ctx.checkEqual(await listed(), [[opened.id, 'connected']], 'connection_list shows the session open');
+  ctx.step('an agent opened an SSH session on the recording server');
+
+  server.dropClients();
+  await ctx.waitFor(async () => !(await openIds()).includes(opened.id), { timeoutMs: 15_000, intervalMs: 250, label: 'the dropped session leaves the Open sessions list' });
+  ctx.checkEqual(await listed(), [[asset.id, 'disconnected']], 'connection_list lists the asset as saved again');
+  ctx.step('the server dropped the connection: the session left the Open sessions list and connection_list');
+
+  const again = await mcp.call('connection_open_entry', { entry_id: asset.id });
+  ctx.checkEqual(await listed(), [[again.id, 'connected']], 'the agent opens the asset again from its saved entry');
+  await mcp.callRaw('connection_close', { connection_id: again.id });
+  await ctx.waitFor(async () => !(await openIds()).includes(again.id), { timeoutMs: 5_000, intervalMs: 250, label: 'the closed session leaves the Open sessions list' });
+  ctx.step('the agent reopened the asset and closed it');
+  await server.stop();
+}
+
 export default {
   id: 'mcp',
   title: 'MCP tools on real devices',
@@ -934,6 +963,7 @@ export default {
     { id: 'knowledge-sync', title: 'Pro user: an article and its secret reach a second device; concurrent edits resolve to one article', run: knowledgeSync },
     { id: 'knowledge-team', title: 'Team vault: articles and chips upload encrypted and a second member gets them', run: knowledgeTeam },
     { id: 'two-vaults', title: 'Two vaults open on one device: an agent names each vault, opens a session from each, and a missing or wrong vault is refused', run: twoVaults },
+    { id: 'session-ends', title: 'Free user: an SSH session the server drops leaves the Open sessions list, and connection_list lists its asset as saved again', run: sessionEnds },
     { id: 'audit', title:"MCP calls are in the app's encrypted agent activity log with their results; a locked vault's activity is hidden; no secret reaches it", run: auditLog },
   ],
 };

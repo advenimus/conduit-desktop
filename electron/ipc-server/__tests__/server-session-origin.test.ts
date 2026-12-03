@@ -13,6 +13,7 @@ const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { SessionRegistry } = await import('../../services/session-record.js');
+const { SessionEnds, followSessionEnds } = await import('../../services/session-ends.js');
 
 
 const AGENT = { id: 'agent-a', pid: 101, client: 'claude-code' };
@@ -42,6 +43,7 @@ function fakeState() {
     resolveCredential: () => null,
   };
   const held = { id: 'lin-mine', kind: 'personal', vault: selected, name: null, teamId: null, lockReason: null };
+  const pageEnds = new SessionEnds();
   return {
     mcpConnections: new SessionRegistry(),
     openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [held]), get: (id: string) => (id === held.id ? held : null) },
@@ -62,7 +64,8 @@ function fakeState() {
       listSessions: () => [],
       createSession: () => 'web-1',
       createWebview: async () => undefined,
-      closeSession: () => undefined,
+      closeSession: (id: string) => pageEnds.report(id, {}),
+      onSessionEnded: (listener: (id: string) => void) => pageEnds.on(listener),
     },
     commandExecutor: {
       recordsWhileRunning: [] as unknown[],
@@ -84,6 +87,7 @@ const call = (type: string, payload: Record<string, unknown>, agent?: unknown) =
 beforeEach(() => {
   resetSessionClaimsForTest();
   state = fakeState();
+  followSessionEnds(state.mcpConnections, [state.webManager]);
 });
 
 describe('agent-opened sessions record where they came from', () => {
