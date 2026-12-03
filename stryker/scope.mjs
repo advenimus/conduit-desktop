@@ -89,6 +89,7 @@ export const securityParts = [
   'electron/services/chats/restart-answers.ts',
   'electron/services/chats/restart-question.ts',
   'electron/services/chats/chat-pause.ts',
+  'electron/services/vnc/login.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

@@ -60,6 +60,7 @@
 
 ### VNC (Virtual Network Computing)
 - Password authentication via rfb2 client
+- **Logs in from the main process**: each VNC session's connection lives in the main process, so it logs in, keeps a current picture of the remote screen and notices the server going away with no window open. Logins it accepts, in order: none, then (with a username) Apple Remote Desktop, RSA-AES (256 and 128, full and handshake-only encryption), MS Logon II (only with a username), a VNC password, Tight. Anonymous TLS and clear-text Plain logins are never used. A failed login says why when the session opens: wrong login, a missing password or username, no login method in common, a server blocking logins after too many tries, a server that cannot be reached or does not answer within 15 seconds. The window's VNC tab still draws through its own viewer beside it for now
 - Bidirectional clipboard sync (text) via cutText/clientCutText
 - Mouse: click, double-click, drag, scroll, movement
 - Keyboard: key press/release, text input

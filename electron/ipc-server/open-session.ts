@@ -136,18 +136,17 @@ export async function openVncSession(
   await state.vncManager.connect(sessionId);
 
   registerMcpConnection(state, sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
-  // noVNC connects when VncView mounts in the renderer.
   notifyRendererTab(sessionId, 'vnc', opts.name, opts.host, opts.port);
 
-  // Dimensions not yet known — noVNC connects async in renderer.
+  const dims = state.vncManager.getOrThrow(sessionId).getDimensions();
   return {
     session_id: sessionId,
     connection_type: 'vnc',
     host: opts.host,
     port: opts.port,
     status: 'connected',
-    width: 0,
-    height: 0,
+    width: dims.width,
+    height: dims.height,
   };
 }
 

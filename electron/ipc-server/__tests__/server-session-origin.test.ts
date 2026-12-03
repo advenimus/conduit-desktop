@@ -59,7 +59,12 @@ function fakeState() {
       get: () => undefined,
       create: () => ({ connect: async () => undefined, getDimensions: () => ({ width: 1, height: 1 }) }),
     },
-    vncManager: { get: () => undefined, create: async () => undefined, connect: async () => undefined },
+    vncManager: {
+      get: () => undefined,
+      create: async () => undefined,
+      connect: async () => undefined,
+      getOrThrow: () => ({ getDimensions: () => ({ width: 1, height: 1 }) }),
+    },
     sessionDrivers: { isTakenOver: () => false },
     webManager: {
       listSessions: () => [],

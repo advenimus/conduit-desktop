@@ -16,6 +16,7 @@ npm run verify:scheduled        # node scripts/verify/run.mjs scheduled
 node scripts/verify/run.mjs lifecycle     # one suite
 node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
+node scripts/verify/run.mjs vnc           # the opt-in VNC suite (a TigerVNC container on OrbStack)
 node scripts/verify/run.mjs restyle --only screens --strict
 node scripts/verify/run.mjs --help        # options and the opt-in suites
 ```
@@ -50,6 +51,7 @@ in all); each suite alone adds about 8 s of setup.
 | `terminals` | 1 | about 20 s | none | Twenty-five local shell tabs: idle layout stays cheap (no WebGL context churn), each tab draws with a live WebGL context when brought to the front, the browser never takes a context away, and an agent's shell keeps its size while its tab is in the back |
 | `trust` | 17 (4 run, 13 pending) | about 40 s | `verify-trust` | Trusted vaults and running from the tray. Runs today: closing the window to the tray keeps the app running and locks an untrusted vault, and the tray menu opens the window again; a restart keeps the data with the vault locked; the main process's clock moves, a sleep gap reports suspend and resume, and a restart keeps the moved time; a web page keeps running, is read and screenshotted with the window closed to the tray, and shows live again when the window reopens. Pending: an agent working in a web session with the window closed, granting and removing trust, start unlock, every trust-ending trigger, the lock rules for trusted vaults, chats with the window closed, the team admin policy |
 | `auto-unlock-shots` (opt-in) | 2 | about 45 s | none | Screenshots of every automatic unlock control in light and dark, saved to `.verify/auto-unlock-shots/` |
+| `vnc` (opt-in) | 1 | about 30 s, plus building a small image the first time | none | VNC sessions held by the main process against a real Linux VNC server: TigerVNC with its default login types in an Alpine container on OrbStack (never Docker Desktop), bound to 127.0.0.1 with a test-only password; the container and image are removed when the scenario ends. A wrong password is refused in plain words when the session opens, the main process logs in with the server's screen size, the window's viewer still gives a screenshot, and the server going away ends the session |
 | `restyle` (opt-in) | 10 | about 6 min | none | Layout reference of the visual restyle: before and after composites, control inventories, geometry rules, the icon pack sheets (see below) |
 
 A suite with `optIn: true` runs only when it is named; `all` (the default) leaves it out. `--help` lists
