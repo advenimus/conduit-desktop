@@ -32,6 +32,7 @@
     "verify:ownership": "node scripts/verify/run.mjs ownership",
     "verify:startup": "node scripts/verify/run.mjs startup",
     "verify:trust": "node scripts/verify/run.mjs trust",
+    "verify:pairing": "node scripts/verify/run.mjs pairing",
     "verify:data": "node scripts/verify/run.mjs backup copies lifecycle password resilience",
     "test:server": "cd appwrite && npm test",
     "test:perf": "cross-env CONDUIT_PERF=1 vitest run electron/services/sync/__tests__/state-store-perf.test.ts",
