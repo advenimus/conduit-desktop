@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 032, [findings/032-codex-provider-checks.md](../findings/032-codex-provider-checks.md) (Codex does not re-ask after its process dies: the open turn reads `interrupted`; a new turn on Continue asks afresh).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): a provider process dying mid-approval: after restart the question is asked again.
 - [ ] Unit: running chats show paused with a note; the agent is told its sessions are gone; nothing resumes until Continue.
