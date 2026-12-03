@@ -216,5 +216,9 @@ export default {
     { id: 'secret-into-other-asset', title: 'Typing a secret into another asset asks first; Deny leaves it untyped; its own asset asks nothing', needsBackend: false, run: secretIntoOtherAsset },
     { id: 'external-first-answer', title: 'A question from an external agent pops up from Conduit and the first answer wins', needsBackend: false, run: externalFirstAnswer },
     { id: 'agent-tab-login', title: 'A tab an agent opens gets the asset login only on the saved site', needsBackend: false, run: agentTabLogin },
+    // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
+    { id: 'chat-modes', title: 'Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins', pending: 'needs approval modes and approval cards in chats' },
+    { id: 'answer-from-needs-you', title: 'A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view', pending: 'needs the "Needs you" view' },
+    { id: 'codex-chat-approvals', title: 'The approval checks pass with a Codex chat', pending: 'needs Codex approvals' },
   ],
 };

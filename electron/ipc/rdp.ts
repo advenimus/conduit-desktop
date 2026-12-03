@@ -128,7 +128,6 @@ export function registerRdpHandlers(): void {
   // ── rdp_disconnect ───────────────────────────────────────────────────
 
   ipcMain.handle('rdp_disconnect', async (_e, args: { sessionId: string }) => {
-    AppState.getInstance().mcpConnections.delete(args.sessionId);
     await rdpManager.remove(args.sessionId);
   });
 

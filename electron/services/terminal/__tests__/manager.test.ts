@@ -262,6 +262,61 @@ describe('TerminalManager agent operations', () => {
   });
 });
 
+describe('TerminalManager session ends', () => {
+  let manager: Manager;
+  let ended: string[];
+
+  beforeEach(() => {
+    manager = new TerminalManager(() => null);
+    ended = [];
+    manager.onSessionEnded((id) => ended.push(id));
+  });
+
+  afterEach(() => manager.dispose());
+
+  it('reports a local shell that exits on its own, once, whether or not the window started reading it', () => {
+    const started = manager.createLocalShell(null, null);
+    const startedPty = fakes.state.lastPty!;
+    manager.startReading(started);
+    const unstarted = manager.createLocalShell(null, null);
+    const unstartedPty = fakes.state.lastPty!;
+
+    startedPty.exit(0);
+    unstartedPty.exit(1);
+    startedPty.exit(0);
+
+    expect(ended).toEqual([started, unstarted]);
+  });
+
+  it('reports an SSH session whose connection drops', async () => {
+    const id = await manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
+    manager.startReading(id);
+
+    fakes.FakeSshSession.last!.emit('close');
+
+    expect(ended).toEqual([id]);
+  });
+
+  it('reports a session closed by its user or an agent', async () => {
+    const shell = manager.createLocalShell(null, null);
+    const ssh = await manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
+
+    manager.close(shell);
+    manager.close(ssh);
+
+    expect(ended).toEqual([shell, ssh]);
+  });
+
+  it('reports nothing for an SSH session that never connected', async () => {
+    const failing = vi.spyOn(fakes.FakeSshSession.prototype, 'connect').mockRejectedValueOnce(new Error('refused'));
+    await expect(manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } })).rejects.toThrow('refused');
+    fakes.FakeSshSession.last!.emit('close');
+    failing.mockRestore();
+
+    expect(ended).toEqual([]);
+  });
+});
+
 describe('TerminalManager session counts', () => {
   const typed = (manager: Manager, id: string, text: string) => manager.write(id, new TextEncoder().encode(text));
 

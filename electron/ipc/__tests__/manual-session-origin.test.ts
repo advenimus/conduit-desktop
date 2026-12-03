@@ -23,6 +23,7 @@ vi.mock('../../services/rdp/rdp-log.js', () => ({ rdpLog: () => undefined }));
 vi.mock('../web-autofill.js', () => ({ saveAutofillSelectors: () => undefined }));
 
 const { SessionRegistry } = await import('../../services/session-record.js');
+const { SessionEnds, followSessionEnds } = await import('../../services/session-ends.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
 const { registerTerminalHandlers } = await import('../terminal.js');
 const { registerRdpHandlers } = await import('../rdp.js');
@@ -103,13 +104,36 @@ function fakeState() {
       },
       closeSession: () => undefined,
     },
-    commandExecutor: {
-      run: new EventEmitter(),
-      execute(): unknown {
-        connects.push('command');
-        this.run = new EventEmitter();
-        return this.run;
-      },
+    commandExecutor: fakeCommandExecutor(connects),
+  };
+}
+
+/** Keeps the executor's rules: one run per id, a rerun ends the run before it, and a run is reported ended once. */
+function fakeCommandExecutor(connects: string[]) {
+  const ends = new SessionEnds();
+  const runs = new Map<string, EventEmitter>();
+  const ended = (id: string, run: EventEmitter) => {
+    if (runs.get(id) === run) ends.report(id, run);
+  };
+  return {
+    run: new EventEmitter(),
+    endsWhileStarting: false,
+    onSessionEnded: (listener: (id: string) => void) => ends.on(listener),
+    close(id: string) {
+      const run = runs.get(id);
+      if (run) ended(id, run);
+      runs.delete(id);
+    },
+    execute(id: string): unknown {
+      connects.push('command');
+      this.close(id);
+      const run = new EventEmitter();
+      runs.set(id, run);
+      run.on('exit', () => ended(id, run));
+      run.on('error', () => ended(id, run));
+      this.run = run;
+      if (this.endsWhileStarting) run.emit('exit', 0);
+      return run;
     },
   };
 }
@@ -124,6 +148,7 @@ const origins = () => [...state.mcpConnections.values()].map((r) => [r.session_i
 beforeEach(() => {
   handlers.clear();
   state = fakeState();
+  followSessionEnds(state.mcpConnections, [state.commandExecutor]);
   registerTerminalHandlers();
   registerRdpHandlers();
   registerVncHandlers();
@@ -230,6 +255,13 @@ describe('sessions the user opens record their vault, entry and Manual', () => {
 
     firstRun.emit('exit', 0);
     expect(origins()).toEqual([['cmd-tab', { vault: PERSONAL, entryId: 'e-cmd', openedBy: MANUAL }]]);
+  });
+
+  it('a run that ends while it starts, as a GUI app does, leaves no record', async () => {
+    state.commandExecutor.endsWhileStarting = true;
+    await invoke('command_execute', { sessionId: 'cmd-tab', vaultId: 'lin-A', entryId: 'e-cmd' });
+
+    expect(state.mcpConnections.size).toBe(0);
   });
 });
 

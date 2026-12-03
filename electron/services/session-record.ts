@@ -1,6 +1,7 @@
 /**
  * The one record of every open session: what it connects to and where it came from (the vault,
- * the entry and who opened it). Every place that opens a session registers it here.
+ * the entry and who opened it). Every place that opens a session registers it here; it leaves when its
+ * manager reports the session ended (session-ends.ts), whatever ended it.
  */
 
 import type { AgentIdentity } from '../ipc-server/session-claims.js';
@@ -37,7 +38,8 @@ export interface SessionRecord {
   connection_type: string;
   host: string | null;
   port: number | null;
-  status: 'connected' | 'disconnected';
+  /** Always connected: a session that ends leaves the record. */
+  status: 'connected';
   created_at: number;
   /** RD Gateway entry an RDP session goes through; the same host behind another gateway is another machine. */
   gateway_id?: string;

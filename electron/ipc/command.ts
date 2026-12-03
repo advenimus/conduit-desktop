@@ -50,15 +50,12 @@ export function registerCommandHandlers(): void {
         }
       }
 
+      // A rerun in the same tab reuses the session id: the run before it ends first, so its end
+      // does not remove this run's record, which is recorded before the run starts because a GUI
+      // app's run ends while it is being started.
+      state.commandExecutor.close(args.sessionId);
+      state.mcpConnections.register(commandSessionRecord(args.sessionId, entry.name, opening.origin));
       const session = state.commandExecutor.execute(args.sessionId, config, credential);
-      const record = commandSessionRecord(args.sessionId, entry.name, opening.origin);
-      state.mcpConnections.register(record);
-      // A rerun in the same tab reuses the session id; only this run's record is dropped.
-      const dropRecord = () => {
-        if (state.mcpConnections.get(args.sessionId) === record) state.mcpConnections.delete(args.sessionId);
-      };
-      session.on('exit', dropRecord);
-      session.on('error', dropRecord);
 
       const mainWindow = AppState.getInstance().getMainWindow();
 

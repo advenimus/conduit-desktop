@@ -11,6 +11,7 @@ npm run verify:agents           # node scripts/verify/run.mjs approvals external
 npm run verify:data             # backup, copies, lifecycle, password and resilience
 npm run verify:trust            # node scripts/verify/run.mjs trust
 npm run verify:pairing          # node scripts/verify/run.mjs pairing
+npm run verify:chats            # node scripts/verify/run.mjs chats
 node scripts/verify/run.mjs lifecycle     # one suite
 node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
@@ -30,10 +31,11 @@ in all); each suite alone adds about 8 s of setup.
 
 | Suite | Scenarios | About | Skill | Covers |
 |---|---|---|---|---|
-| `approvals` | 3 | 36 s | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog; typing a credential into another asset (a local SSH server) asks first and Deny leaves it untyped, while its own asset asks nothing; an external agent's Act call pops up a Once or Deny question in the app's dialog, the first answer (Deny with a note) wins and reaches the agent, Allow once runs it, and an agent that disconnects while asking has its question taken down |
+| `approvals` | 7 (4 run, 3 pending) | 36 s | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog; typing a credential into another asset (a local SSH server) asks first and Deny leaves it untyped, while its own asset asks nothing; an external agent's Act call pops up a Once or Deny question in the app's dialog, the first answer (Deny with a note) wins and reaches the agent, Allow once runs it, and an agent that disconnects while asking has its question taken down |
 | `backup` | 6 | about 150 s | `verify-data` | Local backup, rollback, restore as a new vault, cloud backup plan gate and downgrade, two vaults open (each backs up on its own, a restore goes into the vault the backup came from, locking one leaves the other backing up) |
+| `chats` | 10 (2 run, 8 pending) | about 4 s | `verify-chats` | Native Claude and Codex chats, always on the provider stand-ins. Runs today: the app's own check for Claude and Codex reaches only the stand-ins and every start is recorded; a chat scenario cannot start a device without the stand-ins env. Pending: send and reply, a tool call asks, saved across a restart, paused after a restart, a Codex reply and restart, rewind, locking a vault a chat uses |
 | `copies` | 5 | 105 to 145 s | `verify-data` | Conflict copies, user copies, side files, mass-change undo, two copies |
-| `external-agents` | 4 | 30 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running; with "Allow external agents" off (the app's default) it is refused with the message, turned on in Settings > AI it connects and stays on after a restart, turned off again it is refused; one approval mode covers two external agents, starts at Ask for changes, changes to Full auto and Ask in Settings > AI and stays after a restart; an outside program's call shows in Settings > Agent activity under its self-declared name, and a refused call is logged too |
+| `external-agents` | 5 (4 run, 1 pending) | 30 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running; with "Allow external agents" off (the app's default) it is refused with the message, turned on in Settings > AI it connects and stays on after a restart, turned off again it is refused; one approval mode covers two external agents, starts at Ask for changes, changes to Full auto and Ask in Settings > AI and stays after a restart; an outside program's call shows in Settings > Agent activity under its self-declared name, and a refused call is logged too |
 | `lifecycle` | 7 | 175 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, signing out locks the vault and refuses an outside agent, Sync tab |
 | `mcp` | 12 | about 2 min | `verify-mcp` | MCP tools, no daily quota, MCP writes that sync, conflicts, lock errors, two agents side by side, notes secrets, knowledge, the agent activity log, two vaults open on one device (each named by its vault; a missing or wrong vault refused; an SSH session opened from each, listed with its vault, typing its own vault's login with no question and asking before a login of the other vault) |
 | `ownership` | 9 | 164 s | `verify-ownership` | Vault owner and grace, Make my own copy, release, owner tag signed out and offline, device cap, minimum version, cloud backup plan gate (`docs/PLAN_ENFORCEMENT.md` 7.3) |
@@ -379,6 +381,17 @@ left the recording (`diverged`). A device launched without `standIns.env` starts
 installed, so every chat scenario passes it. Code a scenario evaluates in the main process can import
 a module with `globalThis.__cvImport(url)`. The switch and `__cvImport` live in the launcher, never in
 the app's own code.
+
+### Chat scenarios (`lib/chat-guard.mjs`)
+
+Every chat scenario wraps its run in `onProviderStandIns(run)`, in whichever suite it lives (`chats`,
+and the chat checks in `approvals` and `external-agents`). The wrapped `ctx.launchDevice` refuses,
+before anything starts, a device whose env is not from a `ctx.providerStandIns(...)` call made in the
+same scenario, and after launch checks in the device's main process that the launcher's provider
+switch is on. A restart passes the same `standIns.env` again (`restartDevice(ctx, d, { env })`).
+Devices are `ch1` and up; new scenarios keep the `ch` prefix. The switch covers `spawn`, `spawnSync`,
+`execFile` and `execFileSync`, and puts the stand-ins first on the device's PATH; a `node-pty`
+terminal reaches them only through that PATH.
 
 ### Settings file (`lib/settings-file.mjs`)
 

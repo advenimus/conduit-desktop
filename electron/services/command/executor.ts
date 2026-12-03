@@ -12,6 +12,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import * as nodePty from 'node-pty';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 // Lazy-loaded on Windows only
 let win32: typeof import('./win32.js') | null = null;
@@ -428,8 +429,18 @@ export class CommandSession extends EventEmitter {
 
 // ---------- CommandExecutor (manager) ----------
 
-export class CommandExecutor {
+export class CommandExecutor implements EndsSessions {
   private sessions = new Map<string, CommandSession>();
+  private readonly ends = new SessionEnds();
+
+  /** Hears every run that ends: it finishes, fails to start, is cancelled, or a rerun replaces it. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
+  }
+
+  private ended(id: string, session: CommandSession): void {
+    if (this.sessions.get(id) === session) this.ends.report(id, session);
+  }
 
   execute(
     id: string,
@@ -441,6 +452,10 @@ export class CommandExecutor {
 
     const session = new CommandSession(id);
     this.sessions.set(id, session);
+    // Before it starts: a GUI app's run ends while it is being started.
+    const end = () => this.ended(id, session);
+    session.on('exit', end);
+    session.on('error', end);
 
     if (config.runAsMode === 'current' || !credential) {
       session.executeAsCurrent(config);
@@ -483,6 +498,7 @@ export class CommandExecutor {
       if (session.isRunning) {
         session.cancel();
       }
+      this.ended(id, session);
       session.removeAllListeners();
       this.sessions.delete(id);
     }
