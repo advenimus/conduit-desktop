@@ -2,7 +2,6 @@
 // note shown once), Conduit's MCP server with a session token, and a folder of its own per chat.
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { agentSessionTokens } from '../agent-session-tokens.js';
 import { findInstall } from '../ai/providers/provider-check.js';
@@ -12,12 +11,17 @@ import { conduitMcpLaunch } from '../ai/conduit-mcp-launch.js';
 import { getEnvConfig, getSocketPath } from '../env-config.js';
 import { readSettings, writeSettings } from '../../ipc/settings.js';
 import { ClaudeChat } from './claude-chat.js';
+import { ChatToolApproval, type ChatToolApprovalDeps } from './chat-tool-approval.js';
+import { toolCallPasses } from './tool-call-passes.js';
+import { chatWorkFolder } from './chat-work-folder.js';
 import type { ProviderChatFactory } from './chat-host.js';
 
 export interface ClaudeChatFactoryOptions {
   /** Conduit's MCP server script, or null when Conduit's tools are off. */
   mcpServerPath(): string | null;
   dataDir(): string;
+  /** What a chat's questions say about a tool call, and the queue they wait in. */
+  approvals(): Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
 }
 
 async function installWithNoteOnce() {
@@ -28,9 +32,8 @@ async function installWithNoteOnce() {
   return { ...install, note };
 }
 
-/** The chat's own empty working folder; Claude Code keys the chat's session files on it. */
 function chatFolder(dataDir: string, chatId: string): string {
-  const dir = path.join(dataDir, 'chats', 'work', chatId);
+  const dir = chatWorkFolder(dataDir, chatId);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -55,6 +58,9 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         tokens: agentSessionTokens,
         workDir: chatFolder(opts.dataDir(), chatId),
         instructions: getChatInstructions(),
+        chatId,
+        toolApproval: (token, chat, record) =>
+          new ChatToolApproval({ ...opts.approvals(), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat), emit: record }),
         model,
       },
       emit,

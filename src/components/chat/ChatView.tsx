@@ -1,5 +1,7 @@
 import { useEffect } from "react";
-import { Button, EmptyState, IconButton, SegmentedControl, Spinner, type SegmentOption } from "../ui";
+import { Button, EmptyState, IconButton, IconSlot, SegmentedControl, Spinner, type SegmentOption } from "../ui";
+import ChatQuestionCard from "./ChatQuestionCard";
+import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
@@ -9,7 +11,6 @@ import ChatMessages from "./ChatMessages";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
-import TerminalChatView from "./TerminalChatView";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -20,7 +21,15 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
   { value: "codex", label: "Codex" },
 ];
 
-function Status({ transcript, open, busy }: { transcript: ChatTranscript; open: boolean; busy: boolean }) {
+function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean }) {
+  if (needsYou) {
+    return (
+      <span data-cv-chat-status="needs-you" className="flex items-center gap-1 rounded-full bg-warning-bg px-2 text-meta text-warning">
+        <IconSlot icon="lock" size={12} />
+        Needs you
+      </span>
+    );
+  }
   if (busy) {
     return (
       <span data-cv-chat-status="running" className="flex items-center gap-1 rounded-full bg-selected px-2 text-meta text-ink-secondary">
@@ -37,18 +46,19 @@ interface HeaderProps {
   transcript: ChatTranscript;
   open: boolean;
   busy: boolean;
+  needsYou: boolean;
   onNewChat: () => void;
   onChooseModel: (model: string | null) => void;
   onContinueIn: (provider: ChatProvider) => void;
 }
 
-function Header({ transcript, open, busy, onNewChat, onChooseModel, onContinueIn }: HeaderProps) {
+function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onContinueIn }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
     <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
       <h1 className="text-body font-semibold text-ink">{open ? "Chat" : "New chat"}</h1>
-      <Status transcript={transcript} open={open} busy={busy} />
+      <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} />
       <span
         data-cv-chat-provider=""
         title="The provider is fixed for this chat. Start a new chat to switch."
@@ -89,41 +99,34 @@ export default function ChatView() {
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const chooseModel = useChatStore((s) => s.chooseModel);
   const continueIn = useChatStore((s) => s.continueIn);
+  const continueChat = useChatStore((s) => s.continueChat);
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
 
-  const terminalChat = useTerminalChatStore();
+  const shownTerminal = useTerminalChatStore((s) => s.openId);
+  const startTerminal = useTerminalChatStore((s) => s.start);
 
   useEffect(() => listenForChatEvents(), []);
+  const questions = useChatQuestions(chatId);
   useEffect(() => {
     void loadSaved();
   }, [loadSaved, userId]);
 
-  if (terminalChat.provider !== null) {
-    const provider = terminalChat.provider;
-    return (
-      <TerminalChatView
-        provider={provider}
-        epoch={terminalChat.epoch}
-        onOpenAsNormalChat={() => {
-          terminalChat.close();
-          chooseProvider(provider);
-        }}
-      />
-    );
-  }
-  const startInTerminal = () => terminalChat.start(transcript.provider);
+  const startInTerminal = () => startTerminal(transcript.provider);
 
   const name = PROVIDER_NAMES[transcript.provider];
-  const empty = transcript.messages.length === 0;
+  const empty = transcript.messages.length === 0 && questions.length === 0;
   const busy = pending !== null || transcript.running;
+  const canContinue = chatId !== null && transcript.ended && transcript.continuable;
+  const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
 
   return (
-    <div data-cv-chat="" className="flex h-full w-full min-w-0 flex-col bg-editor">
+    <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
         transcript={transcript}
         open={chatId !== null}
         busy={busy}
+        needsYou={questions.length > 0}
         onNewChat={() => void newChat()}
         onChooseModel={(model) => void chooseModel(model)}
         onContinueIn={(provider) => void continueIn(provider)}
@@ -155,7 +158,7 @@ export default function ChatView() {
             }
           />
         ) : (
-          <ChatMessages transcript={transcript} pending={pending} />
+          <ChatMessages transcript={transcript} pending={pending} footer={cards} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
@@ -166,10 +169,18 @@ export default function ChatView() {
           </Button>
         </div>
       )}
+      {canContinue && (
+        <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-1">
+          <Button size="sm" icon="playerPlay" onClick={() => void continueChat()}>
+            Continue
+          </Button>
+        </div>
+      )}
       <ChatComposer
         placeholder={`Message ${name}`}
         busy={busy}
         ended={transcript.ended}
+        endedText={canContinue ? "Continue the chat to send a message." : undefined}
         error={sendError}
         onSend={(text) => send(text)}
       />

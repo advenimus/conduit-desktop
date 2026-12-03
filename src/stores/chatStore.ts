@@ -11,6 +11,7 @@ import {
   type ChatTranscript,
 } from "../lib/chatEvents";
 import { carryOverSummary, type ChatContext } from "../lib/chatContext";
+import { useTerminalChatStore } from "./terminalChatStore";
 
 /** The asset a new chat is about, with the vault it is in. */
 export type AssetTarget = Omit<Extract<ChatContext, { kind: "asset" }>, "kind">;
@@ -34,7 +35,19 @@ export function savedTranscript(chat: NonNullable<LatestSavedChat["chat"]>): Cha
   return chat.live ? noted : { ...noted, running: false, ended: true };
 }
 
-/** The chat open in the Chat tab. One chat for now; the chat list holds many later. */
+/** A chat's words as the pane shows them, kept while the chat is out of sight. */
+export interface ChatSlot {
+  transcript: ChatTranscript;
+  /** The message on its way to the chat, shown until the chat takes it. */
+  pending: string | null;
+  sendError: string | null;
+}
+
+/**
+ * The chat open in the Chat tab, and the chats out of sight that still run here: several chats run at
+ * once and each keeps its words while another shows. A chat that ended is read again from its saved
+ * file when opened.
+ */
 interface ChatState {
   chatId: string | null;
   transcript: ChatTranscript;
@@ -46,18 +59,30 @@ interface ChatState {
   sendError: string | null;
   /** How chats are saved on this computer, once known, and how many saved chats are damaged. */
   saving: { status: SavedChatsStatus; damaged: number } | null;
+  /** Chats that run here but are not shown, by chat id. */
+  parked: Record<string, ChatSlot>;
+  /** Changes whenever the pane leaves a new chat, so a first message still starting knows it left. */
+  draft: number;
+  /** Changes when a chat takes a message, ends a reply or ends, so the chat list knows to look again. */
+  activity: number;
   /** Sends the message, starting a chat on the chosen provider first when none is open; false when it failed. */
   send: (text: string) => Promise<boolean>;
   /** Picks the provider of the next chat; a chat keeps its provider once it started. */
   chooseProvider: (provider: ChatProvider) => void;
   /** Picks the model of the next chat, or changes the open chat's model; null is the provider's default. */
   chooseModel: (model: string | null) => Promise<void>;
-  /** Closes the open chat and empties the pane. */
+  /** Empties the pane for a new chat; the chat that showed keeps running. */
   newChat: () => Promise<void>;
+  /** Shows a chat in the pane: one running here as it is now, any other read from its saved file. */
+  openChat: (chatId: string) => Promise<void>;
+  /** Drops a deleted chat, emptying the pane when it showed. */
+  forget: (chatId: string) => void;
   /** Shows the signed-in account's newest saved chat, unless a chat was started meanwhile. */
   loadSaved: () => Promise<void>;
   /** Deletes saved chats no key opens, so new chats are saved again. */
   startOverSaved: () => Promise<void>;
+  /** Opens the shown chat again on its provider's saved conversation, after a restart or once its provider stopped. */
+  continueChat: () => Promise<void>;
   /** Starts a new chat on the other provider, told a summary of this one. */
   continueIn: (provider: ChatProvider) => Promise<void>;
   /** Leaves the context out of the next chat. */
@@ -69,6 +94,22 @@ function startArgs(provider: ChatProvider, model: string | null, context: ChatCo
   return { provider, ...(model !== null ? { model } : {}), ...(context ? { context } : {}) };
 }
 
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Events after which the chat list may have changed. */
+const LIST_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set(["user_message", "turn_ended", "ended"]);
+
+/** The parked chats with the shown one added, unless it is a new chat or ended (its saved file has it). */
+function parkShown(s: ChatState): Record<string, ChatSlot> {
+  if (s.chatId === null || (s.transcript.ended && s.pending === null)) return s.parked;
+  return { ...s.parked, [s.chatId]: { transcript: s.transcript, pending: s.pending, sendError: s.sendError } };
+}
+
+function without(parked: Record<string, ChatSlot>, chatId: string): Record<string, ChatSlot> {
+  const { [chatId]: _gone, ...rest } = parked;
+  return rest;
+}
+
 export const useChatStore = create<ChatState>((set, get) => ({
   chatId: null,
   transcript: newTranscript("claude"),
@@ -76,23 +117,37 @@ export const useChatStore = create<ChatState>((set, get) => ({
   pending: null,
   sendError: null,
   saving: null,
+  parked: {},
+  draft: 0,
+  activity: 0,
 
   send: async (text) => {
     set({ pending: text, sendError: null });
-    try {
-      let chatId = get().chatId;
-      if (!chatId) {
-        const { provider, model } = get().transcript;
+    let chatId = get().chatId;
+    if (!chatId) {
+      const draft = get().draft;
+      const stillShown = () => get().chatId === null && get().draft === draft;
+      const { provider, model } = get().transcript;
+      try {
         chatId = (await invoke<{ chatId: string }>("chat_start", startArgs(provider, model, get().context))).chatId;
-        set({ chatId, transcript: newTranscript(provider, model) });
+      } catch (err) {
+        if (stillShown()) set({ sendError: errorText(err), pending: null });
+        return false;
       }
-      await invoke("chat_send", { chatId, text });
+      const slot: ChatSlot = { transcript: newTranscript(provider, model), pending: text, sendError: null };
+      const started = chatId;
+      if (stillShown()) set({ chatId: started, ...slot });
+      else set((s) => ({ parked: { ...s.parked, [started]: slot } }));
+    }
+    const target = chatId;
+    try {
+      await invoke("chat_send", { chatId: target, text });
       return true;
     } catch (err) {
-      set({ sendError: err instanceof Error ? err.message : String(err) });
+      updateSlot(target, { sendError: errorText(err) });
       return false;
     } finally {
-      set({ pending: null });
+      updateSlot(target, { pending: null });
     }
   },
 
@@ -111,15 +166,53 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       await invoke("chat_set_model", { chatId, model });
     } catch (err) {
-      set({ sendError: err instanceof Error ? err.message : String(err) });
+      set({ sendError: errorText(err) });
     }
   },
 
   newChat: async () => {
-    const { chatId, transcript } = get();
-    set({ chatId: null, transcript: newTranscript(transcript.provider), context: null, sendError: null });
-    if (!chatId) return;
-    await invoke("chat_close", { chatId }).catch((err) => console.warn("[chat] closing the chat failed", err));
+    useTerminalChatStore.getState().show(null);
+    set((s) => ({
+      parked: parkShown(s),
+      chatId: null,
+      transcript: newTranscript(s.transcript.provider),
+      context: null,
+      pending: null,
+      sendError: null,
+      draft: s.draft + 1,
+    }));
+  },
+
+  openChat: async (chatId) => {
+    useTerminalChatStore.getState().show(null);
+    if (get().chatId === chatId) return;
+    const parked = parkShown(get());
+    const slot = parked[chatId];
+    set((s) => ({
+      parked: without(parked, chatId),
+      chatId,
+      ...(slot ?? { transcript: newTranscript(s.transcript.provider), pending: null, sendError: null }),
+      context: null,
+      draft: s.draft + 1,
+    }));
+    if (slot) return;
+    let chat: LatestSavedChat["chat"] = null;
+    try {
+      chat = (await invoke<{ chat: LatestSavedChat["chat"] } | null>("chat_saved_read", { chatId }))?.chat ?? null;
+    } catch (err) {
+      console.warn("[chat] could not open the saved chat", err);
+    }
+    if (get().chatId !== chatId) return;
+    set(chat ? { transcript: savedTranscript(chat) } : { chatId: null, transcript: newTranscript(get().transcript.provider) });
+  },
+
+  forget: (chatId) => {
+    set((s) => ({
+      parked: without(s.parked, chatId),
+      ...(s.chatId === chatId
+        ? { chatId: null, transcript: newTranscript(s.transcript.provider), pending: null, sendError: null, draft: s.draft + 1 }
+        : {}),
+    }));
   },
 
   loadSaved: async () => {
@@ -152,6 +245,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await get().loadSaved();
   },
 
+  continueChat: async () => {
+    const chatId = get().chatId;
+    if (chatId === null) return;
+    set({ sendError: null });
+    try {
+      await invoke("chat_continue", { chatId });
+    } catch (err) {
+      updateSlot(chatId, { sendError: errorText(err) });
+      return;
+    }
+    // An ended chat out of sight is not parked; opening it again reads it as running here.
+    set((s) => (s.chatId === chatId ? { activity: s.activity + 1, transcript: { ...s.transcript, ended: false } } : { activity: s.activity + 1 }));
+  },
+
   continueIn: async (provider) => {
     const { transcript } = get();
     const context: ChatContext = { kind: "carry_over", from: transcript.provider, summary: carryOverSummary(transcript) };
@@ -162,30 +269,59 @@ export const useChatStore = create<ChatState>((set, get) => ({
   dropContext: () => set({ context: null }),
 
   receive: ({ chatId, event }) => {
-    if (chatId !== get().chatId) return;
-    set((s) => ({
-      transcript: applyChatEvent(s.transcript, event),
-      pending: event.type === "user_message" ? null : s.pending,
-      context: event.type === "user_message" ? null : s.context,
-    }));
+    const activity = LIST_EVENTS.has(event.type) ? { activity: get().activity + 1 } : {};
+    const took = event.type === "user_message";
+    if (chatId === get().chatId) {
+      set((s) => ({
+        ...activity,
+        transcript: applyChatEvent(s.transcript, event),
+        pending: took ? null : s.pending,
+        context: took ? null : s.context,
+      }));
+      return;
+    }
+    const slot = get().parked[chatId];
+    if (!slot) {
+      set(activity);
+      return;
+    }
+    const next: ChatSlot = { ...slot, transcript: applyChatEvent(slot.transcript, event), pending: took ? null : slot.pending };
+    set((s) => ({ ...activity, parked: { ...s.parked, [chatId]: next } }));
   },
 }));
 
-/** A reply is running or a message is on its way in the open chat. */
-function busy(): boolean {
-  const { pending, transcript } = useChatStore.getState();
-  return pending !== null || transcript.running;
+/** Changes a chat's slot, shown or parked; nothing when the chat is neither. */
+function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
+  useChatStore.setState((s) => {
+    if (s.chatId === chatId) return change;
+    const slot = s.parked[chatId];
+    return slot ? { parked: { ...s.parked, [chatId]: { ...slot, ...change } } } : {};
+  });
+}
+
+const isRunning = (slot: Pick<ChatSlot, "transcript" | "pending">) => slot.pending !== null || slot.transcript.running;
+
+/**
+ * The chats this window holds and whether each is running (a reply in flight or a message on its
+ * way), as one string, so a subscriber re-renders only when that changes and not on every streamed part.
+ */
+export function selectRunningHere(state: Pick<ChatState, "chatId" | "transcript" | "pending" | "parked">): string {
+  const held = Object.entries(state.parked).map(([id, slot]) => `${id}=${isRunning(slot) ? 1 : 0}`);
+  if (state.chatId !== null) held.push(`${state.chatId}=${isRunning(state) ? 1 : 0}`);
+  return held.sort().join(",");
+}
+
+export function parseRunningHere(key: string): Map<string, boolean> {
+  return new Map(key === "" ? [] : key.split(",").map((part) => [part.slice(0, part.lastIndexOf("=")), part.endsWith("=1")]));
 }
 
 /**
- * Makes the Chat tab's chat a new one about the asset, on the same provider; the user then says what
- * they want. False when the open chat is still working, which it then keeps.
+ * Shows a new chat about the asset in the Chat tab, on the same provider; the user then says what they
+ * want. The chat that showed keeps running.
  */
-export async function startChatAbout(target: AssetTarget): Promise<boolean> {
-  if (busy()) return false;
+export async function startChatAbout(target: AssetTarget): Promise<void> {
   await useChatStore.getState().newChat();
   useChatStore.setState({ context: { kind: "asset", ...target } });
-  return true;
 }
 
 /** Feeds the store from the main process; call once while the chat pane is mounted. */

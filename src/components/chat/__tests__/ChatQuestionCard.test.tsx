@@ -1,0 +1,118 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.hoisted(() => vi.fn());
+const listeners = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
+vi.mock("../../../lib/electron", () => ({
+  invoke,
+  listen: vi.fn(async () => () => undefined),
+  listenSync: vi.fn((channel: string, handler: (e: { payload: unknown }) => void) => {
+    listeners.set(channel, handler);
+    return () => listeners.delete(channel);
+  }),
+}));
+
+import ChatView from "../ChatView";
+import { useChatStore } from "../../../stores/chatStore";
+import { newTranscript } from "../../../lib/chatEvents";
+
+const CHAT = { id: "chat-1", name: "Check the disks" };
+const RUN = {
+  request_id: "q1",
+  kind: "normal",
+  choices: ["once", "deny"],
+  vault: { id: "vault-a", name: "Northwind IT" },
+  agent_name: "Claude",
+  chat: CHAT,
+  detail: { type: "tool_call", tool: "terminal_execute", tool_class: "act", target: "web-01", summary: "df -h" },
+};
+
+function ask(question: unknown) {
+  act(() => listeners.get("mcp:approval_request")!({ payload: question }));
+}
+
+function card() {
+  return screen.getByRole("group", { name: "Approval request" });
+}
+
+let pending: unknown[] = [];
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  listeners.clear();
+  pending = [];
+  invoke.mockReset();
+  invoke.mockImplementation(async (channel: string) => (channel === "approval_list_pending" ? pending : true));
+  useChatStore.setState({ chatId: "chat-1", transcript: { ...newTranscript("claude"), running: true }, pending: null, sendError: null });
+});
+
+describe("a question from the chat's agent", () => {
+  it("shows in the chat, naming the action in plain words, the asset and the vault", () => {
+    render(<ChatView />);
+    ask(RUN);
+    const shown = within(card());
+    expect(shown.getByRole("heading", { name: "Run a command on web-01?" })).toBeInTheDocument();
+    expect(shown.getByText("df -h")).toBeInTheDocument();
+    expect(shown.getByText("web-01")).toBeInTheDocument();
+    expect(shown.getByText("Northwind IT")).toBeInTheDocument();
+    expect(screen.getByText("Needs you")).toBeInTheDocument();
+  });
+
+  it("sends Once", async () => {
+    render(<ChatView />);
+    ask(RUN);
+    fireEvent.click(within(card()).getByRole("button", { name: "Once" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q1", choice: "once" }));
+  });
+
+  it("asks for an optional note on Deny, then sends it", async () => {
+    render(<ChatView />);
+    ask(RUN);
+    fireEvent.click(within(card()).getByRole("button", { name: "Deny" }));
+    fireEvent.change(within(card()).getByRole("textbox", { name: "Note for the agent" }), { target: { value: "not on prod" } });
+    fireEvent.click(within(card()).getByRole("button", { name: "Deny with this note" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q1", choice: "deny", note: "not on prod" }));
+  });
+
+  it("goes away once answered anywhere", async () => {
+    render(<ChatView />);
+    ask(RUN);
+    act(() => listeners.get("mcp:approval_resolved")!({ payload: { request_id: "q1", answer: { choice: "deny", note: null } } }));
+    expect(screen.queryByRole("group", { name: "Approval request" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs you")).not.toBeInTheDocument();
+  });
+
+  it("shows a question that was already waiting when the chat opened", async () => {
+    pending = [RUN];
+    render(<ChatView />);
+    await waitFor(() => expect(card()).toBeInTheDocument());
+  });
+
+  it("shows nothing for another chat or an external agent", () => {
+    render(<ChatView />);
+    ask({ ...RUN, request_id: "q2", chat: { id: "chat-2", name: "Other" } });
+    ask({ ...RUN, request_id: "q3", chat: null });
+    expect(screen.queryByRole("group", { name: "Approval request" })).not.toBeInTheDocument();
+  });
+
+  it("offers only Once or Deny on an always-ask action and says it always asks", () => {
+    render(<ChatView />);
+    ask({ ...RUN, kind: "always_ask", detail: { ...RUN.detail, tool: "credential_delete", tool_class: "always-ask", target: "Old admin", summary: null } });
+    const shown = within(screen.getByRole("group", { name: "Approval request, always asks" }));
+    expect(shown.getByRole("heading", { name: "Delete the credential Old admin?" })).toBeInTheDocument();
+    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Once", "Deny"]);
+    expect(shown.getByText(/Always asks, in every approval mode/)).toBeInTheDocument();
+  });
+
+  it("shows a secret reveal the agent asked for, with its reason", () => {
+    render(<ChatView />);
+    ask({
+      ...RUN,
+      kind: "always_ask",
+      detail: { type: "reveal", secret_kind: "credential", target_id: "c1", target_name: "NAS admin", owner_name: null, purpose: "read the scrub status" },
+    });
+    const shown = within(screen.getByRole("group", { name: "Approval request, always asks" }));
+    expect(shown.getByRole("heading", { name: "Show a secret to an agent?" })).toBeInTheDocument();
+    expect(shown.getByText("read the scrub status")).toBeInTheDocument();
+  });
+});

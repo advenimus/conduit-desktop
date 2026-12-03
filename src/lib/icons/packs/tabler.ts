@@ -74,6 +74,7 @@ import {
   IconPencil,
   IconPhoto,
   IconPin,
+  IconArchive,
   IconPinFilled,
   IconPlayerPlay,
   IconPlayerSkipForward,
@@ -225,6 +226,7 @@ export const mapping: IconMapping = {
   starFilled: wrap(IconStarFilled),
   pin: wrap(IconPin),
   pinFilled: wrap(IconPinFilled),
+  archive: wrap(IconArchive),
 
   // ── Data ──
   database: wrap(IconDatabase),

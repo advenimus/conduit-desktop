@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { handlerAsksItself, requestClass, requestTool } from '../request-classes.js';
+import { handlerAsksItself, requestClass, requestTool, toolRequest } from '../request-classes.js';
 import { TOOL_CLASSES } from '../../services/ai/tool-classes.js';
 import { SECRET_REQUEST_TYPES } from '../handlers/secrets.js';
 import { KNOWLEDGE_REQUEST_TYPES } from '../handlers/knowledge.js';
@@ -100,6 +100,30 @@ describe('the class of a request that depends on the call', () => {
     expect(requestTool('toString')).toBeNull();
     expect(requestClass({ type: 'Shutdown', payload: {} }, notOwn)).toBe('always-ask');
     expect(requestClass({ type: 'constructor' }, notOwn)).toBe('always-ask');
+  });
+});
+
+describe('the request a tool sends for its action', () => {
+  it('is the first request listed for the tool', () => {
+    expect(toolRequest('terminal_execute')).toBe('TerminalExecute');
+    expect(toolRequest('terminal_send_keys')).toBe('TerminalSendKeys');
+    expect(toolRequest('website_read_content')).toBe('WebSessionReadContent');
+    expect(toolRequest('connection_close')).toBe('ConnectionClose');
+    expect(toolRequest('connection_open')).toBe('ConnectionOpen');
+    expect(toolRequest('credential_read')).toBe('CredentialGet');
+  });
+
+  it('is none for a tool that sends no request of its own name, or no tool', () => {
+    expect(toolRequest('entry_edit_notes')).toBeNull();
+    expect(toolRequest('echo')).toBeNull();
+    expect(toolRequest('toString')).toBeNull();
+  });
+
+  it('maps back to the tool for every tool that has one', () => {
+    for (const tool of Object.keys(TOOL_CLASSES)) {
+      const type = toolRequest(tool);
+      if (type !== null) expect([tool, requestTool(type)]).toEqual([tool, tool]);
+    }
   });
 });
 

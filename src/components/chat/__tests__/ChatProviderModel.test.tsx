@@ -61,8 +61,9 @@ describe("the provider of a chat", () => {
     emit("chat-1", { type: "turn_ended", outcome: "done" });
 
     fireEvent.click(screen.getByRole("button", { name: "Continue in Codex" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_close", { chatId: "chat-1" }));
-    expect(screen.getByText("Summary of the Claude chat")).toBeInTheDocument();
+    expect(await screen.findByText("Summary of the Claude chat")).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith("chat_close", expect.anything());
+    expect(useChatStore.getState().parked["chat-1"]).toBeDefined();
 
     await typeAndSend("Go on");
     expect(invoke).toHaveBeenCalledWith("chat_start", {
@@ -146,24 +147,13 @@ describe("a chat about an asset", () => {
     expect(screen.getAllByText("About nas-01 in Personal")).toHaveLength(1);
   });
 
-  it("closes the open chat it replaces", async () => {
+  it("starts beside the open chat, which keeps running and keeps its words", async () => {
     render(<ChatView />);
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
-    emit("chat-1", { type: "turn_ended", outcome: "done" });
-    await act(async () => void (await startChatAbout(NAS)));
-    expect(invoke).toHaveBeenCalledWith("chat_close", { chatId: "chat-1" });
-    expect(useChatStore.getState().chatId).toBeNull();
-  });
-
-  it("does not replace a chat whose reply is still running", async () => {
-    render(<ChatView />);
-    await typeAndSend("hello");
-    emit("chat-1", { type: "user_message", text: "hello" });
-    let started = true;
-    await act(async () => void (started = await startChatAbout(NAS)));
-    expect(started).toBe(false);
-    expect(useChatStore.getState().chatId).toBe("chat-1");
+    await act(() => startChatAbout(NAS));
+    expect(useChatStore.getState()).toMatchObject({ chatId: null, context: { kind: "asset", ...NAS } });
+    expect(useChatStore.getState().parked["chat-1"]?.transcript.running).toBe(true);
     expect(invoke).not.toHaveBeenCalledWith("chat_close", expect.anything());
   });
 });

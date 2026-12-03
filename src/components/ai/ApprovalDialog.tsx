@@ -27,7 +27,11 @@ export default function ApprovalDialog() {
   const noteId = useId();
 
   useEffect(() => {
-    const add = (q: Question) => setQueue((qs) => (qs.some((r) => r.request_id === q.request_id) ? qs : [...qs, q]));
+    // A question from one of Conduit's chats shows in that chat, not here.
+    const add = (q: Question) => {
+      if (q.chat) return;
+      setQueue((qs) => (qs.some((r) => r.request_id === q.request_id) ? qs : [...qs, q]));
+    };
     const offAsked = listenSync<Question>(QUESTION_ASKED_EVENT, ({ payload }) => add(payload));
     const offAnswered = listenSync<{ request_id: string }>(QUESTION_ANSWERED_EVENT, ({ payload }) =>
       setQueue((qs) => qs.filter((r) => r.request_id !== payload.request_id)),

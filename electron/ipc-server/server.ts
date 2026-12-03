@@ -32,7 +32,9 @@ import {
 import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
-import { describeRequest } from './request-detail.js';
+import { describeRequest, requestTarget } from './request-detail.js';
+import { gateChatCall, type ChatGateDeps } from './chat-call-gate.js';
+import { toolCallPasses } from '../services/chats/tool-call-passes.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
 import { runAsCaller } from '../services/request-caller.js';
@@ -98,6 +100,22 @@ function entryName(reached: Reached, entryId: string): string | null {
 }
 
 type Reached = RequestVault<ConduitVault>;
+
+const NO_VAULT_FOR_CHATS = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
+
+function chatGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached): ChatGateDeps {
+  const external = externalAgentGateDeps(state, agent, reached);
+  return {
+    passes: toolCallPasses,
+    classOf: external.classOf,
+    questionVault: () => reached.question(),
+    target: (request) => requestTarget(request.type, request.payload ?? {})?.id ?? null,
+    describe: external.describe,
+    asksItself: handlerAsksItself,
+    lockedResponse: () => reached.locked(NO_VAULT_FOR_CHATS),
+    queue: state.approvalQueue,
+  };
+}
 
 function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached): ExternalAgentGateDeps {
   return {
@@ -170,8 +188,10 @@ async function answerRequest(
   const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => dispatchRequest(r, state, agent, reached);
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>
-      gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent, reached), () =>
-        guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, dispatch, reached), { agent, signal }, reached),
+      gateChatCall(request, gate, chatGateDeps(state, agent, reached), () =>
+        gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent, reached), () =>
+          guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, dispatch, reached), { agent, signal }, reached),
+        ),
       ),
     ),
   );

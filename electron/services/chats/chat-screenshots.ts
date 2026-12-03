@@ -51,6 +51,13 @@ export function mapImages(event: ChatEvent, change: (image: unknown) => unknown)
   return images ? ({ ...event, images: images.map(change) } as ChatEvent) : event;
 }
 
+/** The event without its pictures, for reading a chat's words alone. */
+export function withoutPictures(event: ChatEvent): ChatEvent {
+  if (event.type !== 'tool_result' || !('images' in event)) return event;
+  const { images: _images, ...rest } = event;
+  return rest;
+}
+
 /** How many pictures (not ones already removed) the events hold. */
 export function pictureCount(events: Iterable<ChatEvent>): number {
   let count = 0;

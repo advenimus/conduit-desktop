@@ -84,6 +84,7 @@ export const StarIcon = createThemedIcon("star");
 export const StarFilledIcon = createThemedIcon("starFilled");
 export const PinIcon = createThemedIcon("pin");
 export const PinFilledIcon = createThemedIcon("pinFilled");
+export const ArchiveIcon = createThemedIcon("archive");
 
 // ── Data ──
 export const DatabaseIcon = createThemedIcon("database");

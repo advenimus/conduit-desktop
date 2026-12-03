@@ -24,6 +24,7 @@ vi.mock('../../env-config.js', () => ({
 }));
 
 const { claudeChatFactory } = await import('../claude-chat-factory.js');
+const { ApprovalQueue } = await import('../../approval-queue.js');
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -37,7 +38,7 @@ describe("a Claude chat's tool server", () => {
     cleanups.push(script.remove);
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-claude-data-'));
     cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
-    const chat = claudeChatFactory({ mcpServerPath: () => script.file, dataDir: () => dataDir })('chat-1', () => {}, { model: null });
+    const chat = claudeChatFactory({ mcpServerPath: () => script.file, dataDir: () => dataDir, approvals: () => ({ describe: () => ({ kind: 'refused', message: 'not asked here' }), asksItself: () => false, queue: new ApprovalQueue() }) })('chat-1', () => {}, { model: null });
 
     await chat.send('hello');
 

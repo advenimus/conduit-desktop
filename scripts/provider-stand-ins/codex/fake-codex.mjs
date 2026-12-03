@@ -15,6 +15,7 @@ import { configReadAnswer, loadCodexTape } from './tape.mjs';
 import { runTerminal } from '../terminal.mjs';
 
 const EXIT_DIVERGED = 3;
+const HOLD_POLL_MS = 50;
 
 const argv = process.argv.slice(2);
 const stateAt = argv.indexOf('--stand-in-state');
@@ -109,6 +110,13 @@ class Inbox {
   }
 }
 
+/** A held reply waits before its first part until the scenario releases it. */
+async function waitWhileHeld() {
+  if (readState().hold !== 'reply') return;
+  updateState((s) => s.log.push({ kind: 'held' }));
+  while (readState().hold === 'reply') await new Promise((resolve) => setTimeout(resolve, HOLD_POLL_MS));
+}
+
 async function main() {
   const state = readState();
   const index = state.position.tape;
@@ -124,6 +132,7 @@ async function main() {
   for (const step of tape.steps) {
     if (step.dir === 'in') {
       const msg = step.msg;
+      if (msg.method === 'item/agentMessage/delta') await waitWhileHeld();
       const isResponse = msg.method === undefined && msg.id !== undefined;
       await send(isResponse && clientIds.has(msg.id) ? { ...msg, id: clientIds.get(msg.id) } : msg);
     } else if (step.dir === 'out') {

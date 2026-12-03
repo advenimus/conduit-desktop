@@ -131,6 +131,8 @@ export interface AppSettings {
   external_agent_mode: ApprovalMode;
   // The removed agent the saved default named, kept until the one-time notice about it has shown
   removed_agent_notice: string | null;
+  // Saved chats with no activity for this many days are deleted; 0 = never
+  chat_auto_delete_days: number;
 }
 
 const defaultSettings: AppSettings = {
@@ -170,6 +172,7 @@ const defaultSettings: AppSettings = {
   external_agents_notice_seen: true,
   external_agent_mode: EXTERNAL_AGENT_MODE_START,
   removed_agent_notice: null,
+  chat_auto_delete_days: 0,
 };
 
 export function settingsPath(): string {

@@ -1,7 +1,7 @@
 /**
- * IPC for native chats: start a chat on a provider, send it the user's messages, close it, and open
- * the signed-in account's newest saved chat. What the chat does comes back as ChatEventEnvelopes on
- * CHAT_EVENT_CHANNEL (published by the chat host).
+ * IPC for native chats: start a chat on a provider, send it the user's messages, continue a saved one, close it, and list,
+ * open, search, pin, archive, name and delete the signed-in account's saved chats. What the chat does
+ * comes back as ChatEventEnvelopes on CHAT_EVENT_CHANNEL (published by the chat host).
  */
 
 import { ipcMain } from 'electron';
@@ -9,15 +9,53 @@ import { AppState } from '../services/state.js';
 import type { ChatHost, ChatStartOptions } from '../services/chats/chat-host.js';
 import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
-import type { SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
-import { appSavedChats } from '../services/chats/app-saved-chats.js';
+import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
+import { appSavedChats, openVaultsScrub } from '../services/chats/app-saved-chats.js';
+import { NAME_MAX, type ChatMarks, type ChatMarksChange } from '../services/chats/chat-marks.js';
+import { createChatSearch, type ChatSearch } from '../services/chats/chat-search.js';
+import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete.js';
+import { redactChatEvent } from '../services/chats/chat-redaction.js';
+import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
+import { resumePoint } from '../services/chats/chat-record.js';
+import type { Scrub } from '../services/action-log/action-redaction.js';
+import { getDataDir } from '../services/env-config.js';
+import { readSettings } from './settings.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen'>;
-  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'startOver' | 'screenshotCount' | 'deleteScreenshots'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning' | 'resume'>;
+  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
+  search: ChatSearch;
+  /** The auto-delete setting in days; 0 is off. */
+  autoDeleteDays(): number;
+  /** Scrubs the secret values of every usable open vault; null when none is open. */
+  scrub(): Scrub | null;
+  /** Removes the chat's own working folder, which a deleted chat no longer needs. */
+  removeWorkFolder(chatId: string): void;
+  now(): number;
+}
+
+/** One row of the chat list, as the renderer shows it. */
+export interface ChatListItem {
+  chatId: string;
+  provider: ChatProvider;
+  title: string | null;
+  createdAt: number;
+  updatedAt: number;
+  pinned: boolean;
+  archived: boolean;
+  /** Still open in this app. */
+  live: boolean;
+  /** A reply is in flight. */
+  running: boolean;
+}
+
+export interface ChatListAnswer {
+  status: SavedChatsStatus;
+  damaged: number;
+  chats: ChatListItem[];
 }
 
 export interface LatestSavedChat {
@@ -68,29 +106,131 @@ function startOptionsOf(raw: unknown): ChatStartOptions {
   return options;
 }
 
+function flagOf(raw: unknown, name: 'pinned' | 'archived', what: string): boolean | undefined {
+  const value = field(raw, name);
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') throw new Error(`Say whether to ${what} the chat.`);
+  return value;
+}
+
+function nameOf(raw: unknown, scrub: Scrub | null): string | null | undefined {
+  const value = field(raw, 'name');
+  if (value === undefined) return undefined;
+  if (value !== null && typeof value !== 'string') throw new Error('The chat name is not text.');
+  const name = (value ?? '').trim();
+  if (name.length > NAME_MAX) throw new Error(`The chat name is longer than ${NAME_MAX} characters.`);
+  if (name === '') return null;
+  const scrubbed = redactChatEvent({ type: 'user_message', text: name }, scrub);
+  return (scrubbed as { text: string }).text.slice(0, NAME_MAX);
+}
+
+function marksChangeOf(raw: unknown, scrub: () => Scrub | null): ChatMarksChange {
+  const change: { pinned?: boolean; archived?: boolean; name?: string | null } = {};
+  const pinned = flagOf(raw, 'pinned', 'pin');
+  const archived = flagOf(raw, 'archived', 'archive');
+  if (pinned !== undefined) change.pinned = pinned;
+  if (archived !== undefined) change.archived = archived;
+  if (field(raw, 'name') !== undefined) change.name = nameOf(raw, scrub());
+  return change;
+}
+
+function queryOf(raw: unknown): string {
+  const query = field(raw, 'query');
+  if (typeof query !== 'string') throw new Error('Nothing to search for.');
+  return query;
+}
+
+const NOT_FOUND = 'This chat was not found.';
+
 function textOf(raw: unknown): string {
   const text = field(raw, 'text');
   if (typeof text !== 'string' || text.trim() === '') throw new Error('The message is empty.');
   return text;
 }
 
+function openedChat(deps: ChatIpcDeps, saved: SavedChat | null): LatestSavedChat['chat'] {
+  return saved && {
+    chatId: saved.header.chatId,
+    provider: saved.header.provider,
+    events: saved.events,
+    skipped: saved.skipped,
+    live: deps.host.isOpen(saved.header.chatId),
+  };
+}
+
 async function latestSavedChat(deps: ChatIpcDeps): Promise<LatestSavedChat> {
   const viewer = deps.viewerId();
   const { chats, damaged } = await deps.saved.list(viewer);
   const newest = chats[0] ? await deps.saved.read(chats[0].header.chatId, viewer) : null;
-  const chat = newest && {
-    chatId: newest.header.chatId,
-    provider: newest.header.provider,
-    events: newest.events,
-    skipped: newest.skipped,
-    live: deps.host.isOpen(newest.header.chatId),
-  };
-  return { status: await deps.saved.status(), damaged, chat };
+  return { status: await deps.saved.status(), damaged, chat: openedChat(deps, newest) };
+}
+
+/** The viewer's chats, after removing those the auto-delete setting says are too old. */
+async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
+  const viewer = deps.viewerId();
+  const { chats, damaged } = await deps.saved.list(viewer);
+  const aging = chats.map((c) => ({ chatId: c.header.chatId, updatedAt: c.updatedAt, pinned: c.marks.pinned }));
+  const expired = new Set(expiredChats(aging, deps.now(), deps.autoDeleteDays(), (id) => deps.host.isOpen(id)));
+  for (const chatId of expired) await deps.saved.remove(chatId, viewer);
+  const items = chats
+    .filter((c) => !expired.has(c.header.chatId))
+    .map((c) => ({
+      chatId: c.header.chatId,
+      provider: c.header.provider,
+      title: c.title,
+      createdAt: c.header.createdAt,
+      updatedAt: c.updatedAt,
+      pinned: c.marks.pinned,
+      archived: c.marks.archived,
+      live: deps.host.isOpen(c.header.chatId),
+      running: deps.host.isRunning(c.header.chatId),
+    }));
+  return { status: await deps.saved.status(), damaged, chats: items };
+}
+
+async function markChat(deps: ChatIpcDeps, raw: unknown): Promise<ChatMarks> {
+  const chatId = chatIdOf(raw);
+  const change = marksChangeOf(raw, deps.scrub);
+  const marks = await deps.saved.mark(chatId, deps.viewerId(), change);
+  if (!marks) throw new Error(NOT_FOUND);
+  // An archived chat is put away: whatever it was doing stops.
+  if (change.archived === true && deps.host.isOpen(chatId)) deps.host.close(chatId);
+  return marks;
+}
+
+async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  const viewer = deps.viewerId();
+  if ((await deps.saved.read(chatId, viewer)) === null) throw new Error(NOT_FOUND);
+  if (deps.host.isOpen(chatId)) deps.host.close(chatId);
+  await deps.saved.remove(chatId, viewer);
+  deps.removeWorkFolder(chatId);
+}
+
+/** Opens a saved chat of the viewer again on its provider's conversation; what it says next is saved with it. */
+async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  const saved = await deps.saved.read(chatId, deps.viewerId());
+  if (!saved) throw new Error(NOT_FOUND);
+  const point = resumePoint(saved.events);
+  if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
+  deps.saved.begin(saved.header);
+  await deps.host.resume(chatId, saved.header.provider, point);
 }
 
 function appDeps(): ChatIpcDeps {
   const state = AppState.getInstance();
-  return { host: state.chatHost, saved: appSavedChats(), viewerId: () => state.authService.getAuthState().user?.id ?? null };
+  const saved = appSavedChats();
+  return {
+    host: state.chatHost,
+    saved,
+    viewerId: () => state.authService.getAuthState().user?.id ?? null,
+    search: createChatSearch(saved),
+    autoDeleteDays: () => autoDeleteDays(readSettings().chat_auto_delete_days),
+    scrub: () => openVaultsScrub(state.openVaults),
+    removeWorkFolder: (chatId) => removeChatWorkFolder(getDataDir(), chatId),
+    now: () => Date.now(),
+  };
 }
 
 export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegistrar = ipcMain): void {
@@ -106,6 +246,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
     const chatId = chatIdOf(raw);
     await deps.host.send(chatId, textOf(raw));
   });
+  ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
   ipc.handle('chat_close', async (_e, raw) => {
     deps.host.close(chatIdOf(raw));
   });
@@ -113,6 +254,11 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
   ipc.handle('chat_saved_start_over', async () => {
     await deps.saved.startOver();
   });
+  ipc.handle('chat_list', async () => listChats(deps));
+  ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: openedChat(deps, await deps.saved.read(chatIdOf(raw), deps.viewerId())) }));
+  ipc.handle('chat_mark', async (_e, raw) => markChat(deps, raw));
+  ipc.handle('chat_delete', async (_e, raw) => deleteChat(deps, raw));
+  ipc.handle('chat_search', async (_e, raw) => ({ chatIds: await deps.search.search(queryOf(raw), deps.viewerId()) }));
   ipc.handle('chat_screenshots_count', async () => ({ count: await deps.saved.screenshotCount(deps.viewerId()) }));
   ipc.handle('chat_screenshots_delete', async () => ({ deleted: await deps.saved.deleteScreenshots(deps.viewerId()) }));
 }

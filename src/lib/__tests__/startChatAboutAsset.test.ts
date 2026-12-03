@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("../electron", () => ({ invoke, listen: vi.fn(), listenSync: vi.fn(() => () => undefined) }));
-const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }));
-vi.mock("../../components/common/Toast", () => ({ toast }));
 
 import { isAsset, startChatAboutAsset } from "../startChatAboutAsset";
 import { useChatStore } from "../../stores/chatStore";
@@ -30,16 +28,15 @@ describe("start a chat about this asset", () => {
     await startChatAboutAsset(NAS);
     expect(useChatStore.getState().context).toEqual({ kind: "asset", ...NAS });
     expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
-    expect(toast.info).not.toHaveBeenCalled();
   });
 
-  it("says why when the open chat is still working, and shows that chat", async () => {
+  it("starts the new chat beside one that is still working, which keeps running", async () => {
     useChatStore.setState({ chatId: "chat-1", transcript: { ...initial.transcript, running: true } });
     await startChatAboutAsset(NAS);
-    expect(useChatStore.getState().chatId).toBe("chat-1");
-    expect(useChatStore.getState().context).toBeNull();
+    expect(useChatStore.getState()).toMatchObject({ chatId: null, context: { kind: "asset", ...NAS } });
+    expect(useChatStore.getState().parked["chat-1"]?.transcript.running).toBe(true);
     expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
-    expect(toast.info).toHaveBeenCalledWith("The open chat is still working", "Wait for its reply or stop it, then start the chat about nas-01.");
+    expect(invoke).not.toHaveBeenCalledWith("chat_close", expect.anything());
   });
 });
 

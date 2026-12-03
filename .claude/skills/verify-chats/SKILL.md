@@ -21,6 +21,7 @@ is the `verify` skill.
 | `tool-call-asks` | pending | A Claude chat's tool call asks the user, and the answer is applied. |
 | `model-per-chat` | runs | A Claude chat changes model mid-chat in the same process; "Continue in Codex" starts a new Codex chat on a chosen model that carries a summary. |
 | `saved-across-restart` | runs | Send, quit and reopen: the chat is back in the Chat tab with every message in order, read with no password; on disk it is one encrypted chat file and its sealed key, with no word of the chat in the clear. |
+| `two-chats-at-once` | runs | A Codex chat's reply (held by its stand-in) keeps running while the user opens a Claude chat from the chat list; the reply finishes out of sight, switching back shows it whole, the Claude chat keeps its one process, and the list pins a chat and finds it by a word in it. |
 | `restart-shows-paused` | pending | After a restart a running chat shows as paused with a note; nothing resumes until Continue. |
 | `codex-reply` | runs | A Codex chat started in the Chat tab replies in parts into the same pane as a Claude reply, on one app-server with Conduit's settings and tools and the user's own `conduit` server off. |
 | `codex-saved-across-restart` | pending | A Codex chat survives quit and reopen on the same conversation. |

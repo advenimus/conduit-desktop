@@ -113,6 +113,19 @@ describe('screenshots in saved chats', () => {
     expect(shotFiles()).toEqual([]);
   });
 
+  it('reads a chat\'s text alone without opening its screenshots', async () => {
+    const store = open();
+    await saved(store, [ask, shot(), answer]);
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    const { images: _, ...withoutImages } = shot() as Extract<ChatEvent, { type: 'tool_result' }>;
+    expect((await open().read(CHAT, OWNER, { pictures: false }))?.events).toEqual([ask, withoutImages, answer]);
+    expect(readFile.mock.calls.some(([file]) => String(file).endsWith('.shot'))).toBe(false);
+    fs.chmodSync(dir, 0o500);
+    await store.append(CHAT, shot());
+    expect((await store.read(CHAT, OWNER, { pictures: false }))?.events).toEqual([ask, withoutImages, answer, withoutImages]);
+    expect((await store.read(CHAT, OWNER))?.events).toEqual([ask, shot(), answer, shot()]);
+  });
+
   it('deletes a chat with its screenshots and leaves other chats\' screenshots', async () => {
     const store = open();
     await saved(store, [ask, shot()]);

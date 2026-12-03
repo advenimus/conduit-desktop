@@ -4,7 +4,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { currentCaller, type Caller } from './request-caller.js';
+import { currentCaller, currentChat, type Caller, type ChatRef } from './request-caller.js';
 import { approvalNoter } from './action-log/action-context.js';
 
 export type QuestionKind = 'normal' | 'always_ask';
@@ -75,11 +75,15 @@ export interface Question {
   readonly vault: QuestionVault;
   readonly agent_name: string | null;
   readonly detail: QuestionDetail;
+  /** The Conduit chat whose agent asks; the question shows in that chat. Null for an external agent. */
+  readonly chat: ChatRef | null;
 }
 
-export type QuestionInput = Omit<Question, 'request_id' | 'choices'> & {
+export type QuestionInput = Omit<Question, 'request_id' | 'choices' | 'chat'> & {
   /** False when there is no chat to scope "This asset in this chat" to, as for an external agent. */
   readonly chat_scope?: boolean;
+  /** The asking chat; by default the chat whose request is being served, if any. */
+  readonly chat?: ChatRef | null;
 };
 
 function choicesFor(input: QuestionInput): readonly Choice[] {
@@ -135,8 +139,8 @@ export class ApprovalQueue {
       note({ kind: 'answer', choice: 'deny' });
       return Promise.resolve({ choice: 'deny', note: ASKER_GONE_NOTE });
     }
-    const { chat_scope: _scope, ...asked } = input;
-    const question: Question = { ...asked, choices: choicesFor(input), request_id: randomUUID() };
+    const { chat_scope: _scope, chat, ...asked } = input;
+    const question: Question = { ...asked, chat: chat ?? currentChat(), choices: choicesFor(input), request_id: randomUUID() };
     stopped?.addEventListener('abort', () => this.answer(question.request_id, { choice: 'deny', note: ASKER_GONE_NOTE }), { once: true });
     return new Promise<Answer>((resolve) => {
       const settle = (answer: Answer) => {
@@ -179,6 +183,13 @@ export class ApprovalQueue {
   denyFromOutside(note: string | null): void {
     for (const [id, entry] of [...this.waiting]) {
       if (entry.caller === 'outside') this.answer(id, { choice: 'deny', note });
+    }
+  }
+
+  /** Denies what one chat is still waiting on, when it ends. */
+  denyForChat(chatId: string, note: string | null): void {
+    for (const [id, entry] of [...this.waiting]) {
+      if (entry.question.chat?.id === chatId) this.answer(id, { choice: 'deny', note });
     }
   }
 }

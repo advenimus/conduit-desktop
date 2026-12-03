@@ -12,8 +12,11 @@ import { keptImage } from './chat-images.js';
 
 export const WITHHELD = '[not saved: could not be checked for secrets]';
 
-/** Name the event and pair a tool call with its result; never text the agent or the user wrote. */
-const KEPT_KEYS = new Set(['type', 'id']);
+/**
+ * Name the event, pair a tool call with its result and its question, and say how a question went;
+ * never text the agent or the user wrote.
+ */
+const KEPT_KEYS = new Set(['type', 'id', 'kind', 'choice', 'reason']);
 
 function mapStrings(value: unknown, change: (text: string) => string): unknown {
   if (typeof value === 'string') return change(value);

@@ -13,20 +13,50 @@ vi.mock('../../services/chats/app-saved-chats.js', () => ({ appSavedChats: () =>
 const { registerChatHandlers } = await import('../chats.js');
 const { createSavedChats } = await import('../../services/chats/saved-chats.js');
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
+const { createChatSearch } = await import('../../services/chats/chat-search.js');
 
 const OLDER = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
 const NEWER = '7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10';
+const OTHER = '9d2f3e45-2222-4a3c-9e55-2f0c1f6a7d10';
+const PINNED = 'a1b2c3d4-3333-4a3c-9e55-2f0c1f6a7d10';
+const FRESH = 'b2c3d4e5-4444-4a3c-9e55-2f0c1f6a7d10';
 
-function setup(opts: { usable?: boolean } = {}) {
-  const host = { start: vi.fn(() => 'chat-1'), send: vi.fn(async () => {}), close: vi.fn(), setModel: vi.fn(async () => {}), isOpen: vi.fn((id: string) => id === NEWER) };
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.UTC(2026, 11, 3, 12);
+
+function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore: ReturnType<typeof fakeSecureStore> } } = {}) {
+  const host = {
+    start: vi.fn(() => 'chat-1'),
+    send: vi.fn(async () => {}),
+    close: vi.fn(),
+    setModel: vi.fn(async () => {}),
+    isOpen: vi.fn((id: string) => id === NEWER),
+    isRunning: vi.fn((_id: string) => false),
+    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }) => {}),
+  };
+  const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
-  const secureStore = fakeSecureStore();
+  const secureStore = opts.restartOf?.secureStore ?? fakeSecureStore();
   const saved = createSavedChats({ secureStore, storeUsable: async () => opts.usable ?? true, dir: () => dir, now: () => (clock += 1) });
   const viewer = { id: 'user-1' as string | null };
+  const settings = { autoDeleteDays: 0 };
+  const scrub = { fn: null as ((text: string) => string) | null };
+  const removeWorkFolder = vi.fn();
   const ipc = new FakeIpc();
-  registerChatHandlers({ host, saved, viewerId: () => viewer.id }, ipc);
-  return { host, ipc, saved, viewer, dir, secureStore };
+  registerChatHandlers(
+    {
+      host,
+      saved,
+      viewerId: () => viewer.id,
+      search: createChatSearch(saved),
+      autoDeleteDays: () => settings.autoDeleteDays,
+      scrub: () => scrub.fn,
+      removeWorkFolder,
+      now: () => NOW,
+    },
+    ipc,
+  );
+  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, text: string, ownerId: string | null = 'user-1') {
@@ -101,7 +131,11 @@ describe('chat IPC', () => {
     await savedChat(saved, OLDER, 'lost');
     secureStore.decryptFails = true;
     const ipc = new FakeIpc();
-    registerChatHandlers({ host, saved: createSavedChats({ secureStore, storeUsable: async () => true, dir: () => dir, now: () => 5 }), viewerId: () => 'user-1' }, ipc);
+    const restarted = createSavedChats({ secureStore, storeUsable: async () => true, dir: () => dir, now: () => 5 });
+    registerChatHandlers(
+      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW },
+      ipc,
+    );
     expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ status: 'unreadable', chat: null });
     secureStore.decryptFails = false;
     await ipc.invoke('chat_saved_start_over');
@@ -147,5 +181,161 @@ describe('chat IPC', () => {
     expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 0 });
     viewer.id = 'user-2';
     expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 1 });
+  });
+});
+
+const ageFile = (dir: string, chatId: string, at: number) => fs.utimesSync(path.join(dir, `${chatId}.chat`), new Date(at), new Date(at));
+
+describe('the chat list over IPC', () => {
+  it("lists the signed-in account's chats newest first, with how each is marked and whether it runs here", async () => {
+    const { ipc, saved, dir, host } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await savedChat(saved, NEWER, 'newer');
+    await savedChat(saved, OTHER, 'not mine', 'user-2');
+    ageFile(dir, OLDER, NOW - 2 * DAY);
+    ageFile(dir, NEWER, NOW - DAY);
+    await saved.mark(OLDER, 'user-1', { pinned: true });
+    host.isRunning.mockImplementation((id: string) => id === NEWER);
+    expect(await ipc.invoke('chat_list')).toEqual({
+      status: 'saved',
+      damaged: 0,
+      chats: [
+        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true },
+        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false },
+      ],
+    });
+  });
+
+  it('opens any chat of the signed-in account, and none of another', async () => {
+    const { ipc, saved } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await savedChat(saved, OTHER, 'not mine', 'user-2');
+    expect(await ipc.invoke('chat_saved_read', { chatId: OLDER })).toMatchObject({
+      chat: { chatId: OLDER, provider: 'codex', events: [{ type: 'user_message', text: 'older' }, { type: 'turn_ended', outcome: 'done' }], skipped: 0, live: false },
+    });
+    expect(await ipc.invoke('chat_saved_read', { chatId: OTHER })).toEqual({ chat: null });
+  });
+
+  it('pins, archives and names a chat; the name is scrubbed of secrets and checked', async () => {
+    const { ipc, saved, scrub } = setup();
+    await savedChat(saved, OLDER, 'older');
+    scrub.fn = (text) => text.replaceAll('hunter2', '[secret]');
+    expect(await ipc.invoke('chat_mark', { chatId: OLDER, pinned: true })).toEqual({ pinned: true, archived: false, name: null });
+    expect(await ipc.invoke('chat_mark', { chatId: OLDER, name: '  Reset hunter2 on nas  ' })).toEqual({ pinned: true, archived: false, name: 'Reset [secret] on nas' });
+    expect(await ipc.invoke('chat_mark', { chatId: OLDER, name: '' })).toEqual({ pinned: true, archived: false, name: null });
+    await expect(ipc.invoke('chat_mark', { chatId: OLDER, name: 'x'.repeat(81) })).rejects.toThrow(/name/);
+    await expect(ipc.invoke('chat_mark', { chatId: OLDER, pinned: 'yes' })).rejects.toThrow(/pin/);
+    await expect(ipc.invoke('chat_mark', { chatId: OLDER, archived: 1 })).rejects.toThrow(/archive/);
+    await expect(ipc.invoke('chat_mark', { chatId: OTHER, pinned: true })).rejects.toThrow(/not found/);
+  });
+
+  it('archiving a chat that runs here ends it; unarchiving does not', async () => {
+    const { ipc, saved, host } = setup();
+    await savedChat(saved, NEWER, 'running one');
+    await ipc.invoke('chat_mark', { chatId: NEWER, archived: true });
+    expect(host.close).toHaveBeenCalledWith(NEWER);
+    host.close.mockClear();
+    await ipc.invoke('chat_mark', { chatId: NEWER, archived: false });
+    await ipc.invoke('chat_mark', { chatId: NEWER, pinned: true });
+    expect(host.close).not.toHaveBeenCalled();
+  });
+
+  it("deletes a chat: ends it if it runs, removes its saved file and its folder, and never another account's", async () => {
+    const { ipc, saved, dir, host, removeWorkFolder, viewer } = setup();
+    await savedChat(saved, NEWER, 'to delete');
+    viewer.id = 'user-2';
+    await expect(ipc.invoke('chat_delete', { chatId: NEWER })).rejects.toThrow(/not found/);
+    expect(fs.existsSync(path.join(dir, `${NEWER}.chat`))).toBe(true);
+    expect(host.close).not.toHaveBeenCalled();
+    viewer.id = 'user-1';
+    await ipc.invoke('chat_delete', { chatId: NEWER });
+    expect(host.close).toHaveBeenCalledWith(NEWER);
+    expect(removeWorkFolder).toHaveBeenCalledWith(NEWER);
+    expect(fs.existsSync(path.join(dir, `${NEWER}.chat`))).toBe(false);
+    expect((await ipc.invoke('chat_list')) as { chats: unknown[] }).toMatchObject({ chats: [] });
+  });
+
+  it('deleting a chat by hand or by age takes its screenshots with it', async () => {
+    const { ipc, saved, dir, settings } = setup();
+    const shot = { type: 'tool_result' as const, id: 't1', output: '', isError: false, images: [{ kind: 'image' as const, mediaType: 'image/png' as const, data: 'AAAA' }] };
+    const shotsOf = (id: string) => fs.readdirSync(dir).filter((n) => n.startsWith(`${id}.`) && n.endsWith('.shot'));
+    for (const id of [OLDER, FRESH]) {
+      await savedChat(saved, id, 'look');
+      await saved.append(id, shot);
+    }
+    await ipc.invoke('chat_delete', { chatId: FRESH });
+    expect(shotsOf(FRESH)).toEqual([]);
+    expect(shotsOf(OLDER)).toHaveLength(1);
+    ageFile(dir, OLDER, NOW - 31 * DAY);
+    settings.autoDeleteDays = 30;
+    await ipc.invoke('chat_list');
+    expect(fs.existsSync(path.join(dir, `${OLDER}.chat`))).toBe(false);
+    expect(shotsOf(OLDER)).toEqual([]);
+  });
+
+  it('searches the chats of the signed-in account', async () => {
+    const { ipc, saved } = setup();
+    await savedChat(saved, OLDER, 'check the backups');
+    await savedChat(saved, NEWER, 'move the printer');
+    expect(await ipc.invoke('chat_search', { query: 'printer' })).toEqual({ chatIds: [NEWER] });
+    await expect(ipc.invoke('chat_search', { query: 7 })).rejects.toThrow(/search/);
+  });
+
+  it('auto-deletes chats older than the chosen time when it lists them, keeping pinned and running ones', async () => {
+    const { ipc, saved, dir, settings } = setup();
+    await savedChat(saved, OLDER, 'old');
+    await savedChat(saved, NEWER, 'old but running');
+    await savedChat(saved, PINNED, 'old but pinned');
+    await savedChat(saved, FRESH, 'fresh');
+    for (const id of [OLDER, NEWER, PINNED]) ageFile(dir, id, NOW - 31 * DAY);
+    ageFile(dir, FRESH, NOW - 29 * DAY);
+    await saved.mark(PINNED, 'user-1', { pinned: true });
+    expect(((await ipc.invoke('chat_list')) as { chats: unknown[] }).chats).toHaveLength(4);
+    settings.autoDeleteDays = 30;
+    const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string }> };
+    expect(chats.map((c) => c.chatId).sort()).toEqual([NEWER, PINNED, FRESH].sort());
+    expect(fs.existsSync(path.join(dir, `${OLDER}.chat`))).toBe(false);
+  });
+});
+
+describe('continuing a saved chat over IPC', () => {
+  async function savedCodexChat() {
+    const before = setup();
+    before.saved.begin({ chatId: OLDER, provider: 'codex', ownerId: 'user-1', createdAt: 1 });
+    await before.saved.append(OLDER, { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' });
+    await before.saved.append(OLDER, { type: 'user_message', text: 'check the backups' });
+    return setup({ restartOf: { dir: before.dir, secureStore: before.secureStore } });
+  }
+
+  it('after a restart, opens the chat on its saved conversation, and what it says next is saved with it', async () => {
+    const { ipc, host, saved } = await savedCodexChat();
+    host.resume.mockImplementation(async (chatId) => {
+      await saved.append(chatId, { type: 'user_message', text: 'and the logs' });
+    });
+    await ipc.invoke('chat_continue', { chatId: OLDER });
+    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
+    const chat = await saved.read(OLDER, 'user-1');
+    expect(chat?.header.ownerId).toBe('user-1');
+    expect(chat?.events.filter((e) => e.type === 'user_message')).toEqual([
+      { type: 'user_message', text: 'check the backups' },
+      { type: 'user_message', text: 'and the logs' },
+    ]);
+  });
+
+  it("never continues another account's chat, or a chat with no conversation to continue", async () => {
+    const { ipc, host, saved, viewer } = await savedCodexChat();
+    viewer.id = 'user-2';
+    await expect(ipc.invoke('chat_continue', { chatId: OLDER })).rejects.toThrow('This chat was not found.');
+    viewer.id = 'user-1';
+    await savedChat(saved, NEWER, 'never named a conversation');
+    await expect(ipc.invoke('chat_continue', { chatId: NEWER })).rejects.toThrow('This chat cannot continue. Start a new chat to carry on.');
+    await expect(ipc.invoke('chat_continue', { chatId: 7 })).rejects.toThrow(/chat/);
+    expect(host.resume).not.toHaveBeenCalled();
+  });
+
+  it('passes on why the provider would not continue', async () => {
+    const { ipc, host } = await savedCodexChat();
+    host.resume.mockRejectedValue(new Error('Codex did not take Conduit\'s settings for this chat, so the chat did not continue: the chat may change files ("workspaceWrite").'));
+    await expect(ipc.invoke('chat_continue', { chatId: OLDER })).rejects.toThrow(/so the chat did not continue/);
   });
 });

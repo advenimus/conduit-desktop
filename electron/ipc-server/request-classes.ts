@@ -125,6 +125,14 @@ export function requestTool(type: string): string | null {
   return Object.hasOwn(REQUEST_TOOLS, type) ? REQUEST_TOOLS[type] : null;
 }
 
+/** Requests that take a tool's class though no MCP tool sends them. */
+const SENT_BY_NO_TOOL: ReadonlySet<string> = new Set(['WebSessionCreate', 'WebSessionClose']);
+
+/** The request an MCP tool sends for its action: the first listed for it; null for a tool with none. */
+export function toolRequest(tool: string): string | null {
+  return Object.keys(REQUEST_TOOLS).find((type) => REQUEST_TOOLS[type] === tool && !SENT_BY_NO_TOOL.has(type)) ?? null;
+}
+
 function closesOwnSession(type: string, payload: Record<string, unknown>, facts: RequestClassFacts): boolean {
   const field = CLOSED_SESSION_FIELD[type];
   const sessionId = field ? payload[field] : undefined;

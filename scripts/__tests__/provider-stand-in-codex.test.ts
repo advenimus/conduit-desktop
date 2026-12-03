@@ -8,9 +8,10 @@ interface CodexStandIn {
   codexHome: string;
   state(): { position: { tape: number }; diverged: string | null; log: Array<Record<string, unknown>> };
   close(): void;
+  release(): void;
 }
 const { createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[] }): CodexStandIn;
+  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[]; holdReply?: boolean }): CodexStandIn;
 };
 
 type Msg = Record<string, any>;
@@ -126,6 +127,22 @@ describe('the Codex stand-in app-server', () => {
     expect(done?.params.item.text).toBe(deltas.trim());
     server.close();
     expect(await server.exit).toEqual({ code: 0, signal: null });
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('holds a reply before its first part until the scenario releases it', async () => {
+    const s = createCodexStandIn({ tapes: ['stream-reply'], holdReply: true });
+    standIns.push(s);
+    const server = appServer(s);
+    await start(server);
+    const started = await server.request('thread/start', chatSettings());
+    await server.request('turn/start', { threadId: started.result.thread.id, ...say('Hello') });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(server.received.some((m) => m.method === 'item/agentMessage/delta')).toBe(false);
+    expect(s.state().log.some((e) => e.kind === 'held')).toBe(true);
+    s.release();
+    await server.waitFor((m) => m.method === 'turn/completed');
+    expect(server.received.some((m) => m.method === 'item/agentMessage/delta')).toBe(true);
     expect(s.state().diverged).toBeNull();
   });
 

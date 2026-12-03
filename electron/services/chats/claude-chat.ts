@@ -1,9 +1,12 @@
 // One Claude chat: the user's own Claude Code, started once through the Agent SDK and kept for the
 // whole chat, with Conduit's MCP server as its only tools. Its messages become provider-neutral
-// ChatEvents.
+// ChatEvents; every tool call asks the user through the chat's tool approval.
 
-import type { CanUseTool, McpStdioServerConfig, Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentLaunchToken } from '../agent-session-tokens.js';
+import type { McpStdioServerConfig, Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { AGENT_TOKEN_ENV, type AgentLaunchToken } from '../agent-session-tokens.js';
+import type { ChatRef } from '../request-caller.js';
+import { CONDUIT_SERVER, type ChatToolApproval } from './chat-tool-approval.js';
+import { chatName } from './chat-name.js';
 import type { ChatStart } from '../ai/providers/provider-help.js';
 import { ClaudeStartupSignIn } from '../ai/providers/claude-startup-sign-in.js';
 import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
@@ -22,17 +25,12 @@ export interface ClaudeChatDeps {
   /** The chat's own empty working folder. */
   workDir: string;
   instructions: string;
+  chatId: string;
+  /** The tool approval of the chat's Claude process, keyed by its session token. */
+  toolApproval(token: string, chat: () => ChatRef, emit: (event: ChatEvent) => void): ChatToolApproval;
   /** The model to start on; absent or null leaves the choice to Claude Code. */
   model?: string | null;
 }
-
-/** The MCP server name Claude sees; its tools read mcp__conduit__<tool>. */
-export const CONDUIT_SERVER = 'conduit';
-
-// Until a chat can ask the user about a tool call, every call is refused. The offered "always allow"
-// rule is never returned: it would write a settings file into the chat's folder.
-const REFUSED = 'Conduit cannot ask the user about tool calls in this chat yet, so this call was not run. Answer without tools.';
-const refuseToolCall: CanUseTool = async () => ({ behavior: 'deny', message: REFUSED });
 
 const NO_TOOLS = "Conduit's tools are not available right now, so the chat cannot start.";
 const STOPPED = 'Claude stopped. Start a new chat to go on.';
@@ -44,6 +42,7 @@ interface Running {
   input: InputQueue<SDKUserMessage>;
   query: Query;
   launch: AgentLaunchToken;
+  approval: ChatToolApproval;
 }
 
 export class ClaudeChat implements ProviderChat {
@@ -51,6 +50,7 @@ export class ClaudeChat implements ProviderChat {
   private turnRunning = false;
   private ended = false;
   private closing = false;
+  private firstMessage: string | null = null;
   private model: string | null;
   /** The models the chat's own Claude Code listed when it started. */
   private choices: ModelChoice[] = [];
@@ -67,11 +67,12 @@ export class ClaudeChat implements ProviderChat {
     return this.turnRunning;
   }
 
-  async send(text: string): Promise<void> {
+  async send(text: string, ownWords: string = text): Promise<void> {
     if (this.ended) throw new Error(ENDED);
     if (this.turnRunning) throw new Error('Wait for the reply before sending another message.');
     const running = this.process ?? (await this.start());
     this.turnRunning = true;
+    this.firstMessage ??= ownWords;
     running.input.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null } as SDKUserMessage);
     this.emit({ type: 'user_message', text });
   }
@@ -98,8 +99,13 @@ export class ClaudeChat implements ProviderChat {
       this.finish(undefined);
       return;
     }
+    running.approval.end('chat_closed');
     running.input.close();
     running.query.close();
+  }
+
+  private chat(): ChatRef {
+    return { id: this.deps.chatId, name: chatName('claude', this.firstMessage) };
   }
 
   private async start(): Promise<Running> {
@@ -107,22 +113,25 @@ export class ClaudeChat implements ProviderChat {
     if (!install.chatStart.allowed) throw new Error(install.chatStart.message);
     if (install.note) this.emit({ type: 'notice', text: install.note });
     const launch = this.deps.tokens.forNewAgent();
+    let approval: ChatToolApproval | null = null;
     try {
       const server = this.deps.conduitServer(launch.env);
       if (!server) throw new Error(NO_TOOLS);
+      approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), this.emit);
       const input = new InputQueue<SDKUserMessage>();
-      const query = this.deps.query({ prompt: input, options: this.options(install, server) });
-      const running = { input, query, launch };
+      const query = this.deps.query({ prompt: input, options: this.options(install, server, approval) });
+      const running = { input, query, launch, approval };
       this.process = running;
       void this.consume(running);
       return running;
     } catch (err) {
+      approval?.end('process_ended');
       launch.release();
       throw err;
     }
   }
 
-  private options(install: { path: string | null; env: Record<string, string> }, server: McpStdioServerConfig): Options {
+  private options(install: { path: string | null; env: Record<string, string> }, server: McpStdioServerConfig, approval: ChatToolApproval): Options {
     return {
       pathToClaudeCodeExecutable: install.path!,
       env: install.env,
@@ -133,7 +142,7 @@ export class ClaudeChat implements ProviderChat {
       settings: { disableClaudeAiConnectors: true },
       mcpServers: { [CONDUIT_SERVER]: { ...server, alwaysLoad: true } },
       permissionMode: 'default',
-      canUseTool: refuseToolCall,
+      canUseTool: approval.canUseTool,
       includePartialMessages: true,
       systemPrompt: this.deps.instructions,
       ...(this.model !== null ? { model: this.model } : {}),
@@ -160,7 +169,9 @@ export class ClaudeChat implements ProviderChat {
       for await (const msg of running.query as AsyncIterable<SDKMessage>) {
         showSignIn(signIn.observe(msg as unknown as { type: string }));
         for (const event of stream.events(msg)) {
+          if (event.type === 'tool_result') running.approval.toolResult(event.id);
           if (event.type === 'turn_ended') {
+            running.approval.turnEnded();
             this.turnRunning = false;
             lastTurnFailed = event.outcome === 'error';
           }
@@ -172,6 +183,7 @@ export class ClaudeChat implements ProviderChat {
       const reason = err instanceof Error ? err.message : String(err);
       this.finish(this.closing ? undefined : lastTurnFailed ? STOPPED : `Claude stopped: ${reason}`);
     } finally {
+      running.approval.end(this.closing ? 'chat_closed' : 'process_ended');
       running.input.close();
       running.launch.release();
     }

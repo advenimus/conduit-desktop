@@ -68,6 +68,11 @@ export const securityParts = [
   'electron/services/chats/chat-record.ts',
   'electron/services/chats/chat-redaction.ts',
   'electron/services/chats/chat-recorder.ts',
+  'electron/services/chats/tool-call-passes.ts',
+  'electron/services/chats/chat-tool-approval.ts',
+  'electron/ipc-server/chat-call-gate.ts',
+  'electron/ipc-server/tool-call-question.ts',
+  'electron/services/chats/chat-search.ts',
   'electron/services/chats/chat-images.ts',
   'electron/services/chats/chat-screenshots.ts',
 ];

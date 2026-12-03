@@ -158,8 +158,10 @@ describe("AppShell words", () => {
       "Chats",
       "Chats with an agent show up here.",
       "Hide chats",
+      "New chat",
       "No chats yet",
       "Resize vaults",
+      "Search chats",
       "Vaults",
     ]);
     for (const w of words) expect(w).not.toMatch(AVOIDED_TERMS);
@@ -174,8 +176,10 @@ describe("AppShell words", () => {
       "Chats and vaults",
       "Chats with an agent show up here.",
       "Hide chats and vaults",
+      "New chat",
       "No chats yet",
       "Resize vaults",
+      "Search chats",
       "Show in this panel",
       "Vaults",
     ]);

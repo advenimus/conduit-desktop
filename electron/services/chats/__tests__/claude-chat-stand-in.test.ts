@@ -4,12 +4,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { query, type Query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { ClaudeChat } from '../claude-chat.js';
 import { applyChatEvents, newTranscript, type ChatEvent } from '../chat-events.js';
 import { findInstall } from '../../ai/providers/provider-check.js';
 import { AgentSessionTokens } from '../../agent-session-tokens.js';
+import { ApprovalQueue } from '../../approval-queue.js';
+import { toolCallClass } from '../../ai/tool-classes.js';
+import { ChatToolApproval } from '../chat-tool-approval.js';
+import { ToolCallPasses } from '../tool-call-passes.js';
 
 interface ClaudeStandIn { executable: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[] }> }; close(): void }
 const { createClaudeStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
@@ -50,22 +54,44 @@ function watched(q: Query, seen: SDKMessage[]): Query {
   });
 }
 
+const VAULT = { id: 'vault-a', name: 'Northwind IT' };
+
 function startChat(tapes: string[]) {
   const standIn = createClaudeStandIn({ tapes });
   cleanups.push(() => standIn.close());
   const tokens = new AgentSessionTokens();
+  const queue = new ApprovalQueue();
+  const passes = new ToolCallPasses();
   const events: ChatEvent[] = [];
   const seen: SDKMessage[] = [];
   let live: Query | undefined;
   const turnEnds: Array<() => void> = [];
+  const workDir = folder();
   const chat = new ClaudeChat(
     {
       query: (args) => (live = watched(query(args), seen)),
       findInstall: () => findInstall('claude', { env: { PATH: path.dirname(standIn.executable), HOME: os.homedir() }, home: folder(), systemFolders: [] }),
       conduitServer: (tokenEnv) => ({ type: 'stdio', command: process.execPath, args: ['-e', ''], env: { ...tokenEnv } }),
       tokens,
-      workDir: folder(),
+      workDir,
       instructions: 'You are an agent inside Conduit.',
+      chatId: 'chat-1',
+      toolApproval: (token, chatRef, record) =>
+        new ChatToolApproval({
+          chat: chatRef,
+          agentName: 'Claude',
+          describe: (tool, input) => ({
+            kind: 'ask',
+            toolClass: toolCallClass(tool, input),
+            vault: VAULT,
+            targetId: null,
+            detail: { type: 'tool_call', tool, tool_class: toolCallClass(tool, input), target: null, summary: String(input.text ?? '') },
+          }),
+          asksItself: () => false,
+          queue,
+          passes: passes.register(token, chatRef),
+          emit: record,
+        }),
     },
     (e) => {
       events.push(e);
@@ -78,7 +104,16 @@ function startChat(tapes: string[]) {
     await chat.send(text);
     await ended;
   };
-  return { chat, standIn, events, seen, turn, query: () => live!, tokens };
+  /** Waits for the chat's next question in the approval queue. */
+  const question = async () => {
+    for (let i = 0; i < 500; i++) {
+      const [q] = queue.listPending();
+      if (q) return q;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error('no question was asked');
+  };
+  return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, question, workDir };
 }
 
 describe('a Claude chat streams its replies (provider stand-ins)', () => {
@@ -115,6 +150,76 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     expect(events).toContainEqual({ type: 'sign_in', label: 'Claude subscription' });
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
     expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('asks about every tool call: Once lets it run, Deny with a note reaches the agent', async () => {
+    const { chat, standIn, events, question, queue, workDir } = startChat(['ask-allow-deny']);
+    const first = new Promise<void>((resolve) => {
+      const done = () => (events.some((e) => e.type === 'turn_ended') ? resolve() : setTimeout(done, 10));
+      done();
+    });
+    await chat.send('Call echo with hello.');
+    const asked = await question();
+    expect(asked).toMatchObject({ chat: { id: 'chat-1', name: 'Call echo with hello.' }, vault: VAULT, agent_name: 'Claude', detail: { tool: 'echo', summary: 'hello' } });
+    queue.answer(asked.request_id, { choice: 'once' });
+    await first;
+    expect(events).toContainEqual({ type: 'tool_result', id: expect.any(String), output: 'echo: hello', isError: false });
+
+    const ended = events.length;
+    await chat.send('Call echo with world.');
+    const second = await question();
+    queue.answer(second.request_id, { choice: 'deny', note: 'do not echo that' });
+    await new Promise<void>((resolve) => {
+      const done = () => (events.slice(ended).some((e) => e.type === 'turn_ended') ? resolve() : setTimeout(done, 10));
+      done();
+    });
+    const denied = events.slice(ended).find((e) => e.type === 'tool_result');
+    expect(denied).toMatchObject({ isError: true, output: expect.stringContaining('Their note: do not echo that.') });
+    expect(standIn.state().log.filter((l) => l.kind === 'canUseTool').map((l) => (l as { behavior?: string }).behavior)).toEqual(['allow', 'deny']);
+    const questions = events.filter((e) => e.type.startsWith('question'));
+    expect(questions.map((e) => [e.type, 'choice' in e ? e.choice : 'tool' in e ? e.tool : null])).toEqual([
+      ['question', 'echo'], ['question_answered', 'once'], ['question', 'echo'], ['question_answered', 'deny'],
+    ]);
+    expect(fs.existsSync(path.join(workDir, '.claude', 'settings.local.json'))).toBe(false);
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('waits for the answer for hours: no timer runs out (fake clock)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    cleanups.push(() => vi.useRealTimers());
+    const { chat, standIn, events, question, queue } = startChat(['long-wait-40m']);
+    await chat.send('Call echo with after the wait.');
+    const asked = await question();
+    await vi.advanceTimersByTimeAsync(150 * 60 * 1000);
+    expect(queue.listPending().map((q) => q.request_id)).toEqual([asked.request_id]);
+    expect(events.some((e) => e.type === 'ended' || e.type === 'tool_result')).toBe(false);
+    queue.answer(asked.request_id, { choice: 'once' });
+    await new Promise<void>((resolve) => {
+      const done = () => (events.some((e) => e.type === 'turn_ended') ? resolve() : setTimeout(done, 10));
+      done();
+    });
+    expect(events).toContainEqual({ type: 'tool_result', id: expect.any(String), output: 'echo: after the wait', isError: false });
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('leaves no question and runs nothing when the Claude process dies while it waits', async () => {
+    const { chat, standIn, events, queue } = startChat(['process-dies-mid-approval']);
+    // The recorded process dies right after asking, so the question may or may not reach the queue first.
+    const asked: string[] = [];
+    const answered: Array<[string, string]> = [];
+    queue.setNotifier({ asked: (q) => asked.push(q.request_id), answered: (id, a) => answered.push([id, a.choice]) });
+    await chat.send('Call echo with survives?');
+    await new Promise<void>((resolve) => {
+      const done = () => (events.some((e) => e.type === 'ended') ? resolve() : setTimeout(done, 10));
+      done();
+    });
+    expect(queue.listPending()).toEqual([]);
+    expect(answered).toEqual(asked.map((id) => [id, 'deny']));
+    const recorded = events.filter((e) => e.type.startsWith('question')).map((e) => e.type);
+    expect(recorded).toEqual(asked.length === 0 ? [] : ['question', 'question_taken_down']);
+    expect(events.some((e) => e.type === 'tool_result')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: 'ended', message: expect.stringContaining('Claude stopped') });
+    expect(standIn.state().log.filter((l) => l.kind === 'canUseTool')).toEqual([{ kind: 'canUseTool', toolName: 'mcp__conduit__echo', behavior: null }]);
   });
 
   it("ends the chat's session token when the chat closes", async () => {

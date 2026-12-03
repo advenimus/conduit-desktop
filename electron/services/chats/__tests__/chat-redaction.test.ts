@@ -73,6 +73,11 @@ describe('what a saved chat keeps of an event', () => {
     });
   });
 
+  it("keeps the provider's conversation id as it is, so the chat can continue on it, and scrubs the model name", () => {
+    const everything = (text: string) => text.replace(/.+/, '[gone]');
+    expect(redactChatEvent({ type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' }, everything)).toEqual({ type: 'conversation', id: 'thread-1', model: '[gone]' });
+  });
+
   it('withholds every text of the event when the scrubbing fails, so no secret is saved', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const failing = () => {
@@ -106,5 +111,56 @@ describe('what a saved chat keeps of an event', () => {
       throw new Error('vault locked mid-scrub');
     };
     expect(redactChatEvent(event, failing)).toEqual({ type: 'tool_result', id: 'toolu_1', output: WITHHELD, isError: false, images: [{ kind: 'removed', reason: 'gone' }] });
+  });
+});
+
+describe('what a saved chat keeps of a question', () => {
+  const asked: ChatEvent = {
+    type: 'question',
+    id: 'toolu_5',
+    tool: 'terminal_execute',
+    input: { connection_id: 's-1', command: `mysql -p${SECRET}` },
+    kind: 'always_ask',
+    vault: { id: '/v/Work.conduit', name: 'Work' },
+    detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: `web-01 ${SECRET}`, summary: `mysql -p${SECRET}` },
+  };
+
+  it("scrubs the tool's input, the asset and what the action would do", () => {
+    expect(redactChatEvent(asked, scrub)).toEqual({
+      ...asked,
+      input: { connection_id: 's-1', command: 'mysql -p[password: prod-web-1]' },
+      detail: { ...(asked as { detail: object }).detail, target: 'web-01 [password: prod-web-1]', summary: 'mysql -p[password: prod-web-1]' },
+    });
+  });
+
+  it("scrubs the user's deny note", () => {
+    expect(redactChatEvent({ type: 'question_answered', id: 'toolu_5', choice: 'deny', note: `use ${SECRET} instead` }, scrub)).toEqual({
+      type: 'question_answered',
+      id: 'toolu_5',
+      choice: 'deny',
+      note: 'use [password: prod-web-1] instead',
+    });
+    expect(redactChatEvent({ type: 'question_answered', id: 'toolu_5', choice: 'once', note: null }, scrub)).toEqual({
+      type: 'question_answered',
+      id: 'toolu_5',
+      choice: 'once',
+      note: null,
+    });
+  });
+
+  it('keeps the kind, the choice and why it was taken down as they are, so a restart can read them back', () => {
+    const everything = (text: string) => text.replace(/.+/, '[gone]');
+    expect(redactChatEvent(asked, everything)).toMatchObject({ type: 'question', id: 'toolu_5', kind: 'always_ask', tool: '[gone]' });
+    expect(redactChatEvent({ type: 'question_answered', id: 'toolu_5', choice: 'deny', note: 'x' }, everything)).toEqual({
+      type: 'question_answered',
+      id: 'toolu_5',
+      choice: 'deny',
+      note: '[gone]',
+    });
+    expect(redactChatEvent({ type: 'question_taken_down', id: 'toolu_5', reason: 'chat_closed' }, everything)).toEqual({
+      type: 'question_taken_down',
+      id: 'toolu_5',
+      reason: 'chat_closed',
+    });
   });
 });

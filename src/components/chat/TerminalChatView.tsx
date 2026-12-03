@@ -10,7 +10,6 @@ import type { ChatProvider } from "../../lib/chatEvents";
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
 const MODE_NAMES: Record<string, string> = { ask: "Ask", ask_for_changes: "Ask for changes", full_auto: "Full auto" };
-const PANE_ID = "terminal-chat";
 
 function lacks(name: string): string[] {
   return [
@@ -37,19 +36,22 @@ function useExternalAgentMode(): string | null {
 }
 
 interface Props {
+  /** The terminal chat's own id; its program runs as long as this view is mounted. */
+  paneId: string;
   provider: ChatProvider;
-  epoch: number;
+  /** Another chat shows; the program keeps running. */
+  hidden: boolean;
   onOpenAsNormalChat: () => void;
 }
 
 /** A terminal chat: the provider's own program in a terminal pane, gated like an external agent. */
-export default function TerminalChatView({ provider, epoch, onOpenAsNormalChat }: Props) {
+export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNormalChat }: Props) {
   const name = PROVIDER_NAMES[provider];
-  const { sessionId, error, loading, retry } = useAgentTerminal(PANE_ID, ENGINE_TYPES[provider], epoch);
+  const { sessionId, error, loading, retry } = useAgentTerminal(paneId, ENGINE_TYPES[provider], 0);
   const mode = useExternalAgentMode();
 
   return (
-    <div data-cv-chat="" data-cv-terminal-chat="" className="flex h-full w-full min-w-0 flex-col bg-editor">
+    <div data-cv-chat="" data-cv-terminal-chat={paneId} hidden={hidden} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
         <IconSlot icon="terminal" size={16} className="text-ink-muted" />
         <h1 className="text-body font-semibold text-ink">Terminal chat</h1>
@@ -97,8 +99,8 @@ export default function TerminalChatView({ provider, epoch, onOpenAsNormalChat }
           </div>
         )}
         {sessionId && (
-          <div className="h-full" data-agent-pane={PANE_ID} data-agent-session={sessionId}>
-            <TerminalView sessionId={sessionId} isActive={true} isAgentTerminal />
+          <div className="h-full" data-agent-pane={paneId} data-agent-session={sessionId}>
+            <TerminalView sessionId={sessionId} isActive={!hidden} isAgentTerminal />
           </div>
         )}
       </div>

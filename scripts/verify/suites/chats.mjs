@@ -216,6 +216,70 @@ async function codexReply(ctx) {
   ctx.step(`a Codex chat replied in the Chat tab: ${JSON.stringify(deltas.join(''))}`);
 }
 
+const QUESTION_CARD = `${CHAT} [data-cv-chat-question]`;
+
+function questionCard(device) {
+  return device.page.evaluate((sel) => {
+    const card = document.querySelector(sel);
+    return card ? { text: card.innerText, label: card.getAttribute('aria-label') } : null;
+  }, QUESTION_CARD);
+}
+
+function toolOutputs(device) {
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool] pre`)].map((el) => el.textContent.trim()), CHAT);
+}
+
+/** Sends a message, then waits for the agent's question to show as a card in the chat. */
+async function sendAndWaitForQuestion(ctx, device, text) {
+  await ctx.ui.typeInto(device, MESSAGE_BOX, text);
+  await ctx.ui.clickSelector(device, SEND);
+  return ctx.ui.waitFor(() => questionCard(device), { label: 'the question card in the chat' });
+}
+
+async function waitForReply(ctx, device, replies) {
+  await ctx.ui.waitFor(async () => {
+    const s = await chatState(device);
+    return s?.agent.length === replies && s.status === 'ready' && (await questionCard(device)) === null;
+  }, { label: `reply ${replies} in the chat` });
+}
+
+/**
+ * Each tool call of a Claude chat asks in the chat, naming the vault; nothing runs before the answer.
+ * Once lets the call run; Deny with a note reaches the agent as its tool result. The approval dialog
+ * for external agents never opens for a chat's question.
+ */
+async function toolCallAsks(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['ask-allow-deny'] });
+  const device = await openChatTab(ctx, 'ch7', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+
+  const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with hello.');
+  ctx.checkEqual(first.label, 'Approval request, always asks', 'a tool Conduit does not know asks as an always-ask action');
+  ctx.check(first.text.includes('Use echo?') && /Vault\s+Vault/.test(first.text) && first.text.includes('hello'), `the card names the tool, the vault and what it would do: ${JSON.stringify(first.text)}`);
+  ctx.checkEqual((await chatState(device)).status, 'needs-you', 'the chat header says it needs you');
+  ctx.checkEqual(await toolOutputs(device), [JSON.stringify({ text: 'hello' }, null, 2)], 'the call has not run while the question waits');
+  ctx.check(!(await ctx.ui.bodyText(device)).includes('Allow once'), 'the external agent dialog did not open');
+  await ctx.shot(device, 'chat-question-waiting');
+  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await waitForReply(ctx, device, 1);
+  ctx.checkEqual(await toolOutputs(device), ['echo: hello'], 'Once let the call run');
+
+  await sendAndWaitForQuestion(ctx, device, 'Call echo with world.');
+  await ctx.ui.clickText(device, 'Deny', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.typeInto(device, `${QUESTION_CARD} input[aria-label="Note for the agent"]`, 'do not echo that');
+  await ctx.shot(device, 'chat-question-deny-note');
+  await ctx.ui.clickText(device, 'Deny with this note', { exact: true, selector: `${QUESTION_CARD} button` });
+  await waitForReply(ctx, device, 2);
+  const outputs = await toolOutputs(device);
+  ctx.check(outputs[1]?.includes('Their note: do not echo that.'), `the note reached the agent as its tool result: ${JSON.stringify(outputs[1])}`);
+  await ctx.shot(device, 'chat-question-answered');
+
+  const answers = standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
+  ctx.checkEqual(answers, ['allow', 'deny'], 'Claude got Once as allow and Deny as deny');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step(`a tool call asked in the chat; Once ran it, Deny reached the agent: ${JSON.stringify(outputs[1])}`);
+}
+
 const MODEL = `${CHAT} select[aria-label="Model"]`;
 
 function modelState(device) {
@@ -312,9 +376,9 @@ async function savedAcrossRestart(ctx) {
  */
 async function screenshotsInSettings(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
-  const device = await ctx.launchDevice('ch7', { env: standIns.env });
+  const device = await ctx.launchDevice('ch10', { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
-  await ctx.flows.createVault(device, vaultAt(ctx, 'ch7'), PASSWORD);
+  await ctx.flows.createVault(device, vaultAt(ctx, 'ch10'), PASSWORD);
   ctx.checkEqual(await ctx.ui.invoke(device, 'chat_screenshots_count'), { count: 0 }, 'no screenshots are saved yet');
 
   await openSettings(device, 'ai/agent');
@@ -331,6 +395,175 @@ async function screenshotsInSettings(ctx) {
   ctx.step('Settings, AI shows the screenshots note, none saved, and the delete control');
 }
 
+/**
+ * A Codex chat is saved with its Codex thread: after a quit and a fresh start it shows ended with
+ * Continue, which resumes the same thread on a new app-server with the full settings, and the next
+ * message gets its reply there and is saved with the rest.
+ */
+async function codexSavedAcrossRestart(ctx) {
+  const standIns = ctx.providerStandIns({ codex: ['resume-part1', 'resume-part2'], codexUserMcpServers: ['conduit'] });
+  const device = await openChatTab(ctx, 'ch8', standIns);
+  await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  await sendInChat(ctx, device, 'SAY first answer', 1);
+  await sendInChat(ctx, device, 'SAY second answer', 2);
+  const before = await chatState(device);
+
+  const restarted = await restartDevice(ctx, device, { env: standIns.env });
+  await ctx.flows.waitForScreen(restarted, 'hub');
+  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch8'), PASSWORD, { expect: 'unlocked' });
+  await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitFor(async () => (await chatState(restarted))?.agent.length === 2, { label: 'the saved Codex chat in the Chat tab' });
+  const reopened = await chatState(restarted);
+  ctx.checkEqual({ user: reopened.user, agent: reopened.agent }, { user: before.user, agent: before.agent }, 'the Codex chat is there after the restart, from its saved file');
+  ctx.checkEqual(reopened.status, 'ended', 'the chat shows it no longer runs');
+  await ctx.shot(restarted, 'codex-chat-continue-offered');
+
+  await ctx.ui.clickSelector(restarted, `${CHAT} [data-cv-chat-continue] button`);
+  await ctx.ui.waitFor(async () => (await chatState(restarted))?.status === 'ready', { label: 'the Codex chat open again' });
+  await sendInChat(ctx, restarted, 'SAY third answer after resume', 3);
+  const after = await chatState(restarted);
+  ctx.checkEqual(after.agent, ['first answer', 'second answer', 'third answer after resume'], 'the reply after Continue joins the chat');
+  ctx.checkEqual(after.notes, [], 'no error or note in the chat');
+  await ctx.shot(restarted, 'codex-chat-continued');
+
+  const log = standIns.codex.state().log;
+  const [start] = log.filter((e) => e.method === 'thread/start');
+  const [resume] = log.filter((e) => e.method === 'thread/resume');
+  ctx.check(resume !== undefined, 'the app resumed the Codex thread');
+  ctx.checkEqual(
+    { excludeTurns: resume?.params.excludeTurns, reviewer: resume?.params.approvalsReviewer, sandbox: resume?.params.sandbox, users: resume?.params.config['mcp_servers.conduit.enabled'], timeout: resume?.params.config['mcp_servers.conduit_app']?.tool_timeout_sec },
+    { excludeTurns: true, reviewer: 'user', sandbox: 'read-only', users: false, timeout: 3600 },
+    'the resume sent the full settings again and left the history with Codex',
+  );
+  const threads = new Set(log.filter((e) => e.method === 'turn/start').map((e) => e.params.threadId));
+  ctx.checkEqual([...threads], [resume?.params.threadId], 'every message went to the one Codex thread');
+  ctx.check(start !== undefined, 'the chat started its thread before the restart');
+  const latest = await ctx.ui.invoke(restarted, 'chat_saved_latest');
+  ctx.checkEqual(latest.chat?.events.filter((e) => e.type === 'user_message').map((e) => e.text), [...before.user, 'SAY third answer after resume'], 'the saved chat holds every message, before and after the restart');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
+  ctx.step(`a Codex chat continued on its thread after a restart: ${JSON.stringify(after.agent)}`);
+}
+
+const LIST = '[data-cv-chat-list]';
+const ROW = (chatId) => `${LIST} [data-cv-chat-entry="${chatId}"]`;
+
+/** The chat list as shown: each group with its rows' ids, titles and what they are doing. */
+function chatList(device) {
+  return device.page.evaluate((list) => [...document.querySelectorAll(`${list} [data-cv-chat-group]`)].map((g) => ({
+    group: g.getAttribute('data-cv-chat-group'),
+    rows: [...g.querySelectorAll('[data-cv-chat-entry]')].map((r) => ({
+      id: r.getAttribute('data-cv-chat-entry'),
+      title: r.querySelector('[data-cv-chat-title]')?.innerText ?? null,
+      activity: r.getAttribute('data-cv-chat-activity'),
+      open: r.hasAttribute('data-cv-chat-open'),
+    })),
+  })), LIST);
+}
+
+async function rowOf(device, title) {
+  return (await chatList(device)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.title === title) ?? null;
+}
+
+const mainNow = (ctx, device) => ctx.ui.mainEval(device, () => Date.now(), undefined, { label: 'read the main clock' });
+
+/** Like recordChatEvents, with the time each event reached the window. */
+function recordTimedChatEvents(ctx, device) {
+  return ctx.ui.mainEval(device, (electron) => {
+    const contents = electron.BrowserWindow.getAllWindows()[0].webContents;
+    const send = contents.send.bind(contents);
+    globalThis.__cvTimedChatEvents = [];
+    contents.send = (channel, ...args) => {
+      if (channel === 'chat:event') globalThis.__cvTimedChatEvents.push({ at: Date.now(), ...args[0] });
+      return send(channel, ...args);
+    };
+  }, undefined, { label: 'record the chat events with their times' });
+}
+
+const APPLE = 'Remember the word APPLE. Reply ok.';
+const BANANA = 'Remember the word BANANA. Reply ok.';
+
+/**
+ * Two chats at once: a Codex chat keeps streaming its reply while the user opens a Claude chat from
+ * the list; switching between them keeps both, each with its own words, the Claude chat on its one
+ * process. The list groups them, pins one and finds a chat by a word in it.
+ */
+async function twoChatsAtOnce(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['stream-reply'], codexHoldReply: true });
+  const device = await openChatTab(ctx, 'ch9', standIns);
+  await recordTimedChatEvents(ctx, device);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await setTheme(ctx, device, 'dark');
+  await sendInChat(ctx, device, APPLE, 1);
+  const claude = await ctx.ui.waitFor(() => rowOf(device, APPLE), { label: 'the Claude chat in the list' });
+  ctx.checkEqual({ group: claude.group, open: claude.open }, { group: 'today', open: true }, 'the Claude chat is listed under Today, marked open');
+
+  await ctx.ui.clickText(device, 'New chat', { exact: true, selector: `${LIST} button` });
+  await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  await ctx.ui.typeInto(device, MESSAGE_BOX, CODEX_PROMPT);
+  await ctx.ui.clickSelector(device, SEND);
+  const codex = await ctx.ui.waitFor(async () => {
+    const row = await rowOf(device, CODEX_PROMPT);
+    return row?.group === 'working' ? row : null;
+  }, { label: 'the Codex chat in Working now' });
+  ctx.checkEqual(codex.activity, 'running', 'the Codex chat shows as running in Working now');
+
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[data-cv-chat-row]`);
+  await ctx.ui.waitFor(async () => (await chatState(device))?.user.includes(APPLE), { label: 'the Claude chat open again' });
+  const switchedAt = await mainNow(ctx, device);
+  await ctx.shot(device, 'two-chats-one-running-dark');
+  const whileAway = await chatState(device);
+  ctx.checkEqual({ user: whileAway.user, agent: whileAway.agent }, { user: [APPLE], agent: ['ok'] }, 'the Claude chat shows its own words while the Codex chat runs');
+  ctx.checkEqual((await rowOf(device, CODEX_PROMPT))?.activity, 'running', 'the Codex chat is still running while the Claude chat is open');
+
+  standIns.codex.release();
+  await ctx.ui.waitFor(async () => (await rowOf(device, CODEX_PROMPT))?.activity === 'idle', { label: 'the Codex reply ends while the Claude chat is open' });
+  const events = await ctx.ui.mainEval(device, () => globalThis.__cvTimedChatEvents, undefined, { label: 'read the timed chat events' });
+  const codexEvents = events.filter((e) => e.chatId === codex.id);
+  const lateDeltas = codexEvents.filter((e) => e.event.type === 'text_delta' && e.at > switchedAt);
+  ctx.check(lateDeltas.length > 0, `the Codex reply kept streaming after the Claude chat was opened (${lateDeltas.length} parts)`);
+  ctx.checkEqual(codexEvents.at(-1)?.event, { type: 'turn_ended', outcome: 'done' }, 'the Codex reply ended out of sight');
+  ctx.checkEqual((await chatState(device)).agent, ['ok'], 'nothing of the Codex reply reached the open Claude chat');
+
+  await ctx.ui.clickSelector(device, `${ROW(codex.id)} button[data-cv-chat-row]`);
+  await ctx.ui.waitFor(async () => (await chatState(device))?.provider === 'Codex', { label: 'the Codex chat open again' });
+  const codexShown = await chatState(device);
+  ctx.checkEqual({ user: codexShown.user, agent: codexShown.agent }, { user: [CODEX_PROMPT], agent: [CODEX_REPLY.trim()] }, 'the Codex chat shows the whole reply that streamed while away');
+
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[data-cv-chat-row]`);
+  await ctx.ui.waitFor(async () => (await chatState(device))?.user.includes(APPLE), { label: 'the Claude chat open a third time' });
+  await sendInChat(ctx, device, BANANA, 2);
+  ctx.checkEqual((await chatState(device)).agent, ['ok', 'ok'], 'the Claude chat takes the next message after the switches');
+  ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'one Claude process served the chat through every switch');
+
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[aria-label="Pin"]`);
+  await ctx.ui.waitFor(async () => (await rowOf(device, APPLE))?.group === 'pinned', { label: 'the Claude chat pinned' });
+  await ctx.ui.typeInto(device, `${LIST} input[aria-label="Search chats"]`, 'banana');
+  await ctx.ui.waitFor(async () => {
+    const rows = (await chatList(device)).flatMap((g) => g.rows.map((r) => r.id));
+    return rows.length === 1 && rows[0] === claude.id;
+  }, { label: 'search finds the chat by a word in it' });
+  await ctx.ui.typeInto(device, `${LIST} input[aria-label="Search chats"]`, '');
+  await setTheme(ctx, device, 'light');
+  await ctx.shot(device, 'two-chats-light');
+  const groups = (await chatList(device)).map((g) => [g.group, g.rows.map((r) => r.title)]);
+  ctx.checkEqual(groups, [['pinned', [APPLE]], ['today', [CODEX_PROMPT]]], 'the list shows the pinned Claude chat above the Codex chat of today');
+
+  await ctx.ui.clickSelector(device, `${ROW(codex.id)} button[aria-label="Archive"]`);
+  await ctx.ui.waitFor(async () => (await rowOf(device, CODEX_PROMPT)) === null, { label: 'the Codex chat put away in Archived' });
+  await ctx.ui.clickSelector(device, `${LIST} [data-cv-chat-archived-toggle]`);
+  await ctx.ui.waitFor(async () => (await rowOf(device, CODEX_PROMPT))?.group === 'archived', { label: 'the Archived group open' });
+  await setTheme(ctx, device, 'dark');
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[aria-label="More"]`);
+  await ctx.ui.waitForText(device, 'Rename');
+  await ctx.shot(device, 'chat-list-archived-and-menu-dark');
+  await ctx.ui.pressKey(device, 'Escape');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
+  ctx.step(`two chats ran side by side; ${lateDeltas.length} Codex reply parts arrived while the Claude chat was open`);
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -342,9 +575,7 @@ async function refusesDeviceWithoutStandIns(ctx) {
 }
 
 const PENDING = [
-  ['tool-call-asks', "A Claude chat's tool call asks the user, and the answer is applied", 'needs every Claude tool call to ask the user'],
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
-  ['codex-saved-across-restart', 'A Codex chat survives quit and reopen on the same conversation', 'needs Codex chats saved and resumed'],
   ['rewind-branch', 'Rewind on an own message goes back, returns the old text to the box and keeps the rewound part behind a marker', 'needs rewind for Claude chats'],
   ['lock-vault-in-use', 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on', 'needs locking a vault that chats are using'],
 ];
@@ -372,6 +603,12 @@ export default {
       run: onProviderStandIns(codexReply),
     },
     {
+      id: 'tool-call-asks',
+      title: "A Claude chat's tool call asks the user in the chat, and the answer is applied",
+      needsBackend: false,
+      run: onProviderStandIns(toolCallAsks),
+    },
+    {
       id: 'model-per-chat',
       title: 'A Claude chat changes model mid-chat; switching to Codex starts a new chat on a chosen model that carries a summary',
       needsBackend: false,
@@ -382,6 +619,18 @@ export default {
       title: 'Send, quit and reopen: the chat is there, saved encrypted and read with no password',
       needsBackend: false,
       run: onProviderStandIns(savedAcrossRestart),
+    },
+    {
+      id: 'codex-saved-across-restart',
+      title: 'A Codex chat survives quit and reopen, and Continue carries it on on the same conversation',
+      needsBackend: false,
+      run: onProviderStandIns(codexSavedAcrossRestart),
+    },
+    {
+      id: 'two-chats-at-once',
+      title: 'Two chats at once: one keeps running while the other is open, switching keeps both, and the list pins and finds them',
+      needsBackend: false,
+      run: onProviderStandIns(twoChatsAtOnce),
     },
     {
       id: 'screenshots-in-settings',

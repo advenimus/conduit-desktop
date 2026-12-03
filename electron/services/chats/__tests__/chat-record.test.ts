@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { canSee, isChatId, parseChatLine } from '../chat-record.js';
+import { canSee, isChatId, parseChatLine, resumePoint } from '../chat-record.js';
+import type { ChatEvent } from '../chat-events.js';
 
 const CHAT = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
 const header = { chatId: CHAT, provider: 'codex', ownerId: 'user-1', createdAt: 5 };
@@ -15,6 +16,26 @@ describe('a saved chat line', () => {
     expect(parseChatLine(line({ k: 'e', at: 8, event: model }))).toEqual({ k: 'e', at: 8, event: model });
     const first = { type: 'user_message', text: 'check it', context: 'About nas-01 in Personal' };
     expect(parseChatLine(line({ k: 'e', at: 9, event: first }))).toEqual({ k: 'e', at: 9, event: first });
+  });
+
+  it("reads a tool call's question, its answer and its taking down, so a restart can ask it again", () => {
+    const asked = {
+      type: 'question',
+      id: 'toolu_1',
+      tool: 'terminal_execute',
+      input: { connection_id: 's-1', command: 'df -h' },
+      kind: 'normal',
+      vault: { id: '/v/Work.conduit', name: 'Work' },
+      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h' },
+    };
+    for (const event of [
+      asked,
+      { type: 'question_answered', id: 'toolu_1', choice: 'deny', note: 'not on prod' },
+      { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null },
+      { type: 'question_taken_down', id: 'toolu_1', reason: 'process_ended' },
+    ]) {
+      expect(parseChatLine(line({ k: 'e', at: 10, event }))).toEqual({ k: 'e', at: 10, event });
+    }
   });
 
   it('skips a header with a missing or wrong part', () => {
@@ -65,5 +86,25 @@ describe('who sees a saved chat', () => {
     expect(canSee(h, null)).toBe(false);
     expect(canSee({ ...h, ownerId: null }, null)).toBe(true);
     expect(canSee({ ...h, ownerId: null }, 'user-1')).toBe(false);
+  });
+});
+
+describe('where a saved chat continues', () => {
+  const conversation = (id: unknown, model: unknown = null) => ({ type: 'conversation', id, model });
+
+  it('reads the conversation line, which is saved like any event', () => {
+    expect(parseChatLine(line({ k: 'e', at: 3, event: conversation('thread-1', 'gpt-6-luna') }))).toEqual({ k: 'e', at: 3, event: conversation('thread-1', 'gpt-6-luna') });
+  });
+
+  it('continues on the latest conversation the chat named, with its model', () => {
+    const events = [conversation('thread-1'), { type: 'user_message', text: 'hi' }, conversation('thread-2', 'gpt-6-luna'), { type: 'turn_ended', outcome: 'done' }] as ChatEvent[];
+    expect(resumePoint(events)).toEqual({ conversationId: 'thread-2', model: 'gpt-6-luna' });
+  });
+
+  it('has none for a chat that never named one, or named one in a shape it cannot use', () => {
+    expect(resumePoint([{ type: 'user_message', text: 'hi' }])).toBeNull();
+    for (const bad of [conversation(''), conversation(7), conversation('t'.repeat(201)), conversation('thread-1', 5)]) {
+      expect(resumePoint([bad as ChatEvent])).toBeNull();
+    }
   });
 });

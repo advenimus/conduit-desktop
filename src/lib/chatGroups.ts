@@ -1,0 +1,71 @@
+import type { ChatProvider } from "./chatEvents";
+
+/** What a chat is doing: it waits on the user, a reply runs, it was stopped by a restart or lock, or nothing. */
+export type ChatActivity = "needs_you" | "running" | "paused" | "idle";
+
+/** One row of the chat list: a saved chat, or a terminal chat that lives only while it runs. */
+export interface ChatListEntry {
+  id: string;
+  kind: "native" | "terminal";
+  provider: ChatProvider;
+  title: string;
+  updatedAt: number;
+  pinned: boolean;
+  archived: boolean;
+  activity: ChatActivity;
+}
+
+export type ChatGroupId = "working" | "pinned" | "today" | "yesterday" | "earlier" | "archived";
+
+export interface ChatGroup {
+  id: ChatGroupId;
+  label: string;
+  chats: ChatListEntry[];
+}
+
+const GROUPS: ReadonlyArray<{ id: ChatGroupId; label: string }> = [
+  { id: "working", label: "Working now" },
+  { id: "pinned", label: "Pinned" },
+  { id: "today", label: "Today" },
+  { id: "yesterday", label: "Yesterday" },
+  { id: "earlier", label: "Earlier" },
+  { id: "archived", label: "Archived" },
+];
+
+const WORKING_ORDER: Record<ChatActivity, number> = { needs_you: 0, running: 1, paused: 2, idle: 3 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function startOfDay(time: number): number {
+  const day = new Date(time);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
+
+function groupOf(entry: ChatListEntry, today: number): ChatGroupId {
+  if (entry.archived) return "archived";
+  if (entry.activity !== "idle") return "working";
+  if (entry.pinned) return "pinned";
+  if (entry.updatedAt >= today) return "today";
+  return entry.updatedAt >= startOfDay(today - DAY_MS) ? "yesterday" : "earlier";
+}
+
+const newestFirst = (a: ChatListEntry, b: ChatListEntry) => b.updatedAt - a.updatedAt;
+const byWork = (a: ChatListEntry, b: ChatListEntry) => WORKING_ORDER[a.activity] - WORKING_ORDER[b.activity] || newestFirst(a, b);
+
+/** When a chat was last active, as its row says it: the time today, Yesterday, or the date. */
+export function whenLabel(time: number, now: number): string {
+  const today = startOfDay(now);
+  if (time >= today) return new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (time >= startOfDay(today - DAY_MS)) return "Yesterday";
+  return new Date(time).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+/** The list's groups in the order shown, each newest first; Working now by what needs the user most. Empty groups are left out. */
+export function groupChats(entries: readonly ChatListEntry[], now: number): ChatGroup[] {
+  const today = startOfDay(now);
+  return GROUPS.map(({ id, label }) => ({
+    id,
+    label,
+    chats: entries.filter((e) => groupOf(e, today) === id).sort(id === "working" ? byWork : newestFirst),
+  })).filter((g) => g.chats.length > 0);
+}

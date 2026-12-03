@@ -30,9 +30,10 @@ import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { EngineManager } from './ai/engines/engine-manager.js';
 import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
-import { codexChatFactory } from './chats/codex-chat-factory.js';
+import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
+import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
 import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
 import { appSavedChats, openVaultsScrub } from './chats/app-saved-chats.js';
@@ -217,7 +218,11 @@ export class AppState {
     }));
     this.chatHost = new ChatHost(
       {
-        claude: claudeChatFactory({ mcpServerPath: () => this.engineManager.getMcpServerPath(), dataDir: () => this.getDataDir() }),
+        claude: claudeChatFactory({
+          mcpServerPath: () => this.engineManager.getMcpServerPath(),
+          dataDir: () => this.getDataDir(),
+          approvals: () => ({ describe: (tool, input) => describeToolCall(tool, input, this), asksItself: callAsksItself, queue: this.approvalQueue }),
+        }),
         codex: codexChatFactory(codexChats),
       },
       (envelope) => {
@@ -227,6 +232,7 @@ export class AppState {
       },
       randomUUID,
       recorder.started,
+      { codex: codexChatResumer(codexChats) },
     );
 
     // Wire MCP gatekeeper to auth state changes

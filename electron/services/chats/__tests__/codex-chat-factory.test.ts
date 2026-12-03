@@ -1,7 +1,7 @@
 // @vitest-environment node
 // A Codex chat in the chat host: its thread on the shared app-server opens with the first message.
 import { describe, expect, it } from 'vitest';
-import { codexChatFactory } from '../codex-chat-factory.js';
+import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
 import type { ChatEvent } from '../chat-events.js';
 
 class FakeCodexChat {
@@ -103,5 +103,24 @@ describe('a Codex chat in the chat host', () => {
     const { chat, asked } = setup(null, 'gpt-6-luna');
     await chat.send('hello');
     expect(asked[0].model).toBe('gpt-6-luna');
+  });
+});
+
+describe('a saved Codex chat continuing', () => {
+  it('resumes its saved thread on the model it had, and its events reach the chat', async () => {
+    const resumed = new FakeCodexChat();
+    const asked: Array<{ threadId: string; model: string | null; onEvent: (e: ChatEvent) => void }> = [];
+    const events: ChatEvent[] = [];
+    const chat = await codexChatResumer({
+      resume: async (options) => {
+        asked.push(options);
+        return { chat: resumed, turns: [] };
+      },
+    })('chat-1', (e) => events.push(e), { conversationId: 'thread-1', model: 'gpt-6-luna' });
+    expect(asked.map(({ threadId, model }) => ({ threadId, model }))).toEqual([{ threadId: 'thread-1', model: 'gpt-6-luna' }]);
+    asked[0].onEvent({ type: 'text_delta', text: 'hi' });
+    expect(events).toEqual([{ type: 'text_delta', text: 'hi' }]);
+    await chat.send('carry on');
+    expect(resumed.sent).toEqual(['carry on']);
   });
 });

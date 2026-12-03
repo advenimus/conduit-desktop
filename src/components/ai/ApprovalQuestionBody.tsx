@@ -43,6 +43,8 @@ export interface Question {
   vault: { id: string; name: string };
   agent_name: string | null;
   detail: RevealDetail | TypeSecretDetail | ToolCallDetail;
+  /** The Conduit chat that asks; its question shows in that chat. Absent or null for an external agent. */
+  chat?: { id: string; name: string } | null;
 }
 
 export const QUESTION_TITLES: Record<Question["detail"]["type"], string> = {
