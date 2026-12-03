@@ -141,6 +141,9 @@ export const securityParts = [
   'electron/services/remote/remote-action.ts',
   'electron/ipc/remote-chats.ts',
   'electron/services/chats/saved-event-tap.ts',
+  'relay/src/revoked-links.ts',
+  'electron/services/remote/remotes.ts',
+  'electron/services/remote/last-used.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

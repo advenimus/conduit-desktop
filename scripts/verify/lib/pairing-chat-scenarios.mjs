@@ -15,7 +15,7 @@ const HOST_BACK_MS = 45_000;
 const REPLY_MS = 30_000;
 
 /** Pairs the stand-in phone with the host in the app and returns what the phone kept of the link. */
-async function pairPhone(ctx, relay, user, device) {
+export async function pairPhone(ctx, relay, user, device) {
   const { phone } = await scanAndCompare(ctx, relay, user, device, PHONE);
   const linked = await confirmBoth(device, phone);
   ctx.checkEqual(linked?.t, 'linked', 'the stand-in phone paired');

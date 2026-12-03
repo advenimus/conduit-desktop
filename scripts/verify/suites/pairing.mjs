@@ -19,6 +19,7 @@ import {
 } from '../lib/pairing-flows.mjs';
 import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, replayedFrameRefused } from '../lib/pairing-scenarios.mjs';
 import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
+import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
 
 const NOTHING_WITHIN_MS = 500;
 const SESSION_CLOSE = 4401;
@@ -143,8 +144,6 @@ async function relayRechecksAnExpiredSession(ctx) {
 }
 
 const PENDING = [
-  ['remove-from-the-host', 'Removing a phone at the host cuts its access at once and the host list drops it', 'needs listing and removing remotes'],
-  ['remove-from-another-device', 'Removing a phone from another signed-in device cuts its access at once', 'needs listing and removing remotes'],
   ['approve-from-the-remote', "The remote approves a question bound to its id, the exact call and an expiry, and the host re-checks all three", 'needs approving from the phone'],
   ['first-answer-wins', 'An answer from the remote and one at the host: the first wins and the other is told', 'needs approving from the phone'],
   ['reveal-goes-to-the-agent', 'A reveal approved from the remote goes to the agent, and no password ever reaches the remote', 'needs approving from the phone'],
@@ -226,6 +225,18 @@ export default {
       title: 'The remote can never take over a session by hand: the host takes no such request and logs the refusal',
       needsBackend: true,
       run: noHandTakeover,
+    },
+    {
+      id: 'remove-from-the-host',
+      title: 'Removing a phone at the host cuts its access at once and the host list drops it',
+      needsBackend: true,
+      run: removeFromTheHost,
+    },
+    {
+      id: 'remove-from-another-device',
+      title: 'Removing a phone from another signed-in device cuts its access at once',
+      needsBackend: true,
+      run: removeFromAnotherDevice,
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

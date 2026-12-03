@@ -64,10 +64,10 @@ describe('the pairing suite', () => {
       ['read-a-chat-and-send', true],
       ['start-a-chat-with-mode-and-reach', true],
       ['no-hand-takeover', true],
+      ['remove-from-the-host', true],
+      ['remove-from-another-device', true],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'remove-from-the-host',
-      'remove-from-another-device',
       'approve-from-the-remote',
       'first-answer-wins',
       'reveal-goes-to-the-agent',

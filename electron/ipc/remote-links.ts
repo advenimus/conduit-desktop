@@ -85,6 +85,7 @@ export function registerRemoteLinks(): void {
     write: async (linkId) => {
       const { error } = await auth.getDb().rpc('pairing_touch', { p_id: linkId });
       if (error) throw Object.assign(new Error('the server did not note the use'), { name: 'BackendError' });
+      remotesChanged();
     },
   });
   const hostLinks = createHostLinks({

@@ -126,13 +126,46 @@ transport messages. Requests repeated after a reconnect need their own ids, beca
 counter starts again with each session. The requests, answers and pushes of a session are in
 `docs/REMOTE_LINK.md`.
 
+## Removing a phone
+
+A paired phone is removed from its host (Settings, Remotes) or from any signed-in device of the same
+account. Removal is for good: to use the phone again it is paired again, with fresh keys.
+
+1. The device calls `pairing_remove(p_id, p_device_name)` with the link id and its own name. The
+   server accepts it only for the caller's own pairing, on any plan, marks it `removed` and records
+   when and from which device. The relay's next look at the account no longer finds the link.
+2. Right after, the same device asks the relay to cut the link now:
+   `POST <relay http>/revoke?link=<link id>` with its own session (`docs/RELAY.md`, "Cutting a removed
+   link at once"). The relay asks the server afresh and closes both sides of the link with `4404`.
+3. The host: its socket on the link is closed with `4404`, so it asks the server for the status of
+   its kept links, and drops each one the server says is `removed` (or no longer has), with its sealed
+   keys, before it opens any link. It does the same check whenever it brings its links up to date: at
+   start, at sign-in, after pairing. A host that was off when the phone was removed drops it before
+   it ever opens the link again. It never drops a link on the relay's word alone, and keeps every
+   link when the server cannot be asked (the relay still refuses a removed link).
+4. The phone: a `4404` close on its open link, or a `404` answer when it joins the link of a pairing
+   it kept, means the pairing was removed. It shows a "removed" screen for that host once (the host's
+   name, that this phone can no longer reach its chats, and that pairing again brings it back), then
+   deletes that link's Keychain item and forgets the host. It never retries that link. A phone that
+   removes a pairing itself does steps 1 and 2, then deletes its own Keychain item without the screen.
+
+The removed screen needs no message from the host: the relay's answer says it, so it also works when
+the host is off. The handshake gives no such signal: a host without the link answers nothing at all.
+
+## When a phone was last used
+
+The host notes a phone's last use on the server (`pairing_touch`) when the phone opens a session or
+sends a request, at most once an hour per link, never per message. The server keeps the same limit, so
+a busy link writes the row at most once an hour. Settings, Remotes shows it as "Last used within the
+hour", then in hours, days, or the date.
+
 ## What each side keeps
 
 | Side | Kept | Where |
 |---|---|---|
 | Host | link id, host id, its static key pair for the link, the phone's static public key, the link secret, the phone's name, when it paired | One file per account, sealed by the system key store (`electron/services/pairing/link-store.ts`), main process only, outside every vault. Where the key store does not protect secrets nothing is written and pairing is refused |
 | Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control, in an access group the app's notification extension can read |
-| Server | `pairings` row: id (the link id), account, host id, host and phone names, status, expiry | Written only through `pairing_start`, `pairing_confirm` and `pairing_cancel` |
+| Server | `pairings` row: id (the link id), account, host id, host and phone names, status, expiry, when it was last used, and for a removed pairing when and from which device | Written only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
 
 The phone's static key is made fresh for each pairing. Neither side reuses the account's shared
 key pair (`user_public_keys`). A paired phone does not use a device slot.

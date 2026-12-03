@@ -21,6 +21,8 @@ container beside the backend, behind the same proxy. It keeps who is connected i
 | Open link | No fresh JWT arrived before the current one expired (plus a short grace) | close `4401` |
 | Open link, every `RELAY_RECHECK_MS` (spread) | The JWT is still accepted (sign-out and session removal end it), the plan still includes pairing, the link is still live | close `4401`, `4403`, `4404` |
 
+A link cut because it was removed is refused or closed at once (see "Cutting a removed link at once").
+
 Links are keyed by the user the session proves, the host id and the link id. A frame goes only to the
 other side of that same key, so it can never reach another user, another host or another link. Each
 side of a link has one socket; a newer one replaces the older with close `4409`.
@@ -58,6 +60,10 @@ Close codes: `4401` session expired or refused, `4403` plan without pairing, `44
 `4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
 control message, `1009` frame too big.
 
+`4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing was
+removed: the phone shows its "removed" screen once and drops that host (`docs/PAIRING.md`, "Removing a
+phone").
+
 Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference):
 
 - Reconnect after any drop with full-jitter backoff: a random wait up to a ceiling that doubles from
@@ -68,6 +74,39 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
   so a renewed plan brings the link back.
 - The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
   ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
+
+## Cutting a removed link at once
+
+A device that removed a pairing (`pairing_remove`, `docs/PAIRING.md`) asks the relay to cut it:
+
+```
+POST <relay http>/revoke?link=<link id>        Authorization: Bearer <jwt>
+```
+
+`<relay http>` is the relay address over HTTP: `https` where the link uses `wss`. The relay checks the
+session as on an upgrade, then asks the backend for the caller's links afresh, whatever it had cached.
+Only when that fresh answer no longer has the link does it cut: every socket of that user's link, on
+any host id, is taken off the link and closed with `4404`; the fresh answer replaces the cached one,
+so the phone joining again gets `404` at once; and the link is remembered as cut for an hour, so an
+upgrade decided on an older answer (one still in flight when the link was cut) is closed with `4404`
+as it opens.
+
+| Answer | Meaning |
+|---|---|
+| `204` | The link is not live for the caller; its sockets, if any, were cut |
+| `409` | The backend still has the link: nothing was cut |
+| `401` | No valid session |
+| `429` with `Retry-After` | More than 10 revokes by this user at once (then one every 3 s) |
+| `503` with `Retry-After` | The backend could not answer, or the relay is stopping |
+| `404` | Not a revoke (another method, path, or a link id that is not a lowercase UUID) |
+
+Why this way: it needs no secret shared between the backend and the relay, and no new path from the
+backend to the relay. A caller can only ever cut its own user's links, and only links the backend has
+already ended, so the call is safe for any signed-in device to make. Two devices make it: the one that
+removed the pairing, right after the server accepted it, and the host, whose own socket on the link
+is closed with `4404` and which then checks the server and drops the link. If no device reaches the
+relay (both offline at that moment), the cached answer runs out within `RELAY_ACCESS_CACHE_MS` and an
+open link is closed at its next re-check (`RELAY_RECHECK_MS`), as before.
 
 ## Back-pressure
 

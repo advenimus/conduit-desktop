@@ -62,7 +62,7 @@ Where the old rules live now:
 | `set_team_agent_trust` | `rpc/team-agent-trust.ts` |
 | `scheduled_runs_allowed` | `rpc/scheduled-plan.ts` |
 | `relay_access` (new, for the relay service) | `rpc/relay-access.ts` |
-| `pairing_start`, `pairing_confirm`, `pairing_cancel` (new, for pairing a phone) | `rpc/pairing.ts` |
+| `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove`, `pairing_touch` (new, for pairing a phone) | `rpc/pairing.ts` |
 | Minimum app version helpers (`app_version_ok` and friends) | `rpc/versions.ts` |
 | `storage.objects` policies | `storage.ts` |
 | conduit-backend `POST /api/fingerprint` | `rpc/fingerprint.ts` (`submit_fingerprint` RPC) |
@@ -284,7 +284,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 | `personal_vault_guest_grace` | `account_lo, account_hi` | Grace start per pair of accounts |
 | `device_fingerprints`, `abuse_flags` | `id` | Fingerprint and abuse check |
 | `cloud_files` | `bucket, path` | Path to file ID map for the storage buckets |
-| `pairings` | `id` | Phones paired to a host: the link id the relay routes by, its host, the host and phone names (labels only) and status (`pending` until the code is confirmed, then `active`, or `removed`). Owners read their own rows; writes go only through `pairing_start`, `pairing_confirm` and `pairing_cancel` |
+| `pairings` | `id` | Phones paired to a host: the link id the relay routes by, its host, the host and phone names (labels only) and status (`pending` until the code is confirmed, then `active`, or `removed`), when it was last used (written at most once an hour), and for a removed one when and from which device. Owners read their own rows; writes go only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
 | `guards` | internal | Guard revisions; never exposed to clients |
 
 ### `user_profiles`
@@ -590,6 +590,8 @@ delete an expired lock.
 | `pairing_start(p_host_id, p_host_name)` | `{ id, host_id, expires_at, server_now }`: a pending pairing for the caller, lapsing 5 minutes from the server's clock; ends that host's earlier pending pairing. Refused (`42501`) without pairing in the plan |
 | `pairing_confirm(p_id, p_remote_name)` | `{ id, status }`: the caller's own pending pairing becomes active; refused (`P0001`) once the code has expired |
 | `pairing_cancel(p_id)` | `{ id, status }`: the caller's own pending pairing ends |
+| `pairing_remove(p_id, p_device_name)` | `{ id, status: 'removed' }`: the caller's own pairing (pending or active) ends on any plan; the row keeps `removed_at` and `removed_from` (the device's name). Removing again changes nothing. The relay is then asked to cut the link (`docs/RELAY.md`) |
+| `pairing_touch(p_id)` | `{ id, last_used_at }`: the caller's own active pairing's last use, written only when the last one is an hour old or more |
 | `submit_fingerprint` | Device fingerprint and abuse check after sign-in |
 
 Arguments and answers are in the API contract. Answers keep the exact JSON shapes of the old SQL functions.

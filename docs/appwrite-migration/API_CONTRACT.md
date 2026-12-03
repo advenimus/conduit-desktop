@@ -111,6 +111,8 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `pairing_start` | `p_host_id` (UUID), `p_host_name` | `{ id, host_id, expires_at, server_now }`: a pending pairing for the caller on that host, lapsing 5 minutes from the server's clock; ends the host's earlier pending pairing. `42501` without pairing in the plan, `22023` for a bad id or name. See `docs/PAIRING.md` |
 | `pairing_confirm` | `p_id`, `p_remote_name` (or null) | `{ id, status: 'active' }`: the caller's pending pairing becomes active. `P0001` once its code has expired, `P0002` when it is not the caller's pending pairing |
 | `pairing_cancel` | `p_id` | `{ id, status: 'removed' }`: the caller's pending pairing ends. `P0002` when it is not the caller's pending pairing |
+| `pairing_remove` | `p_id`, `p_device_name` (or null) | `{ id, status: 'removed' }`: the caller's own pairing, pending or active, ends on any plan; `removed_at` and `removed_from` record when and from which device. Removing again keeps the first record. `P0002` when it is not the caller's pairing, `22023` for a name that is not text |
+| `pairing_touch` | `p_id` | `{ id, last_used_at }`: notes the caller's active pairing as used now, unless it was noted less than an hour ago (then the earlier time). `P0002` when it is not the caller's active pairing |
 | `rate_limit_hit` (service only) | `p_key`, `p_limit`, `p_window_seconds` (at most 86400) | `{ allowed, remaining, retry_after }` (seconds) |
 
 Answers keep the exact JSON shapes of the old SQL functions (see
