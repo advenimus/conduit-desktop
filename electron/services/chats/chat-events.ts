@@ -6,9 +6,16 @@ export type ChatProvider = 'claude' | 'codex';
 
 export const CHAT_EVENT_CHANNEL = 'chat:event';
 
+/** A model the chat can change to, as its provider names it. */
+export interface ModelChoice {
+  value: string;
+  label: string;
+  description?: string;
+}
+
 export type ChatEvent =
-  /** The user's message reached the provider; a turn starts. */
-  | { type: 'user_message'; text: string }
+  /** The user's message reached the provider; a turn starts. `context` labels what Conduit told the chat ahead of it. */
+  | { type: 'user_message'; text: string; context?: string }
   /** More of the agent's reply text, in order. */
   | { type: 'text_delta'; text: string }
   /** The agent started thinking. Providers do not always share the text, so none is carried. */
@@ -19,6 +26,8 @@ export type ChatEvent =
   | { type: 'turn_ended'; outcome: 'error'; message: string }
   /** How the provider is signed in, for example "Claude subscription". */
   | { type: 'sign_in'; label: string }
+  /** The model the chat runs on (null: the provider's default) and the ones it can change to. */
+  | { type: 'model'; current: string | null; choices: ModelChoice[] }
   /** A note for the user, for example that the provider version is newer than tested. */
   | { type: 'notice'; text: string }
   /** The provider process is gone; the chat takes no more messages. */
@@ -35,7 +44,7 @@ export type AgentBlock =
   | { kind: 'tool'; id: string; name: string; input: unknown; status: 'running' | 'done' | 'error'; output?: string };
 
 export type ChatMessage =
-  | { role: 'user'; id: string; text: string }
+  | { role: 'user'; id: string; text: string; context?: string }
   | { role: 'agent'; id: string; blocks: AgentBlock[] }
   | { role: 'note'; id: string; tone: 'info' | 'error'; text: string };
 
@@ -47,10 +56,14 @@ export interface ChatTranscript {
   /** The provider process is gone. */
   ended: boolean;
   signIn: string | null;
+  /** The model the chat runs on; null: the provider's default. */
+  model: string | null;
+  /** The models it can change to; empty while the provider has not listed any. */
+  modelChoices: ModelChoice[];
 }
 
-export function newTranscript(provider: ChatProvider): ChatTranscript {
-  return { provider, messages: [], running: false, ended: false, signIn: null };
+export function newTranscript(provider: ChatProvider, model: string | null = null): ChatTranscript {
+  return { provider, messages: [], running: false, ended: false, signIn: null, model, modelChoices: [] };
 }
 
 const nextId = (t: ChatTranscript): string => `m${t.messages.length}`;
@@ -83,7 +96,7 @@ function finishTool(blocks: AgentBlock[], id: string, output: string, isError: b
 export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
   switch (event.type) {
     case 'user_message':
-      return { ...withMessage(t, { role: 'user', text: event.text }), running: true };
+      return { ...withMessage(t, event.context ? { role: 'user', text: event.text, context: event.context } : { role: 'user', text: event.text }), running: true };
     case 'text_delta':
       return withAgentBlocks(t, (blocks) => appendText(blocks, event.text));
     case 'thinking':
@@ -98,6 +111,8 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
     }
     case 'sign_in':
       return { ...t, signIn: event.label };
+    case 'model':
+      return { ...t, model: event.current, modelChoices: event.choices };
     case 'notice':
       return withMessage(t, { role: 'note', tone: 'info', text: event.text });
     case 'ended': {

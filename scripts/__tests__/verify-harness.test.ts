@@ -333,6 +333,7 @@ describe('the chats suite', () => {
       ['provider-check-on-stand-ins', false],
       ['send-and-reply', false],
       ['codex-reply', false],
+      ['model-per-chat', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([

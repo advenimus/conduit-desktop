@@ -36,7 +36,7 @@ function chatFolder(dataDir: string, chatId: string): string {
 }
 
 export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatFactory {
-  return (chatId, emit) =>
+  return (chatId, emit, { model }) =>
     new ClaudeChat(
       {
         query,
@@ -55,6 +55,7 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         tokens: agentSessionTokens,
         workDir: chatFolder(opts.dataDir(), chatId),
         instructions: getChatInstructions(),
+        model,
       },
       emit,
     );

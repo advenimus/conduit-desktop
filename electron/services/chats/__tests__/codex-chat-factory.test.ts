@@ -21,7 +21,7 @@ class FakeCodexChat {
   }
 }
 
-function setup(fail: Error | null = null) {
+function setup(fail: Error | null = null, model: string | null = null) {
   const opened: FakeCodexChat[] = [];
   const asked: Array<{ model: string | null; onEvent: (e: ChatEvent) => void }> = [];
   let release!: () => void;
@@ -37,7 +37,7 @@ function setup(fail: Error | null = null) {
     },
   };
   const events: ChatEvent[] = [];
-  const chat = codexChatFactory(chats)('chat-1', (e) => events.push(e));
+  const chat = codexChatFactory(chats)('chat-1', (e) => events.push(e), { model });
   const hold = () => {
     gate = new Promise<void>((r) => (release = r));
     return () => release();
@@ -97,5 +97,11 @@ describe('a Codex chat in the chat host', () => {
     await chat.send('one');
     opened[0].running = true;
     expect(chat.running).toBe(true);
+  });
+
+  it('opens its thread on the model chosen when the chat started', async () => {
+    const { chat, asked } = setup(null, 'gpt-6-luna');
+    await chat.send('hello');
+    expect(asked[0].model).toBe('gpt-6-luna');
   });
 });

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChatHost, type ProviderChat } from '../chat-host.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { withContext, type ChatContext } from '../chat-context.js';
 
 class FakeChat implements ProviderChat {
   sent: string[] = [];
@@ -12,7 +13,13 @@ class FakeChat implements ProviderChat {
     this.interrupted += 1;
   }
   constructor(readonly chatId: string, readonly emit: (e: ChatEvent) => void) {}
+  failNext: Error | null = null;
   async send(text: string) {
+    if (this.failNext) {
+      const err = this.failNext;
+      this.failNext = null;
+      throw err;
+    }
     this.sent.push(text);
     this.running = true;
     this.emit({ type: 'user_message', text });
@@ -23,16 +30,27 @@ class FakeChat implements ProviderChat {
   }
 }
 
+class FakeModelChat extends FakeChat {
+  models: string[] = [];
+  async setModel(model: string) {
+    this.models.push(model);
+  }
+}
+
 function host() {
   const made: FakeChat[] = [];
   const published: ChatEventEnvelope[] = [];
+  const startedWith: Array<{ model: string | null }> = [];
   let n = 0;
   const h = new ChatHost(
-    { claude: (chatId, emit) => { const c = new FakeChat(chatId, emit); made.push(c); return c; } },
+    {
+      claude: (chatId, emit, options) => { startedWith.push(options); const c = new FakeModelChat(chatId, emit); made.push(c); return c; },
+      codex: (chatId, emit, options) => { startedWith.push(options); const c = new FakeChat(chatId, emit); made.push(c); return c; },
+    },
     (envelope) => published.push(envelope),
     () => `chat-${++n}`,
   );
-  return { h, made, published };
+  return { h, made, published, startedWith };
 }
 
 describe('the chats the host runs', () => {
@@ -78,7 +96,70 @@ describe('the chats the host runs', () => {
   });
 
   it('refuses a provider it cannot run', () => {
-    const { h } = host();
+    const h = new ChatHost({}, () => {});
     expect(() => h.start('codex')).toThrow(/Codex/);
+  });
+});
+
+const NAS: ChatContext = { kind: 'asset', asset: { id: 'e-1', name: 'nas-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } };
+
+describe('a chat started with a context', () => {
+  it("gives the provider the context ahead of the first message and shows the user their own words with the context's label", async () => {
+    const { h, made, published } = host();
+    const id = h.start('claude', { context: NAS });
+    await h.send(id, 'Why is the pool degraded?');
+    expect(made[0].sent).toEqual([withContext(NAS, 'Why is the pool degraded?')]);
+    expect(published).toEqual([
+      { chatId: id, event: { type: 'user_message', text: 'Why is the pool degraded?', context: 'About nas-01 in Personal' } },
+    ]);
+  });
+
+  it('tells only the first message', async () => {
+    const { h, made, published } = host();
+    const id = h.start('claude', { context: NAS });
+    await h.send(id, 'first');
+    await h.send(id, 'second');
+    expect(made[0].sent[1]).toBe('second');
+    expect(published[1].event).toEqual({ type: 'user_message', text: 'second' });
+  });
+
+  it('keeps the context for the next try when the first message could not be sent', async () => {
+    const { h, made } = host();
+    const id = h.start('claude', { context: NAS });
+    made[0].failNext = new Error('Claude Code is not installed.');
+    await expect(h.send(id, 'first')).rejects.toThrow(/not installed/);
+    await h.send(id, 'again');
+    expect(made[0].sent.at(-1)).toBe(withContext(NAS, 'again'));
+  });
+});
+
+describe('the provider and model of a chat', () => {
+  it('keeps the provider a chat started on; another provider is another chat', () => {
+    const { h } = host();
+    const a = h.start('claude');
+    const b = h.start('codex');
+    expect(a).not.toBe(b);
+    expect(h.providerOf(a)).toBe('claude');
+    expect(h.providerOf(b)).toBe('codex');
+  });
+
+  it('starts the chat on the model chosen, or the provider default when none was', () => {
+    const { h, startedWith } = host();
+    h.start('codex', { model: 'gpt-6-luna' });
+    h.start('claude');
+    expect(startedWith).toEqual([{ model: 'gpt-6-luna' }, { model: null }]);
+  });
+
+  it('changes the model inside a chat whose provider allows it', async () => {
+    const { h, made } = host();
+    const id = h.start('claude');
+    await h.setModel(id, 'opus');
+    expect((made[0] as FakeModelChat).models).toEqual(['opus']);
+  });
+
+  it('says a Codex chat keeps the model it started with', async () => {
+    const { h } = host();
+    const id = h.start('codex');
+    await expect(h.setModel(id, 'gpt-6.1-sol')).rejects.toThrow('A Codex chat keeps the model it started with. Start a new chat to use another model.');
   });
 });
