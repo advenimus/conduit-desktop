@@ -54,8 +54,11 @@ import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialo
 import ApprovalDialog from "./components/ai/ApprovalDialog";
 import LockVaultWarning from "./components/vault/LockVaultWarning";
 import TrustVaultDialog from "./components/vault/TrustVaultDialog";
+import StartUnlockDialog from "./components/vault/StartUnlockDialog";
 import { useTrustStore, watchTrust } from "./stores/trustStore";
+import { followSystemLock, LOCKED_BY_SYSTEM_EVENT } from "./stores/system-lock";
 import NeedsYouNotices from "./components/chat-list/NeedsYouNotices";
+import TrayShows from "./components/chat-list/TrayShows";
 import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
 import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
@@ -824,19 +827,14 @@ function App() {
       }
     });
 
-    // Listen for system-initiated vault lock (window hidden to tray/dock)
+    // Listen for system-initiated vault lock (window hidden to tray/dock, screen lock, idle)
     const unwatchOpenVaults = watchOpenVaults();
     const unwatchOpenSessions = watchOpenSessions();
     void useOpenSessionsStore.getState().refresh();
     const unwatchTrust = watchTrust();
     void useTrustStore.getState().refresh();
-    const unlistenSystemLock = window.electron.on("vault-locked-by-system", () => {
-      useVaultStore.getState().setLocked();
-      useSessionStore.getState().clearAll();
-      useEntryStore.getState().clearSelection();
-      useEntryStore.setState({ entries: [], folders: [] });
-      useLayoutStore.getState().resetLayout();
-      useAiStore.getState().resetConversationState();
+    const unlistenSystemLock = window.electron.on(LOCKED_BY_SYSTEM_EVENT, (payload: unknown) => {
+      void followSystemLock(payload);
     });
 
     // The window opened again after a close that locked an automatically opened vault (spec 4.6)
@@ -1072,6 +1070,7 @@ function App() {
               onSkip={() => setShowDeviceSetup(false)}
             />
           )}
+          <StartUnlockDialog />
           <SyncLayer />
         </div>
       );
@@ -1307,7 +1306,9 @@ function App() {
         <ApprovalDialog />
         <LockVaultWarning />
         <TrustVaultDialog />
+        <StartUnlockDialog />
         <NeedsYouNotices />
+        <TrayShows />
 
         <SyncLayer />
       </div>

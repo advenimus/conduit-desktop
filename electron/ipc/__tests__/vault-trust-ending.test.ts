@@ -47,8 +47,8 @@ vi.mock('../../services/state.js', () => ({
   },
 }));
 vi.mock('../vault-locks.js', () => ({
-  lockOneVault: async (_state: unknown, vaultId: string) => {
-    locked.push(vaultId);
+  lockOneVault: async (_state: unknown, vaultId: string, cause: string) => {
+    locked.push(`${vaultId} ${cause}`);
     return world.open.has(vaultId);
   },
 }));
@@ -182,6 +182,6 @@ describe('the vault itself when trust ends', () => {
   it('locks while the window is closed to the tray, as an untrusted vault would have', async () => {
     world.visible = false;
     await trust.endAllTrust(state, 'unused');
-    expect(locked).toEqual(['lin-1', 'lin-2']);
+    expect(locked).toEqual(['lin-1 window-close', 'lin-2 window-close']);
   });
 });

@@ -778,7 +778,7 @@ Settings list (`docs/FEATURES.md:644-646`) [V]:
 System Tray line (`docs/FEATURES.md:840`) [V], replace "Reopening from the dock, tray, or a second-instance launch requires vault re-unlock." with:
 
 ```markdown
-Reopening from the dock, tray, or a second-instance launch requires vault re-unlock, except that a vault set to unlock automatically opens again by itself when it had opened automatically and was not locked before the window closed.
+Reopening from the dock, tray, or a second-instance launch requires vault re-unlock, except that a vault set to unlock automatically opens again by itself when it had opened automatically and was not locked before the window closed. A trusted vault never locked: closing the window, the screen lock and the idle lock leave it open (`docs/FEATURES.md`, Trusted Vaults).
 ```
 
 ### 7.2 What's New

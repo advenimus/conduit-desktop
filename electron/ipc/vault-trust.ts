@@ -28,6 +28,7 @@ import {
   type TrustRecord,
   type TrustTarget,
 } from './vault-trust-rules.js';
+import type { TrustPolicy } from './trusted-stay-open.js';
 
 export const VAULT_TRUST_CHANGED_EVENT = 'vault-trust:changed';
 
@@ -78,6 +79,11 @@ function reviewContext(state: AppState): ReviewContext {
   return { now: Date.now(), accountId: state.authService.hasInitialized() ? accountOf(state) : undefined, teamTrustAllowed };
 }
 
+/** The trust in force on this computer now, as the lock rules for stepping away read it. */
+export function trustPolicy(): TrustPolicy {
+  return { records: trustedVaults(), teamTrustAllowed };
+}
+
 /** The vaults trusted on this computer now: a record whose trust has ended is left out even before it is cleared. */
 export function trustedVaults(): readonly TrustRecord[] {
   const ctx = reviewContext(AppState.getInstance());
@@ -122,7 +128,8 @@ async function afterEnded(state: AppState, ended: readonly TrustRecord[], cause:
   if (windowShown(state)) return;
   for (const r of ended) {
     try {
-      await lockOneVault(state, r.vaultId);
+      // Locked as the close to the tray would have, so a startup vault re-arms its automatic unlock the same way.
+      await lockOneVault(state, r.vaultId, 'window-close');
     } catch (err) {
       console.error(`${LOG} locking a vault whose trust ended failed`, { name: errName(err) });
     }

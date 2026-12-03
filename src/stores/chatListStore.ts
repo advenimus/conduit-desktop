@@ -28,8 +28,13 @@ interface ChatListAnswer {
  * The signed-in account's saved chats as the chat list shows them, and the chats a search found. The
  * main process holds the chats; this keeps the last list it gave.
  */
+/** The chat list shows every chat, or only the questions waiting on the user. */
+export type ChatListView = "all" | "needs_you";
+
 interface ChatListState {
   items: ChatListItem[];
+  view: ChatListView;
+  setView: (view: ChatListView) => void;
   /** The query searched last; "" when not searching. */
   query: string;
   /** The ids of the saved chats that hold every word of the query; null while not searching. */
@@ -49,6 +54,8 @@ let searches = 0;
 
 export const useChatListStore = create<ChatListState>((set, get) => ({
   items: [],
+  view: "all",
+  setView: (view) => set({ view }),
   query: "",
   matches: null,
 

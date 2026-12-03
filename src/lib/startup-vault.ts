@@ -19,6 +19,7 @@ import { unlockSucceeded } from "../stores/vault-sync-hooks";
 import { useStartupVaultStore, type AutoUnlockOutcome, type StartupChoice, type StartupFallback } from "../stores/startupVaultStore";
 import { toastAccountChanged, toastAutoUnlockOff, toastSkipped, toastStartupCleared, vaultFileName, vaultName } from "./startup-vault-copy";
 import { followSeveral, type AutoResult, type PersonalStep, type SeveralPlan, type StepRunner } from "./startup-several";
+import { useStartUnlockStore, type StartUnlockVault } from "../stores/startUnlockStore";
 
 export { startupPromptClosed } from "./startup-several";
 
@@ -38,6 +39,8 @@ interface StartupSettings {
 
 let running = false;
 let cancelOpening: (() => void) | null = null;
+/** The trusted vaults of this start: the start unlock prompt asks for them, so no unlock dialog of their own does. */
+let startUnlockPaths: ReadonlySet<string> = new Set();
 
 function showHub(): void {
   useVaultStore.getState().setShowVaultHub(true);
@@ -162,6 +165,7 @@ async function openAutomatically(path: string, name: string, vaultId: string | u
 }
 
 async function askForPassword(step: PersonalStep): Promise<boolean> {
+  if (startUnlockPaths.has(step.path)) return false;
   await useVaultStore.getState().openVault(step.path);
   promptUnlock();
   return true;
@@ -264,6 +268,8 @@ async function follow(plan: StartupPlan, settings: StartupSettings): Promise<voi
     case "personal":
       if (plan.auto) {
         await openAutomatically(plan.path, plan.name, plan.vaultId ?? undefined);
+      } else if (startUnlockPaths.has(plan.path)) {
+        showHub();
       } else {
         await useVaultStore.getState().openVault(plan.path);
         promptUnlock();
@@ -287,6 +293,7 @@ export async function runStartupVault(): Promise<void> {
   if (running) return;
   running = true;
   const startup = useStartupVaultStore.getState();
+  let listed: readonly StartUnlockVault[] | null | undefined;
   try {
     const vaultState = useVaultStore.getState();
     await vaultState.checkVaultStatus();
@@ -302,7 +309,10 @@ export async function runStartupVault(): Promise<void> {
       showHub();
       return;
     }
-    await follow(await invoke<StartupPlan>("vault_startup_plan"), settings);
+    const plan = await invoke<StartupPlan>("vault_startup_plan");
+    listed = await beginStartUnlock();
+    startUnlockPaths = new Set((listed ?? []).map((v) => v.path));
+    await follow(plan, settings);
   } catch (err) {
     console.error("[startup-vault] startup failed; showing the Vault Hub", err);
     showHub();
@@ -310,6 +320,23 @@ export async function runStartupVault(): Promise<void> {
     running = false;
     startup.setPending(false);
   }
+  await offerStartUnlock(listed === undefined ? await beginStartUnlock() : listed);
+}
+
+/** Main lists the trusted vaults once per app start; null when already asked or nothing is trusted. */
+async function beginStartUnlock(): Promise<readonly StartUnlockVault[] | null> {
+  const listed = await invoke<unknown>("start_unlock_begin").catch(() => null);
+  return Array.isArray(listed) ? (listed as StartUnlockVault[]) : null;
+}
+
+/** After the startup vaults: the prompt, if a trusted vault is still locked. */
+async function offerStartUnlock(listed: readonly StartUnlockVault[] | null): Promise<void> {
+  startUnlockPaths = new Set();
+  if (listed === null) return;
+  const reply = await invoke<unknown>("start_unlock_vaults").catch(() => null);
+  const vaults = Array.isArray(reply) ? (reply as StartUnlockVault[]) : [];
+  if (vaults.some((v) => !v.open)) useStartUnlockStore.setState({ vaults, errors: {}, busy: false });
+  else await useStartUnlockStore.getState().skip();
 }
 
 /** Where the Settings select and the Hub menu put the choice, in main's shape. */

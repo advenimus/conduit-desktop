@@ -6,6 +6,7 @@ import { askerLabel, quickAnswers } from "../../lib/needsYou";
 import { showChat } from "../../lib/showChat";
 import { titleOf } from "../chat/ChatQuestionCard";
 import type { Question } from "../ai/ApprovalQuestionBody";
+import type { ChatListView } from "../../stores/chatListStore";
 
 type QuickAnswer = { choice: "once" } | { choice: "deny"; note: null };
 
@@ -82,7 +83,7 @@ function WaitingQuestion({ question }: { question: Question }) {
   );
 }
 
-export type ListView = "all" | "needs_you";
+export type ListView = ChatListView;
 
 /** Switches the chats pane between every chat and the questions waiting on the user, with their count. */
 export function ListViewTabs({ view, onChange, count }: { view: ListView; onChange: (view: ListView) => void; count: number }) {

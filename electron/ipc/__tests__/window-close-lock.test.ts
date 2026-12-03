@@ -4,10 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false, getVersion: () => '0.0.0' }, BrowserWindow: class {} }));
 
 const { lockAndHideOnClose } = await import('../window-close-lock.js');
-const { lockOpenVaults } = await import('../vault-locks.js');
+const { lockWhenAway } = await import('../vault-locks.js');
 const { AppState } = await import('../../services/state.js');
 const { SessionRegistry, MANUAL } = await import('../../services/session-record.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
+
+const NOTHING_TRUSTED = { records: [], teamTrustAllowed: () => false };
+const LOCKED = { locked: true, keptOpen: 0 };
+const NOTHING_LOCKED = { locked: false, keptOpen: 0 };
 
 function fakeWindow() {
   const events: unknown[][] = [];
@@ -28,7 +32,7 @@ function teamOnlyState() {
   const s = {
     closed,
     vault: { isUnlocked: () => false, getFilePath: () => '/vaults/mine.conduit' },
-    appSync: { hasSession: () => false },
+    appSync: { hasSession: () => false, isOpening: () => false, heldVaults: () => [] },
     openVaults: new OpenVaultRegistry<{ getFilePath(): string }>(),
     mcpConnections: new SessionRegistry(),
     sessions: new Map(),
@@ -60,7 +64,7 @@ describe('closing the window locks every open vault', () => {
   it('with only a team vault open, the team vault and its sessions close before the window says locked', async () => {
     const s = teamOnlyState();
     const { win, events } = fakeWindow();
-    await lockAndHideOnClose(win, { lockEveryVault: (cause) => lockOpenVaults(s as never, cause) });
+    await lockAndHideOnClose(win, { lockWhenAway: (cause) => lockWhenAway(s as never, NOTHING_TRUSTED, cause) });
     expect(s.teamVaultManager.getActiveVaultId()).toBeNull();
     expect(s.mcpConnections.size).toBe(0);
     expect(s.closed).toEqual(['terminals', 'rdp', 'vnc', 'web', 'commands', 'team vault']);
@@ -69,14 +73,14 @@ describe('closing the window locks every open vault', () => {
   });
 
   it('passes the window-close cause to the lock', async () => {
-    const lockEveryVault = vi.fn(async () => true);
-    await lockAndHideOnClose(fakeWindow().win, { lockEveryVault });
-    expect(lockEveryVault).toHaveBeenCalledWith('window-close');
+    const lock = vi.fn(async () => LOCKED);
+    await lockAndHideOnClose(fakeWindow().win, { lockWhenAway: lock });
+    expect(lock).toHaveBeenCalledWith('window-close');
   });
 
   it('with nothing open, the window hides and the screen is not told anything locked', async () => {
     const { win, events } = fakeWindow();
-    await lockAndHideOnClose(win, { lockEveryVault: async () => false });
+    await lockAndHideOnClose(win, { lockWhenAway: async () => NOTHING_LOCKED });
     expect(events).toEqual([]);
     expect(win.hidden).toBe(true);
   });
@@ -84,7 +88,7 @@ describe('closing the window locks every open vault', () => {
   it('a lock that fails still hides the window but never tells the screen it locked', async () => {
     const { win, events } = fakeWindow();
     await lockAndHideOnClose(win, {
-      lockEveryVault: async () => {
+      lockWhenAway: async () => {
         throw new Error('publish failed');
       },
     });
@@ -95,12 +99,28 @@ describe('closing the window locks every open vault', () => {
   it('a window destroyed while the vaults locked is left alone', async () => {
     const { win, events } = fakeWindow();
     await lockAndHideOnClose(win, {
-      lockEveryVault: async () => {
+      lockWhenAway: async () => {
         win.destroyed = true;
-        return true;
+        return LOCKED;
       },
     });
     expect(events).toEqual([]);
     expect(win.hidden).toBe(false);
+  });
+});
+
+describe('closing the window while trusted vaults are open', () => {
+  it('the window hears that some vaults locked and that others stayed open', async () => {
+    const { win, events } = fakeWindow();
+    await lockAndHideOnClose(win, { lockWhenAway: async () => ({ locked: true, keptOpen: 1 }) });
+    expect(events).toEqual([['vault-locked-by-system', { reason: 'window-closed', stillOpen: true }]]);
+    expect(win.hidden).toBe(true);
+  });
+
+  it('with only trusted vaults open, the window is told nothing and hides', async () => {
+    const { win, events } = fakeWindow();
+    await lockAndHideOnClose(win, { lockWhenAway: async () => ({ locked: false, keptOpen: 2 }) });
+    expect(events).toEqual([]);
+    expect(win.hidden).toBe(true);
   });
 });

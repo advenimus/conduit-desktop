@@ -19,15 +19,15 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `move-the-clock` | runs | The main process's clock moves 30 days; an 8 hour sleep reports suspend, then resume 8 hours later; a restart keeps the moved time; the harness's own clock never moves. |
 | `grant-and-remove` | runs | Trust needs the master password and a warning, shows its badge, and goes with one click. |
 | `team-vault-needs-admin` | pending | A team vault can be trusted only when a team admin allows it. |
-| `start-unlock-after-restart` | pending | After a restart one prompt lists the trusted vaults; skipping leaves chats waiting. |
+| `start-unlock-after-restart` | runs | After a restart one prompt lists the trusted vaults and no untrusted one; one Touch ID (answered by the harness, never the OS) opens the two set up for it, the third opens with its password; at the next start Not now opens nothing and an agent is told the vaults are locked. |
 | `ends-on-sign-out` | runs | Signing out ends trust for every vault on this computer, the locked one too; each record named the signed-in account. Needs the local Appwrite. |
 | `ends-on-password-change` | runs | A change on A ends A's trust at once (the vault stays open); B ends its trust as soon as sync learns of the change, with no one asking. Needs the local Appwrite. |
 | `ends-on-lost-rights` | runs | Releasing a vault ends its trust; another account's vault ends trust when the grace ends. Needs the local Appwrite. |
 | `ends-on-leaving-team` | pending | Leaving the team ends trust on its vaults. |
 | `ends-after-30-days-unused` | runs | 29 days unused keep trust; an agent's tool call starts the 30 days again; 30 days unused end it, the badge says Not trusted and the vault stays open with the window showing. |
 | `sleep-gap-counted` | runs | An 8 hour sleep keeps trust; waking after 30 days asleep ends it with no one asking. |
-| `close-to-tray-keeps-trusted-open` | pending | Closing the window keeps a trusted vault open and locks an untrusted one. |
-| `screen-lock-keeps-trusted-open` | pending | Locking the screen keeps a trusted vault open. |
+| `close-to-tray-keeps-trusted-open` | runs | Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock. |
+| `screen-lock-keeps-trusted-open` | runs | With the idle lock on, the screen lock and idle time lock the untrusted vault and keep the trusted one open. |
 | `chats-run-with-window-closed` | pending | Chats keep running with the window closed. |
 | `admin-blocks-trust-ends` | pending | A team admin blocking agent trust ends it on the team's vaults. |
 
