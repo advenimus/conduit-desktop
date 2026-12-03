@@ -1,0 +1,90 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import ProviderStatusList from "../ProviderStatusList";
+import type { ProviderStatus } from "../../../lib/provider-status";
+
+const invoke = vi.fn();
+vi.mock("../../../lib/electron", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
+
+function status(over: Partial<ProviderStatus>): ProviderStatus {
+  return {
+    program: "claude",
+    name: "Claude",
+    path: "/Users/sam/.local/bin/claude",
+    version: "2.1.335",
+    testedVersion: "2.1.335",
+    judgement: "tested",
+    signIn: { state: "signed-in", method: "subscription" },
+    signInLabel: "Claude subscription",
+    help: null,
+    chatStart: { allowed: true },
+    ...over,
+  };
+}
+
+const CODEX = status({
+  program: "codex", name: "Codex", path: "/opt/homebrew/bin/codex", version: "0.173.0", testedVersion: "0.173.0", signInLabel: "ChatGPT plan",
+});
+
+beforeEach(() => invoke.mockReset());
+
+describe("the provider status list in Settings, AI", () => {
+  it("shows each provider as Claude or Codex, where it is, its version against the tested one, and how it is signed in", async () => {
+    invoke.mockResolvedValue({ "claude-code": status({}), codex: CODEX });
+    render(<ProviderStatusList />);
+    const claude = await screen.findByRole("group", { name: "Claude" });
+    expect(within(claude).getByText("/Users/sam/.local/bin/claude")).toBeTruthy();
+    expect(within(claude).getByText("Version 2.1.335, tested")).toBeTruthy();
+    expect(within(claude).getByText("Signed in with Claude subscription")).toBeTruthy();
+    const codex = screen.getByRole("group", { name: "Codex" });
+    expect(within(codex).getByText("Signed in with ChatGPT plan")).toBeTruthy();
+    expect(screen.queryByText("Claude Code")).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("provider_status");
+  });
+
+  it("shows install help and a link to the install steps when a program is missing", async () => {
+    invoke.mockResolvedValue({
+      "claude-code": status({ path: null, version: null, judgement: "missing", signIn: { state: "unknown" }, signInLabel: "Could not check", help: "Install Claude Code, then run `claude` in a terminal once to sign in." }),
+      codex: CODEX,
+    });
+    render(<ProviderStatusList />);
+    const claude = await screen.findByRole("group", { name: "Claude" });
+    expect(within(claude).getByText("Not installed")).toBeTruthy();
+    expect(within(claude).getByText("Install Claude Code, then run `claude` in a terminal once to sign in.")).toBeTruthy();
+    expect(within(claude).queryByText(/Signed in|Not signed in|Could not check/)).toBeNull();
+    fireEvent.click(within(claude).getByRole("button", { name: "Install steps" }));
+    expect(invoke).toHaveBeenCalledWith("engine_open_install_docs", { engineType: "claude-code" });
+  });
+
+  it("says when a version is too old or newer than tested", async () => {
+    invoke.mockResolvedValue({
+      "claude-code": status({ version: "2.1.300", judgement: "too-old", signIn: { state: "unknown" }, help: "Conduit needs Claude Code 2.1.335 or newer. To update, run `claude update` in a terminal." }),
+      codex: { ...CODEX, version: "0.180.0", judgement: "newer" },
+    });
+    render(<ProviderStatusList />);
+    const claude = await screen.findByRole("group", { name: "Claude" });
+    expect(within(claude).getByText("Version 2.1.300, needs 2.1.335 or newer")).toBeTruthy();
+    expect(within(claude).getByText(/run `claude update`/)).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Codex" })).getByText("Version 0.180.0, newer than the tested 0.173.0")).toBeTruthy();
+  });
+
+  it("shows a signed-out program with the help to sign in", async () => {
+    invoke.mockResolvedValue({
+      "claude-code": status({}),
+      codex: { ...CODEX, signIn: { state: "signed-out" }, signInLabel: "Not signed in", help: "Sign in by running `codex login` in a terminal." },
+    });
+    render(<ProviderStatusList />);
+    const codex = await screen.findByRole("group", { name: "Codex" });
+    expect(within(codex).getByText("Not signed in")).toBeTruthy();
+    expect(within(codex).getByText("Sign in by running `codex login` in a terminal.")).toBeTruthy();
+  });
+
+  it("checks again on request", async () => {
+    invoke.mockResolvedValue({ "claude-code": status({}), codex: CODEX });
+    render(<ProviderStatusList />);
+    await screen.findByRole("group", { name: "Claude" });
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await screen.findByRole("group", { name: "Claude" });
+    expect(invoke.mock.calls.filter(([channel]) => channel === "provider_status")).toHaveLength(2);
+  });
+});

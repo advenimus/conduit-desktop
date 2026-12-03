@@ -67,7 +67,7 @@ describe("ChatPanel header (spec 3.7)", () => {
     await renderPanel();
     const titles = headerButtons().map((b) => b.getAttribute("title"));
     expect(titles).toEqual([SWITCH_TITLE, "Model: claude-opus-4 (click to change)", "New conversation"]);
-    expect(screen.getByTitle(SWITCH_TITLE)).toHaveTextContent("Claude Code");
+    expect(screen.getByTitle(SWITCH_TITLE)).toHaveTextContent("Claude");
     expect(screen.getByRole("button", { name: "New conversation" })).toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe("ChatPanel engine dropdown (spec 3.7)", () => {
     items.forEach((item) => expect(item.tagName).toBe("BUTTON"));
 
     const [active, ...rest] = items;
-    expect(active).toHaveTextContent("Claude Code●");
+    expect(active).toHaveTextContent("Claude●");
     const dot = within(active).getByText("●");
     expect(dot).toHaveClass("text-link");
     rest.forEach((item) => expect(item.textContent).not.toContain("●"));

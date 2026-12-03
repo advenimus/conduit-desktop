@@ -117,7 +117,7 @@ HITL:
 | [032](issues/032-spike-codex-provider-checks.md) | Spike: Codex provider checks | 3 | HITL | ready-for-agent | None |
 | [033](issues/033-provider-stand-ins.md) | Provider stand-ins | 3 | HITL | ready-for-agent | 031, 032 |
 | [034](issues/034-live-suite-skeleton-chats.md) | Live suite skeleton: chats | 3 | AFK | ready-for-agent | 025, 033 |
-| [035](issues/035-claude-install-check-and-sign-in-method.md) | Claude install check and sign-in method | 3 | AFK | needs-owner-decision | 025, 033 |
+| [035](issues/035-claude-install-check-and-sign-in-method.md) | Claude install check and sign-in method | 3 | AFK | ready-for-agent | 025, 033 |
 | [036](issues/036-tracer-a-claude-chat-streams-a-reply.md) | Tracer: a Claude chat streams a reply | 3 | AFK | ready-for-agent | 034, 035 |
 | [037](issues/037-every-claude-tool-call-asks-the-user.md) | Every Claude tool call asks the user | 3 | AFK | ready-for-agent | 003, 004, 036 |
 | [038](issues/038-approval-modes-and-approval-cards.md) | Approval modes and approval cards | 3 | AFK | needs-owner-decision | 021, 037 |
@@ -126,7 +126,7 @@ HITL:
 | [041](issues/041-screenshots-in-saved-chats-and-the-30-day-drop.md) | Screenshots in saved chats and the 30-day drop | 3 | AFK | needs-owner-decision | 040 |
 | [042](issues/042-chat-list.md) | Chat list | 3 | AFK | ready-for-agent | 040 |
 | [043](issues/043-restart-recovery.md) | Restart recovery | 3 | AFK | ready-for-agent | 038, 040 |
-| [044](issues/044-codex-chats-stream-a-reply.md) | Codex chats stream a reply | 3 | AFK | needs-owner-decision | 033, 034, 035 |
+| [044](issues/044-codex-chats-stream-a-reply.md) | Codex chats stream a reply | 3 | AFK | ready-for-agent | 033, 034, 035 |
 | [045](issues/045-codex-approvals.md) | Codex approvals | 3 | AFK | ready-for-agent | 038, 044 |
 | [046](issues/046-codex-chats-saved-and-resumed.md) | Codex chats saved and resumed | 3 | AFK | ready-for-agent | 040, 044 |
 | [047](issues/047-rewind-for-claude-chats.md) | Rewind for Claude chats | 3 | AFK | needs-owner-decision | 040 |
@@ -192,7 +192,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D1.** Decided 2026-12-02: every agent action on a vault (agent, chat, tool, vault, asset, result, approval answer; self-declared names marked), kept 90 days, encrypted on this computer only, team vault actions also in the team audit log, shown on an "Agent activity" screen in Settings. Gates 010.
 - **D2.** Decided 2026-12-03: a separate `vault` parameter (an open vault's id or name) beside unchanged entry ids; optional with one vault open, refused with the open vaults listed when several are open, never guessed. Gates 019, 020, 021.
 - **D3.** Decided 2026-12-03: the panel is named "Vaults"; long vault names wrap to a second line, cut short only after two lines with the full name on hover; the panel can be dragged wider. Gates 025, 026.
-- **D4.** Which Claude Code and Codex versions are supported, and how that is shown to the user. Gates 035, 044.
+- **D4.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): the supported versions are the ones the provider stand-ins were recorded against (Claude Code 2.1.335 with Agent SDK 0.3.335; Codex 0.173.0). Older than the oldest tested: no chat starts, with a plain message naming the version needed and how to update. Newer and untested: the chat starts with a quiet note, shown once per version. Settings, AI shows each program's version against the tested one. Gates 035, 044.
 - **D5.** How the crowded "This asset in this chat" choice is shown (a short label with a tooltip, or a second line), and how to keep Full auto from being missed on New chat. Gates 038.
 - **D6.** How to handle, and tell the user, that saved screenshots can hold secrets that scrubbing misses. Gates 041.
 - **D7.** What to show for a session opened in a rewound part: it stays live, but its session card is gone from the chat. Gates 047, 048.
@@ -208,7 +208,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D17.** Notifications: a notification answered on the other device must update or vanish; clearing a phone notification the host already answered; the notification extension's limits and how it gets the pairing keys. Gates 097.
 - **D18.** How the pairing paid gate is enforced, and where "See plans" leads for Free users (within App Store rules). Gates 098.
 
-22 tickets wait on one of these decisions.
+20 tickets wait on one of these decisions.
 
 ## Work that needs a human or hardware
 

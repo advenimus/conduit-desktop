@@ -1,0 +1,68 @@
+// What Conduit tells the user about their Claude Code or Codex install: help to install, update or sign
+// in, and whether a chat may start on the version found (the tested versions are
+// supported; an older one starts no chat; a newer one starts with a note).
+
+import { TESTED_VERSIONS, type ProviderProgram, type VersionJudgement } from './provider-versions.js';
+import type { SignIn } from './sign-in.js';
+
+/** missing: no copy found; otherwise the version judgement. */
+export type InstallJudgement = VersionJudgement | 'missing';
+
+export type ChatStart = { allowed: true; note?: string } | { allowed: false; message: string };
+
+export const PROVIDER_NAMES: Record<ProviderProgram, string> = { claude: 'Claude', codex: 'Codex' };
+const PROGRAM_NAMES: Record<ProviderProgram, string> = { claude: 'Claude Code', codex: 'Codex' };
+
+const INSTALL: Record<ProviderProgram, string> = {
+  claude: 'Install Claude Code, then run `claude` in a terminal once to sign in.',
+  codex: 'Install Codex, then run `codex login` in a terminal to sign in.',
+};
+const UPDATE: Record<ProviderProgram, string> = {
+  claude: 'run `claude update` in a terminal',
+  codex: 'update it the way you installed it, for example `brew upgrade codex` or `npm install -g @openai/codex`',
+};
+const SIGN_IN: Record<ProviderProgram, string> = {
+  claude: 'Sign in by running `claude auth login` in a terminal.',
+  codex: 'Sign in by running `codex login` in a terminal.',
+};
+
+export function providerHelp(program: ProviderProgram, judgement: InstallJudgement, signIn: SignIn): string | null {
+  const tested = TESTED_VERSIONS[program];
+  if (judgement === 'missing') return INSTALL[program];
+  if (judgement === 'too-old') return `Conduit needs ${PROGRAM_NAMES[program]} ${tested} or newer. To update, ${UPDATE[program]}.`;
+  if (signIn.state === 'signed-out') return SIGN_IN[program];
+  return null;
+}
+
+export function chatStart(program: ProviderProgram, judgement: InstallJudgement, version: string | null): ChatStart {
+  const name = PROGRAM_NAMES[program];
+  const tested = TESTED_VERSIONS[program];
+  switch (judgement) {
+    case 'missing':
+      return { allowed: false, message: `${name} is not installed on this computer. ${INSTALL[program]}` };
+    case 'too-old':
+      return {
+        allowed: false,
+        message: `Conduit needs ${name} ${tested} or newer, and this computer has ${version}. To update, ${UPDATE[program]}, then start the chat again.`,
+      };
+    case 'newer':
+      return { allowed: true, note: `${name} ${version} is newer than the version Conduit was tested with (${tested}). If something in this chat looks wrong, this may be why.` };
+    case 'unknown':
+      return { allowed: true, note: `Conduit could not read the ${name} version, so it cannot say whether this version was tested.` };
+    case 'tested':
+      return { allowed: true };
+  }
+}
+
+/** The chat start's note, the first time only for this program and version; `shown` is what to save. */
+export function noteOnce(
+  start: ChatStart,
+  program: ProviderProgram,
+  version: string | null,
+  shown: string[],
+): { note: string | undefined; shown: string[] } {
+  if (!start.allowed || !start.note) return { note: undefined, shown };
+  const key = `${program}@${version ?? 'unknown'}`;
+  if (shown.includes(key)) return { note: undefined, shown };
+  return { note: start.note, shown: [...shown, key] };
+}

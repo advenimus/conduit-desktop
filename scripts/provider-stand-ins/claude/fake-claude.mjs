@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { pinnedVersions } from '../errors.mjs';
+import { authStatusJson } from './auth-status.mjs';
 import { hostMcpServers, launchDifferences, parseLaunchArgs } from './launch.mjs';
 import { materializer, replaceText } from './materialize.mjs';
 import { StdioPeer } from './stdio-peer.mjs';
@@ -39,6 +40,17 @@ function updateState(fn) {
   fn(state);
   writeState(state);
   return state;
+}
+
+if (launchArgs[0] === 'auth' && launchArgs[1] === 'status') {
+  if (!stateFile || !launchArgs.includes('--json')) {
+    process.stderr.write('[claude stand-in] only `claude auth status --json` is answered\n');
+    process.exit(2);
+  }
+  const { tapes } = updateState((s) => s.log.push({ kind: 'auth-status', args: launchArgs }));
+  const configDir = process.env.CLAUDE_CONFIG_DIR ?? '';
+  process.stdout.write(`${authStatusJson(tapes[0], { configDir, projectsDir: `${configDir}/projects` })}\n`);
+  process.exit(0);
 }
 
 const flags = parseLaunchArgs(launchArgs);

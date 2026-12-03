@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 vi.mock('../../../env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', getEnvConfig: () => ({ environment: 'preview' }) }));
 vi.mock('../../instructions.js', () => ({ getClaudeCodeAppend: () => '' }));
+vi.mock('../../providers/provider-check.js', () => ({
+  findInstall: async () => ({ path: '/Users/sam/.local/bin/claude', env: { HOME: '/Users/sam' }, chatStart: { allowed: true } }),
+}));
 
 const { ClaudeCodeEngine } = await import('../claude-code-engine.js');
 const { agentSessionTokens } = await import('../../../agent-session-tokens.js');
@@ -26,6 +29,7 @@ describe('Claude chat engine session token', () => {
         },
         close: () => {},
         supportedModels: async () => [],
+        accountInfo: async () => ({}),
       };
     };
     const session = await engine.createSession();

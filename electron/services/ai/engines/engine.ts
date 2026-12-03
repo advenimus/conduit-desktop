@@ -76,6 +76,8 @@ export type ChatEngineEvent =
   | { type: 'command_end'; id: string; exitCode?: number }
   | { type: 'approval_request'; id: string; description: string; command?: string }
   | { type: 'usage'; inputTokens: number; outputTokens: number }
+  /** How the provider is signed in, from the chat's start-up, for example "Claude subscription". */
+  | { type: 'sign_in'; label: string }
   | { type: 'error'; message: string }
   | { type: 'done' };
 

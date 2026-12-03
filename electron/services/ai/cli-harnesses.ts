@@ -5,17 +5,17 @@
  * No Electron imports, so renderer tests can compare IDs.
  */
 
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import type { EngineType } from './engines/engine.js';
+import { findProgram } from './providers/find-program.js';
+import type { ProviderProgram } from './providers/provider-versions.js';
 import { AGENT_TOKEN_ENV } from '../agent-session-tokens.js';
 import { ensureConduitServerApproved } from './agent-mcp-approval.js';
 
-const execFileAsync = promisify(execFile);
-
 export const ENGINE_TYPES: EngineType[] = ['claude-code', 'codex'];
+
+export const PROGRAMS: Record<EngineType, ProviderProgram> = { 'claude-code': 'claude', codex: 'codex' };
 
 export interface CliHarness {
   id: EngineType;
@@ -27,22 +27,18 @@ export interface CliHarness {
   command: string;
   args: string[];
   installUrl: string;
-  loginHintInstalled: string;
-  loginHintMissing: string;
   instructionFile: 'CLAUDE.md' | 'AGENTS.md';
 }
 
 const HARNESSES: Record<EngineType, CliHarness> = {
   'claude-code': {
     id: 'claude-code',
-    name: 'Claude Code',
+    name: 'Claude',
     description: "Anthropic's coding agent. Uses your Claude subscription.",
     cli: 'claude',
     command: 'claude',
     args: [],
     installUrl: 'https://code.claude.com/docs/en/setup',
-    loginHintInstalled: 'Authenticated via claude login',
-    loginHintMissing: "Run 'claude login' in your terminal to authenticate",
     instructionFile: 'CLAUDE.md',
   },
   codex: {
@@ -53,8 +49,6 @@ const HARNESSES: Record<EngineType, CliHarness> = {
     command: 'codex',
     args: [],
     installUrl: 'https://github.com/openai/codex#installing-and-running-codex-cli',
-    loginHintInstalled: 'Authenticated via codex login',
-    loginHintMissing: "Run 'codex login' in your terminal to authenticate",
     instructionFile: 'AGENTS.md',
   },
 };
@@ -147,25 +141,9 @@ export function projectMcpConfigFiles(
   return files;
 }
 
-export async function binaryVersion(bin: string): Promise<string | null> {
-  try {
-    const { stdout, stderr } = await execFileAsync(bin, ['--version'], { timeout: 5000 });
-    const text = `${stdout}${stderr}`.trim();
-    return text.length > 0 ? text : 'ok';
-  } catch {
-    return null;
-  }
-}
-
-export async function checkHarnessAvailable(id: EngineType): Promise<boolean> {
-  return (await binaryVersion(getLaunchSpec(id).command)) !== null;
-}
-
-export async function checkAllHarnessesAvailable(): Promise<Record<EngineType, boolean>> {
-  const entries = await Promise.all(
-    ENGINE_TYPES.map(async (id) => [id, await checkHarnessAvailable(id)] as const),
-  );
-  return Object.fromEntries(entries) as Record<EngineType, boolean>;
+/** Installed means found on PATH or in a known install folder, as the chat engines find it. */
+export function checkAllHarnessesAvailable(): Record<EngineType, boolean> {
+  return Object.fromEntries(ENGINE_TYPES.map((id) => [id, findProgram(PROGRAMS[id]) !== null])) as Record<EngineType, boolean>;
 }
 
 export function writeProjectMcpFiles(

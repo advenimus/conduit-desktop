@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { spawn, type ChildProcess, execFile } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface, type Interface as ReadlineInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import type {
@@ -19,6 +19,7 @@ import type {
   EngineType,
 } from './engine.js';
 import type { EngineManager } from './engine-manager.js';
+import { findInstall } from '../providers/provider-check.js';
 
 // ── Internal types ──────────────────────────────────────────────────────────
 
@@ -80,11 +81,7 @@ export class CodexEngine implements ChatEngine {
   }
 
   async isAvailable(): Promise<boolean> {
-    return new Promise((resolve) => {
-      execFile('codex', ['--version'], { timeout: 5000 }, (err) => {
-        resolve(!err);
-      });
-    });
+    return (await findInstall('codex')).chatStart.allowed;
   }
 
   async createSession(opts?: CreateSessionOptions): Promise<ChatEngineSession> {
@@ -322,11 +319,13 @@ export class CodexEngine implements ChatEngine {
       return;
     }
 
-    // Spawn codex app-server with explicit env and cwd so it works
-    // in production builds where cwd may be inside the .app bundle.
-    this.process = spawn('codex', ['--app-server'], {
+    const install = await findInstall('codex');
+    if (!install.chatStart.allowed) throw new Error(install.chatStart.message);
+
+    // Explicit cwd: in production builds the default cwd may be inside the .app bundle.
+    this.process = spawn(install.path!, ['--app-server'], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: process.env,
+      env: install.env,
       cwd: homedir(),
     });
 

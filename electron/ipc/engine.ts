@@ -9,16 +9,20 @@
 import { ipcMain, app, shell } from 'electron';
 import path from 'node:path';
 import type { AppState } from '../services/state.js';
-import type { EngineType, ChatEngineEvent, EngineModelInfo } from '../services/ai/engines/engine.js';
+import type { EngineType, ChatEngineEvent } from '../services/ai/engines/engine.js';
 import { readSettings, writeSettings } from './settings.js';
 import { getSocketPath } from '../ipc-server/server.js';
 import { getDataDir, getEnvConfig } from '../services/env-config.js';
 import {
   checkAllHarnessesAvailable,
+  ENGINE_TYPES,
   getHarness,
   isKnownEngineType,
+  PROGRAMS,
   writeProjectMcpFiles,
 } from '../services/ai/cli-harnesses.js';
+import { checkProvider, findInstall } from '../services/ai/providers/provider-check.js';
+import { noteOnce } from '../services/ai/providers/provider-help.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
 
 /**
@@ -78,37 +82,6 @@ export function registerEngineHandlers(state: AppState): void {
     } catch (err) {
       console.warn('[engine:ipc] Failed to seed model caches:', err);
     }
-
-    // Background refresh: fetch fresh models ~3s after startup
-    setTimeout(async () => {
-      const updated: Record<string, { models: EngineModelInfo[]; updatedAt: string }> = {};
-      for (const type of (['claude-code', 'codex'] as EngineType[])) {
-        try {
-          const models = await em.listModels(type, true); // forceRefresh
-          if (models.length > 0) {
-            updated[type] = { models, updatedAt: new Date().toISOString() };
-          }
-        } catch { /* non-critical */ }
-      }
-      if (Object.keys(updated).length > 0) {
-        try {
-          // Per-engine merge: only update engines that succeeded
-          const s = readSettings();
-          if (!s.cached_engine_models) s.cached_engine_models = {};
-          for (const [type, data] of Object.entries(updated)) {
-            s.cached_engine_models[type] = data;
-          }
-          writeSettings(s);
-          console.log('[engine:ipc] Background model cache refresh complete');
-        } catch { /* non-critical */ }
-
-        // Push fresh models to frontend so the UI updates without re-opening the picker
-        const win = state.getMainWindow();
-        if (win) {
-          win.webContents.send('engine:models-refreshed', updated);
-        }
-      }
-    }, 3000);
   }).catch((err) => {
     console.warn('[engine:ipc] Engine initialization error:', err);
   });
@@ -129,6 +102,13 @@ export function registerEngineHandlers(state: AppState): void {
 
   ipcMain.handle('engine_check_availability', async () => {
     return checkAllHarnessesAvailable();
+  });
+
+  // Where each provider program is, its version against the tested one, and how it is signed in.
+  // Runs the user's programs, so only when asked (Settings, AI), never at startup.
+  ipcMain.handle('provider_status', async () => {
+    const statuses = await Promise.all(ENGINE_TYPES.map(async (type) => [type, await checkProvider(PROGRAMS[type])] as const));
+    return Object.fromEntries(statuses);
   });
 
   ipcMain.handle('engine_open_install_docs', async (_e, args: { engineType: EngineType }) => {
@@ -179,6 +159,14 @@ export function registerEngineHandlers(state: AppState): void {
       throw new Error(`Invalid engine type: ${engineType}`);
     }
 
+    const install = await findInstall(PROGRAMS[engineType]);
+    if (!install.chatStart.allowed) throw new Error(install.chatStart.message);
+    const settingsNow = readSettings();
+    const { note: versionNote, shown } = noteOnce(
+      install.chatStart, PROGRAMS[engineType], install.version, settingsNow.provider_version_notes_shown ?? [],
+    );
+    if (versionNote) writeSettings({ ...settingsNow, provider_version_notes_shown: shown });
+
     // Resolve working directory with same priority as terminal agent:
     // 1. Explicit cwd arg (if provided and exists)
     // 2. default_working_directory from settings (if set and exists)
@@ -195,7 +183,7 @@ export function registerEngineHandlers(state: AppState): void {
     }
 
     const session = await em.createSession(engineType, { model, workingDirectory });
-    return session;
+    return versionNote ? { ...session, versionNote } : session;
   });
 
   ipcMain.handle('engine_destroy_session', async (_e, args) => {

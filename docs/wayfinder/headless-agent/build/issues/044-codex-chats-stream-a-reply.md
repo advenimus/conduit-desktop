@@ -1,10 +1,10 @@
 # 044: Codex chats stream a reply
 
-**What to build:** Design decision needed from the owner first: Which Claude Code and Codex versions are supported, and how that is shown to the user. (Decision D4 in the build README.) Conduit finds the user's own Codex, checks its version, and runs one app-server that serves many chats. Each chat is attached to Conduit's tools under a name that cannot collide with the user's own entry, and the reply streams into the middle pane.
+**What to build:** Owner decision D4: Conduit supports the Claude Code and Codex versions the provider stand-ins were recorded against (Claude Code 2.1.335 with Agent SDK 0.3.335; Codex 0.173.0). On a version older than the oldest tested one it refuses to start a chat, with a plain message naming the version needed and how to update. On a newer, untested version it starts the chat and shows a quiet note once. Settings, AI shows each program's version against the tested one. (decided by default on 2026-12-03 while the owner was away; the owner may revisit) Conduit finds the user's own Codex, checks its version, and runs one app-server that serves many chats. Each chat is attached to Conduit's tools under a name that cannot collide with the user's own entry, and the reply streams into the middle pane.
 
 **Blocked by:** 033 (Provider stand-ins), 034 (Live suite skeleton: chats), 035 (Claude install check and sign-in method)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 3: Native Claude and Codex chats
 

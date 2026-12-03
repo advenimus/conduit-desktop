@@ -1,0 +1,122 @@
+// @vitest-environment node
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkProvider } from '../provider-check.js';
+
+interface StandIn {
+  dir: string;
+  executable: string;
+  state(): { diverged: string | null; log: Array<Record<string, unknown>>; position: Record<string, number> };
+  close(): void;
+}
+const { createClaudeStandIn, createCodexStandIn } = (await import('../../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
+  createClaudeStandIn(opts: { tapes: string[] }): StandIn;
+  createCodexStandIn(opts: { tapes: string[] }): StandIn;
+};
+
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  for (const c of cleanups.splice(0)) c();
+});
+
+function track<T extends StandIn>(s: T): T {
+  cleanups.push(() => s.close());
+  return s;
+}
+
+function emptyHome(): string {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-provider-home-')));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** A machine where the only copy of the program is the stand-in, on PATH. */
+function machine(standIn: StandIn, extra: Record<string, string> = {}) {
+  return { env: { PATH: path.dirname(standIn.executable), HOME: emptyHome(), ...extra }, systemFolders: [] };
+}
+
+describe("checking the user's own Claude Code", () => {
+  it('reports where it is, its version against the tested one, and the Claude subscription it is signed in with', async () => {
+    const claude = track(createClaudeStandIn({ tapes: ['ask-allow-deny'] }));
+    const status = await checkProvider('claude', machine(claude));
+    expect(status).toMatchObject({
+      program: 'claude',
+      name: 'Claude',
+      path: claude.executable,
+      version: '2.1.335',
+      testedVersion: '2.1.335',
+      judgement: 'tested',
+      signIn: { state: 'signed-in', method: 'subscription' },
+      signInLabel: 'Claude subscription',
+      chatStart: { allowed: true },
+    });
+    expect(claude.state().diverged).toBeNull();
+  });
+
+  it('starts no chat process to check the sign-in', async () => {
+    const claude = track(createClaudeStandIn({ tapes: ['ask-allow-deny'] }));
+    await checkProvider('claude', machine(claude));
+    const state = claude.state();
+    expect(state.log.map((e) => e.kind)).toEqual(['auth-status']);
+    expect(state.position.segment).toBe(0);
+  });
+
+  it('runs the program without a stray API key from the parent environment', async () => {
+    const home = emptyHome();
+    const seen = path.join(home, 'env-seen');
+    const claude = path.join(home, '.local', 'bin', 'claude');
+    fs.mkdirSync(path.dirname(claude), { recursive: true });
+    fs.writeFileSync(claude, `#!/bin/sh\nenv >> '${seen}'\necho '2.1.335 (Claude Code)'\n`, { mode: 0o755 });
+    const status = await checkProvider('claude', {
+      env: { PATH: '/usr/bin:/bin', HOME: home, ANTHROPIC_API_KEY: 'sk-ant-stray', CLAUDE_CODE_OAUTH_TOKEN: 'stray' },
+      home,
+      systemFolders: [],
+    });
+    expect(status.path).toBe(claude);
+    const env = fs.readFileSync(seen, 'utf8');
+    expect(env).toContain(`HOME=${home}`);
+    expect(env).not.toMatch(/ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|stray/);
+  });
+
+  it('never passes on the email or organisation the program reports', async () => {
+    const claude = track(createClaudeStandIn({ tapes: ['ask-allow-deny'] }));
+    const status = await checkProvider('claude', machine(claude));
+    expect(JSON.stringify(status)).not.toMatch(/<email>|<org id>|<organisation>/);
+  });
+
+  it('shows install help when no copy is found', async () => {
+    const status = await checkProvider('claude', { env: { PATH: '' }, home: emptyHome(), systemFolders: [] });
+    expect(status).toMatchObject({ path: null, version: null, judgement: 'missing', signIn: { state: 'unknown' } });
+    expect(status.help).toMatch(/Install Claude Code/);
+    expect(status.chatStart).toEqual({ allowed: false, message: expect.stringMatching(/Claude Code is not installed/) });
+  });
+});
+
+describe("checking the user's own Codex", () => {
+  it('reports where it is, its version, and the ChatGPT plan it is signed in with', async () => {
+    const codex = track(createCodexStandIn({ tapes: ['account-read-chatgpt'] }));
+    const status = await checkProvider('codex', machine(codex));
+    expect(status).toMatchObject({
+      program: 'codex',
+      name: 'Codex',
+      path: codex.executable,
+      version: '0.173.0',
+      judgement: 'tested',
+      signIn: { state: 'signed-in', method: 'subscription' },
+      signInLabel: 'ChatGPT plan',
+      help: null,
+    });
+    expect(JSON.stringify(status)).not.toMatch(/<email>|<user id>/);
+    expect(codex.state().diverged).toBeNull();
+  });
+
+  it('reports a Codex with no working sign-in as signed out, with help to sign in', async () => {
+    const codex = track(createCodexStandIn({ tapes: ['account-read-signed-out'] }));
+    const status = await checkProvider('codex', machine(codex));
+    expect(status.signIn).toEqual({ state: 'signed-out' });
+    expect(status.help).toMatch(/codex login/);
+    expect(codex.state().diverged).toBeNull();
+  });
+});

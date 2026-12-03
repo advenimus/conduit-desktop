@@ -60,14 +60,20 @@ describe("ChatPanel body (spec 3.7, R3-AI)", () => {
   it("keeps the empty state texts with the model in the link color", async () => {
     useAiStore.setState({ pendingEngineModel: "claude-opus-4" });
     await renderPanel();
-    expect(screen.getByText("Claude Code Agent")).toBeInTheDocument();
+    expect(screen.getByText("Claude Agent")).toBeInTheDocument();
     expect(screen.getByText("claude-opus-4", { selector: "p" })).toHaveClass("text-link");
     expect(screen.getByText("Send a message to start an agent session with MCP tool access")).toBeInTheDocument();
   });
 
+  it("shows how the chat's provider is signed in, from the chat's start-up", async () => {
+    useAiStore.setState({ activeEngineSessionId: "s-1", engineSignInLabel: "Claude subscription" });
+    await renderPanel();
+    expect(screen.getByText("Signed in with Claude subscription")).toBeInTheDocument();
+  });
+
   it("keeps the input: placeholder, a named send button, disabled while empty", async () => {
     await renderPanel();
-    const field = screen.getByPlaceholderText("Message Claude Code... (type / then Enter for commands)");
+    const field = screen.getByPlaceholderText("Message Claude... (type / then Enter for commands)");
     expect(field.tagName).toBe("TEXTAREA");
     expect(field).toHaveClass("bg-input", "border-input-border");
     const send = screen.getByRole("button", { name: "Send message" });
@@ -86,7 +92,7 @@ describe("ChatPanel body (spec 3.7, R3-AI)", () => {
     expect(stop).toHaveClass("bg-btn-danger");
     fireEvent.click(stop);
     expect(useAiStore.getState().cancelEngineMessage).toHaveBeenCalled();
-    expect(screen.getByText("Claude Code is thinking...")).toBeInTheDocument();
+    expect(screen.getByText("Claude is thinking...")).toBeInTheDocument();
   });
 
   it("renders messages with named edit and regenerate buttons revealed by opacity only", async () => {
@@ -142,7 +148,7 @@ describe("ChatPanel body (spec 3.7, R3-AI)", () => {
       return Promise.resolve(null);
     });
     render(<ChatPanel />);
-    expect(await screen.findByText("Starting Claude Code...")).toBeInTheDocument();
+    expect(await screen.findByText("Starting Claude...")).toBeInTheDocument();
     await act(async () => reject(new Error("claude not found")));
     expect(screen.getByText("Failed to start terminal")).toBeInTheDocument();
     expect(screen.getByText("claude not found")).toBeInTheDocument();

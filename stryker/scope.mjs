@@ -54,6 +54,8 @@ export const securityParts = [
   'src/components/vault-panel/panel-vaults.ts',
   'src/components/entries/treeDrag.ts',
   'electron/ipc/personal-target.ts',
+  'electron/services/ai/providers/provider-env.ts',
+  'electron/services/ai/providers/sign-in.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

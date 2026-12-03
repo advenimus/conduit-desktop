@@ -131,8 +131,15 @@ real provider.
 | `resume-part1`, `resume-part2`, `fork-rewind` | Resume in a new process, then a fork at turn 1 |
 | `process-dies-mid-approval-part1`, `-part2` | Killed with a question open, then the restart |
 | `signed-out` | The real provider with an expired sign-in |
+| `account-read-signed-out`, `account-read-chatgpt` | Constructed from `signed-out`: the install check's `initialize` and `account/read` alone, answered with no login and with a ChatGPT login |
 
 A constructed recording has `"constructed": true` in its header and says what it was built from.
+
+The Claude stand-in also answers `claude auth status --json`, which the install check runs. That
+answer is not recorded: it is built from the first recording's sign-in (its `accountInfo` note, the
+init message's `apiKeySource`, the results' login end date) in the field layout Claude Code 2.1.335
+writes for that command, with placeholders for the email and organisation. It does not use up a
+recorded process.
 
 Not recorded yet: Codex `config/read` (it was left out because it carries the user's whole config),
 `item/commandExecution/requestApproval` and `item/permissions/requestApproval` (they do not occur

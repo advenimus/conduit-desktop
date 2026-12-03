@@ -88,6 +88,8 @@ export interface AppSettings {
   local_backup_retention_days: number;
   // Cached engine models for instant /model on cold start
   cached_engine_models?: Record<string, { models: import('../services/ai/engines/engine.js').EngineModelInfo[]; updatedAt: string }>;
+  // Untested provider versions whose note a chat start already showed, as "claude@2.2.0"
+  provider_version_notes_shown?: string[];
   // Vault Hub: last-used vault context for auto-connect on launch
   last_vault_type: 'personal' | 'team' | null;
   last_team_vault_id: string | null;

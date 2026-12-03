@@ -3,7 +3,7 @@ import { invoke } from "../../../lib/electron";
 import { useAiStore } from "../../../stores/aiStore";
 import McpSetupDialog from "../../ai/McpSetupDialog";
 import EngineLogo from "../../ai/EngineLogo";
-import { EngineStatusRow } from "../SettingsHelpers";
+import ProviderStatusList from "../ProviderStatusList";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { AI_HARNESSES } from "../../../lib/ai-harnesses";
@@ -154,20 +154,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
         />
       </div>
 
-      <div className="space-y-2 border-t border-divider pt-4">
-        <label className={`${SECTION_LABEL} mb-2`}>Engine Status</label>
-        {AI_HARNESSES.map((harness) => {
-          const available = engineAvailability?.[harness.id] ?? false;
-          return (
-            <EngineStatusRow
-              key={harness.id}
-              label={harness.name}
-              available={available}
-              description={available ? harness.loginHintInstalled : harness.loginHintMissing}
-            />
-          );
-        })}
-      </div>
+      <ProviderStatusList />
 
       {showMcpSetup && <McpSetupDialog onClose={() => setShowMcpSetup(false)} />}
     </div>

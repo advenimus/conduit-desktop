@@ -1,4 +1,3 @@
-import { CheckIcon, AlertTriangleIcon } from "../../lib/icons";
 import { EmptyState } from "../ui";
 import type { RdpGlobalDefaults, WebGlobalDefaults, TerminalGlobalDefaults, SshGlobalDefaults } from "../../types/entry";
 import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "../../types/entry";
@@ -88,23 +87,6 @@ export function formatFileSize(bytes: number): string {
   if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
   if (bytes >= 1_024) return `${(bytes / 1_024).toFixed(0)} KB`;
   return `${bytes} B`;
-}
-
-export function EngineStatusRow({ label, available, description }: { label: string; available: boolean; description: string }) {
-  return (
-    <div className="flex items-center gap-3 py-1.5">
-      <div className={`size-2 shrink-0 rounded-full ${available ? "bg-success" : "bg-ink-faint"}`} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-label font-semibold text-ink">{label}</span>
-          {available
-            ? <CheckIcon size={12} className="text-success" />
-            : <AlertTriangleIcon size={12} className="text-ink-faint" />}
-        </div>
-        <p className="truncate text-meta text-ink-muted">{description}</p>
-      </div>
-    </div>
-  );
 }
 
 function usageTone(isExhausted: boolean, isWarning: boolean): { bar: string; text: string } {

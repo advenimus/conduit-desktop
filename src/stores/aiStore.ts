@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { invoke, listen, type UnlistenFn } from "../lib/electron";
 import { type EngineType, getHarness } from "../lib/ai-harnesses";
+import { toast } from "../components/common/Toast";
 
 export type { EngineType };
 
@@ -48,6 +49,8 @@ export interface EngineSessionInfo {
   model?: string;
   workingDirectory?: string;
   createdAt: string;
+  /** A newer, untested provider version: said once, when the first chat on it starts. */
+  versionNote?: string;
 }
 
 export interface EngineModelInfo {
@@ -71,6 +74,8 @@ interface AiState {
   engineStreamingBlocks: MessageBlock[];
   engineLoading: boolean;
   engineTokenUsage: { inputTokens: number; outputTokens: number };
+  /** How the chat's provider is signed in, from its start-up, for example "Claude subscription". */
+  engineSignInLabel: string | null;
   showModelPicker: boolean;
   engineModelOptions: EngineModelInfo[];
 
@@ -146,6 +151,7 @@ export const useAiStore = create<AiState>((set, get) => ({
   engineStreamingBlocks: [],
   engineLoading: false,
   engineTokenUsage: { inputTokens: 0, outputTokens: 0 },
+  engineSignInLabel: null,
   showModelPicker: false,
   engineModelOptions: [],
   pendingEngineModel: null,
@@ -265,6 +271,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       model,
       workingDirectory: opts?.workingDirectory,
     });
+    if (session.versionNote) toast.info(session.versionNote);
     set((s) => ({
       engineSessions: [...s.engineSessions, session],
       activeEngineSessionId: session.id,
@@ -272,6 +279,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       engineStreamingBlocks: [],
       engineLoading: false,
       engineTokenUsage: { inputTokens: 0, outputTokens: 0 },
+      engineSignInLabel: null,
       pendingEngineModel: null,
     }));
     return session.id;
@@ -589,6 +597,7 @@ interface EngineStreamPayload {
     message?: string;
     inputTokens?: number;
     outputTokens?: number;
+    label?: string;
   };
 }
 
@@ -731,6 +740,11 @@ export function initEngineStreamListener() {
             status: 'pending' as const,
           }],
         }));
+        break;
+      }
+
+      case 'sign_in': {
+        useAiStore.setState({ engineSignInLabel: engineEvent.label ?? null });
         break;
       }
 

@@ -7,26 +7,20 @@ export interface AiHarnessInfo {
   name: string;
   description: string;
   cli: string;
-  loginHintInstalled: string;
-  loginHintMissing: string;
 }
 
 const HARNESSES: Record<EngineType, AiHarnessInfo> = {
   "claude-code": {
     id: "claude-code",
-    name: "Claude Code",
+    name: "Claude",
     description: "Anthropic's coding agent. Uses your Claude subscription.",
     cli: "claude",
-    loginHintInstalled: "Authenticated via claude login",
-    loginHintMissing: "Run 'claude login' in your terminal to authenticate",
   },
   codex: {
     id: "codex",
     name: "Codex",
     description: "OpenAI's coding agent. Uses your ChatGPT or API plan.",
     cli: "codex",
-    loginHintInstalled: "Authenticated via codex login",
-    loginHintMissing: "Run 'codex login' in your terminal to authenticate",
   },
 };
 

@@ -1,10 +1,10 @@
 # 035: Claude install check and sign-in method
 
-**What to build:** Design decision needed from the owner first: Which Claude Code and Codex versions are supported, and how that is shown to the user. (Decision D4 in the build README.) Conduit finds the user's own Claude Code install, checks its version against the supported range, and shows install help when none is found. It builds the agent's environment by hand, so a stray API key in the user's environment cannot silently beat their subscription, and it shows which sign-in method is active.
+**What to build:** Owner decision D4: Conduit supports the Claude Code and Codex versions the provider stand-ins were recorded against (Claude Code 2.1.335 with Agent SDK 0.3.335; Codex 0.173.0). On a version older than the oldest tested one it refuses to start a chat, with a plain message naming the version needed and how to update. On a newer, untested version it starts the chat and shows a quiet note once. Settings, AI shows each program's version against the tested one. (decided by default on 2026-12-03 while the owner was away; the owner may revisit) Conduit finds the user's own Claude Code install, checks its version against the supported range, and shows install help when none is found. It builds the agent's environment by hand, so a stray API key in the user's environment cannot silently beat their subscription, and it shows which sign-in method is active.
 
 **Blocked by:** 025 (New shell layout), 033 (Provider stand-ins)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 3: Native Claude and Codex chats
 

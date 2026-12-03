@@ -110,7 +110,7 @@ describe("ChatPanel agent panes", () => {
     await waitFor(() => expect(shown()).toHaveLength(3));
 
     const middle = document.querySelector<HTMLElement>(`[data-agent-pane="${created[1].paneId}"]`)!;
-    fireEvent.click(within(middle).getByRole("button", { name: "Close Claude Code agent" }));
+    fireEvent.click(within(middle).getByRole("button", { name: "Close Claude agent" }));
 
     await waitFor(() => expect(closed()).toEqual(["term-2"]));
     expect(shown()).toEqual(["term-1", "term-3"]);
@@ -127,7 +127,7 @@ describe("ChatPanel agent panes", () => {
     useAiStore.setState({ pendingEngineModel: "claude-opus-4" });
     await renderPanel();
     await waitFor(() => expect(created).toHaveLength(1));
-    expect(screen.getByTitle("Switch engine for this session")).toHaveTextContent("Claude Code");
+    expect(screen.getByTitle("Switch engine for this session")).toHaveTextContent("Claude");
     expect(screen.getByTitle("Model: claude-opus-4 (click to change)")).toBeInTheDocument();
     expect(screen.queryByTitle(/^Switch this agent's engine/)).toBeNull();
 
@@ -217,7 +217,7 @@ describe("ChatPanel agent panes", () => {
     holdCreates = true;
     fireEvent.click(plus());
     await waitFor(() => expect(pendingCreates).toHaveLength(1));
-    expect(screen.getByText("Starting Claude Code...")).toBeInTheDocument();
+    expect(screen.getByText("Starting Claude...")).toBeInTheDocument();
 
     fireEvent.click(closeButtons()[1]);
     await act(async () => pendingCreates[0]());

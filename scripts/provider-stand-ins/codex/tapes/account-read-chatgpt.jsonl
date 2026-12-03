@@ -1,0 +1,7 @@
+{"recording":"account-read-chatgpt","codex":"codex-cli 0.173.0","transport":"codex app-server over stdio, one JSON object per line","recorded":"2026-12-03","model":"none: no turn is started","note":"Constructed from signed-out: the same sign-in check answered with a ChatGPT login. The account fields follow Account::Chatgpt in the 0.173.0 app-server protocol source (email, planType, workspaceName); their values are placeholders.","constructed":true,"constructedFrom":"signed-out"}
+{"t":4,"dir":"out","msg":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"conduit_spike","title":"Conduit spike","version":"0.0.1"},"capabilities":{"experimentalApi":true,"requestAttestation":false}}}}
+{"t":431,"dir":"in","msg":{"id":1,"result":{"userAgent":"conduit_spike/0.173.0 (<os and terminal>)","codexHome":"<home>/.codex","platformFamily":"unix","platformOs":"macos"}}}
+{"t":432,"dir":"out","msg":{"method":"initialized"}}
+{"t":433,"dir":"out","msg":{"id":2,"method":"account/read","params":{"refreshToken":false}}}
+{"t":435,"dir":"in","msg":{"id":2,"result":{"account":{"type":"chatgpt","email":"<email>","planType":"plus","workspaceName":null},"userId":"<user id>","requiresOpenaiAuth":true,"workspaceRouting":null}}}
+{"t":440,"dir":"exit","msg":{"code":0,"sig":null}}

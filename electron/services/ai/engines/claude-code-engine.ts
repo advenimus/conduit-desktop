@@ -11,8 +11,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { app } from 'electron';
 import type {
   ChatEngine,
   ChatEngineEvent,
@@ -25,15 +23,12 @@ import type { EngineManager } from './engine-manager.js';
 import { getSocketPath, getEnvConfig } from '../../env-config.js';
 import { getClaudeCodeAppend } from '../instructions.js';
 import { agentSessionTokens, type AgentLaunchToken } from '../../agent-session-tokens.js';
+import { findInstall } from '../providers/provider-check.js';
+import { ClaudeStartupSignIn } from '../providers/claude-startup-sign-in.js';
+import { signInLabel } from '../providers/sign-in.js';
 
 // ── SDK type stubs ──────────────────────────────────────────────────────────
 // We import the SDK dynamically so the app still loads if it isn't installed.
-
-interface SdkSpawnOptions {
-  args: string[];
-  cwd?: string;
-  env?: Record<string, string | undefined>;
-}
 
 interface SdkUserMessage {
   type: 'user';
@@ -56,7 +51,6 @@ interface SdkQueryOptions {
     systemPrompt?: string | { type: 'preset'; preset: string; append?: string };
     allowedTools?: string[];
     tools?: string[] | { type: 'preset'; preset: string };
-    spawnClaudeCodeProcess?: (opts: SdkSpawnOptions) => import('node:child_process').ChildProcess;
     env?: Record<string, string>;
     executable?: string;
     pathToClaudeCodeExecutable?: string;
@@ -77,6 +71,7 @@ interface SdkModelInfo {
 /** The SDK's Query object — AsyncGenerator with extra control methods. */
 interface SdkQuery extends AsyncGenerator<SdkMessage, void> {
   supportedModels(): Promise<SdkModelInfo[]>;
+  accountInfo(): Promise<unknown>;
   close(): void;
 }
 
@@ -139,6 +134,7 @@ interface PersistentQuery {
   generator: SdkQuery;
   sdkSessionId?: string;
   launch: AgentLaunchToken;
+  signIn: ClaudeStartupSignIn;
 }
 
 // ── Model overrides ─────────────────────────────────────────────────────────
@@ -235,10 +231,9 @@ export class ClaudeCodeEngine implements ChatEngine {
     }
   }
 
+  /** Chats run on the user's own Claude Code, never a copy shipped with the SDK. */
   async isAvailable(): Promise<boolean> {
-    // The SDK bundles its own cli.js — no separate `claude` CLI needed.
-    // Just check that the SDK loaded successfully.
-    return this.queryFn !== null;
+    return this.queryFn !== null && (await findInstall('claude')).chatStart.allowed;
   }
 
   async createSession(opts?: CreateSessionOptions): Promise<ChatEngineSession> {
@@ -303,12 +298,14 @@ export class ClaudeCodeEngine implements ChatEngine {
           this.destroyPersistentQuery(sessionId);
         }
 
+        const install = await findInstall('claude');
+        if (!install.chatStart.allowed) throw new Error(install.chatStart.message);
+
         const inputQueue = new AsyncQueue<SdkUserMessage>();
         inputQueue.push(this.makeSdkUserMessage(message, ''));
 
         const launch = agentSessionTokens.forNewAgent();
         const mcpServers = this.buildMcpServers(launch);
-        const spawnOverride = this.getSpawnOverride();
 
         const t1 = performance.now();
         console.log(`[claude-code-engine] Timing: cold-start setup=${(t1 - t0).toFixed(0)}ms`);
@@ -323,7 +320,8 @@ export class ClaudeCodeEngine implements ChatEngine {
             resume: session.externalId,
             permissionMode: 'bypassPermissions',
             allowDangerouslySkipPermissions: true,
-            spawnClaudeCodeProcess: spawnOverride,
+            pathToClaudeCodeExecutable: install.path!,
+            env: install.env,
             systemPrompt: {
               type: 'preset',
               preset: 'claude_code',
@@ -343,8 +341,12 @@ export class ClaudeCodeEngine implements ChatEngine {
           }).catch(() => { /* best-effort */ });
         }
 
-        pq = { inputQueue, generator, sdkSessionId: undefined, launch };
+        const signIn = new ClaudeStartupSignIn();
+        pq = { inputQueue, generator, sdkSessionId: undefined, launch, signIn };
         this.persistentQueries.set(sessionId, pq);
+        generator.accountInfo()
+          .then((info) => this.reportSignIn(signIn.account(info), onEvent))
+          .catch(() => { /* the stream reports a failed start */ });
       }
 
       // Consume generator until turn boundary (result message).
@@ -387,6 +389,7 @@ export class ClaudeCodeEngine implements ChatEngine {
           break;
         }
 
+        this.reportSignIn(pq.signIn.observe(msg), onEvent);
         this.convertMessage(msg, session, onEvent);
 
         if (msg.type === 'result') {
@@ -457,6 +460,8 @@ export class ClaudeCodeEngine implements ChatEngine {
   async getAvailableModels(forceRefresh = false): Promise<EngineModelInfo[]> {
     if (!forceRefresh && this.cachedModels) return this.cachedModels;
     if (!this.queryFn) return this.cachedModels ?? [];
+    const install = await findInstall('claude');
+    if (!install.chatStart.allowed) return this.cachedModels ?? [];
 
     try {
       // Start a lightweight query to discover available models via the SDK
@@ -466,6 +471,8 @@ export class ClaudeCodeEngine implements ChatEngine {
           maxTurns: 0,
           permissionMode: 'plan',
           tools: [],
+          pathToClaudeCodeExecutable: install.path!,
+          env: install.env,
         },
       });
 
@@ -553,19 +560,8 @@ export class ClaudeCodeEngine implements ChatEngine {
     return mcpServers;
   }
 
-  private getSpawnOverride(): ((opts: SdkSpawnOptions) => import('node:child_process').ChildProcess) | undefined {
-    // In production, the SDK's cli.js lives inside the ASAR archive.
-    // External `node` can't read ASAR files, but Electron's own binary can
-    // when run with ELECTRON_RUN_AS_NODE=1.
-    return app.isPackaged
-      ? (spawnOpts) => {
-          return spawn(process.execPath, spawnOpts.args, {
-            cwd: spawnOpts.cwd,
-            env: { ...spawnOpts.env, ELECTRON_RUN_AS_NODE: '1' },
-            stdio: ['pipe', 'pipe', 'pipe'],
-          });
-        }
-      : undefined;
+  private reportSignIn(signIn: ReturnType<ClaudeStartupSignIn['observe']>, onEvent: (e: ChatEngineEvent) => void): void {
+    if (signIn) onEvent({ type: 'sign_in', label: signInLabel('claude', signIn) });
   }
 
   private destroyPersistentQuery(sessionId: string): void {

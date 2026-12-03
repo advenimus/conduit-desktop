@@ -33,6 +33,7 @@ export default function EngineChatView({ showPicker, onPicked, currentEngineMode
     respondToApproval,
   } = useAiStore();
   const showModelPicker = useAiStore((s) => s.showModelPicker);
+  const signInLabel = useAiStore((s) => s.engineSignInLabel);
 
   const [input, setInput] = useState("");
   const [engineEditingIndex, setEngineEditingIndex] = useState<number | null>(null);
@@ -122,6 +123,9 @@ export default function EngineChatView({ showPicker, onPicked, currentEngineMode
   return (
     <>
       <div className="flex-1 overflow-y-auto p-4 space-y-4 allow-select">
+        {hasActiveSession && signInLabel && (
+          <p data-cv-chat-sign-in="" className="text-center text-meta text-ink-faint">Signed in with {signInLabel}</p>
+        )}
         {/* First-launch picker — replaces the silent default so the user
             explicitly chooses an agent the first time. After they pick,
             this is gated off forever (change in Settings → AI → Agent). */}

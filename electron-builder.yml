@@ -24,6 +24,10 @@ files:
   - "!**/node_modules/better-sqlite3/{deps,src}/**"
   - "!**/node_modules/koffi/{src,vendor,doc}/**"
   - "!**/node_modules/@img/sharp-wasm32/**"
+  # Chats run the user's own Claude Code and Codex. The Agent SDK's optional platform packages each
+  # hold a whole Claude Code program, which the app must never ship or fall back to.
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**"
+  - "!**/node_modules/@openai/codex*/**"
 extraResources:
   - from: resources/icons/
     to: icons/
@@ -42,8 +46,8 @@ extraResources:
 afterPack: scripts/afterPack.cjs
 # Other programs must not run Conduit's signed binary with a debugger, a preload or a loose app
 # folder: that would read the secret store (saved unlocks, Quick Unlock) with no prompt
-# (docs/AUTO_UNLOCK.md 6.0). runAsNode stays on because the packaged Claude Code engine spawns
-# process.execPath with ELECTRON_RUN_AS_NODE.
+# (docs/AUTO_UNLOCK.md 6.0). runAsNode is still on, though chats no longer use it: they run the user's
+# own Claude Code, not a copy inside the app started with ELECTRON_RUN_AS_NODE.
 electronFuses:
   runAsNode: true
   enableNodeOptionsEnvironmentVariable: false
