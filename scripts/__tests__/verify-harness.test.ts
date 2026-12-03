@@ -359,6 +359,53 @@ describe('the chats suite', () => {
   });
 });
 
+describe('the scheduled suite', () => {
+  it('runs its moved clock checks on the stand-ins without the backend and lists every scheduled chat check still to build as pending', async () => {
+    const real = await runner.loadSuites();
+    const suite = real.find((s) => s.id === 'scheduled');
+    expect(suite?.optIn).toBeUndefined();
+    const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
+    expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
+      ['moved-clock-chat-replies', false],
+      ['refuses-device-without-stand-ins', false],
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
+      'run-fires-on-time',
+      'run-pauses-on-needs-you',
+      'always-ask-in-run-waits',
+      'runs-with-window-closed',
+      'catch-up-once-after-sleep',
+      'catch-up-once-after-restart',
+      'waits-on-unlock',
+      'agent-change-always-asks',
+      'user-creates-without-question',
+      'free-plan-no-runs',
+      'plan-ends-runs-stop-kept',
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
+  });
+
+  it('wraps every runnable scenario in the provider stand-ins guard', async () => {
+    const real = await runner.loadSuites();
+    const runnable = ((real.find((s) => s.id === 'scheduled')?.scenarios ?? []) as Array<Scenario & { pending?: string; run(ctx: unknown): Promise<void> }>)
+      .filter((sc) => !sc.pending && sc.id !== 'refuses-device-without-stand-ins');
+    expect(runnable.length).toBeGreaterThan(0);
+    for (const sc of runnable) {
+      const launched: string[] = [];
+      const ctx = {
+        providerStandIns: () => ({ env: { CV_PROVIDER_STAND_INS: '/run/provider-stand-ins-1/bin' } }),
+        launchDevice: async (name: string) => {
+          launched.push(name);
+          return { name, page: { url: () => '' } };
+        },
+        ui: { mainEval: async () => false },
+      };
+      await expect(sc.run(ctx), sc.id).rejects.toThrow(/provider switch/);
+      expect(launched, sc.id).toHaveLength(1);
+    }
+  });
+});
+
 const { mcpServerEnv } =(await import('../verify/lib/mcp.mjs' as string)) as {
   mcpServerEnv(device: { home: string; socketPath: string }, parentEnv: Record<string, string | undefined>): Record<string, string>;
 };

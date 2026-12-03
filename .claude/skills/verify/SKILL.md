@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, smoke, sync, terminals, trust; 138 scenarios, some pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, scheduled, smoke, sync, terminals, trust; 151 scenarios, some pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -20,6 +20,7 @@ troubleshooting:
 | `verify-mcp` (`.claude/skills/verify-mcp/SKILL.md`) | `mcp` | `npm run verify:mcp` |
 | `verify-agents` (`.claude/skills/verify-agents/SKILL.md`) | `approvals`, `external-agents` | `npm run verify:agents` |
 | `verify-chats` (`.claude/skills/verify-chats/SKILL.md`) | `chats` | `npm run verify:chats` |
+| `verify-scheduled` (`.claude/skills/verify-scheduled/SKILL.md`) | `scheduled` | `npm run verify:scheduled` |
 | `verify-trust` (`.claude/skills/verify-trust/SKILL.md`) | `trust` | `npm run verify:trust` |
 | `verify-pairing` (`.claude/skills/verify-pairing/SKILL.md`) | `pairing` | `npm run verify:pairing` |
 | `verify-ownership` (`.claude/skills/verify-ownership/SKILL.md`) | `ownership` | `npm run verify:ownership` |
@@ -60,6 +61,11 @@ not fail the run (unless `--strict`).
 **pairing** (phones paired to a host; `npm run verify:pairing`, under 30 s)
 - `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and never to another account.
 - Pending: the relay's session checks, pairing, removing remotes, the remote chat link, approving and rewinding from the remote, host states, push, the paid gate, scheduled chats from the remote.
+
+**scheduled** (scheduled chats on the provider stand-ins, with the movable clock; `npm run verify:scheduled`, under 20 s)
+- `moved-clock-chat-replies`: a stand-in chat device launched a day ahead reads the moved time, a chat replies and is dated a day ahead, and after an 8 hour sleep (suspend, then resume) it replies again.
+- `refuses-device-without-stand-ins`: a scheduled chat scenario cannot start a device without the stand-ins env, even with a moved clock.
+- Pending: a run fires on time, pauses on "needs you", always-ask in a run, runs with the window closed, catch-up once after a sleep and a restart, waiting on an unlock, agent schedule changes always ask, the user creates one with no question, the paid plan gate and a plan ending.
 
 **trust** (trusted vaults and running from the tray; `npm run verify:trust`, under a minute)
 - `close-to-tray`: closing the window keeps the app running and locks an untrusted vault (an outside program is told it is locked); the tray menu's Show Conduit opens the window again.
@@ -151,7 +157,7 @@ node scripts/verify/run.mjs --help
 
 Exit code 0 means every phase, scenario and cleanup step passed; 1 means something failed; 2 means
 bad arguments. Suites run in file-name order: approvals, backup, chats, copies, external-agents, lifecycle,
-mcp, ownership, pairing, password, resilience, smoke, startup, sync, terminals, trust (sync after the others but terminals and trust, so its `file-safety` watch also sees what the suites before it
+mcp, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust (sync after the others but terminals and trust, so its `file-safety` watch also sees what the suites before it
 left in the cloud folder). Test windows appear on screen: leave them alone.
 
 The run id looks like `20260926-163755-1596d7`; the first output line prints it. Device roots live
