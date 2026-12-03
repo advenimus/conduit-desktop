@@ -34,6 +34,10 @@ interface AuthStoreState {
   refreshProfile: () => Promise<void>;
 }
 
+function signedOutNotice(state: AuthState): boolean {
+  return !state.isAuthenticated && !state.authMode && state.user === null && !state.mfaStatus && !state.signOutReason;
+}
+
 export const useAuthStore = create<AuthStoreState>((set, get) => ({
   user: null,
   profile: null,
@@ -198,6 +202,9 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   clearError: () => set({ error: null }),
 
   handleAuthStateChanged: (state: AuthState) => {
+    // Main sends a signed-out notice on start before auth_initialize answers 'local' on another
+    // pipe; it can arrive later and must not undo the chosen local mode.
+    if (signedOutNotice(state) && get().authMode === 'local') return;
     set({
       user: state.user,
       profile: state.profile,
