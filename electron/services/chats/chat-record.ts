@@ -23,6 +23,7 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   tool_result: true,
   turn_ended: true,
   sign_in: true,
+  model: true,
   notice: true,
   ended: true,
 };

@@ -39,6 +39,20 @@ describe('what a saved chat keeps of an event', () => {
     });
   });
 
+  it('scrubs the label of what the chat was told with the first message, and the model names', () => {
+    expect(redactChatEvent({ type: 'user_message', text: 'check it', context: `About ${SECRET} in Personal` }, scrub)).toEqual({
+      type: 'user_message',
+      text: 'check it',
+      context: 'About [password: prod-web-1] in Personal',
+    });
+    expect(redactChatEvent({ type: 'model', current: SECRET, choices: [{ value: SECRET, label: 'Haiku' }] }, scrub)).toEqual({
+      type: 'model',
+      current: '[password: prod-web-1]',
+      choices: [{ value: '[password: prod-web-1]', label: 'Haiku' }],
+    });
+    expect(redactChatEvent({ type: 'model', current: null, choices: [] }, scrub)).toEqual({ type: 'model', current: null, choices: [] });
+  });
+
   it('hides inline !!secret!! values even with no vault open to scrub with', () => {
     expect(redactChatEvent({ type: 'user_message', text: 'note: !!s3cret-value!! done' }, null)).toEqual({ type: 'user_message', text: 'note: [SECRET_1] done' });
   });

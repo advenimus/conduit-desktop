@@ -333,6 +333,7 @@ describe('the chats suite', () => {
       ['provider-check-on-stand-ins', false],
       ['send-and-reply', false],
       ['codex-reply', false],
+      ['model-per-chat', false],
       ['saved-across-restart', false],
       ['refuses-device-without-stand-ins', false],
     ]);

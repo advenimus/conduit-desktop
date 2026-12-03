@@ -11,6 +11,7 @@ import { MCP_TOOL_COMMANDS } from "../mcpCommands";
 import { freezeHolders } from "../../../lib/native-freeze";
 
 const writeText = vi.fn();
+const LAUNCH = { command: "/Applications/Conduit.app/Contents/MacOS/Conduit", args: ["/opt/conduit-mcp"], env: { ELECTRON_RUN_AS_NODE: "1" } };
 
 function panel(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-dialog-content]");
@@ -21,7 +22,7 @@ function panel(): HTMLElement {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (channel: string) =>
-    channel === "engine_get_mcp_path" ? "/opt/conduit-mcp" : channel === "engine_get_socket_path" ? "/tmp/conduit.sock" : null,
+    channel === "engine_get_mcp_launch" ? LAUNCH : channel === "engine_get_socket_path" ? "/tmp/conduit.sock" : null,
   );
   writeText.mockReset();
   writeText.mockResolvedValue(undefined);
@@ -84,10 +85,19 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     const buttons = await screen.findAllByRole("button", { name: "Copy command" });
     expect(buttons).toHaveLength(MCP_TOOL_COMMANDS.length);
     const codes = [...panel().querySelectorAll("code")];
-    expect(codes.map((c) => c.textContent)).toEqual(MCP_TOOL_COMMANDS.map((t) => t.command("/opt/conduit-mcp", "/tmp/conduit.sock")));
+    expect(codes.map((c) => c.textContent)).toEqual(MCP_TOOL_COMMANDS.map((t) => t.command(LAUNCH, "/tmp/conduit.sock")));
     for (const code of codes) expect(code.parentElement).toHaveClass("bg-code");
     for (const tool of MCP_TOOL_COMMANDS) expect(screen.getByText(tool.label)).toBeInTheDocument();
     expect(buttons[0]).toHaveAttribute("title", "Copy command");
+  });
+
+  it("tells agents to start the server with Conduit's own program, so no Node.js is needed", async () => {
+    render(<McpSetupDialog onClose={() => {}} />);
+    await screen.findAllByRole("button", { name: "Copy command" });
+    for (const code of panel().querySelectorAll("code")) {
+      expect(code.textContent).toContain('-e ELECTRON_RUN_AS_NODE="1"');
+      expect(code.textContent).toMatch(/ -- "\/Applications\/Conduit\.app\/Contents\/MacOS\/Conduit" "\/opt\/conduit-mcp"$/);
+    }
   });
 
   it("copies a command, confirms with a toast and marks the button as copied", async () => {
@@ -96,7 +106,7 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     await act(async () => {
       fireEvent.click(first);
     });
-    expect(writeText).toHaveBeenCalledWith(MCP_TOOL_COMMANDS[0].command("/opt/conduit-mcp", "/tmp/conduit.sock"));
+    expect(writeText).toHaveBeenCalledWith(MCP_TOOL_COMMANDS[0].command(LAUNCH, "/tmp/conduit.sock"));
     expect(toast.success).toHaveBeenCalledWith("Command copied");
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Copy command" })[0]).toHaveClass("text-success"));
   });

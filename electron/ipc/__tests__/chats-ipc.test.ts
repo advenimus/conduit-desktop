@@ -18,7 +18,7 @@ const OLDER = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
 const NEWER = '7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10';
 
 function setup(opts: { usable?: boolean } = {}) {
-  const host = { start: vi.fn(() => 'chat-1'), send: vi.fn(async () => {}), close: vi.fn(), isOpen: vi.fn((id: string) => id === NEWER) };
+  const host = { start: vi.fn(() => 'chat-1'), send: vi.fn(async () => {}), close: vi.fn(), setModel: vi.fn(async () => {}), isOpen: vi.fn((id: string) => id === NEWER) };
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
   const secureStore = fakeSecureStore();
@@ -39,7 +39,7 @@ describe('chat IPC', () => {
   it('starts a chat on the chosen provider and returns its id', async () => {
     const { host, ipc } = setup();
     expect(await ipc.invoke('chat_start', { provider: 'claude' })).toEqual({ chatId: 'chat-1' });
-    expect(host.start).toHaveBeenCalledWith('claude');
+    expect(host.start).toHaveBeenCalledWith('claude', {});
   });
 
   it('sends a message to a chat and closes it', async () => {
@@ -107,5 +107,31 @@ describe('chat IPC', () => {
     await ipc.invoke('chat_saved_start_over');
     expect(await ipc.invoke('chat_saved_latest')).toEqual({ status: 'saved', damaged: 0, chat: null });
     expect(fs.existsSync(path.join(dir, `${OLDER}.chat`))).toBe(false);
+  });
+
+  it('starts a chat on a chosen model and with a context, checked field by field', async () => {
+    const { host, ipc } = setup();
+    const context = { kind: 'asset', asset: { id: 'e-1', name: 'nas-01', type: 'ssh', host: '10.0.0.5' }, vault: { id: 'v-1', name: 'Personal' } };
+    await ipc.invoke('chat_start', { provider: 'codex', model: 'gpt-6-luna', context });
+    expect(host.start).toHaveBeenCalledWith('codex', {
+      model: 'gpt-6-luna',
+      context: { kind: 'asset', asset: { id: 'e-1', name: 'nas-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } },
+    });
+  });
+
+  it('changes the model of a chat', async () => {
+    const { host, ipc } = setup();
+    await ipc.invoke('chat_set_model', { chatId: 'chat-1', model: 'haiku' });
+    expect(host.setModel).toHaveBeenCalledWith('chat-1', 'haiku');
+  });
+
+  it('refuses a model or context that is not well formed', async () => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_start', { provider: 'claude', model: 7 })).rejects.toThrow(/model/);
+    await expect(ipc.invoke('chat_start', { provider: 'claude', model: 'x'.repeat(200) })).rejects.toThrow(/model/);
+    await expect(ipc.invoke('chat_start', { provider: 'claude', context: { kind: 'note' } })).rejects.toThrow(/context/);
+    await expect(ipc.invoke('chat_set_model', { chatId: 'chat-1', model: '' })).rejects.toThrow(/model/);
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.setModel).not.toHaveBeenCalled();
   });
 });

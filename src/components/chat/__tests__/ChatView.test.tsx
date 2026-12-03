@@ -14,7 +14,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 import ChatView from "../ChatView";
-import { useChatStore } from "../../../stores/chatStore";
+import { startChatAbout, useChatStore } from "../../../stores/chatStore";
 import { useAuthStore } from "../../../stores/authStore";
 import type { AuthUser } from "../../../types/auth";
 
@@ -205,6 +205,18 @@ describe("saved chats in the Chat tab", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_saved_latest"));
     expect(screen.getByText("Chat with Claude")).toBeInTheDocument();
     expect(document.querySelector("[data-cv-chat-saving]")).toBeNull();
+  });
+
+  it("keeps a new chat about an asset when the Chat tab opens, leaving the saved chat saved", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents.slice(0, 3), skipped: 0, live: false } });
+    await act(() => startChatAbout({ asset: { id: "e-1", name: "nas-01", type: "ssh" }, vault: { id: "v-1", name: "Personal" } }));
+    render(<ChatView />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_saved_latest"));
+    await act(async () => {});
+    expect(document.querySelector("[data-cv-chat-context]")?.textContent).toContain("About nas-01 in Personal");
+    expect(screen.queryByText("Noted.")).not.toBeInTheDocument();
+    typeAndSend("check it");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_start", expect.objectContaining({ context: expect.objectContaining({ kind: "asset" }) })));
   });
 
   it("does not replace a chat the user started while the saved one was loading", async () => {

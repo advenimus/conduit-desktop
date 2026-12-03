@@ -17,6 +17,8 @@ import FolderDashboard from "../dashboard/FolderDashboard";
 import DashboardOverview from "../dashboard/DashboardOverview";
 import { Spinner } from "../ui";
 import ChatView from "../chat/ChatView";
+import ManualSessionBar from "../sessions/ManualSessionBar";
+import { isAsset } from "../../lib/startChatAboutAsset";
 import { dashboardViewOf } from "../../lib/dashboardSessions";
 
 interface PaneContentProps {
@@ -164,7 +166,14 @@ export default function PaneContent({ paneId, isFocused }: PaneContentProps) {
               display: session.id === paneActiveSessionId ? "flex" : "none",
             }}
           >
-            {renderSessionView(session)}
+            {isAsset(session.type) ? (
+              <div className="flex h-full w-full min-w-0 flex-col">
+                <ManualSessionBar sessionId={session.id} />
+                <div className="flex min-h-0 w-full flex-1">{renderSessionView(session)}</div>
+              </div>
+            ) : (
+              renderSessionView(session)
+            )}
           </div>
         ))}
       </>

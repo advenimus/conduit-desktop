@@ -3,6 +3,8 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ChatEvent, ChatEventEnvelope, ChatProvider } from './chat-events.js';
+import { contextLabel, withContext, type ChatContext } from './chat-context.js';
+import { keepsModel } from './chat-models.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -18,14 +20,36 @@ export interface ProviderChat {
   close(): void;
   /** A reply is in flight. */
   readonly running: boolean;
+  /** Changes the model for the next replies; absent when the provider keeps a chat on the model it started with. */
+  setModel?(model: string): Promise<void>;
 }
 
-export type ProviderChatFactory = (chatId: string, emit: (event: ChatEvent) => void) => ProviderChat;
+export interface ProviderChatOptions {
+  /** The model to start on; null leaves the choice to the provider. */
+  model: string | null;
+}
+
+export type ProviderChatFactory = (chatId: string, emit: (event: ChatEvent) => void, options: ProviderChatOptions) => ProviderChat;
+
+export interface ChatStartOptions {
+  /** The model to start on; absent or null leaves the choice to the provider. */
+  model?: string | null;
+  /** Told to the chat ahead of the user's first message. */
+  context?: ChatContext;
+}
+
+/** A context waiting for the chat's first message, and that message as the provider got it once sent. */
+interface FirstMessage {
+  context: ChatContext;
+  sent: { asSent: string; text: string } | null;
+}
 
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
 export class ChatHost {
   private readonly chats = new Map<string, ProviderChat>();
+  private readonly firstMessages = new Map<string, FirstMessage>();
+  private readonly providers = new Map<string, ChatProvider>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -35,12 +59,15 @@ export class ChatHost {
     private readonly onStart: (chatId: string, provider: ChatProvider) => void = () => {},
   ) {}
 
-  start(provider: ChatProvider): string {
+  start(provider: ChatProvider, options: ChatStartOptions = {}): string {
     const factory = this.factories[provider];
     if (!factory) throw new Error(`${PROVIDER_NAMES[provider]} chats are not available in this version of Conduit.`);
     const chatId = this.newId();
     this.onStart(chatId, provider);
-    this.chats.set(chatId, factory(chatId, (event) => this.publish({ chatId, event })));
+    if (options.context) this.firstMessages.set(chatId, { context: options.context, sent: null });
+    this.providers.set(chatId, provider);
+    const emit = (event: ChatEvent) => this.publish({ chatId, event: this.shown(chatId, event) });
+    this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
     return chatId;
   }
 
@@ -48,8 +75,37 @@ export class ChatHost {
     return this.chats.has(chatId);
   }
 
+  /** The provider a chat started on; it never changes. */
+  providerOf(chatId: string): ChatProvider {
+    this.open(chatId);
+    return this.providers.get(chatId)!;
+  }
+
+  async setModel(chatId: string, model: string): Promise<void> {
+    const chat = this.open(chatId);
+    if (!chat.setModel) throw new Error(keepsModel(this.providerOf(chatId)));
+    await chat.setModel(model);
+  }
+
   async send(chatId: string, text: string): Promise<void> {
-    await this.open(chatId).send(text);
+    const chat = this.open(chatId);
+    const first = this.firstMessages.get(chatId);
+    if (!first) return chat.send(text);
+    const asSent = withContext(first.context, text);
+    first.sent = { asSent, text };
+    try {
+      await chat.send(asSent);
+    } finally {
+      first.sent = null;
+    }
+  }
+
+  /** The first message as the user wrote it, with the context's label; the context is then told. */
+  private shown(chatId: string, event: ChatEvent): ChatEvent {
+    const first = this.firstMessages.get(chatId);
+    if (event.type !== 'user_message' || !first?.sent || event.text !== first.sent.asSent) return event;
+    this.firstMessages.delete(chatId);
+    return { type: 'user_message', text: first.sent.text, context: contextLabel(first.context) };
   }
 
   async interrupt(chatId: string): Promise<void> {
@@ -65,6 +121,8 @@ export class ChatHost {
   close(chatId: string): void {
     const chat = this.chats.get(chatId);
     this.chats.delete(chatId);
+    this.firstMessages.delete(chatId);
+    this.providers.delete(chatId);
     chat?.close();
   }
 

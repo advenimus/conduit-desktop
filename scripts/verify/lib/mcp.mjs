@@ -46,6 +46,38 @@ export function mcpServerEnv(device, parentEnv = process.env) {
   };
 }
 
+/** The PATH of an app opened from Finder or the Dock: no Node.js on it. */
+const PATH_WITHOUT_NODE = '/usr/bin:/bin:/usr/sbin:/sbin';
+
+/**
+ * Starts the MCP server config the app handed a provider (`command`, `args` and the names of its `env`)
+ * the way the provider would, with no Node.js on the PATH, against `device`, and lists its tools.
+ * The stand-ins' logs hide env values, so the known ones are filled back in. Returns the tool count.
+ */
+export async function startServerWithoutNode(device, server) {
+  const { Client } = mcpRequire('@modelcontextprotocol/sdk/client/index.js');
+  const { StdioClientTransport } = mcpRequire('@modelcontextprotocol/sdk/client/stdio.js');
+  const names = Object.keys(server.env ?? {});
+  const env = {
+    PATH: PATH_WITHOUT_NODE,
+    HOME: device.home,
+    CONDUIT_ENV: 'preview',
+    CONDUIT_SOCKET_PATH: device.socketPath,
+    ...(names.includes('ELECTRON_RUN_AS_NODE') ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+  };
+  const logFile = device.run.logPath(`${device.name}.mcp-no-node.log`);
+  const transport = new StdioClientTransport({ command: server.command, args: server.args ?? [], cwd: device.root, env, stderr: 'pipe' });
+  transport.stderr?.on('data', (chunk) => fs.appendFileSync(logFile, redact(chunk.toString())));
+  const client = new Client({ name: 'conduit-verify-no-node', version: '1.0.0' });
+  try {
+    await withTimeout(client.connect(transport), 30_000, `${device.name}: start the chat's MCP server with no Node.js on PATH`);
+    const { tools } = await withTimeout(client.listTools(), 30_000, `${device.name}: list the chat server's tools`);
+    return tools.length;
+  } finally {
+    await client.close().catch(() => {});
+  }
+}
+
 /**
  * Connects an MCP client to `device` (it must be running). The server runs from the device's
  * launcher/mcp link, so no Conduit build's stale-MCP reaper matches it.

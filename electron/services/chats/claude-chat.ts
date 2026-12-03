@@ -7,7 +7,7 @@ import type { AgentLaunchToken } from '../agent-session-tokens.js';
 import type { ChatStart } from '../ai/providers/provider-help.js';
 import { ClaudeStartupSignIn } from '../ai/providers/claude-startup-sign-in.js';
 import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
-import type { ChatEvent } from './chat-events.js';
+import type { ChatEvent, ModelChoice } from './chat-events.js';
 import { ClaudeStream } from './claude-stream.js';
 import { InputQueue } from './input-queue.js';
 import type { ProviderChat } from './chat-host.js';
@@ -22,6 +22,8 @@ export interface ClaudeChatDeps {
   /** The chat's own empty working folder. */
   workDir: string;
   instructions: string;
+  /** The model to start on; absent or null leaves the choice to Claude Code. */
+  model?: string | null;
 }
 
 /** The MCP server name Claude sees; its tools read mcp__conduit__<tool>. */
@@ -35,6 +37,8 @@ const refuseToolCall: CanUseTool = async () => ({ behavior: 'deny', message: REF
 const NO_TOOLS = "Conduit's tools are not available right now, so the chat cannot start.";
 const STOPPED = 'Claude stopped. Start a new chat to go on.';
 const ENDED = 'This chat has ended. Start a new chat to go on.';
+const NOT_STARTED = 'The model can change once the chat has started.';
+const NOT_OFFERED = 'Claude does not offer that model in this chat.';
 
 interface Running {
   input: InputQueue<SDKUserMessage>;
@@ -47,11 +51,16 @@ export class ClaudeChat implements ProviderChat {
   private turnRunning = false;
   private ended = false;
   private closing = false;
+  private model: string | null;
+  /** The models the chat's own Claude Code listed when it started. */
+  private choices: ModelChoice[] = [];
 
   constructor(
     private readonly deps: ClaudeChatDeps,
     private readonly emit: (event: ChatEvent) => void,
-  ) {}
+  ) {
+    this.model = deps.model ?? null;
+  }
 
   /** A turn is in flight. */
   get running(): boolean {
@@ -65,6 +74,16 @@ export class ClaudeChat implements ProviderChat {
     this.turnRunning = true;
     running.input.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null } as SDKUserMessage);
     this.emit({ type: 'user_message', text });
+  }
+
+  /** Changes the model for the next replies, to one the chat's Claude Code listed. */
+  async setModel(model: string): Promise<void> {
+    if (this.ended) throw new Error(ENDED);
+    if (!this.process) throw new Error(NOT_STARTED);
+    if (!this.choices.some((c) => c.value === model)) throw new Error(NOT_OFFERED);
+    await this.process.query.setModel(model);
+    this.model = model;
+    this.emit({ type: 'model', current: model, choices: this.choices });
   }
 
   async interrupt(): Promise<void> {
@@ -117,6 +136,7 @@ export class ClaudeChat implements ProviderChat {
       canUseTool: refuseToolCall,
       includePartialMessages: true,
       systemPrompt: this.deps.instructions,
+      ...(this.model !== null ? { model: this.model } : {}),
     };
   }
 
@@ -127,6 +147,14 @@ export class ClaudeChat implements ProviderChat {
       if (changed) this.emit({ type: 'sign_in', label: signInLabel('claude', changed) });
     };
     running.query.accountInfo().then((info) => showSignIn(signIn.account(info)), () => {});
+    // The list comes from the start-up answer of the chat's own process: no settings, no extra request.
+    running.query.supportedModels().then(
+      (models) => {
+        this.choices = models.map((m) => ({ value: m.value, label: m.displayName, description: m.description }));
+        if (this.choices.length > 0) this.emit({ type: 'model', current: this.model, choices: this.choices });
+      },
+      (err) => console.warn('[claude-chat] Claude Code did not list its models:', err),
+    );
     let lastTurnFailed = false;
     try {
       for await (const msg of running.query as AsyncIterable<SDKMessage>) {

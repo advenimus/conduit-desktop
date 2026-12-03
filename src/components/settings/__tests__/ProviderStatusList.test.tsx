@@ -17,6 +17,7 @@ function status(over: Partial<ProviderStatus>): ProviderStatus {
     signIn: { state: "signed-in", method: "subscription" },
     signInLabel: "Claude subscription",
     help: null,
+    ownKeyHelp: null,
     chatStart: { allowed: true },
     ...over,
   };
@@ -66,6 +67,20 @@ describe("the provider status list in Settings, AI", () => {
     expect(within(claude).getByText("Version 2.1.300, needs 2.1.335 or newer")).toBeTruthy();
     expect(within(claude).getByText(/run `claude update`/)).toBeTruthy();
     expect(within(screen.getByRole("group", { name: "Codex" })).getByText("Version 0.180.0, newer than the tested 0.173.0")).toBeTruthy();
+  });
+
+  it("shows an API key sign-in as the active method, and how to switch to your own key in the program itself", async () => {
+    const help = "To use your own OpenAI API key instead, run `printenv OPENAI_API_KEY | codex login --with-api-key` in a terminal where the key is set. Codex keeps the key; Conduit never sees it.";
+    invoke.mockResolvedValue({
+      "claude-code": status({ signIn: { state: "signed-in", method: "api-key" }, signInLabel: "Anthropic API key" }),
+      codex: { ...CODEX, ownKeyHelp: help },
+    });
+    render(<ProviderStatusList />);
+    const claude = await screen.findByRole("group", { name: "Claude" });
+    expect(within(claude).getByText("Signed in with Anthropic API key")).toBeTruthy();
+    expect(within(claude).queryByText(/own Anthropic API key/)).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Codex" })).getByText(help)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("shows a signed-out program with the help to sign in", async () => {

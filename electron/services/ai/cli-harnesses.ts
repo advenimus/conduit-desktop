@@ -12,6 +12,7 @@ import { findProgram } from './providers/find-program.js';
 import type { ProviderProgram } from './providers/provider-versions.js';
 import { AGENT_TOKEN_ENV } from '../agent-session-tokens.js';
 import { ensureConduitServerApproved } from './agent-mcp-approval.js';
+import type { McpServerLaunch } from './conduit-mcp-launch.js';
 
 export const ENGINE_TYPES: EngineType[] = ['claude-code', 'codex'];
 
@@ -66,12 +67,14 @@ export function getLaunchSpec(id: EngineType): { command: string; args: string[]
   return { command: harness.command, args: harness.args };
 }
 
-export function mcpSetupCommand(id: EngineType, mcpPath: string, socketPath: string): string {
+export function mcpSetupCommand(id: EngineType, launch: McpServerLaunch, socketPath: string): string {
+  const env = Object.entries({ ...launch.env, CONDUIT_SOCKET_PATH: socketPath }).map(([key, value]) => `-e ${key}="${value}"`).join(' ');
+  const run = [launch.command, ...launch.args].map((part) => `"${part}"`).join(' ');
   switch (id) {
     case 'claude-code':
-      return `claude mcp add --transport stdio --scope project conduit -e CONDUIT_SOCKET_PATH="${socketPath}" -- node "${mcpPath}"`;
+      return `claude mcp add --transport stdio --scope project conduit ${env} -- ${run}`;
     case 'codex':
-      return `codex mcp add conduit -e CONDUIT_SOCKET_PATH="${socketPath}" -- node "${mcpPath}"`;
+      return `codex mcp add conduit ${env} -- ${run}`;
   }
 }
 
@@ -80,12 +83,13 @@ export interface ProjectMcpFile {
   contents: string;
 }
 
-function stdioMcpServer(mcpPath: string, socketPath: string, conduitEnv: string) {
+function stdioMcpServer(launch: McpServerLaunch, socketPath: string, conduitEnv: string) {
   return {
     type: 'stdio',
-    command: 'node',
-    args: [mcpPath],
+    command: launch.command,
+    args: launch.args,
     env: {
+      ...launch.env,
       CONDUIT_SOCKET_PATH: socketPath,
       CONDUIT_ENV: conduitEnv,
       CONDUIT_INTERNAL_AGENT: '1',
@@ -116,11 +120,11 @@ function tomlProjectConfig(
 
 export function projectMcpConfigFiles(
   id: EngineType,
-  mcpPath: string,
+  launch: McpServerLaunch,
   socketPath: string,
   conduitEnv: string,
 ): ProjectMcpFile[] {
-  const server = stdioMcpServer(mcpPath, socketPath, conduitEnv);
+  const server = stdioMcpServer(launch, socketPath, conduitEnv);
   const files: ProjectMcpFile[] = [
     {
       relativePath: '.mcp.json',
@@ -149,11 +153,11 @@ export function checkAllHarnessesAvailable(): Record<EngineType, boolean> {
 export function writeProjectMcpFiles(
   agentDir: string,
   id: EngineType,
-  mcpPath: string,
+  launch: McpServerLaunch,
   socketPath: string,
   conduitEnv: string,
 ): void {
-  for (const file of projectMcpConfigFiles(id, mcpPath, socketPath, conduitEnv)) {
+  for (const file of projectMcpConfigFiles(id, launch, socketPath, conduitEnv)) {
     const fullPath = path.join(agentDir, file.relativePath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     const existing = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf-8') : '';
