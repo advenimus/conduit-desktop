@@ -45,6 +45,7 @@
 - Mouse: click, double-click, drag, scroll, hover tracking
 - Keyboard: full key press/release, text input
 - Screenshot capture (PNG/JPEG, quality control, regional capture)
+- **Not tied to a window**: a session opened while no window exists keeps its screen, so agents can still take screenshots. A window opened later, or a new window that replaces the old one, gets the current screen and then live updates
 - Bitmap caching, server pointer rendering
 - Hostname override for multi-homed servers
 - Send Ctrl+Alt+Delete via RDP tab context menu

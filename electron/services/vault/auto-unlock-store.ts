@@ -142,8 +142,9 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     let removed = 0;
     for (const f of files) {
       try {
+        const existed = io.existsSync(f);
         io.rmSync(f, { force: true });
-        if (f.endsWith(AUTO_UNLOCK_SUFFIX)) removed += 1;
+        if (existed && f.endsWith(AUTO_UNLOCK_SUFFIX)) removed += 1;
       } catch (err) {
         console.warn(`${LOG} could not remove a saved unlock`, { name: errName(err) });
       }

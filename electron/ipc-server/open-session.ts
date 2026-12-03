@@ -4,7 +4,7 @@
  * Both `connection_open` (manual host/port/credential params) and
  * `connection_open_entry` (open a saved vault entry by id) resolve their
  * parameters differently, but the actual session lifecycle — create via the
- * protocol manager, attach the window, connect, register in the MCP connection
+ * protocol manager, connect, register in the MCP connection
  * registry, and notify the renderer to spawn a tab — is identical. These
  * helpers own that shared lifecycle so the two handlers stay in lock-step.
  */
@@ -102,13 +102,6 @@ export async function openRdpSession(
 
   const sessionId = randomUUID();
   const session = state.rdpManager.create(sessionId, opts.config);
-
-  // Set window for frame events
-  const mainWindow = AppState.getInstance().getMainWindow();
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    session.setWindow(mainWindow);
-  }
-
   await session.connect();
 
   const host = opts.config.host;
