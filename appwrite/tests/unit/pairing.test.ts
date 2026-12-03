@@ -35,8 +35,12 @@ describe('starting a pairing at a host', () => {
     const w = await World.create();
     await w.mkUser('ann', 'pro');
     await w.mkUser('bob', 'pro');
-    const req = start();
-    const started = (await w.ok('ann', { ...req, args: { ...(req as { args: object }).args, p_user_id: u('bob'), p_expires_at: '2099-01-01T00:00:00Z', p_status: 'active' } })) as Started;
+    const req: ApiRequest = {
+      kind: 'rpc',
+      fn: 'pairing_start',
+      args: { p_host_id: HOST, p_host_name: 'Mac', p_user_id: u('bob'), p_expires_at: '2099-01-01T00:00:00Z', p_status: 'active' },
+    };
+    const started = (await w.ok('ann', req)) as Started;
     expect(await w.row('pairings', { id: started.id })).toMatchObject({ user_id: u('ann'), status: 'pending', expires_at: started.expires_at });
   });
 
