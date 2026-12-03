@@ -118,6 +118,7 @@ export class AppState {
   chatHost: ChatHost;
   /** Saves what each chat publishes; flushed before quit. */
   chatRecorder: ChatRecorder;
+  private readonly chatWorkListeners = new Set<() => void>();
   approvalQueue: ApprovalQueue;
   authService: AuthService;
   teamService: TeamService;
@@ -267,7 +268,10 @@ export class AppState {
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
         reaches: chatReaches,
         isVaultOpen: (vaultId) => isVaultOpenIn(this.openVaults, vaultId),
-        ended: (chatId) => chatVaultActs.end(chatId),
+        ended: (chatId) => {
+          chatVaultActs.end(chatId);
+          this.chatWorkChanged();
+        },
         // A question asked again is described within the chat's vault reach, as when it was first asked.
         askAgain: (chat, provider, question, emit, stopped) =>
           askAgain(
@@ -385,6 +389,17 @@ export class AppState {
   private followChatAgent({ chatId, event }: ChatEventEnvelope): void {
     if (event.type === 'user_message') this.chatSessionIdle.agentWorking(chatId);
     else if (event.type === 'turn_ended' || event.type === 'ended' || event.type === 'paused') this.chatSessionIdle.agentDone(chatId);
+    else return;
+    this.chatWorkChanged();
+  }
+
+  /** Told when a chat starts or stops working, or closes. */
+  onChatWorkChanged(listener: () => void): void {
+    this.chatWorkListeners.add(listener);
+  }
+
+  private chatWorkChanged(): void {
+    for (const listener of this.chatWorkListeners) listener();
   }
 
   /** A chat was archived or deleted: its sessions close, or stay open as manual sessions. */

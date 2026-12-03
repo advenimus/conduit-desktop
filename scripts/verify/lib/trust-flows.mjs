@@ -55,18 +55,50 @@ export async function restartDevice(ctx, device, opts = {}) {
   return ctx.launchDevice(device.name, { ...opts, ...(env ? { env } : {}) });
 }
 
-/** {visible, menu, toolTip, title} of the main window and the tray the app made. */
+/**
+ * {visible, menu, items, toolTip, title} of the main window and the tray the app made: `menu` is the
+ * labels without separators, `items` each item's {type, label, sublabel, enabled, checked}.
+ */
 export function trayState(device) {
   return mainEval(device, ({ BrowserWindow }, url) => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL() === url);
     const rec = globalThis.__cvTray;
+    const items = rec?.menu ? rec.menu.items.filter((i) => i.type !== 'separator') : [];
     return {
       visible: win ? win.isVisible() : null,
-      menu: rec?.menu ? rec.menu.items.filter((i) => i.type !== 'separator').map((i) => i.label) : [],
+      menu: items.map((i) => i.label),
+      items: items.map((i) => ({ type: i.type, label: i.label, sublabel: i.sublabel || null, enabled: i.enabled, checked: i.checked })),
       toolTip: rec?.toolTip ?? null,
       title: rec?.title ?? null,
     };
   }, device.page.url(), { label: 'read tray' });
+}
+
+/** Clicks the tray menu item with this label, as the user would with the menu open. */
+export function clickTrayItem(device, label) {
+  return mainEval(device, (_electron, text) => {
+    const item = globalThis.__cvTray?.menu?.items.find((i) => i.label === text);
+    if (!item) throw new Error(`no tray menu item "${text}"`);
+    item.click();
+    return true;
+  }, label, { label: `tray menu "${label}"` });
+}
+
+/** The desktop notifications the app showed, oldest first: {title, body, actions, closed}. */
+export function notifications(device) {
+  return mainEval(device, () => (globalThis.__cvNotifications ?? []).map(({ title, body, actions, closed }) => ({ title, body, actions, closed })), undefined, { label: 'read notifications' });
+}
+
+/** Presses a button of the `index`-th notification, as macOS reports it. */
+export function pressNotification(device, index, button) {
+  return mainEval(device, (_electron, { index: at, button: text }) => {
+    const rec = globalThis.__cvNotifications?.[at];
+    if (!rec) throw new Error(`no notification ${at}`);
+    const actionIndex = rec.actions.indexOf(text);
+    if (actionIndex < 0) throw new Error(`notification ${at} has no "${text}" button: ${JSON.stringify(rec.actions)}`);
+    rec.notice.emit('action', { actionIndex, selectionIndex: -1 }, actionIndex);
+    return true;
+  }, { index, button }, { label: `notification ${index} "${button}"` });
 }
 
 /** The window's close button: today's close handler runs and the window hides to the tray. */

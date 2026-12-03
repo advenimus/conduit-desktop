@@ -70,6 +70,19 @@ describe('the chats the host runs', () => {
     ]);
   });
 
+  it('names the chats that are working by their first message, as their questions name them', async () => {
+    const { h } = host();
+    const a = h.start('claude');
+    h.start('codex');
+    const c = h.start('codex');
+    await h.send(a, 'Why is nas-01 slow');
+    await h.send(c, '   ');
+    expect(h.workingChats()).toEqual([
+      { id: a, name: 'Why is nas-01 slow' },
+      { id: c, name: 'Codex chat' },
+    ]);
+  });
+
   it('counts the chats with a reply in flight', async () => {
     const { h } = host();
     const a = h.start('claude');

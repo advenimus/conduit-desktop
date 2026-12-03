@@ -343,6 +343,16 @@ export class ChatHost {
     return this.isRunning(chatId) || this.carrying.has(chatId);
   }
 
+  /** The chats working now, each named as its questions name it: after its first message. */
+  workingChats(): ChatRef[] {
+    return this.openChats()
+      .filter((chatId) => this.isWorking(chatId))
+      .map((chatId) => {
+        const first = this.transcripts.get(chatId)?.messages.find((m) => m.role === 'user');
+        return { id: chatId, name: chatName(this.providers.get(chatId)!, first?.role === 'user' ? first.text : null) };
+      });
+  }
+
   /** The chats open here. */
   openChats(): string[] {
     return [...this.chats.keys()];

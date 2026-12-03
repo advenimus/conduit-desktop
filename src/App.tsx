@@ -57,6 +57,7 @@ import TrustVaultDialog from "./components/vault/TrustVaultDialog";
 import { useTrustStore, watchTrust } from "./stores/trustStore";
 import { followSystemLock, LOCKED_BY_SYSTEM_EVENT } from "./stores/system-lock";
 import NeedsYouNotices from "./components/chat-list/NeedsYouNotices";
+import TrayShows from "./components/chat-list/TrayShows";
 import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
 import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
@@ -1304,6 +1305,7 @@ function App() {
         <LockVaultWarning />
         <TrustVaultDialog />
         <NeedsYouNotices />
+        <TrayShows />
 
         <SyncLayer />
       </div>
