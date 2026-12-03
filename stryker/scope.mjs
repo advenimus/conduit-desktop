@@ -34,6 +34,8 @@ export const securityParts = [
   'electron/services/sync/app-sync-slot.ts',
   'electron/services/sync/app-sync-vaults.ts',
   'electron/services/personal-open-vault.ts',
+  'electron/services/vault/vault-backup-set.ts',
+  'electron/services/vault/restore-target.ts',
   'electron/ipc/named-vault.ts',
 ];
 
