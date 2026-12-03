@@ -9,7 +9,7 @@ const { AppState } = await import('../state.js');
 const { SessionRegistry, MANUAL } = await import('../session-record.js');
 const { OpenVaultRegistry } = await import('../open-vaults.js');
 
-const MINE: SessionVault = { kind: 'personal', path: '/vaults/mine.conduit' };
+const MINE: SessionVault = { kind: 'personal', vaultId: 'lin-mine' };
 
 function fakeState() {
   const closed: string[] = [];

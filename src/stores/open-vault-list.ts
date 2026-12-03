@@ -47,7 +47,7 @@ const SINGLE_VAULT_KEYS = ["isUnlocked", "vaultType", "teamVaultId", "lockedReas
 /** Stands in for a vault the main process has not reported yet (its id is not known). */
 const UNREPORTED_PREFIX = "unreported:";
 
-function isUnreportedId(id: string): boolean {
+export function isUnreportedId(id: string): boolean {
   return id.startsWith(UNREPORTED_PREFIX);
 }
 

@@ -29,6 +29,7 @@ function fakeState(flags: FakeFlags = {}) {
       setOnMutation: (cb: unknown) => calls.push(cb === null ? 'vault.setOnMutation(null)' : 'vault.setOnMutation'),
       getFilePath: () => '/vaults/mine.conduit',
     },
+    openVaults: { list: () => [{ id: 'lin-1', kind: 'personal' as const }] },
     chatStore: { lock: () => calls.push('chat.lock') },
     cloudSync: { disable: () => calls.push('cloud.disable') },
     localBackup: { disable: () => calls.push('local.disable') },

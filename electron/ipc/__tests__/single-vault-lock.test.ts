@@ -14,7 +14,7 @@ const { lockPersonalVault, softLockPersonalVault } = await import('../vault-lock
 const { SessionRegistry, MANUAL, externalAgent } = await import('../../services/session-record.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
 
-const PERSONAL = { kind: 'personal' as const, path: '/vaults/mine.conduit' };
+const PERSONAL = { kind: 'personal' as const, vaultId: 'lineage-1' };
 const TEAM = { kind: 'team' as const, vaultId: 'tv-1' };
 
 function fakeState() {
@@ -25,7 +25,7 @@ function fakeState() {
     personalLockReason: null as string | null,
     currentMasterPassword: 'pw' as string | null,
     vaultWatcher: null,
-    vault: { isUnlocked: () => unlocked, lock: () => void (unlocked = false), setOnMutation: () => undefined, getFilePath: () => PERSONAL.path },
+    vault: { isUnlocked: () => unlocked, lock: () => void (unlocked = false), setOnMutation: () => undefined, getFilePath: () => '/vaults/mine.conduit' },
     openVaults: new OpenVaultRegistry<{ getFilePath(): string }>(),
     chatStore: { lock: () => undefined },
     cloudSync: { disable: () => undefined },

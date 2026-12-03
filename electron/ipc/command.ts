@@ -7,7 +7,8 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import { MANUAL, commandSessionRecord, originOf } from '../services/session-record.js';
+import { commandSessionRecord } from '../services/session-record.js';
+import { openingManualSession } from './manual-session.js';
 import type { CommandConfig, CommandCredential } from '../services/command/executor.js';
 
 export function registerCommandHandlers(): void {
@@ -16,11 +17,10 @@ export function registerCommandHandlers(): void {
   // ── command_execute ─────────────────────────────────────────────────
   ipcMain.handle(
     'command_execute',
-    async (_e, args: { sessionId: string; entryId: string }) => {
-      const vault = state.getActiveVault();
-      if (!vault.isUnlocked()) {
-        throw new Error('Vault is locked');
-      }
+    async (_e, args: { sessionId: string; vaultId?: string | null; entryId: string }) => {
+      const opening = openingManualSession(state, { vaultId: args.vaultId, entryId: args.entryId });
+      const vault = opening.vault;
+      if (!vault) throw new Error('Entry not found');
 
       const entry = vault.getEntry(args.entryId);
       if (!entry) {
@@ -51,7 +51,7 @@ export function registerCommandHandlers(): void {
       }
 
       const session = state.commandExecutor.execute(args.sessionId, config, credential);
-      const record = commandSessionRecord(args.sessionId, entry.name, originOf(state, args.entryId, MANUAL));
+      const record = commandSessionRecord(args.sessionId, entry.name, opening.origin);
       state.mcpConnections.register(record);
       // A rerun in the same tab reuses the session id; only this run's record is dropped.
       const dropRecord = () => {

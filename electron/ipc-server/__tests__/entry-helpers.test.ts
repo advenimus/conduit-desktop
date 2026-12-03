@@ -15,7 +15,7 @@ function stateWith(entryId: string | null) {
   const mcpConnections = new SessionRegistry();
   mcpConnections.register({
     session_id: 'ssh-1', name: 'x', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected', created_at: 1,
-    origin: { vault: { kind: 'personal', path: '/v' }, entryId, openedBy: { kind: 'manual' } },
+    origin: { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId, openedBy: { kind: 'manual' } },
   });
   return { mcpConnections, getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES }) } as never;
 }

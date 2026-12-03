@@ -4,10 +4,13 @@
  */
 
 import type { AgentIdentity } from '../ipc-server/session-claims.js';
+import type { OpenVaultKind } from './open-vaults.js';
 
-export type SessionVault =
-  | { readonly kind: 'personal'; readonly path: string }
-  | { readonly kind: 'team'; readonly vaultId: string };
+/** A vault by its id in the open-vault registry: a personal vault's sync lineage id, a team vault's id. */
+export interface SessionVault {
+  readonly kind: OpenVaultKind;
+  readonly vaultId: string;
+}
 
 export type SessionOpener =
   | { readonly kind: 'manual' }
@@ -15,7 +18,7 @@ export type SessionOpener =
   | { readonly kind: 'external_agent'; readonly agent: AgentIdentity | null };
 
 export interface SessionOrigin {
-  /** The vault open when the session started; null when none was. */
+  /** The vault it was opened from; null when it uses none (a local shell, a server typed in by hand). */
   readonly vault: SessionVault | null;
   /** The entry it was opened from; null for a local shell or a server typed in by hand. */
   readonly entryId: string | null;
@@ -81,16 +84,21 @@ export class SessionRegistry {
 }
 
 export interface OpenVaultSource {
-  readonly currentVaultPath: string;
   readonly vault: { isUnlocked(): boolean };
   readonly teamVaultManager: { getActiveVaultId(): string | null };
+  readonly openVaults: { list(kind?: OpenVaultKind): readonly { readonly id: string }[] };
 }
 
-/** Today's single open vault: the team vault when one is open, else the personal vault when unlocked. */
+/**
+ * Today's single open vault: the team vault when one is open, else the personal vault when
+ * unlocked and held in the registry (not while it is still opening).
+ */
 export function openVaultOf(state: OpenVaultSource): SessionVault | null {
   const teamVaultId = state.teamVaultManager.getActiveVaultId();
   if (teamVaultId) return { kind: 'team', vaultId: teamVaultId };
-  return state.vault.isUnlocked() ? { kind: 'personal', path: state.currentVaultPath } : null;
+  if (!state.vault.isUnlocked()) return null;
+  const personal = state.openVaults.list('personal')[0];
+  return personal ? { kind: 'personal', vaultId: personal.id } : null;
 }
 
 export function originOf(state: OpenVaultSource, entryId: string | null, openedBy: SessionOpener): SessionOrigin {

@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { invoke, listen, type UnlistenFn } from "../../lib/electron";
 import { getTerminalTheme } from "../../lib/terminalTheme";
-import { useSessionStore } from "../../stores/sessionStore";
+import { useSessionStore, vaultOfTab } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
 import { useTerminalFontFamily } from "../../hooks/useTerminalFontFamily";
@@ -215,7 +215,7 @@ export default function CommandView({
     const entry = commandRegistry.get(sessionId);
     if (entry) entry.started = true;
 
-    invoke("command_execute", { sessionId, entryId })
+    invoke("command_execute", { sessionId, vaultId: vaultOfTab(sessionId), entryId })
       .then(() => {
         useSessionStore
           .getState()
@@ -255,7 +255,7 @@ export default function CommandView({
       .updateSessionStatus(sessionId, "connected");
 
     try {
-      await invoke("command_execute", { sessionId, entryId });
+      await invoke("command_execute", { sessionId, vaultId: vaultOfTab(sessionId), entryId });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);

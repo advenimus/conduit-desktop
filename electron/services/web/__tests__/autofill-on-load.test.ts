@@ -83,6 +83,7 @@ vi.mock('../../state.js', () => ({ AppState: { getInstance: () => state } }));
 
 const { WebSessionManager } = await import('../manager.js');
 const { SessionRegistry } = await import('../../session-record.js');
+const { OpenVaultRegistry } = await import('../../open-vaults.js');
 const { registerWebHandlers } = await import('../../../ipc/web.js');
 const { runAsCaller } = await import('../../request-caller.js');
 
@@ -97,25 +98,31 @@ function fakeMainWindow() {
   };
 }
 
+function assetVault(password = FAKE_PASSWORD) {
+  return {
+    isUnlocked: () => true,
+    getEntry: (id: string) => {
+      if (id !== ENTRY.id) throw new Error('not found');
+      return ENTRY;
+    },
+    getEntryMeta: (id: string) => {
+      if (id !== ENTRY.id) throw new Error('not found');
+      return ENTRY;
+    },
+    resolveCredential: (id: string) => (id === ENTRY.id ? { username: FAKE_USER, password, source_entry_id: null } : null),
+  };
+}
+
 function fakeState() {
   const mainWindow = fakeMainWindow();
+  const openVaults = new OpenVaultRegistry<ReturnType<typeof assetVault>>();
+  openVaults.open({ id: 'lin-A', kind: 'personal', vault: assetVault() });
   return {
+    openVaults,
     mcpConnections: new SessionRegistry(),
-    currentVaultPath: '/vaults/mine.conduit',
     vault: { isUnlocked: () => true },
     teamVaultManager: { getActiveVaultId: () => null as string | null },
     getMainWindow: () => mainWindow,
-    getActiveVault: () => ({
-      getEntry: (id: string) => {
-        if (id !== ENTRY.id) throw new Error('not found');
-        return ENTRY;
-      },
-      getEntryMeta: (id: string) => {
-        if (id !== ENTRY.id) throw new Error('not found');
-        return ENTRY;
-      },
-      resolveCredential: (id: string) => (id === ENTRY.id ? { username: FAKE_USER, password: FAKE_PASSWORD, source_entry_id: null } : null),
-    }),
     webManager: new WebSessionManager(() => mainWindow as never),
   };
 }
@@ -127,7 +134,7 @@ const settle = async () => {
 const lastView = () => views[views.length - 1].webContents;
 
 async function userOpensAsset(): Promise<{ sessionId: string; firstTab: FakeWebContents }> {
-  const sessionId = (await invoke('web_session_create', { url: `${SITE}/login`, entryId: ENTRY.id })) as string;
+  const sessionId = (await invoke('web_session_create', { url: `${SITE}/login`, vaultId: 'lin-A', entryId: ENTRY.id })) as string;
   await invoke('web_session_create_webview', { sessionId, x: 0, y: 0, width: 800, height: 600 });
   return { sessionId, firstTab: lastView() };
 }
@@ -294,6 +301,27 @@ describe('logging in on page load', () => {
     await settle();
 
     expect(tab.scripts).toEqual([]);
+  });
+
+  it('the login comes from the vault the session was opened from', async () => {
+    state.openVaults.open({ id: 'tv-other', kind: 'team', vault: assetVault('other-vault-password') });
+    const { firstTab } = await userOpensAsset();
+
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(firstTab.scripts.some((s) => s.includes(FAKE_PASSWORD))).toBe(true);
+    expect(firstTab.scripts.some((s) => s.includes('other-vault-password'))).toBe(false);
+  });
+
+  it('nothing is filled once the vault the session was opened from is no longer open', async () => {
+    const { firstTab } = await userOpensAsset();
+    state.openVaults.close('lin-A');
+
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(firstTab.filled).toBe(false);
   });
 
   it('a two-step login stops before the password when the page leaves the saved site', async () => {

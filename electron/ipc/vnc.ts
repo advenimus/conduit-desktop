@@ -9,7 +9,7 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import { registerManualSession } from './manual-session.js';
+import { openingManualSession, registerManualSession } from './manual-session.js';
 
 export function registerVncHandlers(): void {
   const vncManager = AppState.getInstance().vncManager;
@@ -24,9 +24,13 @@ export function registerVncHandlers(): void {
       port?: number;
       password?: string;
       username?: string;
+      /** The open vault the entry is in; absent for a quick connect. */
+      vaultId?: string | null;
       /** The entry the user opened; absent for a quick connect. */
       entryId?: string | null;
     }) => {
+      const state = AppState.getInstance();
+      const opening = openingManualSession(state, { vaultId: args.vaultId, entryId: args.entryId });
       await vncManager.create(args.sessionId, {
         host: args.host,
         port: args.port ?? 5900,
@@ -35,12 +39,11 @@ export function registerVncHandlers(): void {
       });
       const { wsUrl } = await vncManager.connect(args.sessionId);
 
-      registerManualSession(AppState.getInstance(), {
+      registerManualSession(state, opening, {
         sessionId: args.sessionId,
         connectionType: 'vnc',
         host: args.host,
         port: args.port ?? 5900,
-        entryId: args.entryId ?? null,
         fallbackName: `VNC ${args.host}`,
       });
 

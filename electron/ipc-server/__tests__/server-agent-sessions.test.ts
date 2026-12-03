@@ -38,6 +38,7 @@ function fakeState() {
     rdp,
     mcpConnections,
     currentVaultPath: '/vaults/mine.conduit',
+    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine' }]) },
     vault: { isUnlocked: () => true },
     teamVaultManager: { getActiveVaultId: () => null },
     getActiveVault: () => ({

@@ -15,7 +15,7 @@ const { agentSessionTokens } = await import('../../services/agent-session-tokens
 const { SessionRegistry } = await import('../../services/session-record.js');
 
 const AGENT = { id: 'agent-a', pid: 101, client: 'claude-code' };
-const PERSONAL = { kind: 'personal', path: '/vaults/mine.conduit' };
+const PERSONAL = { kind: 'personal', vaultId: 'lin-mine' };
 const BY_AGENT = { kind: 'external_agent', agent: AGENT };
 
 const ENTRIES = [
@@ -35,6 +35,7 @@ function fakeState() {
   return {
     mcpConnections: new SessionRegistry(),
     currentVaultPath: '/vaults/mine.conduit',
+    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine' }]) },
     vault: { isUnlocked: () => true },
     teamVaultManager: { getActiveVaultId: () => null as string | null, getActiveVaultName: () => 'Team' },
     getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES, getEntry, resolveCredential: () => null }),
@@ -83,7 +84,7 @@ describe('agent-opened sessions record where they came from', () => {
     await call('LocalShellCreate', { shell_type: null }, AGENT);
 
     expect([...state.mcpConnections.values()].map((r) => [r.session_id, r.origin])).toEqual([
-      ['shell-1', { vault: { kind: 'personal', path: '/vaults/mine.conduit' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } }],
+      ['shell-1', { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } }],
     ]);
   });
 
@@ -91,7 +92,7 @@ describe('agent-opened sessions record where they came from', () => {
     await call('ConnectionOpen', { connection_type: 'ssh', host: '10.0.0.5', port: 22, credential_id: null, username: 'root', password: 'pw' }, AGENT);
 
     expect(state.mcpConnections.get('ssh-1')?.origin).toEqual(
-      { vault: { kind: 'personal', path: '/vaults/mine.conduit' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } },
+      { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId: null, openedBy: { kind: 'external_agent', agent: AGENT } },
     );
   });
 

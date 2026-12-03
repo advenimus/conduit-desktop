@@ -8,6 +8,7 @@
 
 import type { AppState } from '../services/state.js';
 import type { LockedReason } from '../services/vault-session/host.js';
+import { vaultRefOf } from '../services/vault-lock-scope.js';
 import { emitPersonalLocked, type LockCause } from './vault-events.js';
 
 /** The AppState members the lock flows touch (tests pass fakes). */
@@ -22,6 +23,7 @@ export type LockFlowState = Pick<
   | 'personalLockReason'
   | 'currentMasterPassword'
   | 'closeSessionsOf'
+  | 'openVaults'
 >;
 
 export type TeardownState = Pick<LockFlowState, 'vault' | 'cloudSync' | 'localBackup' | 'vaultWatcher' | 'currentMasterPassword'>;
@@ -49,7 +51,7 @@ export function teardownBackupServices(state: TeardownState): void {
 export async function lockPersonalVault(state: LockFlowState, cause: LockCause = 'other'): Promise<boolean> {
   if (!state.vault.isUnlocked() && !state.appSync.hasSession()) return false;
   try {
-    await state.closeSessionsOf([{ kind: 'personal', path: state.vault.getFilePath() }]);
+    await state.closeSessionsOf(state.openVaults.list('personal').map(vaultRefOf));
   } catch (err) {
     // The vault still locks: a session that fails to close must not keep the key in memory.
     console.error('[vault] closing sessions before lock failed', { name: errName(err) });

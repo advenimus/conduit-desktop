@@ -5,7 +5,8 @@
  */
 
 import { readEmbedded } from '../services/knowledge/kb-model.js';
-import { openVaultOf, type OpenVaultSource, type SessionRecord, type SessionVault } from '../services/session-record.js';
+import { openVaultOf, type OpenVaultSource, type SessionRecord } from '../services/session-record.js';
+import { sameVault } from '../services/vault-lock-scope.js';
 import type { AssetFacts, Destination, SecretOwnership } from '../services/secrets/secret-typing-rule.js';
 
 /** The slice of a vault the rule reads. */
@@ -44,11 +45,6 @@ export interface DestinationView {
   readonly label: DestinationLabel | null;
   /** Equal for two reads only when nothing the rule or the question depends on changed in between. */
   readonly key: string;
-}
-
-function sameVault(a: SessionVault | null, b: SessionVault | null): boolean {
-  if (!a || !b || a.kind !== b.kind) return false;
-  return a.kind === 'personal' ? a.path === (b as typeof a).path : a.vaultId === (b as typeof a).vaultId;
 }
 
 function assetOf(state: DestinationState, record: SessionRecord): AssetFacts | null {
