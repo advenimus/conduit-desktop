@@ -1,0 +1,227 @@
+/**
+ * Pairing a phone from this computer, end to end: a pending pairing on the server for the signed-in
+ * account, the host's side of the relay link on it, the QR code, the short code, and once the user
+ * confirmed on both sides before the code lapsed, the link kept sealed here and confirmed on the
+ * server, in that order. The window only ever gets the picture, the code and the names.
+ */
+
+import { HostPairing, type LinkRecord, type PairingEnd } from './host-pairing.js';
+import type { LinkStore } from './link-store.js';
+import { formatCode } from './pairing-protocol.js';
+
+export type RpcResult = { data: unknown; error: { code: string; message: string } | null };
+
+export type PairingFailure = 'signed-out' | 'key-store' | 'plan' | 'offline' | 'expired' | 'differ' | 'cancelled-on-phone' | 'link-broken' | 'save-failed';
+
+export type PairingWindowView =
+  | { readonly phase: 'idle' }
+  | { readonly phase: 'starting' }
+  | { readonly phase: 'showing'; readonly qrSvg: string; readonly expiresAt: number }
+  | { readonly phase: 'comparing'; readonly code: string; readonly remoteName: string | null; readonly hostConfirmed: boolean }
+  | { readonly phase: 'saving' }
+  | { readonly phase: 'paired'; readonly remoteName: string | null }
+  | { readonly phase: 'failed'; readonly reason: PairingFailure; readonly message: string };
+
+export interface HostLinkHandle {
+  start(): void;
+  send(frame: Uint8Array): boolean;
+  stop(): void;
+}
+
+export interface PairingServiceDeps {
+  account(): string | null;
+  rpc(fn: string, args: Record<string, unknown>): Promise<RpcResult>;
+  hostId(): Promise<string>;
+  hostName(): string;
+  links: LinkStore;
+  openLink(opts: {
+    hostId: string;
+    linkId: string;
+    onFrame(frame: Buffer): void;
+    onState(state: 'connecting' | 'open' | 'waiting' | 'stopped', detail?: string): void;
+  }): HostLinkHandle;
+  renderQr(text: string): string;
+  now(): number;
+  setTimer(fn: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+  emit(view: PairingWindowView): void;
+}
+
+export interface PairingService {
+  start(): Promise<PairingWindowView>;
+  confirm(match: boolean): Promise<void>;
+  cancel(): Promise<void>;
+  view(): PairingWindowView;
+}
+
+export const PAIRING_MESSAGES: Record<PairingFailure, string> = {
+  'signed-out': 'Sign in to pair a phone.',
+  'key-store': "This computer's key store can't keep pairing keys safe, so Conduit can't pair a phone here.",
+  plan: 'Pairing a phone is part of Pro and Team.',
+  offline: "Couldn't reach Conduit. Check your connection and try again.",
+  expired: 'The code expired. Start again for a new one.',
+  differ: 'The codes did not match, so nothing was paired.',
+  'cancelled-on-phone': 'Pairing was cancelled on the phone.',
+  'link-broken': 'The connection to the phone broke. Start again.',
+  'save-failed': "Couldn't finish pairing. Start again.",
+};
+
+const END_TO_FAILURE: Record<PairingEnd, PairingFailure> = {
+  expired: 'expired',
+  'cancelled-here': 'differ',
+  'cancelled-on-phone': 'cancelled-on-phone',
+  'link-broken': 'link-broken',
+  failed: 'save-failed',
+};
+
+interface Run {
+  readonly id: string;
+  readonly account: string;
+  readonly machine: HostPairing;
+  readonly link: HostLinkHandle;
+  readonly timer: unknown;
+  done: boolean;
+  /** From both confirms until the link is kept and confirmed: the server's answer decides, nothing else moves it. */
+  saving: boolean;
+}
+
+const settled = (r: Run): boolean => r.done || r.saving;
+
+const failed = (reason: PairingFailure, message = PAIRING_MESSAGES[reason]): PairingWindowView => ({ phase: 'failed', reason, message });
+
+export function createPairingService(deps: PairingServiceDeps): PairingService {
+  let current: PairingWindowView = { phase: 'idle' };
+  let run: Run | null = null;
+
+  const show = (view: PairingWindowView): PairingWindowView => {
+    current = view;
+    deps.emit(view);
+    return view;
+  };
+
+  async function cancelOnServer(id: string): Promise<void> {
+    const { error } = await deps.rpc('pairing_cancel', { p_id: id });
+    if (error) console.warn('[pairing] ending a pairing on the server failed', { code: error.code });
+  }
+
+  /** Ends `r` for good: no more frames, no timer, and the pending row ended unless it expired or paired. */
+  async function close(r: Run, outcome: PairingWindowView, endOnServer: boolean): Promise<void> {
+    if (r.done) return;
+    r.done = true;
+    deps.clearTimer(r.timer);
+    r.link.stop();
+    if (run === r) run = null;
+    show(outcome);
+    if (endOnServer) await cancelOnServer(r.id);
+  }
+
+  function send(r: Run, frames: readonly Buffer[]): void {
+    for (const f of frames) r.link.send(f);
+  }
+
+  async function react(r: Run): Promise<void> {
+    if (settled(r)) return;
+    const v = r.machine.view;
+    if (v.phase === 'comparing') {
+      show({ phase: 'comparing', code: formatCode(v.code), remoteName: v.remoteName, hostConfirmed: v.hostConfirmed });
+    } else if (v.phase === 'linking') {
+      await keep(r, v.link);
+    } else if (v.phase === 'ended') {
+      const reason = END_TO_FAILURE[v.reason];
+      await close(r, failed(reason), reason !== 'expired');
+    }
+  }
+
+  /** The link is kept here first, then confirmed on the server; a refusal there drops the kept copy. */
+  async function keep(r: Run, link: LinkRecord): Promise<void> {
+    r.saving = true;
+    show({ phase: 'saving' });
+    try {
+      await deps.links.add(r.account, link);
+    } catch (err) {
+      console.warn('[pairing] keeping the link keys failed', { name: err instanceof Error ? err.name : 'Error' });
+      send(r, r.machine.end('failed'));
+      return close(r, failed('save-failed'), true);
+    }
+    const { error } = await deps.rpc('pairing_confirm', { p_id: r.id, p_remote_name: link.remoteName });
+    if (error) {
+      await deps.links.remove(r.account, link.linkId);
+      send(r, r.machine.end(error.code === 'P0001' ? 'expired' : 'failed'));
+      return close(r, failed(error.code === 'P0001' ? 'expired' : 'offline'), false);
+    }
+    send(r, [r.machine.finishLink()]);
+    console.info('[pairing] a phone was paired');
+    await close(r, { phase: 'paired', remoteName: link.remoteName }, false);
+  }
+
+  async function stopCurrent(): Promise<void> {
+    const r = run;
+    if (!r || r.saving) return;
+    send(r, r.machine.end('cancelled-here'));
+    await close(r, { phase: 'idle' }, true);
+  }
+
+  async function begin(account: string): Promise<PairingWindowView> {
+    if (!(await deps.links.canKeep())) return show(failed('key-store'));
+    const hostId = await deps.hostId();
+    const { data, error } = await deps.rpc('pairing_start', { p_host_id: hostId, p_host_name: deps.hostName() });
+    const started = (data ?? {}) as { id?: unknown; expires_at?: unknown; server_now?: unknown };
+    if (error || typeof started.id !== 'string' || typeof started.expires_at !== 'string' || typeof started.server_now !== 'string') {
+      if (error?.code === '42501') return show(failed('plan'));
+      console.warn('[pairing] starting a pairing failed', { code: error?.code ?? 'bad-answer' });
+      return show(failed('offline'));
+    }
+    const lifetime = Date.parse(started.expires_at) - Date.parse(started.server_now);
+    const expiresAt = deps.now() + lifetime;
+    const machine = new HostPairing({ pairingId: started.id, hostId, hostName: deps.hostName(), expiresAt, now: deps.now });
+    const holder: { run: Run | null } = { run: null };
+    const link = deps.openLink({
+      hostId,
+      linkId: started.id,
+      onFrame: (frame) => {
+        const r = holder.run;
+        if (!r || settled(r)) return;
+        send(r, r.machine.receive(frame));
+        void react(r);
+      },
+      onState: (state, detail) => {
+        const r = holder.run;
+        if (!r || settled(r)) return;
+        if (state === 'stopped') void close(r, failed('offline'), true);
+        else if (state === 'waiting' && detail === 'plan') void close(r, failed('plan'), true);
+      },
+    });
+    const timer = deps.setTimer(() => {
+      const r = holder.run;
+      if (!r || settled(r)) return;
+      send(r, r.machine.end('expired'));
+      void react(r);
+    }, lifetime + 1);
+    const r: Run = { id: started.id, account, machine, link, timer, done: false, saving: false };
+    holder.run = r;
+    run = r;
+    link.start();
+    return show({ phase: 'showing', qrSvg: deps.renderQr(machine.qr), expiresAt });
+  }
+
+  return {
+    view: () => current,
+    async start() {
+      if (run?.saving) return current;
+      await stopCurrent();
+      const account = deps.account();
+      if (account === null) return show(failed('signed-out'));
+      show({ phase: 'starting' });
+      return begin(account);
+    },
+    async confirm(match) {
+      const r = run;
+      if (!r || settled(r)) return;
+      send(r, r.machine.confirmOnHost(match));
+      await react(r);
+    },
+    async cancel() {
+      await stopCurrent();
+    },
+  };
+}

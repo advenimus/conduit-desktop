@@ -1,0 +1,267 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import type { LinkRecord } from '../host-pairing.js';
+import type { LinkStore } from '../link-store.js';
+import { createPairingService, type PairingServiceDeps, type PairingWindowView, type RpcResult } from '../pairing-service.js';
+import { Phone } from './phone.js';
+
+const HOST_ID = '0b9e4c52-6f0a-4f43-9d55-1e0c5a0f7c11';
+const PAIRING_ID = '6f1c2b8a-3d4e-4f50-9a61-7b8c9d0e1f20';
+const SERVER_NOW = Date.parse('2026-12-03T12:00:00.000Z');
+const LOCAL_NOW = SERVER_NOW + 90_000;
+
+interface FakeLink {
+  hostId: string;
+  linkId: string;
+  sent: Buffer[];
+  stopped: boolean;
+  deliver(frame: Buffer): void;
+  state(state: 'waiting' | 'stopped', detail?: string): void;
+}
+
+function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknown>) => RpcResult>>; canKeep?: boolean; account?: string | null; addFails?: boolean; addGate?: Promise<void> } = {}) {
+  const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  const views: PairingWindowView[] = [];
+  const kept: LinkRecord[] = [];
+  const removed: string[] = [];
+  const relays: FakeLink[] = [];
+  const qrTexts: string[] = [];
+  const clock = { now: LOCAL_NOW };
+  const timers: { fn: () => void; at: number }[] = [];
+  const answers: Record<string, (args: Record<string, unknown>) => RpcResult> = {
+    pairing_start: () => ({ data: { id: PAIRING_ID, host_id: HOST_ID, expires_at: new Date(SERVER_NOW + 300_000).toISOString(), server_now: new Date(SERVER_NOW).toISOString() }, error: null }),
+    pairing_confirm: () => ({ data: { id: PAIRING_ID, status: 'active' }, error: null }),
+    pairing_cancel: () => ({ data: { id: PAIRING_ID, status: 'removed' }, error: null }),
+    ...opts.rpc,
+  };
+  const links: LinkStore = {
+    canKeep: async () => opts.canKeep ?? true,
+    add: async (account, link) => {
+      await opts.addGate;
+      if (opts.addFails) throw new Error('disk full');
+      expect(account).toBe('user-a');
+      kept.push(link);
+    },
+    list: async () => kept,
+    remove: async (_account, linkId) => void removed.push(linkId),
+  };
+  const deps: PairingServiceDeps = {
+    account: () => (opts.account === undefined ? 'user-a' : opts.account),
+    rpc: async (fn, args) => {
+      calls.push({ fn, args });
+      return answers[fn]!(args);
+    },
+    hostId: async () => HOST_ID,
+    hostName: () => 'Studio Mac',
+    links,
+    openLink: (o) => {
+      const link: FakeLink = {
+        hostId: o.hostId,
+        linkId: o.linkId,
+        sent: [],
+        stopped: false,
+        deliver: (frame) => o.onFrame(frame),
+        state: (state, detail) => o.onState(state, detail),
+      };
+      relays.push(link);
+      return { start: () => {}, send: (f) => (link.sent.push(Buffer.from(f)), true), stop: () => void (link.stopped = true) };
+    },
+    renderQr: (text) => {
+      qrTexts.push(text);
+      return '<svg/>';
+    },
+    now: () => clock.now,
+    setTimer: (fn, ms) => {
+      const t = { fn, at: clock.now + ms };
+      timers.push(t);
+      return t;
+    },
+    clearTimer: (t) => {
+      const i = timers.indexOf(t as never);
+      if (i >= 0) timers.splice(i, 1);
+    },
+    emit: (view) => views.push(view),
+  };
+  const service = createPairingService(deps);
+  const advance = (ms: number) => {
+    clock.now += ms;
+    for (const t of [...timers]) if (t.at <= clock.now) (timers.splice(timers.indexOf(t), 1), t.fn());
+  };
+  return { service, calls, views, kept, removed, relays, qrTexts, clock, advance, last: () => views.at(-1)! };
+}
+
+/** Starts pairing and has a phone scan the QR code's text and say hello. */
+async function showAndScan(w: ReturnType<typeof world>) {
+  const view = await w.service.start();
+  const phone = new Phone(w.qrTexts.at(-1)!);
+  const relay = w.relays[0];
+  relay.deliver(phone.hello());
+  const code = phone.reply(relay.sent[0]);
+  return { view, phone, relay, code };
+}
+
+describe('pairing a phone from the host app', () => {
+  it('starts a pending pairing on the server, joins the relay as host on that link, and shows a QR code good until the server says', async () => {
+    const w = world();
+    const view = await w.service.start();
+    expect(w.calls[0]).toEqual({ fn: 'pairing_start', args: { p_host_id: HOST_ID, p_host_name: 'Studio Mac' } });
+    expect(w.relays[0]).toMatchObject({ hostId: HOST_ID, linkId: PAIRING_ID });
+    expect(view).toEqual({ phase: 'showing', qrSvg: expect.stringContaining('<svg'), expiresAt: LOCAL_NOW + 300_000 });
+  });
+
+  it('shows the same code as the phone, then pairs once both confirm: keys kept, server row confirmed, link handed over', async () => {
+    const w = world();
+    const { phone, relay, code } = await showAndScan(w);
+    expect(w.last()).toEqual({ phase: 'comparing', code: `${code.slice(0, 3)} ${code.slice(3)}`, remoteName: "Sam's iPhone", hostConfirmed: false });
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.last()).toEqual({ phase: 'paired', remoteName: "Sam's iPhone" }));
+    expect(w.kept).toHaveLength(1);
+    expect(w.kept[0].phonePublic.equals(phone.key.publicKey)).toBe(true);
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_confirm']);
+    expect(w.calls[1].args).toEqual({ p_id: PAIRING_ID, p_remote_name: "Sam's iPhone" });
+    expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'linked', linkId: PAIRING_ID, linkSecret: w.kept[0].linkSecret });
+    expect(relay.stopped).toBe(true);
+  });
+
+  it('waits for the phone after the host confirms first', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    await w.service.confirm(true);
+    expect(w.last()).toMatchObject({ phase: 'comparing', hostConfirmed: true });
+    relay.deliver(phone.confirm());
+    await vi.waitFor(() => expect(w.last().phase).toBe('paired'));
+  });
+
+  it('keeps nothing and ends the pairing on the server when the codes differ, and tells the phone', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    await w.service.confirm(false);
+    expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'cancel' });
+    expect(w.last()).toMatchObject({ phase: 'failed', reason: 'differ' });
+    expect(w.kept).toEqual([]);
+    expect(w.calls.at(-1)).toEqual({ fn: 'pairing_cancel', args: { p_id: PAIRING_ID } });
+    expect(relay.stopped).toBe(true);
+  });
+
+  it('ends when the phone cancels', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.cancel());
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'cancelled-on-phone' }));
+    expect(w.calls.at(-1)?.fn).toBe('pairing_cancel');
+  });
+
+  it('expires the code on the local clock, measured from the server time, and keeps nothing', async () => {
+    const w = world();
+    await w.service.start();
+    w.advance(299_999);
+    expect(w.last().phase).toBe('showing');
+    w.advance(2);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'expired' }));
+    expect(w.relays[0].stopped).toBe(true);
+    expect(w.kept).toEqual([]);
+  });
+
+  it('keeps no link when the server refuses the confirm because the code expired there, and tells the phone', async () => {
+    const w = world({ rpc: { pairing_confirm: () => ({ data: null, error: { code: 'P0001', message: 'the pairing code has expired' } }) } });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'expired' }));
+    expect(w.removed).toEqual([PAIRING_ID]);
+    expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'cancel' });
+  });
+
+  it('does not pair when the keys cannot be kept', async () => {
+    const w = world({ addFails: true });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'save-failed' }));
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_cancel']);
+  });
+
+  it('refuses to start where the key store cannot keep the keys, signed out, or on a plan without pairing', async () => {
+    const noStore = world({ canKeep: false });
+    expect(await noStore.service.start()).toMatchObject({ phase: 'failed', reason: 'key-store' });
+    expect(noStore.calls).toEqual([]);
+    const signedOut = world({ account: null });
+    expect(await signedOut.service.start()).toMatchObject({ phase: 'failed', reason: 'signed-out' });
+    const free = world({ rpc: { pairing_start: () => ({ data: null, error: { code: '42501', message: 'Pairing a phone is part of Pro and Team.' } }) } });
+    expect(await free.service.start()).toMatchObject({ phase: 'failed', reason: 'plan', message: 'Pairing a phone is part of Pro and Team.' });
+    const offline = world({ rpc: { pairing_start: () => ({ data: null, error: { code: 'FETCH', message: 'network' } }) } });
+    expect(await offline.service.start()).toMatchObject({ phase: 'failed', reason: 'offline' });
+    expect(offline.relays).toEqual([]);
+  });
+
+  it('stops when the relay removes the link or the plan lapses', async () => {
+    for (const [state, detail, reason] of [['stopped', 'link', 'offline'], ['waiting', 'plan', 'plan']] as const) {
+      const w = world();
+      await w.service.start();
+      w.relays[0].state(state, detail);
+      await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason }));
+      expect(w.relays[0].stopped).toBe(true);
+    }
+  });
+
+  it('keeps showing the code through a passing relay drop', async () => {
+    const w = world();
+    await w.service.start();
+    w.relays[0].state('waiting', 'closed 1006');
+    expect(w.last().phase).toBe('showing');
+  });
+
+  it('cancels at the host: the phone is told, the server row ends, and a new start replaces an old one', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    await w.service.cancel();
+    expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'cancel' });
+    expect(w.last()).toEqual({ phase: 'idle' });
+    expect(w.calls.at(-1)?.fn).toBe('pairing_cancel');
+    await w.service.start();
+    await w.service.start();
+    expect(w.relays[1].stopped).toBe(true);
+    expect(w.relays).toHaveLength(3);
+  });
+
+  it('ignores a confirm when nothing is being compared', async () => {
+    const w = world();
+    await w.service.confirm(true);
+    await w.service.cancel();
+    expect(w.calls).toEqual([]);
+  });
+
+  it('saves once, even when frames, the timer or the relay fire while the link is being saved', async () => {
+    let release: () => void = () => {};
+    const w = world({ addGate: new Promise<void>((resolve) => (release = resolve)) });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    const confirming = w.service.confirm(true);
+    expect(w.last()).toEqual({ phase: 'saving' });
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    w.advance(400_000);
+    relay.state('waiting', 'plan');
+    await w.service.cancel();
+    expect(await w.service.start()).toEqual({ phase: 'saving' });
+    release();
+    await confirming;
+    await vi.waitFor(() => expect(w.last().phase).toBe('paired'));
+    expect(w.kept).toHaveLength(1);
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_confirm']);
+  });
+
+  it('gives the window no keys or secrets, only the picture, the code and names', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.last().phase).toBe('paired'));
+    const text = JSON.stringify(w.views);
+    for (const secret of [w.kept[0].linkSecret, w.kept[0].hostPrivate, phone.offer.secret]) {
+      expect(text).not.toContain(secret.toString('hex'));
+      expect(text).not.toContain(secret.toString('base64'));
+    }
+  });
+});
