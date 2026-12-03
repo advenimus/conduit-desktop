@@ -1,11 +1,12 @@
 /**
- * What an approval mode does with one tool call. Pure, so the single external agent mode and,
- * later, each chat's own mode decide the same way.
+ * What an approval mode does with one tool call. Pure, so the single external agent mode and
+ * each chat's own mode decide the same way.
  */
 
 import type { ToolClass } from './tool-classes.js';
+import type { ApprovalMode } from './approval-mode-name.js';
 
-export type ApprovalMode = 'ask' | 'ask_for_changes' | 'full_auto';
+export type { ApprovalMode };
 
 export type ToolCallOutcome = 'run' | 'ask_normal' | 'ask_always' | 'refuse';
 

@@ -5,12 +5,14 @@ import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
-import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
+import type { ApprovalMode, ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages from "./ChatMessages";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
+import ChatWaitingBar from "./ChatWaitingBar";
+import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -49,10 +51,11 @@ interface HeaderProps {
   needsYou: boolean;
   onNewChat: () => void;
   onChooseModel: (model: string | null) => void;
+  onChooseMode: (mode: ApprovalMode) => void;
   onContinueIn: (provider: ChatProvider) => void;
 }
 
-function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onContinueIn }: HeaderProps) {
+function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onChooseMode, onContinueIn }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
@@ -68,6 +71,7 @@ function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, on
         {name}
       </span>
       <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
+      <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
       {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
       <span className="flex-1" />
       {open && transcript.messages.length > 0 && (
@@ -98,6 +102,7 @@ export default function ChatView() {
   // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const chooseModel = useChatStore((s) => s.chooseModel);
+  const chooseMode = useChatStore((s) => s.chooseApprovalMode);
   const continueIn = useChatStore((s) => s.continueIn);
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
@@ -127,8 +132,10 @@ export default function ChatView() {
         needsYou={questions.length > 0}
         onNewChat={() => void newChat()}
         onChooseModel={(model) => void chooseModel(model)}
+        onChooseMode={(mode) => void chooseMode(mode)}
         onContinueIn={(provider) => void continueIn(provider)}
       />
+      {chatId === null && transcript.approvalMode === "full_auto" && <FullAutoNote />}
       <SavedChatsNotice />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
@@ -167,6 +174,7 @@ export default function ChatView() {
           </Button>
         </div>
       )}
+      <ChatWaitingBar questions={questions} />
       <ChatComposer
         placeholder={`Message ${name}`}
         busy={busy}

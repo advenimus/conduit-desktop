@@ -4,6 +4,7 @@ import { errorText } from "../../lib/errorText";
 import { Button, Callout, IconSlot, TextInput } from "../ui";
 import { QUESTION_TITLES, QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
 import { toolQuestionTitle } from "./toolActions";
+import { THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, whyItAsked } from "../../lib/approvalModes";
 
 const ALWAYS_ASKS = "Always asks, in every approval mode.";
 
@@ -26,7 +27,7 @@ function ToolCallRows({ question, detail }: { question: Question; detail: ToolCa
       )}
       {detail.target && <Row label="Asset">{detail.target}</Row>}
       <Row label="Vault">{question.vault.name}</Row>
-      <Row label="Why">{question.kind === "always_ask" ? "This action always asks." : "This chat asks before every action."}</Row>
+      <Row label="Why">{question.kind === "always_ask" ? "This action always asks." : (whyItAsked(question.mode) ?? "This chat asks before this action.")}</Row>
     </dl>
   );
 }
@@ -45,7 +46,7 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
   const noteId = useId();
   const always = question.kind === "always_ask";
 
-  const respond = async (answer: { choice: "once" } | { choice: "deny"; note: string }) => {
+  const respond = async (answer: { choice: "once" | "asset_in_chat" } | { choice: "deny"; note: string }) => {
     setBusy(true);
     setError(null);
     try {
@@ -100,6 +101,11 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
           <Button variant={always ? "secondary" : "primary"} size="sm" onClick={() => void respond({ choice: "once" })} loading={busy} disabled={busy}>
             Once
           </Button>
+          {question.choices.includes("asset_in_chat") && (
+            <Button variant="secondary" size="sm" title={THIS_ASSET_TOOLTIP} onClick={() => void respond({ choice: "asset_in_chat" })} disabled={busy}>
+              {THIS_ASSET_LABEL}
+            </Button>
+          )}
           <Button variant={always ? "primary" : "secondary"} size="sm" onClick={() => setNoting(true)} disabled={busy}>
             Deny
           </Button>

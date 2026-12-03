@@ -2,7 +2,7 @@
 // pane folds those events into. The main process sends ChatEventEnvelopes on CHAT_EVENT_CHANNEL; the
 // renderer applies them with applyChatEvent. Pure: no Node or DOM imports, so both sides share it.
 
-import type { ApprovalMode } from '../ai/approval-mode.js';
+import type { ApprovalMode } from '../ai/approval-mode-name.js';
 
 export type { ApprovalMode };
 
