@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import Sidebar from "./components/layout/Sidebar";
+import AppShell from "./components/layout/AppShell";
+import VaultPanel from "./components/layout/VaultPanel";
+import ShowVaultsButton from "./components/layout/shell/ShowVaultsButton";
 import SplitContainer from "./components/layout/SplitContainer";
 import { ChatPanel } from "./components/ai";
 import { invoke } from "./lib/electron";
@@ -30,8 +32,9 @@ import { useSessionStore, type SessionType } from "./stores/sessionStore";
 import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
 import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
+import { useOpenSessionsStore, watchOpenSessions } from "./stores/openSessionsStore";
 import { openVaultFile } from "./components/vault/open-vault-file";
-import { useSidebarStore, selectIsDockedOpen, maxRightPanelWidth } from "./stores/sidebarStore";
+import { useShellStore, maxRightPanelWidth } from "./stores/shellStore";
 import { useAuthStore } from "./stores/authStore";
 import { useAiStore } from "./stores/aiStore";
 import { isEngineType } from "./lib/ai-harnesses";
@@ -55,6 +58,7 @@ import SyncLayer from "./components/sync/SyncLayer";
 import SyncBanners from "./components/sync/SyncBanners";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
+import { useRemovedAgentNotice } from "./hooks/useRemovedAgentNotice";
 import { useFreeze } from "./lib/native-freeze";
 import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner, IconButton } from "./components/ui";
@@ -63,9 +67,9 @@ import { useStartupVaultStore } from "./stores/startupVaultStore";
 import { goToVaultHubFromStartup, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
 import { handleAutoUnlockEvent, watchVaultForStartupStatus } from "./lib/startup-vault-events";
 import StartupConfirmHost from "./components/vault/StartupConfirmHost";
-import { installHomeTabGuard, openHome } from "./lib/openHome";
+import { installPinnedTabGuard, openHome } from "./lib/openHome";
 import { preloadHomeSettings } from "./components/dashboard/home/useHomeSettings";
-import { isHomeSession } from "./lib/dashboardSessions";
+import { isPinnedTab } from "./lib/dashboardSessions";
 import { routeZoomKey } from "./lib/zoomKeys";
 
 /**
@@ -191,7 +195,7 @@ function App() {
     }
   }, []);
 
-  useEffect(() => installHomeTabGuard(), []);
+  useEffect(() => installPinnedTabGuard(), []);
   useEffect(preloadHomeSettings, []);
 
   // Initialize auth on mount
@@ -429,30 +433,15 @@ function App() {
   }, [showAiPanel]);
 
   useEffect(() => {
-    useSidebarStore.getState().setRightPanelWidth(showAiPanel ? aiPanelWidth + AI_PANEL_DIVIDER_WIDTH : 0);
+    useShellStore.getState().setRightPanelWidth(showAiPanel ? aiPanelWidth + AI_PANEL_DIVIDER_WIDTH : 0);
   }, [showAiPanel, aiPanelWidth]);
 
   // Native web views paint over HTML, so these overlays freeze them while open.
-  const sidebarExpanded = useSidebarStore((s) => s.isExpanded);
-  const sidebarDockedOpen = useSidebarStore(selectIsDockedOpen);
-  const sidebarMenuOpen = useSidebarStore((s) => s.menuOpen); // can spill past a docked sidebar's edge
+  const vaultMenuOpen = useShellStore((s) => s.menuOpen); // can spill past the vault panel over the sessions
   const anyOverlayOpen =
     showQuickConnect || !!showSettings || showCredentials || showEntryDialog || showFolderDialog || showUnlockDialog || showCloudRestore || showAbout || showPasswordGenerator || showSshKeyGenerator || showImportDialog || showDeviceSetup || showCreateTeamVault || !!teamVaultToUnlock || !!editingEntryId || !!editingFolderId || !!pendingDeviceAuth || !!showVaultSettings || !!showExportDialog || showVaultImportDialog || showRenameVaultDialog || showChangePasswordDialog || !!feedbackType || showWhatsNew;
   useFreeze(anyOverlayOpen, "legacy", "App overlay flags");
-
-  // Dispatch layout-changed when sidebar mode/expansion changes
-  // Immediate dispatch handles the instant part; delayed dispatch handles CSS transition end
-  useEffect(() => {
-    document.dispatchEvent(new CustomEvent("conduit:layout-changed"));
-    const timer = setTimeout(() => {
-      document.dispatchEvent(new CustomEvent("conduit:layout-changed"));
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [sidebarExpanded, sidebarDockedOpen]);
-
-  // The floating side bar, or a docked one whose vault menu spills past its edge.
-  const sidebarOverlayOpen = sidebarExpanded && (!sidebarDockedOpen || sidebarMenuOpen);
-  useFreeze(sidebarOverlayOpen, "sidebar", "side bar overlay");
+  useFreeze(vaultMenuOpen, "sidebar", "vault menu");
 
   // Startup vault (docs/AUTO_UNLOCK.md 4.1, 4.2): once sign-in has settled and no sign-in or
   // onboarding screen shows, main plans what opens: the hub, a team vault, or a personal vault.
@@ -477,6 +466,7 @@ function App() {
   }, [showUnlockDialog]);
 
   useExternalAgentsNotice(authGatePassed && !showOnboarding, () => setShowSettings("ai/agent"));
+  useRemovedAgentNotice(authGatePassed && !showOnboarding, () => setShowSettings("ai/agent"));
 
   // Memoized onClose handlers for EntryDialog to prevent effect re-fires
   const closeEditingEntry = useCallback(() => setEditingEntryId(null), []);
@@ -515,7 +505,7 @@ function App() {
       const delta = startX - ev.clientX;
       const maxWidth = Math.max(
         300,
-        maxRightPanelWidth(useSidebarStore.getState(), 800 + AI_PANEL_DIVIDER_WIDTH) - AI_PANEL_DIVIDER_WIDTH,
+        maxRightPanelWidth(useShellStore.getState(), 800 + AI_PANEL_DIVIDER_WIDTH) - AI_PANEL_DIVIDER_WIDTH,
       );
       const newWidth = Math.min(Math.max(startWidth + delta, 300), maxWidth);
       setAiPanelWidth(newWidth);
@@ -537,7 +527,7 @@ function App() {
     document.addEventListener("mouseup", onMouseUp);
   }, [aiPanelWidth]);
 
-  // Listen for custom events from keyboard shortcuts and sidebar
+  // Listen for custom events from keyboard shortcuts and the vault panel
   useEffect(() => {
     const handleQuickConnect = () => setShowQuickConnect(true);
     const handleSettings = (e: Event) => {
@@ -568,7 +558,7 @@ function App() {
     const handleCloseTab = () => {
       const layoutState = useLayoutStore.getState();
       const pane = findLeaf(layoutState.root, layoutState.focusedPaneId);
-      if (pane?.activeSessionId && !isHomeSession(pane.activeSessionId)) {
+      if (pane?.activeSessionId && !isPinnedTab(pane.activeSessionId)) {
         useSessionStore.getState().closeSession(pane.activeSessionId);
       }
     };
@@ -826,6 +816,8 @@ function App() {
 
     // Listen for system-initiated vault lock (window hidden to tray/dock)
     const unwatchOpenVaults = watchOpenVaults();
+    const unwatchOpenSessions = watchOpenSessions();
+    void useOpenSessionsStore.getState().refresh();
     const unlistenSystemLock = window.electron.on("vault-locked-by-system", () => {
       useVaultStore.getState().setLocked();
       useSessionStore.getState().clearAll();
@@ -963,6 +955,7 @@ function App() {
       unlistenFolderChanged();
       unlistenSystemLock();
       unwatchOpenVaults();
+      unwatchOpenSessions();
       unlistenStartupAgain();
       unlistenAutoUnlock();
       unwatchStartupStatus();
@@ -1078,25 +1071,25 @@ function App() {
           {authMode === 'cached' && <OfflineBanner />}
           <SyncBanners />
         </div>
-        <div className="flex flex-1 min-h-0">
-        {/* Main Area */}
-        <div className="flex flex-col flex-1 min-w-0">
-          {/* Content Area */}
-          <div className="flex flex-1 min-h-0">
-            <SplitContainer
-              rightSlot={
-                <IconButton
-                  data-cv-ai-toggle=""
-                  icon="robot"
-                  label="Toggle AI Panel"
-                  pressed={showAiPanel}
-                  className="mr-2"
-                  onClick={() => setShowAiPanel(!showAiPanel)}
-                />
-              }
-            />
-            {/* AI side panel */}
+        <AppShell
+          renderVaults={(placement) => <VaultPanel placement={placement} />}
+          middle={
             <>
+              <SplitContainer
+                rightSlot={
+                  <>
+                    <IconButton
+                      data-cv-ai-toggle=""
+                      icon="robot"
+                      label="Toggle AI Panel"
+                      pressed={showAiPanel}
+                      className="mr-2"
+                      onClick={() => setShowAiPanel(!showAiPanel)}
+                    />
+                    <ShowVaultsButton />
+                  </>
+                }
+              />
               <div
                 data-cv-ai-divider=""
                 data-dragging={aiDragging ? "" : undefined}
@@ -1116,12 +1109,8 @@ function App() {
                 <ChatPanel />
               </div>
             </>
-          </div>
-        </div>
-        {/* Sidebar: docked in this row when pinned (drawn first by flex order), otherwise a fixed overlay.
-            Last in the page so its header's window-drag area wins over the tab bar it floats above. */}
-        <Sidebar />
-        </div>
+          }
+        />
 
         {/* Startup status bar (background builds, setup tasks) */}
         <StartupStatus />

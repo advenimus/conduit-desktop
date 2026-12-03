@@ -59,12 +59,12 @@ describe("agentPaneStore", () => {
   it("swaps one pane's engine, mirroring it in activeEngineType only for the focused pane", () => {
     const [first] = ids();
     const second = useAgentPaneStore.getState().addPane()!;
-    useAgentPaneStore.getState().setPaneEngine(first, "grok");
-    expect(engines()).toEqual(["grok", "claude-code"]);
+    useAgentPaneStore.getState().setPaneEngine(first, "codex");
+    expect(engines()).toEqual(["codex", "claude-code"]);
     expect(useAiStore.getState().activeEngineType).toBe("claude-code");
 
     useAgentPaneStore.getState().setPaneEngine(second, "codex");
-    expect(engines()).toEqual(["grok", "codex"]);
+    expect(engines()).toEqual(["codex", "codex"]);
     expect(useAiStore.getState().activeEngineType).toBe("codex");
 
     const before = useAgentPaneStore.getState().panes;

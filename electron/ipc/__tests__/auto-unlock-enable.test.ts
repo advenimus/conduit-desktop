@@ -32,14 +32,14 @@ let w: World;
 function deps(): EnableDeps {
   return {
     store: {
-      status: () => w.status,
+      status: async () => w.status,
       dir: () => '/x',
       sealPassword: async (lineageId, userId, password, keep) => {
         w.keeps.push(keep);
         if (w.sealResult.ok) w.sealed.push({ lineageId, userId, password });
         return w.sealResult;
       },
-      readPassword: () => ({ kind: 'missing' }),
+      readPassword: async () => ({ kind: 'missing' }),
       hasEntry: () => false,
       removeEntry: () => false,
       removeAll: () => 0,

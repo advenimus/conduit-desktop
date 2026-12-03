@@ -9,12 +9,13 @@ import {
   InfoCircleIcon,
   HomeIcon,
   NotesIcon,
-  MenuIcon,
+  MessageIcon,
+  RobotIcon,
 } from "../../lib/icons";
 import { useSessionStore, type Session, type SessionType } from "../../stores/sessionStore";
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
 import { useEntryStore } from "../../stores/entryStore";
-import { useSidebarStore, selectIsDockedOpen } from "../../stores/sidebarStore";
+import { useShellStore, selectLeftPane } from "../../stores/shellStore";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { invoke } from "../../lib/electron";
@@ -23,7 +24,9 @@ import { useTierStore } from "../../stores/tierStore";
 import { useDragContext } from "./DragContext";
 import { toast } from "../common/Toast";
 import { openDashboardForEntry } from "../../lib/openDashboard";
-import { dashboardViewOf, isHomeSession } from "../../lib/dashboardSessions";
+import { dashboardViewOf, isHomeSession, isPinnedTab } from "../../lib/dashboardSessions";
+import { useOpenSessionsStore } from "../../stores/openSessionsStore";
+import { openerLabel } from "../../lib/openSessionLabels";
 import { AI_HARNESSES } from "../../lib/ai-harnesses";
 import { IconButton, cx } from "../ui";
 import BetaPill from "../common/BetaPill";
@@ -39,6 +42,7 @@ const typeIcons: Record<SessionType, React.ReactNode> = {
   document: <FileTextIcon size={16} />,
   command: <PlayerPlayIcon size={16} />,
   dashboard: <InfoCircleIcon size={16} />,
+  chat: <MessageIcon size={16} />,
 };
 
 const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
@@ -150,8 +154,8 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     .filter(Boolean) as typeof sessions;
 
   const { startDrag, endDrag } = useDragContext();
-  const sidebarDockedOpen = useSidebarStore(selectIsDockedOpen);
-  const leadsWindow = edges.top && edges.left && !sidebarDockedOpen;
+  const leftPaneShown = useShellStore((s) => selectLeftPane(s) !== null);
+  const leadsWindow = edges.top && edges.left && !leftPaneShown;
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -259,7 +263,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   const handleContextMenu = async (e: React.MouseEvent, sessionId: string) => {
     e.preventDefault();
     e.stopPropagation();
-    if (isHomeSession(sessionId)) return;
+    if (isPinnedTab(sessionId)) return;
 
     const session = sessions.find((s) => s.id === sessionId);
     const entry = session?.entryId
@@ -293,8 +297,9 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     startDrag(sessionId, paneId);
   };
 
-  // Nothing lands before Home: a drop on the Home tab means the slot right after it.
-  const dropSlot = (index: number) => (isHomeSession(paneSessions[index]?.id) ? index + 1 : index);
+  // Nothing lands before the pinned tabs: a drop on one means the slot right after them.
+  const pinnedCount = paneSessions.filter((s) => isPinnedTab(s.id)).length;
+  const dropSlot = (index: number) => Math.max(index, pinnedCount);
 
   const handleDragOver = (e: React.DragEvent, index: number) => {
     e.preventDefault();
@@ -363,8 +368,14 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       data-cv-window-lead={leadsWindow ? "" : undefined}
       className="cv-tabstrip"
     >
-      <SidebarToggle />
-      {edges.top && edges.left && <TabStripBetaPill />}
+      {leadsWindow && (
+        <>
+          <ShowChatsButton />
+          <div className="cv-tabstrip-slot">
+            <BetaPill className="mx-1" />
+          </div>
+        </>
+      )}
 
       <div
         ref={tabsRef}
@@ -376,17 +387,20 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       >
         {paneSessions.map((session, index) => {
           const isHome = isHomeSession(session.id);
+          const isPinned = isPinnedTab(session.id);
+          const isChat = session.type === "chat";
           return (
             <div
               key={session.id}
               data-cv-tab={session.id}
               data-cv-home-tab={isHome ? "" : undefined}
+              data-cv-chat-tab={isChat ? "" : undefined}
               title={isHome ? HOME_TAB_TOOLTIP : undefined}
               data-active={paneActiveSessionId === session.id ? "" : undefined}
               data-drop-target={dragIndex !== null && dropIndex === index && dragIndex !== index ? "" : undefined}
               data-dragging={dragIndex === index ? "" : undefined}
-              className={cx("cv-tab", isHome && "pr-2")}
-              draggable={!isHome && renamingId !== session.id}
+              className={cx("cv-tab", isPinned && "pr-2")}
+              draggable={!isPinned && renamingId !== session.id}
               onDragStart={(e) => handleDragStart(e, session.id, index)}
               onDragOver={(e) => handleDragOver(e, index)}
               onDragLeave={() => setDropIndex(null)}
@@ -415,10 +429,12 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
                 <span className="cv-tab-label">{session.title}</span>
               )}
 
-              {/* Home, folder views and entry info are pages, not connections. */}
-              {session.type !== "dashboard" && <StatusDot session={session} />}
+              <AgentMark sessionId={session.id} />
 
-              {!isHome && (
+              {/* Home, folder views, entry info and the chat are pages, not connections. */}
+              {session.type !== "dashboard" && !isChat && <StatusDot session={session} />}
+
+              {!isPinned && (
                 <IconButton
                   size="sm"
                   tone="inherit"
@@ -447,53 +463,24 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   );
 }
 
-/** The side bar header shows the Beta pill while it is open; with it closed, the first tab strip does. */
-function TabStripBetaPill() {
-  const sidebarActive = useSidebarStore((s) => s.isExpanded);
-  if (sidebarActive) return null;
+/** With no side pane on the left, the top-left tab strip brings the chat list back. */
+function ShowChatsButton() {
+  const toggleChats = useShellStore((s) => s.toggleChats);
   return (
     <div className="cv-tabstrip-slot">
-      <BetaPill className="mx-1" />
+      <IconButton icon="message" label="Show chats" data-cv-show-chats="" className="mx-1" onClick={toggleChats} />
     </div>
   );
 }
 
-/** The hamburger: gone while the side bar is docked open, a transparent spacer while it floats open. */
-function SidebarToggle() {
-  const sidebarActive = useSidebarStore((s) => s.isExpanded);
-  const sidebarDockedOpen = useSidebarStore(selectIsDockedOpen);
-  const expandSidebar = useSidebarStore((s) => s.expand);
-
-  if (sidebarDockedOpen) return null;
-
+/** A small mark on the tab of a session an external agent opened. */
+function AgentMark({ sessionId }: { sessionId: string }) {
+  const openedBy = useOpenSessionsStore((s) => s.sessions.find((o) => o.sessionId === sessionId)?.openedBy);
+  if (openedBy?.kind !== "external_agent") return null;
   return (
-    <div className="cv-tabstrip-slot">
-      <button
-        type="button"
-        data-cv-sidebar-toggle=""
-        aria-expanded={sidebarActive}
-        onClick={() => {
-          if (sidebarActive) {
-            document.dispatchEvent(new CustomEvent("conduit:animated-collapse"));
-          } else {
-            expandSidebar();
-          }
-        }}
-        className={cx("group flex w-11 self-stretch items-center justify-center", sidebarActive && "cursor-default")}
-        title={sidebarActive ? "Close sidebar (Ctrl+B)" : "Open sidebar (Ctrl+B)"}
-      >
-        <span
-          className={cx(
-            "flex size-toolbar items-center justify-center rounded transition-[color,background-color,opacity] duration-100",
-            sidebarActive
-              ? "opacity-0"
-              : "text-ink-muted group-hover:bg-toolbar-hover group-hover:text-ink",
-          )}
-        >
-          <MenuIcon size={16} />
-        </span>
-      </button>
-    </div>
+    <span data-cv-agent-mark="" className="flex text-ink-muted" title={`Opened by ${openerLabel(openedBy)}`}>
+      <RobotIcon size={12} />
+    </span>
   );
 }
 

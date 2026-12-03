@@ -9,6 +9,7 @@ import { setupAutoUpdater, stopPeriodicUpdateChecks, downloadedVersion } from '.
 import { OverlayManager } from './services/overlay/overlay-manager.js';
 import { logger } from './services/logger.js';
 import { AppState } from './services/state.js';
+import { surfaceMainWindow } from './services/main-window.js';
 import { writeAgentInstructions } from './services/agent-instructions.js';
 import {
   disableLocalNetworkWarnings,
@@ -149,7 +150,7 @@ function processDeepLink(url: string) {
   // on a different Space — bounce the dock instead so the user notices but
   // their current Space is preserved. The window is also setVisibleOnAllWorkspaces
   // so the next user-initiated action surfaces it on the current Space.
-  const win = mainWindowRef;
+  const win = currentMainWindow();
   if (win) {
     if (win.isMinimized()) win.restore();
     if (isMac) {
@@ -188,15 +189,7 @@ if (!gotTheLock) {
     if (fileArg) handleFileOpen(fileArg);
     noteSecondInstance(commandLine);
 
-    // Focus existing window, or recreate if it was destroyed
-    const win = mainWindowRef;
-    if (win && !win.isDestroyed()) {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-    } else {
-      createWindow();
-    }
+    showMainWindow();
   });
 }
 
@@ -221,7 +214,7 @@ function handleFileOpen(filePath: string) {
 }
 
 function processFileOpen(filePath: string) {
-  const win = mainWindowRef;
+  const win = currentMainWindow();
   if (win) {
     if (win.isMinimized()) win.restore();
     if (isMac) {
@@ -245,8 +238,16 @@ let tray: Tray | null = null;
 let pickerWindow: BrowserWindow | null = null;
 let pickerOverlay: OverlayManager | null = null;
 let overlayManager: OverlayManager | null = null;
-let mainWindowRef: BrowserWindow | null = null;
 let stopIdleLock: (() => void) | null = null;
+
+function currentMainWindow(): BrowserWindow | null {
+  return AppState.getInstance().getMainWindow();
+}
+
+/** Brings the main window forward, or opens a new one and makes it the main window everywhere. */
+function showMainWindow(): BrowserWindow {
+  return surfaceMainWindow(AppState.getInstance().mainWindow, openMainWindow);
+}
 
 function getTrayIcon(): Electron.NativeImage {
   const base = isDev
@@ -359,7 +360,7 @@ function createPickerWindow() {
   });
 }
 
-function createTray(mainWindow: BrowserWindow) {
+function createTray() {
   tray = new Tray(getTrayIcon());
   tray.setToolTip('Conduit');
 
@@ -367,13 +368,8 @@ function createTray(mainWindow: BrowserWindow) {
     {
       label: 'Show Conduit',
       click: () => {
-        if (mainWindow.isDestroyed()) return;
         if (isMac) app.dock?.show().catch(() => {});
-        if (mainWindow.isVisible()) {
-          mainWindow.focus();
-        } else {
-          mainWindow.show();
-        }
+        showMainWindow();
       },
     },
     {
@@ -401,14 +397,8 @@ function createTray(mainWindow: BrowserWindow) {
   }
 
   tray.on('click', () => {
-    if (mainWindow.isDestroyed()) return;
     if (isMac) app.dock?.show().catch(() => {});
-    if (mainWindow.isVisible()) {
-      mainWindow.focus();
-    } else {
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
 
   // Windows/Linux: swap tray icon when system theme changes
@@ -420,9 +410,7 @@ function createTray(mainWindow: BrowserWindow) {
 }
 
 function sendMenuAction(action: string) {
-  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
-    mainWindowRef.webContents.send('menu-action', action);
-  }
+  currentMainWindow()?.webContents.send('menu-action', action);
 }
 
 // The current dev items, unchanged, after Home and a separator.
@@ -681,7 +669,7 @@ function buildAppMenu() {
           click: () => {
             if (downloadedVersion) {
               // Update already downloaded — restart to install
-              const win = mainWindowRef;
+              const win = currentMainWindow();
               if (win) {
                 win.webContents.send('menu-action', 'install-update');
               }
@@ -810,6 +798,38 @@ function createWindow(): BrowserWindow {
   return mainWindow;
 }
 
+/** The main window plus what hangs off it. Only showMainWindow calls this, so the reference follows. */
+function openMainWindow(): BrowserWindow {
+  const mainWindow = createWindow();
+
+  // Toasts float in their own transparent window above native WebContentsViews and WebView2 popups.
+  overlayManager?.destroy();
+  overlayManager = new OverlayManager(mainWindow);
+
+  // Forward window resize events to renderer so web views can re-sync bounds
+  mainWindow.on('resize', () => {
+    mainWindow.webContents.send('window-resized');
+  });
+
+  // Hide orphaned web session views when the renderer reloads (HMR, manual reload, crash recovery).
+  // Native WebContentsViews survive renderer reloads but React state resets, leaving them orphaned.
+  let rendererLoaded = false;
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (rendererLoaded) {
+      console.log('[main] Renderer reloaded — hiding orphaned web session views');
+      const state = AppState.getInstance();
+      state.webManager.hideAll();
+      // Clear stale toasts from overlay window
+      if (overlayManager) {
+        overlayManager.pushState({ toasts: [], update: null });
+      }
+    }
+    rendererLoaded = true;
+  });
+
+  return mainWindow;
+}
+
 app.whenReady().then(async () => {
   // Initialize production logging
   const logFile = await logger.init();
@@ -884,36 +904,27 @@ app.whenReady().then(async () => {
 
   // The window background follows the scheme when the OS or the chosen theme flips the mode (spec 7.2).
   nativeTheme.on('updated', () => {
-    if (!mainWindowRef || mainWindowRef.isDestroyed()) return;
-    mainWindowRef.setBackgroundColor(windowBackground(readSettings(), nativeTheme.shouldUseDarkColors));
+    currentMainWindow()?.setBackgroundColor(windowBackground(readSettings(), nativeTheme.shouldUseDarkColors));
   });
 
   // Live UI scale adjustment from settings
   ipcMain.on('set-zoom-factor', (_event, factor: number) => {
-    if (mainWindowRef && !mainWindowRef.isDestroyed() && factor >= 0.75 && factor <= 1.5) {
-      mainWindowRef.webContents.setZoomFactor(factor);
-      mainWindowRef.webContents.send('zoom-factor-changed', factor);
+    const win = currentMainWindow();
+    if (win && factor >= 0.75 && factor <= 1.5) {
+      win.webContents.setZoomFactor(factor);
+      win.webContents.send('zoom-factor-changed', factor);
     }
   });
 
   registerAppZoomKeyHandler(isDev);
 
   ipcMain.handle('get-zoom-factor', () => {
-    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
-      return mainWindowRef.webContents.getZoomFactor();
-    }
-    return 1;
+    return currentMainWindow()?.webContents.getZoomFactor() ?? 1;
   });
 
-  const mainWindow = createWindow();
-  mainWindowRef = mainWindow;
-  AppState.getInstance().setMainWindow(mainWindow);
-  createTray(mainWindow);
-  stopIdleLock = startVaultIdleLock(() => mainWindowRef);
-
-  // ── Notification overlay (transparent BrowserWindow) ──
-  // Floats above native WebContentsViews and WebView2 popups.
-  overlayManager = new OverlayManager(mainWindow);
+  showMainWindow();
+  createTray();
+  stopIdleLock = startVaultIdleLock(currentMainWindow);
 
   // ── Credential Picker IPC + global shortcut ─────────────────────
   ipcMain.handle('picker_close', () => {
@@ -926,11 +937,7 @@ app.whenReady().then(async () => {
     if (pickerWindow && !pickerWindow.isDestroyed()) {
       pickerWindow.close();
     }
-    if (mainWindow.isVisible()) {
-      mainWindow.focus();
-    } else {
-      mainWindow.show();
-    }
+    showMainWindow();
   });
 
   try {
@@ -940,27 +947,6 @@ app.whenReady().then(async () => {
   } catch (err) {
     console.warn('[main] Failed to register global shortcut for picker:', err);
   }
-
-  // Forward window resize events to renderer so web views can re-sync bounds
-  mainWindow.on('resize', () => {
-    mainWindow.webContents.send('window-resized');
-  });
-
-  // Hide orphaned web session views when the renderer reloads (HMR, manual reload, crash recovery).
-  // Native WebContentsViews survive renderer reloads but React state resets, leaving them orphaned.
-  let rendererLoaded = false;
-  mainWindow.webContents.on('did-finish-load', () => {
-    if (rendererLoaded) {
-      console.log('[main] Renderer reloaded — hiding orphaned web session views');
-      const state = AppState.getInstance();
-      state.webManager.hideAll();
-      // Clear stale toasts from overlay window
-      if (overlayManager) {
-        overlayManager.pushState({ toasts: [], update: null });
-      }
-    }
-    rendererLoaded = true;
-  });
 
   // Pull-model IPC: renderer asks for pending vault file on mount
   ipcMain.handle('get_pending_vault_file', () => {
@@ -990,8 +976,8 @@ app.whenReady().then(async () => {
       .then((status) => {
         const appName = localNetworkAppName(app.isPackaged);
         console.log(`[main] macOS local network access: ${status} (${appName})`);
-        if (status === 'denied' && localNetworkWarningsEnabled() && mainWindowRef && !mainWindowRef.isDestroyed()) {
-          mainWindowRef.webContents.send('local-network:blocked', { appName });
+        if (status === 'denied' && localNetworkWarningsEnabled()) {
+          currentMainWindow()?.webContents.send('local-network:blocked', { appName });
         }
       })
       .catch((err) => {
@@ -1026,15 +1012,7 @@ app.whenReady().then(async () => {
 
   app.on('activate', () => {
     if (isMac) app.dock?.show().catch(() => {});
-    const win = mainWindowRef;
-    if (win && !win.isDestroyed()) {
-      win.show();
-      win.focus();
-    } else if (BrowserWindow.getAllWindows().length === 0) {
-      const newWin = createWindow();
-      mainWindowRef = newWin;
-      AppState.getInstance().setMainWindow(newWin);
-    }
+    showMainWindow();
   });
 });
 

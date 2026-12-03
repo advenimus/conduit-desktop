@@ -22,9 +22,9 @@ let store: ActionLogStore | null = null;
 
 export function agentActivityStore(): ActionLogStore {
   store ??= createActionLogStore({
-    safeStorage,
+    secureStore: safeStorage,
     // The same check the saved unlock uses: no OS keyring (or a weak one) means nothing is saved.
-    storeUsable: () => getAutoUnlockStore().status().usable,
+    storeUsable: async () => (await getAutoUnlockStore().status()).usable,
     dir: () => path.join(getDataDir(), ACTIVITY_DIR),
     now: () => Date.now(),
   });
@@ -47,10 +47,10 @@ export interface AgentActivity {
   readonly page: ActivityPage;
 }
 
-export function readAgentActivity(state: ViewerState, filter: ActivityFilter): AgentActivity {
+export async function readAgentActivity(state: ViewerState, filter: ActivityFilter): Promise<AgentActivity> {
   const s = agentActivityStore();
-  const { records, skipped } = s.read();
-  return { status: s.status(), skipped, page: pageOfActivity(records, filter, activityViewer(state)) };
+  const { records, skipped } = await s.read();
+  return { status: await s.status(), skipped, page: pageOfActivity(records, filter, activityViewer(state)) };
 }
 
 function toTeamLog(state: AppState, record: ActionRecord): void {
@@ -62,7 +62,8 @@ function toTeamLog(state: AppState, record: ActionRecord): void {
 
 export function installAgentActivitySink(state: AppState): void {
   setActionSink((record) => {
-    agentActivityStore().append(record);
+    // Never rejects; the store writes records in the order they arrive.
+    void agentActivityStore().append(record);
     toTeamLog(state, record);
   });
 }

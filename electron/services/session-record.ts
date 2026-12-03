@@ -53,9 +53,20 @@ export function isJobRecord(record: Pick<SessionRecord, 'connection_type'>): boo
 
 export class SessionRegistry {
   private readonly records = new Map<string, SessionRecord>();
+  private readonly listeners: (() => void)[] = [];
+
+  /** Called after every session that is recorded or removed. */
+  onChange(listener: () => void): void {
+    this.listeners.push(listener);
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) listener();
+  }
 
   register(record: SessionRecord): void {
     this.records.set(record.session_id, record);
+    this.changed();
   }
 
   get(sessionId: string): SessionRecord | undefined {
@@ -67,7 +78,9 @@ export class SessionRegistry {
   }
 
   delete(sessionId: string): boolean {
-    return this.records.delete(sessionId);
+    const deleted = this.records.delete(sessionId);
+    if (deleted) this.changed();
+    return deleted;
   }
 
   values(): IterableIterator<SessionRecord> {
@@ -75,7 +88,9 @@ export class SessionRegistry {
   }
 
   clear(): void {
+    if (this.records.size === 0) return;
     this.records.clear();
+    this.changed();
   }
 
   get size(): number {

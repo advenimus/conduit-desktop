@@ -1,6 +1,6 @@
 /**
  * Saved unlock for the startup vaults (docs/AUTO_UNLOCK.md 3): the master password sealed with the
- * OS secret store (Electron safeStorage), keyed by vault lineage, one entry per vault that opens at start.
+ * OS secure store, keyed by vault lineage, one entry per vault that opens at start.
  * The status is read fresh on every call and every seal checks it, so a weak Linux backend never
  * gets a new entry. Nothing here ever returns the password over IPC; callers stay in main.
  */
@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { vaultLineageToKey } from './biometric-keys.js';
+import { openSecret, sealSecret, secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
 
 export const AUTO_UNLOCK_SUFFIX = '.auto.enc';
 const ENVELOPE_VERSION = 1;
@@ -27,15 +28,8 @@ export interface SecretStoreStatus {
   readonly storeName: string;
 }
 
-export interface SafeStorageLike {
-  isEncryptionAvailable(): boolean;
-  encryptString(plain: string): Buffer;
-  decryptString(encrypted: Buffer): string;
-  getSelectedStorageBackend?(): string;
-}
-
 export interface AutoUnlockStoreDeps {
-  readonly safeStorage: SafeStorageLike;
+  readonly secureStore: SecureStore & { getSelectedStorageBackend?(): string };
   readonly platform: NodeJS.Platform;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** getDataDir(): `{appData}/{app}/{env folder}`. */
@@ -63,11 +57,11 @@ export type ReadResult =
 export type SealResult = { readonly ok: true } | { readonly ok: false; readonly reason: SecretStoreReason | 'write-failed' };
 
 export interface AutoUnlockStore {
-  status(): SecretStoreStatus;
+  status(): Promise<SecretStoreStatus>;
   dir(): string | null;
   /** Seals this vault's password and removes every other entry not in `keep` (default: all of them). */
   sealPassword(lineageId: string, userId: string | null, password: string, keep?: readonly string[]): Promise<SealResult>;
-  readPassword(lineageId: string): ReadResult;
+  readPassword(lineageId: string): Promise<ReadResult>;
   hasEntry(lineageId: string): boolean;
   removeEntry(lineageId: string): boolean;
   /** Returns how many entries it removed. */
@@ -89,17 +83,9 @@ function backendFor(deps: AutoUnlockStoreDeps): string {
   if (deps.platform === 'darwin') return 'keychain';
   if (deps.platform === 'win32') return 'dpapi';
   try {
-    return deps.safeStorage.getSelectedStorageBackend?.() ?? 'unknown';
+    return deps.secureStore.getSelectedStorageBackend?.() ?? 'unknown';
   } catch {
     return 'unknown';
-  }
-}
-
-function available(deps: AutoUnlockStoreDeps): boolean {
-  try {
-    return deps.safeStorage.isEncryptionAvailable();
-  } catch {
-    return false;
   }
 }
 
@@ -115,10 +101,10 @@ function parseEnvelope(text: string): AutoUnlockEnvelope | null {
 export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStore {
   const io = deps.fs ?? fs;
 
-  const status = (): SecretStoreStatus => {
+  const status = async (): Promise<SecretStoreStatus> => {
     const backend = backendFor(deps);
     const storeName = storeNameFor(deps.platform);
-    if (!available(deps)) return { usable: false, reason: 'unavailable', backend, storeName };
+    if (!(await secureStoreAvailable(deps.secureStore))) return { usable: false, reason: 'unavailable', backend, storeName };
     if (deps.platform === 'win32' && !deps.env.LOCALAPPDATA) return { usable: false, reason: 'unavailable', backend, storeName };
     if (deps.platform !== 'darwin' && deps.platform !== 'win32' && !LINUX_KEYRINGS.has(backend)) {
       return { usable: false, reason: 'weak', backend, storeName };
@@ -156,8 +142,9 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     let removed = 0;
     for (const f of files) {
       try {
+        const existed = io.existsSync(f);
         io.rmSync(f, { force: true });
-        if (f.endsWith(AUTO_UNLOCK_SUFFIX)) removed += 1;
+        if (existed && f.endsWith(AUTO_UNLOCK_SUFFIX)) removed += 1;
       } catch (err) {
         console.warn(`${LOG} could not remove a saved unlock`, { name: errName(err) });
       }
@@ -200,7 +187,7 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
   };
 
   const sealPassword = async (lineageId: string, userId: string | null, password: string, keep: readonly string[] = []): Promise<SealResult> => {
-    const s = status();
+    const s = await status();
     const file = fileFor(lineageId);
     if (!s.usable || file === null) {
       removeAll();
@@ -210,7 +197,7 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     try {
       await ensureDir(path.dirname(file));
       const envelope: AutoUnlockEnvelope = { v: ENVELOPE_VERSION, lineageId, userId, backend: s.backend, password, sealedAt: deps.now() };
-      writeAtomic(file, deps.safeStorage.encryptString(JSON.stringify(envelope)));
+      writeAtomic(file, await sealSecret(deps.secureStore, JSON.stringify(envelope)));
       removeAllExcept([lineageId, ...keep]);
       console.info(`${LOG} saved unlock stored`, { backend: s.backend });
       return { ok: true };
@@ -225,11 +212,11 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     }
   };
 
-  const readPassword = (lineageId: string): ReadResult => {
+  const readPassword = async (lineageId: string): Promise<ReadResult> => {
     const file = fileFor(lineageId);
     if (file === null || !io.existsSync(file)) return { kind: 'missing' };
     try {
-      const envelope = parseEnvelope(deps.safeStorage.decryptString(io.readFileSync(file)));
+      const envelope = parseEnvelope(await openSecret(deps.secureStore, io.readFileSync(file), (sealed) => writeAtomic(file, sealed)));
       if (envelope === null || envelope.v !== ENVELOPE_VERSION || envelope.lineageId !== lineageId || envelope.backend !== backendFor(deps)) {
         console.warn(`${LOG} saved unlock does not match this vault or store; kept`);
         return { kind: 'unreadable' };

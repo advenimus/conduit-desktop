@@ -70,8 +70,8 @@ async function run(ctx, scheme) {
   await submitWithAutoUnlockShot(ctx, d, scheme);
 
   await inPage(d, async () => {
-    const { useSidebarStore } = await import('/src/stores/sidebarStore.ts');
-    useSidebarStore.getState().expand();
+    const { useShellStore } = await import('/src/stores/shellStore.ts');
+    useShellStore.getState().showVaults();
   });
   await ctx.ui.waitFor(() => ctx.ui.exists(d, '[data-cv-auto-unlock-indicator]'), { timeoutMs: 10_000, label: 'sidebar indicator' });
   await shot(ctx, d, scheme, '03-sidebar-indicator');

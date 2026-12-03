@@ -164,7 +164,7 @@ function openVaultsWithSaved(state: AppState, saved: readonly PersonalItem[]): s
 
 export async function buildStartupStatus(state: AppState = AppState.getInstance()): Promise<StartupStatus> {
   const store = getAutoUnlockStore();
-  const s = store.status();
+  const s = await store.status();
   const list = readStartupVaults();
   const saved: PersonalItem[] = [];
   for (const item of list ?? []) {
@@ -209,7 +209,7 @@ async function makePlan(state: AppState): Promise<StartPlan> {
     startup: list,
     lastVaultType: settings.last_vault_type,
     launchHasUrl,
-    storeUsable: store.status().usable,
+    storeUsable: (await store.status()).usable,
     rearmed: start.rearmed,
     personalFacts: (item) => facts.get(item.path) ?? NO_FILE,
     teamOpen: (id) => state.teamVaultManager.openVaultIds().includes(id),

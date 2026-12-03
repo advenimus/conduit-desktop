@@ -178,16 +178,16 @@ describe("ChatPanel agent panes", () => {
 
     await switchPane(1, /Codex/);
     await waitFor(() => expect(created).toHaveLength(4));
-    await switchPane(2, /Grok/);
+    await switchPane(2, /Codex/);
     await waitFor(() => expect(created).toHaveLength(5));
 
     expect(created.slice(3)).toEqual([
       expect.objectContaining({ engineType: "codex", paneId: paneIds[1] }),
-      expect.objectContaining({ engineType: "grok", paneId: paneIds[2] }),
+      expect.objectContaining({ engineType: "codex", paneId: paneIds[2] }),
     ]);
     await waitFor(() => expect(closed()).toEqual(["term-2", "term-3"]));
     expect(shown()).toEqual(["term-1", "term-4", "term-5"]);
-    expect(useAgentPaneStore.getState().panes.map((p) => p.engineType)).toEqual(["claude-code", "codex", "grok"]);
+    expect(useAgentPaneStore.getState().panes.map((p) => p.engineType)).toEqual(["claude-code", "codex", "codex"]);
   });
 
   it("restarts every agent when the agent session epoch changes", async () => {

@@ -3,6 +3,10 @@ import { ENGINE_TYPES as rendererIds, AI_HARNESSES, getHarness, mcpSetupCommand 
 import { ENGINE_TYPES as mainIds } from "../../../electron/services/ai/cli-harnesses";
 
 describe("renderer harness catalog", () => {
+  it("offers only Claude Code and Codex as terminal agents", () => {
+    expect(AI_HARNESSES.map((h) => h.name)).toEqual(["Claude Code", "Codex"]);
+  });
+
   it("uses the same engine ids as the main-process catalog", () => {
     expect([...rendererIds]).toEqual([...mainIds]);
   });

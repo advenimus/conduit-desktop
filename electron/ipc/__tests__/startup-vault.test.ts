@@ -31,14 +31,14 @@ vi.mock('../settings.js', () => ({
 }));
 vi.mock('../../services/vault/auto-unlock-electron.js', () => ({
   getAutoUnlockStore: () => ({
-    status: () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
+    status: async () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
     dir: () => tmp,
     sealPassword: async (l: string, userId: string | null, password: string) => {
       world.entries.clear();
       world.entries.set(l, { password, userId });
       return { ok: true };
     },
-    readPassword: (l: string) => {
+    readPassword: async (l: string) => {
       const e = world.entries.get(l);
       return e ? { kind: 'ok', ...e } : { kind: 'missing' };
     },

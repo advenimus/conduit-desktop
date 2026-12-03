@@ -12,6 +12,7 @@ vi.hoisted(() => {
 vi.mock("../../../../lib/focusSession", () => ({ focusSession: vi.fn(() => true) }));
 
 const SESSIONS: Session[] = [
+  { id: "__chat__", type: "chat", title: "Chat", status: "connected" },
   { id: "__home__", type: "dashboard", title: "Home", status: "connected" },
   { id: "s-web", type: "ssh", title: "web-01", status: "connected", entryId: "e-web" },
   { id: "s-term", type: "local_shell", title: "Terminal", status: "connected" },
@@ -27,7 +28,7 @@ const ENTRIES = [entry({ id: "e-web", name: "web-01", entry_type: "ssh" }), entr
 beforeEach(() => vi.mocked(focusSession).mockClear());
 
 describe("OpenNowCard", () => {
-  it("lists sessions except Home, dashboards and documents, with the status words", () => {
+  it("lists sessions except the chat, Home, dashboards and documents, with the status words", () => {
     seedHomeStores({ entries: ENTRIES, sessions: SESSIONS });
     render(<OpenNowCard />);
     const rows = screen.getAllByRole("button");
@@ -58,8 +59,8 @@ describe("OpenNowCard", () => {
     expect(screen.getByText("+3 more")).toHaveClass("text-meta", "text-ink-faint");
   });
 
-  it("hides when only Home and dashboards are open", () => {
-    seedHomeStores({ sessions: SESSIONS.slice(0, 1) });
+  it("hides when only the chat, Home and dashboards are open", () => {
+    seedHomeStores({ sessions: SESSIONS.slice(0, 2) });
     const { container } = render(<OpenNowCard />);
     expect(container).toBeEmptyDOMElement();
   });

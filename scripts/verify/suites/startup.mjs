@@ -152,8 +152,8 @@ async function lockAsksAgain(ctx) {
   await ctx.ui.clickSelector(dev, SUBMIT);
   ctx.checkEqual((await ctx.flows.waitForUnlockOutcome(dev)).outcome, 'unlocked', 'the typed unlock opened the vault');
   await dev.page.evaluate(async () => {
-    const { useSidebarStore } = await import('/src/stores/sidebarStore.ts');
-    useSidebarStore.getState().expand();
+    const { useShellStore } = await import('/src/stores/shellStore.ts');
+    useShellStore.getState().showVaults();
   });
   await ctx.ui.waitFor(() => ctx.ui.exists(dev, '[data-cv-auto-unlock-indicator]'), { timeoutMs: 10_000, label: 'sidebar indicator after a typed unlock' });
   ctx.step('a typed unlock after the lock brings the sidebar indicator back');

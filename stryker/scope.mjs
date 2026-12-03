@@ -46,6 +46,9 @@ export const securityParts = [
   'electron/services/auth/ended-login.ts',
   'electron/ipc-server/session-vault.ts',
   'electron/ipc-server/typed-secrets.ts',
+  'electron/services/secure-store/secure-store.ts',
+  'electron/services/auth/session-file.ts',
+  'electron/services/vault/auto-unlock-store.ts',
   'electron/ipc/personal-target.ts',
 ];
 

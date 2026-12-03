@@ -13,8 +13,8 @@ export function registerAgentActivityHandlers(): void {
 
   ipcMain.handle('agent_activity_list', (_e, raw: unknown) => readAgentActivity(state, parseActivityFilter(raw)));
 
-  ipcMain.handle('agent_activity_start_over', () => {
-    agentActivityStore().startOver();
+  ipcMain.handle('agent_activity_start_over', async () => {
+    await agentActivityStore().startOver();
     return agentActivityStore().status();
   });
 }

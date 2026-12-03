@@ -52,7 +52,7 @@ AFK:
 - 005 Live suite skeletons: approvals and external-agents
 - 011 Characterisation tests for today's single-vault behaviour
 - 012 Spike: server heartbeat and release with several vaults on one device
-- 025 New shell layout (needs owner decision)
+- 025 New shell layout
 - 029 Remove the six other terminal agents
 - 030 Prefactor: move every stored-secret caller to the async OS secure-store API
 - 056 Prefactor: one main window reference
@@ -106,12 +106,13 @@ HITL:
 | [022](issues/022-migrate-in-app-screens-act-on-a-named-vault.md) | Migrate: in-app screens act on a named vault | 2 | AFK | ready-for-agent | 014 |
 | [023](issues/023-migrate-manual-sessions-record-their-vault.md) | Migrate: manual sessions record their vault | 2 | AFK | ready-for-agent | 002, 014 |
 | [024](issues/024-contract-remove-the-single-active-vault.md) | Contract: remove the single active vault | 2 | AFK | ready-for-agent | 015, 016, 017, 018, 019, 020, 021, 022, 023 |
-| [025](issues/025-new-shell-layout.md) | New shell layout | 2 | AFK | needs-owner-decision | None |
-| [026](issues/026-vault-panel.md) | Vault panel | 2 | AFK | needs-owner-decision | 014, 016, 025 |
+| [025](issues/025-new-shell-layout.md) | New shell layout | 2 | AFK | ready-for-agent | None |
+| [026](issues/026-vault-panel.md) | Vault panel | 2 | AFK | ready-for-agent | 014, 016, 025 |
 | [027](issues/027-tab-strip-and-open-sessions-list.md) | Tab strip and "Open sessions" list | 2 | AFK | ready-for-agent | 023, 025 |
 | [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | ready-for-agent | 016 |
 | [029](issues/029-remove-the-six-other-terminal-agents.md) | Remove the six other terminal agents | 3 | AFK | ready-for-agent | None |
 | [030](issues/030-prefactor-move-every-stored-secret-caller-to-the-async-os-se.md) | Prefactor: move every stored-secret caller to the async OS secure-store API | 3 | AFK | ready-for-agent | None |
+| [030a](issues/030a-saved-unlock-store-meets-the-mutation-mark.md) | The saved unlock store meets the mutation mark | 3 | AFK | ready-for-agent | 030 |
 | [031](issues/031-spike-claude-provider-checks.md) | Spike: Claude provider checks | 3 | HITL | ready-for-agent | None |
 | [032](issues/032-spike-codex-provider-checks.md) | Spike: Codex provider checks | 3 | HITL | ready-for-agent | None |
 | [033](issues/033-provider-stand-ins.md) | Provider stand-ins | 3 | HITL | ready-for-agent | 031, 032 |
@@ -190,7 +191,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 
 - **D1.** Decided 2026-12-02: every agent action on a vault (agent, chat, tool, vault, asset, result, approval answer; self-declared names marked), kept 90 days, encrypted on this computer only, team vault actions also in the team audit log, shown on an "Agent activity" screen in Settings. Gates 010.
 - **D2.** Decided 2026-12-03: a separate `vault` parameter (an open vault's id or name) beside unchanged entry ids; optional with one vault open, refused with the open vaults listed when several are open, never guessed. Gates 019, 020, 021.
-- **D3.** The final name of the vault panel ("Vaults" in the mockups), and how a long vault name such as "Birchwood Clinic" fits instead of being cut short. Gates 025, 026.
+- **D3.** Decided 2026-12-03: the panel is named "Vaults"; long vault names wrap to a second line, cut short only after two lines with the full name on hover; the panel can be dragged wider. Gates 025, 026.
 - **D4.** Which Claude Code and Codex versions are supported, and how that is shown to the user. Gates 035, 044.
 - **D5.** How the crowded "This asset in this chat" choice is shown (a short label with a tooltip, or a second line), and how to keep Full auto from being missed on New chat. Gates 038.
 - **D6.** How to handle, and tell the user, that saved screenshots can hold secrets that scrubbing misses. Gates 041.
@@ -207,7 +208,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D17.** Notifications: a notification answered on the other device must update or vanish; clearing a phone notification the host already answered; the notification extension's limits and how it gets the pairing keys. Gates 097.
 - **D18.** How the pairing paid gate is enforced, and where "See plans" leads for Free users (within App Store rules). Gates 098.
 
-24 tickets wait on one of these decisions.
+22 tickets wait on one of these decisions.
 
 ## Work that needs a human or hardware
 

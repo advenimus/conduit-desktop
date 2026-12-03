@@ -139,19 +139,19 @@ async function captureMode(ctx, { mode, outDir, siteUrl }) {
     await switchPaneEngine(d, three.panes[1].id, 'Codex');
     await openPaneMenu(d, three.panes[2].id);
     await shot('bottom-pane-engine-menu');
-    await pickMenuItem(d, 'Grok Build');
+    await pickMenuItem(d, 'Codex');
     const mixed = await waitFor(async () => {
       const s = await readPanes(d);
       return s.panes.length === 3 && s.panes.every((p, i) => p.session && (i === 0 || p.session !== firstSessions[i])) ? s : null;
     }, { timeoutMs: 30_000, label: 'panes 2 and 3 restarted' });
-    check('pane headers show Claude Code, Codex, Grok Build', mixed.panes.map((p) => p.header).join('|') === 'Claude Code|Codex|Grok Build', mixed.panes.map((p) => p.header));
+    check('pane headers show Claude Code, Codex, Codex', mixed.panes.map((p) => p.header).join('|') === 'Claude Code|Codex|Codex', mixed.panes.map((p) => p.header));
     check('pane 1 kept its terminal', mixed.panes[0].session === firstSessions[0], mixed);
     const sessions = mixed.panes.map((p) => p.session);
     await sleep(3000);
     const swapped = await alive(d, [...firstSessions.slice(1), ...sessions]);
     check('swapped panes ended their old terminals, all three new ones alive', !swapped[firstSessions[1]] && !swapped[firstSessions[2]] && sessions.every((id) => swapped[id]), swapped);
     const kidsAtThree = childProcesses(mainPid);
-    check('claude, codex and grok run side by side under the main process', ['claude', 'codex', 'grok'].every((bin) => kidsAtThree.some((c) => c.includes(bin))), kidsAtThree);
+    check('claude and codex run side by side under the main process', ['claude', 'codex'].every((bin) => kidsAtThree.some((c) => c.includes(bin))), kidsAtThree);
     await shot('mixed-engines');
 
     const sash = await d.page.evaluate(() => {

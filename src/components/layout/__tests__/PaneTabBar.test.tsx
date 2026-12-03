@@ -6,11 +6,12 @@ import PaneTabBar from "../PaneTabBar";
 import type { PaneEdges } from "../LayoutRenderer";
 import { useSessionStore, type Session } from "../../../stores/sessionStore";
 import { findLeaf, useLayoutStore } from "../../../stores/layoutStore";
-import { useSidebarStore } from "../../../stores/sidebarStore";
+import { useShellStore } from "../../../stores/shellStore";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { showContextMenu, type PopupMenuItem } from "../../../utils/contextMenu";
-import { HOME_SESSION_ID, folderViewSessionId } from "../../../lib/dashboardSessions";
+import { CHAT_SESSION_ID, HOME_SESSION_ID, folderViewSessionId } from "../../../lib/dashboardSessions";
+import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 
 // The real one caches the version per window; these tests change it between renders.
 vi.mock("../../../lib/appVersion", () => ({ getAppVersion: async () => window.electron.invoke("app_get_version") }));
@@ -28,34 +29,34 @@ const SESSIONS: Session[] = [
   { id: "s-rdp", type: "rdp", title: "DC-01", status: "connected", entryId: "e-rdp", metadata: { reconnecting: true } },
 ];
 
-type SidebarMode = "docked-open" | "floating-open" | "closed";
+type LeftPane = "shown" | "hidden";
 
-function setSidebar(mode: SidebarMode) {
-  useSidebarStore.setState({
-    isExpanded: mode !== "closed",
-    isPinned: mode === "docked-open",
-    viewportWidth: 1280,
-    expandedWidth: 250,
+function setLeftPane(mode: LeftPane) {
+  useShellStore.setState({
+    chatsOpen: mode === "shown",
+    vaultsOpen: true,
+    viewportWidth: 1440,
+    vaultWidth: 288,
     rightPanelWidth: 0,
   });
 }
 
 interface SetupOptions {
   active?: string;
-  sidebar?: SidebarMode;
+  leftPane?: LeftPane;
   rightSlot?: React.ReactNode;
   sessions?: Session[];
   edges?: PaneEdges;
 }
 
-function setup({ active = "s-term", sidebar = "closed", rightSlot, sessions = SESSIONS, edges }: SetupOptions = {}) {
+function setup({ active = "s-term", leftPane = "hidden", rightSlot, sessions = SESSIONS, edges }: SetupOptions = {}) {
   useSessionStore.setState({ sessions, updateSessionTitle: vi.fn(), closeSession: vi.fn(async () => undefined) });
   useLayoutStore.setState({
     root: { type: "leaf", id: PANE, sessionIds: sessions.map((s) => s.id), activeSessionId: active },
     focusedPaneId: PANE,
   });
   useEntryStore.setState({ entries: [] });
-  setSidebar(sidebar);
+  setLeftPane(leftPane);
   const view = render(<PaneTabBar paneId={PANE} isFocused rightSlot={rightSlot} edges={edges} />);
   const bar = view.container.querySelector("[data-tabbar]") as HTMLElement;
   const tabs = () => [...bar.querySelectorAll<HTMLElement>("[data-cv-tab]")];
@@ -90,12 +91,12 @@ describe("PaneTabBar title bar role", () => {
     expect(bar.hasAttribute("data-cv-window-lead")).toBe(false);
   });
 
-  it("the top-left pane leaves room for the window buttons unless the side bar is docked open", () => {
+  it("the top-left pane leaves room for the window buttons while no side pane is on its left", () => {
     expect(setup({ edges: { top: true, left: true } }).bar.hasAttribute("data-cv-window-lead")).toBe(true);
   });
 
-  it("a docked open side bar takes the window buttons instead", () => {
-    expect(setup({ edges: { top: true, left: true }, sidebar: "docked-open" }).bar.hasAttribute("data-cv-window-lead")).toBe(false);
+  it("an open chat list takes the window buttons instead", () => {
+    expect(setup({ edges: { top: true, left: true }, leftPane: "shown" }).bar.hasAttribute("data-cv-window-lead")).toBe(false);
   });
 
   it("a pane with no window edge is neither", () => {
@@ -232,39 +233,29 @@ describe("PaneTabBar tabs", () => {
   });
 });
 
-describe("PaneTabBar hamburger", () => {
-  it("is absent while the side bar is docked open", () => {
-    const { bar } = setup({ sidebar: "docked-open" });
-    expect(bar.querySelector("[data-cv-sidebar-toggle]")).toBeNull();
+describe("PaneTabBar Show chats", () => {
+  const TOP_LEFT_EDGES: PaneEdges = { top: true, left: true };
+
+  it("is absent while a side pane is on the left", () => {
+    const { bar } = setup({ leftPane: "shown", edges: TOP_LEFT_EDGES });
+    expect(bar.querySelector("[data-cv-show-chats]")).toBeNull();
     expect(bar.querySelectorAll(".cv-tabstrip-slot")).toHaveLength(1);
   });
 
-  it("opens the side bar from the first slot when it is closed", () => {
-    const expand = vi.fn();
-    useSidebarStore.setState({ expand });
-    const { bar } = setup({ sidebar: "closed" });
-    const toggle = bar.querySelector("[data-cv-sidebar-toggle]") as HTMLElement;
-    expect(bar.querySelector(".cv-tabstrip-slot")!.contains(toggle)).toBe(true);
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.getAttribute("title")).toBe("Open sidebar (Ctrl+B)");
-    expect(toggle.querySelector("span")!.className).not.toContain("opacity-0");
-    fireEvent.click(toggle);
-    expect(expand).toHaveBeenCalledTimes(1);
+  it("shows the chat list from the first slot of the top-left pane", () => {
+    const toggleChats = vi.fn();
+    useShellStore.setState({ toggleChats });
+    const { bar } = setup({ leftPane: "hidden", edges: TOP_LEFT_EDGES });
+    const show = bar.querySelector("[data-cv-show-chats]") as HTMLElement;
+    expect(bar.querySelector(".cv-tabstrip-slot")!.contains(show)).toBe(true);
+    expect(show.getAttribute("title")).toBe("Show chats");
+    fireEvent.click(show);
+    expect(toggleChats).toHaveBeenCalledTimes(1);
   });
 
-  it("is a transparent spacer while the side bar floats open", () => {
-    const collapse = vi.fn();
-    document.addEventListener("conduit:animated-collapse", collapse);
-    const { bar } = setup({ sidebar: "floating-open" });
-    const toggle = bar.querySelector("[data-cv-sidebar-toggle]") as HTMLElement;
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(toggle.getAttribute("title")).toBe("Close sidebar (Ctrl+B)");
-    const box = toggle.querySelector("span")!;
-    expect(box.className).toContain("opacity-0");
-    expect(box.className).not.toContain("hover:");
-    fireEvent.click(toggle);
-    expect(collapse).toHaveBeenCalledTimes(1);
-    document.removeEventListener("conduit:animated-collapse", collapse);
+  it("stays off the other panes", () => {
+    expect(setup({ leftPane: "hidden", edges: { top: true, left: false } }).bar.querySelector("[data-cv-show-chats]")).toBeNull();
+    expect(setup({ leftPane: "hidden", edges: { top: false, left: true } }).bar.querySelector("[data-cv-show-chats]")).toBeNull();
   });
 });
 
@@ -390,6 +381,60 @@ describe("PaneTabBar Home tab", () => {
   });
 });
 
+const CHAT: Session = { id: CHAT_SESSION_ID, type: "chat", title: "Chat", status: "connected" };
+const WITH_CHAT = [CHAT, HOME, ...SESSIONS];
+
+describe("PaneTabBar chat tab", () => {
+  it("leads the strip with the chat icon and label, no dot and no close button", () => {
+    const { tab, tabs } = setup({ sessions: WITH_CHAT, active: CHAT_SESSION_ID });
+    const chat = tab(CHAT_SESSION_ID);
+    expect(tabs()[0]).toBe(chat);
+    expect(chat.getAttribute("data-cv-chat-tab")).toBe("");
+    expect([...chat.children].map((c) => c.className)).toEqual(["cv-tab-fill", "flex", "cv-tab-label"]);
+    expect(chat.querySelector(".cv-tab-label")!.textContent).toBe("Chat");
+    expect(chat.querySelector(".cv-tab-close")).toBeNull();
+    expect(tab("s-term").hasAttribute("data-cv-chat-tab")).toBe(false);
+  });
+
+  it("is not draggable and shows no menu on right-click", () => {
+    const { tab } = setup({ sessions: WITH_CHAT });
+    expect(tab(CHAT_SESSION_ID).getAttribute("draggable")).toBe("false");
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    tab(CHAT_SESSION_ID).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(menu).not.toHaveBeenCalled();
+  });
+
+  it("lands a tab dropped on the chat or Home after both", () => {
+    const { tab } = setup({ sessions: WITH_CHAT });
+    const dataTransfer = { setData: vi.fn(), getData: vi.fn(() => "s-rdp"), effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(tab("s-rdp"), { dataTransfer });
+    fireEvent.dragOver(tab(CHAT_SESSION_ID), { dataTransfer });
+    expect(tab("s-term").hasAttribute("data-drop-target")).toBe(true);
+    fireEvent.drop(tab(CHAT_SESSION_ID), { dataTransfer });
+    expect(findLeaf(useLayoutStore.getState().root, PANE)?.sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, "s-rdp", "s-term", "s-doc", "s-web"]);
+  });
+});
+
+describe("PaneTabBar agent mark", () => {
+  afterEach(() => useOpenSessionsStore.setState({ sessions: [] }));
+
+  it("marks only the tabs of sessions an external agent opened, naming the agent as self-declared", () => {
+    useOpenSessionsStore.setState({
+      sessions: [
+        { sessionId: "s-rdp", name: "DC-01", connectionType: "rdp", vault: null, entryId: "e-rdp", openedBy: { kind: "external_agent", name: "Claude Code" } },
+        { sessionId: "s-term", name: "Local Shell", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "manual" } },
+      ],
+    });
+    const { tab } = setup({ sessions: WITH_CHAT });
+    const mark = tab("s-rdp").querySelector<HTMLElement>("[data-cv-agent-mark]");
+    expect(mark).not.toBeNull();
+    expect(mark!.getAttribute("title")).toBe("Opened by Claude Code (self-declared)");
+    expect(tab("s-term").querySelector("[data-cv-agent-mark]")).toBeNull();
+    expect(tab("s-web").querySelector("[data-cv-agent-mark]")).toBeNull();
+  });
+});
+
 describe("PaneTabBar folder view tab", () => {
   it("shows the folder icon in the folder's color", () => {
     useEntryStore.setState({ folders: [{ id: "f1", name: "Production", icon: null, color: "#ff0000" }] as never });
@@ -427,29 +472,29 @@ describe("PaneTabBar Beta pill", () => {
 
   const pill = (bar: HTMLElement) => [...bar.querySelectorAll("button")].find((b) => b.textContent === "Beta");
 
-  it("shows on a beta build in the first tab strip while the side bar is closed, after the side bar button", async () => {
-    const { bar } = setup({ sidebar: "closed", edges: TOP_LEFT });
+  it("shows on a beta build in the first tab strip while no side pane is on the left, after Show chats", async () => {
+    const { bar } = setup({ leftPane: "hidden", edges: TOP_LEFT });
     await waitFor(() => expect(pill(bar)).toBeTruthy());
-    const toggle = bar.querySelector("[data-cv-sidebar-toggle]")!;
+    const toggle = bar.querySelector("[data-cv-show-chats]")!;
     expect(toggle.compareDocumentPosition(pill(bar)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pill(bar)!.getAttribute("type")).toBe("button");
   });
 
-  it.each(["docked-open", "floating-open"] as const)("leaves it to the side bar header while the side bar is %s", async (sidebar) => {
-    const { bar } = setup({ sidebar, edges: TOP_LEFT });
+  it("leaves it to the left pane's header while that pane is open", async () => {
+    const { bar } = setup({ leftPane: "shown", edges: TOP_LEFT });
     await act(async () => {});
     expect(pill(bar)).toBeUndefined();
   });
 
   it("shows only in the pane at the window's top left", async () => {
-    const { bar } = setup({ sidebar: "closed", edges: { top: true, left: false } });
+    const { bar } = setup({ leftPane: "hidden", edges: { top: true, left: false } });
     await act(async () => {});
     expect(pill(bar)).toBeUndefined();
   });
 
   it("stays hidden on a regular release", async () => {
     window.electron = { ...saved, invoke: vi.fn(async () => "0.19.0") } as typeof window.electron;
-    const { bar } = setup({ sidebar: "closed", edges: TOP_LEFT });
+    const { bar } = setup({ leftPane: "hidden", edges: TOP_LEFT });
     await act(async () => {});
     expect(pill(bar)).toBeUndefined();
   });

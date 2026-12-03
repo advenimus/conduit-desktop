@@ -45,6 +45,7 @@
 - Mouse: click, double-click, drag, scroll, hover tracking
 - Keyboard: full key press/release, text input
 - Screenshot capture (PNG/JPEG, quality control, regional capture)
+- **Not tied to a window**: a session opened while no window exists keeps its screen, so agents can still take screenshots. A window opened later, or a new window that replaces the old one, gets the current screen and then live updates
 - Bitmap caching, server pointer rendering
 - Hostname override for multi-homed servers
 - Send Ctrl+Alt+Delete via RDP tab context menu
@@ -226,7 +227,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Click empty tree area to clear selection
 - Drag disabled in search/favorites flat-list mode
 - Favorite/star marking with visual star indicator in tree
-- Favorites filter toggle (star button in sidebar header and rail)
+- Favorites filter toggle (star button in the vault panel header)
 - Independent folder expand/collapse state for all vs. favorites view
 - Favorites filter persisted across app restarts
 - Sort order customization
@@ -441,7 +442,7 @@ agents via an MCP server. There is no built-in Conduit AI model. Users
 bring their own agent subscription.
 
 ### Engine Architecture
-- CLI engines: **Claude Code**, **Codex**, **Grok Build**, **Cursor Agent**, **OpenClaw**, **Gemini CLI**, **GitHub Copilot**, and **OpenCode**, each running under the user's own subscription
+- CLI engines: **Claude Code** and **Codex**, each running under the user's own subscription. Terminal agents Conduit hosted before are no longer offered: a user whose saved default engine was one of them gets Claude Code instead and sees a one-time notice naming the removed agent, with a button to Settings > AI to pick Codex
 - Engine selector in the chat panel header and Settings → AI with brand icons
 - Claude Agent SDK integration: async generator streaming with rich structured output
 - Codex App Server integration: JSON-RPC over stdin/stdout child process
@@ -460,14 +461,14 @@ bring their own agent subscription.
 
 ### CLI Agent Terminals
 - CLI agents always launch as native terminals (the rich chat interface and its toggle have been retired)
-- Up to 3 agents at once: the panel's + stacks a new agent pane (disabled at 3), panes split the height with draggable dividers, and with more than one open each pane has a header whose engine name switches that pane's engine (so Claude Code, Codex and Grok Build can run side by side; a switch restarts only that pane) and an X that ends its terminal. The top header's engine switcher and model button show only with one agent; with several it keeps just the +. New panes start with the focused pane's engine
-- Launch commands: `claude`, `codex`, `grok`, `cursor-agent` (Cursor; falls back to a verified `agent` binary), `openclaw tui --local`, `gemini`, `copilot`, `opencode`
+- Up to 3 agents at once: the panel's + stacks a new agent pane (disabled at 3), panes split the height with draggable dividers, and with more than one open each pane has a header whose engine name switches that pane's engine (so Claude Code and Codex can run side by side; a switch restarts only that pane) and an X that ends its terminal. The top header's engine switcher and model button show only with one agent; with several it keeps just the +. New panes start with the focused pane's engine
+- Launch commands: `claude`, `codex`
 - Working directory: explicit cwd, then Settings default, then `{userData}/conduit[-dev]/agent/{engine}/`
 - Configurable terminal font size
-- Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code, Codex, Gemini CLI, Grok Build and Cursor Agent read as a new line)
+- Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code and Codex read as a new line)
 - Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) open in the default app, with folders opening in Finder or Explorer. Scripts and apps (`.app`, `.sh`, `.command`, `.exe` and similar) are revealed in the file manager instead of run. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
 - Cmd/Ctrl + and - change the font size of just the focused agent pane (8 to 32 pt) and Cmd/Ctrl+0 returns it to the Terminal Font Size setting; the size survives an engine switch in that pane. With focus outside the agent panes the keys zoom the whole app as before (dev builds only, the zoom items live in the dev View menu)
-- MCP tool access: the agent connects to Conduit via the MCP server. Settings > AI includes an "MCP Server Setup" button that shows the setup command or config snippet for each supported CLI
+- MCP tool access: the agent connects to Conduit via the MCP server. Settings > AI includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
 - Managed agent directories get a project MCP config pointing at the running build's socket: `.mcp.json` for every CLI, plus `.cursor/mcp.json` for Cursor and `.codex/config.toml` for Codex (Codex loads it once the folder is trusted, and it overrides any global `conduit` entry)
 
 ### Tier System
@@ -568,7 +569,7 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 
 ### In-App Agent Instructions (Auto-Generated)
 - Auto-generates `CLAUDE.md` in the Claude Code agent working directory (`{userData}/conduit[-dev]/agent/claude-code/`) with MCP setup instructions and tool reference
-- Auto-generates `AGENTS.md` in the Codex, Grok, Cursor, Copilot, OpenCode, and OpenClaw agent directories, and `GEMINI.md` for Gemini CLI
+- Auto-generates `AGENTS.md` in the Codex agent directory
 - Scoped to Conduit-owned directories only — never written to the user's global `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or a custom working directory, so Conduit instructions never leak into unrelated projects
 - Managed sections written by builds up to v0.16.1 are stripped from the global files on launch (marker-based, user content preserved)
 - Marker-based sections (`<!-- conduit-managed-start/end -->`) preserve user content in existing files
@@ -737,7 +738,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Behavior
 - Default shell (bash, zsh, fish, etc.)
-- Default AI engine: icon grid for Claude Code, Codex, Grok Build, Cursor Agent, OpenClaw, Gemini CLI, GitHub Copilot, and OpenCode
+- Default AI engine: icon grid for Claude Code and Codex
 - Default working directory for agent sessions
 - Engine status indicators (available/unavailable with auth instructions)
 
@@ -783,16 +784,17 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Existing users see onboarding already completed (settings migration)
 - Replayable via "Getting Started" button in Help dialog
 
-### Sidebar
-- **Pin or auto-hide**: A pin button sits at the start of the sidebar header; a close button follows it only while the sidebar floats unpinned
-  - Unpinned (default): the sidebar floats over your sessions and closes itself when you open an entry or switch tabs
-  - Pinned: the sidebar docks beside your sessions, which shrink to make room, and stays open while you work
-  - Cmd+B / Ctrl+B hides and shows the sidebar in either mode; Cmd+Shift+B / Ctrl+Shift+B toggles the pin
-  - The pin, the width, and whether a pinned sidebar was hidden are remembered across restarts
-- **Room for sessions**: A docked sidebar never squeezes the session area below 480px
-  - Dragging the sidebar or AI panel wider stops at that limit
-  - If the window gets too narrow (or the AI panel opens), a pinned sidebar steps aside and floats when opened, then docks again once there is room
-  - Web sessions stay live beside a docked sidebar instead of freezing to a screenshot; RDP, VNC, and terminals resize to fit
+### Window Layout
+- **Three panes**: chats on the left, the open sessions and their tabs in the middle, vaults on the right. The chat list says "No chats yet" until chats arrive
+- **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. They unfold again when the window grows
+- **Hide and show**: Hide chats and Hide vaults sit in each pane's header, and the rail's own button hides both. Show chats then sits at the start of the first tab bar and Show vaults at the end. Cmd+B / Ctrl+B shows or hides vaults (in the rail it first switches to vaults)
+- **Vault panel width**: drag the vault panel's edge (or the rail's) wider or narrower, from 240px up to 560px, never squeezing the sessions below 480px
+  - The width, which panes are open and the rail's choice are remembered across restarts
+- **Room for sessions**: dragging the AI panel wider also stops at the 480px limit. Web sessions stay live beside the panes; RDP, VNC and terminals resize to fit
+- **Title bar (macOS)**: every pane's header is part of the window's title bar, and the leftmost one makes room for the window buttons
+
+### Vaults Panel
+- **Open sessions**: a list at the top of the panel shows every live session, its vault, and who owns it: "Manual" for sessions you opened, or the external agent that opened it with a robot mark (agents name themselves, so the name is marked self-declared). Clicking a row brings its tab forward; an agent's session that has no tab (a web session or a command an agent runs) opens no tab and says the agent keeps it. The list follows the app as sessions open and close
 - Connection tree (hierarchical folders + entries)
 - Filter by name/type
 - Favorites filter toggle with persisted state
@@ -801,15 +803,17 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Search field shows a clear (✕) button once text is entered; Escape also clears it
 - Context menu: open, edit, duplicate, copy host, move, delete
 - Inline folder creation
-- **Look**: the header row is 38px, level with the pane tab bars and the AI panel header, on the same bar color; on macOS the vault name sits on its own row below it, since the window buttons take the header's start; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault switcher menu shares the popup menu look (24px rows, 8px-radius panel)
+- **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars and the AI panel header, on the same bar color; the vault's name sits on its own row below it, wraps to a second line and is cut short only after two, with the full name and its file shown on hover; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault switcher menu shares the popup menu look (24px rows, 8px-radius panel)
 
 ### Tab Bar
 - Multi-session tabs
+- **Chat tab**: the open chat's tab is always first in the first pane, before Home and the session tabs. It cannot be closed or dragged away. Until chats run in the app it shows a placeholder. Split a session tab to the right to keep the chat beside it
+- **Agent mark**: a session tab an external agent opened shows a small robot mark; hover it for the agent's self-declared name
 - Close tab (Cmd+W)
 - Tab navigation: next (Cmd+Tab), previous (Cmd+Shift+Tab)
 - Active tab highlighting
 - **Pill tabs**: the same look as the iPad app. The active tab is a rounded pill tinted with the accent color; inactive tabs show a rounded hover fill. The bar is 38px, tabs are 28px with 16px icons
-- **Unified title bar (macOS)**: no separate system title bar. The window buttons sit in the app's top row (the side bar header, or the top-left pane's tab bar when the side bar is hidden), and empty space in the top row moves the window. A banner shown above the bars takes the window buttons instead; full screen drops the space kept for them. Windows and Linux keep their native title bar
+- **Unified title bar (macOS)**: no separate system title bar. The window buttons sit in the app's top row (the chat list or rail header, or the top-left pane's tab bar when neither is shown), and empty space in the top row moves the window. A banner shown above the bars takes the window buttons instead; full screen drops the space kept for them. Windows and Linux keep their native title bar
 - Every tab keeps its close button visible, and its status dot (connected, connecting, error) after the title
 - Tabs shrink to fit the pane, the title truncating first, down to a 78px minimum; only then does the strip scroll
 
@@ -999,7 +1003,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Beta update channel** (see `docs/BETA_CHANNEL.md`): Settings > General > Updates shows the current version, a "Get beta updates" switch that takes effect at once, and a Check for updates button
   - Beta builds carry a `-beta.N` version and are GitHub pre-releases. They use the normal production account and data
   - A beta build turns beta updates on by itself until the user changes the switch. Turning it off never downgrades: the app moves to the next regular release when it comes out
-  - Beta builds show a small Beta pill in the title bar (the side bar header when it is open, the first tab row when it is closed) and the About dialog; clicking it opens Send Feedback
+  - Beta builds show a small Beta pill in the title bar (the chat list or rail header when one is shown, the first tab row otherwise) and the About dialog; clicking it opens Send Feedback
   - What's New does not open on its own for a beta that has no release notes entry
 
 ---

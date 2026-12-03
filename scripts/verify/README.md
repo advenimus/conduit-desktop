@@ -9,6 +9,8 @@ npm run verify:sync             # node scripts/verify/run.mjs sync
 npm run verify:mcp              # node scripts/verify/run.mjs mcp
 npm run verify:agents           # node scripts/verify/run.mjs approvals external-agents
 npm run verify:data             # backup, copies, lifecycle, password and resilience
+npm run verify:trust            # node scripts/verify/run.mjs trust
+npm run verify:pairing          # node scripts/verify/run.mjs pairing
 node scripts/verify/run.mjs lifecycle     # one suite
 node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
@@ -35,11 +37,13 @@ in all); each suite alone adds about 8 s of setup.
 | `lifecycle` | 7 | 175 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, signing out locks the vault and refuses an outside agent, Sync tab |
 | `mcp` | 12 | about 2 min | `verify-mcp` | MCP tools, no daily quota, MCP writes that sync, conflicts, lock errors, two agents side by side, notes secrets, knowledge, the agent activity log, two vaults open on one device (each named by its vault; a missing or wrong vault refused; an SSH session opened from each, listed with its vault, typing its own vault's login with no question and asking before a login of the other vault) |
 | `ownership` | 9 | 164 s | `verify-ownership` | Vault owner and grace, Make my own copy, release, owner tag signed out and offline, device cap, minimum version, cloud backup plan gate (`docs/PLAN_ENFORCEMENT.md` 7.3) |
+| `pairing` | 23 (1 run, 22 pending) | about 7 s | `verify-pairing` | Phones paired to a host, run as remotes. Runs today: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and frames never reach another account. Pending: the relay's session checks and reconnect, pairing with a QR code and short code, replay refusal, no device slot, removing remotes, reading and sending chats, starting chats, no hand takeover, approving and rewinding from the remote, host states, push texts, the paid gate, scheduled chats from the remote |
 | `password` | 4 | 50 s | `verify-data` | Master-password change on a synced vault |
 | `resilience` | 5 | 148 s | `verify-data` | Offline open and reconnect, cached tier, team vaults, export and import |
 | `smoke` | 2 | 4 s | none | Harness health |
 | `startup` | 13 | 230 s | `verify-data` | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2, 13): relaunch, lock keeps asking, escape hatch, Go to Vault Hub, stale saved password, no automatic take-over, missing file, sign-out and account switch, external agents right after an automatic unlock, team startup vault, several vaults at start (two unlock by themselves, a third asks for its own password) |
 | `sync` | 9 | about 2 min | `verify-sync` | Take-over, merge and conflicts, plan changes, leases, owner claims, legacy writer, one device holding two personal vaults (a lease each, release of one, a Free take-over of one), file safety |
+| `trust` | 15 (3 run, 12 pending) | about 15 s | `verify-trust` | Trusted vaults and running from the tray. Runs today: closing the window to the tray keeps the app running and locks an untrusted vault, and the tray menu opens the window again; a restart keeps the data with the vault locked; the main process's clock moves, a sleep gap reports suspend and resume, and a restart keeps the moved time. Pending: granting and removing trust, start unlock, every trust-ending trigger, the lock rules for trusted vaults, chats with the window closed, the team admin policy |
 | `auto-unlock-shots` (opt-in) | 2 | about 45 s | none | Screenshots of every automatic unlock control in light and dark, saved to `.verify/auto-unlock-shots/` |
 | `restyle` (opt-in) | 10 | about 6 min | none | Layout reference of the visual restyle: before and after composites, control inventories, geometry rules, the icon pack sheets (see below) |
 
@@ -310,6 +314,56 @@ returns, so sampling it after the launch is a race. Launch with `env: { CV_HOLD_
 release with `ctx.ui.mainEval(d, () => globalThis.__cvReleaseIpc('<channel>'))`. `team-startup` holds
 `team_vault_open` this way.
 
+### Pairing plumbing (`lib/pairing-relay.mjs`, `lib/pairing-remote.mjs`, `lib/pairing-flows.mjs`)
+
+Import them directly in a suite (they are not on `ctx`). `suites/pairing.mjs` uses them. All three are
+placeholders until the relay service, pairing and the host side of the remote link exist; the changes
+that build those replace them or teach them the real protocol.
+
+- Relay: `startScenarioRelay(ctx)` starts the stand-in relay on `127.0.0.1` (a free port) for one
+  scenario and closes it when the scenario ends and again at run cleanup. Clients join
+  `<relay.url>?account=<id>&host=<host id>&role=host|remote`; a link without all three is refused at the
+  handshake (HTTP 400). Each frame passes byte for byte to the other role of the same account and host
+  id, never to another account, another host or a second remote. The relay never reads a frame.
+  `relay.stats()` is `{connected, forwarded, dropped}` (`dropped` counts frames with nobody to receive
+  them). It trusts the account the client names; the real relay checks the signed-in session.
+- Remote: `connectStandInRemote(relay.url, {account, host})` (`lib/pairing-remote.mjs`) stands in for a
+  paired phone: `send(bytes)`, `nextFrame({timeoutMs})` (rejects with `no frame within <n> ms`),
+  `close()`. Close it with `ctx.onClose`.
+- Host: the app has no host link yet, so `joinRelayAsHost(device, relay.url, {account, host})` opens the
+  link from inside the device's main process (its own `WebSocket`) as a probe. `hostFrames(device)`,
+  `waitForHostFrames(device, n)`, `hostSend(device, bytes)` and `leaveRelay(device)` use it.
+
+Devices are `pa1` and up; new scenarios keep the `pa` prefix.
+
+### Trust plumbing (`lib/trust-flows.mjs`, `lib/movable-clock.mjs`)
+
+Import them directly in a suite (they are not on `ctx`). `suites/trust.mjs` uses them.
+
+- Clock: `launchTrustDevice(ctx, name, {clockOffsetMs, ...launchOpts})` launches with `CV_CLOCK=<offset
+  ms>`, and only then does the launcher install the movable clock in the main process
+  (`lib/movable-clock.mjs`, `globalThis.__cvClock`) before the app's `main.js` loads.
+  `advanceClock(d, ms)` moves it forward and returns the offset, `clockOffset(d)` reads it,
+  `mainNow(d)` is `Date.now()` there, and `sleepGap(d, ms)` emits powerMonitor `suspend`, moves the
+  clock and emits `resume`, as a real sleep reports it. Only `Date` moves (`Date.now()`, `new Date()`,
+  `Date()`); timers do not fire early, and `performance.now`, file times, the renderer, the MCP server
+  and the backend keep the real time. Code that checks time on a timer sees the move at its next check,
+  so a scenario triggers that check (a `resume`, the action that checks) or waits one interval. The
+  clock only goes forward. A device launched without `CV_CLOCK` keeps the real `Date`.
+- Restart: `restartDevice(ctx, d, launchOpts)` quits normally (it throws if the quit was not clean) and
+  launches the same name again; a moved clock stays moved. A relaunched local-mode device shows the
+  sign-in screen first.
+- Tray: the launcher records the tray the app makes (`globalThis.__cvTray`: its menu, tooltip and
+  title). `trayState(d)` is `{visible, menu, toolTip, title}` (menu labels without separators),
+  `closeToTray(d)` is the close button (`startup-flows` `closeWindow`: the close handler runs, then the
+  window hides), `reopenFromTray(d)` clicks the tray menu's "Show Conduit" on macOS (a tray click
+  elsewhere) and waits until the window is visible, and `processAlive(d)` says the app process still
+  runs.
+
+The movable clock and the tray recorder live in the launcher app the harness writes under
+`/tmp/cv-<id>/<name>/launcher/`, never in the app's own code, so a packaged build cannot contain
+them; the same holds for `CV_HOLD_IPC`.
+
 ### Settings file (`lib/settings-file.mjs`)
 
 `settingsPath(deviceOrRoot)`, `readDeviceSettings(deviceOrRoot)` (`{}` when missing),
@@ -527,7 +581,7 @@ soon as it merges, before any server answer.
 ### Team flows (`lib/team-flows.mjs`)
 
 `recoverIdentityKey(d, passphrase)` (a second device of the same user, with the passphrase
-`ensureIdentityKey` returned), `activeVaultType(d)` (`vault_get_type`), `openTeamVaultInUi(d, {id, name})`
+`ensureIdentityKey` returned), `activeVaultType(d)` (the kind of the vault in front, from `open_vaults_list`), `openTeamVaultInUi(d, {id, name})`
 (the event the hub and the vault menu dispatch after locking the personal vault; waits for the main
 screen), `openSidebar(d)`, `lockFromVaultMenu(d, vaultName)` (sidebar vault menu > "Lock Current Vault";
 closes a team vault), `teamVaultFile(d, id)` (`<dataDir>/team-vaults/<id>.conduit`),

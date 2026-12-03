@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** [findings/085-handshake-library.md](../findings/085-handshake-library.md) ("What tickets 088 to 092 must do"). Short answer: once the host deletes a link record, the next reconnect is refused at the first handshake message with nothing sent back. So the phone cannot tell "removed" from "host offline" through the link; the "removed" screen needs the server's pairing record or the relay's refusal reason.
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Server: a removed pairing is refused at once.
 - [ ] Unit: the host list shows last used.

@@ -17,7 +17,7 @@ vi.mock('../settings.js', () => ({
 }));
 vi.mock('../../services/vault/auto-unlock-electron.js', () => ({
   getAutoUnlockStore: () => ({
-    status: () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
+    status: async () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
     hasEntry: (l: string) => entries.has(l),
   }),
 }));

@@ -4,7 +4,7 @@ import LayoutRenderer from "../LayoutRenderer";
 import { DragProvider } from "../DragContext";
 import { useSessionStore, type Session } from "../../../stores/sessionStore";
 import { useLayoutStore, type LayoutNode } from "../../../stores/layoutStore";
-import { useSidebarStore } from "../../../stores/sidebarStore";
+import { useShellStore } from "../../../stores/shellStore";
 import { useEntryStore } from "../../../stores/entryStore";
 
 vi.mock("../../../lib/electron", () => ({
@@ -36,7 +36,7 @@ function setup(root: LayoutNode, sessions: Session[] = [], focused = "pane-a") {
 const DOC: Session = { id: "s-doc", type: "document", title: "Runbook", status: "connected", entryId: "missing" };
 
 beforeEach(() => {
-  useSidebarStore.setState({ isExpanded: false, isPinned: false });
+  useShellStore.setState({ chatsOpen: false });
 });
 
 describe("split separators", () => {
@@ -84,6 +84,15 @@ describe("panes", () => {
   it("show Home in two empty panes at once", () => {
     setup(split("horizontal", leaf("pane-a"), leaf("pane-b")));
     expect(screen.getAllByTestId("home-overview")).toHaveLength(2);
+  });
+
+  it("show the chat placeholder in one pane while a session fills the one beside it", () => {
+    const chat: Session = { id: "__chat__", type: "chat", title: "Chat", status: "connected" };
+    const { container } = setup(split("horizontal", leaf("pane-a", ["__chat__"]), leaf("pane-b", ["s-doc"])), [chat, DOC]);
+    const areas = [...container.querySelectorAll("[data-cv-session-area]")];
+    expect(areas[0].querySelector("[data-cv-chat-placeholder]")?.textContent).toContain("No chat open");
+    expect(areas[1].querySelector("[data-cv-chat-placeholder]")).toBeNull();
+    expect(areas[1].querySelector("[data-testid=home-overview]")).toBeNull();
   });
 
   it("show a Spinner with today's text while a session connects", () => {

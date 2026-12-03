@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 032, [findings/032-codex-provider-checks.md](../findings/032-codex-provider-checks.md) (resume with `excludeTurns: true` and page with `thread/turns/list`; re-send the full per-chat settings; a turn running when the process died comes back `interrupted`).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): a Codex chat is saved and resumes on the same conversation after restart.
 - [ ] Live suite `chats`: a Codex chat survives quit and reopen.

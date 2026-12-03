@@ -1,0 +1,88 @@
+---
+name: verify-trust
+description: Run only the live trust suite (closing the window to the tray and opening it again from the tray menu, restarting the app, and moving the app's clock for time-based rules such as 30 days unused and sleep gaps) against the real Conduit app. Use after changing trusted vaults, granting or removing trust, start unlock, the trust-ending triggers, what locks on window close or screen lock, the tray, or running with no window, or when asked to verify trust live. Fully isolated; takes under a minute.
+---
+
+# /verify-trust: trust suite
+
+Runs `npm run verify:trust` (`node scripts/verify/run.mjs trust`). Real Electron devices unlock a
+vault; the harness closes the window to the tray and opens it from the tray menu, quits and starts the
+app again, and moves the main process's clock. The harness reference is `scripts/verify/README.md`
+(section "Trust plumbing"). Every suite at once is the `verify` skill.
+
+## What it proves
+
+| Scenario | State | In plain words |
+|---|---|---|
+| `close-to-tray` | runs | Closing the window keeps the app running; an untrusted vault locks (today's rule) and an outside program is told it is locked; the tray menu's Show Conduit opens the window again, and unlocking lets the program in again. |
+| `restart` | runs | Quit and start again gives a new app process; the vault is locked, opens with its password, and its data is kept. A device launched without the clock flag keeps the real clock. |
+| `move-the-clock` | runs | The main process's clock moves 30 days; an 8 hour sleep reports suspend, then resume 8 hours later; a restart keeps the moved time; the harness's own clock never moves. |
+| `grant-and-remove` | pending | Trust needs the master password and a warning, shows its badge, and goes with one click. |
+| `team-vault-needs-admin` | pending | A team vault can be trusted only when a team admin allows it. |
+| `start-unlock-after-restart` | pending | After a restart one prompt lists the trusted vaults; skipping leaves chats waiting. |
+| `ends-on-sign-out` | pending | Signing out ends trust for every vault on this computer. |
+| `ends-on-password-change` | pending | A master password change ends trust on every computer. |
+| `ends-on-lost-rights` | pending | Leaving the team, or a vault of another account, ends trust. |
+| `ends-after-30-days-unused` | pending | 30 days with no agent use ends trust; 29 do not. |
+| `sleep-gap-counted` | pending | Time asleep counts toward the 30 days. |
+| `close-to-tray-keeps-trusted-open` | pending | Closing the window keeps a trusted vault open and locks an untrusted one. |
+| `screen-lock-keeps-trusted-open` | pending | Locking the screen keeps a trusted vault open. |
+| `chats-run-with-window-closed` | pending | Chats keep running with the window closed. |
+| `admin-blocks-trust-ends` | pending | A team admin blocking agent trust ends it on the team's vaults. |
+
+A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
+that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario
+fails the run. Windows and Linux runs of this suite come with their own change; today it runs on macOS
+and Linux like every suite.
+
+## The clock
+
+A device launched with `launchTrustDevice` (environment `CV_CLOCK=<offset ms>`) gets a movable clock in
+its main process; the launcher installs it before the app loads. Only `Date` moves. Timers do not fire
+early, and the renderer, the MCP server, file times and the backend keep the real time, so a rule that
+checks time on a timer sees a move at its next check. The movable clock lives only in the launcher app
+the harness writes under `/tmp/cv-<id>/`, so it can never be in a packaged build.
+
+## Prerequisites (the harness checks or fixes these itself)
+
+- macOS or Linux, Node 20+, `mcp/` dependencies installed. The build phase compiles `mcp/` each run.
+- The runnable scenarios run in local mode (`needsBackend: false`), so Docker is not needed. Scenarios
+  that later need the backend (sign-out, team policy) use the local stack at localhost:8085.
+- Isolation as in every suite: own Vite, own HOME, app data and MCP socket per device,
+  `--use-mock-keychain`. Devices are `tr1` to `tr3`; new scenarios keep the `tr` prefix and name
+  their cloud folders the same way.
+
+## Run it
+
+```bash
+npm run verify:trust
+node scripts/verify/run.mjs trust --only close-to-tray   # one scenario
+node scripts/verify/run.mjs trust --strict               # pending scenarios fail
+```
+
+Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 2 bad arguments.
+
+## How long
+
+About 25 s with setup: build and Vite about 9 s, `close-to-tray` about 7 s, `restart` about 5 s,
+`move-the-clock` about 2 s.
+
+## When something fails
+
+1. Read the failing scenario's `steps`, `error`, `logs/<device>.main.log` and `shots/`. Decide: app
+   bug, harness bug or environment.
+2. Re-run only it: `node scripts/verify/run.mjs trust --only <scenario>`.
+3. Fix the root cause and add a unit test where the code allows.
+4. Never make it pass by weakening an assertion, skipping a scenario, marking a runnable scenario
+   pending, or raising a timeout without a measured reason.
+
+## Cleanup and safety
+
+The same as every suite: devices quit, `/tmp/cv-<id>/` removed, any process still mentioning the run
+killed and reported. Only the local stack; never production Appwrite; never the user's dev profile,
+running dev app, port 1420 or `~/.claude.json`.
+
+## Report back
+
+One line with the result and time, then passed / total and pending, then each failure with its root
+cause, and the run folder. Quote the `RESULT:` line as printed.

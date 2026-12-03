@@ -1,7 +1,6 @@
 /**
  * The agent activity log on this computer: one AES-256-GCM encrypted record per line, under a
- * random key sealed by the OS secret store (Electron safeStorage), the way the app keeps its other
- * local secrets. Records older than KEEP_DAYS are dropped. When the key cannot be used, new
+ * random key sealed by the OS secure store, the way the app keeps its other local secrets. Records older than KEEP_DAYS are dropped. When the key cannot be used, new
  * records are kept in memory until the app quits and nothing on disk is touched. A line cut short
  * when the app quit mid-write is removed the next time the log opens.
  */
@@ -10,6 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseActionRecord, type ActionRecord } from './action-record.js';
+import { openSecret, sealSecret, secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
 
 export const KEEP_DAYS = 90;
 export const MEMORY_MAX = 5_000;
@@ -29,16 +29,10 @@ const LOG = '[action-log]';
 /** saved: on disk, encrypted. not_saved: the OS secret store is not usable here. unreadable: the saved log's key cannot be opened. */
 export type ActionLogStatus = 'saved' | 'not_saved' | 'unreadable';
 
-export interface SafeStorageLike {
-  isEncryptionAvailable(): boolean;
-  encryptString(plain: string): Buffer;
-  decryptString(encrypted: Buffer): string;
-}
-
 export interface ActionLogStoreDeps {
-  readonly safeStorage: SafeStorageLike;
+  readonly secureStore: SecureStore;
   /** False when the OS secret store is missing or weak (a Linux desktop with no keyring). */
-  storeUsable(): boolean;
+  storeUsable(): Promise<boolean>;
   dir(): string;
   now(): number;
 }
@@ -50,12 +44,13 @@ export interface ActionLogRead {
   readonly skipped: number;
 }
 
+/** Every call runs after the calls made before it, so records land in the order they came. Append never rejects. */
 export interface ActionLogStore {
-  status(): ActionLogStatus;
-  append(record: ActionRecord): void;
-  read(): ActionLogRead;
+  status(): Promise<ActionLogStatus>;
+  append(record: ActionRecord): Promise<void>;
+  read(): Promise<ActionLogRead>;
   /** Only while unreadable: removes the log no key opens and starts a new one with what is in memory. */
-  startOver(): void;
+  startOver(): Promise<void>;
 }
 
 function errName(err: unknown): string {
@@ -123,18 +118,18 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
   const oldest = () => deps.now() - KEEP_DAYS * DAY_MS;
   const exists = (file: string) => fs.existsSync(file);
 
-  const createKey = (): Buffer => {
+  const createKey = async (): Promise<Buffer> => {
     fs.mkdirSync(deps.dir(), { recursive: true, mode: DIR_MODE });
     fs.chmodSync(deps.dir(), DIR_MODE);
     const fresh = crypto.randomBytes(KEY_BYTES);
-    writeAtomic(keyFile(), deps.safeStorage.encryptString(JSON.stringify({ v: KEY_VERSION, key: fresh.toString('base64') })));
+    writeAtomic(keyFile(), await sealSecret(deps.secureStore, JSON.stringify({ v: KEY_VERSION, key: fresh.toString('base64') })));
     return fresh;
   };
 
-  const openKey = (): ActionLogStatus => {
+  const openKey = async (): Promise<ActionLogStatus> => {
     if (exists(keyFile())) {
       try {
-        key = parseKey(deps.safeStorage.decryptString(fs.readFileSync(keyFile())));
+        key = parseKey(await openSecret(deps.secureStore, fs.readFileSync(keyFile()), (sealed) => writeAtomic(keyFile(), sealed)));
       } catch (err) {
         console.warn(`${LOG} the activity log key could not be opened; the log is kept`, { name: errName(err) });
       }
@@ -170,10 +165,10 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     writeAtomic(logFile(), kept.map((r) => `${seal(key as Buffer, r)}\n`).join(''));
   };
 
-  const ready = (): ActionLogStatus => {
+  const ready = async (): Promise<ActionLogStatus> => {
     if (state !== null) return state;
     try {
-      state = deps.storeUsable() && deps.safeStorage.isEncryptionAvailable() ? openKey() : 'not_saved';
+      state = (await deps.storeUsable()) && (await secureStoreAvailable(deps.secureStore)) ? await openKey() : 'not_saved';
       if (state === 'saved') prune();
     } catch (err) {
       console.warn(`${LOG} the activity log could not be opened; activity is kept until the app quits`, { name: errName(err) });
@@ -186,17 +181,17 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     memory = [...memory, record].slice(-MEMORY_MAX);
   };
 
-  const writeLine = (record: ActionRecord): void => {
-    key ??= createKey();
+  const writeLine = async (record: ActionRecord): Promise<void> => {
+    key ??= await createKey();
     fs.appendFileSync(logFile(), `${seal(key, record)}\n`, { mode: FILE_MODE });
     // In place: copying the whole log on every request would cost more than the request.
     loaded?.push(record);
   };
 
-  const append = (record: ActionRecord): void => {
-    if (ready() !== 'saved') return keep(record);
+  const append = async (record: ActionRecord): Promise<void> => {
+    if ((await ready()) !== 'saved') return keep(record);
     try {
-      writeLine(record);
+      await writeLine(record);
     } catch (err) {
       console.warn(`${LOG} could not save to the activity log; activity is kept until the app quits`, { name: errName(err) });
       state = 'not_saved';
@@ -204,23 +199,35 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     }
   };
 
-  const read = (): ActionLogRead => {
-    if (ready() === 'saved' && deps.now() - prunedAt >= PRUNE_EVERY_MS) prune();
+  const read = async (): Promise<ActionLogRead> => {
+    if ((await ready()) === 'saved' && deps.now() - prunedAt >= PRUNE_EVERY_MS) prune();
     if (state !== 'saved') return { records: memory.filter((r) => r.at >= oldest()), skipped: 0 };
     const { records, skipped } = readLines();
     return { records, skipped: skipped + dropped };
   };
 
-  const startOver = (): void => {
-    if (ready() !== 'unreadable') return;
+  const startOver = async (): Promise<void> => {
+    if ((await ready()) !== 'unreadable') return;
     for (const file of [logFile(), keyFile()]) fs.rmSync(file, { force: true });
     key = null;
     loaded = null;
     state = 'saved';
     const held = memory;
     memory = [];
-    for (const record of held) append(record);
+    for (const record of held) await append(record);
   };
 
-  return { status: ready, append, read, startOver };
+  let tail: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = tail.then(run);
+    tail = next.catch(() => undefined);
+    return next;
+  };
+
+  return {
+    status: () => inTurn(ready),
+    append: (record) => inTurn(() => append(record)),
+    read: () => inTurn(read),
+    startOver: () => inTurn(startOver),
+  };
 }

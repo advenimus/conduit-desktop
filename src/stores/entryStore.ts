@@ -4,7 +4,6 @@ import type { EntryMeta, EntryFull, FolderData, ResolvedCredential, EntryType, R
 import { useSessionStore } from "./sessionStore";
 import { useSettingsStore } from "./settingsStore";
 import { useVaultStore } from "./vaultStore";
-import { useSidebarStore } from "./sidebarStore";
 import { useAuthStore } from "./authStore";
 import { useTierStore } from "./tierStore";
 import { resolveRdpConfig, resolveWebConfig } from "../lib/resolveConfig";
@@ -685,9 +684,6 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     if (openingEntries.has(id)) return;
     openingEntries.add(id);
 
-    // Collapse a floating sidebar immediately for instant feedback
-    useSidebarStore.getState().autoCollapse();
-
     const sessionStore = useSessionStore.getState();
 
     try {
@@ -713,8 +709,6 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     if (openingEntries.has(id)) return;
     openingEntries.add(id);
-
-    useSidebarStore.getState().autoCollapse();
 
     const sessionStore = useSessionStore.getState();
 

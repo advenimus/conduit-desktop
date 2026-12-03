@@ -92,17 +92,26 @@ describe("unified title bar (macOS)", () => {
     expect(css).toMatch(/:is\(button, a, input, select, textarea, \[role="button"\], \[role="menu"\], \[draggable="true"\], \.cv-tab\) \{ -webkit-app-region: no-drag;/);
   });
 
-  it("drag regions step aside under dialogs, the floating side bar and tab drags", () => {
+  it("drag regions step aside under dialogs and tab drags", () => {
     expect(css).toContain(':has([data-dialog-content])');
     expect(css).toMatch(/:is\(:has\(\[data-dialog-content\]\), \[data-cv-tab-dragging\]\)\s+:is\(\[data-cv-titlebar\], \[data-cv-top-banners\] > \*\) \{/);
-    expect(css).toContain(':has([data-sidebar-panel]:not([data-docked]))');
+    expect(css).not.toContain("data-docked");
   });
 
-  it("a floating side bar's header still moves the window: the side bar comes after the bars in the page", () => {
-    expect(css).toMatch(/:has\(\[data-sidebar-panel\]:not\(\[data-docked\]\)\)\s+:is\(\[data-cv-titlebar\]:not\(\[data-cv-sidebar-header\]\), \[data-cv-top-banners\] > \*\) \{\s+-webkit-app-region: no-drag;/);
-    const app = readRepoFile("src", "App.tsx");
-    expect(app.indexOf("<Sidebar />")).toBeGreaterThan(app.indexOf("<ChatPanel />"));
-    expect(readRepoFile("src", "components", "layout", "SidebarPanel.tsx")).toContain("relative z-30 order-first flex-shrink-0");
+  it("the leftmost side pane's header makes room for the window buttons", () => {
+    expect(css).toContain('[data-titlebar="inset"] [data-cv-pane-header][data-cv-window-lead] { padding-left: max(4px, var(--cv-window-lead)); }');
+  });
+
+  it("a side pane's resize handle still drags over the title bar: it comes after the header in the page", () => {
+    expect(css).toContain('[data-titlebar="inset"] [data-cv-pane-resize] { -webkit-app-region: no-drag; app-region: no-drag; }');
+    for (const pane of ["VaultPane.tsx", "SideRail.tsx"]) {
+      const source = readRepoFile("src", "components", "layout", "shell", pane);
+      expect(source.indexOf("<PaneResizeHandle")).toBeGreaterThan(source.lastIndexOf("vaults}"));
+    }
+  });
+
+  it("paints every side pane header and the AI header as the one top bar", () => {
+    expect(css).toContain("[data-cv-pane-header], [data-cv-ai-header] { background-color: var(--c-tabstrip);");
   });
 
   it("every bar along the top keeps a gap at its end for moving the window", () => {

@@ -86,7 +86,7 @@ export function registerTeamCryptoHandlers(): void {
     const { privateDer, publicDer } = generateIdentityKeyPair();
 
     // Store private key locally (encrypted with OS keychain)
-    storePrivateKey(privateDer, userId);
+    await storePrivateKey(privateDer, userId);
 
     // Upload public key to the server
     const { error: pubKeyError } = await db
@@ -176,7 +176,7 @@ export function registerTeamCryptoHandlers(): void {
   ipcMain.handle('identity_key_get_public', async () => {
     const authState = state.authService.getAuthState();
     if (!authState.isAuthenticated || !authState.user) return null;
-    const privateDer = loadPrivateKey(authState.user.id);
+    const privateDer = await loadPrivateKey(authState.user.id);
     if (!privateDer) return null;
 
     const publicDer = derivePublicKey(privateDer);
@@ -225,7 +225,7 @@ export function registerTeamCryptoHandlers(): void {
     }
 
     // Store private key locally (user-scoped)
-    storePrivateKey(privateDer, userId);
+    await storePrivateKey(privateDer, userId);
 
     // Register this device's public key
     const publicDer = derivePublicKey(privateDer);
@@ -310,7 +310,7 @@ export function registerTeamCryptoHandlers(): void {
     const db = state.authService.getDb();
 
     // Load our private key
-    const privateDer = loadPrivateKey(authState.user.id);
+    const privateDer = await loadPrivateKey(authState.user.id);
     if (!privateDer) {
       throw new Error('No local identity key found');
     }
@@ -414,7 +414,7 @@ export function registerTeamCryptoHandlers(): void {
       );
 
       // Store the identity private key locally (user-scoped)
-      storePrivateKey(identityPrivateDer, authState.user.id);
+      await storePrivateKey(identityPrivateDer, authState.user.id);
 
       // Register this device's public key
       const deviceId = getOrCreateDeviceId(authState.user.id);

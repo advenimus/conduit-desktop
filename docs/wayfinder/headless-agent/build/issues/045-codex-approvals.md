@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 032, [findings/032-codex-provider-checks.md](../findings/032-codex-provider-checks.md) (approval request shape and per-mode behaviour recorded; `apply_patch` cannot be removed and asks `item/fileChange/requestApproval`, always decline; approval waits have no timeout and cost no model requests; `waitingOnApproval` thread flag).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): tool approval requests become questions per mode; command, file change and permission requests are answered so the chat never hangs; replies are only accept, decline or cancel, never "always".
 - [ ] Unit: each tool's approval setting is generated from the tool class map.

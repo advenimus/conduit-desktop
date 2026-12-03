@@ -34,10 +34,10 @@ let attempt: StartupAttempt;
 function deps(): AutoUnlockDeps {
   return {
     store: {
-      status: () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
+      status: async () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
       dir: () => '/x',
       sealPassword: async () => ({ ok: true }),
-      readPassword: () => w.read,
+      readPassword: async () => w.read,
       hasEntry: () => w.entries > 0,
       removeEntry: (l) => {
         if (l !== 'L1' || w.entries === 0) return false;

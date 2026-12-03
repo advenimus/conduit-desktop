@@ -25,10 +25,6 @@ function gatewayErrorForUser(e: unknown): unknown {
 
 export function registerRdpHandlers(): void {
   const rdpManager = AppState.getInstance().rdpManager;
-  /** Helper to get the main BrowserWindow */
-  function getMainWindow() {
-    return AppState.getInstance().getMainWindow();
-  }
 
   // ── rdp_connect ──────────────────────────────────────────────────────
 
@@ -109,12 +105,6 @@ export function registerRdpHandlers(): void {
     await ensureFreeRdpReady();
 
     const session = rdpManager.create(args.sessionId, config);
-
-    const win = getMainWindow();
-    if (win) {
-      session.setWindow(win);
-    }
-
     await session.connect();
 
     registerManualSession(state, opening, {

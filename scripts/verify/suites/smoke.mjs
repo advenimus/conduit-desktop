@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { waitForToast } from '../lib/ui-forms.mjs';
 
 const VAULT_PASSWORD = 'verify-smoke-password-1';
 
@@ -64,11 +65,26 @@ async function ipcAndMcp(ctx) {
   await ctx.shot(device, 'after-ipc-edits');
 }
 
+async function removedDefaultAgent(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('r', { settings: { default_engine: 'gemini' } });
+  await flows.enterLocalMode(device);
+  const notice = await waitForToast(device, 'Gemini CLI is no longer available', { timeoutMs: 20_000 });
+  ctx.check(notice.message?.includes('New agents open in Claude Code'), `the notice says new agents open in Claude Code: ${notice.message}`);
+  ctx.checkEqual(notice.actions, ['Open Settings'], 'the notice offers a way to Settings');
+  const saved = await ctx.waitFor(async () => {
+    const s = await ui.invoke(device, 'settings_get');
+    return s.removed_agent_notice === null ? s : null;
+  }, { timeoutMs: 10_000, label: 'the fallback saved after the notice' });
+  ctx.checkEqual(saved.default_engine, 'claude-code', 'the saved default agent is now Claude Code');
+}
+
 export default {
   id: 'smoke',
   title: 'Harness smoke test',
   scenarios: [
     { id: 'two-devices', title: 'Free user creates a cloud-folder vault; a second device in local mode shows the hub', run: twoDevices },
     { id: 'ipc-and-mcp', title: 'Local-mode device: entry create/edit/delete over IPC, seen by an MCP client', run: ipcAndMcp },
+    { id: 'removed-default-agent', title: 'A saved default agent Conduit no longer hosts opens Claude Code, with a one-time notice', run: removedDefaultAgent },
   ],
 };

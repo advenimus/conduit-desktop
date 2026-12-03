@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ensureHomeTab, installHomeTabGuard, openHome } from "../openHome";
-import { HOME_SESSION_ID } from "../dashboardSessions";
+import { ensurePinnedTabs, installPinnedTabGuard, openHome } from "../openHome";
+import { CHAT_SESSION_ID, HOME_SESSION_ID } from "../dashboardSessions";
 import { useSessionStore, type Session } from "../../stores/sessionStore";
 import { findLeaf, getAllLeaves, useLayoutStore } from "../../stores/layoutStore";
-import { useSidebarStore } from "../../stores/sidebarStore";
+import { selectVaultsVisible, useShellStore } from "../../stores/shellStore";
 import { useVaultStore } from "../../stores/vaultStore";
 
 // Stores read settings through window.electron while these modules load.
@@ -35,33 +35,23 @@ function setUnlocked(isUnlocked: boolean) {
   useVaultStore.setState({ isUnlocked });
 }
 
-function setSidebar(mode: "floating-open" | "docked-open") {
-  useSidebarStore.setState({
-    isExpanded: true,
-    isPinned: mode === "docked-open",
-    viewportWidth: 1280,
-    expandedWidth: 250,
-    rightPanelWidth: 0,
-  });
-}
-
 beforeEach(() => {
   useSessionStore.getState().clearAll();
   useLayoutStore.getState().resetLayout();
   setUnlocked(true);
 });
 
-describe("ensureHomeTab", () => {
-  it("adds Home at index 0 of the first pane, even when another pane has focus", () => {
+describe("ensurePinnedTabs", () => {
+  it("adds the chat then Home at the front of the first pane, even when another pane has focus", () => {
     useSessionStore.getState().addSession(SHELL);
     useLayoutStore.getState().splitPane(firstPane().id, "horizontal");
     const [left, right] = getAllLeaves(useLayoutStore.getState().root);
     useLayoutStore.getState().setFocusedPane(right.id);
 
-    ensureHomeTab();
+    ensurePinnedTabs();
 
     expect(sessionIds()).toContain(HOME_SESSION_ID);
-    expect(findLeaf(useLayoutStore.getState().root, left.id)?.sessionIds).toEqual([HOME_SESSION_ID, "s-shell"]);
+    expect(findLeaf(useLayoutStore.getState().root, left.id)?.sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, "s-shell"]);
     expect(findLeaf(useLayoutStore.getState().root, right.id)?.sessionIds).toEqual([]);
     expect(useSessionStore.getState().sessions.find((s) => s.id === HOME_SESSION_ID)).toEqual({
       id: HOME_SESSION_ID,
@@ -71,15 +61,15 @@ describe("ensureHomeTab", () => {
     });
   });
 
-  it("adds Home once", () => {
-    ensureHomeTab();
-    ensureHomeTab();
-    expect(sessionIds()).toEqual([HOME_SESSION_ID]);
+  it("adds the chat and Home once", () => {
+    ensurePinnedTabs();
+    ensurePinnedTabs();
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
   });
 
   it("does nothing while the vault is locked", () => {
     setUnlocked(false);
-    ensureHomeTab();
+    ensurePinnedTabs();
     expect(sessionIds()).toEqual([]);
   });
 });
@@ -88,13 +78,13 @@ describe("openHome", () => {
   it("creates Home when it is missing and makes it the active tab", () => {
     useSessionStore.getState().addSession(SHELL);
     openHome();
-    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID, "s-shell"]);
+    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, "s-shell"]);
     expect(firstPane().activeSessionId).toBe(HOME_SESSION_ID);
     expect(useSessionStore.getState().activeSessionId).toBe(HOME_SESSION_ID);
   });
 
   it("focuses an existing Home in another pane", () => {
-    ensureHomeTab();
+    ensurePinnedTabs();
     useSessionStore.getState().addSession(SHELL);
     useLayoutStore.getState().splitPane(firstPane().id, "horizontal", "s-shell");
     const [left, right] = getAllLeaves(useLayoutStore.getState().root);
@@ -106,28 +96,20 @@ describe("openHome", () => {
     expect(useSessionStore.getState().activeSessionId).toBe(HOME_SESSION_ID);
   });
 
-  it("closes a floating side bar", () => {
-    setSidebar("floating-open");
+  it("leaves the vault panel open", () => {
+    useShellStore.setState({ vaultsOpen: true, chatsOpen: true, viewportWidth: 1440, vaultWidth: 288, rightPanelWidth: 0 });
     openHome();
-    expect(useSidebarStore.getState().isExpanded).toBe(false);
-  });
-
-  it("leaves a docked side bar open", () => {
-    setSidebar("docked-open");
-    openHome();
-    expect(useSidebarStore.getState().isExpanded).toBe(true);
+    expect(selectVaultsVisible(useShellStore.getState())).toBe(true);
   });
 
   it("does nothing while the vault is locked", () => {
     setUnlocked(false);
-    setSidebar("floating-open");
     openHome();
     expect(sessionIds()).toEqual([]);
-    expect(useSidebarStore.getState().isExpanded).toBe(true);
   });
 });
 
-describe("installHomeTabGuard", () => {
+describe("installPinnedTabGuard", () => {
   let uninstall: (() => void) | null = null;
 
   afterEach(() => {
@@ -137,18 +119,18 @@ describe("installHomeTabGuard", () => {
 
   it("adds Home when the vault unlocks", async () => {
     setUnlocked(false);
-    uninstall = installHomeTabGuard();
+    uninstall = installPinnedTabGuard();
     await flush();
     expect(sessionIds()).toEqual([]);
 
     setUnlocked(true);
     await flush();
-    expect(sessionIds()).toEqual([HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
   });
 
   it("puts Home back after clearAll and resetLayout while the vault stays unlocked", async () => {
-    uninstall = installHomeTabGuard();
+    uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);
     useSessionStore.getState().addSession(WEB);
@@ -157,13 +139,13 @@ describe("installHomeTabGuard", () => {
     useLayoutStore.getState().resetLayout();
     await flush();
 
-    expect(sessionIds()).toEqual([HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
     expect(firstPane().activeSessionId).toBe(HOME_SESSION_ID);
   });
 
   it("does not put Home back during lockVault, which clears the sessions before it locks", async () => {
-    uninstall = installHomeTabGuard();
+    uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);
 
@@ -175,8 +157,8 @@ describe("installHomeTabGuard", () => {
     expect(firstPane().sessionIds).toEqual([]);
   });
 
-  it("brings Home back as the only tab after lock and unlock", async () => {
-    uninstall = installHomeTabGuard();
+  it("brings back only the chat and Home after lock and unlock", async () => {
+    uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);
     await useVaultStore.getState().lockVault();
@@ -185,13 +167,13 @@ describe("installHomeTabGuard", () => {
     setUnlocked(true);
     await flush();
 
-    expect(sessionIds()).toEqual([HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
   });
 
   it("keeps the tabs during openVault, since choosing another file closes no open vault, and adds no second Home", async () => {
     stubVaultIpc();
-    uninstall = installHomeTabGuard();
+    uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);
 
@@ -199,38 +181,38 @@ describe("installHomeTabGuard", () => {
     await flush();
 
     expect(useVaultStore.getState().isUnlocked).toBe(false);
-    expect(sessionIds()).toEqual([HOME_SESSION_ID, SHELL.id]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, SHELL.id]);
   });
 
   it("ends createVault with Home from a locked vault, and keeps the open vault's tabs beside one Home", async () => {
     stubVaultIpc();
     setUnlocked(false);
-    uninstall = installHomeTabGuard();
+    uninstall = installPinnedTabGuard();
     await useVaultStore.getState().createVault("/vaults/new.conduit", "pw");
     await flush();
-    expect(sessionIds()).toEqual([HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
 
     useSessionStore.getState().addSession(SHELL);
     await useVaultStore.getState().createVault("/vaults/second.conduit", "pw");
     await flush();
-    expect(sessionIds()).toEqual([HOME_SESSION_ID, SHELL.id]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, SHELL.id]);
   });
 
   it("waits out a missing sessions list without throwing, then adds Home", async () => {
-    uninstall = installHomeTabGuard();
+    uninstall = installPinnedTabGuard();
     await flush();
     expect(() => useSessionStore.setState({ sessions: null as never })).not.toThrow();
     await flush();
     expect(useSessionStore.getState().sessions).toBeNull();
     useSessionStore.setState({ sessions: [] });
     await flush();
-    expect(sessionIds()).toEqual([HOME_SESSION_ID]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
   });
 
   it("stops after uninstall", async () => {
     setUnlocked(false);
-    installHomeTabGuard()();
+    installPinnedTabGuard()();
     setUnlocked(true);
     await flush();
     expect(sessionIds()).toEqual([]);

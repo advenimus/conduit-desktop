@@ -75,7 +75,7 @@ async function openTyped(deps: AutoUnlockDeps, sv: StartupVault | null, a: AutoU
 type SavedPassword = { readonly password: string } | AutoUnlockResult;
 
 async function firstPassword(deps: AutoUnlockDeps, sv: Extract<StartupVault, { kind: 'personal' }>, lineageId: string): Promise<SavedPassword> {
-  const read = deps.store.readPassword(lineageId);
+  const read = await deps.store.readPassword(lineageId);
   if (read.kind === 'missing') {
     deps.attempt.finish();
     return { ok: false, fallback: 'not-allowed' };

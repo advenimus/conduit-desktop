@@ -101,7 +101,7 @@ export class TeamVaultManager {
     const userId = this.requireUserId();
 
     // Load identity key pair
-    const privateDer = loadPrivateKey(userId);
+    const privateDer = await loadPrivateKey(userId);
     if (!privateDer) {
       throw new Error('No identity key found. Set up your identity key first.');
     }
@@ -260,7 +260,7 @@ export class TeamVaultManager {
     const userId = this.requireUserId();
 
     // Load identity key pair
-    const privateDer = loadPrivateKey(userId);
+    const privateDer = await loadPrivateKey(userId);
     if (!privateDer) {
       throw new Error('No identity key found. Set up your identity key first.');
     }
@@ -490,7 +490,7 @@ export class TeamVaultManager {
     await this.requireVaultAdmin(db, teamVaultId, userId);
 
     // Load our identity key pair
-    const privateDer = loadPrivateKey(userId);
+    const privateDer = await loadPrivateKey(userId);
     if (!privateDer) {
       throw new Error('No identity key found.');
     }
@@ -731,7 +731,7 @@ export class TeamVaultManager {
     }
 
     // Load our identity key
-    const privateDer = loadPrivateKey(userId);
+    const privateDer = await loadPrivateKey(userId);
     if (!privateDer) throw new Error('No identity key found.');
     const publicDer = derivePublicKey(privateDer);
 

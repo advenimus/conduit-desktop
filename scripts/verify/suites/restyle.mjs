@@ -227,7 +227,7 @@ async function aiBody(ctx, d, mode, rs) {
   await inv(rs, d, mode, 'ai-panel');
   await rs.check(d, mode, 'ai-panel', { webSession: true });
   await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await waitForText(d, 'GitHub Copilot');
+  await waitForText(d, 'Codex');
   await rs.shot(d, mode, '19-ai-panel-engine-menu');
   await inv(rs, d, mode, 'ai-panel-engine-menu-open');
   await rs.check(d, mode, 'ai-engine-menu', { webSession: true });

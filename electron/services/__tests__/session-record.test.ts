@@ -8,6 +8,26 @@ const shell: SessionRecord = {
   status: 'connected', created_at: 1, origin,
 };
 
+describe('SessionRegistry change listeners', () => {
+  it('hears every session that opens or closes, and nothing when nothing changed', () => {
+    const registry = new SessionRegistry();
+    let heard = 0;
+    registry.onChange(() => { heard += 1; });
+
+    registry.register(shell);
+    expect(heard).toBe(1);
+    registry.delete('shell-1');
+    expect(heard).toBe(2);
+    registry.delete('shell-1');
+    expect(heard).toBe(2);
+    registry.register(shell);
+    registry.clear();
+    expect(heard).toBe(4);
+    registry.clear();
+    expect(heard).toBe(4);
+  });
+});
+
 describe('SessionRegistry job count', () => {
   it('counts terminal, RDP and VNC sessions as jobs but not web pages or command runs, which are counted as sessions elsewhere', () => {
     const registry = new SessionRegistry();
