@@ -191,6 +191,7 @@ HITL:
 | [102](issues/102-agent-helper-as-its-own-signed-program.md) | The app cannot run as plain Node; the agent helper is its own signed program | 4 | AFK | done | None |
 | [103](issues/103-ssh-and-rdp-passwords-stay-in-the-main-process.md) | SSH and RDP passwords stay in the main process | 4 | AFK | ready-for-agent | None |
 | [104](issues/104-linux-with-no-key-store-stores-nothing-unencrypted.md) | Linux with no key store stores nothing unencrypted | 4 | AFK | ready-for-agent | None |
+| [105](issues/105-saved-secrets-are-write-only-in-the-window.md) | Saved secrets are write-only in the window | 4 | AFK | ready-for-agent | 103 |
 
 ## Owner design decisions, earliest first
 
@@ -219,6 +220,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D20. Linux with no system key store.** Decided by the owner on 2026-12-03: never store the session or team key unencrypted; on such computers the user signs in and unlocks again at each start, with a short note saying why. Ticket 104.
 - **D21. SSH and RDP passwords.** Decided by the owner on 2026-12-03: they stay in the main process, as VNC passwords do after 071; the window part never receives them. Ticket 103.
 - **Where the relay code lives.** Decided by the owner on 2026-12-03: the relay service code goes in this desktop repo next to `appwrite/` (public at release, like the backend). Real server addresses, proxy and monitoring config and any keys stay private (a private ops repo or the server only). Everything stays local until release.
+- **D22. Saved secrets in the window.** Decided by the owner on 2026-12-03: saved secrets become write-only in the window for every entry type; the editor never loads an old secret, the entry page gets only the TOTP code, copy and type happen in the main process. Ticket 105.
 - **Windows and Linux testing.** Decided by the owner on 2026-12-03: build and test everything possible on this Mac first; at the very end a beta goes to the owner's Windows and Linux VMs.
 
 15 tickets wait on one of these decisions.
