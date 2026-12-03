@@ -343,6 +343,11 @@ describe("a chat Conduit closed while it was working", () => {
     { type: "question", id: "t2", tool: "web_click", input: { selector: "#save" }, kind: "normal", vault: { id: "v-1", name: "Personal" }, detail: { type: "tool_call", tool: "web_click", tool_class: "act", target: "Router admin", summary: "Click Save" } },
   ];
   const banner = () => document.querySelector<HTMLElement>("[data-cv-chat-paused]");
+  const toolRows = () =>
+    [...document.querySelectorAll("[data-cv-chat-tool]")].map((row) => [
+      row.getAttribute("data-cv-chat-tool"),
+      [...row.querySelectorAll("summary > span")].map((s) => s.textContent).join(" "),
+    ]);
 
   it("shows it paused: what closed, the approval that will be asked again, and Continue; nothing carries on by itself", async () => {
     savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: false } });
@@ -358,6 +363,25 @@ describe("a chat Conduit closed while it was working", () => {
     expect(box().placeholder).toBe("Message the agent. It stays paused until you continue.");
     expect(invoke).not.toHaveBeenCalledWith("chat_continue", expect.anything());
     expect(invoke).not.toHaveBeenCalledWith("chat_send", expect.anything());
+  });
+
+  it("shows the call that was waiting as did not finish, not as running, and the call that finished as done", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: false } });
+    render(<ChatView />);
+    await waitFor(() => expect(banner()).not.toBeNull());
+    expect(toolRows()).toEqual([
+      ["done", "mcp__conduit__connection_open"],
+      ["cut_off", "mcp__conduit__web_click Did not finish"],
+    ]);
+    expect(document.querySelector("[data-cv-chat-tool] .animate-spin")).toBeNull();
+  });
+
+  it("keeps the call spinning in a saved chat whose reply still runs in the app", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: true } });
+    render(<ChatView />);
+    await waitFor(() => expect(toolRows()).toHaveLength(2));
+    expect(toolRows()[1]).toEqual(["running", "mcp__conduit__web_click"]);
+    expect(document.querySelector("[data-cv-chat-tool='running'] .animate-spin")).not.toBeNull();
   });
 
   it("carries on with Continue, and the banner goes", async () => {

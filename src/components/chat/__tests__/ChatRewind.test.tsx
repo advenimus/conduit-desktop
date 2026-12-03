@@ -97,6 +97,19 @@ describe("rewinding a chat from one of your own messages", () => {
     expect(d.getByRole("checkbox", { name: "Also close the sessions opened after this point" })).not.toBeChecked();
   });
 
+  it("says a call that was cut off may not have finished", async () => {
+    const cutOff = { id: "t12", tool: "terminal_execute", target: "hd-backup", summary: "reboot", outcome: "cut_off" };
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_latest") return { status: "saved", damaged: 0, chat: { chatId: "chat-1", provider: "claude", events: [], skipped: 0, live: true } };
+      if (channel === "chat_rewind_plan") return { ...PLAN, staysDone: [...PLAN.staysDone, cutOff] };
+      return undefined;
+    });
+    await chatWithTwoTurns();
+    const dialog = await rewindSecond();
+    expect(within(dialog).getByText("Run a command on hd-backup: reboot (may not have finished)")).toBeInTheDocument();
+    expect(within(dialog).getByText("Open a session to hd-backup")).toBeInTheDocument();
+  });
+
   it("goes back with the sessions left open, and your old text is back in the box", async () => {
     await chatWithTwoTurns();
     const dialog = await rewindSecond();

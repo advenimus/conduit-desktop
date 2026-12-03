@@ -227,6 +227,10 @@ function questionCard(device) {
   }, QUESTION_CARD);
 }
 
+function toolStatuses(device) {
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool]`)].map((el) => el.getAttribute('data-cv-chat-tool')), CHAT);
+}
+
 function toolOutputs(device) {
   return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool] pre`)].map((el) => el.textContent.trim()), CHAT);
 }
@@ -766,6 +770,7 @@ async function restartShowsPaused(ctx) {
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
   ctx.check(first.text.includes('survives?'), `the question waits in the chat: ${JSON.stringify(first.text)}`);
   const [{ chatId }] = (await ctx.ui.invoke(device, 'chat_list')).chats;
+  ctx.checkEqual(await toolStatuses(device), ['running'], 'the call spins while its question waits in the live reply');
 
   const restarted = await restartDevice(ctx, device, { env: standIns.env });
   const listed = (await ctx.ui.invoke(restarted, 'chat_list')).chats.find((c) => c.chatId === chatId);
@@ -778,6 +783,8 @@ async function restartShowsPaused(ctx) {
     ctx.check(banner.includes(line), `the paused chat says "${line}": ${JSON.stringify(banner)}`);
   }
   ctx.checkEqual((await chatState(restarted)).status, 'paused', 'the chat header says Paused');
+  ctx.checkEqual(await toolStatuses(restarted), ['cut_off'], 'the call cut off by the restart no longer spins');
+  ctx.check((await ctx.ui.bodyText(restarted)).includes('Did not finish'), 'the cut-off call says Did not finish');
   const row = (await chatList(restarted)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.id === chatId);
   ctx.checkEqual({ group: row?.group, activity: row?.activity }, { group: 'working', activity: 'paused' }, 'the list shows it in Working now as Paused');
   ctx.checkEqual(await questionCard(restarted), null, 'no question is asked before Continue');
@@ -794,6 +801,7 @@ async function restartShowsPaused(ctx) {
   await ctx.ui.clickText(restarted, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
   await ctx.ui.waitFor(async () => (await toolOutputs(restarted)).includes('echo: survives?') && (await chatState(restarted))?.status === 'ready', { label: 'the call run after Continue' });
   const after = await chatState(restarted);
+  ctx.checkEqual(await toolStatuses(restarted), ['cut_off', 'done'], 'the old call stays cut off; the call asked again ran');
   ctx.checkEqual(after.user, ['Call echo with survives?', 'Continue'], 'the chat shows Continue as the message that carried on');
   ctx.check((await ctx.ui.bodyText(restarted)).includes('Conduit told the agent it restarted'), 'the Continue message says Conduit told the agent it restarted');
   await ctx.shot(restarted, 'chat-paused-continued');

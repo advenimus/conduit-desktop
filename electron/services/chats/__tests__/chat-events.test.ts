@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChatEvent, applyChatEvents, newTranscript, withoutScreenshots, type ChatEvent } from '../chat-events.js';
+import { applyChatEvent, applyChatEvents, newTranscript, withoutScreenshots, type ChatEvent, type ChatMessage } from '../chat-events.js';
 
 describe('a chat transcript built from provider-neutral events', () => {
   it('shows the user message, then the reply streamed in order as one agent message', () => {
@@ -108,6 +108,64 @@ describe('a chat transcript built from provider-neutral events', () => {
       kind: 'tool', id: 'toolu_1', name: 'mcp__conduit__rdp_screenshot', input: {}, status: 'done', output: '{"width":1024}',
       images: [shot, { kind: 'removed', reason: 'expired' }],
     });
+  });
+});
+
+describe('a tool call that never got its result', () => {
+  const asked: ChatEvent[] = [
+    { type: 'user_message', text: 'restart the agent', id: 'u1' },
+    { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__terminal_execute', input: { command: 'systemctl restart veeam-agent' } },
+  ];
+  const statuses = (messages: ChatMessage[]): string[] =>
+    messages.flatMap((m) => {
+      if (m.role === 'part') return statuses(m.hidden);
+      return m.role === 'agent' ? m.blocks.flatMap((b) => (b.kind === 'tool' ? [b.status] : [])) : [];
+    });
+
+  it('shows as cut off once its reply ended', () => {
+    const t = applyChatEvents(newTranscript('claude'), [...asked, { type: 'turn_ended', outcome: 'error', message: 'stopped' }]);
+    expect(statuses(t.messages)).toEqual(['cut_off']);
+  });
+
+  it('keeps spinning while its reply is live, and takes its result after other events', () => {
+    const live = applyChatEvents(newTranscript('claude'), [...asked, { type: 'sign_in', label: 'Claude subscription' }, { type: 'text_delta', text: 'Waiting.' }]);
+    expect(statuses(live.messages)).toEqual(['running']);
+    const done = applyChatEvent(live, { type: 'tool_result', id: 'toolu_1', output: 'ok', isError: false });
+    expect(statuses(applyChatEvent(done, { type: 'turn_ended', outcome: 'done' }).messages)).toEqual(['done']);
+  });
+
+  it('shows as cut off after a Codex turn that was interrupted, which ends as done', () => {
+    const t = applyChatEvents(newTranscript('codex'), [
+      { type: 'user_message', text: 'list the hosts' },
+      { type: 'tool_call', id: 'call_1', name: 'conduit.connection_list', input: {} },
+      { type: 'turn_ended', outcome: 'done' },
+    ]);
+    expect(statuses(t.messages)).toEqual(['cut_off']);
+    expect(t.running).toBe(false);
+  });
+
+  it('shows as cut off when the chat ended mid-reply, its question taken down, and stays cut off in the next reply', () => {
+    const t = applyChatEvents(newTranscript('claude'), [
+      ...asked,
+      { type: 'ended', message: 'Claude stopped.' },
+      { type: 'question_taken_down', id: 'toolu_1', reason: 'process_ended' },
+      { type: 'user_message', text: 'carry on' },
+      { type: 'tool_call', id: 'toolu_2', name: 'mcp__conduit__terminal_execute', input: { command: 'uptime' } },
+    ]);
+    expect(statuses(t.messages)).toEqual(['cut_off', 'running']);
+  });
+
+  it('shows as cut off inside a rewound part, and in the part left behind by a switch back', () => {
+    const rewound = applyChatEvents(newTranscript('claude'), [...asked, { type: 'rewound', id: 'p1', messageId: 'u1', at: 1 }]);
+    expect(rewound.messages.map((m) => m.role)).toEqual(['part']);
+    expect(statuses(rewound.messages)).toEqual(['cut_off']);
+
+    const switched = applyChatEvents(rewound, [
+      { type: 'user_message', text: 'check the disk instead', id: 'u2' },
+      { type: 'tool_call', id: 'toolu_2', name: 'mcp__conduit__terminal_execute', input: { command: 'df -h' } },
+      { type: 'switched_back', id: 'p1', at: 2 },
+    ]);
+    expect(statuses(switched.messages)).toEqual(['cut_off', 'cut_off']);
   });
 });
 

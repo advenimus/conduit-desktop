@@ -128,6 +128,7 @@ HITL:
 | [041](issues/041-screenshots-in-saved-chats-and-the-30-day-drop.md) | Screenshots in saved chats and the 30-day drop | 3 | AFK | ready-for-agent | 040 |
 | [042](issues/042-chat-list.md) | Chat list | 3 | AFK | ready-for-agent | 040 |
 | [043](issues/043-restart-recovery.md) | Restart recovery | 3 | AFK | ready-for-agent | 038, 040 |
+| [043a](issues/043a-cut-off-tool-calls-stop-spinning.md) | Cut-off tool calls stop spinning | 3 | AFK | ready-for-agent | 043 |
 | [044](issues/044-codex-chats-stream-a-reply.md) | Codex chats stream a reply | 3 | AFK | ready-for-agent | 033, 034, 035 |
 | [045](issues/045-codex-approvals.md) | Codex approvals | 3 | AFK | ready-for-agent | 038, 044 |
 | [046](issues/046-codex-chats-saved-and-resumed.md) | Codex chats saved and resumed | 3 | AFK | ready-for-agent | 040, 044 |

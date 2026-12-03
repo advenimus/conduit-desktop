@@ -9,7 +9,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 function actionText(action: RewindPlan["staysDone"][number]): string {
   const text = toolActionText(action.tool, action.target);
   const said = action.summary ? `${text}: ${action.summary}` : text;
-  return action.outcome === "running" ? `${said} (may not have finished)` : said;
+  return action.outcome === "running" || action.outcome === "cut_off" ? `${said} (may not have finished)` : said;
 }
 
 function names(list: readonly string[]): string {

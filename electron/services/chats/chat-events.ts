@@ -102,7 +102,8 @@ export type AgentBlock =
       id: string;
       name: string;
       input: unknown;
-      status: 'running' | 'done' | 'error';
+      /** cut_off: the reply or the chat ended before the call's result came, so it may or may not have run. */
+      status: 'running' | 'done' | 'error' | 'cut_off';
       output?: string;
       images?: ChatImage[];
       /** What the question about the call said; absent when none was asked. */
@@ -188,7 +189,26 @@ function withTool(t: ChatTranscript, id: string, change: Partial<Extract<AgentBl
   return withAgentBlocks(t, (blocks) => blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, ...change } : b)));
 }
 
+/** Every call still waiting for its result, hidden parts included, shown as cut off: no reply runs to bring it. */
+function cutOff(t: ChatTranscript): ChatTranscript {
+  const waiting = (m: ChatMessage): boolean =>
+    m.role === 'part' ? m.hidden.some(waiting) : m.role === 'agent' && m.blocks.some((b) => b.kind === 'tool' && b.status === 'running');
+  const change = (m: ChatMessage): ChatMessage => {
+    if (!waiting(m)) return m;
+    if (m.role === 'part') return { ...m, hidden: m.hidden.map(change) };
+    if (m.role !== 'agent') return m;
+    return { ...m, blocks: m.blocks.map((b) => (b.kind === 'tool' && b.status === 'running' ? { ...b, status: 'cut_off' } : b)) };
+  };
+  return t.messages.some(waiting) ? { ...t, messages: t.messages.map(change) } : t;
+}
+
+/** The transcript after the event; once no reply runs, no call shows as running. */
 export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
+  const next = foldEvent(t, event);
+  return next.running ? next : cutOff(next);
+}
+
+function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
   switch (event.type) {
     case 'user_message':
       return {
