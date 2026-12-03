@@ -131,7 +131,10 @@ describe('screenshots in saved chats', () => {
     await saved(store, [ask, shot()]);
     await saved(store, [ask, shot()], OTHER_CHAT);
     expect(shotFiles()).toHaveLength(2);
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    await store.mark(OTHER_CHAT, OWNER, { pinned: true });
     expect(await store.remove(CHAT, OWNER)).toBe(true);
+    expect(readFile.mock.calls.some(([file]) => String(file).endsWith('.shot'))).toBe(false);
     expect(shotFiles().every((name) => name.startsWith(`${OTHER_CHAT}.`))).toBe(true);
     expect(shotFiles()).toHaveLength(1);
   });
