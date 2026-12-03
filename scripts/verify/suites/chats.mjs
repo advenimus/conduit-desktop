@@ -410,6 +410,16 @@ async function twoChatsAtOnce(ctx) {
   await ctx.shot(device, 'two-chats-light');
   const groups = (await chatList(device)).map((g) => [g.group, g.rows.map((r) => r.title)]);
   ctx.checkEqual(groups, [['pinned', [APPLE]], ['today', [CODEX_PROMPT]]], 'the list shows the pinned Claude chat above the Codex chat of today');
+
+  await ctx.ui.clickSelector(device, `${ROW(codex.id)} button[aria-label="Archive"]`);
+  await ctx.ui.waitFor(async () => (await rowOf(device, CODEX_PROMPT)) === null, { label: 'the Codex chat put away in Archived' });
+  await ctx.ui.clickSelector(device, `${LIST} [data-cv-chat-archived-toggle]`);
+  await ctx.ui.waitFor(async () => (await rowOf(device, CODEX_PROMPT))?.group === 'archived', { label: 'the Archived group open' });
+  await setTheme(ctx, device, 'dark');
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[aria-label="More"]`);
+  await ctx.ui.waitForText(device, 'Rename');
+  await ctx.shot(device, 'chat-list-archived-and-menu-dark');
+  await ctx.ui.pressKey(device, 'Escape');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
   ctx.step(`two chats ran side by side; ${lateDeltas.length} Codex reply parts arrived while the Claude chat was open`);
