@@ -1,0 +1,42 @@
+// Types for stand-in.mjs, so TypeScript tests can import it.
+
+export interface StandInState {
+  tapes: string[];
+  position: { segment?: number; tape?: number };
+  /** The first way the host left the recording (a loud failure), or null. */
+  diverged: string | null;
+  /** What the stand-in saw: launches with their arguments, prompts, questions and answers. */
+  log: Array<Record<string, unknown>>;
+  ids?: Record<string, string>;
+}
+
+interface StandIn {
+  /** The folder holding the executable, its state and its provider folders. */
+  dir: string;
+  /** The fake program: give it to the Agent SDK as pathToClaudeCodeExecutable, or run `<executable> app-server`. */
+  executable: string;
+  state(): StandInState;
+  /** Removes the folder when the stand-in made it. */
+  close(): void;
+}
+
+export interface ClaudeStandIn extends StandIn {
+  /** Where session files go; set CLAUDE_CONFIG_DIR here before getSessionMessages or forkSession. */
+  configDir: string;
+}
+
+export interface CodexStandIn extends StandIn {
+  codexHome: string;
+}
+
+export interface StandInOptions {
+  /** Recording names (or paths), replayed in order: each provider process takes the next recorded process. */
+  tapes: string[];
+  /** Put the stand-in in this folder instead of a new temporary one. */
+  dir?: string;
+  /** The executable's file name (default `claude` or `codex`). */
+  name?: string;
+}
+
+export function createClaudeStandIn(options: StandInOptions): ClaudeStandIn;
+export function createCodexStandIn(options: StandInOptions): CodexStandIn;

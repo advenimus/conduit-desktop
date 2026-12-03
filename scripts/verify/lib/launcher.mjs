@@ -15,6 +15,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { BrowserWindow, Tray, View, app, globalShortcut, ipcMain } from 'electron';
 import { clockFromLaunchEnv } from './movable-clock.mjs';
+import { installProviderRedirect } from './provider-redirect.mjs';
 
 const appData = process.env.CV_APPDATA;
 const mainJs = process.env.CV_MAIN_JS;
@@ -69,6 +70,13 @@ if (process.env.CV_HOSTNAME) {
 const execSync = cp.execSync;
 cp.execSync = (command, options) =>
   typeof command === 'string' && command.startsWith('ps -axww') ? '' : execSync(command, options);
+// CV_PROVIDER_STAND_INS=<bin folder>: every start of claude or codex runs the stand-in there instead.
+globalThis.__cvProviderSpawns = [];
+// Code the harness runs in the main process cannot import() by itself (it is evaluated, not loaded).
+globalThis.__cvImport = (specifier) => import(specifier);
+if (installProviderRedirect(cp, process.env.CV_PROVIDER_STAND_INS, globalThis.__cvProviderSpawns)) {
+  process.env.PATH = \`\${process.env.CV_PROVIDER_STAND_INS}:\${process.env.PATH ?? ''}\`;
+}
 syncBuiltinESMExports();
 
 // Toast recorder for the harness: the renderer pushes every toast list to the overlay window over
@@ -198,6 +206,7 @@ export function writeLauncher(root, { version }) {
   fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
   fs.writeFileSync(path.join(dir, 'main.mjs'), LAUNCHER_MAIN);
   fs.copyFileSync(path.join(HERE, 'movable-clock.mjs'), path.join(dir, 'movable-clock.mjs'));
+  fs.copyFileSync(path.join(HERE, 'provider-redirect.mjs'), path.join(dir, 'provider-redirect.mjs'));
   // app.getAppPath() is this directory; the app registers <appPath>/mcp/dist/index.js with agents.
   linkIfMissing(path.join(REPO, 'mcp'), path.join(dir, 'mcp'));
   // The RDP engine looks for its helper under <appPath>/freerdp-helper/bundle.

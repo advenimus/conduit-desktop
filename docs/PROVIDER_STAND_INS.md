@@ -1,0 +1,194 @@
+# Provider stand-ins
+
+Conduit's chats run on the user's own Claude Code (through the Claude Agent SDK) and Codex (through
+`codex app-server`). Tests and live suites never run the real programs. They run stand-ins: small
+fake programs that replay streams recorded from the real ones. A stand-in never contacts a provider
+and never needs anyone's sign-in or plan.
+
+Everything lives in `scripts/provider-stand-ins/`, outside the app. Nothing there is packaged.
+
+| Path | What it is |
+|---|---|
+| `stand-in.mjs` (types in `stand-in.d.mts`) | `createClaudeStandIn` and `createCodexStandIn`: write the fake executable and its folder |
+| `claude/fake-claude.mjs` | The fake `claude`. Speaks the Agent SDK's stdio protocol |
+| `codex/fake-codex.mjs` | The fake `codex`. `--version`, and `app-server` over stdio JSON-RPC |
+| `claude/tapes/`, `codex/tapes/` | The recordings |
+| `versions.json` | The provider versions every recording must carry |
+| `shapes.mjs`, `shapes.json` | The field names of every recorded message kind, as last reviewed |
+
+## Using them in a Vitest test
+
+Claude: give the Agent SDK the stand-in as its program. Everything else is the real SDK code path.
+
+```ts
+import { createClaudeStandIn } from '../../../../scripts/provider-stand-ins/stand-in.mjs';
+
+const standIn = createClaudeStandIn({ tapes: ['ask-allow-deny'] });
+const q = query({ prompt, options: { pathToClaudeCodeExecutable: standIn.executable, cwd, canUseTool, /* ... */ } });
+// ...
+standIn.close();
+```
+
+- Each provider process the host starts takes the next recorded process. `resume-after-restart` has
+  two: the first chat process, then one started with `resume`.
+- Session files go to `standIn.configDir`. Before calling the SDK's `getSessionMessages` or
+  `forkSession` in the test, set `CLAUDE_CONFIG_DIR` to it (`vi.stubEnv`).
+- The recorded MCP server (`conduit_probe` with `echo`, `list_hosts`, `delete_entry`) is renamed to
+  the one server the host configures, so tool names read `mcp__<your server>__echo`. The stand-in
+  never starts that server; tool results come from the recording.
+- `standIn.state()` shows what happened: `log` (each launch with its arguments, each prompt, each
+  question and answer) and `diverged` (the first loud failure, or null).
+
+Codex: start `<executable> app-server` and talk JSON-RPC over its stdio, as Conduit will. Use the
+thread and turn ids the stand-in hands out. A list of recordings plays one per app-server process,
+for example `['resume-part1', 'resume-part2', 'fork-rewind']`.
+
+The tests in `scripts/__tests__/provider-stand-in-*.test.ts` show every recording in use.
+
+## Using them in a live suite
+
+```js
+const standIns = ctx.providerStandIns({ claude: ['resume-after-restart'], codex: ['stream-reply'] });
+const device = await ctx.launchDevice('c1', { env: standIns.env });
+// ... drive the chat ...
+const starts = await ctx.providerSpawns(device);   // [{ program, command, args }]
+ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+```
+
+`standIns.env` sets `CV_PROVIDER_STAND_INS` for the launcher. In that device, every start of a
+program named `claude` or `codex`, by any path (the user's install, a PATH lookup, the Agent SDK),
+runs the stand-in instead, through `spawn`, `spawnSync`, `execFile` and `execFileSync`. The env also
+points `CLAUDE_CONFIG_DIR` and `CODEX_HOME` into the stand-in folder. This switch lives in the
+harness's launcher (`scripts/verify/lib/provider-redirect.mjs`), never in the app. A device launched
+without it starts whatever is installed, as before, so a chat scenario must always pass
+`standIns.env`. The `smoke` suite's `provider-stand-ins` scenario checks the switch end to end.
+
+## What fails loudly
+
+A stand-in stops with a clear message (Claude: an error result, then the SDK throws; Codex: a
+JSON-RPC error, then exit code 3) and records it in `state().diverged` when:
+
+- a recording carries a version other than `versions.json`, or the installed Agent SDK is not the
+  version `versions.json` names (checked by `provider-stand-in-tapes.test.ts`);
+- the recordings' message shapes differ from `shapes.json`;
+- Claude is started without the options the recordings used: `settingSources: []`, `tools: []`,
+  `strictMcpConfig: true`, `settings.disableClaudeAiConnectors: true`, `permissionMode: 'default'`,
+  and `canUseTool` when the recording asks about tool calls;
+- Claude is started with no MCP server, or more than one;
+- the host answers a tool call differently from the recording (allow where it recorded deny);
+- the host starts a new session where the recording resumes, resumes the original where the
+  recording resumes a fork, or sends more messages than the recording holds;
+- a Codex client sends a different method, leaves out a field the recorded client sent (for
+  example `approvalsReviewer` or `tool_timeout_sec`), names a thread or turn the stand-in did not
+  hand out, or answers a question differently.
+
+Extra fields are allowed. Values are only compared for thread and turn ids and for answers.
+
+## Provider rules the stand-ins act out
+
+- Claude: an error result is followed by exit code 1, so the SDK yields the result and then throws
+  "Claude Code returned an error result: ...".
+- Claude: a tool call reached after the host closed the input is refused with "The user doesn't
+  want to take this action right now. ..." and the turn ends. The SDK keeps the input open while
+  `canUseTool` is set, so the protocol test reaches this rule directly.
+- Claude: a process killed while an approval waits (the recording kills itself at that point) makes
+  the SDK throw "Claude Code process terminated by signal SIGKILL". The waiting call never reaches
+  the session file; a resume adds "No response requested." in its place, and nothing is asked again
+  until the host sends a new message.
+- Claude: `canUseTool` and hooks get no timer from the stand-in. A `PreToolUse` hook that answers
+  after its own `timeout` blocks the call, as Claude Code does.
+- Claude: an `allow` answer that returns the offered `localSettings` rule writes
+  `.claude/settings.local.json` in the chat folder. The file's content is the stand-in's own guess;
+  that a file is written there is recorded behaviour.
+- Codex: a process killed with a question open, then a new process: `thread/turns/list` reads the
+  turn as `interrupted`, the question is not asked again, and a new turn asks afresh.
+
+## The recordings
+
+Claude recordings were made with Claude Code 2.1.335 and Agent SDK 0.3.335 on a small model. Codex
+recordings were made with `codex-cli 0.173.0` and a local stand-in model; every app-server message
+in them is real, only the model's words are canned. `signed-out` is the one Codex recording from the
+real provider.
+
+| Claude | Shows |
+|---|---|
+| `ask-allow-deny` | Allow once, then Deny with a note |
+| `mode-ask`, `mode-ask-for-changes`, `mode-full-auto` | Every MCP call reaches `canUseTool`; the host answers per mode |
+| `resume-after-restart` | A second process resumes the session |
+| `fork-rewind` | Three turns, `forkSession` at turn 1, the fork resumed |
+| `process-dies-mid-approval` | Killed while an approval waits, then resumed with a message |
+| `hook-timeout-blocks-call` | A hook past its timeout blocks the call |
+| `long-wait-40m`, `long-wait-150m` | One approval held for a long time, then allowed |
+| `error-result` | Constructed from `resume-session-at-in-place`: a turn that ends in an error result |
+| `defer-and-resume`, `defer-resume-with-message`, `defer-resume-input-closed` | Reference only (the defer hook, which Conduit does not use) |
+| `resume-session-at-in-place` | Reference only (starts in a session recorded elsewhere) |
+
+| Codex | Shows |
+|---|---|
+| `stream-reply`, `two-chats-at-once`, `interrupt` | A reply in parts; two chats at once; `turn/interrupt` |
+| `approval-ask-every-time`, `approval-reads-run-writes-ask`, `approval-full-auto` | Tool approvals per mode |
+| `file-change-declined` | The built-in `apply_patch` asks, and is declined |
+| `resume-part1`, `resume-part2`, `fork-rewind` | Resume in a new process, then a fork at turn 1 |
+| `process-dies-mid-approval-part1`, `-part2` | Killed with a question open, then the restart |
+| `signed-out` | The real provider with an expired sign-in |
+
+A constructed recording has `"constructed": true` in its header and says what it was built from.
+
+Not recorded yet: Codex `config/read` (it was left out because it carries the user's whole config),
+`item/commandExecution/requestApproval` and `item/permissions/requestApproval` (they do not occur
+with the shell removed), and a real-provider Codex reply. The Claude stand-in does not replay
+`interrupt`; it answers that control request with an error.
+
+## Re-recording when a provider updates
+
+Re-record when Claude Code, the Agent SDK or Codex changes version, and before raising the
+supported versions. Recording uses the recorder's own sign-in and a little of their plan, so it is
+done by hand, never by a test.
+
+Claude:
+
+1. Install the new Agent SDK in a scratch folder outside the repo with `--omit=optional`, so its
+   bundled program is absent and the run uses the installed Claude Code.
+2. Write a small script that runs each scenario in the tables above through `query()`, with
+   `pathToClaudeCodeExecutable` pointing at the installed Claude Code and these options:
+   `settingSources: []`, `tools: []`, `strictMcpConfig: true`,
+   `settings: { disableClaudeAiConnectors: true }`, `includePartialMessages: true`,
+   `permissionMode: 'default'`, a hand-built `env`, a small model, an empty scratch folder per chat,
+   and one small stdio MCP server named `conduit_probe` with `echo`, `list_hosts` (read only) and
+   `delete_entry`. Keep the prompt stream open, as a chat does.
+3. Write one JSON object per line: a `header` line (`scenario`, `note`, `claudeCodeVersion`,
+   `agentSdkVersion`, `model`, `recordedOn`, `platform`, `permissionMode`, `options`), then
+   `{ ms, kind, data }` with kind `sdk` for every SDK message as yielded, `canUseTool` and
+   `canUseToolAnswer` for each approval, `hook` for each hook call, `kill` where the script killed
+   the process, and `process` where a new process starts. Put a `label` on SDK messages to name each
+   sub-run (each sub-run is one process).
+4. Scrub: home and scratch paths to `/home/user` and `/work`; every UUID to a placeholder
+   (`00000000-0000-4000-8000-` plus twelve digits, the same UUID always the same placeholder within a
+   file); names, emails, organisation and plan name; thinking signatures; plan usage numbers and
+   reset times; login end dates; the init lists of skills, slash commands, agents and plugins;
+   `memory_paths`. Read the result for paths, names, emails and tokens before committing.
+
+Codex:
+
+1. Run the same scenarios against the new `codex app-server` with a throwaway JSON-RPC client,
+   and attach a local stand-in for the OpenAI Responses API per run with `-c` flags, so no real model
+   is used (only `signed-out` needs the real provider). Pass `-c notify=[]`, `--disable hooks`,
+   `--disable plugins`, `--disable apps` and turn off every MCP server of the recorder's own.
+2. Regenerate the protocol types with `codex app-server generate-ts --experimental` and diff them
+   against the previous version.
+3. Write a header line (`recording`, `codex` with the `codex --version` output, `transport`,
+   `recorded`, `model`, `note`), then `{ t, dir, msg }` with `dir` `out` (client to app-server),
+   `in` or `exit`.
+4. Scrub: leave out `config/read` exchanges, fold the recorder's own MCP server names into one
+   placeholder key, and replace paths, host name, installation id and user agent. To record
+   `config/read`, run that exchange against a decoy `CODEX_HOME` that holds only a made-up config.
+
+Then, for both:
+
+1. Copy the new files into `scripts/provider-stand-ins/claude/tapes/` or `codex/tapes/`.
+2. Update `versions.json`. For Claude, also pin the new Agent SDK exactly in `package.json`.
+3. Run `node scripts/provider-stand-ins/shapes.mjs`. It lists every message kind and field that
+   changed. Check each change against the code that reads it (the chat engines), then accept the
+   new shapes with `node scripts/provider-stand-ins/shapes.mjs --write`.
+4. Run `npx vitest run scripts/__tests__` and the chat live suites. A test that now fails shows a
+   provider change Conduit has to handle.

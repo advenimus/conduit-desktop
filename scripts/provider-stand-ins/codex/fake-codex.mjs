@@ -1,0 +1,126 @@
+// A stand-in for the user's Codex. `codex --version` prints the recorded version; `codex app-server`
+// speaks newline-delimited JSON-RPC over stdio and replays one recorded exchange per process: it checks
+// each client message against the recording's client (method, field names, the thread and turn ids it
+// handed out, and the answers to its questions) and sends what the recorded app-server sent. A process
+// that was killed in the recording kills itself at the same point, so the next process replays what
+// the real app-server did after a restart: the open turn reads `interrupted` and the question is not
+// asked again. It never contacts a provider.
+
+import fs from 'node:fs';
+import readline from 'node:readline';
+import { pinnedVersions } from '../errors.mjs';
+import { compareClientMessage } from './match.mjs';
+import { loadCodexTape } from './tape.mjs';
+
+const EXIT_DIVERGED = 3;
+const HINTS = {
+  'config/read': 'config/read was left out of the recordings because it carries the user\'s whole config; record one against a decoy CODEX_HOME (docs/PROVIDER_STAND_INS.md)',
+};
+
+const argv = process.argv.slice(2);
+const stateAt = argv.indexOf('--stand-in-state');
+const stateFile = stateAt === -1 ? null : argv[stateAt + 1];
+const args = stateAt === -1 ? argv : [...argv.slice(0, stateAt), ...argv.slice(stateAt + 2)];
+const version = pinnedVersions().codex.codexVersion;
+
+if (args.includes('--version') || args.includes('-V')) {
+  process.stdout.write(`${version}\n`);
+  process.exit(0);
+}
+if (!stateFile || args[0] !== 'app-server') {
+  process.stderr.write('[codex stand-in] only `codex app-server` and `codex --version` are recorded\n');
+  process.exit(2);
+}
+
+const readState = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+function updateState(fn) {
+  const state = readState();
+  fn(state);
+  fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  return state;
+}
+
+const send = (msg) => new Promise((resolve) => process.stdout.write(`${JSON.stringify(msg)}\n`, () => resolve()));
+
+async function diverge(message, replyTo) {
+  updateState((s) => {
+    s.diverged ??= message;
+  });
+  process.stderr.write(`[codex stand-in] ${message}\n`);
+  if (replyTo !== undefined) await send({ id: replyTo, error: { code: -32600, message: `Codex stand-in: ${message}` } });
+  process.exit(EXIT_DIVERGED);
+}
+
+/** Client messages in arrival order; null once the client closed the input. */
+class Inbox {
+  constructor() {
+    this.queue = [];
+    this.waiters = [];
+    this.ended = false;
+    const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+    lines.on('line', (line) => {
+      if (line.trim() === '') return;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        void diverge(`the client sent a line that is not JSON: ${line.slice(0, 200)}`);
+        return;
+      }
+      const w = this.waiters.shift();
+      if (w) w(msg);
+      else this.queue.push(msg);
+    });
+    lines.on('close', () => {
+      this.ended = true;
+      for (const w of this.waiters.splice(0)) w(null);
+    });
+  }
+
+  next() {
+    if (this.queue.length > 0) return Promise.resolve(this.queue.shift());
+    if (this.ended) return Promise.resolve(null);
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+}
+
+async function main() {
+  const state = readState();
+  const index = state.position.tape;
+  if (index >= state.tapes.length) await diverge(`the recordings hold ${state.tapes.length} app-server process(es); the client started one more`);
+  const tape = loadCodexTape(state.tapes[index]);
+  updateState((s) => {
+    s.position.tape = index + 1;
+    s.log.push({ kind: 'launch', pid: process.pid, tape: tape.name, args });
+  });
+  const inbox = new Inbox();
+  const clientIds = new Map();
+
+  for (const step of tape.steps) {
+    if (step.dir === 'in') {
+      const msg = step.msg;
+      const isResponse = msg.method === undefined && msg.id !== undefined;
+      await send(isResponse && clientIds.has(msg.id) ? { ...msg, id: clientIds.get(msg.id) } : msg);
+    } else if (step.dir === 'out') {
+      const actual = await inbox.next();
+      if (actual === null) process.exit(0);
+      const problems = compareClientMessage(step.msg, actual);
+      if (problems.length > 0) {
+        const hint = HINTS[actual.method] ? ` (${HINTS[actual.method]})` : '';
+        await diverge(`recording "${tape.name}": ${problems.join('; ')}${hint}`, actual.method !== undefined ? actual.id : undefined);
+      }
+      if (step.msg.method !== undefined && step.msg.id !== undefined) clientIds.set(step.msg.id, actual.id);
+      updateState((s) => s.log.push({ kind: 'client', method: actual.method ?? null, answered: actual.method === undefined ? actual.id : undefined }));
+    } else if (step.msg?.sig ?? step.sig) {
+      process.kill(process.pid, step.msg?.sig ?? step.sig);
+      await new Promise(() => {});
+    }
+  }
+  const extra = await inbox.next();
+  if (extra !== null) {
+    await diverge(`recording "${tape.name}" is over; the client sent ${extra.method ? `"${extra.method}"` : 'another answer'}`, extra.method !== undefined ? extra.id : undefined);
+  }
+  process.exit(0);
+}
+
+main().catch((err) => diverge(`the stand-in failed: ${err?.stack ?? err}`));
