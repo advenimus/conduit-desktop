@@ -5,7 +5,7 @@
 
 import { ipcMain, type BrowserWindow } from 'electron';
 import { AppState } from '../services/state.js';
-import { parseAnswer, type ApprovalQueue } from '../services/approval-queue.js';
+import { parseAnswer, type ApprovalQueue, type QuestionNotifier } from '../services/approval-queue.js';
 import { clearSecretScrubber } from '../ipc-server/secret-guard.js';
 import { onPersonalLocked } from './vault-events.js';
 import type { IpcRegistrar } from './sync-errors.js';
@@ -27,6 +27,8 @@ export interface ApprovalDeps {
   /** An open team vault locked or closed. */
   onTeamVaultClosed(listener: (vaultId: string) => void): void;
   clearScrubber(): void;
+  /** Notices outside the window, such as desktop notifications; told of every question and answer, window or not. */
+  outsideWindow?: QuestionNotifier;
 }
 
 function defaultDeps(): ApprovalDeps {
@@ -51,8 +53,14 @@ export function registerApprovalHandlers(deps: ApprovalDeps = defaultDeps(), ipc
   };
 
   queue.setNotifier({
-    asked: (question) => send(QUESTION_ASKED_EVENT, question),
-    answered: (requestId, answer) => send(QUESTION_ANSWERED_EVENT, { request_id: requestId, answer }),
+    asked: (question) => {
+      send(QUESTION_ASKED_EVENT, question);
+      deps.outsideWindow?.asked(question);
+    },
+    answered: (requestId, answer) => {
+      send(QUESTION_ANSWERED_EVENT, { request_id: requestId, answer });
+      deps.outsideWindow?.answered(requestId, answer);
+    },
   });
 
   ipc.handle('approval_respond', async (_e, raw) => {

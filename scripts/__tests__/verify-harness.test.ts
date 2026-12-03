@@ -354,10 +354,11 @@ describe('the chats suite', () => {
     const real = await runner.loadSuites();
     const pendingIds = (id: string) =>
       ((real.find((s) => s.id === id)?.scenarios ?? []) as Array<Scenario & { pending?: string }>).filter((sc) => sc.pending).map((sc) => sc.id);
-    expect(pendingIds('approvals')).toEqual(['answer-from-needs-you', 'codex-chat-approvals']);
+    expect(pendingIds('approvals')).toEqual(['codex-chat-approvals']);
     expect(pendingIds('external-agents')).toEqual([]);
     expect(real.find((s) => s.id === 'external-agents')?.scenarios.map((sc) => sc.id)).toContain('terminal-chat-gated');
     expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('chat-modes');
+    expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('answer-from-needs-you');
   });
 });
 

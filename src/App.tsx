@@ -52,6 +52,7 @@ import CreateTeamVaultDialog from "./components/vault/CreateTeamVaultDialog";
 import TeamVaultUnlock from "./components/vault/TeamVaultUnlock";
 import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialog";
 import ApprovalDialog from "./components/ai/ApprovalDialog";
+import NeedsYouNotices from "./components/chat-list/NeedsYouNotices";
 import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
 import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
@@ -1298,6 +1299,7 @@ function App() {
         )}
 
         <ApprovalDialog />
+        <NeedsYouNotices />
 
         <SyncLayer />
       </div>
