@@ -60,7 +60,7 @@ describe('a team vault that fails to open', () => {
     expect(lock.releaseCloudLock).not.toHaveBeenCalledWith('tv-1');
     expect([...held]).toEqual(['tv-1']);
     expect(first.locked).toBe(false);
-    expect(mgr.getActiveVaultId()).toBe('tv-1');
+    expect(mgr.openVaultIds()).toEqual(['tv-1']);
     expect(registry.list().map((o) => o.id)).toEqual(['tv-1']);
   });
 });
@@ -72,7 +72,7 @@ describe('a second team vault that opens', () => {
     (mgr as unknown as { holdOpen(v: object, id: string, n: string, t: string): void }).holdOpen(fakeVault(), 'tv-2', 'Office', 'org-1');
     expect(first.locked).toBe(false);
     expect(lock.releaseCloudLock).not.toHaveBeenCalled();
-    expect(mgr.getActiveVaultId()).toBe('tv-2');
+    expect(registry.activeId()).toBe('tv-2');
     expect(registry.list().map((o) => o.id)).toEqual(['tv-1', 'tv-2']);
   });
 });

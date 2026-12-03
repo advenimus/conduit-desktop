@@ -14,12 +14,13 @@ export interface OpenVaultForRestore extends VaultIdentity {
   readonly lineageId: string;
   /** The vault's file, resolved the same way as the fallback path. */
   readonly path: string;
-  readonly selected: boolean;
+  /** The restore request names this vault (the vault on screen). */
+  readonly named: boolean;
   /** Another device took it: its key is gone until it is opened again. */
   readonly softLocked: boolean;
 }
 
-/** The file the request names (local: the selected vault's file; cloud: by vault name). */
+/** The file the request names (local: the named vault's file, else the last vault file; cloud: by vault name). */
 export interface RestoreFallback {
   readonly path: string;
   readonly identity: VaultIdentity | 'missing' | 'unreadable';
@@ -49,8 +50,8 @@ export function chooseRestoreTarget(input: {
   const matches = open.filter((v) => sameVault(backup, v));
   if (matches.length === 1) return intoOpen(matches[0]);
   if (matches.length > 1) {
-    const selected = matches.find((v) => v.selected);
-    return selected === undefined ? { kind: 'refused', reason: 'ambiguous' } : intoOpen(selected);
+    const named = matches.find((v) => v.named);
+    return named === undefined ? { kind: 'refused', reason: 'ambiguous' } : intoOpen(named);
   }
   if (open.some((v) => v.path === fallback.path)) return { kind: 'refused', reason: 'other-vault' };
   const { identity } = fallback;

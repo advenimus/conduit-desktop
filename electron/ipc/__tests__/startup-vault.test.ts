@@ -65,21 +65,27 @@ vi.mock('../../services/vault/startup-modifiers.js', async (importOriginal) => (
 vi.mock('../../services/vault/biometric.js', () => ({ getBiometricService: () => ({ authenticate: async () => false }) }));
 vi.mock('../biometric-lineage.js', () => ({ isBiometricEnabledForPath: async () => false }));
 
+/** The one personal vault the fake app holds open, with the password its backups hold. */
+const personal = { isUnlocked: () => fakeState.held !== null };
 const fakeState = {
-  currentVaultPath: path.join(tmp, 'default.conduit'),
-  currentMasterPassword: null as string | null,
-  vault: { isUnlocked: () => fakeState.currentMasterPassword !== null },
-  teamVaultManager: { getActiveVault: () => null, getActiveVaultId: () => null, openVaultIds: () => [] },
-  appSync: { lineageForPath: async () => world.lineage, currentLineageId: () => world.lineage, heldForPath: () => null },
+  held: null as { lineageId: string; vault: typeof personal; path: string; password: string } | null,
+  shown: [] as string[],
+  teamVaultManager: { openVaultIds: () => [] },
+  openVaults: { get: (id: string) => (fakeState.held?.lineageId === id ? { kind: 'personal' as const } : null) },
+  backupSlotOf: () => ({ currentMasterPassword: fakeState.held?.password ?? null }),
+  appSync: {
+    lineageForPath: async () => world.lineage,
+    heldVaults: () => (fakeState.held === null ? [] : [fakeState.held]),
+    heldForPath: (p: string) => (fakeState.held?.path === p ? fakeState.held : null),
+    cancelOpening: async () => undefined,
+  },
   authService: {
     hasInitialized: () => true,
     getAuthState: () => ({ user: world.user === null ? null : { id: world.user } }),
     onInitialized: () => undefined,
     onStateChange: () => undefined,
   },
-  switchVault: (p: string) => {
-    fakeState.currentVaultPath = p;
-  },
+  selectVaultFile: (p: string) => void fakeState.shown.push(p),
   getMainWindow: () => null,
 };
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => fakeState } }));
@@ -88,16 +94,17 @@ const events = await import('../vault-events.js');
 vi.mock('../vault-unlock.js', () => ({
   openPersonalAndFinish: async (_s: unknown, req: { source: string; password: string; path: string }) => {
     world.opened.push({ source: req.source, password: req.password });
-    fakeState.currentMasterPassword = req.password;
+    fakeState.held = { lineageId: 'L1', vault: personal, path: req.path, password: req.password };
     events.emitPersonalUnlocked({ source: req.source as never, lineageId: 'L1' });
     return { lineageId: 'L1', shared: true, engine: true };
   },
 }));
 vi.mock('../vault-lock-flow.js', () => ({
-  lockPersonalVault: async (_s: unknown, cause: 'window-close' | 'other' = 'other') => {
-    if (fakeState.currentMasterPassword === null) return false;
-    fakeState.currentMasterPassword = null;
-    events.emitPersonalLocked({ cause, paths: [fakeState.currentVaultPath] });
+  lockPersonalVaultOf: async (_s: unknown, lineageId: string, cause: 'window-close' | 'other' = 'other') => {
+    const held = fakeState.held;
+    if (held === null || held.lineageId !== lineageId) return false;
+    fakeState.held = null;
+    events.emitPersonalLocked({ cause, paths: [held.path] });
     return true;
   },
 }));
@@ -150,36 +157,38 @@ beforeEach(() => {
 
 describe('startup vault runtime (docs/AUTO_UNLOCK.md 4.2 to 4.7)', () => {
   it('plans once, unlocks automatically, lets an external agent in at once while the switch is on, and re-arms after a close', async () => {
-    expect(await call('vault_startup_plan')).toEqual({ kind: 'personal', path: WORK, name: 'Work', auto: true });
+    expect(await call('vault_startup_plan')).toEqual({ kind: 'personal', path: WORK, name: 'Work', auto: true, vaultId: 'L1' });
     expect(await call('vault_startup_plan')).toEqual({ kind: 'none' });
-    expect(await call('vault_auto_unlock', {})).toEqual({ ok: true });
+    await expect(call('vault_auto_unlock', {})).rejects.toThrow('Name the startup vault to unlock.');
+    expect(await call('vault_auto_unlock', { vaultId: 'L1' })).toEqual({ ok: true });
     expect(world.opened).toEqual([{ source: 'auto_unlock', password: 'saved' }]);
+    expect(fakeState.shown).toEqual([WORK]);
     expect((await externalAgentCall(true)).type).toBe('Success');
     expect((await externalAgentCall(false)).payload).toMatchObject({ code: 'EXTERNAL_AGENTS_OFF' });
-    expect((await call('auto_unlock_status')) as { currentOn: boolean }).toMatchObject({ currentOn: true, savedPath: WORK });
+    expect(await call('auto_unlock_status')).toMatchObject({ onVaultIds: ['L1'], savedPaths: [WORK] });
 
-    const { lockPersonalVault } = await import('../vault-lock-flow.js');
-    await lockPersonalVault(fakeState as never, 'window-close');
+    const { lockPersonalVaultOf } = await import('../vault-lock-flow.js');
+    await lockPersonalVaultOf(fakeState as never, 'L1', 'window-close');
     win.emit('show');
     expect(win.sent).toEqual([sv.STARTUP_AGAIN_EVENT]);
-    expect(await call('vault_startup_plan')).toMatchObject({ kind: 'personal', auto: true });
-    expect(await call('vault_auto_unlock', {})).toEqual({ ok: true });
+    expect(await call('vault_startup_plan')).toMatchObject({ kind: 'personal', auto: true, vaultId: 'L1' });
+    expect(await call('vault_auto_unlock', { vaultId: 'L1' })).toEqual({ ok: true });
 
-    await lockPersonalVault(fakeState as never, 'other');
-    await lockPersonalVault(fakeState as never, 'window-close');
+    await lockPersonalVaultOf(fakeState as never, 'L1', 'other');
+    await lockPersonalVaultOf(fakeState as never, 'L1', 'window-close');
     win.emit('show');
     expect(win.sent).toHaveLength(1);
     expect(await call('vault_startup_plan')).toEqual({ kind: 'none' });
   });
 
-  it('a typed unlock records the proof the checkbox needs, once', async () => {
-    fakeState.currentVaultPath = WORK;
+  it('a typed unlock records the proof the checkbox needs, once, for the vault the call names', async () => {
     const { openPersonalAndFinish } = await import('../vault-unlock.js');
     await openPersonalAndFinish(fakeState as never, { path: WORK, password: 'typed', source: 'vault_unlock' });
     world.entries.clear();
-    expect(await call('auto_unlock_enable', { proof: { kind: 'recent-unlock' } })).toMatchObject({ currentOn: true });
+    await expect(call('auto_unlock_enable', { proof: { kind: 'recent-unlock' } })).rejects.toThrow('Unlock a personal vault first.');
+    expect(await call('auto_unlock_enable', { vaultId: 'L1', proof: { kind: 'recent-unlock' } })).toMatchObject({ onVaultIds: ['L1'] });
     expect(world.entries.get('L1')).toEqual({ password: 'typed', userId: 'user-a' });
-    await expect(call('auto_unlock_enable', { proof: { kind: 'recent-unlock' } })).rejects.toThrow('Unlock the vault again');
+    await expect(call('auto_unlock_enable', { vaultId: 'L1', proof: { kind: 'recent-unlock' } })).rejects.toThrow('Unlock the vault again');
   });
 
   it('choosing another startup vault forgets the saved unlock; turning off keeps the choice', async () => {

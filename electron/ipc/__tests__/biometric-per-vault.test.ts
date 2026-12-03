@@ -34,13 +34,15 @@ vi.mock('../settings.js', () => ({ readSettings: () => ({}), writeSettings: () =
 const opened: { path: string; password: string }[] = [];
 const vaultObject = { isUnlocked: () => fakeState.unlocked };
 const fakeState = {
-  currentVaultPath: WORK,
   unlocked: false,
-  vault: vaultObject,
   currentMasterPassword: null as string | null,
+  /** Home is open here; Work is not. */
+  openVaults: { get: (id: string) => (id === 'L2' ? { kind: 'personal' as const } : null) },
+  backupSlotOf: () => ({ currentMasterPassword: fakeState.currentMasterPassword }),
   appSync: {
     lineageForPath: async (p: string) => LINEAGE[p] ?? null,
-    currentLineageId: () => LINEAGE[fakeState.currentVaultPath] ?? null,
+    heldVaults: () => [{ lineageId: 'L2', vault: vaultObject, path: HOME }],
+    heldForPath: (p: string) => (p === HOME ? { lineageId: 'L2', vault: vaultObject, path: HOME } : null),
   },
 };
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => fakeState } }));
@@ -63,7 +65,6 @@ beforeEach(() => {
   stored.set('lineage:L1', 'work-pw');
   prompts.length = 0;
   opened.length = 0;
-  fakeState.currentVaultPath = WORK;
   fakeState.unlocked = false;
   fakeState.currentMasterPassword = null;
 });
@@ -76,24 +77,22 @@ describe('Touch ID per vault', () => {
   });
 
   it('never opens another vault: a vault with no Touch ID entry opens nothing', async () => {
-    fakeState.currentVaultPath = HOME;
     await expect(call('biometric_unlock', { vaultPath: HOME })).rejects.toThrow('No password stored');
     expect(prompts).not.toContain('lineage:L1');
     expect(opened).toEqual([]);
   });
 
-  it('refuses a request for a vault that is not the one selected, before any prompt', async () => {
-    fakeState.currentVaultPath = HOME;
-    await expect(call('biometric_unlock', { vaultPath: WORK })).rejects.toThrow('no longer selected');
+  it('refuses a request that names no vault file, before any prompt', async () => {
+    await expect(call('biometric_unlock', {})).rejects.toThrow('Choose a vault file first');
     expect(prompts).toEqual([]);
     expect(opened).toEqual([]);
   });
 
-  it('setting it up stores the selected vault\'s password under that vault\'s own key', async () => {
-    fakeState.currentVaultPath = HOME;
+  it('setting it up stores the named vault\'s password under that vault\'s own key', async () => {
     fakeState.unlocked = true;
     fakeState.currentMasterPassword = 'home-pw';
-    await call('biometric_enable');
+    await call('biometric_enable', { vaultId: 'L2' });
     expect(stored.get('lineage:L2')).toBe('home-pw');
+    await expect(call('biometric_enable', { vaultId: 'L1' })).rejects.toThrow('This vault is not open.');
   });
 });

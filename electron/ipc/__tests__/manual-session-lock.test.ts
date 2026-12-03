@@ -19,7 +19,7 @@ vi.mock('../web-autofill.js', () => ({ saveAutofillSelectors: () => undefined })
 const { AppState } = await import('../../services/state.js');
 const { SessionRegistry } = await import('../../services/session-record.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
-const { lockPersonalVault } = await import('../vault-lock-flow.js');
+const { lockPersonalVaultOf } = await import('../vault-lock-flow.js');
 const { lockTeamVault } = await import('../vault-locks.js');
 const { registerTerminalHandlers } = await import('../terminal.js');
 const { registerVncHandlers } = await import('../vnc.js');
@@ -71,22 +71,18 @@ function fakeState() {
     rdpManager: { closeAll: async () => void closed.push('rdp'), remove: async (id: string) => void closed.push(id) },
     commandExecutor: { closeAll: () => closed.push('commands'), close: (id: string) => void closed.push(id) },
     teamVaultManager: {
-      getActiveVaultId: () => (openVaults.get('tv-clinic') ? 'tv-clinic' : null),
       openVaultIds: () => (openVaults.get('tv-clinic') ? ['tv-clinic'] : []),
       closeTeamVault: () => void openVaults.close('tv-clinic'),
     },
-    vault: { isUnlocked: () => true, lock: () => undefined, setOnMutation: () => undefined, getFilePath: () => '/vaults/mine.conduit' },
+    personalVault: { isUnlocked: () => true, lock: () => undefined, setOnMutation: () => undefined, getFilePath: () => '/vaults/mine.conduit' },
     chatStore: { lock: () => undefined },
-    cloudSync: { disable: () => undefined },
-    localBackup: { disable: () => undefined },
-    vaultWatcher: null,
-    currentMasterPassword: null,
-    personalLockReason: null,
+    chatStoreVault: null,
+    stopBackupsOf: () => undefined,
+    setPersonalLockReasonOf: () => undefined,
     appSync: {
       hasSession: () => true,
-      hasSelectedSession: () => true,
-      heldVaults: () => openVaults.list('personal').map((o) => ({ lineageId: o.id, vault: s.vault, path: '/vaults/mine.conduit' })),
-      lock: async () => void openVaults.close('lin-A'),
+      heldVaults: () => openVaults.list('personal').map((o) => ({ lineageId: o.id, vault: s.personalVault, path: '/vaults/mine.conduit' })),
+      lockVault: async (id: string) => void openVaults.close(id),
     },
   };
   const bound = s as unknown as AppStateType;
@@ -120,22 +116,22 @@ describe('locking a vault closes its manual sessions and no others', () => {
   it('locking the personal vault closes the sessions opened from it; the team vault, quick connect and local shell stay', async () => {
     expect(open()).toEqual(['clinic', 'shell', 'ssh-1', 'ssh-2', 'web']);
 
-    await lockPersonalVault(state as unknown as LockFlowState);
+    await lockPersonalVaultOf(state as unknown as LockFlowState, 'lin-A');
 
     expect(state.closed).toEqual(['ssh-1', 'web']);
     expect(open()).toEqual(['clinic', 'shell', 'ssh-2']);
   });
 
   it('locking the team vault closes the sessions opened from it; the personal vault, quick connect and local shell stay', async () => {
-    await lockTeamVault(state as unknown as AppStateType);
+    await lockTeamVault(state as unknown as AppStateType, 'tv-clinic');
 
     expect(state.closed).toEqual(['clinic']);
     expect(open()).toEqual(['shell', 'ssh-1', 'ssh-2', 'web']);
   });
 
   it('locking the last open vault closes every session, those of no vault too', async () => {
-    await lockTeamVault(state as unknown as AppStateType);
-    await lockPersonalVault(state as unknown as LockFlowState);
+    await lockTeamVault(state as unknown as AppStateType, 'tv-clinic');
+    await lockPersonalVaultOf(state as unknown as LockFlowState, 'lin-A');
 
     expect(open()).toEqual([]);
   });

@@ -355,8 +355,8 @@ export class CloudSyncService {
    * Reads the manifest (if present) to discover per-vault backup folders.
    * Falls back to the single-vault legacy layout when no manifest exists.
    */
-  async listAllVaultBackups(): Promise<CloudBackupEntry[]> {
-    const uid = this.userId;
+  async listAllVaultBackups(userId?: string): Promise<CloudBackupEntry[]> {
+    const uid = userId ?? this.userId;
     if (!uid) return [];
 
     const db = this.authService.getDb();

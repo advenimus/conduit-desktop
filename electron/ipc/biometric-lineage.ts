@@ -13,7 +13,7 @@ export interface BiometricKeys {
   readonly pathKey: string;
 }
 
-type BiometricState = Pick<AppState, 'appSync' | 'currentVaultPath'>;
+type BiometricState = Pick<AppState, 'appSync'>;
 
 const LOG = '[vault]';
 
@@ -51,12 +51,11 @@ export async function removeBiometricForPath(state: BiometricState, vaultPath: s
   for (const key of keysOf(await resolveBiometricKeys(state, vaultPath))) biometric.removePassword(key);
 }
 
-/** The key new entries use for the current vault: its lineage, else its path. */
-export async function currentBiometricKey(state: BiometricState): Promise<string> {
-  const keys = await resolveBiometricKeys(state, state.currentVaultPath);
+/** The key new entries use for the vault at `vaultPath`: its lineage (the open vault's when the file has none yet), else its path. */
+export async function biometricKeyFor(state: BiometricState, vaultPath: string, openLineage: string | null): Promise<string> {
+  const keys = await resolveBiometricKeys(state, vaultPath);
   if (keys.lineageKey !== null) return keys.lineageKey;
-  const open = state.appSync.currentLineageId();
-  return open === null ? keys.pathKey : vaultLineageToKey(open);
+  return openLineage === null ? keys.pathKey : vaultLineageToKey(openLineage);
 }
 
 /** First unlock after lineage keys: the path-keyed entry moves to the lineage key. Never throws. */
@@ -72,11 +71,16 @@ export function migrateBiometricKey(vaultPath: string, lineageId: string): void 
  * After a password change: when biometric unlock was on (`before`), store the new password under
  * the vault's current key and drop the keys that no longer match. Best effort, logged.
  */
-export async function restoreBiometricAfterPasswordChange(state: BiometricState, before: BiometricKeys, newPassword: string): Promise<void> {
+export async function restoreBiometricAfterPasswordChange(
+  state: BiometricState,
+  vault: { readonly path: string; readonly lineageId: string },
+  before: BiometricKeys,
+  newPassword: string,
+): Promise<void> {
   if (enabledKey(before) === null) return;
   const biometric = getBiometricService();
   try {
-    const target = await currentBiometricKey(state);
+    const target = await biometricKeyFor(state, vault.path, vault.lineageId);
     await biometric.storePassword(target, newPassword);
     for (const key of keysOf(before)) if (key !== target) biometric.removePassword(key);
   } catch (err) {

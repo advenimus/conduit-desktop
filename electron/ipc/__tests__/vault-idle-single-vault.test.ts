@@ -1,7 +1,6 @@
 // @vitest-environment node
 /**
- * Characterisation: which vault the idle and screen-lock auto-lock acts on today. Tests under
- * "single-vault rule" describe behaviour the multi-vault work changes on purpose.
+ * Which vaults the idle and screen-lock auto-lock acts on: every open vault.
  */
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

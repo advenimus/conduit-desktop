@@ -43,8 +43,8 @@ export interface SyncableVault {
 export const CONTENT_REFRESH_COALESCE_MS = 150;
 
 export interface VaultWorkingCopyDeps {
-  /** The current personal vault at open time (AppState.vault). */
-  readonly vault: () => SyncableVault;
+  /** The personal vault being opened (one open runs at a time), whose working copy this opens. */
+  readonly openingVault: () => SyncableVault;
   /** Sends `vault:entries-refreshed` to the renderer (the existing reload event). */
   readonly refreshRenderer: () => void;
   readonly timers: Timers;
@@ -110,7 +110,7 @@ class VaultWorkingCopy implements WorkingCopyHandle {
 export function createVaultWorkingCopyHost(deps: VaultWorkingCopyDeps): WorkingCopyHost {
   return {
     open(input: WorkingCopyOpenInput): WorkingCopyHandle {
-      const vault = deps.vault();
+      const vault = deps.openingVault();
       const db = vault.openWorkingCopy(input);
       deps.logger.info(`${SYNC_LOG_PREFIX} working copy opened`, { journal: input.journalMode, create: input.create });
       return new VaultWorkingCopy(db, vault, deps);

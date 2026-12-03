@@ -67,8 +67,8 @@ function vault(name: string, file: string): FakeVault {
   return v;
 }
 
-/** Vaults A and B open (both private, opened in place); B is selected unless `selected` says otherwise. */
-function twoOpen(opts: { engine?: 'A' | 'B'; selected?: 'A' | 'B' } = {}) {
+/** Vaults A and B open (both private, opened in place). */
+function twoOpen(opts: { engine?: 'A' | 'B' } = {}) {
   const calls: string[] = [];
   const fileA = path.join(root, 'A.conduit');
   const fileB = path.join(root, 'B.conduit');
@@ -87,22 +87,16 @@ function twoOpen(opts: { engine?: 'A' | 'B'; selected?: 'A' | 'B' } = {}) {
     b,
     fileA,
     fileB,
-    vault: (opts.selected ?? 'B') === 'A' ? a : b,
-    currentVaultPath: (opts.selected ?? 'B') === 'A' ? fileA : fileB,
-    personalLockReason: null,
-    currentMasterPassword: 'pw' as string | null,
-    vaultWatcher: null,
     chatStore: { lock: () => undefined },
-    cloudSync: { disable: () => undefined },
-    localBackup: { disable: () => undefined },
+    chatStoreVault: null,
+    setPersonalLockReasonOf: () => undefined,
     stopBackupsOf: (v: FakeVault) => void calls.push(`${v.name}.backups.stop`),
     closeSessionsOf: async (refs: unknown) => void calls.push(`sessions:${JSON.stringify(refs)}`),
     getDataDir: () => root,
     getDefaultVaultPath: () => path.join(root, 'default.conduit'),
-    switchVault: (p: string) => void calls.push(`switchVault:${path.basename(p)}`),
+    personalVaultOf: (id: string) => held.find((h) => h.lineageId === id)?.vault ?? null,
     appSync: {
       heldVaults: () => held.filter((h) => h.vault.unlocked),
-      hasSelectedSession: () => held.some((h) => h.vault === state.vault && h.vault.unlocked),
       engineVault: (id?: string) => {
         const e = engineOf(id ?? '');
         if (e === null) throw new Error('Sync is not running for this vault. Unlock it and try again.');
@@ -110,10 +104,6 @@ function twoOpen(opts: { engine?: 'A' | 'B'; selected?: 'A' | 'B' } = {}) {
       },
       isEngineManaged: (id?: string) => engineOf(id ?? '') !== null,
       syncsWhenOpened: async () => false,
-      lock: async () => {
-        calls.push('appSync.lock');
-        state.vault.unlocked = false;
-      },
       lockVault: async (id: string) => {
         calls.push(`appSync.lock:${id}`);
         for (const h of held) if (h.lineageId === id) h.vault.unlocked = false;
@@ -127,21 +117,22 @@ function twoOpen(opts: { engine?: 'A' | 'B'; selected?: 'A' | 'B' } = {}) {
   return state;
 }
 
-const target = (s: ReturnType<typeof twoOpen>, bytes: Buffer, fallback: string) => restoreTargetFor(s as never, bytes, fallback, root);
+const target = (s: ReturnType<typeof twoOpen>, bytes: Buffer, fallback: string, named: string | null = null) =>
+  restoreTargetFor(s as never, bytes, fallback, named, root);
 
 describe('restoring a backup of vault A with vault B open', () => {
-  it('targets vault A while B is the vault in front, never B\'s file', async () => {
-    const s = twoOpen({ selected: 'B' });
-    expect(await target(s, vaultBytes('vault-A', 'lineage-A'), s.fileB)).toBe(s.fileA);
+  it('targets vault A while the restore names B, never B\'s file', async () => {
+    const s = twoOpen();
+    expect(await target(s, vaultBytes('vault-A', 'lineage-A'), s.fileB, 'lineage-B')).toBe(s.fileA);
   });
 
-  it('targets vault A when A is the vault in front', async () => {
-    const s = twoOpen({ selected: 'A' });
-    expect(await target(s, vaultBytes('vault-A', 'lineage-A'), s.fileA)).toBe(s.fileA);
+  it('targets vault A when the restore names A', async () => {
+    const s = twoOpen();
+    expect(await target(s, vaultBytes('vault-A', 'lineage-A'), s.fileA, 'lineage-A')).toBe(s.fileA);
   });
 
   it('a whole-file replace of vault A locks only A; vault B stays open and its file is untouched', async () => {
-    const s = twoOpen({ selected: 'B' });
+    const s = twoOpen();
     const bBefore = fs.readFileSync(s.fileB);
     const restored = vaultBytes('vault-A', 'lineage-A', 'A from the backup');
     await appRestoreHost(s as never).replaceAndOpen({ bytes: restored, vaultPath: s.fileA, password: 'pw', source: 'local_backup_restore' });
@@ -153,11 +144,11 @@ describe('restoring a backup of vault A with vault B open', () => {
     expect(s.b.unlocked).toBe(true);
     expect(fs.readFileSync(s.fileB).equals(bBefore)).toBe(true);
     expect(fs.readFileSync(s.fileA).equals(restored)).toBe(true);
-    expect(s.calls.slice(-2)).toEqual(['switchVault:A.conduit', 'open:A.conduit']);
+    expect(s.calls.slice(-1)).toEqual(['open:A.conduit']);
   });
 
-  it('a synced vault A behind the one in front is restored through A\'s own sync engine', () => {
-    const s = twoOpen({ engine: 'A', selected: 'B' });
+  it('a synced vault A is restored through A\'s own sync engine, B through none', () => {
+    const s = twoOpen({ engine: 'A' });
     const host = appRestoreHost(s as never);
     expect(host.engineVaultFor(s.fileA)).toEqual({ engine: 'lineage-A' });
     expect(host.engineVaultFor(s.fileB)).toBeNull();
@@ -166,7 +157,7 @@ describe('restoring a backup of vault A with vault B open', () => {
 
 describe('a restore never writes over another vault', () => {
   it('a backup of a vault that is not open is refused when the file it names is another open vault', async () => {
-    const s = twoOpen({ selected: 'B' });
+    const s = twoOpen();
     await expect(target(s, vaultBytes('vault-C', 'lineage-C'), s.fileB)).rejects.toThrow(RESTORE_OTHER_VAULT_MESSAGE);
   });
 
@@ -184,13 +175,14 @@ describe('a restore never writes over another vault', () => {
     await expect(target(s, vaultBytes('vault-A', 'lineage-A'), s.fileA)).rejects.toThrow(RESTORE_OPEN_VAULT_FIRST_MESSAGE);
   });
 
-  it('two open vaults with the backup\'s vault id and neither in front: refused', async () => {
-    const s = twoOpen({ selected: 'B' });
+  it('two open vaults with the backup\'s vault id: refused unless the restore names one of them', async () => {
+    const s = twoOpen();
     s.a.id = 'vault-X';
     s.b.id = 'vault-X';
     const ambiguous = vaultBytes('vault-X', 'lineage-X');
-    s.vault = vault('C', path.join(root, 'C.conduit'));
     await expect(target(s, ambiguous, s.fileA)).rejects.toThrow(RESTORE_AMBIGUOUS_MESSAGE);
+    await expect(target(s, ambiguous, s.fileA, 'lineage-C')).rejects.toThrow(RESTORE_AMBIGUOUS_MESSAGE);
+    expect(await target(s, ambiguous, s.fileA, 'lineage-B')).toBe(s.fileB);
   });
 
   it('bytes that are not a vault are refused before anything is written', async () => {

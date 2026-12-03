@@ -49,15 +49,14 @@ function never<T>(): Promise<T> {
 }
 
 describe('PersonalVaults', () => {
-  it('holds each opened vault with its file and vault object; the selected one is found by its vault object', async () => {
+  it('holds each opened vault with its file and vault object, found by lineage id or file', async () => {
     const { vaults, changes } = setup();
     const a = new FakeVault('A');
     const b = new FakeVault('B');
     await vaults.open(a, '/v/A.conduit', async () => opened('L-A'));
     await vaults.open(b, '/v/B.conduit', async () => opened('L-B'));
-    expect(vaults.selected(a)?.lineageId).toBe('L-A');
-    expect(vaults.selected(b)?.path).toBe('/v/B.conduit');
-    expect(vaults.selected(new FakeVault('C'))).toBeNull();
+    expect(vaults.get('L-A')?.vault).toBe(a);
+    expect(vaults.get('L-B')?.path).toBe('/v/B.conduit');
     expect(vaults.forPath('/v/A.conduit')?.vault).toBe(a);
     expect(vaults.forPath('/v/./B.conduit')?.vault).toBe(b);
     expect(vaults.forPath('/v/C.conduit')).toBeNull();
@@ -65,7 +64,7 @@ describe('PersonalVaults', () => {
     expect(changes).toEqual(['L-A=A', 'L-B=B']);
   });
 
-  it('locking the selected vault closes only it and locks its vault object; the other stays open', async () => {
+  it('locking one vault closes only it and locks its vault object; the other stays open', async () => {
     const { vaults } = setup();
     const a = new FakeVault('A');
     const b = new FakeVault('B');
@@ -73,7 +72,7 @@ describe('PersonalVaults', () => {
     const ob = opened('L-B');
     await vaults.open(a, '/v/A.conduit', async () => oa);
     await vaults.open(b, '/v/B.conduit', async () => ob);
-    await vaults.lockSelected(a);
+    await vaults.lock('L-A');
     expect(oa.runtime.calls).toEqual(['lock']);
     expect(a.locked).toBe(true);
     expect(ob.runtime.calls).toEqual([]);
@@ -81,16 +80,18 @@ describe('PersonalVaults', () => {
     expect(vaults.list().map((h) => h.lineageId)).toEqual(['L-B']);
   });
 
-  it('locking the selected vault while it is still opening cancels that open, and leaves the others', async () => {
+  it('cancelling the open in progress ends it, names the vault it was opening until then, and leaves the others', async () => {
     const { vaults } = setup();
     const b = new FakeVault('B');
     const ob = opened('L-B');
     await vaults.open(b, '/v/B.conduit', async () => ob);
+    expect(vaults.opening()).toBeNull();
     const a = new FakeVault('A');
     let finish!: (o: Opened) => void;
     const opening = vaults.open(a, '/v/A.conduit', () => new Promise<Opened>((r) => (finish = r))).catch((e: Error) => e);
     await flushAsync();
-    const lock = vaults.lockSelected(a);
+    expect(vaults.opening()).toBe(a);
+    const lock = vaults.cancelOpening();
     const oa = opened('L-A');
     finish(oa);
     await lock;
@@ -167,7 +168,7 @@ describe('PersonalVaults', () => {
     expect(a.locked).toBe(false);
   });
 
-  it('locking the selected vault does not cancel an open into another vault', async () => {
+  it('locking one open vault does not cancel an open into another vault', async () => {
     const { vaults } = setup();
     const a = new FakeVault('A');
     const c = new FakeVault('C');
@@ -182,7 +183,7 @@ describe('PersonalVaults', () => {
       ran = true;
       return opened('L-B');
     });
-    await vaults.lockSelected(a);
+    await vaults.lock('L-A');
     expect(a.locked).toBe(true);
     expect(vaults.isOpening()).toBe(true);
     expect(ran).toBe(false);
@@ -215,7 +216,7 @@ describe('PersonalVaults', () => {
     oa.runtime.soft = true;
     await expect(vaults.open(a, '/v/A.conduit', async () => Promise.reject(new Error('Invalid master password')))).rejects.toThrow();
     expect(a.locked).toBe(false);
-    expect(vaults.selected(a)?.opened).toBe(oa);
+    expect(vaults.get('L-A')?.opened).toBe(oa);
   });
 
   it('quit that finishes in time says so, and quit with nothing open returns at once', async () => {

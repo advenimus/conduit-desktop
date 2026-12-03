@@ -6,8 +6,11 @@
  * vault-manage.ts, vault-wiring.ts and vault-lock-flow.ts; this module registers them.
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { ipcMain, dialog } from 'electron';
+import { namedVault } from './named-vault.js';
+import { requireVaultPathArg } from './vault-unlock.js';
 import { AppState } from '../services/state.js';
 import { completePersonalUnlock, installVaultAccessHandlers } from './vault-wiring.js';
 import { lockOpenVaults } from './vault-locks.js';
@@ -17,7 +20,6 @@ import { registerVaultManageHandlers } from './vault-manage.js';
 import { registerCredentialHandlers } from './credential.js';
 
 export { rebuildMutationCallback, wireBackupServices } from './vault-wiring.js';
-export { teardownBackupServices } from './vault-lock-flow.js';
 
 /**
  * Lock every open vault from the main process: each vault's sessions close, the personal vault's
@@ -45,26 +47,25 @@ export function registerVaultHandlers(): void {
     await lockVaultFromMain();
   });
 
-  ipcMain.handle('vault_is_unlocked', async () => {
-    return state.vault.isUnlocked();
+  // The vault file named is open here and unlocked.
+  ipcMain.handle('vault_is_unlocked', async (_e, args) => {
+    const held = state.appSync.heldForPath(requireVaultPathArg(args));
+    return held !== null && held.vault.isUnlocked();
   });
 
-  ipcMain.handle('vault_exists', async () => {
-    return state.vault.exists();
+  ipcMain.handle('vault_exists', async (_e, args) => {
+    return fs.existsSync(requireVaultPathArg(args));
   });
 
-  ipcMain.handle('vault_save', async () => {
-    state.vault.save();
-  });
-
-  ipcMain.handle('vault_get_type', async () => {
-    return state.teamVaultManager.getActiveVaultId() ? 'team' : 'personal';
+  ipcMain.handle('vault_save', async (_e, args) => {
+    namedVault(state, (args as { vaultId?: unknown } | null | undefined)?.vaultId).vault.save();
   });
 
   // ── New vault management ─────────────────────────────────────────
 
+  /** The vault file the unlock screen shows first: the one last opened, else the default file. */
   ipcMain.handle('vault_get_path', async () => {
-    return state.currentVaultPath;
+    return state.lastVaultFile();
   });
 
   ipcMain.handle('vault_pick_file', async (_e, args: { mode: 'open' | 'save'; defaultDir?: unknown }) => {

@@ -50,7 +50,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'vault_access', targetType: 'vault',
-      targetId: teamVaultId,
+      targetId: teamVaultId, teamVaultId,
     });
 
     return {
@@ -59,8 +59,8 @@ export function registerTeamVaultHandlers(): void {
     };
   });
 
-  ipcMain.handle('team_vault_close', async (_e, args?: unknown) => {
-    await lockTeamVault(state, optionalTeamVaultId(args) ?? mgr.getActiveVaultId());
+  ipcMain.handle('team_vault_close', async (_e, args: unknown) => {
+    await lockTeamVault(state, requireTeamVaultId(args));
     return { success: true };
   });
 
@@ -69,7 +69,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'vault_rename', targetType: 'vault',
-      targetId: args.teamVaultId, targetName: args.newName,
+      targetId: args.teamVaultId, targetName: args.newName, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -86,7 +86,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'member_add', targetType: 'user', targetId: args.userId,
-      details: { role: args.role ?? 'editor', team_vault_id: args.teamVaultId },
+      details: { role: args.role ?? 'editor', team_vault_id: args.teamVaultId }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -100,7 +100,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'member_remove', targetType: 'user', targetId: args.userId,
-      details: { team_vault_id: args.teamVaultId },
+      details: { team_vault_id: args.teamVaultId }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -115,7 +115,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'member_role_change', targetType: 'user', targetId: args.userId,
-      details: { new_role: args.role, team_vault_id: args.teamVaultId },
+      details: { new_role: args.role, team_vault_id: args.teamVaultId }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -140,7 +140,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'vault_access', targetType: 'vault', targetId: args.teamVaultId,
-      details: { operation: 'key_rotation' },
+      details: { operation: 'key_rotation' }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -148,15 +148,16 @@ export function registerTeamVaultHandlers(): void {
 
   // ---------- Sync ----------
 
-  ipcMain.handle('team_vault_sync_now', async () => {
-    const sync = mgr.getActiveSync();
-    if (!sync) throw new Error('No team vault is currently open');
+  ipcMain.handle('team_vault_sync_now', async (_e, args: unknown) => {
+    const sync = mgr.syncOf(requireTeamVaultId(args));
+    if (!sync) throw new Error('This team vault is not open');
     await sync.syncNow();
     return { success: true };
   });
 
-  ipcMain.handle('team_vault_sync_state', async () => {
-    const sync = mgr.getActiveSync();
+  ipcMain.handle('team_vault_sync_state', async (_e, args: unknown) => {
+    const id = optionalTeamVaultId(args);
+    const sync = id === null ? null : mgr.syncOf(id);
     if (!sync) {
       return { status: 'disconnected', lastSyncedAt: null, error: null, pendingChanges: 0 };
     }
@@ -244,7 +245,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'permission_grant', targetType: 'folder', targetId: args.folderId,
-      details: { user_id: args.userId, role: args.role, vault_id: args.vaultId },
+      details: { user_id: args.userId, role: args.role, vault_id: args.vaultId }, teamVaultId: args.vaultId,
     });
 
     return { success: true };
@@ -268,7 +269,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'permission_revoke', targetType: 'folder', targetId: args.folderId,
-      details: { user_id: args.userId, vault_id: args.vaultId },
+      details: { user_id: args.userId, vault_id: args.vaultId }, teamVaultId: args.vaultId,
     });
 
     return { success: true };

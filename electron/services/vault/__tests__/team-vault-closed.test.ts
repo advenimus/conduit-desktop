@@ -18,17 +18,17 @@ function withOpenVault(): { mgr: Manager; locked: () => boolean } {
 describe('team vault closed notice', () => {
   it('tells listeners which vault closed, after it is locked and closed', () => {
     const { mgr, locked } = withOpenVault();
-    const seen: Array<[string, boolean, string | null]> = [];
-    mgr.onClosed((id) => seen.push([id, locked(), mgr.getActiveVaultId()]));
-    mgr.closeTeamVault();
-    expect(seen).toEqual([['team-v1', true, null]]);
+    const seen: Array<[string, boolean, string[]]> = [];
+    mgr.onClosed((id) => seen.push([id, locked(), mgr.openVaultIds()]));
+    mgr.closeTeamVault('team-v1');
+    expect(seen).toEqual([['team-v1', true, []]]);
   });
 
-  it('says nothing when no team vault was open', () => {
+  it('says nothing when the team vault named was not open', () => {
     const mgr = new TeamVaultManager({} as never);
     const listener = vi.fn();
     mgr.onClosed(listener);
-    mgr.closeTeamVault();
+    mgr.closeTeamVault('team-v1');
     expect(listener).not.toHaveBeenCalled();
   });
 
@@ -38,8 +38,8 @@ describe('team vault closed notice', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mgr.onClosed(() => { throw new Error('boom'); });
     mgr.onClosed(after);
-    expect(() => mgr.closeTeamVault()).not.toThrow();
+    expect(() => mgr.closeTeamVault('team-v1')).not.toThrow();
     expect(after).toHaveBeenCalledTimes(1);
-    expect(mgr.getActiveVaultId()).toBeNull();
+    expect(mgr.openVaultIds()).toEqual([]);
   });
 });

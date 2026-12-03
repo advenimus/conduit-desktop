@@ -14,7 +14,7 @@ function begun(ids: string[]) {
 describe('the start and its automatic tries, per vault', () => {
   it('plans once per start', () => {
     const a = new StartupAttempts(now);
-    expect([a.plannedId(null), a.attemptFor(null)]).toEqual([null, null]);
+    expect([a.plannedId('A'), a.attemptFor('A')]).toEqual([null, null]);
     expect(a.consume()).toEqual({ rearmed: null });
     expect(a.consume()).toBeNull();
   });
@@ -26,14 +26,11 @@ describe('the start and its automatic tries, per vault', () => {
     expect(a.attemptFor('C')).toBeNull();
   });
 
-  it('a request that names no vault means the only one planned, never one of several', () => {
+  it('a try is for the planned vault a request names; a vault not planned has none, even when one vault is planned', () => {
     const one = begun(['A']);
-    expect(one.attemptFor(null)).not.toBeNull();
-    expect(one.attemptFor(null)).toBe(one.attemptFor('A'));
-    expect([one.plannedId(null), one.plannedId('A'), one.plannedId('Z')]).toEqual(['A', 'A', null]);
-    expect(begun(['A', 'B']).plannedId(null)).toBeNull();
-    expect(begun(['A', 'B']).attemptFor(null)).toBeNull();
-    expect(begun([]).attemptFor(null)).toBeNull();
+    expect([one.plannedId('A'), one.plannedId('Z')]).toEqual(['A', null]);
+    expect(one.attemptFor('Z')).toBeNull();
+    expect(begun([]).attemptFor('A')).toBeNull();
   });
 
   it('ending one vault, a person unlocking one, or a lock of one leaves the others', () => {

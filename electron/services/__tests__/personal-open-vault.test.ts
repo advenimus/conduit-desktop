@@ -8,11 +8,10 @@ const a: Vault = { name: 'A' };
 const b: Vault = { name: 'B' };
 const team: Vault = { name: 'team' };
 
-function setup(selected: Vault = a) {
+function setup() {
   const registry = new OpenVaultRegistry<Vault>();
   registry.open({ id: 'tv-1', kind: 'team', vault: team });
-  const sel = { current: selected };
-  return { registry, sel, personal: new PersonalOpenVault(registry, () => sel.current) };
+  return { registry, personal: new PersonalOpenVault(registry) };
 }
 
 describe('PersonalOpenVault: the open personal vaults in the open-vault registry', () => {
@@ -53,41 +52,10 @@ describe('PersonalOpenVault: the open personal vaults in the open-vault registry
     expect(registry.lockReason('tv-1')).toBeNull();
   });
 
-  it('lockReason is the selected vault\'s, and writes go to the selected vault only', () => {
-    const { registry, personal, sel } = setup(a);
+  it('a soft-lock reason of a vault the sync manager does not hold goes nowhere', () => {
+    const { registry, personal } = setup();
+    personal.setReasonOf(a, 'not_owner');
     personal.opened('lineage-a', a);
-    personal.opened('lineage-b', b);
-    personal.setReasonOf(b, 'not_owner');
-    expect(personal.lockReason).toBeNull();
-    sel.current = b;
-    expect(personal.lockReason).toBe('not_owner');
-    personal.lockReason = 'open_elsewhere';
-    expect(registry.lockReason('lineage-b')).toBe('open_elsewhere');
     expect(registry.lockReason('lineage-a')).toBeNull();
-  });
-
-  it('with the selected vault not held, the lock reason reads back exactly as last set, as the old field did', () => {
-    const { personal } = setup();
-    const seen: unknown[] = [personal.lockReason];
-    personal.lockReason = 'not_owner';
-    seen.push(personal.lockReason);
-    personal.opened('lineage-a', a);
-    personal.lockReason = 'open_elsewhere';
-    personal.closed('lineage-a');
-    seen.push(personal.lockReason);
-    personal.lockReason = null;
-    seen.push(personal.lockReason);
-    expect(seen).toEqual([null, 'not_owner', 'open_elsewhere', null]);
-  });
-
-  it('the reason carried for the selected vault clears when it opens, not when another vault opens', () => {
-    const { personal } = setup(a);
-    personal.lockReason = 'not_owner';
-    personal.opened('lineage-b', b);
-    personal.closed('lineage-b');
-    expect(personal.lockReason).toBe('not_owner');
-    personal.opened('lineage-a', a);
-    personal.closed('lineage-a');
-    expect(personal.lockReason).toBeNull();
   });
 });

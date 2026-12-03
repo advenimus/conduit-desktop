@@ -4,28 +4,12 @@ import { silenceConsole } from './sync-fakes.js';
 import {
   ATTEMPT_LIFETIME_MS,
   StartupAttempt,
-  decidePlan,
   parseStartupVault,
   withStartupCleared,
   withStartupPathMoved,
-  type PlanInput,
 } from '../startup-vault-core.js';
 
 const personal = { kind: 'personal' as const, path: '/v/Work.conduit', lineageId: 'L1' };
-
-function input(over: Partial<PlanInput> = {}): PlanInput {
-  return {
-    skipRequested: false,
-    startupVault: personal,
-    lastVaultType: null,
-    fileExists: true,
-    lineageMatches: true,
-    launchHasUrl: false,
-    entryExists: true,
-    storeUsable: true,
-    ...over,
-  };
-}
 
 beforeEach(() => silenceConsole());
 
@@ -81,29 +65,6 @@ describe('settings helpers with several startup vaults', () => {
     expect(withStartupCleared(s, null).startup_vault).toEqual(team);
     expect(withStartupCleared({ startup_vault: [personal, home] }, null).startup_vault).toEqual({ kind: 'hub' });
     expect(withStartupCleared(s, '/v/Other.conduit')).toBe(s);
-  });
-});
-
-describe('decidePlan (spec 4.2 b to f)', () => {
-  it('escape hatch goes to the hub and names the skipped vault', () => {
-    expect(decidePlan(input({ skipRequested: true }))).toEqual({ kind: 'hub', skipped: { name: 'Work' } });
-    expect(decidePlan(input({ skipRequested: true, startupVault: { kind: 'team', teamVaultId: 't' } }))).toEqual({ kind: 'hub', skipped: { name: null } });
-    expect(decidePlan(input({ skipRequested: true, startupVault: null, lastVaultType: 'team' }))).toEqual({ kind: 'hub', skipped: { name: null } });
-    expect(decidePlan(input({ skipRequested: true, startupVault: { kind: 'hub' } }))).toEqual({ kind: 'hub' });
-  });
-
-  it('null keeps the team rule, hub and team map through', () => {
-    expect(decidePlan(input({ startupVault: null }))).toEqual({ kind: 'automatic' });
-    expect(decidePlan(input({ startupVault: { kind: 'hub' } }))).toEqual({ kind: 'hub' });
-    expect(decidePlan(input({ startupVault: { kind: 'team', teamVaultId: 't9' } }))).toEqual({ kind: 'team', teamVaultId: 't9' });
-  });
-
-  it('personal: missing file, lineage mismatch, deep-link launch, no entry, weak store', () => {
-    expect(decidePlan(input({ fileExists: false }))).toEqual({ kind: 'hub', missing: { fileName: 'Work.conduit', path: '/v/Work.conduit' } });
-    expect(decidePlan(input())).toEqual({ kind: 'personal', path: '/v/Work.conduit', name: 'Work', auto: true });
-    for (const over of [{ lineageMatches: false }, { launchHasUrl: true }, { entryExists: false }, { storeUsable: false }]) {
-      expect(decidePlan(input(over))).toMatchObject({ kind: 'personal', auto: false });
-    }
   });
 });
 

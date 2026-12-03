@@ -31,12 +31,11 @@ export function agentActivityStore(): ActionLogStore {
   return store;
 }
 
-type ViewerState = Pick<AppState, 'authService' | 'vault' | 'currentVaultPath' | 'teamVaultManager' | 'appSync'>;
+type ViewerState = Pick<AppState, 'authService' | 'teamVaultManager' | 'appSync'>;
 
 /** The signed-in account, and every vault open now: personal vaults by path, team vaults by id. */
 export function activityViewer(state: ViewerState): ActivityViewer {
   const open = new Set<string>();
-  if (state.vault.isUnlocked()) open.add(state.currentVaultPath);
   for (const held of state.appSync.heldVaults()) if (held.vault.isUnlocked()) open.add(held.path);
   for (const id of state.teamVaultManager.openVaultIds()) if (state.teamVaultManager.vaultOf(id)?.isUnlocked()) open.add(id);
   return { userId: state.authService?.getAuthState().user?.id ?? null, openVaultIds: open };

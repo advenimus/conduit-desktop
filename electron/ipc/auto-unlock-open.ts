@@ -35,8 +35,7 @@ export interface AutoUnlockDeps {
   readStartup(): StartupVault | null;
   authInitialized(): boolean;
   userId(): string | null;
-  currentPath(): string;
-  /** Lock whatever is open, switch to `path`, record it as recent. */
+  /** Shows `path` in the window and records it as recent; every open vault stays open. */
   prepare(path: string): Promise<void>;
   open(req: PersonalOpenRequest, onRefused: OpenRefusedHook): Promise<unknown>;
 }
@@ -62,11 +61,12 @@ function isStale(err: unknown): boolean {
   return err instanceof Error && err.message === INVALID_PASSWORD_MESSAGE;
 }
 
+/** A password typed in the fallback dialog of one startup vault opens that vault. */
 async function openTyped(deps: AutoUnlockDeps, sv: StartupVault | null, a: AutoUnlockArgs, password: string): Promise<AutoUnlockResult> {
-  const path = deps.currentPath();
-  const held = deps.attempt.isOpen() && sv?.kind === 'personal' && sv.path === path ? deps.attempt.savedPassword() : null;
+  if (sv?.kind !== 'personal') return { ok: false, fallback: 'not-allowed' };
+  const held = deps.attempt.isOpen() ? deps.attempt.savedPassword() : null;
   await deps.open(
-    { path, password, previousPassword: a.previousPassword ?? held, takeover: a.takeover, recoverWorkingCopy: a.recoverWorkingCopy, source: 'vault_unlock' },
+    { path: sv.path, password, previousPassword: a.previousPassword ?? held, takeover: a.takeover, recoverWorkingCopy: a.recoverWorkingCopy, source: 'vault_unlock' },
     async () => undefined,
   );
   return { ok: true };
@@ -107,7 +107,7 @@ export async function runAutoUnlock(deps: AutoUnlockDeps, a: AutoUnlockArgs): Pr
     password = got.password;
   } else {
     const held = deps.attempt.savedPassword();
-    if (held === null || deps.currentPath() !== sv.path) return { ok: false, fallback: 'not-allowed' };
+    if (held === null) return { ok: false, fallback: 'not-allowed' };
     password = held;
   }
 

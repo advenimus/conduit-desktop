@@ -73,15 +73,17 @@ vi.mock('../../services/vault/startup-modifiers.js', async (importOriginal) => (
 vi.mock('../../services/vault/biometric.js', () => ({ getBiometricService: () => ({ authenticate: async () => false }) }));
 vi.mock('../biometric-lineage.js', () => ({ isBiometricEnabledForPath: async () => false }));
 
+const passwords = new Map<string, string>();
+const heldVault = (p: string) => ({ lineageId: LINEAGE[p], path: p, vault: { name: p, isUnlocked: () => true } });
 const fakeState = {
-  currentVaultPath: path.join(tmp, 'default.conduit'),
-  currentMasterPassword: null as string | null,
-  vault: { isUnlocked: () => world.held.has(fakeState.currentVaultPath) },
-  teamVaultManager: { getActiveVault: () => null, getActiveVaultId: () => null, openVaultIds: () => [] },
+  teamVaultManager: { openVaultIds: () => [] },
+  openVaults: { get: (id: string) => ([...world.held].some((p) => LINEAGE[p] === id) ? { kind: 'personal' as const } : null) },
+  backupSlotOf: (v: { name: string }) => ({ currentMasterPassword: passwords.get(v.name) ?? null }),
   appSync: {
     lineageForPath: async (p: string) => LINEAGE[p] ?? null,
-    currentLineageId: () => LINEAGE[fakeState.currentVaultPath] ?? null,
-    heldForPath: (p: string) => (world.held.has(p) ? { lineageId: LINEAGE[p], path: p, vault: {} } : null),
+    heldVaults: () => [...world.held].map(heldVault),
+    heldForPath: (p: string) => (world.held.has(p) ? heldVault(p) : null),
+    cancelOpening: async () => undefined,
   },
   authService: {
     hasInitialized: () => true,
@@ -89,9 +91,7 @@ const fakeState = {
     onInitialized: () => undefined,
     onStateChange: () => undefined,
   },
-  switchVault: (p: string) => {
-    fakeState.currentVaultPath = p;
-  },
+  selectVaultFile: () => undefined,
   getMainWindow: () => null,
 };
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => fakeState } }));
@@ -106,12 +106,12 @@ vi.mock('../vault-unlock.js', () => ({
     }
     world.opened.push({ path: req.path, source: req.source, password: req.password });
     world.held.add(req.path);
-    fakeState.currentMasterPassword = req.password;
+    passwords.set(req.path, req.password);
     events.emitPersonalUnlocked({ source: req.source as never, lineageId: LINEAGE[req.path] });
     return { lineageId: LINEAGE[req.path], shared: true, engine: true };
   },
 }));
-vi.mock('../vault-lock-flow.js', () => ({ lockPersonalVault: async () => false }));
+vi.mock('../vault-lock-flow.js', () => ({ lockPersonalVaultOf: async () => false }));
 
 const sv = await import('../startup-vault.js');
 
@@ -147,6 +147,7 @@ beforeEach(() => {
   world.opened = [];
   world.refuse.clear();
   world.held.clear();
+  passwords.clear();
 });
 
 const autoStep = (p: string, name: string, vaultId: string, auto = true) => ({ kind: 'personal', path: p, name, auto, vaultId });
@@ -161,7 +162,7 @@ describe('several vaults set to open at start', () => {
       missing: [],
     });
     expect(world.entries.has('L9')).toBe(false);
-    expect(await call('vault_auto_unlock', {})).toEqual({ ok: false, fallback: 'not-allowed' });
+    await expect(call('vault_auto_unlock', {})).rejects.toThrow('Name the startup vault to unlock.');
     expect(await call('vault_auto_unlock', { vaultId: 'L9' })).toEqual({ ok: false, fallback: 'not-allowed' });
     expect(await call('vault_auto_unlock', { vaultId: 'L3' })).toEqual({ ok: false, fallback: 'not-allowed' });
     expect(world.opened).toEqual([]);
@@ -179,8 +180,8 @@ describe('several vaults set to open at start', () => {
     lock('window-close', [WORK]);
     win.emit('show');
     expect(win.sent).toEqual([sv.STARTUP_AGAIN_EVENT]);
-    expect(await call('vault_startup_plan')).toEqual({ kind: 'personal', path: WORK, name: 'Work', auto: true });
-    expect(await call('vault_auto_unlock', {})).toEqual({ ok: true });
+    expect(await call('vault_startup_plan')).toEqual({ kind: 'personal', path: WORK, name: 'Work', auto: true, vaultId: 'L1' });
+    expect(await call('vault_auto_unlock', { vaultId: 'L1' })).toEqual({ ok: true });
   });
 });
 
@@ -205,11 +206,10 @@ describe('choosing the startup vaults one by one', () => {
   it('turning it on for a second vault keeps the first one\'s saved unlock', async () => {
     world.settings = { startup_vault: work };
     world.entries.delete('L2');
-    fakeState.currentVaultPath = HOME;
     world.held.add(HOME);
-    fakeState.currentMasterPassword = 'home-typed';
+    passwords.set(HOME, 'home-typed');
     events.emitPersonalUnlocked({ source: 'vault_unlock', lineageId: 'L2' });
-    expect(await call('auto_unlock_enable', { proof: { kind: 'recent-unlock' } })).toMatchObject({ savedPaths: [WORK, HOME], currentOn: true });
+    expect(await call('auto_unlock_enable', { vaultId: 'L2', proof: { kind: 'recent-unlock' } })).toMatchObject({ savedPaths: [WORK, HOME], onVaultIds: ['L2'] });
     expect(world.entries.get('L1')?.password).toBe('work-pw');
     expect(world.entries.get('L2')?.password).toBe('home-typed');
     expect(world.settings.startup_vault).toEqual([work, home]);

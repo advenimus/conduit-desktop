@@ -16,7 +16,7 @@ export type StartupPlan =
   | { readonly kind: 'hub'; readonly skipped?: { readonly name: string | null }; readonly missing?: { readonly fileName: string; readonly path: string } }
   | { readonly kind: 'automatic' }
   | { readonly kind: 'team'; readonly teamVaultId: string }
-  | { readonly kind: 'personal'; readonly path: string; readonly name: string; readonly auto: boolean };
+  | { readonly kind: 'personal'; readonly path: string; readonly name: string; readonly auto: boolean; readonly vaultId: string | null };
 
 export const ATTEMPT_LIFETIME_MS = 10 * 60_000;
 const VAULT_EXTENSION = /\.conduit$/i;
@@ -74,35 +74,6 @@ export function withStartupCleared<S extends StartupField>(settings: S, vaultPat
   const sv = settings.startup_vault;
   if (sv === null || sv === undefined || !listOf(sv).some(personalAt(vaultPath))) return settings;
   return { ...settings, startup_vault: encodeStartupVaults(listOf(sv).filter((v) => !personalAt(vaultPath)(v))) };
-}
-
-export interface PlanInput {
-  readonly skipRequested: boolean;
-  readonly startupVault: StartupVault | null;
-  readonly lastVaultType: string | null;
-  readonly fileExists: boolean;
-  /** lineageForPath(path) equals the stored lineage; false when either is unknown. */
-  readonly lineageMatches: boolean;
-  readonly launchHasUrl: boolean;
-  readonly entryExists: boolean;
-  readonly storeUsable: boolean;
-}
-
-/** Steps b to f of spec 4.2 (the one-shot, step a, is the attempt's). */
-export function decidePlan(input: PlanInput): StartupPlan {
-  const sv = input.startupVault;
-  if (input.skipRequested) {
-    if (sv?.kind === 'personal') return { kind: 'hub', skipped: { name: vaultDisplayName(sv.path) } };
-    if (sv?.kind === 'team' || (sv === null && input.lastVaultType === 'team')) return { kind: 'hub', skipped: { name: null } };
-    return { kind: 'hub' };
-  }
-  if (sv === null) return { kind: 'automatic' };
-  if (sv.kind === 'hub') return { kind: 'hub' };
-  if (sv.kind === 'team') return { kind: 'team', teamVaultId: sv.teamVaultId };
-  const name = vaultDisplayName(sv.path);
-  if (!input.fileExists) return { kind: 'hub', missing: { fileName: path.basename(sv.path), path: sv.path } };
-  const auto = input.lineageMatches && !input.launchHasUrl && input.entryExists && input.storeUsable;
-  return { kind: 'personal', path: sv.path, name, auto };
 }
 
 type Phase = 'armed' | 'used' | 'open' | 'done';

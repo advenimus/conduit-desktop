@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * Characterisation: what MCP calls see of today's one open vault, through the socket request
- * handler. Tests under "single-vault rule" describe behaviour the multi-vault work changes on
- * purpose; the rest must keep passing for the one-vault case.
+ * What MCP calls see of the open vaults, through the socket request handler: with one vault open
+ * a call reaches it; with several, a call names its vault. The single-vault rule pinned here
+ * before (tools act on the one vault in front) is gone.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -167,7 +167,7 @@ describe('MCP locked errors', () => {
   });
 });
 
-describe('single-vault rule: tools act on the one open vault (changes when several vaults can be open)', () => {
+describe('tools act on the vault they name; with one vault open, on that vault (replaced the single-vault rule)', () => {
   it('with the personal vault open, tools list and read its entries', async () => {
     const res = await outside('EntryList', LIST);
     expect((res.payload as { entries: { id: string }[] }).entries.map((e) => e.id)).toEqual(['p1']);

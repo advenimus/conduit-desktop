@@ -58,10 +58,6 @@ export class TeamVaultManager {
   private readonly open = new Map<string, OpenTeamVault>();
   private readonly closedListeners: Array<(vaultId: string) => void> = [];
 
-  /**
-   * The "active" getters answer for the team vault in front of the user (the registry's active
-   * vault, when it is a team vault) until every caller names its vault.
-   */
   constructor(authService: AuthService, private readonly openVaults = new OpenVaultRegistry<ConduitVault>()) {
     this.authService = authService;
   }
@@ -71,40 +67,14 @@ export class TeamVaultManager {
     this.vaultLock = lockService;
   }
 
-  /** The team vault in front of the user (null when none is, or a personal vault is). */
-  getActiveVaultId(): string | null {
-    const id = this.openVaults.activeId();
-    return id !== null && this.open.has(id) ? id : null;
-  }
-
-  private active(): OpenTeamVault | null {
-    const id = this.getActiveVaultId();
-    return id === null ? null : (this.open.get(id) ?? null);
-  }
-
-  /** The team vault in front's name as the user sees it (null if none). */
-  getActiveVaultName(): string | null {
-    return this.active()?.name ?? null;
-  }
-
-  /** The team of the team vault in front (null if none). */
-  getActiveTeamId(): string | null {
-    return this.active()?.teamId ?? null;
-  }
-
-  /** The team vault in front (null if none). */
-  getActiveVault(): ConduitVault | null {
-    return this.active()?.vault ?? null;
-  }
-
-  /** The sync of the team vault in front. */
-  getActiveSync(): TeamSyncService | null {
-    return this.active()?.sync ?? null;
-  }
-
   /** An open team vault, in front or not (null when it is not open). */
   vaultOf(vaultId: string): ConduitVault | null {
     return this.open.get(vaultId)?.vault ?? null;
+  }
+
+  /** The sync of an open team vault (null when it is not open). */
+  syncOf(vaultId: string): TeamSyncService | null {
+    return this.open.get(vaultId)?.sync ?? null;
   }
 
   /** The team of an open team vault (null when it is not open). */
@@ -465,9 +435,9 @@ export class TeamVaultManager {
     this.closedListeners.push(listener);
   }
 
-  /** Close one open team vault; with no id, the one in front. Other team vaults stay open. */
-  closeTeamVault(vaultId: string | null = this.getActiveVaultId()): void {
-    if (vaultId !== null) this.closeHeld(vaultId, { releaseCloudLock: true, notify: true });
+  /** Close one open team vault. Other team vaults stay open. */
+  closeTeamVault(vaultId: string): void {
+    this.closeHeld(vaultId, { releaseCloudLock: true, notify: true });
   }
 
   /** Close every open team vault. */

@@ -1,7 +1,7 @@
 /**
  * Fire-and-forget audit logging for team vault operations.
  *
- * Skips silently for personal vaults (no teamId).
+ * Skips silently for personal vaults and events of no open team vault (no team).
  * Never awaits — errors are logged to console.
  */
 
@@ -13,13 +13,15 @@ export interface AuditEvent {
   targetId?: string;
   targetName?: string;
   details?: Record<string, unknown>;
-  teamVaultId?: string;  // override for non-active vault operations
-  teamId?: string;       // override for team-level events (invitations)
+  /** The team vault the event happened in. */
+  teamVaultId?: string;
+  /** The team, for team-level events (invitations); else the team of the open team vault named. */
+  teamId?: string;
 }
 
-export function logAudit(state: AppState, event: AuditEvent): void {
-  const teamVaultId = event.teamVaultId ?? state.teamVaultManager.getActiveVaultId();
-  const teamId = event.teamId ?? state.teamVaultManager.getActiveTeamId();
+export function logAudit(state: Pick<AppState, 'teamService' | 'teamVaultManager'>, event: AuditEvent): void {
+  const teamVaultId = event.teamVaultId ?? null;
+  const teamId = event.teamId ?? (teamVaultId === null ? null : state.teamVaultManager.teamIdOf(teamVaultId));
 
   if (!teamId) return; // personal vault — skip
 

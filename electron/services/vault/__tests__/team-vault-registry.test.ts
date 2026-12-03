@@ -32,19 +32,21 @@ function setup() {
 }
 
 describe('several team vaults open at once', () => {
-  it('an opened team vault is in the registry beside the personal vault, in front, and the getters answer for it', () => {
+  it('an opened team vault is in the registry beside the personal vault, in front, and found by its id', () => {
     const { registry, mgr, hold } = setup();
     const team = fakeVault('team');
-    hold(team, 'tv-1');
+    const sync = fakeSync();
+    hold(team, 'tv-1', 'Clinic', sync);
     expect(registry.get('tv-1')).toEqual({ id: 'tv-1', kind: 'team', vault: team, name: 'Clinic', teamId: 'org-1', lockReason: null });
     expect(registry.list().map((o) => o.id)).toEqual(['lineage-1', 'tv-1']);
-    expect(mgr.getActiveVault()).toBe(team);
-    expect(mgr.getActiveVaultId()).toBe('tv-1');
-    expect(mgr.getActiveVaultName()).toBe('Clinic');
-    expect(mgr.getActiveTeamId()).toBe('org-1');
+    expect(registry.activeId()).toBe('tv-1');
+    expect(mgr.vaultOf('tv-1')).toBe(team);
+    expect(mgr.teamIdOf('tv-1')).toBe('org-1');
+    expect(mgr.syncOf('tv-1')).toBe(sync);
+    expect([mgr.vaultOf('tv-x'), mgr.teamIdOf('tv-x'), mgr.syncOf('tv-x')]).toEqual([null, null, null]);
   });
 
-  it('opening a second team vault keeps the first open; the getters answer for the one in front', () => {
+  it('opening a second team vault keeps the first open, each found by its own id whichever is in front', () => {
     const { registry, mgr, hold } = setup();
     const first = fakeVault('first');
     const second = fakeVault('second');
@@ -53,13 +55,8 @@ describe('several team vaults open at once', () => {
     expect(first.locked).toBe(false);
     expect(registry.list('team').map((o) => o.vault)).toEqual([first, second]);
     expect(mgr.openVaultIds()).toEqual(['tv-1', 'tv-2']);
-    expect(mgr.getActiveVault()).toBe(second);
-    registry.activate('tv-1');
-    expect(mgr.getActiveVaultName()).toBe('Clinic');
     registry.activate('lineage-1');
-    expect(mgr.getActiveVault()).toBeNull();
-    expect(mgr.getActiveVaultId()).toBeNull();
-    expect(mgr.getActiveSync()).toBeNull();
+    expect([mgr.vaultOf('tv-1'), mgr.vaultOf('tv-2')]).toEqual([first, second]);
   });
 
   it('opening a team vault that is already open brings it to front without opening it again', async () => {
@@ -100,17 +97,13 @@ describe('several team vaults open at once', () => {
     expect(released).toEqual(['tv-1']);
     expect(closed).toEqual(['tv-1']);
     expect(registry.list().map((o) => o.id)).toEqual(['lineage-1', 'tv-2']);
-    expect(mgr.getActiveVaultId()).toBe('tv-2');
+    expect(mgr.openVaultIds()).toEqual(['tv-2']);
   });
 
-  it('closing with no id closes the team vault in front only; closing all closes every one', () => {
+  it('closing all closes every team vault', () => {
     const { registry, mgr, hold } = setup();
     const first = fakeVault('first');
-    const second = fakeVault('second');
     hold(first, 'tv-1');
-    hold(second, 'tv-2');
-    mgr.closeTeamVault();
-    expect([first.locked, second.locked]).toEqual([false, true]);
     hold(fakeVault('third'), 'tv-3');
     mgr.closeAllTeamVaults();
     expect(registry.list().map((o) => o.id)).toEqual(['lineage-1']);
@@ -120,8 +113,8 @@ describe('several team vaults open at once', () => {
   it('a manager made without a registry keeps its own', () => {
     const mgr = new TeamVaultManager({} as never);
     (mgr as unknown as HoldProbe).holdOpen(fakeVault('t'), 'tv-1', null, 'org-1');
-    expect(mgr.getActiveVaultId()).toBe('tv-1');
-    mgr.closeTeamVault();
-    expect(mgr.getActiveVaultId()).toBeNull();
+    expect(mgr.openVaultIds()).toEqual(['tv-1']);
+    mgr.closeTeamVault('tv-1');
+    expect(mgr.openVaultIds()).toEqual([]);
   });
 });

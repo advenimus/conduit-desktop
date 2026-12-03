@@ -6,7 +6,7 @@ import {
   afterRelease,
   forgetAll,
   resealAfterPasswordChange,
-  savedUnlockForCurrent,
+  savedUnlockAt,
   watchAccountChange,
   type AutoUnlockEvent,
   type LifecycleDeps,
@@ -50,6 +50,8 @@ let startup: StoredStartup;
 let events: AutoUnlockEvent[];
 let user: string | null;
 let lineage: string | null;
+/** The open vault whose password changed: its file and the lineage it is open under. */
+const OPEN_WORK = { path: WORK, lineageId: 'L-open' };
 
 function deps(): LifecycleDeps {
   return {
@@ -60,8 +62,6 @@ function deps(): LifecycleDeps {
     },
     notify: (e) => events.push(e),
     lineageForPath: async () => lineage,
-    currentLineageId: () => 'L-open',
-    currentPath: () => WORK,
     userId: () => user,
   };
 }
@@ -78,16 +78,24 @@ beforeEach(() => {
 describe('re-seal after a password change (spec 3.6)', () => {
   it('seals the new password under the current lineage and moves the startup lineage', async () => {
     store.entries.set('L1', { password: 'old', userId: 'user-a' });
-    expect(savedUnlockForCurrent(deps())).toBe(true);
+    expect(savedUnlockAt(deps(), WORK)).toBe(true);
     lineage = 'L2';
-    await resealAfterPasswordChange(deps(), true, 'new');
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
     expect([...store.entries]).toEqual([['L2', { password: 'new', userId: 'user-a' }]]);
     expect(startup).toEqual({ kind: 'personal', path: WORK, lineageId: 'L2' });
     expect(events).toEqual([{ kind: 'resealed', name: 'Work' }]);
   });
 
+  it('seals under the lineage the vault is open under when its file\'s lineage is unknown', async () => {
+    store.entries.set('L1', { password: 'old', userId: 'user-a' });
+    lineage = null;
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
+    expect([...store.entries]).toEqual([['L-open', { password: 'new', userId: 'user-a' }]]);
+    expect(startup).toEqual({ kind: 'personal', path: WORK, lineageId: 'L-open' });
+  });
+
   it('does nothing when it was off before', async () => {
-    await resealAfterPasswordChange(deps(), false, 'new');
+    await resealAfterPasswordChange(deps(), OPEN_WORK, false, 'new');
     expect(store.entries.size).toBe(0);
     expect(events).toEqual([]);
   });
@@ -95,7 +103,7 @@ describe('re-seal after a password change (spec 3.6)', () => {
   it('a refused seal forgets the old entry and says so', async () => {
     store.entries.set('L1', { password: 'old', userId: 'user-a' });
     store.sealResult = { ok: false, reason: 'weak' };
-    await resealAfterPasswordChange(deps(), true, 'new');
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
     expect(store.entries.size).toBe(0);
     expect(events).toEqual([{ kind: 'reseal-failed', name: 'Work' }]);
   });
@@ -140,9 +148,9 @@ describe('several vaults open at start: each keeps its own saved unlock', () => 
   });
 
   it('a password change re-seals that vault only and moves its lineage in place', async () => {
-    expect(savedUnlockForCurrent(deps())).toBe(true);
+    expect(savedUnlockAt(deps(), WORK)).toBe(true);
     lineage = 'L5';
-    await resealAfterPasswordChange(deps(), true, 'new');
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
     expect(Object.fromEntries(store.entries)).toEqual({ L5: { password: 'new', userId: 'user-a' }, L2: { password: 'home', userId: 'user-a' } });
     expect(startup).toEqual([{ ...work, lineageId: 'L5' }, team, home]);
   });

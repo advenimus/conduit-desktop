@@ -46,14 +46,14 @@ function deps(): EnableDeps {
       removeAllExcept: () => 0,
     },
     isPersonalUnlocked: () => w.unlocked,
-    currentPath: () => '/v/Work.conduit',
-    currentLineage: async () => 'L1',
+    vaultPath: () => '/v/Work.conduit',
+    lineage: async () => 'L1',
     masterPassword: () => (w.unlocked ? 'held-pw' : null),
     hasRecentUnlock: (l) => w.recent === l,
     clearRecentUnlock: () => {
       w.recent = null;
     },
-    biometricEnabledForCurrent: async () => w.bioOn,
+    biometricEnabled: async () => w.bioOn,
     authenticateBiometric: async () => w.bioOk,
     userId: () => 'user-a',
     writeStartup: (sv) => {

@@ -15,6 +15,8 @@ import { getBiometricService } from '../services/vault/biometric.js';
 import { StartupSkip, probeMacModifiers } from '../services/vault/startup-modifiers.js';
 import { readSettings, updateRecentVaults, writeSettings } from './settings.js';
 import { StartupAttempt, type StartupVault } from './startup-vault-core.js';
+import { lockPersonalVaultOf } from './vault-lock-flow.js';
+import { personalTarget } from './personal-target.js';
 import { StartupAttempts } from './startup-attempts.js';
 import {
   encodeStartupVaults,
@@ -29,7 +31,6 @@ import {
   type StartupVaults,
 } from './startup-plan.js';
 import { onPersonalLocked, onPersonalUnlocked } from './vault-events.js';
-import { lockPersonalVault } from './vault-lock-flow.js';
 import { openPersonalAndFinish } from './vault-unlock.js';
 import { parseAutoUnlockArgs, runAutoUnlock } from './auto-unlock-open.js';
 import { enableAutoUnlock, parseProof } from './auto-unlock-enable.js';
@@ -41,6 +42,7 @@ export const AUTO_UNLOCK_EVENT = 'auto-unlock-event';
 const PROOF_WINDOW_MS = 120_000;
 const INTERACTIVE_SOURCES: ReadonlySet<string> = new Set(['vault_unlock', 'biometric_unlock', 'vault_create', 'vault_initialize']);
 const CHOOSE_VAULT_MESSAGE = 'Choose a vault to open at startup.';
+const NAME_STARTUP_VAULT_MESSAGE = 'Name the startup vault to unlock.';
 const LOG = '[startup-vault]';
 
 export interface StartupStatus {
@@ -50,12 +52,8 @@ export interface StartupStatus {
   readonly startupVaults: StartupVaults;
   /** The files of the startup vaults with a saved unlock, in order. */
   readonly savedPaths: readonly string[];
-  /** The single form: the Vault Hub, the one startup vault, or the first of several. */
-  readonly startupVault: StartupVault | null;
-  /** The first of savedPaths, else null. */
-  readonly savedPath: string | null;
-  /** The personal vault in front is unlocked and has a saved unlock. */
-  readonly currentOn: boolean;
+  /** The open personal vaults (by lineage id) that are unlocked and have a saved unlock. */
+  readonly onVaultIds: readonly string[];
 }
 
 type PersonalItem = Extract<StartupItem, { readonly kind: 'personal' }>;
@@ -95,8 +93,6 @@ export function lifecycleDeps(state: AppState = AppState.getInstance()): Lifecyc
     writeStartup: (next) => writeStartupVaults(parseStartupVaults(next)),
     notify: (event: AutoUnlockEvent) => sendToRenderer(AUTO_UNLOCK_EVENT, event),
     lineageForPath: (p) => state.appSync.lineageForPath(p),
-    currentLineageId: () => state.appSync.currentLineageId(),
-    currentPath: () => state.currentVaultPath,
     userId: () => state.authService.getAuthState().user?.id ?? null,
   };
 }
@@ -158,11 +154,12 @@ async function lineageMatches(state: AppState, item: PersonalItem): Promise<bool
   }
 }
 
-/** The personal vault in front is unlocked and is one of the saved vaults. */
-function currentHasSaved(state: AppState, saved: readonly PersonalItem[]): boolean {
-  if (!state.vault.isUnlocked() || state.teamVaultManager.getActiveVault() !== null) return false;
-  const lineage = state.appSync.currentLineageId();
-  return saved.some((v) => (lineage !== null ? lineage === v.lineageId : state.currentVaultPath === v.path));
+/** Each unlocked open personal vault that is one of the saved vaults. */
+function openVaultsWithSaved(state: AppState, saved: readonly PersonalItem[]): string[] {
+  return state.appSync
+    .heldVaults()
+    .filter((h) => h.vault.isUnlocked() && saved.some((v) => v.lineageId === h.lineageId))
+    .map((h) => h.lineageId);
 }
 
 export async function buildStartupStatus(state: AppState = AppState.getInstance()): Promise<StartupStatus> {
@@ -179,9 +176,7 @@ export async function buildStartupStatus(state: AppState = AppState.getInstance(
     store: { usable: s.usable, reason: s.reason, storeName: s.storeName },
     startupVaults: list,
     savedPaths: saved.map((v) => v.path),
-    startupVault: list === null ? null : (list[0] ?? { kind: 'hub' }),
-    savedPath: saved[0]?.path ?? null,
-    currentOn: currentHasSaved(state, saved),
+    onVaultIds: openVaultsWithSaved(state, saved),
   };
 }
 
@@ -233,8 +228,9 @@ function vaultIdArg(args: unknown): string | null {
   return typeof id === 'string' && id !== '' ? id : null;
 }
 
-/** A vault_auto_unlock call is for the vault it names, or the only one planned. Main picks its file. */
+/** A vault_auto_unlock call is for the startup vault it names. Main picks its file. */
 function autoUnlockDeps(state: AppState, vaultId: string | null) {
+  if (vaultId === null) throw new Error(NAME_STARTUP_VAULT_MESSAGE);
   const id = attempts.plannedId(vaultId);
   const item = id === null ? null : ((readStartupVaults() ?? []).find((v): v is PersonalItem => v.kind === 'personal' && v.lineageId === id) ?? null);
   return {
@@ -244,34 +240,41 @@ function autoUnlockDeps(state: AppState, vaultId: string | null) {
     readStartup: () => item,
     authInitialized: () => state.authService.hasInitialized(),
     userId: () => state.authService.getAuthState().user?.id ?? null,
-    currentPath: () => state.currentVaultPath,
     // Opening a startup vault never closes another vault.
     prepare: async (p: string) => {
-      state.switchVault(p);
+      state.selectVaultFile(p);
       updateRecentVaults(p);
     },
     open: (req: Parameters<typeof openPersonalAndFinish>[1], onRefused: Parameters<typeof openPersonalAndFinish>[2]) => openPersonalAndFinish(state, req, onRefused),
   };
 }
 
-function enableDeps(state: AppState) {
+/** Turning automatic unlock on for the open personal vault the call names (vaultId). */
+function enableDeps(state: AppState, args: unknown) {
+  let target: ReturnType<typeof personalTarget> | null = null;
+  try {
+    target = personalTarget(state, args);
+  } catch {
+    target = null;
+  }
   return {
     store: getAutoUnlockStore(),
-    isPersonalUnlocked: () => state.vault.isUnlocked() && state.teamVaultManager.getActiveVault() === null,
-    currentPath: () => state.currentVaultPath,
-    currentLineage: async () => {
+    isPersonalUnlocked: () => target !== null && target.vault.isUnlocked(),
+    vaultPath: () => target?.path ?? '',
+    lineage: async () => {
+      if (target === null) return null;
       try {
-        return (await state.appSync.lineageForPath(state.currentVaultPath)) ?? state.appSync.currentLineageId();
+        return (await state.appSync.lineageForPath(target.path)) ?? target.lineageId;
       } catch {
-        return state.appSync.currentLineageId();
+        return target.lineageId;
       }
     },
-    masterPassword: () => state.currentMasterPassword,
+    masterPassword: () => (target === null ? null : state.backupSlotOf(target.vault).currentMasterPassword),
     hasRecentUnlock: (lineageId: string) => recentUnlock !== null && recentUnlock.lineageId === lineageId && Date.now() - recentUnlock.at < PROOF_WINDOW_MS,
     clearRecentUnlock: () => {
       recentUnlock = null;
     },
-    biometricEnabledForCurrent: () => isBiometricEnabledForPath(state, state.currentVaultPath),
+    biometricEnabled: async () => target !== null && (await isBiometricEnabledForPath(state, target.path)),
     authenticateBiometric: (reason: string) => getBiometricService().authenticate(reason),
     userId: () => state.authService.getAuthState().user?.id ?? null,
     writeStartup: (item: StartupVault) => {
@@ -371,9 +374,12 @@ export function registerStartupVaultHandlers(): void {
   ipcMain.handle('vault_startup_done', (_e, args) => {
     attempts.finish(vaultIdArg(args) ?? undefined);
   });
-  ipcMain.handle('vault_startup_cancel', async () => {
+  // Go to Vault Hub while a startup vault opens: the open stops, and the vault it named locks if it already opened.
+  ipcMain.handle('vault_startup_cancel', async (_e, args) => {
     attempts.finish();
-    await lockPersonalVault(state);
+    await state.appSync.cancelOpening();
+    const vaultId = vaultIdArg(args);
+    if (vaultId !== null) await lockPersonalVaultOf(state, vaultId);
   });
   ipcMain.handle('startup_input_focus', () => {
     skip.noteInputFocus();
@@ -388,7 +394,7 @@ export function registerStartupVaultHandlers(): void {
     return typeof vaultPath === 'string' && (await buildStartupStatus(state)).savedPaths.includes(vaultPath);
   });
   ipcMain.handle('auto_unlock_enable', async (_e, args) => {
-    await enableAutoUnlock(enableDeps(state), parseProof(args));
+    await enableAutoUnlock(enableDeps(state, args), parseProof(args));
     return buildStartupStatus(state);
   });
   ipcMain.handle('auto_unlock_disable', async (_e, args) => {
@@ -396,5 +402,5 @@ export function registerStartupVaultHandlers(): void {
     console.info('[auto-unlock] turned off', { removed });
     return buildStartupStatus(state);
   });
-  ipcMain.handle('vault_auto_unlock', (_e, args) => runAutoUnlock(autoUnlockDeps(state, vaultIdArg(args)), parseAutoUnlockArgs(args)));
+  ipcMain.handle('vault_auto_unlock', async (_e, args) => runAutoUnlock(autoUnlockDeps(state, vaultIdArg(args)), parseAutoUnlockArgs(args)));
 }
