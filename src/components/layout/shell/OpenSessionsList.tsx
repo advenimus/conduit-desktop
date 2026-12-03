@@ -53,9 +53,9 @@ export default function OpenSessionsList() {
                 onClick={() => bringForward(session)}
               >
                 <SessionIcon connectionType={session.connectionType} />
-                <span className="min-w-0 truncate text-ink">{session.name}</span>
-                <span className="min-w-0 shrink truncate text-meta text-ink-muted">{vault}</span>
-                <span className="ml-auto flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-meta text-ink-muted">
+                <span className="max-w-[50%] shrink-0 truncate text-ink">{session.name}</span>
+                <span className="min-w-0 flex-1 truncate text-meta text-ink-muted">{vault}</span>
+                <span className="flex min-w-0 max-w-[40%] shrink-0 items-center gap-1 text-meta text-ink-muted">
                   {byAgent && <RobotIcon size={12} className="shrink-0" />}
                   <span className="truncate">{owner}</span>
                 </span>
