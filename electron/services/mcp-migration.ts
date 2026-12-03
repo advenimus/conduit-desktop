@@ -23,6 +23,7 @@ import { execSync } from 'node:child_process';
 import { getSocketPath } from '../ipc-server/server.js';
 import { getDataDir, getEnvConfig } from './env-config.js';
 import { ENGINE_TYPES, writeProjectMcpFiles } from './ai/cli-harnesses.js';
+import { conduitMcpLaunch } from './ai/conduit-mcp-launch.js';
 
 interface StdioMcpServer {
   type?: string;
@@ -46,8 +47,10 @@ function getClaudeConfigPath(): string {
   return path.join(os.homedir(), '.claude.json');
 }
 
+// Older builds start the server with `node`, newer ones with their own program run as Node; the
+// server path in args is what marks the entry as Conduit's.
 function isStaleConduitEntry(entry: StdioMcpServer | undefined, currentMcpPath: string): boolean {
-  if (!entry || entry.command !== 'node') return false;
+  if (!entry) return false;
   const argsPath = entry.args?.[0];
   if (!argsPath || typeof argsPath !== 'string') return false;
   if (!CONDUIT_PATH_PATTERN.test(argsPath)) return false;
@@ -56,11 +59,13 @@ function isStaleConduitEntry(entry: StdioMcpServer | undefined, currentMcpPath: 
 }
 
 function buildCanonicalEntry(currentMcpPath: string): StdioMcpServer {
+  const launch = conduitMcpLaunch(currentMcpPath);
   return {
     type: 'stdio',
-    command: 'node',
-    args: [currentMcpPath],
+    command: launch.command,
+    args: launch.args,
     env: {
+      ...launch.env,
       CONDUIT_SOCKET_PATH: getSocketPath(),
       CONDUIT_ENV: getEnvConfig().environment,
     },
@@ -160,7 +165,7 @@ export function refreshAgentMcpConfigs(currentMcpPath: string): void {
     const agentDir = path.join(getDataDir(), 'agent', engineType);
     if (!fs.existsSync(agentDir)) continue; // No session ever opened — leave alone.
     try {
-      writeProjectMcpFiles(agentDir, engineType, currentMcpPath, socket, env);
+      writeProjectMcpFiles(agentDir, engineType, conduitMcpLaunch(currentMcpPath), socket, env);
       console.log(`[mcp-migration] Refreshed ${engineType} agent MCP config → ${currentMcpPath}`);
     } catch (err) {
       console.warn(`[mcp-migration] Could not refresh ${engineType} agent MCP config:`, err);

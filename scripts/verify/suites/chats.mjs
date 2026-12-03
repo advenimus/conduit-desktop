@@ -7,6 +7,7 @@
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings } from '../lib/settings-flows.mjs';
+import { startServerWithoutNode } from '../lib/mcp.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -148,7 +149,16 @@ async function sendAndReply(ctx) {
   const chatStarts = (await ctx.providerSpawns(device)).filter((s) => s.program === 'claude' && s.args.includes('stream-json'));
   ctx.checkEqual(chatStarts.length, 1, 'the app started one chat process, and it reached the stand-in');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  const [init] = standIns.claude.state().log.filter((l) => l.kind === 'init');
+  await checkServerStartsWithoutNode(ctx, device, init?.mcpServers?.conduit, 'Claude');
   ctx.step(`the chat replied ${JSON.stringify(state.agent)} from one Claude process`);
+}
+
+/** The tool server the app gave the provider starts on a computer with no Node.js, run by the app's own program. */
+async function checkServerStartsWithoutNode(ctx, device, server, provider) {
+  ctx.check(server && server.command !== 'node', `${provider} was told to start Conduit's tools with the app's own program: ${server?.command}`);
+  const tools = await startServerWithoutNode(device, server);
+  ctx.check(tools > 0, `the tool server ${provider} was given started with no Node.js on PATH and listed ${tools} tools`);
 }
 
 const CODEX_PROMPT = 'SAY slow150 Hello from the stand-in model, streamed in parts.';
@@ -190,6 +200,7 @@ async function codexReply(ctx) {
   const own = start.params.config['mcp_servers.conduit_app'];
   ctx.checkEqual({ timeout: own?.tool_timeout_sec, token: own?.env?.CONDUIT_AGENT_TOKEN }, { timeout: 3600, token: '<set>' }, 'Conduit\'s own tools were attached with a session token and a set tool timeout');
   ctx.check(/[\\/]codex-chat$/.test(start.params.cwd), `the chat ran in Conduit's own folder: ${start.params.cwd}`);
+  await checkServerStartsWithoutNode(ctx, device, own, 'Codex');
 
   await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
   await ctx.ui.waitForText(device, 'Chat with Codex');

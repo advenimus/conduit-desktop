@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { getExternalAgentsMd, getExternalClaudeMd } from '../instructions.js';
+import { conduitMcpLaunch } from '../conduit-mcp-launch.js';
 
-const OPTS = { mcpServerPath: '/app/mcp/index.js', socketPath: '/tmp/conduit.sock', conduitEnv: 'production' };
+const APP = '/Applications/Conduit.app/Contents/MacOS/Conduit';
+const OPTS = { mcpLaunch: conduitMcpLaunch('/app/mcp/index.js', APP), socketPath: '/tmp/conduit.sock', conduitEnv: 'production' };
 
 const VAULT_TOOLS = [
   'entry_info', 'entry_update_notes', 'entry_edit_notes', 'entry_list', 'entry_search', 'ssh_key_generate',
@@ -57,4 +59,24 @@ describe('agent instructions teach the vault parameter', () => {
       expect(text).toMatch(/always asks/i);
     });
   }
+});
+
+describe('agent instructions say how to start the MCP server without Node.js', () => {
+  it("CLAUDE.md re-adds it with Conduit's own program run as Node", () => {
+    const text = getExternalClaudeMd(OPTS);
+    expect(text).toContain('--env ELECTRON_RUN_AS_NODE="1"');
+    expect(text).toContain(`-- "${APP}" "/app/mcp/index.js"`);
+    expect(text).not.toMatch(/-- node /);
+  });
+
+  it("AGENTS.md's config runs Conduit's own program as Node", () => {
+    const text = getExternalAgentsMd(OPTS);
+    const config = JSON.parse(text.split('```json\n')[1].split('\n```')[0]) as { conduit: { command: string; args: string[]; env: Record<string, string> } };
+    expect(config.conduit).toEqual({
+      type: 'stdio',
+      command: APP,
+      args: ['/app/mcp/index.js'],
+      env: { ELECTRON_RUN_AS_NODE: '1', CONDUIT_SOCKET_PATH: '/tmp/conduit.sock', CONDUIT_ENV: 'production' },
+    });
+  });
 });

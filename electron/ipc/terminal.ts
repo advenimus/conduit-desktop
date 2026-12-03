@@ -15,6 +15,7 @@ import { readSettings } from './settings.js';
 import { getDataDir, getEnvConfig } from '../services/env-config.js';
 import { getSocketPath } from '../ipc-server/server.js';
 import { getMcpServerPath } from '../services/agent-instructions.js';
+import { conduitMcpLaunch } from '../services/ai/conduit-mcp-launch.js';
 import {
   getLaunchSpec,
   isKnownEngineType,
@@ -89,7 +90,7 @@ export function registerTerminalHandlers(): void {
         writeProjectMcpFiles(
           cwd,
           engineType,
-          getMcpServerPath(),
+          conduitMcpLaunch(getMcpServerPath()),
           getSocketPath(),
           getEnvConfig().environment,
         );
