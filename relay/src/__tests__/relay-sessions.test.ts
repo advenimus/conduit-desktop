@@ -47,6 +47,27 @@ describe('the relay follows the session for as long as a link is open', () => {
     expect((await refused.closed).code).toBe(4401);
   });
 
+  it('checks at most one refresh per link in the refresh interval and asks the client to wait', async () => {
+    const { appwrite, base } = await setUp({ refreshIntervalMs: 500 });
+    const { user, host, link } = ids();
+    const jwt = appwrite.user(user, { links: [{ id: link, host_id: host }] });
+    const h = await mustOpen(base, { jwt, host, link, role: 'host' });
+    await h.nextControl('session');
+    const callsBefore = appwrite.accountCalls;
+    h.socket.send(JSON.stringify({ type: 'refresh', jwt: appwrite.jwtFor(user) }));
+    await h.nextControl('session');
+    for (let i = 0; i < 5; i++) h.socket.send(JSON.stringify({ type: 'refresh', jwt: appwrite.jwtFor(user) }));
+    const busy = await h.nextControl('busy');
+    expect(busy.retryAfterMs as number).toBeGreaterThan(0);
+    expect(busy.retryAfterMs as number).toBeLessThanOrEqual(500);
+    expect(appwrite.accountCalls - callsBefore).toBe(1);
+    await new Promise((r) => setTimeout(r, 550));
+    h.socket.send(JSON.stringify({ type: 'refresh', jwt: appwrite.jwtFor(user) }));
+    await h.nextControl('session');
+    expect(appwrite.accountCalls - callsBefore).toBe(2);
+    h.socket.close();
+  });
+
   it("closes only the signed-out user's links when their session is revoked", async () => {
     const { appwrite, base } = await setUp({ recheckMs: 200 });
     const ann = ids();
@@ -77,6 +98,24 @@ describe('the relay follows the session for as long as a link is open', () => {
     appwrite.links.set(removed.user, []);
     expect((await a.closed).code).toBe(4403);
     expect((await b.closed).code).toBe(4404);
+  });
+
+  it('stops re-checking a link that closed while a re-check was in flight', async () => {
+    const { appwrite, base } = await setUp({ recheckMs: 100 });
+    const { user, host, link } = ids();
+    const jwt = appwrite.user(user, { links: [{ id: link, host_id: host }] });
+    const h = await mustOpen(base, { jwt, host, link, role: 'host' });
+    appwrite.holdCalls = true;
+    const before = appwrite.requests;
+    while (appwrite.requests === before) await sleep(10);
+    h.socket.close();
+    await h.closed;
+    await sleep(50);
+    appwrite.release();
+    await sleep(100);
+    const settled = appwrite.requests;
+    await sleep(500);
+    expect(appwrite.requests).toBe(settled);
   });
 
   it('keeps open links when the backend is down at a re-check', async () => {

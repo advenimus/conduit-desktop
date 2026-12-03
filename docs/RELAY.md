@@ -48,7 +48,7 @@ Text messages are control messages, JSON:
 |---|---|---|
 | Relay | `{"type":"session","expiresAt":<ms>}` | Sent on open and after each accepted refresh: when the current session runs out |
 | Relay | `{"type":"peer","state":"up"\|"down"}` | The other side of the link joined or left |
-| Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh could not be checked now; send it again later |
+| Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh could not be checked now (backend trouble, or one came less than `RELAY_REFRESH_INTERVAL_MS` after the last); send it again after that long |
 | Client | `{"type":"refresh","jwt":"<jwt>"}` | A fresh JWT for the same user; must arrive before the current one expires |
 
 Any other text message closes the link with `1008`.
@@ -105,6 +105,7 @@ Everything comes from the environment; nothing about a real server is in this re
 | `RELAY_ACCESS_CACHE_MS` | `60000` | How long a user's plan and links answer is reused |
 | `RELAY_ACCESS_MISS_REFRESH_MS` | `5000` | Least time between asks for an unknown link id |
 | `RELAY_RECHECK_MS` | `300000` | Re-check of each open link (spread 75 to 125 percent) |
+| `RELAY_REFRESH_INTERVAL_MS` | `10000` | Least time between two refreshes of one link that the relay checks; one sooner gets `busy` |
 | `RELAY_EXPIRY_GRACE_MS` | `30000` | Grace after a JWT's expiry |
 | `RELAY_PING_MS` | `30000` | Heartbeat |
 | `RELAY_MAX_SOCKETS` | `4000` | Sockets in total |

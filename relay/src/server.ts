@@ -45,6 +45,8 @@ interface Session {
   expiresAt: number;
   alive: boolean;
   refreshing: boolean;
+  lastRefreshAt: number;
+  closed: boolean;
   expiryTimer?: NodeJS.Timeout;
   recheckTimer?: NodeJS.Timeout;
 }
@@ -123,6 +125,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   };
 
   const scheduleRecheck = (s: Session) => {
+    if (s.closed) return;
     const ms = Math.round(config.recheckMs * (0.75 + random() / 2));
     s.recheckTimer = setTimeout(() => {
       void gate
@@ -138,10 +141,16 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   };
 
   const refresh = async (s: Session, jwt: string) => {
-    if (s.refreshing) return;
+    const wait = s.lastRefreshAt + config.refreshIntervalMs - now();
+    if (s.refreshing || wait > 0) {
+      s.ws.send(JSON.stringify({ type: 'busy', retryAfterMs: Math.max(1, wait) }));
+      return;
+    }
     s.refreshing = true;
+    s.lastRefreshAt = now();
     try {
       const result = await gate.refresh(s.member.userId, jwt);
+      if (s.closed) return;
       if (result.ok) {
         s.jwt = jwt;
         s.expiresAt = result.expiresAt;
@@ -172,7 +181,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
 
   const onOpen = (ws: WebSocket, req: LinkRequest, admitted: Extract<Admission, { ok: true }>) => {
     const member: Member = { userId: admitted.userId, hostId: req.hostId, linkId: req.linkId, role: req.role, port: wsPort(ws) };
-    const s: Session = { member, ws, jwt: admitted.jwt, expiresAt: admitted.expiresAt, alive: true, refreshing: false };
+    const s: Session = { member, ws, jwt: admitted.jwt, expiresAt: admitted.expiresAt, alive: true, refreshing: false, lastRefreshAt: -Infinity, closed: false };
     sessions.add(s);
     ws.on('pong', () => (s.alive = true));
     ws.on('error', () => ws.terminate());
@@ -185,6 +194,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       else counters.dropped += 1;
     });
     ws.on('close', (code) => {
+      s.closed = true;
       sessions.delete(s);
       clearTimeout(s.expiryTimer);
       clearTimeout(s.recheckTimer);

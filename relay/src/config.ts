@@ -16,6 +16,8 @@ export interface RelayConfig {
   /** An unknown link id refetches the user's links at most this often. */
   accessMissRefreshMs: number;
   recheckMs: number;
+  /** Least time between two refreshes of one link that the relay checks with the backend. */
+  refreshIntervalMs: number;
   expiryGraceMs: number;
   pingMs: number;
   maxSockets: number;
@@ -78,6 +80,7 @@ export function readConfig(env: Env): RelayConfig {
     accessCacheMs: int(env, 'RELAY_ACCESS_CACHE_MS', MINUTE, 0, 60 * MINUTE),
     accessMissRefreshMs: int(env, 'RELAY_ACCESS_MISS_REFRESH_MS', 5_000, 0, MINUTE),
     recheckMs: int(env, 'RELAY_RECHECK_MS', 5 * MINUTE, 1_000, 60 * MINUTE),
+    refreshIntervalMs: int(env, 'RELAY_REFRESH_INTERVAL_MS', 10_000, 0, 10 * MINUTE),
     expiryGraceMs: int(env, 'RELAY_EXPIRY_GRACE_MS', 30_000, 0, 10 * MINUTE),
     pingMs: int(env, 'RELAY_PING_MS', 30_000, 100, 10 * MINUTE),
     maxSockets: int(env, 'RELAY_MAX_SOCKETS', 4_000, 1, 1_000_000),
