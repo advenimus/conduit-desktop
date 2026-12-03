@@ -40,7 +40,7 @@ in all); each suite alone adds about 8 s of setup.
 | `pairing` | 23 (1 run, 22 pending) | about 7 s | `verify-pairing` | Phones paired to a host, run as remotes. Runs today: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and frames never reach another account. Pending: the relay's session checks and reconnect, pairing with a QR code and short code, replay refusal, no device slot, removing remotes, reading and sending chats, starting chats, no hand takeover, approving and rewinding from the remote, host states, push texts, the paid gate, scheduled chats from the remote |
 | `password` | 4 | 50 s | `verify-data` | Master-password change on a synced vault |
 | `resilience` | 5 | 148 s | `verify-data` | Offline open and reconnect, cached tier, team vaults, export and import |
-| `smoke` | 2 | 4 s | none | Harness health |
+| `smoke` | 4 | about 11 s | none | Harness health, and the provider stand-ins: a device launched with them runs them for every Claude Code and Codex start, and an Agent SDK chat in the device replays a recording |
 | `startup` | 13 | 230 s | `verify-data` | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2, 13): relaunch, lock keeps asking, escape hatch, Go to Vault Hub, stale saved password, no automatic take-over, missing file, sign-out and account switch, external agents right after an automatic unlock, team startup vault, several vaults at start (two unlock by themselves, a third asks for its own password) |
 | `sync` | 9 | about 2 min | `verify-sync` | Take-over, merge and conflicts, plan changes, leases, owner claims, legacy writer, one device holding two personal vaults (a lease each, release of one, a Free take-over of one), file safety |
 | `trust` | 17 (4 run, 13 pending) | about 40 s | `verify-trust` | Trusted vaults and running from the tray. Runs today: closing the window to the tray keeps the app running and locks an untrusted vault, and the tray menu opens the window again; a restart keeps the data with the vault locked; the main process's clock moves, a sleep gap reports suspend and resume, and a restart keeps the moved time; a web page keeps running, is read and screenshotted with the window closed to the tray, and shows live again when the window reopens. Pending: an agent working in a web session with the window closed, granting and removing trust, start unlock, every trust-ending trigger, the lock rules for trusted vaults, chats with the window closed, the team admin policy |
@@ -190,6 +190,7 @@ with `run`.
 | `setTier(userId, role)` | Change a user's plan mid-scenario. |
 | `createTeam(owner, {name, seats, members})` | Team owned by `owner` (admin), `members` `[{user, role}]`, `primary_team_id` set; see Teams below. Removed at cleanup before the users. |
 | `backendProxy()` | A TCP proxy to the local Appwrite for one device (see Offline below). Closed when the scenario ends, after its devices quit. |
+| `providerStandIns({claude, codex})` / `providerSpawns(d)` | Fake Claude Code and Codex replaying recordings (see Provider stand-ins below); `launchDevice(name, {env: standIns.env})`. `providerSpawns` lists the provider starts the device made. |
 | `onClose(label, fn)` | Runs `fn` when the scenario ends, after its devices quit (newest first; a failure is logged, not thrown). |
 | `db` | `ConduitDb` on the `api` function as the trusted service (row rules off, triggers on): `ctx.db().from(table).select()...`, `rpc()`, `storage.from()`. |
 | `rows(table, eq, {columns, order})` | Rows whose columns equal `eq` (`{column: value}`), as the service. |
@@ -363,6 +364,21 @@ Import them directly in a suite (they are not on `ctx`). `suites/trust.mjs` uses
 The movable clock and the tray recorder live in the launcher app the harness writes under
 `/tmp/cv-<id>/<name>/launcher/`, never in the app's own code, so a packaged build cannot contain
 them; the same holds for `CV_HOLD_IPC`.
+
+### Provider stand-ins (`lib/provider-stand-ins.mjs`, `lib/provider-redirect.mjs`)
+
+Chat scenarios never run the user's real Claude Code or Codex. `ctx.providerStandIns({claude: [...],
+codex: [...]})` writes the fake programs from `scripts/provider-stand-ins/` into a folder of the run,
+with the recordings named (see `docs/PROVIDER_STAND_INS.md` for the list and what each one shows).
+Launch the device with `env: standIns.env`: it sets `CV_PROVIDER_STAND_INS`, and the launcher then
+starts the stand-in whenever the app starts a program named `claude` or `codex`, by any path,
+through `spawn`, `spawnSync`, `execFile` or `execFileSync`. It also sets `CLAUDE_CONFIG_DIR` and
+`CODEX_HOME` to folders inside the stand-in. `ctx.providerSpawns(d)` lists every redirected start,
+and `standIns.claude.state()` / `standIns.codex.state()` show what was replayed and whether the app
+left the recording (`diverged`). A device launched without `standIns.env` starts whatever is
+installed, so every chat scenario passes it. Code a scenario evaluates in the main process can import
+a module with `globalThis.__cvImport(url)`. The switch and `__cvImport` live in the launcher, never in
+the app's own code.
 
 ### Settings file (`lib/settings-file.mjs`)
 
@@ -835,7 +851,7 @@ instructions.
   therefore refuses a name another scenario of the run already launched (a relaunch inside the same
   scenario is fine). Names and cloud folders are run-wide, not suite-wide: each suite uses its own
   prefix (approvals `ap`, backup `b`, copies `c`, external-agents `xa`, lifecycle `l`, mcp `m`,
-  password `p`, resilience `r`, sync `s`; smoke uses `a`, `b` and `m`) for its devices and its `<cloud>/<scenario>/` folders.
+  password `p`, resilience `r`, sync `s`; smoke uses `a`, `b`, `m`, `r` and `sp`) for its devices and its `<cloud>/<scenario>/` folders.
   `flows.createVault` refuses a path that already exists, since the hub would open that file instead.
 - A relaunch after "Continue without signing in" opens on the Vault Hub, because local mode is
   remembered for the app version: wait for `hub` after the relaunch, do not call `enterLocalMode` again.
