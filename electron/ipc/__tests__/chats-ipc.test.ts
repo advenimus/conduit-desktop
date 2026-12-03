@@ -36,7 +36,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
     rewind: vi.fn(async () => {}),
     switchBack: vi.fn(async () => {}),
-    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[]) => {}),
+    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
   };
   const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
