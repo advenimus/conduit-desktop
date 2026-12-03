@@ -137,6 +137,7 @@ const call = (type: string, payload: Record<string, unknown> = {}) =>
 async function ok(type: string, payload: Record<string, unknown> = {}) {
   const res = await call(type, payload);
   expect([type, res.type, res.payload]).toMatchObject([type, 'Success', expect.anything()]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test reads of loosely typed results
   return res.payload as Record<string, any>;
 }
 

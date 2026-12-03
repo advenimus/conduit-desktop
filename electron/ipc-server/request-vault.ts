@@ -96,7 +96,7 @@ export function frontVault<V>(state: FrontVaultState): RequestVault<V> {
     },
     ref: () => openVaultOf(state),
     locked: (message) => lockedResponse(state, message),
-    hasConflict: (entryId) => hasConflict({ ...state, vault: state.vault }, entryId),
+    hasConflict: (entryId) => hasConflict(state as VaultGuardState, entryId),
   };
 }
 

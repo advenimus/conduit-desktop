@@ -19,7 +19,6 @@ import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import { GatewayConfigError, gatewayIdOf } from '../services/rdp/gateway-config.js';
 import { describeGateway } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
-import { gatewayInfo } from './gateway-info.js';
 import type { ImageFormat } from '../services/rdp/framebuffer.js';
 import { getSocketPath, isNamedPipe } from '../services/env-config.js';
 import {
@@ -34,7 +33,7 @@ import {
   parseReadScreenRequest,
   parseSendKeysRequest,
 } from './terminal-requests.js';
-import { hasConflict, lockedResponse, vaultFailure } from './vault-guard.js';
+import { lockedResponse, vaultFailure } from './vault-guard.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
@@ -56,7 +55,7 @@ import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/know
 import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
 import { updateArticle, type KbVault } from '../services/knowledge/kb-store.js';
-import { isHiddenEntry, isKbArticle } from '../services/knowledge/kb-model.js';
+import { isKbArticle } from '../services/knowledge/kb-model.js';
 import { agentDisplayName } from './agent-names.js';
 import { createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
 import type { ConduitVault } from '../services/vault/vault.js';
