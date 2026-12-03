@@ -12,10 +12,10 @@ import type { ChatEvent } from './chat-events.js';
 export const WITHHELD = '[not saved: could not be checked for secrets]';
 
 /**
- * Name the event, pair a tool call with its result and its question, and say how a question went;
- * never text the agent or the user wrote.
+ * Name the event, pair a tool call with its result and its question, say how a question went, and tie
+ * a rewind marker to its message; never text the agent or the user wrote.
  */
-const KEPT_KEYS = new Set(['type', 'id', 'kind', 'choice', 'reason']);
+const KEPT_KEYS = new Set(['type', 'id', 'kind', 'choice', 'reason', 'messageId']);
 
 function mapStrings(value: unknown, change: (text: string) => string): unknown {
   if (typeof value === 'string') return change(value);

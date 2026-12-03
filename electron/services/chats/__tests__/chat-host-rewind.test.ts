@@ -1,0 +1,144 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { ChatHost, type ProviderChat } from '../chat-host.js';
+import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+
+/** A provider chat that can rewind: each message gets an id, and a reply that opens a session when asked to. */
+class RewindingChat implements ProviderChat {
+  running = false;
+  rewinds: Array<[string, string]> = [];
+  switches: string[] = [];
+  failRewind: Error | null = null;
+  private n = 0;
+  constructor(private readonly emit: (e: ChatEvent) => void) {}
+  async send(text: string) {
+    const id = `msg-${++this.n}`;
+    this.emit({ type: 'user_message', id, text });
+    if (text.startsWith('open ')) {
+      this.emit({ type: 'tool_call', id: `t-${id}`, name: 'mcp__conduit__connection_open_entry', input: {} });
+      this.emit({ type: 'tool_result', id: `t-${id}`, output: JSON.stringify({ id: text.slice(5) }), isError: false });
+    }
+    this.emit({ type: 'turn_ended', outcome: 'done' });
+  }
+  async interrupt() {}
+  close() {}
+  async rewind(messageId: string, part: string) {
+    if (this.failRewind) throw this.failRewind;
+    this.rewinds.push([messageId, part]);
+  }
+  async switchBack(part: string) {
+    this.switches.push(part);
+  }
+}
+
+class PlainChat implements ProviderChat {
+  running = false;
+  constructor(private readonly emit: (e: ChatEvent) => void) {}
+  async send(text: string) {
+    this.emit({ type: 'user_message', id: 'msg-1', text });
+  }
+  async interrupt() {}
+  close() {}
+}
+
+function host() {
+  const made: RewindingChat[] = [];
+  const published: ChatEventEnvelope[] = [];
+  const closed: string[][] = [];
+  let n = 0;
+  const h = new ChatHost(
+    {
+      claude: (_chatId, emit) => {
+        const c = new RewindingChat(emit);
+        made.push(c);
+        return c;
+      },
+      codex: (_chatId, emit) => new PlainChat(emit),
+    },
+    (envelope) => published.push(envelope),
+    () => `id-${++n}`,
+    undefined,
+    { now: () => 42, closeSessions: async (ids) => void closed.push([...ids]) },
+  );
+  return { h, made, published, closed };
+}
+
+async function threeMessages() {
+  const t = host();
+  const chatId = t.h.start('claude');
+  await t.h.send(chatId, 'open s-1');
+  await t.h.send(chatId, 'open s-2');
+  await t.h.send(chatId, 'open s-3');
+  return { ...t, chatId };
+}
+
+describe('rewinding a chat', () => {
+  it('asks the provider to go back to before the message, then publishes the marker of the hidden part', async () => {
+    const { h, made, published, chatId } = await threeMessages();
+    await h.rewind(chatId, 'msg-2', { closeSessions: false });
+    expect(made[0].rewinds).toEqual([['msg-2', 'id-2']]);
+    expect(published.at(-1)).toEqual({ chatId, event: { type: 'rewound', id: 'id-2', messageId: 'msg-2', at: 42 } });
+  });
+
+  it('says what the rewind will change before it happens', async () => {
+    const { h, chatId } = await threeMessages();
+    expect(h.rewindPlan(chatId, 'msg-2')).toMatchObject({ text: 'open s-2', messages: 2, sessions: ['s-2', 's-3'] });
+  });
+
+  it('keeps the sessions open unless asked, and then closes only those opened after the point', async () => {
+    const { h, closed, chatId } = await threeMessages();
+    await h.rewind(chatId, 'msg-3', { closeSessions: false });
+    expect(closed).toEqual([]);
+    await h.rewind(chatId, 'msg-2', { closeSessions: true });
+    expect(closed).toEqual([['s-2']]);
+  });
+
+  it('refuses while a reply runs, for a message not shown, and on a provider that cannot rewind', async () => {
+    const { h, made, published, chatId } = await threeMessages();
+    await h.rewind(chatId, 'msg-3', { closeSessions: false });
+    await expect(h.rewind(chatId, 'msg-3', { closeSessions: false })).rejects.toThrow('That message is not in the chat any more.');
+    made[0].running = true;
+    await expect(h.rewind(chatId, 'msg-1', { closeSessions: false })).rejects.toThrow('Wait for the reply to finish, then rewind.');
+    const codex = h.start('codex');
+    await h.send(codex, 'hi');
+    await expect(h.rewind(codex, 'msg-1', { closeSessions: false })).rejects.toThrow('Codex chats cannot be rewound in this version of Conduit.');
+    expect(published.filter((p) => p.event.type === 'rewound')).toHaveLength(1);
+  });
+
+  it('publishes nothing and closes nothing when the provider could not go back', async () => {
+    const { h, made, published, closed, chatId } = await threeMessages();
+    made[0].failRewind = new Error('Claude could not go back.');
+    const before = published.length;
+    await expect(h.rewind(chatId, 'msg-2', { closeSessions: true })).rejects.toThrow('Claude could not go back.');
+    expect(published).toHaveLength(before);
+    expect(closed).toEqual([]);
+    expect(h.rewindPlan(chatId, 'msg-2')).not.toBeNull();
+  });
+
+  it('tells the chat its context again with the next message after a rewind to before the first message', async () => {
+    const { h, made, published } = host();
+    const chatId = h.start('claude', { context: { kind: 'carry_over', from: 'codex', summary: 'We patched web-01.' } });
+    await h.send(chatId, 'go on');
+    await h.send(chatId, 'and then');
+    await h.rewind(chatId, 'msg-2', { closeSessions: false });
+    await h.send(chatId, 'instead');
+    expect(published.map((p) => p.event).filter((e) => e.type === 'user_message').map((e) => [e.text, 'context' in e])).toEqual([
+      ['go on', true], ['and then', false], ['instead', false],
+    ]);
+    await h.rewind(chatId, 'msg-1', { closeSessions: false });
+    await h.send(chatId, 'start over');
+    const last = published.map((p) => p.event).filter((e) => e.type === 'user_message').at(-1);
+    expect(last).toMatchObject({ text: 'start over', context: 'Summary of the Codex chat' });
+    expect(made[0].rewinds.map(([m]) => m)).toEqual(['msg-2', 'msg-1']);
+  });
+
+  it('switches back to a hidden part the chat shows, and publishes it', async () => {
+    const { h, made, published, chatId } = await threeMessages();
+    await h.rewind(chatId, 'msg-2', { closeSessions: false });
+    await expect(h.switchBack(chatId, 'nope')).rejects.toThrow('That hidden part is not in the chat any more.');
+    await h.switchBack(chatId, 'id-2');
+    expect(made[0].switches).toEqual(['id-2']);
+    expect(published.at(-1)).toEqual({ chatId, event: { type: 'switched_back', id: 'id-2', at: 42 } });
+    expect(h.rewindPlan(chatId, 'msg-3')).toMatchObject({ text: 'open s-3' });
+  });
+});

@@ -15,7 +15,7 @@ const SAVED = "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10";
 const emit = (chatId: string, event: ChatEvent) => act(() => useChatStore.getState().receive({ chatId, event }));
 const shown = () => {
   const s = useChatStore.getState();
-  return { chatId: s.chatId, messages: s.transcript.messages.map((m) => (m.role === "agent" ? m.blocks.map((b) => (b.kind === "text" ? b.text : b.kind)).join("") : m.role === "user" ? m.text : m.text)) };
+  return { chatId: s.chatId, messages: s.transcript.messages.map((m) => (m.role === "agent" ? m.blocks.map((b) => (b.kind === "text" ? b.text : b.kind)).join("") : m.role === "user" || m.role === "note" ? m.text : m.role)) };
 };
 
 let started: number;

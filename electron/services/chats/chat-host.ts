@@ -2,9 +2,11 @@
 // Claude, its own Claude Code process); every event a chat emits is published with its chat id.
 
 import { randomUUID } from 'node:crypto';
-import type { ChatEvent, ChatEventEnvelope, ChatProvider } from './chat-events.js';
+import { applyChatEvent, newTranscript, type ChatEvent, type ChatEventEnvelope, type ChatProvider, type ChatTranscript } from './chat-events.js';
 import { contextLabel, withContext, type ChatContext } from './chat-context.js';
 import { keepsModel } from './chat-models.js';
+import { rewindPlan, type RewindPlan } from './rewind-plan.js';
+import { shownMessageIndex } from './chat-rewind.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -23,7 +25,25 @@ export interface ProviderChat {
   readonly running: boolean;
   /** Changes the model for the next replies; absent when the provider keeps a chat on the model it started with. */
   setModel?(model: string): Promise<void>;
+  /**
+   * Makes the agent remember only what came before the user's message `messageId`, keeping what it
+   * remembered so far as the hidden part `part`, to switch back to. Absent when the provider cannot rewind.
+   */
+  rewind?(messageId: string, part: string): Promise<void>;
+  /** Makes the agent remember the hidden part `part` again, keeping what it remembered so far in its place. */
+  switchBack?(part: string): Promise<void>;
 }
+
+export interface ChatHostOptions {
+  now(): number;
+  /** Closes the sessions a rewind was asked to close, those still open that the user has not taken over. */
+  closeSessions(sessionIds: readonly string[]): Promise<void>;
+}
+
+const NO_REWIND_OPTIONS: ChatHostOptions = {
+  now: () => Date.now(),
+  closeSessions: async () => {},
+};
 
 export interface ProviderChatOptions {
   /** The model to start on; null leaves the choice to the provider. */
@@ -51,6 +71,11 @@ export class ChatHost {
   private readonly chats = new Map<string, ProviderChat>();
   private readonly firstMessages = new Map<string, FirstMessage>();
   private readonly providers = new Map<string, ChatProvider>();
+  /** What each open chat shows, folded from what it published, so a rewind is checked against it. */
+  private readonly transcripts = new Map<string, ChatTranscript>();
+  private readonly emitters = new Map<string, (event: ChatEvent) => void>();
+  /** The context each chat was started with, told again after a rewind to before the first message. */
+  private readonly contexts = new Map<string, ChatContext>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -58,6 +83,7 @@ export class ChatHost {
     private readonly newId: () => string = randomUUID,
     /** Told of each new chat before its provider chat exists, so nothing it publishes comes first. */
     private readonly onStart: (chatId: string, provider: ChatProvider) => void = () => {},
+    private readonly options: ChatHostOptions = NO_REWIND_OPTIONS,
   ) {}
 
   start(provider: ChatProvider, options: ChatStartOptions = {}): string {
@@ -65,9 +91,19 @@ export class ChatHost {
     if (!factory) throw new Error(`${PROVIDER_NAMES[provider]} chats are not available in this version of Conduit.`);
     const chatId = this.newId();
     this.onStart(chatId, provider);
-    if (options.context) this.firstMessages.set(chatId, { context: options.context, sent: null });
+    if (options.context) {
+      this.firstMessages.set(chatId, { context: options.context, sent: null });
+      this.contexts.set(chatId, options.context);
+    }
     this.providers.set(chatId, provider);
-    const emit = (event: ChatEvent) => this.publish({ chatId, event: this.shown(chatId, event) });
+    this.transcripts.set(chatId, newTranscript(provider));
+    const emit = (event: ChatEvent) => {
+      const shown = this.shown(chatId, event);
+      const transcript = this.transcripts.get(chatId);
+      if (transcript) this.transcripts.set(chatId, applyChatEvent(transcript, shown));
+      this.publish({ chatId, event: shown });
+    };
+    this.emitters.set(chatId, emit);
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
     return chatId;
   }
@@ -111,7 +147,48 @@ export class ChatHost {
     const first = this.firstMessages.get(chatId);
     if (event.type !== 'user_message' || !first?.sent || event.text !== first.sent.asSent) return event;
     this.firstMessages.delete(chatId);
-    return { type: 'user_message', text: first.sent.text, context: contextLabel(first.context) };
+    return { ...event, text: first.sent.text, context: contextLabel(first.context) };
+  }
+
+  /** What rewinding to before the message would change; null when the message is not shown. */
+  rewindPlan(chatId: string, messageId: string): RewindPlan | null {
+    this.open(chatId);
+    return rewindPlan(this.transcripts.get(chatId)!, messageId);
+  }
+
+  /**
+   * Takes the chat back to before the user's message: the agent forgets the rest, which stays in the
+   * chat as a hidden part. Nothing the agent did is undone; with `closeSessions`, the sessions opened
+   * after that point close.
+   */
+  async rewind(chatId: string, messageId: string, { closeSessions }: { closeSessions: boolean }): Promise<void> {
+    const chat = this.rewindable(chatId);
+    const transcript = this.transcripts.get(chatId)!;
+    const plan = rewindPlan(transcript, messageId);
+    if (!plan) throw new Error('That message is not in the chat any more.');
+    const first = !transcript.messages.slice(0, shownMessageIndex(transcript, messageId)).some((m) => m.role === 'user');
+    const part = this.newId();
+    await chat.rewind!(messageId, part);
+    this.emitters.get(chatId)!({ type: 'rewound', id: part, messageId, at: this.options.now() });
+    const context = this.contexts.get(chatId);
+    if (first && context) this.firstMessages.set(chatId, { context, sent: null });
+    if (closeSessions && plan.sessions.length > 0) await this.options.closeSessions(plan.sessions);
+  }
+
+  /** Shows the hidden part again and the agent remembers it; what followed its marker becomes the hidden part. */
+  async switchBack(chatId: string, part: string): Promise<void> {
+    const chat = this.rewindable(chatId);
+    const shown = this.transcripts.get(chatId)!.messages.some((m) => m.role === 'part' && m.id === part);
+    if (!shown) throw new Error('That hidden part is not in the chat any more.');
+    await chat.switchBack!(part);
+    this.emitters.get(chatId)!({ type: 'switched_back', id: part, at: this.options.now() });
+  }
+
+  private rewindable(chatId: string): ProviderChat {
+    const chat = this.open(chatId);
+    if (!chat.rewind || !chat.switchBack) throw new Error(`${PROVIDER_NAMES[this.providerOf(chatId)]} chats cannot be rewound in this version of Conduit.`);
+    if (chat.running) throw new Error('Wait for the reply to finish, then rewind.');
+    return chat;
   }
 
   async interrupt(chatId: string): Promise<void> {
@@ -129,6 +206,9 @@ export class ChatHost {
     this.chats.delete(chatId);
     this.firstMessages.delete(chatId);
     this.providers.delete(chatId);
+    this.transcripts.delete(chatId);
+    this.emitters.delete(chatId);
+    this.contexts.delete(chatId);
     chat?.close();
   }
 

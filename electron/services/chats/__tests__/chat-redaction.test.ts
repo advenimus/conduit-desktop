@@ -138,4 +138,12 @@ describe('what a saved chat keeps of a question', () => {
       reason: 'chat_closed',
     });
   });
+
+  it('keeps the ids that tie a rewind marker to its message and part, so a saved chat still shows every hidden part', () => {
+    const everything = (text: string) => text.replace(/.+/, '[gone]');
+    const rewound: ChatEvent = { type: 'rewound', id: 'part-1', messageId: 'msg-2', at: 5 };
+    expect(redactChatEvent(rewound, everything)).toEqual(rewound);
+    expect(redactChatEvent({ type: 'switched_back', id: 'part-1', at: 6 }, everything)).toEqual({ type: 'switched_back', id: 'part-1', at: 6 });
+    expect(redactChatEvent({ type: 'user_message', id: 'msg-2', text: 'hi' }, everything)).toEqual({ type: 'user_message', id: 'msg-2', text: '[gone]' });
+  });
 });

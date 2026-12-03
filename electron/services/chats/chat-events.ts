@@ -2,6 +2,8 @@
 // pane folds those events into. The main process sends ChatEventEnvelopes on CHAT_EVENT_CHANNEL; the
 // renderer applies them with applyChatEvent. Pure: no Node or DOM imports, so both sides share it.
 
+import { rewound, switchedBack } from './chat-rewind.js';
+
 export type ChatProvider = 'claude' | 'codex';
 
 export const CHAT_EVENT_CHANNEL = 'chat:event';
@@ -14,8 +16,11 @@ export interface ModelChoice {
 }
 
 export type ChatEvent =
-  /** The user's message reached the provider; a turn starts. `context` labels what Conduit told the chat ahead of it. */
-  | { type: 'user_message'; text: string; context?: string }
+  /**
+   * The user's message reached the provider; a turn starts. `context` labels what Conduit told the chat
+   * ahead of it. `id` names the message for a rewind; absent where the provider cannot rewind.
+   */
+  | { type: 'user_message'; text: string; context?: string; id?: string }
   /** More of the agent's reply text, in order. */
   | { type: 'text_delta'; text: string }
   /** The agent started thinking. Providers do not always share the text, so none is carried. */
@@ -40,7 +45,11 @@ export type ChatEvent =
   | { type: 'question'; id: string; tool: string; input: unknown; kind: QuestionKind; vault: { id: string; name: string }; detail: QuestionToolDetail }
   | { type: 'question_answered'; id: string; choice: 'once' | 'deny'; note: string | null }
   /** The question went away unanswered and nothing ran. */
-  | { type: 'question_taken_down'; id: string; reason: QuestionTakenDown };
+  | { type: 'question_taken_down'; id: string; reason: QuestionTakenDown }
+  /** The chat went back to before the user's message `messageId`; that message and the rest became the hidden part `id`. */
+  | { type: 'rewound'; id: string; messageId: string; at: number }
+  /** The hidden part `id` shows again and the agent remembers it; what followed its marker becomes that part. */
+  | { type: 'switched_back'; id: string; at: number };
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -63,12 +72,25 @@ export interface ChatEventEnvelope {
 export type AgentBlock =
   | { kind: 'text'; text: string }
   | { kind: 'thinking' }
-  | { kind: 'tool'; id: string; name: string; input: unknown; status: 'running' | 'done' | 'error'; output?: string };
+  | {
+      kind: 'tool';
+      id: string;
+      name: string;
+      input: unknown;
+      status: 'running' | 'done' | 'error';
+      output?: string;
+      /** What the question about the call said; absent when none was asked. */
+      asked?: { toolClass: QuestionToolDetail['tool_class']; target: string | null; summary: string | null };
+      /** The user denied the call, or its question went away: it did not run. */
+      refused?: true;
+    };
 
 export type ChatMessage =
-  | { role: 'user'; id: string; text: string; context?: string }
+  | { role: 'user'; id: string; text: string; context?: string; messageId?: string }
   | { role: 'agent'; id: string; blocks: AgentBlock[] }
-  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string };
+  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string }
+  /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
+  | { role: 'part'; id: string; how: 'rewound' | 'switched_back'; at: number; hidden: ChatMessage[] };
 
 export interface ChatTranscript {
   provider: ChatProvider;
@@ -88,7 +110,13 @@ export function newTranscript(provider: ChatProvider, model: string | null = nul
   return { provider, messages: [], running: false, ended: false, signIn: null, model, modelChoices: [] };
 }
 
-const nextId = (t: ChatTranscript): string => `m${t.messages.length}`;
+/** The next free message id; after a rewind cut the list short, the ids of the messages kept stay unique. */
+function nextId(t: ChatTranscript): string {
+  const taken = new Set(t.messages.map((m) => m.id));
+  let n = t.messages.length;
+  while (taken.has(`m${n}`)) n += 1;
+  return `m${n}`;
+}
 
 type NewMessage = ChatMessage extends infer M ? (M extends ChatMessage ? Omit<M, 'id'> : never) : never;
 
@@ -115,10 +143,20 @@ function finishTool(blocks: AgentBlock[], id: string, output: string, isError: b
   return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output } : b));
 }
 
+/** The tool call `id` in the current agent message, changed; the transcript as it is when that call is not there. */
+function withTool(t: ChatTranscript, id: string, change: Partial<Extract<AgentBlock, { kind: 'tool' }>>): ChatTranscript {
+  const last = t.messages[t.messages.length - 1];
+  if (last?.role !== 'agent' || !last.blocks.some((b) => b.kind === 'tool' && b.id === id)) return t;
+  return withAgentBlocks(t, (blocks) => blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, ...change } : b)));
+}
+
 export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
   switch (event.type) {
     case 'user_message':
-      return { ...withMessage(t, event.context ? { role: 'user', text: event.text, context: event.context } : { role: 'user', text: event.text }), running: true };
+      return {
+        ...withMessage(t, { role: 'user', text: event.text, ...(event.context ? { context: event.context } : {}), ...(event.id ? { messageId: event.id } : {}) }),
+        running: true,
+      };
     case 'text_delta':
       return withAgentBlocks(t, (blocks) => appendText(blocks, event.text));
     case 'thinking':
@@ -141,11 +179,17 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       const ended = { ...t, running: false, ended: true };
       return event.message ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
     }
-    // The waiting card comes from the approval queue; the tool call's result shows what the answer did.
+    // The waiting card comes from the approval queue; the call keeps what was asked and whether it was refused.
     case 'question':
+      return withTool(t, event.id, { asked: { toolClass: event.detail.tool_class, target: event.detail.target, summary: event.detail.summary } });
     case 'question_answered':
+      return event.choice === 'deny' ? withTool(t, event.id, { refused: true }) : t;
     case 'question_taken_down':
-      return t;
+      return withTool(t, event.id, { refused: true });
+    case 'rewound':
+      return rewound(t, event);
+    case 'switched_back':
+      return switchedBack(t, event);
   }
 }
 
