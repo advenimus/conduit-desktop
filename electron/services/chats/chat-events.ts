@@ -4,6 +4,9 @@
 
 import type { ApprovalMode } from '../ai/approval-mode-name.js';
 import { rewound, switchedBack } from './chat-rewind.js';
+import { ALL_OPEN_VAULTS, readReach, type VaultReach } from './vault-reach.js';
+
+export type { VaultReach };
 
 export type { ApprovalMode };
 
@@ -69,7 +72,9 @@ export type ChatEvent =
   /** The chat went back to before the user's message `messageId`; that message and the rest became the hidden part `id`. */
   | { type: 'rewound'; id: string; messageId: string; at: number }
   /** The hidden part `id` shows again and the agent remembers it; what followed its marker becomes that part. */
-  | { type: 'switched_back'; id: string; at: number };
+  | { type: 'switched_back'; id: string; at: number }
+  /** Which open vaults the chat can reach, when it starts limited and whenever it changes. */
+  | { type: 'vault_reach'; reach: VaultReach };
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -129,10 +134,17 @@ export interface ChatTranscript {
   modelChoices: ModelChoice[];
   /** The chat's approval mode; null for a chat saved before chats had one. */
   approvalMode: ApprovalMode | null;
+  /** Which open vaults the chat can reach. */
+  reach: VaultReach;
 }
 
-export function newTranscript(provider: ChatProvider, model: string | null = null, approvalMode: ApprovalMode | null = null): ChatTranscript {
-  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], approvalMode };
+export function newTranscript(
+  provider: ChatProvider,
+  model: string | null = null,
+  approvalMode: ApprovalMode | null = null,
+  reach: VaultReach = ALL_OPEN_VAULTS,
+): ChatTranscript {
+  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], approvalMode, reach };
 }
 
 /** The next free message id; after a rewind cut the list short, the ids of the messages kept stay unique. */
@@ -201,6 +213,8 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       return { ...t, model: event.current, modelChoices: event.choices };
     case 'approval_mode':
       return { ...t, approvalMode: event.mode };
+    case 'vault_reach':
+      return { ...t, reach: readReach(event.reach) };
     case 'notice':
       return withMessage(t, { role: 'note', tone: 'info', text: event.text });
     case 'ended': {

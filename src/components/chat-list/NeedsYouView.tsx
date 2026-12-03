@@ -1,0 +1,119 @@
+import { useState } from "react";
+import { Badge, Button, Callout, CountBadge, EmptyState, Tabs } from "../ui";
+import { invoke } from "../../lib/electron";
+import { errorText } from "../../lib/errorText";
+import { askerLabel, quickAnswers } from "../../lib/needsYou";
+import { showChat } from "../../lib/showChat";
+import { titleOf } from "../chat/ChatQuestionCard";
+import type { Question } from "../ai/ApprovalQuestionBody";
+
+type QuickAnswer = { choice: "once" } | { choice: "deny"; note: null };
+
+/** Sends Once or Deny from outside the chat; the first answer anywhere wins. */
+export async function answerFromOutside(question: Question, answer: QuickAnswer): Promise<void> {
+  await invoke("approval_respond", { request_id: question.request_id, ...answer });
+}
+
+function Answers({ question }: { question: Question }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chat = question.chat;
+  const respond = async (answer: QuickAnswer) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await answerFromOutside(question, answer);
+    } catch (err) {
+      setError(errorText(err, "Could not send your answer"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!quickAnswers(question)) {
+    return chat ? (
+      <Button variant="primary" size="sm" className="self-start" onClick={() => showChat(chat.id)}>
+        Open to answer
+      </Button>
+    ) : (
+      <p className="text-meta text-ink-faint">Answer it in the question shown over the window.</p>
+    );
+  }
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {chat && (
+          <Button variant="ghost" size="sm" onClick={() => showChat(chat.id)} disabled={busy}>
+            Open
+          </Button>
+        )}
+        <Button variant="primary" size="sm" onClick={() => void respond({ choice: "once" })} loading={busy} disabled={busy}>
+          Once
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => void respond({ choice: "deny", note: null })} disabled={busy}>
+          Deny
+        </Button>
+      </div>
+      {error && <Callout tone="danger">{error}</Callout>}
+    </>
+  );
+}
+
+function WaitingQuestion({ question }: { question: Question }) {
+  const always = question.kind === "always_ask";
+  return (
+    <li
+      data-cv-needs-you-item={question.request_id}
+      aria-label={`${askerLabel(question)}: ${titleOf(question)}`}
+      className="flex flex-col gap-1.5 rounded-lg border border-warning-border bg-warning-bg px-2.5 py-2 text-label"
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 flex-1 truncate font-semibold text-ink" title={askerLabel(question)}>
+          {askerLabel(question)}
+        </span>
+        {always && <Badge tone="warning">Always asks</Badge>}
+      </div>
+      <p className="break-words text-ink">{titleOf(question)}</p>
+      <p className="text-meta text-ink-faint">
+        Vault <span className="text-ink-secondary">{question.vault.name}</span>
+      </p>
+      <Answers question={question} />
+    </li>
+  );
+}
+
+export type ListView = "all" | "needs_you";
+
+/** Switches the chats pane between every chat and the questions waiting on the user, with their count. */
+export function ListViewTabs({ view, onChange, count }: { view: ListView; onChange: (view: ListView) => void; count: number }) {
+  const items = [
+    { value: "all" as const, label: "All chats" },
+    {
+      value: "needs_you" as const,
+      label: (
+        <span data-cv-needs-you-count={count} className="flex items-center gap-1.5">
+          Needs you
+          {count > 0 && <CountBadge count={count} max={99} />}
+        </span>
+      ),
+    },
+  ];
+  return <Tabs aria-label="Chat list view" items={items} value={view} onChange={onChange} className="px-0" />;
+}
+
+/** Every question waiting on the user, across chats and external agents, oldest first. */
+export default function NeedsYouView({ questions }: { questions: readonly Question[] }) {
+  return (
+    <div data-cv-needs-you="" className="min-h-0 flex-1 overflow-y-auto px-1">
+      {questions.length === 0 ? (
+        <EmptyState icon="check" title="Nothing is waiting for you." description="Questions from agents show up here." className="justify-center px-6" />
+      ) : (
+        <ul aria-label="Waiting questions" className="flex flex-col gap-1.5 pb-2">
+          {questions.map((q) => (
+            <WaitingQuestion key={q.request_id} question={q} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

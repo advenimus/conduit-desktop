@@ -86,7 +86,8 @@ export function listConnections(
     return id !== null && c !== undefined && vaultOfRecord(vaults, c)?.ids.has(id) ? id : null;
   };
   const named = reached.ref();
-  const listed = (c: SessionRecord | undefined): boolean => !onlyNamed || (c !== undefined && sameVault(c.origin.vault, named));
+  const inReach = (c: SessionRecord | undefined): boolean => c === undefined || (reached.sessionInReach?.(c.origin.vault) ?? true);
+  const listed = (c: SessionRecord | undefined): boolean => inReach(c) && (!onlyNamed || (c !== undefined && sameVault(c.origin.vault, named)));
 
   const connections: ListedConnection[] = [...state.mcpConnections.values()]
     .filter((c) => !LISTED_SEPARATELY.has(c.connection_type) && listed(c))

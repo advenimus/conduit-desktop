@@ -12,11 +12,11 @@ describe('answers to the questions Codex asks a chat', () => {
   it('a tool call is declined, and the chat says which tool and why', () => {
     const answer = answerServerRequest('mcpServer/elicitation/request', elicitation);
     expect(answer.reply).toEqual({ result: { action: 'decline', content: null, _meta: null } });
-    expect(answer.notice).toBe('Codex asked to use the tool "entry_delete". Conduit cannot ask you about Codex tool calls yet, so it said no.');
+    expect(answer.notice).toBe('Codex asked to use the tool "entry_delete". Conduit cannot ask you about tool calls in this chat, so it said no.');
   });
 
   it('a tool call with no readable tool name still gets a notice', () => {
-    const unnamed = 'Codex asked to use a tool. Conduit cannot ask you about Codex tool calls yet, so it said no.';
+    const unnamed = 'Codex asked to use a tool. Conduit cannot ask you about tool calls in this chat, so it said no.';
     for (const meta of [undefined, null, 'mcp_tool_call', { tool_name: '' }, { tool_name: 7 }, { tool_name: null }]) {
       const answer = answerServerRequest('mcpServer/elicitation/request', { threadId: 't1', _meta: meta });
       expect(answer.reply).toEqual({ result: { action: 'decline', content: null, _meta: null } });

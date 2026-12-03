@@ -1,10 +1,10 @@
 # 051: Vault reach per chat
 
-**What to build:** Design decision needed from the owner first: The wording for a chat that reaches all open vaults, including vaults opened later. (Decision D8 in the build README.) By default a chat can reach every open vault, including vaults opened later. The user can limit reach when starting the chat or later from the vault chips in its header, and the header shows reach.
+**What to build:** Decision D8: the chip in the chat header and the New chat choice read "All open vaults", with the tooltip (and, on New chat, the note beside it) "Includes vaults you open later"; a chosen set shows as the vault names, one chip each (decided by default on 2026-12-03 while the owner was away; the owner may revisit). By default a chat can reach every open vault, including vaults opened later. The user can limit reach when starting the chat or later from the vault chips in its header, and the header shows reach.
 
 **Blocked by:** 026 (Vault panel), 036 (Tracer: a Claude chat streams a reply)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 3: Native Claude and Codex chats
 

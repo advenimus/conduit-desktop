@@ -10,7 +10,9 @@ import {
   type ChatEventEnvelope,
   type ChatProvider,
   type ChatTranscript,
+  type VaultReach,
 } from "../lib/chatEvents";
+import { reachArg } from "../lib/chatReach";
 import { carryOverSummary, type ChatContext } from "../lib/chatContext";
 import { useTerminalChatStore } from "./terminalChatStore";
 import { APPROVAL_MODES } from "../lib/approvalModes";
@@ -103,6 +105,8 @@ interface ChatState {
   chooseProvider: (provider: ChatProvider) => void;
   /** Picks the model of the next chat, or changes the open chat's model; null is the provider's default. */
   chooseModel: (model: string | null) => Promise<void>;
+  /** Picks the vaults the next chat can reach, or changes the open chat's reach. Rejects with a message for the user. */
+  chooseReach: (reach: VaultReach) => Promise<void>;
   /** Empties the pane for a new chat; the chat that showed keeps running. */
   newChat: () => Promise<void>;
   /** Shows a chat in the pane: one running here as it is now, any other read from its saved file. */
@@ -125,8 +129,14 @@ interface ChatState {
   receive: (envelope: ChatEventEnvelope) => void;
 }
 
-function startArgs(provider: ChatProvider, model: string | null, context: ChatContext | null, approvalMode: ApprovalMode | null) {
-  return { provider, ...(model !== null ? { model } : {}), ...(context ? { context } : {}), ...(approvalMode !== null ? { approvalMode } : {}) };
+function startArgs(provider: ChatProvider, model: string | null, context: ChatContext | null, approvalMode: ApprovalMode | null, reach: VaultReach) {
+  return {
+    provider,
+    ...(model !== null ? { model } : {}),
+    ...(context ? { context } : {}),
+    ...(approvalMode !== null ? { approvalMode } : {}),
+    ...(reach.kind === "chosen" ? { reach: reachArg(reach) } : {}),
+  };
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -186,15 +196,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!chatId) {
       const draft = get().draft;
       const stillShown = () => get().chatId === null && get().draft === draft;
-      const { provider, model, approvalMode } = get().transcript;
+      const { provider, model, approvalMode, reach } = get().transcript;
       try {
-        chatId = (await invoke<{ chatId: string }>("chat_start", startArgs(provider, model, get().context, approvalMode))).chatId;
+        chatId = (await invoke<{ chatId: string }>("chat_start", startArgs(provider, model, get().context, approvalMode, reach))).chatId;
       } catch (err) {
         if (stillShown()) set({ sendError: errorText(err), pending: null });
         return false;
       }
       if (approvalMode !== null) set({ lastMode: approvalMode });
-      const slot: ChatSlot = { transcript: newTranscript(provider, model, approvalMode), pending: text, sendError: null };
+      const slot: ChatSlot = { transcript: newTranscript(provider, model, approvalMode, reach), pending: text, sendError: null };
       const started = chatId;
       if (stillShown()) set({ chatId: started, ...slot });
       else set((s) => ({ parked: { ...s.parked, [started]: slot } }));
@@ -246,6 +256,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await invoke("chat_set_model", { chatId, model });
     } catch (err) {
       set({ sendError: errorText(err) });
+    }
+  },
+
+  chooseReach: async (reach) => {
+    const chatId = get().chatId;
+    const before = get().transcript.reach;
+    // Shown at once; the chat's own vault_reach event confirms it.
+    set((s) => ({ transcript: { ...s.transcript, reach } }));
+    if (chatId === null) return;
+    try {
+      await invoke("chat_set_reach", { chatId, reach: reachArg(reach) });
+    } catch (err) {
+      if (get().chatId === chatId) set((s) => ({ transcript: { ...s.transcript, reach: before } }));
+      throw err;
     }
   },
 

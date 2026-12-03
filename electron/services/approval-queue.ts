@@ -80,9 +80,11 @@ export interface Question {
   readonly chat: ChatRef | null;
   /** The approval mode that asked, when a chat's mode did. */
   readonly mode?: ApprovalMode;
+  /** True when an external agent asks: it names itself, so its name is only its own claim. */
+  readonly self_declared: boolean;
 }
 
-export type QuestionInput = Omit<Question, 'request_id' | 'choices' | 'chat'> & {
+export type QuestionInput = Omit<Question, 'request_id' | 'choices' | 'chat' | 'self_declared'> & {
   /** False when there is no chat to scope "This asset in this chat" to, as for an external agent. */
   readonly chat_scope?: boolean;
   /** The asking chat; by default the chat whose request is being served, if any. */
@@ -143,14 +145,15 @@ export class ApprovalQueue {
       return Promise.resolve({ choice: 'deny', note: ASKER_GONE_NOTE });
     }
     const { chat_scope: _scope, chat, ...asked } = input;
-    const question: Question = { ...asked, chat: chat ?? currentChat(), choices: choicesFor(input), request_id: randomUUID() };
+    const caller = currentCaller();
+    const question: Question = { ...asked, chat: chat ?? currentChat(), choices: choicesFor(input), self_declared: caller === 'outside', request_id: randomUUID() };
     stopped?.addEventListener('abort', () => this.answer(question.request_id, { choice: 'deny', note: ASKER_GONE_NOTE }), { once: true });
     return new Promise<Answer>((resolve) => {
       const settle = (answer: Answer) => {
         note({ kind: 'answer', choice: answer.choice });
         resolve(answer);
       };
-      this.waiting.set(question.request_id, { question, settle, caller: currentCaller() });
+      this.waiting.set(question.request_id, { question, settle, caller });
       this.notifier?.asked(question);
     });
   }

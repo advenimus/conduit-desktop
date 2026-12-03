@@ -10,6 +10,8 @@ type Params = Record<string, unknown>;
 /** Every request Conduit sends is answered at once (a reply streams through notifications). */
 const REQUEST_TIMEOUT_MS = 60_000;
 
+const INTERNAL_ERROR = -32603;
+
 export class CodexRpcError extends Error {}
 
 interface Pending {
@@ -21,7 +23,8 @@ interface Pending {
 
 export interface CodexRpcHandlers {
   notification(method: string, params: Params): void;
-  serverRequest(method: string, params: Params): ServerRequestReply;
+  /** Codex's own request; a tool approval is answered once the user or the chat's rules decide, with no time limit. */
+  serverRequest(method: string, params: Params, id: number | string): ServerRequestReply | Promise<ServerRequestReply>;
   /** The process is gone; every open request has been rejected. */
   exit(): void;
 }
@@ -79,12 +82,23 @@ export class CodexRpc {
     }
     const params = (msg.params ?? {}) as Params;
     if (typeof msg.method === 'string' && msg.id !== undefined) {
-      this.write({ id: msg.id, ...this.handlers.serverRequest(msg.method, params) });
+      void this.answer(msg.method, params, msg.id as number | string);
     } else if (typeof msg.method === 'string') {
       this.handlers.notification(msg.method, params);
     } else if (typeof msg.id === 'number') {
       this.settle(msg.id, msg.error ? new CodexRpcError(String(msg.error.message ?? 'Codex refused the request')) : null, msg.result);
     }
+  }
+
+  private async answer(method: string, params: Params, id: number | string): Promise<void> {
+    let reply: ServerRequestReply;
+    try {
+      reply = await this.handlers.serverRequest(method, params, id);
+    } catch (err) {
+      console.warn(`[codex] could not answer "${method}":`, err);
+      reply = { error: { code: INTERNAL_ERROR, message: `Conduit could not answer "${method}"` } };
+    }
+    this.write({ id, ...reply });
   }
 
   private settle(id: number, error: Error | null, result: unknown): void {

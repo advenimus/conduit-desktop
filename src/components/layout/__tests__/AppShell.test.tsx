@@ -155,9 +155,12 @@ describe("AppShell words", () => {
     const { container } = renderShell();
     const words = shellWords(container);
     expect(words).toEqual([
+      "All chats",
+      "Chat list view",
       "Chats",
       "Chats with an agent show up here.",
       "Hide chats",
+      "Needs you",
       "New chat",
       "No chats yet",
       "Resize vaults",
@@ -172,10 +175,13 @@ describe("AppShell words", () => {
     const { container } = renderShell();
     const words = shellWords(container);
     expect(words).toEqual([
+      "All chats",
+      "Chat list view",
       "Chats",
       "Chats and vaults",
       "Chats with an agent show up here.",
       "Hide chats and vaults",
+      "Needs you",
       "New chat",
       "No chats yet",
       "Resize vaults",

@@ -32,7 +32,7 @@ function ToolCallRows({ question, detail }: { question: Question; detail: ToolCa
   );
 }
 
-function titleOf(question: Question): string {
+export function titleOf(question: Question): string {
   const { detail } = question;
   return detail.type === "tool_call" ? toolQuestionTitle(detail.tool, detail.target) : QUESTION_TITLES[detail.type];
 }

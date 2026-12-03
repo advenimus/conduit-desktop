@@ -159,6 +159,9 @@ real provider.
 | `process-dies-mid-approval-part1`, `-part2` | Killed with a question open, then the restart |
 | `signed-out` | The real provider with an expired sign-in |
 | `account-read-signed-out`, `account-read-chatgpt`, `account-read-api-key` | Constructed from `signed-out`: the install check's `initialize` and `account/read` alone, answered with no login, with a ChatGPT login and with an API key login |
+| `codex-chat-modes` | Constructed from `approval-ask-every-time`: eight turns on one thread, each calling one real Conduit tool (`entry_info`, `entry_update_notes`, `credential_delete`) on made-up asset ids through Conduit's server `conduit_app`, each tool set to ask; seven calls accepted, the always-ask delete declined; the same calls as the Claude `chat-modes` recording |
+| `process-dies-mid-approval-conduit` | Constructed from `process-dies-mid-approval-part1`: the same run on Conduit's server name and the tool `entry_update_notes` |
+| `other-requests-declined` | Constructed from `file-change-declined`: before the file change asks, Codex asks to run a command, for more file access and for user input; the first two are declined granting nothing, the third gets an error. The added request fields follow the 0.173 app-server protocol source |
 
 A constructed recording has `"constructed": true` in its header and says what it was built from.
 
@@ -173,8 +176,8 @@ the recorder's whole config. The answer, `codex/config-read-decoy.json`, is Code
 from a decoy Codex home with an empty config (paths scrubbed), with one made-up entry per name in
 `userMcpServers` added under `mcp_servers`. It does not use up a recorded message.
 
-Not recorded yet: `item/commandExecution/requestApproval` and `item/permissions/requestApproval` (they do not occur
-with the shell removed), and a real-provider Codex reply. The Claude stand-in does not replay
+Not recorded yet: a real `item/commandExecution/requestApproval` or `item/permissions/requestApproval` (they do not occur
+with the shell removed; `other-requests-declined` builds them from the protocol source), and a real-provider Codex reply. The Claude stand-in does not replay
 `interrupt`; it answers that control request with an error.
 
 ## Re-recording when a provider updates

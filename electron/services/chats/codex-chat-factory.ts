@@ -9,6 +9,8 @@ import type { ChatEvent } from './chat-events.js';
 import type { ProviderChat, ProviderChatFactory, ProviderChatResumer } from './chat-host.js';
 import { applyLineEvent, NO_LINES, type AgentLine, type ChatLines } from './chat-lines.js';
 import { usableConversation } from './chat-record.js';
+import { chatName } from './chat-name.js';
+import type { ChatRef } from '../request-caller.js';
 
 /** One Codex thread open for a chat; `turnIds` maps the id of each message it sent to its Codex turn. */
 export interface CodexThreadChat extends ProviderChat {
@@ -24,6 +26,8 @@ interface CodexTurnInfo {
 interface OpenOptions {
   model: string | null;
   onEvent: (event: ChatEvent) => void;
+  /** The chat the thread belongs to, as its questions name it. */
+  chat: () => ChatRef;
 }
 
 export interface CodexChatOpener {
@@ -47,20 +51,26 @@ class CodexLinesChat implements ProviderChat {
   private closed = false;
   /** The Codex turn of each message, by its id, as far as known. */
   private readonly turnIds = new Map<string, string>();
+  /** The user's own words in the chat's first message, which name the chat in its questions. */
+  private firstMessage: string | null = null;
 
   constructor(
     private readonly opener: CodexChatOpener,
     private readonly emit: (event: ChatEvent) => void,
     private readonly model: string | null,
+    private readonly chatId: string,
     private lines: ChatLines = NO_LINES,
   ) {}
+
+  private readonly chatRef = (): ChatRef => ({ id: this.chatId, name: chatName('codex', this.firstMessage ?? this.lines.current.messages[0]?.text ?? null) });
 
   get running(): boolean {
     return this.opening !== null || (this.chat?.running ?? false);
   }
 
-  async send(text: string): Promise<void> {
+  async send(text: string, ownWords: string = text): Promise<void> {
     if (this.closed) throw new Error(CLOSED);
+    this.firstMessage ??= ownWords;
     const chat = this.chat ?? (await this.opened());
     await chat.send(text);
   }
@@ -160,7 +170,7 @@ class CodexLinesChat implements ProviderChat {
     const held: ChatEvent[] = [];
     let counts = false;
     const onEvent = (event: ChatEvent) => (counts ? this.onEvent(event) : held.push(event));
-    const { chat } = await this.opener.fork({ threadId: conversation.conversationId, lastTurnId, model: conversation.model, onEvent });
+    const { chat } = await this.opener.fork({ threadId: conversation.conversationId, lastTurnId, model: conversation.model, onEvent, chat: this.chatRef });
     try {
       const latest = [...hidden.messages].reverse().map((m) => this.turnOf(m.id)).find((turn) => turn !== null);
       const kept = await this.opener.listTurns(conversation.conversationId);
@@ -193,8 +203,8 @@ class CodexLinesChat implements ProviderChat {
   private async openLine(): Promise<CodexThreadChat> {
     const line = this.lines.current;
     const conversation = usableConversation(line);
-    if (!conversation) return this.opener.start({ model: this.model, onEvent: this.onEvent });
-    const { chat, turns } = await this.opener.resume({ threadId: conversation.conversationId, model: conversation.model, onEvent: this.onEvent });
+    if (!conversation) return this.opener.start({ model: this.model, onEvent: this.onEvent, chat: this.chatRef });
+    const { chat, turns } = await this.opener.resume({ threadId: conversation.conversationId, model: conversation.model, onEvent: this.onEvent, chat: this.chatRef });
     this.learnTurns(line, turns);
     return chat;
   }
@@ -215,14 +225,14 @@ class CodexLinesChat implements ProviderChat {
 }
 
 export function codexChatFactory(chats: CodexChatOpener): ProviderChatFactory {
-  return (_chatId, emit, { model }) => new CodexLinesChat(chats, emit, model);
+  return (chatId, emit, { model }) => new CodexLinesChat(chats, emit, model, chatId);
 }
 
 /** A saved Codex chat opens its thread again at once, so a refusal shows before the user types. */
 export function codexChatResumer(chats: CodexChatOpener): ProviderChatResumer {
-  return async (_chatId, emit, { conversationId, model, lines = NO_LINES }) => {
+  return async (chatId, emit, { conversationId, model, lines = NO_LINES }) => {
     const current = { ...lines.current, conversation: { id: conversationId, model } };
-    const chat = new CodexLinesChat(chats, emit, model, { ...lines, current });
+    const chat = new CodexLinesChat(chats, emit, model, chatId, { ...lines, current });
     await chat.open();
     return chat;
   };

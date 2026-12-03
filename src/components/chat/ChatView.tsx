@@ -16,6 +16,9 @@ import ChatContextChip from "./ChatContextChip";
 import ChatWaitingBar from "./ChatWaitingBar";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
+import ChatReachChips from "./ChatReachChips";
+import ChatReachPicker from "./ChatReachPicker";
+import type { VaultReach } from "../../lib/chatEvents";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -65,9 +68,10 @@ interface HeaderProps {
   onChooseModel: (model: string | null) => void;
   onChooseMode: (mode: ApprovalMode) => void;
   onContinueIn: (provider: ChatProvider) => void;
+  onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseModel, onChooseMode, onContinueIn }: HeaderProps) {
+function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
@@ -84,6 +88,7 @@ function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseM
       </span>
       <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
       <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
+      <ChatReachChips reach={transcript.reach} editable={open && !transcript.ended} onChange={onChooseReach} />
       {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
       <span className="flex-1" />
       {open && transcript.messages.length > 0 && (
@@ -123,6 +128,7 @@ export default function ChatView() {
   const dropContext = useChatStore((s) => s.dropContext);
   const refill = useChatStore((s) => s.refill);
   const switchBack = useChatStore((s) => s.switchBack);
+  const chooseReach = useChatStore((s) => s.chooseReach);
   const [rewinding, setRewinding] = useState<{ messageId: string; text: string } | null>(null);
 
   const shownTerminal = useTerminalChatStore((s) => s.openId);
@@ -167,6 +173,7 @@ export default function ChatView() {
         onChooseModel={(model) => void chooseModel(model)}
         onChooseMode={(mode) => void chooseMode(mode)}
         onContinueIn={(provider) => void continueIn(provider)}
+        onChooseReach={chooseReach}
       />
       {chatId === null && transcript.approvalMode === "full_auto" && <FullAutoNote />}
       <SavedChatsNotice />
@@ -188,6 +195,10 @@ export default function ChatView() {
                     value={transcript.provider}
                     onChange={chooseProvider}
                   />
+                  <div className="mt-2 flex flex-col items-center gap-1.5">
+                    <span className="text-meta text-ink-muted">Can reach</span>
+                    <ChatReachPicker reach={transcript.reach} onChange={(reach) => void chooseReach(reach)} />
+                  </div>
                   <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
                     Start in a terminal instead
                   </Button>

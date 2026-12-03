@@ -5,9 +5,13 @@
 
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import type { AgentSessionTokens } from '../../agent-session-tokens.js';
+import { AGENT_TOKEN_ENV, type AgentSessionTokens } from '../../agent-session-tokens.js';
+import type { ChatRef } from '../../request-caller.js';
 import type { ChatStart } from '../providers/provider-help.js';
-import { CodexAppServer, type CodexTurn, type ThreadSetup } from './codex-app-server.js';
+import { CodexAppServer, type CodexTurn, type OpenedThread, type ThreadSetup } from './codex-app-server.js';
+import { answerServerRequest, type ServerRequestReply } from './codex-server-requests.js';
+import { TOOL_APPROVAL_METHOD } from './codex-tool-requests.js';
+import { CodexToolApproval, type ChatApprover } from './codex-tool-approval.js';
 import { chatEventsFor } from './codex-chat-events.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import type { ProviderChat } from '../../chats/chat-host.js';
@@ -27,11 +31,15 @@ export interface CodexChatsDeps {
   /** Conduit's MCP server for one chat, given that chat's token variables; null when Conduit's tools are not available. */
   conduitServer: (tokenEnv: Readonly<Record<string, string>>) => ConduitServer | null;
   tokens: AgentSessionTokens;
+  /** The tool approval of one chat's thread, keyed by its session token; absent: every tool call is said no to. */
+  toolApproval?: (token: string, chat: () => ChatRef, emit: (event: ChatEvent) => void) => ChatApprover;
 }
 
 export interface ChatOptions {
   model: string | null;
   onEvent: (event: ChatEvent) => void;
+  /** The chat the thread belongs to, as its questions name it; absent: its tool calls are said no to. */
+  chat?: () => ChatRef;
 }
 
 const STOPPED = 'Codex stopped.';
@@ -56,12 +64,11 @@ export class CodexChat implements ProviderChat {
     readonly threadId: string,
     private readonly emit: (event: ChatEvent) => void,
     private readonly onClosed: () => void,
+    private readonly approval: CodexToolApproval | null = null,
   ) {
     this.unlisten = server.listen(threadId, {
       notification: (method, params) => this.received(method, params),
-      answered: (notice) => {
-        if (notice) emit({ type: 'notice', text: notice });
-      },
+      serverRequest: (method, params, id) => this.serverRequest(method, params, id),
       exit: () => this.end(STOPPED),
     });
   }
@@ -110,11 +117,19 @@ export class CodexChat implements ProviderChat {
     if (running) this.server.interruptTurn(this.threadId, running).catch((err) => console.warn('[codex] could not stop the reply of a closed chat:', err));
     this.ended = true;
     this.unlisten();
+    this.approval?.end('chat_closed');
     this.finishTurn();
     this.onClosed();
   }
 
+  private async serverRequest(method: string, params: Params, id: number | string): Promise<ServerRequestReply> {
+    const answer = method === TOOL_APPROVAL_METHOD && this.approval ? await this.approval.answer(params, id) : answerServerRequest(method, params);
+    if (answer.notice) this.emit({ type: 'notice', text: answer.notice });
+    return answer.reply;
+  }
+
   private received(method: string, params: Params): void {
+    this.approval?.notification(method, params);
     const ending = method === 'turn/completed';
     if (ending && !this.isRunningTurn(params)) return;
     for (const event of chatEventsFor(method, params)) this.emit(event);
@@ -136,6 +151,7 @@ export class CodexChat implements ProviderChat {
     if (this.ended) return;
     this.ended = true;
     this.unlisten();
+    this.approval?.end('process_ended');
     this.emit({ type: 'ended', message });
     this.finishTurn();
     this.onClosed();
@@ -152,7 +168,7 @@ export class CodexChats {
   constructor(private readonly deps: CodexChatsDeps) {}
 
   start(options: ChatOptions): Promise<CodexChat> {
-    return this.openChat(options, null, async (server, setup) => ({ threadId: await server.startThread(setup), turns: [] })).then((r) => r.chat);
+    return this.openChat(options, null, async (server, setup) => ({ ...(await server.startThread(setup)), turns: [] })).then((r) => r.chat);
   }
 
   /** Opens a saved Codex conversation on this app-server, with the full settings sent again. */
@@ -180,10 +196,10 @@ export class CodexChats {
   }
 
   private async openChat(
-    { model, onEvent }: ChatOptions,
+    { model, onEvent, chat: chatRef }: ChatOptions,
     /** The thread the chat is already saved on; any other thread is named to the chat. */
     known: string | null,
-    open:(server: CodexAppServer, setup: ThreadSetup) => Promise<{ threadId: string; turns: CodexTurn[] }>,
+    open: (server: CodexAppServer, setup: ThreadSetup) => Promise<OpenedThread & { turns: CodexTurn[] }>,
   ): Promise<{ chat: CodexChat; turns: CodexTurn[] }> {
     this.opening++;
     let server: CodexAppServer | null = null;
@@ -191,18 +207,27 @@ export class CodexChats {
     try {
       const running = (server = await this.appServer());
       const launch = this.deps.tokens.forNewAgent();
-      let opened: { threadId: string; turns: CodexTurn[] };
+      const approver = chatRef && this.deps.toolApproval ? this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], chatRef, onEvent) : null;
+      let opened: OpenedThread & { turns: CodexTurn[] };
       try {
         opened = await open(running, { cwd: this.deps.chatFolder, model, conduitServer: this.deps.conduitServer(launch.env) });
       } catch (err) {
+        approver?.end('process_ended');
         launch.release();
         throw err;
       }
-      const opening: CodexChat = new CodexChat(running, opened.threadId, onEvent, () => {
-        launch.release();
-        this.open.delete(opening);
-        this.stopWhenIdle(running);
-      });
+      const approval = approver ? new CodexToolApproval(approver, opened.serverName) : null;
+      const opening: CodexChat = new CodexChat(
+        running,
+        opened.threadId,
+        onEvent,
+        () => {
+          launch.release();
+          this.open.delete(opening);
+          this.stopWhenIdle(running);
+        },
+        approval,
+      );
       chat = opening;
       this.open.add(chat);
       if (opened.threadId !== known) onEvent({ type: 'conversation', id: opened.threadId, model });

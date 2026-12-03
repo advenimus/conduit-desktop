@@ -17,6 +17,9 @@ import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete
 import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
 import { resumePoint } from '../services/chats/chat-record.js';
+import { chosenReach, type VaultReach } from '../services/chats/vault-reach.js';
+import { chatReaches } from '../services/chats/chat-reach.js';
+import { vaultNameOf } from '../services/vault-name.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
 import { readSettings, writeSettings } from './settings.js';
@@ -25,7 +28,7 @@ import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setApprovalMode' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
@@ -42,6 +45,8 @@ export interface ChatIpcDeps {
   /** The approval mode used last, as saved; undefined before any chat picked one. */
   lastApprovalMode(): unknown;
   rememberApprovalMode(mode: ApprovalMode): void;
+  /** The vaults a chat may be given: an open vault's name by id (null: not open), and each open chat's reach. */
+  reach?: { openVaultName(vaultId: string): string | null; of(chatId: string): VaultReach | null };
 }
 
 /** One row of the chat list, as the renderer shows it. */
@@ -108,6 +113,16 @@ function modelOf(raw: unknown): string {
   return model;
 }
 
+const NO_REACH = 'Vault reach cannot be set here.';
+
+function reachOf(raw: unknown, deps: ChatIpcDeps, current: VaultReach | null): VaultReach {
+  const reach = deps.reach;
+  if (!reach) throw new Error(NO_REACH);
+  // A vault the chat already reaches keeps its place while it is not open.
+  const kept = (id: string) => (current?.kind === 'chosen' ? current.vaults.find((v) => v.id === id)?.name ?? null : null);
+  return chosenReach(field(raw, 'reach'), (id) => reach.openVaultName(id) ?? kept(id));
+}
+
 function approvalModeOf(raw: unknown, name: string): ApprovalMode {
   const mode = field(raw, name);
   // savedMode reads anything it does not know as Ask; a request must name a mode exactly.
@@ -118,6 +133,7 @@ function approvalModeOf(raw: unknown, name: string): ApprovalMode {
 function startOptionsOf(raw: unknown, deps: ChatIpcDeps): ChatStartOptions {
   const options: ChatStartOptions = {};
   options.approvalMode = field(raw, 'approvalMode') === undefined ? savedChatMode(deps.lastApprovalMode()) : approvalModeOf(raw, 'approvalMode');
+  if (field(raw, 'reach') !== undefined) options.reach = reachOf(raw, deps, null);
   if (field(raw, 'model') !== undefined && field(raw, 'model') !== null) options.model = modelOf(raw);
   if (field(raw, 'context') !== undefined && field(raw, 'context') !== null) options.context = parseChatContext(field(raw, 'context'));
   return options;
@@ -283,6 +299,13 @@ function appDeps(): ChatIpcDeps {
     removeWorkFolder: (chatId) => removeChatWorkFolder(getDataDir(), chatId),
     now: () => Date.now(),
     sessions: { end: (chatId, close) => state.endChatSessions(chatId, close) },
+    reach: {
+      openVaultName: (vaultId) => {
+        const open = state.openVaults.get(vaultId);
+        return open === null ? null : vaultNameOf(open);
+      },
+      of: (chatId) => chatReaches.of(chatId),
+    },
     lastApprovalMode: () => readSettings().chat_approval_mode,
     rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
   };
@@ -295,6 +318,10 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
     const chatId = deps.host.start(provider, options);
     if (options.approvalMode) deps.rememberApprovalMode(options.approvalMode);
     return { chatId };
+  });
+  ipc.handle('chat_set_reach', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
   });
   ipc.handle('chat_set_approval_mode', async (_e, raw) => {
     const chatId = chatIdOf(raw);

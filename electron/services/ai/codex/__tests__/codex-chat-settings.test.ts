@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chatSettings, settingsProblems } from '../codex-chat-settings.js';
+import { chatSettings, codexApprovalMode, settingsProblems } from '../codex-chat-settings.js';
+import { TOOL_CLASSES } from '../../tool-classes.js';
 
 const SERVER = { command: 'node', args: ['/app/mcp/dist/index.js'], env: { CONDUIT_SOCKET_PATH: '/tmp/conduit.sock' } };
 
@@ -66,7 +67,23 @@ describe('Codex chat settings', () => {
       env: { CONDUIT_SOCKET_PATH: '/tmp/conduit.sock' },
       default_tools_approval_mode: 'prompt',
       tool_timeout_sec: 3600,
+      tools: expect.any(Object),
     });
+  });
+
+  it('set every tool of the class map to ask Conduit before each call, whatever its class, so the chat\'s mode decides in Conduit', () => {
+    const { serverName, params } = settings();
+    const tools = (params.config[`mcp_servers.${serverName}`] as { tools: Record<string, unknown> }).tools;
+    expect(Object.keys(tools).sort()).toEqual(Object.keys(TOOL_CLASSES).sort());
+    expect(tools.entry_info).toEqual({ approval_mode: 'prompt' });
+    expect(tools.entry_update_notes).toEqual({ approval_mode: 'prompt' });
+    expect(tools.credential_delete).toEqual({ approval_mode: 'prompt' });
+    expect(tools.secret_reveal).toEqual({ approval_mode: 'prompt' });
+    expect(new Set(Object.values(tools).map((t) => JSON.stringify(t)))).toEqual(new Set(['{"approval_mode":"prompt"}']));
+  });
+
+  it('never let Codex run a tool without asking, for any class', () => {
+    for (const toolClass of ['look', 'act', 'always-ask'] as const) expect(codexApprovalMode(toolClass)).toBe('prompt');
   });
 
   it('give Conduit\'s server a name none of the user\'s servers has', () => {

@@ -33,6 +33,7 @@ import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { chatApprovals } from './chats/chat-approvals.js';
+import { chatReaches } from './chats/chat-reach.js';
 import { claudeChatFactory, claudeChatResumer } from './chats/claude-chat-factory.js';
 import { askAgain } from './chats/restart-question.js';
 import { restartAnswers } from './chats/restart-answers.js';
@@ -221,8 +222,15 @@ export class AppState {
     this.backupAccount = { cloudSync: new CloudSyncService(this.authService, () => {}), localBackup: new LocalBackupService(() => {}) };
     followSessionEnds(this.mcpConnections, [this.terminalManager, this.rdpManager, this.vncManager, this.webManager, this.commandExecutor]);
 
+    // What a chat's questions say about a tool call, within the chat's vault reach, and the queue they wait in.
+    const chatToolApprovals = (chatId: string) => ({
+      describe: (tool: string, input: Record<string, unknown>) => describeToolCall(tool, input, this, chatReaches.of(chatId)),
+      asksItself: callAsksItself,
+      queue: this.approvalQueue,
+    });
+
     // Register engine adapters
-    const codexChats = appCodexChats(this.engineManager);
+    const codexChats = appCodexChats(this.engineManager, chatToolApprovals);
     this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
     const recorder = (this.chatRecorder = chatRecorder({
       store: appSavedChats,
@@ -230,11 +238,10 @@ export class AppState {
       scrub: () => openVaultsScrub(this.openVaults),
       now: () => Date.now(),
     }));
-    const describe = (tool: string, input: Record<string, unknown>) => describeToolCall(tool, input, this);
     const claudeChats = {
       mcpServerPath: () => this.engineManager.getMcpServerPath(),
       dataDir: () => this.getDataDir(),
-      approvals: () => ({ describe, asksItself: callAsksItself, queue: this.approvalQueue }),
+      approvals: chatToolApprovals,
     };
     this.chatHost = new ChatHost(
       {
@@ -254,9 +261,11 @@ export class AppState {
         now: () => Date.now(),
         // A session the user took over is theirs now, so a rewind leaves it open.
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
+        reaches: chatReaches,
+        // A question asked again is described within the chat's vault reach, as when it was first asked.
         askAgain: (chat, provider, question, emit, stopped) =>
           askAgain(
-            { describe, queue: this.approvalQueue, rules: chatApprovals, restart: restartAnswers, agentName: provider === 'claude' ? 'Claude' : 'Codex' },
+            { ...chatToolApprovals(chat.id), rules: chatApprovals, restart: restartAnswers, agentName: provider === 'claude' ? 'Claude' : 'Codex' },
             chat,
             question,
             emit,

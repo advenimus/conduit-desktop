@@ -8,9 +8,16 @@ import type { EngineManager } from './engine-manager.js';
 import { getDataDir, getEnvConfig, getSocketPath } from '../../env-config.js';
 import { agentSessionTokens } from '../../agent-session-tokens.js';
 import { findInstall } from '../providers/provider-check.js';
-import { CodexChats, type CodexChat } from '../codex/codex-chats.js';
+import { CodexChats, type CodexChat, type CodexChatsDeps } from '../codex/codex-chats.js';
 import { conduitMcpLaunch } from '../conduit-mcp-launch.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
+import { ChatToolApproval, type ChatToolApprovalDeps } from '../../chats/chat-tool-approval.js';
+import { toolCallPasses } from '../../chats/tool-call-passes.js';
+import { chatApprovals } from '../../chats/chat-approvals.js';
+import { restartAnswers } from '../../chats/restart-answers.js';
+
+/** What a chat's questions say about a tool call, and the queue they wait in, for the chat `chatId`. */
+export type CodexChatApprovals = (chatId: string) => Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
 
 /** Conduit's own folder for Codex chats, apart from the terminal agent's folder and the user's projects. */
 export const CODEX_CHAT_FOLDER = 'codex-chat';
@@ -42,8 +49,29 @@ function panelEvent(event: ChatEvent): ChatEngineEvent | null {
   }
 }
 
-/** Codex chats on the user's own Codex, in Conduit's own folder, each with Conduit's MCP server. */
-export function appCodexChats(engineManager: Pick<EngineManager, 'getMcpServerPath'>): CodexChats {
+/**
+ * A Codex chat's tool approval: Claude's, with the chat's session token in the same pass registry, its
+ * rules, and the answers given to questions asked again after a restart.
+ */
+export function codexToolApproval(approvals: CodexChatApprovals): NonNullable<CodexChatsDeps['toolApproval']> {
+  return (token, chat, emit) =>
+    new ChatToolApproval({
+      ...approvals(chat().id),
+      chat,
+      agentName: 'Codex',
+      passes: toolCallPasses.register(token, chat),
+      rules: chatApprovals,
+      emit,
+      restart: restartAnswers,
+    });
+}
+
+/**
+ * Codex chats on the user's own Codex, in Conduit's own folder, each with Conduit's MCP server. With
+ * `approvals`, a chat's tool calls go through its approval mode and questions like a Claude chat's,
+ * and its session token is the chat's in the main process; without, they are said no to.
+ */
+export function appCodexChats(engineManager: Pick<EngineManager, 'getMcpServerPath'>, approvals?: CodexChatApprovals): CodexChats {
   return new CodexChats({
     install: () => findInstall('codex'),
     chatFolder: path.join(getDataDir(), CODEX_CHAT_FOLDER),
@@ -58,6 +86,7 @@ export function appCodexChats(engineManager: Pick<EngineManager, 'getMcpServerPa
       };
     },
     tokens: agentSessionTokens,
+    ...(approvals ? { toolApproval: codexToolApproval(approvals) } : {}),
   });
 }
 

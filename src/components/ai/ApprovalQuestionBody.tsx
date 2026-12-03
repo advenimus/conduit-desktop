@@ -47,6 +47,8 @@ export interface Question {
   chat?: { id: string; name: string } | null;
   /** The approval mode that asked, when a chat's mode did. */
   mode?: "ask" | "ask_for_changes" | "full_auto";
+  /** True when an external agent asks: its name is only its own claim. */
+  self_declared?: boolean;
 }
 
 export const QUESTION_TITLES: Record<Question["detail"]["type"], string> = {

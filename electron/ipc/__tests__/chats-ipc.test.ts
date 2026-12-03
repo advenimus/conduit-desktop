@@ -31,6 +31,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setApprovalMode: vi.fn(),
+    setReach: vi.fn(),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
     rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),

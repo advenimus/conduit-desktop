@@ -231,3 +231,19 @@ describe("the pass covers the requests the MCP server sends for the call, and no
     expect(covers(call, 'terminal_send_keys', { type: 'TerminalWrite', payload: { session_id: 's-1', data: [108, 115, 13] } }, state)).toBe(true);
   });
 });
+
+describe('a question in a chat limited to chosen vaults', () => {
+  const ONLY_WORK = { kind: 'chosen', vaults: [{ id: 'lin-work', name: 'Work' }] } as const;
+
+  it('is never asked about a vault outside its reach: the call is refused with the reason', () => {
+    const { state } = setup();
+    const call = describeToolCall('entry_info', { id: 'entry-9', vault: 'Clinic' }, state, ONLY_WORK);
+    expect(call).toEqual({ kind: 'refused', message: expect.stringContaining('This chat cannot reach the vault "Clinic".') });
+  });
+
+  it('names only the vaults in its reach, as the request the chat then sends reaches them', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('entry_list', {}, state, ONLY_WORK)).vault).toEqual({ id: '/v/Work.conduit', name: 'Work' });
+    expect(asked(describeToolCall('entry_list', {}, state)).vault).toEqual({ id: '/v/Work.conduit\ntv-clinic', name: 'Work and Clinic' });
+  });
+});

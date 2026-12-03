@@ -65,6 +65,20 @@ describe('approval IPC', () => {
     expect(win.flashFrame).toHaveBeenCalledWith(true);
   });
 
+  it('tells notices outside the window of each question and its answer, with or without a window', () => {
+    const queue = new ApprovalQueue();
+    const outside = { asked: vi.fn(), answered: vi.fn() };
+    registerApprovalHandlers(
+      { queue, getMainWindow: () => null, onLocked: () => {}, onTeamVaultClosed: () => {}, clearScrubber: vi.fn(), outsideWindow: outside },
+      new FakeIpc(),
+    );
+    void queue.ask(QUESTION);
+    const [question] = queue.listPending();
+    expect(outside.asked).toHaveBeenCalledWith(question);
+    queue.answer(question.request_id, { choice: 'once' });
+    expect(outside.answered).toHaveBeenCalledWith(question.request_id, { choice: 'once' });
+  });
+
   it('takes the first answer, tells the window, and refuses a second', async () => {
     const win = fakeWindow();
     const { queue, ipc } = setup(win);

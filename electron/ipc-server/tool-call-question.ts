@@ -10,7 +10,8 @@ import { handlerAsksItself, toolRequest } from './request-classes.js';
 import { describeRequest, requestTarget } from './request-detail.js';
 import { requestAsset } from './request-asset.js';
 import type { RequestVault, RequestVaultState } from './request-vault.js';
-import { chooseVaultOf } from './session-vault.js';
+import { chooseVaultInReach } from './chat-vault-reach.js';
+import type { VaultReach } from '../services/chats/vault-reach.js';
 import { takenOverRefusal, type TakenOverLookup } from './taken-over.js';
 
 type Payload = Record<string, unknown>;
@@ -52,13 +53,14 @@ function entryName(reached: RequestVault<unknown>, entryId: string): string | nu
 /** What a chat's question reads: the open vaults and sessions, and which sessions the user took over. */
 export type ToolCallState = RequestVaultState & TakenOverLookup;
 
-export function describeToolCall(tool: string, input: Payload, state: ToolCallState): DescribedCall {
+/** `reach`: the vaults the asking chat can reach; null: every open vault. */
+export function describeToolCall(tool: string, input: Payload, state: ToolCallState, reach: VaultReach | null = null): DescribedCall {
   const toolClass = toolCallClass(tool, input);
   const request = requestOfCall(tool, input);
   // The main process would refuse it, so the user is never asked about it.
   const takenOver = takenOverRefusal(request, state);
   if (takenOver) return { kind: 'refused', message: takenOver.payload.message };
-  const resolution = chooseVaultOf(request, state);
+  const resolution = chooseVaultInReach(request, state, reach);
   if (resolution.kind === 'refused') return { kind: 'refused', message: String((resolution.response.payload as { message?: unknown }).message) };
   const reached = resolution.vault;
   const detail = describeRequest(request, toolClass, {

@@ -4,7 +4,7 @@
 // requests are routed to each chat by threadId.
 
 import { spawn } from 'node:child_process';
-import { answerServerRequest } from './codex-server-requests.js';
+import { answerServerRequest, type ServerRequestReply } from './codex-server-requests.js';
 import { chatSettings, CodexSettingsError, settingsProblems, type ConduitServer } from './codex-chat-settings.js';
 import { CodexRpc, CodexRpcError } from './codex-rpc.js';
 
@@ -15,9 +15,15 @@ export const CODEX_CLIENT_INFO = { name: 'conduit', title: 'Conduit', version: '
 
 export interface ThreadListener {
   notification(method: string, params: Params): void;
-  /** A question Codex asked, already answered; `notice` is what to tell the user, if anything. */
-  answered(notice: string | null): void;
+  /** A request Codex sent about the thread; the answer may wait on the user. */
+  serverRequest(method: string, params: Params, id: number | string): ServerRequestReply | Promise<ServerRequestReply>;
   exit(): void;
+}
+
+/** A thread open with Conduit's settings, and the name Conduit's server has in it (null when none is attached). */
+export interface OpenedThread {
+  threadId: string;
+  serverName: string | null;
 }
 
 export interface ThreadSetup {
@@ -61,10 +67,9 @@ export class CodexAppServer {
     });
     this.rpc = new CodexRpc(child, {
       notification: (method, params) => this.threads.get(String(params.threadId))?.notification(method, params),
-      serverRequest: (method, params) => {
-        const answer = answerServerRequest(method, params);
-        this.threads.get(String(params.threadId))?.answered(answer.notice);
-        return answer.reply;
+      serverRequest: (method, params, id) => {
+        const listener = this.threads.get(String(params.threadId));
+        return listener ? listener.serverRequest(method, params, id) : answerServerRequest(method, params).reply;
       },
       exit: () => {
         for (const listener of [...this.threads.values()]) listener.exit();
@@ -98,26 +103,26 @@ export class CodexAppServer {
     };
   }
 
-  async startThread(setup: ThreadSetup): Promise<string> {
+  async startThread(setup: ThreadSetup): Promise<OpenedThread> {
     return this.threadWithSettings('thread/start', {}, setup);
   }
 
   /** Resumes a saved thread with the full settings, then reads its turns (a running turn comes back interrupted). */
-  async resumeThread(threadId: string, setup: ThreadSetup): Promise<{ threadId: string; turns: CodexTurn[] }> {
-    let id: string;
+  async resumeThread(threadId: string, setup: ThreadSetup): Promise<OpenedThread & { turns: CodexTurn[] }> {
+    let opened: OpenedThread;
     try {
-      id = await this.threadWithSettings('thread/resume', { threadId, excludeTurns: true }, setup, 'continue');
+      opened = await this.threadWithSettings('thread/resume', { threadId, excludeTurns: true }, setup, 'continue');
     } catch (err) {
       if (!(err instanceof CodexRpcError)) throw err;
       throw new CodexRpcError(`Codex could not open this chat's conversation again, so the chat cannot continue (${err.message}). Start a new chat to carry on.`);
     }
-    return { threadId: id, turns: await this.listTurns(id) };
+    return { ...opened, turns: await this.listTurns(opened.threadId) };
   }
 
   /** A new thread holding the history up to `lastTurnId`; the original keeps every turn. */
-  async forkThread(threadId: string, lastTurnId: string, setup: ThreadSetup): Promise<{ threadId: string; turns: CodexTurn[] }> {
-    const id = await this.threadWithSettings('thread/fork', { threadId, lastTurnId, excludeTurns: true }, setup);
-    return { threadId: id, turns: await this.listTurns(id) };
+  async forkThread(threadId: string, lastTurnId: string, setup: ThreadSetup): Promise<OpenedThread & { turns: CodexTurn[] }> {
+    const opened = await this.threadWithSettings('thread/fork', { threadId, lastTurnId, excludeTurns: true }, setup);
+    return { ...opened, turns: await this.listTurns(opened.threadId) };
   }
 
   /** The thread's latest turns, newest first (the first page only). */
@@ -145,13 +150,13 @@ export class CodexAppServer {
     return Object.keys(record(record(answer.config).mcp_servers));
   }
 
-  private async threadWithSettings(method: string, extra: Params, setup: ThreadSetup, refused: 'start' | 'continue' = 'start'): Promise<string> {
-    const { params } = chatSettings({ ...setup, userMcpServers: await this.userMcpServers(setup.cwd) });
+  private async threadWithSettings(method: string, extra: Params, setup: ThreadSetup, refused: 'start' | 'continue' = 'start'): Promise<OpenedThread> {
+    const { params, serverName } = chatSettings({ ...setup, userMcpServers: await this.userMcpServers(setup.cwd) });
     const answer = await this.rpc.request(method, { ...extra, ...params });
     const problems = settingsProblems(answer);
     if (problems.length > 0) {
       throw new CodexSettingsError(`Codex did not take Conduit's settings for this chat, so the chat did not ${refused}: ${problems.join('; ')}.`);
     }
-    return String(record(record(answer).thread).id);
+    return { threadId: String(record(record(answer).thread).id), serverName };
   }
 }
