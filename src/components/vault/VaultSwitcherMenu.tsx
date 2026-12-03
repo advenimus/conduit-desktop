@@ -12,6 +12,7 @@ import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
 import { openVaultFile } from "./open-vault-file";
 import { openTeamVault } from "./open-team-vault";
+import { confirmVaultLock } from "../../stores/lockWarningStore";
 import { Menu, MenuHeader, MenuSeparator, cx } from "../ui";
 
 interface VaultMenuRowProps extends ComponentPropsWithRef<"button"> {
@@ -96,6 +97,8 @@ export default function VaultSwitcherMenu({ onClose, align = "left" }: VaultSwit
   const handleLock = async () => {
     onClose();
     if (activeVaultId === null) return;
+    const front = openVaults.find((v) => v.id === activeVaultId);
+    if (!(await confirmVaultLock(activeVaultId, front?.displayName || front?.name || "this vault"))) return;
     await useVaultStore.getState().lockOneVault(activeVaultId);
     useEntryStore.setState({ entries: [], folders: [] });
     const { useAiStore } = await import("../../stores/aiStore");

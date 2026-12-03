@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useEntryStore } from "../../stores/entryStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import { confirmVaultLock } from "../../stores/lockWarningStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
 import { openVaultFile } from "../vault/open-vault-file";
 import { openTeamVault } from "../vault/open-team-vault";
@@ -46,13 +47,14 @@ export function expandKeyOf(vault: PanelVault): string | null {
 
 export async function lockSection(vault: PanelVault): Promise<void> {
   if (vault.vaultId === null || isUnreportedId(vault.vaultId)) return;
+  if (!(await confirmVaultLock(vault.vaultId, vault.name))) return;
   await useVaultStore.getState().lockOneVault(vault.vaultId);
   const { useAiStore } = await import("../../stores/aiStore");
   useAiStore.getState().resetConversationState();
 }
 
 /** Personal vaults ask for their password or Touch ID; team vaults for the device's team key. */
-export async function unlockSection(vault: PanelVault): Promise<void> {
+export async function unlockSection(vault: Pick<PanelVault, "kind" | "name" | "path" | "teamVaultId">): Promise<void> {
   if (vault.kind === "team" && vault.teamVaultId) await openTeamVault({ id: vault.teamVaultId, name: vault.name });
   else if (vault.path) await openVaultFile(vault.path);
 }

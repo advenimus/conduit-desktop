@@ -4,14 +4,15 @@
  * releases the lease. A soft lock (another device took the vault over) clears the key and stops
  * that vault's backups but leaves open terminals, RDP, VNC, web sessions and running commands
  * alone. Each open vault has its own backups, and a lock stops only the locked vault's. The chat
- * store follows the vault unlocked last (state.chatStoreVault) and locks with it.
+ * store follows the vault unlocked last (state.chatStoreVault) and locks with it. Every lock first
+ * tells the chats using the vault (vault-events), while its sessions are still open.
  */
 
 import type { AppState } from '../services/state.js';
 import type { LockedReason } from '../services/vault-session/host.js';
 import type { PersonalVaultObject } from '../services/sync/app-sync-manager.js';
 import { vaultRefOf } from '../services/vault-lock-scope.js';
-import { emitPersonalLocked, type LockCause } from './vault-events.js';
+import { emitPersonalLocked, emitVaultsLocking, type LockCause } from './vault-events.js';
 
 /** The AppState members the lock flows touch (tests pass fakes). */
 export type LockFlowState = Pick<AppState, 'chatStore' | 'chatStoreVault' | 'appSync' | 'closeSessionsOf' | 'setPersonalLockReasonOf' | 'stopBackupsOf'>;
@@ -33,8 +34,10 @@ function teardownVault(state: LockFlowState, vault: Vault): void {
 
 /** Closes the sessions recorded against these personal vaults (by lineage id, their registry id). */
 async function closeSessionsQuietly(state: LockFlowState, lineageIds: readonly string[]): Promise<void> {
+  const vaults = lineageIds.map((id) => vaultRefOf({ id, kind: 'personal' }));
+  emitVaultsLocking({ vaults, cause: 'locked' });
   try {
-    await state.closeSessionsOf(lineageIds.map((id) => vaultRefOf({ id, kind: 'personal' })));
+    await state.closeSessionsOf(vaults);
   } catch (err) {
     // The vault still locks: a session that fails to close must not keep the key in memory.
     console.error('[vault] closing sessions before lock failed', { name: errName(err) });
@@ -71,6 +74,8 @@ export async function lockPersonalVaults(state: LockFlowState, cause: LockCause 
 
 /** Displaced by another device: that vault's key and backups go; open sessions keep running. */
 export function softLockVault(state: LockFlowState, vault: Vault, reason: LockedReason): void {
+  const held = state.appSync.heldVaults().find((h) => h.vault === vault);
+  if (held) emitVaultsLocking({ vaults: [vaultRefOf({ id: held.lineageId, kind: 'personal' })], cause: reason });
   teardownVault(state, vault);
   vault.lock();
   state.setPersonalLockReasonOf(vault, reason);

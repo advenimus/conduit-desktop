@@ -1,9 +1,9 @@
 // What a saved chat was doing when its record ends. A chat whose record ends in the middle of a
 // reply, or with a question waiting, was working when Conduit closed (a quit or a crash): it shows
-// paused, and nothing carries on until the user continues it. Pure, like chat-events, so both sides
-// share it.
+// paused, and nothing carries on until the user continues it. A chat a vault lock paused waits the
+// same way, until the user sends again. Pure, like chat-events, so both sides share it.
 
-import { applyChatEvents, newTranscript, type AgentBlock, type ChatEvent } from './chat-events.js';
+import { applyChatEvents, newTranscript, type AgentBlock, type ChatEvent, type PausedVault, type VaultLockCause } from './chat-events.js';
 import { bareToolName, openedSessionId } from './chat-sessions.js';
 
 /** A question that was waiting when the chat paused, as it was asked. */
@@ -16,10 +16,52 @@ export interface PausedSession {
   readonly name: string | null;
 }
 
+/** The vault lock that paused a chat. */
+export interface VaultPause {
+  readonly vault: PausedVault;
+  readonly cause: VaultLockCause;
+}
+
 export interface PausedChat {
   /** Questions still waiting in the reply that was running, oldest first: they are asked again. */
   readonly questions: readonly PausedQuestion[];
+  /** The sessions that closed: all it had open after a restart, those in the locked vault after a lock. */
   readonly sessions: readonly PausedSession[];
+  /** Present when a vault lock paused the chat rather than Conduit closing. */
+  readonly lock?: VaultPause;
+}
+
+const CAUSES: ReadonlySet<string> = new Set<VaultLockCause>(['locked', 'open_elsewhere', 'not_owner', 'update_required']);
+
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+
+function readVault(raw: unknown): PausedVault | null {
+  const v = raw as Record<string, unknown> | null;
+  if (typeof v !== 'object' || v === null || !isText(v.id) || typeof v.name !== 'string') return null;
+  if (v.kind !== 'personal' && v.kind !== 'team') return null;
+  if (v.path !== null && typeof v.path !== 'string') return null;
+  return { id: v.id, name: v.name, kind: v.kind, path: v.path };
+}
+
+function readClosed(raw: unknown): PausedSession[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((s: { id?: unknown; name?: unknown } | null) =>
+    typeof s === 'object' && s !== null && isText(s.id) && typeof s.name === 'string' ? [{ id: s.id, name: s.name }] : [],
+  );
+}
+
+/** The vault lock that paused the chat, when no message was sent after it; read from disk, so checked. */
+function lockPauseAtEnd(events: readonly ChatEvent[]): { pause: VaultPause; closed: PausedSession[] } | null {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i];
+    if (event.type === 'user_message') return null;
+    if (event.type !== 'paused') continue;
+    const vault = readVault(event.vault);
+    if (vault === null) return null;
+    const cause = CAUSES.has(event.cause) ? event.cause : 'locked';
+    return { pause: { vault, cause }, closed: readClosed(event.closed) };
+  }
+  return null;
 }
 
 /** Events that happen only while a reply runs. */
@@ -48,9 +90,9 @@ function runningReplyStart(events: readonly ChatEvent[]): number {
   return working ? 0 : -1;
 }
 
-/** The record ends while a reply was running: the last thing that tells is part of a reply. */
+/** The record ends while a reply was running (the last thing that tells is part of a reply), or paused by a vault lock. */
 export function workingAtEnd(events: readonly ChatEvent[]): boolean {
-  return runningReplyStart(events) !== -1;
+  return runningReplyStart(events) !== -1 || lockPauseAtEnd(events) !== null;
 }
 
 function openQuestions(reply: readonly ChatEvent[]): PausedQuestion[] {
@@ -84,6 +126,9 @@ function openSessions(events: readonly ChatEvent[]): PausedSession[] {
 
 /** What a chat that was working when its record ends says; null for a chat that was not. */
 export function pausedChat(events: readonly ChatEvent[]): PausedChat | null {
+  // Its questions were taken down with the lock; none is asked again.
+  const locked = lockPauseAtEnd(events);
+  if (locked !== null) return { questions: [], sessions: locked.closed, lock: locked.pause };
   const start = runningReplyStart(events);
   if (start === -1) return null;
   return { questions: openQuestions(events.slice(start)), sessions: openSessions(events) };

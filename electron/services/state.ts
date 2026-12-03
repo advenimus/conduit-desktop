@@ -34,6 +34,10 @@ import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.j
 import { ChatHost } from './chats/chat-host.js';
 import { chatApprovals } from './chats/chat-approvals.js';
 import { chatReaches } from './chats/chat-reach.js';
+import { chatVaultActs } from './chats/chat-vault-acts.js';
+import { appVaultLockPause, isVaultOpenIn } from './chats/app-vault-lock-pause.js';
+import { pauseChatsUsing } from './chats/vault-lock-pause.js';
+import { onVaultsLocking } from '../ipc/vault-events.js';
 import { claudeChatFactory, claudeChatResumer } from './chats/claude-chat-factory.js';
 import { askAgain } from './chats/restart-question.js';
 import { restartAnswers } from './chats/restart-answers.js';
@@ -262,6 +266,8 @@ export class AppState {
         // A session the user took over is theirs now, so a rewind leaves it open.
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
         reaches: chatReaches,
+        isVaultOpen: (vaultId) => isVaultOpenIn(this.openVaults, vaultId),
+        ended: (chatId) => chatVaultActs.end(chatId),
         // A question asked again is described within the chat's vault reach, as when it was first asked.
         askAgain: (chat, provider, question, emit, stopped) =>
           askAgain(
@@ -274,6 +280,8 @@ export class AppState {
       },
       chatApprovals,
     );
+    // Every lock tells this first, while the vault's sessions are still open: the chats using it pause.
+    onVaultsLocking(({ vaults, cause }) => void pauseChatsUsing(appVaultLockPause(this), vaults, cause));
 
     // Wire MCP gatekeeper to auth state changes
     this.authService.onStateChange((authState) => {
@@ -376,7 +384,7 @@ export class AppState {
   /** Whether each chat's agent is working, which its sessions' idle close waits on. */
   private followChatAgent({ chatId, event }: ChatEventEnvelope): void {
     if (event.type === 'user_message') this.chatSessionIdle.agentWorking(chatId);
-    else if (event.type === 'turn_ended' || event.type === 'ended') this.chatSessionIdle.agentDone(chatId);
+    else if (event.type === 'turn_ended' || event.type === 'ended' || event.type === 'paused') this.chatSessionIdle.agentDone(chatId);
   }
 
   /** A chat was archived or deleted: its sessions close, or stay open as manual sessions. */

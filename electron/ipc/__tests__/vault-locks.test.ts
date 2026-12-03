@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hasVaultToLock, lockOneVault, lockOpenVaults, lockTeamVault } from '../vault-locks.js';
-import { onPersonalLocked, type LockedEvent } from '../vault-events.js';
+import { onPersonalLocked, onVaultsLocking, type LockedEvent } from '../vault-events.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -181,6 +181,14 @@ describe('locking the team vault', () => {
     expect(s.teamVaultManager.openVaultIds()).toEqual(['tv-1']);
     expect(await lockTeamVault(s as never, 'tv-1')).toBe(true);
     expect(s.teamVaultManager.openVaultIds()).toEqual([]);
+  });
+
+  it('tells the chats using it first, while its sessions are still open', async () => {
+    const s = fakeState({ team: ['tv-1', 'tv-2'] });
+    const stop = onVaultsLocking(({ vaults, cause }) => void s.calls.push(`locking:${cause}:${vaults.map((v) => `${v.kind}/${v.vaultId}`).join(',')}`));
+    await lockTeamVault(s as never, 'tv-2');
+    stop();
+    expect(s.calls).toEqual(['locking:locked:team/tv-2', sessions(T('tv-2')), 'team.close:tv-2']);
   });
 
   it('still closes the vault when a session fails to close, and logs only the error name', async () => {

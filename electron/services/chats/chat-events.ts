@@ -5,6 +5,7 @@
 import type { ApprovalMode } from '../ai/approval-mode-name.js';
 import { rewound, switchedBack } from './chat-rewind.js';
 import { ALL_OPEN_VAULTS, readReach, type VaultReach } from './vault-reach.js';
+import { pausedLine } from './vault-pause-note.js';
 
 export type { VaultReach };
 
@@ -74,7 +75,25 @@ export type ChatEvent =
   /** The hidden part `id` shows again and the agent remembers it; what followed its marker becomes that part. */
   | { type: 'switched_back'; id: string; at: number }
   /** Which open vaults the chat can reach, when it starts limited and whenever it changes. */
-  | { type: 'vault_reach'; reach: VaultReach };
+  | { type: 'vault_reach'; reach: VaultReach }
+  /**
+   * A vault the chat used locked: the chat stopped and waits for Continue. `closed` names its sessions
+   * in that vault that closed with it (none when another device took the vault: they stay up).
+   */
+  | { type: 'paused'; reason: 'vault_locked'; vault: PausedVault; cause: VaultLockCause; closed: { id: string; name: string }[] };
+
+/** The vault a chat paused for: enough to name it and to unlock it again from the chat. */
+export interface PausedVault {
+  /** Its id among the open vaults: a personal vault's lineage id, a team vault's id. */
+  id: string;
+  name: string;
+  kind: 'personal' | 'team';
+  /** A personal vault's file. */
+  path: string | null;
+}
+
+/** 'locked': a lock here (the user, idle, screen lock, sign-out); the others: the vault locked here because of what happened elsewhere. */
+export type VaultLockCause = 'locked' | 'open_elsewhere' | 'not_owner' | 'update_required';
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -256,6 +275,8 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return switchedBack(t, event);
     case 'asset_allowed':
       return t;
+    case 'paused':
+      return withMessage({ ...t, running: false, ended: true }, { role: 'note', tone: 'info', text: pausedLine(event) });
   }
 }
 

@@ -154,6 +154,35 @@ describe('vault access proxy', () => {
   });
 });
 
+describe('the chats are told before a vault locks, while its sessions are still open', () => {
+  async function told(run: (s: ReturnType<typeof fakeState>) => unknown, flags: FakeFlags = {}) {
+    const { onVaultsLocking } = await import('../vault-events.js');
+    const s = fakeState(flags);
+    const stop = onVaultsLocking(({ vaults, cause }) => void s.calls.push(`locking:${cause}:${vaults.map((v) => `${v.kind}/${v.vaultId}`).join(',')}`));
+    try {
+      await run(s);
+    } finally {
+      stop();
+    }
+    return s.calls;
+  }
+
+  it('a manual lock of one vault tells them first, naming only that vault', async () => {
+    const calls = await told((s) => lockPersonalVaultOf(asFlow(s), 'lin-A'), { held: ['A', 'B'] });
+    expect(calls.slice(0, 2)).toEqual(['locking:locked:personal/lin-A', 'closeSessionsOf:[{"kind":"personal","vaultId":"lin-A"}]']);
+  });
+
+  it('a lock of every personal vault tells them first, naming each', async () => {
+    const calls = await told((s) => lockPersonalVaults(asFlow(s)), { held: ['A', 'B'] });
+    expect(calls[0]).toBe('locking:locked:personal/lin-A,personal/lin-B');
+  });
+
+  it('another device taking a vault tells them why, before the key goes, and closes no session', async () => {
+    const calls = await told((s) => softLockVault(asFlow(s), s.vaults.B as never, 'open_elsewhere'), { held: ['A', 'B'] });
+    expect(calls).toEqual(['locking:open_elsewhere:personal/lin-B', 'B.setOnMutation(null)', 'B.backups.stop', 'B.lock']);
+  });
+});
+
 describe('lock result and notice (docs/AUTO_UNLOCK.md 4.6)', () => {
   it('returns whether it locked something and tells listeners with the cause and the files', async () => {
     const { onPersonalLocked } = await import('../vault-events.js');

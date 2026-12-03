@@ -815,9 +815,100 @@ async function restartShowsPaused(ctx) {
   ctx.step('a chat Conduit closed under came back paused, asked its question again on Continue and ran the call once');
 }
 
-const PENDING = [
-  ['lock-vault-in-use', 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on', 'needs locking a vault that chats are using'],
-];
+const WORK_LOCK = `[data-cv-vault-section][data-cv-vault-name="Work"] [data-cv-vault-lock]`;
+const UNLOCK_PASSWORD = 'input[placeholder="Enter master password"]';
+const UNLOCK_SUBMIT = '[data-dialog-content] form button[type=submit]';
+
+/**
+ * Two vaults open, a Claude chat limited to Work waits on a question about Work. Locking Work from the
+ * Vaults panel warns first and names the chat; Cancel keeps it open. Going ahead pauses the chat: the
+ * question goes, the chat says Work is locked and offers Unlock, the list shows it Paused, and its
+ * Claude process stops. Unlocking Work from the chat offers Continue, which tells the agent the vault
+ * was locked and is open again; the agent calls again, is asked, and the call runs.
+ */
+async function lockVaultInUse(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
+  const device = await ctx.launchDevice('ch15', { env: standIns.env });
+  await ctx.flows.enterLocalMode(device);
+  const dir = path.dirname(vaultAt(ctx, 'ch15'));
+  const workFile = path.join(dir, 'Work.conduit');
+  await ctx.flows.createVault(device, workFile, PASSWORD);
+  await ctx.ui.invoke(device, 'vault_create', { filePath: path.join(dir, 'Clinic.conduit'), masterPassword: PASSWORD });
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
+  await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
+  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+
+  const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
+  ctx.check(/Vault\s+Work/.test(first.text), `the question names Work: ${JSON.stringify(first.text)}`);
+  const [{ chatId }] = (await ctx.ui.invoke(device, 'chat_list')).chats;
+  const launches = () => standIns.claude.state().log.filter((l) => l.kind === 'launch');
+
+  await ctx.ui.clickSelector(device, WORK_LOCK);
+  const warning = await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning before locking Work' });
+  ctx.check(warning.includes('1 chat is using this vault right now.') && warning.includes('Call echo with survives?'), `the warning names the chat: ${JSON.stringify(warning)}`);
+  await ctx.shot(device, 'lock-vault-warning');
+  await ctx.ui.clickText(device, 'Cancel', { exact: true, selector: `${DIALOG} button` });
+  const stillOpen = (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.map((v) => v.displayName);
+  ctx.checkEqual(stillOpen.sort(), ['Clinic', 'Work'], 'Cancel left Work open');
+  ctx.check((await questionCard(device)) !== null, 'Cancel left the question waiting');
+
+  await ctx.ui.clickSelector(device, WORK_LOCK);
+  await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning again' });
+  await ctx.ui.clickText(device, 'Lock and pause 1 chat', { exact: true, selector: `${DIALOG} button` });
+  const banner = await ctx.ui.waitFor(async () => {
+    const text = await textOf(device, PAUSED);
+    return text?.includes('Paused because Work is locked') ? text : null;
+  }, { label: 'the chat paused because Work is locked' });
+  ctx.check(banner.includes('Unlock Work to carry on.'), `the paused chat says how to carry on: ${JSON.stringify(banner)}`);
+  ctx.checkEqual((await ctx.ui.invoke(device, 'open_vaults_list')).vaults.map((v) => v.displayName), ['Clinic'], 'Work locked; Clinic stays open');
+  ctx.checkEqual(await questionCard(device), null, 'the question about Work was taken down');
+  ctx.checkEqual(await pendingQuestions(device), [], 'nothing waits in the approval queue');
+  ctx.checkEqual((await chatState(device)).status, 'paused', 'the chat header says Paused');
+  ctx.check((await chatState(device)).notes.some((n) => n.startsWith('Work was locked, so this chat paused.')), 'the chat says where it paused');
+  await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'chat_list')).chats.find((c) => c.chatId === chatId)?.paused === true, { label: 'the chat listed as paused' });
+  const row = await ctx.ui.waitFor(async () => {
+    const found = (await chatList(device)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.id === chatId);
+    return found?.activity === 'paused' ? found : null;
+  }, { label: 'the chat list showing the chat Paused' });
+  ctx.checkEqual(row.group, 'working', 'the list shows it in Working now as Paused');
+  ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'hostQuits').length, 1, 'the chat\'s Claude process stopped with the pause');
+  await ctx.shot(device, 'chat-paused-vault-locked');
+
+  await ctx.ui.clickText(device, 'Unlock Work', { exact: true, selector: `${PAUSED} button` });
+  await ctx.ui.waitForText(device, 'Unlock Vault');
+  await ctx.ui.typeInto(device, UNLOCK_PASSWORD, PASSWORD);
+  await ctx.ui.clickSelector(device, UNLOCK_SUBMIT);
+  await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.some((v) => v.displayName === 'Work'), { label: 'Work open again' });
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  const reopened = await ctx.ui.waitFor(async () => {
+    const text = await textOf(device, PAUSED);
+    return text?.includes('Work is open again.') ? text : null;
+  }, { label: 'the paused chat seeing Work open again' });
+  ctx.check(reopened.includes('Paused because Work was locked'), `the banner says Work was locked: ${JSON.stringify(reopened)}`);
+  ctx.checkEqual(launches().length, 1, 'nothing carried on by itself after the unlock');
+  await ctx.shot(device, 'chat-paused-vault-open-again');
+
+  await ctx.ui.clickText(device, 'Continue', { exact: true, selector: `${PAUSED} button` });
+  const again = await ctx.ui.waitFor(() => questionCard(device), { label: 'the agent asking again after Continue' });
+  ctx.check(again.text.includes('survives?'), `the agent called again and was asked: ${JSON.stringify(again.text)}`);
+  ctx.checkEqual(launches().length, 2, 'Continue started one Claude process');
+  ctx.check((await ctx.ui.bodyText(device)).includes('Conduit told the agent the vault was locked'), 'the Continue message says Conduit told the agent');
+  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.waitFor(async () => (await toolOutputs(device)).includes('echo: survives?') && (await chatState(device))?.status === 'ready', { label: 'the call run after Continue' });
+  await ctx.shot(device, 'chat-continued-after-unlock');
+
+  const saved = await ctx.ui.invoke(device, 'chat_saved_latest');
+  const told = saved.chat?.events.filter((e) => e.type === 'user_message').map((e) => e.text);
+  ctx.checkEqual(told, ['Call echo with survives?', 'Continue'], 'the saved chat shows Continue as the message that carried on');
+  const kinds = saved.chat?.events.filter((e) => ['paused', 'question_taken_down'].includes(e.type)).map((e) => e.type);
+  ctx.checkEqual(kinds, ['paused', 'question_taken_down'], 'the saved chat holds the pause and the question taken down');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step('locking a vault a chat used warned, paused the chat and took its question down; unlocking and Continue carried it on');
+}
+
+const PENDING = [];
 
 export default {
   id: 'chats',
@@ -906,6 +997,12 @@ export default {
       title: 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue',
       needsBackend: false,
       run: onProviderStandIns(restartShowsPaused),
+    },
+    {
+      id: 'lock-vault-in-use',
+      title: 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on',
+      needsBackend: false,
+      run: onProviderStandIns(lockVaultInUse),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],
