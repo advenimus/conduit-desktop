@@ -1,5 +1,5 @@
 /**
- * Amber banner shown in the sidebar when the user has pending team invitations.
+ * Amber banner shown in the vault panel when the user has pending team invitations.
  * Polls every 5 minutes for new invitations.
  */
 

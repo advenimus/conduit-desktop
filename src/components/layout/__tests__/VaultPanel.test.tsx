@@ -170,8 +170,9 @@ describe("VaultPanel header", () => {
     expect(useShellStore.getState().vaultsOpen).toBe(false);
   });
 
-  it("in the rail, keeps the controls on a plain row with no hide button", () => {
+  it("in the rail, keeps the controls on a plain row with no title and no hide button, since the rail's switch names it", () => {
     setup({ placement: "rail" });
+    expect(within(header()).queryByText("Vaults")).toBeNull();
     expect(header().hasAttribute("data-cv-titlebar")).toBe(false);
     expect(header().hasAttribute("data-cv-pane-header")).toBe(false);
     expect(screen.queryByRole("button", { name: "Hide vaults" })).toBeNull();
