@@ -181,6 +181,27 @@ describe("locking", () => {
     await useVaultStore.getState().lockOneVault("lineage-1");
     expect(useSessionStore.getState().sessions.map((s) => s.id)).not.toContain("ssh-1");
   });
+
+  it.each([
+    ["personal", WORK],
+    ["team", CLINIC],
+  ])("locking the last open vault (%s) shows the hub", async (_kind, vault) => {
+    reportOf([vault], vault.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    useVaultStore.getState().setShowVaultHub(false);
+    reportOf([], null);
+    await useVaultStore.getState().lockOneVault(vault.id);
+    expect(useVaultStore.getState().showVaultHub).toBe(true);
+  });
+
+  it("locking one vault while another stays open keeps the main screen", async () => {
+    reportOf([WORK, CLINIC], CLINIC.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    useVaultStore.getState().setShowVaultHub(false);
+    reportOf([WORK], WORK.id);
+    await useVaultStore.getState().lockOneVault("tv-1");
+    expect(useVaultStore.getState().showVaultHub).toBe(false);
+  });
 });
 
 describe("team vault open and close", () => {
