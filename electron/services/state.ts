@@ -30,7 +30,7 @@ import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { EngineManager } from './ai/engines/engine-manager.js';
 import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
-import { codexChatFactory } from './chats/codex-chat-factory.js';
+import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
@@ -50,6 +50,9 @@ import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } f
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { followSessionEnds } from './session-ends.js';
 import { SessionDrivers } from './session-drivers.js';
+import { ChatSessionIdle } from './chat-session-idle.js';
+import { endChatSessions } from './chat-sessions-end.js';
+import type { ChatEventEnvelope } from './chats/chat-events.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
 import { lockWhenAccountEnds } from '../ipc/sign-out-lock.js';
@@ -89,6 +92,14 @@ export class AppState {
   readonly mcpConnections = new SessionRegistry();
   /** Who drives each open session: its agent, or the user after Take over. */
   readonly sessionDrivers = new SessionDrivers(this.mcpConnections);
+  /** Closes a chat's sessions once its agent is done and nobody touched them for a while. */
+  readonly chatSessionIdle = new ChatSessionIdle({
+    records: this.mcpConnections,
+    drivers: this.sessionDrivers,
+    close: (sessionId) => {
+      this.closeSessions([sessionId]).catch((err) => console.error('[sessions] an idle chat session did not close', err));
+    },
+  });
   chatStore: ChatStore;
   terminalManager: TerminalManager;
   webManager: WebSessionManager;
@@ -227,11 +238,13 @@ export class AppState {
       },
       (envelope) => {
         recorder.record(envelope);
+        this.followChatAgent(envelope);
         const win = getMainWindow();
         if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, envelope);
       },
       randomUUID,
       recorder.started,
+      { codex: codexChatResumer(codexChats) },
       {
         now: () => Date.now(),
         // A session the user took over is theirs now, so a rewind leaves it open.
@@ -335,6 +348,17 @@ export class AppState {
   /** The open personal vault of a lineage id (open or soft-locked), or null. */
   personalVaultOf(lineageId: string): ConduitVault | null {
     return (this.appSync.heldVaults().find((h) => h.lineageId === lineageId)?.vault as ConduitVault | undefined) ?? null;
+  }
+
+  /** Whether each chat's agent is working, which its sessions' idle close waits on. */
+  private followChatAgent({ chatId, event }: ChatEventEnvelope): void {
+    if (event.type === 'user_message') this.chatSessionIdle.agentWorking(chatId);
+    else if (event.type === 'turn_ended' || event.type === 'ended') this.chatSessionIdle.agentDone(chatId);
+  }
+
+  /** A chat was archived or deleted: its sessions close, or stay open as manual sessions. */
+  async endChatSessions(chatId: string, close: boolean): Promise<void> {
+    await this.closeSessions(endChatSessions(this.mcpConnections, this.sessionDrivers, chatId, close));
   }
 
   /** Close all active sessions across every session manager. */

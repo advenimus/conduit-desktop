@@ -52,6 +52,15 @@ export interface ProviderChatOptions {
 
 export type ProviderChatFactory = (chatId: string, emit: (event: ChatEvent) => void, options: ProviderChatOptions) => ProviderChat;
 
+/** Where a saved chat picks up: its provider's conversation id and model, from its last `conversation` event. */
+export interface ProviderChatResume {
+  conversationId: string;
+  model: string | null;
+}
+
+/** Opens a saved chat's conversation again with the provider; rejects with a message for the user when it cannot. */
+export type ProviderChatResumer = (chatId: string, emit: (event: ChatEvent) => void, resume: ProviderChatResume) => Promise<ProviderChat>;
+
 export interface ChatStartOptions {
   /** The model to start on; absent or null leaves the choice to the provider. */
   model?: string | null;
@@ -76,6 +85,8 @@ export class ChatHost {
   private readonly emitters = new Map<string, (event: ChatEvent) => void>();
   /** The context each chat was started with, told again after a rewind to before the first message. */
   private readonly contexts = new Map<string, ChatContext>();
+  /** Saved chats being opened again; closing one meanwhile marks it, so it closes once open. */
+  private readonly resuming = new Map<string, { closed: boolean }>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -83,8 +94,34 @@ export class ChatHost {
     private readonly newId: () => string = randomUUID,
     /** Told of each new chat before its provider chat exists, so nothing it publishes comes first. */
     private readonly onStart: (chatId: string, provider: ChatProvider) => void = () => {},
+    private readonly resumers: Partial<Record<ChatProvider, ProviderChatResumer>> = {},
     private readonly options: ChatHostOptions = NO_REWIND_OPTIONS,
   ) {}
+
+  /**
+   * Opens a saved chat again under its own id, on the provider's saved conversation; a chat still
+   * here whose provider stopped is replaced. The caller names the chat to the saved chats first.
+   */
+  async resume(chatId: string, provider: ChatProvider, point: ProviderChatResume): Promise<void> {
+    const resumer = this.resumers[provider];
+    if (!resumer) throw new Error(`${PROVIDER_NAMES[provider]} chats cannot continue after a restart yet. Start a new chat to carry on.`);
+    if (this.resuming.has(chatId)) throw new Error('This chat is already continuing.');
+    if (this.isRunning(chatId)) throw new Error('A reply is still running in this chat.');
+    this.close(chatId);
+    const state = { closed: false };
+    this.resuming.set(chatId, state);
+    try {
+      const chat = await resumer(chatId, (event) => this.publish({ chatId, event }), point);
+      if (state.closed) {
+        chat.close();
+        throw new Error('This chat was closed.');
+      }
+      this.providers.set(chatId, provider);
+      this.chats.set(chatId, chat);
+    } finally {
+      this.resuming.delete(chatId);
+    }
+  }
 
   start(provider: ChatProvider, options: ChatStartOptions = {}): string {
     const factory = this.factories[provider];
@@ -153,7 +190,8 @@ export class ChatHost {
   /** What rewinding to before the message would change; null when the message is not shown. */
   rewindPlan(chatId: string, messageId: string): RewindPlan | null {
     this.open(chatId);
-    return rewindPlan(this.transcripts.get(chatId)!, messageId);
+    const transcript = this.transcripts.get(chatId);
+    return transcript ? rewindPlan(transcript, messageId) : null;
   }
 
   /**
@@ -163,9 +201,9 @@ export class ChatHost {
    */
   async rewind(chatId: string, messageId: string, { closeSessions }: { closeSessions: boolean }): Promise<void> {
     const chat = this.rewindable(chatId);
-    const transcript = this.transcripts.get(chatId)!;
-    const plan = rewindPlan(transcript, messageId);
-    if (!plan) throw new Error('That message is not in the chat any more.');
+    const transcript = this.transcripts.get(chatId);
+    const plan = transcript && rewindPlan(transcript, messageId);
+    if (!transcript || !plan) throw new Error('That message is not in the chat any more.');
     const first = !transcript.messages.slice(0, shownMessageIndex(transcript, messageId)).some((m) => m.role === 'user');
     const part = this.newId();
     await chat.rewind!(messageId, part);
@@ -178,7 +216,7 @@ export class ChatHost {
   /** Shows the hidden part again and the agent remembers it; what followed its marker becomes the hidden part. */
   async switchBack(chatId: string, part: string): Promise<void> {
     const chat = this.rewindable(chatId);
-    const shown = this.transcripts.get(chatId)!.messages.some((m) => m.role === 'part' && m.id === part);
+    const shown = this.transcripts.get(chatId)?.messages.some((m) => m.role === 'part' && m.id === part) ?? false;
     if (!shown) throw new Error('That hidden part is not in the chat any more.');
     await chat.switchBack!(part);
     this.emitters.get(chatId)!({ type: 'switched_back', id: part, at: this.options.now() });
@@ -203,6 +241,8 @@ export class ChatHost {
 
   close(chatId: string): void {
     const chat = this.chats.get(chatId);
+    const resuming = this.resuming.get(chatId);
+    if (resuming) resuming.closed = true;
     this.chats.delete(chatId);
     this.firstMessages.delete(chatId);
     this.providers.delete(chatId);
@@ -213,7 +253,7 @@ export class ChatHost {
   }
 
   closeAll(): void {
-    for (const chatId of [...this.chats.keys()]) this.close(chatId);
+    for (const chatId of [...this.chats.keys(), ...this.resuming.keys()]) this.close(chatId);
   }
 
   runningTurns(): number {

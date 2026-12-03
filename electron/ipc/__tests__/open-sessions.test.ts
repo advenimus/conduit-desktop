@@ -49,6 +49,16 @@ describe('open sessions list', () => {
     expect(JSON.stringify(listed)).not.toContain('4242');
     expect(JSON.stringify(listed)).not.toContain('agent-9');
   });
+
+  it("names the chat that owns a chat's session, and never its agent's process", () => {
+    const registry = new SessionRegistry();
+    const chat = { id: 'chat-1', name: 'Patch the web servers' };
+    registry.register(record('s-1', 'nas-01', 'ssh', { vault: personal, entryId: 'e-1', openedBy: { kind: 'chat', chat, agent: { id: 'agent-9', pid: 4242, client: 'claude-code' } } }));
+
+    const listed = listOpenSessions(registry, new SessionDrivers(registry));
+    expect(listed[0].openedBy).toEqual({ kind: 'chat', chatId: 'chat-1', name: 'Patch the web servers' });
+    expect(JSON.stringify(listed)).not.toContain('4242');
+  });
 });
 
 describe('open sessions push', () => {

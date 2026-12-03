@@ -40,6 +40,8 @@ const drivers = {
   userInputRefusal: (_id: string) => (drivers.driver === 'agent' ? 'An agent is driving this session. You can watch; take over to use it.' : null),
 };
 
+const idle = { touched: vi.fn() };
+
 vi.mock('../../services/state.js', () => ({
   AppState: {
     getInstance: () => ({
@@ -48,6 +50,7 @@ vi.mock('../../services/state.js', () => ({
       vncManager: vnc.manager,
       webManager: web.manager,
       sessionDrivers: drivers,
+      chatSessionIdle: idle,
       mcpConnections: { get: () => undefined },
       getMainWindow: () => null,
     }),
@@ -106,6 +109,7 @@ const invoke = (channel: string, args: unknown) => Promise.resolve().then(() => 
 
 beforeEach(() => {
   for (const r of [terminal, rdp, vnc, web]) r.calls.length = 0;
+  idle.touched.mockClear();
 });
 
 describe('user input to a session an agent drives', () => {
@@ -113,12 +117,15 @@ describe('user input to a session an agent drives', () => {
     drivers.driver = 'agent';
     await expect(invoke(channel, args)).rejects.toThrow('An agent is driving this session. You can watch; take over to use it.');
     expect(target.calls).toEqual([]);
+    expect(idle.touched).not.toHaveBeenCalled();
   });
 
   it.each(USER_INPUT)('%s goes through once the user drives', async (channel, target, args) => {
     drivers.driver = 'user';
     const failure = await invoke(channel, args).then(() => null, (e: Error) => e.message);
     expect(failure).toBeNull();
+    // The user's input restarts the wait before an idle chat session closes.
+    expect(idle.touched).toHaveBeenCalledWith('s-1');
     // Autofill finds no vault in this fake, so it stops before the page; it was not refused.
     if (channel !== 'web_session_autofill') expect(target.calls.length).toBeGreaterThan(0);
   });

@@ -33,7 +33,7 @@ export interface ChatOptions {
   onEvent: (event: ChatEvent) => void;
 }
 
-const STOPPED = 'Codex stopped. Start a new chat to carry on.';
+const STOPPED = 'Codex stopped.';
 
 type Params = Record<string, unknown>;
 
@@ -147,17 +147,17 @@ export class CodexChats {
   constructor(private readonly deps: CodexChatsDeps) {}
 
   start(options: ChatOptions): Promise<CodexChat> {
-    return this.openChat(options, async (server, setup) => ({ threadId: await server.startThread(setup), turns: [] })).then((r) => r.chat);
+    return this.openChat(options, null, async (server, setup) => ({ threadId: await server.startThread(setup), turns: [] })).then((r) => r.chat);
   }
 
   /** Opens a saved Codex conversation on this app-server, with the full settings sent again. */
   resume({ threadId, ...options }: ChatOptions & { threadId: string }): Promise<{ chat: CodexChat; turns: CodexTurn[] }> {
-    return this.openChat(options, (server, setup) => server.resumeThread(threadId, setup));
+    return this.openChat(options, threadId, (server, setup) => server.resumeThread(threadId, setup));
   }
 
   /** A new chat holding the conversation up to `lastTurnId`; the original keeps every turn. */
   fork({ threadId, lastTurnId, ...options }: ChatOptions & { threadId: string; lastTurnId: string }): Promise<{ chat: CodexChat; turns: CodexTurn[] }> {
-    return this.openChat(options, (server, setup) => server.forkThread(threadId, lastTurnId, setup));
+    return this.openChat(options, null, (server, setup) => server.forkThread(threadId, lastTurnId, setup));
   }
 
   async listTurns(threadId: string): Promise<CodexTurn[]> {
@@ -176,7 +176,9 @@ export class CodexChats {
 
   private async openChat(
     { model, onEvent }: ChatOptions,
-    open: (server: CodexAppServer, setup: ThreadSetup) => Promise<{ threadId: string; turns: CodexTurn[] }>,
+    /** The thread the chat is already saved on; any other thread is named to the chat. */
+    known: string | null,
+    open:(server: CodexAppServer, setup: ThreadSetup) => Promise<{ threadId: string; turns: CodexTurn[] }>,
   ): Promise<{ chat: CodexChat; turns: CodexTurn[] }> {
     this.opening++;
     let server: CodexAppServer | null = null;
@@ -198,6 +200,7 @@ export class CodexChats {
       });
       chat = opening;
       this.open.add(chat);
+      if (opened.threadId !== known) onEvent({ type: 'conversation', id: opened.threadId, model });
       return { chat, turns: opened.turns };
     } finally {
       this.opening--;

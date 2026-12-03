@@ -58,6 +58,7 @@ function host() {
     (envelope) => published.push(envelope),
     () => `id-${++n}`,
     undefined,
+    {},
     { now: () => 42, closeSessions: async (ids) => void closed.push([...ids]) },
   );
   return { h, made, published, closed };

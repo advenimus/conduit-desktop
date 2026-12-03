@@ -6,6 +6,8 @@ interface Props {
   /** The box and Send are off: a reply is coming, the message is on its way, or the chat ended. */
   busy: boolean;
   ended: boolean;
+  /** What the box says once the chat ended. */
+  endedText?: string;
   error: string | null;
   /** Sends the text; resolves false when it failed, so the text stays in the box. */
   onSend: (text: string) => Promise<boolean>;
@@ -13,7 +15,7 @@ interface Props {
   refill?: { text: string; key: number } | null;
 }
 
-export default function ChatComposer({ placeholder, busy, ended, error, onSend, refill }: Props) {
+export default function ChatComposer({ placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, onSend, refill }: Props) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   // Only a new key puts text back, so the same refill never overwrites what the user typed since.
@@ -48,7 +50,7 @@ export default function ChatComposer({ placeholder, busy, ended, error, onSend, 
             rows={2}
             value={text}
             disabled={ended}
-            placeholder={ended ? "This chat has ended. Start a new chat to go on." : placeholder}
+            placeholder={ended ? endedText : placeholder}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
