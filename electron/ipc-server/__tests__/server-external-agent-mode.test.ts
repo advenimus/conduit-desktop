@@ -51,6 +51,7 @@ function fakeState() {
     },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
+    sessionDrivers: { isTakenOver: () => false },
     webManager: { listSessions: () => [] },
   };
 }

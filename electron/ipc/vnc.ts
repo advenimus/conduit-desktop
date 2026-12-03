@@ -9,6 +9,7 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
+import { handleUserInput } from './user-input.js';
 import { openingManualSession, registerManualSession } from './manual-session.js';
 
 export function registerVncHandlers(): void {
@@ -128,7 +129,7 @@ export function registerVncHandlers(): void {
     }
   );
 
-  ipcMain.handle(
+  handleUserInput(
     'vnc_click',
     async (_e, args: { sessionId: string; x: number; y: number; button?: string }) => {
       await vncManager.sendMcpRequest(args.sessionId, 'click', {
@@ -139,11 +140,11 @@ export function registerVncHandlers(): void {
     }
   );
 
-  ipcMain.handle('vnc_type', async (_e, args: { sessionId: string; text: string }) => {
+  handleUserInput('vnc_type', async (_e, args: { sessionId: string; text: string }) => {
     await vncManager.sendMcpRequest(args.sessionId, 'type', { text: args.text });
   });
 
-  ipcMain.handle(
+  handleUserInput(
     'vnc_send_key',
     async (_e, args: {
       sessionId: string;
@@ -171,7 +172,7 @@ export function registerVncHandlers(): void {
     }
   });
 
-  ipcMain.handle(
+  handleUserInput(
     'vnc_mouse_move',
     async (_e, args: { sessionId: string; x: number; y: number }) => {
       await vncManager.sendMcpRequest(args.sessionId, 'mouseMove', {
@@ -181,7 +182,7 @@ export function registerVncHandlers(): void {
     }
   );
 
-  ipcMain.handle(
+  handleUserInput(
     'vnc_mouse_scroll',
     async (
       _e,

@@ -17,6 +17,8 @@ export interface OpenSession {
   readonly vault: { readonly kind: "personal" | "team"; readonly vaultId: string } | null;
   readonly entryId: string | null;
   readonly openedBy: OpenSessionOpener;
+  /** The user took this agent's session over; its agent waits until Hand back. */
+  readonly takenOver: boolean;
 }
 
 function isOpener(v: unknown): v is OpenSessionOpener {
@@ -35,7 +37,8 @@ function isOpenSession(v: unknown): v is OpenSession {
     && typeof s.connectionType === "string"
     && (s.entryId === null || typeof s.entryId === "string")
     && (vault === null || (typeof vault === "object" && (vault.kind === "personal" || vault.kind === "team") && typeof vault.vaultId === "string"))
-    && isOpener(s.openedBy);
+    && isOpener(s.openedBy)
+    && typeof s.takenOver === "boolean";
 }
 
 export function isOpenSessionList(value: unknown): value is OpenSession[] {

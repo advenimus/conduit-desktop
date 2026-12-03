@@ -45,6 +45,7 @@ import { ApprovalQueue } from './approval-queue.js';
 import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } from './session-record.js';
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { followSessionEnds } from './session-ends.js';
+import { SessionDrivers } from './session-drivers.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
 import { lockWhenAccountEnds } from '../ipc/sign-out-lock.js';
@@ -82,6 +83,8 @@ async function closeOneSession(state: SessionManagers, id: string): Promise<void
 export class AppState {
   sessions: Map<string, Session> = new Map();
   readonly mcpConnections = new SessionRegistry();
+  /** Who drives each open session: its agent, or the user after Take over. */
+  readonly sessionDrivers = new SessionDrivers(this.mcpConnections);
   chatStore: ChatStore;
   terminalManager: TerminalManager;
   webManager: WebSessionManager;
@@ -179,8 +182,9 @@ export class AppState {
     const getMainWindow = () => this.getMainWindow();
 
     this.chatStore = new ChatStore(path.join(this.getDataDir(), 'conduit-chat.db'));
-    this.terminalManager = new TerminalManager(getMainWindow);
-    this.webManager = new WebSessionManager(getMainWindow, createSessionHost());
+    const agentDrives = (sessionId: string) => this.sessionDrivers.driverOf(sessionId) === 'agent';
+    this.terminalManager = new TerminalManager(getMainWindow, agentDrives);
+    this.webManager = new WebSessionManager(getMainWindow, createSessionHost(), (sessionId) => !agentDrives(sessionId));
     this.rdpManager = new RdpSessionManager(getMainWindow);
     this.vncManager = new VncSessionManager();
     this.engineManager = new EngineManager();

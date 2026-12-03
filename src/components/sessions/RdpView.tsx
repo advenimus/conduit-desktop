@@ -868,6 +868,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     >
       <canvas
         ref={canvasRef}
+        data-cv-session-screen={sessionId}
         width={rdpWidth}
         height={rdpHeight}
         style={{
