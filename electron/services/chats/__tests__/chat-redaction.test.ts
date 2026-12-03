@@ -98,6 +98,9 @@ describe('what a saved chat keeps of an event', () => {
   it('keeps only real pictures, and none when the text could not be checked', () => {
     const odd = { type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [{ kind: 'image', mediaType: 'text/html', data: 'PGI+' }, 'x'] } as unknown as ChatEvent;
     expect(redactChatEvent(odd, null)).toEqual({ type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [] });
+    const notAList = { type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: 'AAAA' } as unknown as ChatEvent;
+    expect(redactChatEvent(notAList, null)).toEqual({ type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [] });
+    expect(redactChatEvent(notAList, () => { throw new Error('x'); })).toEqual({ type: 'tool_result', id: 'toolu_1', output: WITHHELD, isError: false, images: [] });
     const event: ChatEvent = { type: 'tool_result', id: 'toolu_1', output: 'x', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data: 'AAAA' }] };
     const failing = () => {
       throw new Error('vault locked mid-scrub');

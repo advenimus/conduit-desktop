@@ -324,6 +324,7 @@ async function screenshotsInSettings(ctx) {
   ctx.check(text.includes('Screenshots are kept encrypted on this computer for 30 days. They can show anything that was on screen, including secrets.'), 'Settings says what saved screenshots are and can show');
   const disabled = await device.page.evaluate((css) => [...document.querySelectorAll(`${css} button`)].find((b) => b.textContent?.includes('Delete screenshots now'))?.disabled ?? null, row);
   ctx.checkEqual(disabled, true, '"Delete screenshots now" waits until there is a screenshot');
+  await device.page.evaluate((css) => document.querySelector(css)?.scrollIntoView({ block: 'center' }), row);
   await ctx.shot(device, 'settings-ai-screenshots');
   await cancelSettings(device);
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');

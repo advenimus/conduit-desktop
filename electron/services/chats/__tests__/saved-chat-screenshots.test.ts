@@ -104,6 +104,15 @@ describe('screenshots in saved chats', () => {
     expect(shotFiles()).toHaveLength(1);
   });
 
+  it('drops old screenshots when the chats are listed, with no chat opened', async () => {
+    await saved(open(), [ask, shot()]);
+    const store = open();
+    expect(await store.status()).toBe('saved');
+    clock += 30 * DAY;
+    await store.list(OWNER);
+    expect(shotFiles()).toEqual([]);
+  });
+
   it('deletes a chat with its screenshots and leaves other chats\' screenshots', async () => {
     const store = open();
     await saved(store, [ask, shot()]);
@@ -144,6 +153,21 @@ describe('screenshots in saved chats', () => {
   });
 
   describe('when the saved chats key cannot be opened', () => {
+    it('touches no saved screenshot, however old', async () => {
+      await saved(open(), [ask, shot()]);
+      const before = shotFiles();
+      secureStore.decryptFails = true;
+      clock += 31 * DAY;
+      const store = open();
+      expect(await store.status()).toBe('unreadable');
+      await store.list(OWNER);
+      await store.read(CHAT, OWNER);
+      clock += 2 * 60 * 60 * 1000;
+      await store.list(OWNER);
+      await store.read(CHAT, OWNER);
+      expect(shotFiles()).toEqual(before);
+    });
+
     it('leaves saved screenshots as they are, keeps new ones in memory, and starting over removes the old ones', async () => {
       await saved(open(), [ask, shot()]);
       const before = shotFiles();
@@ -180,10 +204,10 @@ describe('screenshots in saved chats', () => {
       const store = open();
       await saved(store, [ask]);
       fs.chmodSync(dir, 0o500);
-      await store.append(CHAT, shot([picture, { kind: 'removed', reason: 'expired' }]));
+      await store.append(CHAT, shot([picture, { kind: 'removed', reason: 'expired' }, null as unknown as ChatImage]));
       expect(await store.screenshotCount(OWNER)).toBe(1);
       expect(await store.deleteScreenshots(OWNER)).toBe(1);
-      expect((await store.read(CHAT, OWNER))?.events).toEqual([ask, shot([{ kind: 'removed', reason: 'gone' }, { kind: 'removed', reason: 'expired' }])]);
+      expect((await store.read(CHAT, OWNER))?.events).toEqual([ask, shot([{ kind: 'removed', reason: 'gone' }, { kind: 'removed', reason: 'expired' }, null as unknown as ChatImage])]);
     });
   });
 });

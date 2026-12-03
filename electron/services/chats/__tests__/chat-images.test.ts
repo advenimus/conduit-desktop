@@ -21,6 +21,7 @@ describe('the pictures a tool result carries', () => {
     }
     expect(keptImage({ kind: 'image', mediaType: 'image/svg+xml', data: PNG })).toBeNull();
     expect(keptImage({ kind: 'image', mediaType: 'text/html', data: PNG })).toBeNull();
+    expect(keptImage({ kind: 'image', mediaType: ['image/png'], data: PNG })).toBeNull();
   });
 
   it('skips a picture whose data is not base64 or is too large to keep', () => {
@@ -28,6 +29,8 @@ describe('the pictures a tool result carries', () => {
     expect(keptImage({ kind: 'image', mediaType: 'image/png', data: '' })).toBeNull();
     expect(keptImage({ kind: 'image', mediaType: 'image/png', data: 'abc' })).toBeNull();
     expect(keptImage({ kind: 'image', mediaType: 'image/png', data: `${PNG}\n${PNG}` })).toBeNull();
+    expect(keptImage({ kind: 'image', mediaType: 'image/png', data: '!!!!AAAA' })).toBeNull();
+    expect(keptImage({ kind: 'image', mediaType: 'image/png', data: 'AAAA<b>!' })).toBeNull();
     expect(keptImage({ kind: 'image', mediaType: 'image/png', data: 'A'.repeat(IMAGE_DATA_MAX) })).not.toBeNull();
     expect(keptImage({ kind: 'image', mediaType: 'image/png', data: 'A'.repeat(IMAGE_DATA_MAX + 4) })).toBeNull();
   });
@@ -36,6 +39,7 @@ describe('the pictures a tool result carries', () => {
     expect(keptImage({ kind: 'removed', reason: 'expired' })).toEqual({ kind: 'removed', reason: 'expired' });
     expect(keptImage({ kind: 'removed', reason: 'gone', extra: 'x' })).toEqual({ kind: 'removed', reason: 'gone' });
     expect(keptImage({ kind: 'removed', reason: 'other' })).toBeNull();
+    expect(keptImage({ kind: 'removed', reason: ['gone'] })).toBeNull();
   });
 
   it('finds no pictures in text-only or odd content', () => {

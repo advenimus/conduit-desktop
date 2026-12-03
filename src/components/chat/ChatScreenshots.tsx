@@ -35,7 +35,7 @@ function ScreenshotsNotice() {
   };
   return (
     <div data-cv-chat-screenshots-notice="" className="flex items-start gap-2 rounded border border-card-border bg-well px-2 py-1.5 text-label text-ink-muted">
-      <IconSlot icon="shieldLock" size={14} className="mt-0.5 shrink-0 text-ink-faint" />
+      <IconSlot icon="shieldLock" size={12}className="mt-0.5 shrink-0 text-ink-faint" />
       <span className="min-w-0 flex-1">{SCREENSHOTS_NOTICE}</span>
       <Button size="sm" variant="ghost" onClick={dismiss}>Got it</Button>
     </div>
