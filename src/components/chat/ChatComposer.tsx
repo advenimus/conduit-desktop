@@ -1,0 +1,58 @@
+import { useState } from "react";
+import { IconButton } from "../ui";
+
+interface Props {
+  placeholder: string;
+  /** The box and Send are off: a reply is coming, the message is on its way, or the chat ended. */
+  busy: boolean;
+  ended: boolean;
+  error: string | null;
+  /** Sends the text; resolves false when it failed, so the text stays in the box. */
+  onSend: (text: string) => Promise<boolean>;
+}
+
+export default function ChatComposer({ placeholder, busy, ended, error, onSend }: Props) {
+  const [text, setText] = useState("");
+  const canSend = text.trim() !== "" && !busy && !ended;
+
+  const send = async () => {
+    if (!canSend) return;
+    const message = text.trim();
+    setText("");
+    if (!(await onSend(message))) setText(message);
+  };
+
+  return (
+    <div data-cv-chat-composer="" className="shrink-0 px-6 pb-4">
+      <div className="mx-auto max-w-[712px]">
+        {error && (
+          <p role="alert" className="mb-2 text-label text-danger">
+            {error}
+          </p>
+        )}
+        <div className="rounded-lg border border-input-border bg-input focus-within:border-accent">
+          <textarea
+            aria-label="Message"
+            rows={2}
+            value={text}
+            disabled={ended}
+            placeholder={ended ? "This chat has ended. Start a new chat to go on." : placeholder}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+            className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 py-2.5 text-body text-(--c-input-fg) outline-none placeholder:text-(--c-input-placeholder) disabled:opacity-60"
+          />
+          <div className="flex items-center gap-2 px-2 pb-1.5 pl-3">
+            <span className="text-meta text-ink-faint">Enter to send, Shift+Enter for a new line</span>
+            <span className="flex-1" />
+            <IconButton icon="arrowUp" label="Send" onClick={() => void send()} disabled={!canSend} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

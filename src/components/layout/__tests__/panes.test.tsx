@@ -10,6 +10,7 @@ import { useEntryStore } from "../../../stores/entryStore";
 vi.mock("../../../lib/electron", () => ({
   invoke: vi.fn(async () => undefined),
   listen: vi.fn(async () => () => undefined),
+  listenSync: vi.fn(() => () => undefined),
 }));
 vi.mock("../../../utils/contextMenu", () => ({ showContextMenu: vi.fn(async () => null) }));
 vi.mock("../../dashboard/DashboardOverview", () => ({ default: () => <div data-testid="home-overview" /> }));
@@ -86,12 +87,13 @@ describe("panes", () => {
     expect(screen.getAllByTestId("home-overview")).toHaveLength(2);
   });
 
-  it("show the chat placeholder in one pane while a session fills the one beside it", () => {
+  it("show the chat in one pane while a session fills the one beside it", () => {
     const chat: Session = { id: "__chat__", type: "chat", title: "Chat", status: "connected" };
     const { container } = setup(split("horizontal", leaf("pane-a", ["__chat__"]), leaf("pane-b", ["s-doc"])), [chat, DOC]);
     const areas = [...container.querySelectorAll("[data-cv-session-area]")];
-    expect(areas[0].querySelector("[data-cv-chat-placeholder]")?.textContent).toContain("No chat open");
-    expect(areas[1].querySelector("[data-cv-chat-placeholder]")).toBeNull();
+    expect(areas[0].querySelector("[data-cv-chat]")?.textContent).toContain("Chat with Claude");
+    expect(areas[0].querySelector("[aria-label=Message]")).not.toBeNull();
+    expect(areas[1].querySelector("[data-cv-chat]")).toBeNull();
     expect(areas[1].querySelector("[data-testid=home-overview]")).toBeNull();
   });
 

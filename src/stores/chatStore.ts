@@ -1,0 +1,67 @@
+import { create } from "zustand";
+import { invoke, listenSync, type UnlistenFn } from "../lib/electron";
+import {
+  applyChatEvent,
+  CHAT_EVENT_CHANNEL,
+  newTranscript,
+  type ChatEventEnvelope,
+  type ChatProvider,
+  type ChatTranscript,
+} from "../lib/chatEvents";
+
+/** The chat open in the Chat tab. One chat for now; the chat list holds many later. */
+interface ChatState {
+  chatId: string | null;
+  transcript: ChatTranscript;
+  /** A message is on its way to the main process. */
+  sending: boolean;
+  /** Why the last message could not be sent, for example no Claude Code installed. */
+  sendError: string | null;
+  /** Sends the message, starting a chat on the provider first when none is open; false when it failed. */
+  send: (text: string, provider?: ChatProvider) => Promise<boolean>;
+  /** Closes the open chat and empties the pane. */
+  newChat: () => Promise<void>;
+  receive: (envelope: ChatEventEnvelope) => void;
+}
+
+export const useChatStore = create<ChatState>((set, get) => ({
+  chatId: null,
+  transcript: newTranscript("claude"),
+  sending: false,
+  sendError: null,
+
+  send: async (text, provider = "claude") => {
+    set({ sending: true, sendError: null });
+    try {
+      let chatId = get().chatId;
+      if (!chatId) {
+        chatId = (await invoke<{ chatId: string }>("chat_start", { provider })).chatId;
+        set({ chatId, transcript: newTranscript(provider) });
+      }
+      await invoke("chat_send", { chatId, text });
+      return true;
+    } catch (err) {
+      set({ sendError: err instanceof Error ? err.message : String(err) });
+      return false;
+    } finally {
+      set({ sending: false });
+    }
+  },
+
+  newChat: async () => {
+    const { chatId, transcript } = get();
+    set({ chatId: null, transcript: newTranscript(transcript.provider), sendError: null });
+    if (!chatId) return;
+    await invoke("chat_close", { chatId }).catch((err) => console.warn("[chat] closing the chat failed", err));
+  },
+
+  receive: ({ chatId, event }) => {
+    if (chatId !== get().chatId) return;
+    set((s) => ({ transcript: applyChatEvent(s.transcript, event) }));
+  },
+}));
+
+/** Feeds the store from the main process; call once while the chat pane is mounted. */
+export function listenForChatEvents(): UnlistenFn {
+  return listenSync<ChatEventEnvelope>(CHAT_EVENT_CHANNEL, (e) => useChatStore.getState().receive(e.payload));
+}

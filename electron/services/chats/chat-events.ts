@@ -63,7 +63,7 @@ function withMessage(t: ChatTranscript, message: NewMessage): ChatTranscript {
 
 /** The transcript with one more block in the current agent message (a new one when the last message is not the agent's). */
 function withAgentBlocks(t: ChatTranscript, change: (blocks: AgentBlock[]) => AgentBlock[]): ChatTranscript {
-  const last = t.messages.at(-1);
+  const last = t.messages[t.messages.length - 1];
   if (last?.role === 'agent') {
     return { ...t, messages: [...t.messages.slice(0, -1), { ...last, blocks: change(last.blocks) }] };
   }
@@ -71,7 +71,7 @@ function withAgentBlocks(t: ChatTranscript, change: (blocks: AgentBlock[]) => Ag
 }
 
 function appendText(blocks: AgentBlock[], text: string): AgentBlock[] {
-  const last = blocks.at(-1);
+  const last = blocks[blocks.length - 1];
   if (last?.kind === 'text') return [...blocks.slice(0, -1), { kind: 'text', text: last.text + text }];
   return [...blocks, { kind: 'text', text }];
 }

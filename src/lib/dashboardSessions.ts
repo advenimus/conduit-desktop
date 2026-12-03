@@ -18,7 +18,7 @@ export function isHomeSession(sessionId: string | null | undefined): boolean {
   return sessionId === HOME_SESSION_ID;
 }
 
-/** The open chat's tab, always first. A placeholder until chats run in the app. */
+/** The open chat's tab, always first. */
 export const CHAT_SESSION_ID = "__chat__";
 export const CHAT_TITLE = "Chat";
 

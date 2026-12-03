@@ -1,0 +1,82 @@
+import { useEffect, useRef } from "react";
+import { Spinner, IconSlot, cx } from "../ui";
+import TextBlock from "../ai/blocks/TextBlock";
+import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
+
+const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
+
+function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
+  const icon = block.status === "running" ? "loader" : block.status === "error" ? "circleX" : "check";
+  return (
+    <details data-cv-chat-tool="" className="group rounded border border-card-border bg-well text-label">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
+        <IconSlot icon="chevronRight" size={12} className="text-ink-faint transition-transform group-open:rotate-90" />
+        <IconSlot icon="tool" size={14} className="text-ink-faint" />
+        <span className="min-w-0 flex-1 truncate font-mono">{block.name}</span>
+        <IconSlot icon={icon} size={14} className={cx(block.status === "error" ? "text-danger" : "text-ink-faint", block.status === "running" && "animate-spin")} />
+      </summary>
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
+        {block.output ?? JSON.stringify(block.input, null, 2)}
+      </pre>
+    </details>
+  );
+}
+
+function AgentMessage({ blocks, working }: { blocks: AgentBlock[]; working: boolean }) {
+  return (
+    <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
+      {blocks.map((block, i) => {
+        if (block.kind === "text") return <TextBlock key={i} content={block.text} />;
+        if (block.kind === "tool") return <ToolRow key={i} block={block} />;
+        return working && i === blocks.length - 1 ? (
+          <p key={i} className="text-label italic text-ink-faint">Thinking</p>
+        ) : null;
+      })}
+    </div>
+  );
+}
+
+function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) {
+  return (
+    <p
+      data-cv-chat-note={message.tone}
+      className={cx("flex items-start justify-center gap-1.5 self-center text-center text-label", message.tone === "error" ? "text-danger" : "text-ink-faint")}
+    >
+      <IconSlot icon={message.tone === "error" ? "alertCircle" : "infoCircle"} size={14} className="mt-0.5 shrink-0" />
+      <span>{message.text}</span>
+    </p>
+  );
+}
+
+/** The conversation, newest at the bottom; follows the reply as it streams. */
+export default function ChatMessages({ transcript }: { transcript: ChatTranscript }) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [transcript]);
+  const last = transcript.messages[transcript.messages.length - 1];
+  const waitingForText = transcript.running && last?.role !== "agent";
+
+  return (
+    <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
+      {transcript.messages.map((message) => {
+        if (message.role === "user") {
+          return (
+            <p key={message.id} data-cv-chat-user="" className="max-w-[80%] self-end whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
+              {message.text}
+            </p>
+          );
+        }
+        if (message.role === "note") return <Note key={message.id} message={message} />;
+        return <AgentMessage key={message.id} blocks={message.blocks} working={transcript.running && message === last} />;
+      })}
+      {waitingForText && (
+        <p data-cv-chat-working="" className="flex items-center gap-2 text-label text-ink-muted">
+          <Spinner size={12} />
+          {PROVIDER_NAMES[transcript.provider]} is working
+        </p>
+      )}
+      <div ref={end} />
+    </div>
+  );
+}
