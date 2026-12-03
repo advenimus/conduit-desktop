@@ -5,6 +5,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { VAULT_PARAM } from './vault-param.js';
 
 // ---------- Tool definitions ----------
 
@@ -16,6 +17,7 @@ export function commandExecuteDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         entry_id: {
           type: 'string',
           description: 'UUID of the command entry in the vault',
@@ -44,5 +46,5 @@ export async function commandExecute(
     throw new Error('entry_id is required');
   }
 
-  return client.commandExecute(entryId, timeoutMs);
+  return client.commandExecute(entryId, timeoutMs, args.vault);
 }

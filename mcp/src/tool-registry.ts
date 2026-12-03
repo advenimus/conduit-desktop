@@ -190,7 +190,7 @@ export function buildToolRegistry(classes: Readonly<Record<string, ToolClass>> =
   add(websiteReloadDefinition(), websiteReload as ToolHandler);
 
   // Credentials
-  add(credentialListDefinition(), (client) => credentialList(client));
+  add(credentialListDefinition(), credentialList as ToolHandler);
   add(credentialCreateDefinition(), credentialCreate as ToolHandler);
   add(credentialReadDefinition(), credentialRead as ToolHandler);
   add(credentialDeleteDefinition(), credentialDelete as ToolHandler);
