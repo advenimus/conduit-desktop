@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Tests written first, simulating a Linux computer with no key store on this Mac
-- [ ] Nothing secret is written unencrypted; existing unencrypted copies are removed at the next start
-- [ ] The note shows once per start, in plain words
-- [ ] Security parts at 80 percent mutation
+- [x] Tests written first, simulating a Linux computer with no key store on this Mac
+- [x] Nothing secret is written unencrypted; existing unencrypted copies are removed at the next start
+- [x] The note shows once per start, in plain words
+- [x] Security parts at 80 percent mutation
 - [ ] Checked on the owner's Linux VM with the beta
