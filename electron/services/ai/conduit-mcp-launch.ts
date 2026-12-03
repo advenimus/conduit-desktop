@@ -1,9 +1,8 @@
-// How every program is told to start Conduit's MCP server: Conduit's own executable run as Node.
-// Many users have no Node.js, and an app opened from Finder or the Dock has no shell PATH, so a bare
-// `node` command would leave chats and agents without Conduit's tools. This needs Electron's
-// runAsNode fuse on (electron-builder.yml).
+// How every program is told to start Conduit's MCP server: the agent helper, a small program of its own
+// built from mcp/ (scripts/agent-helper/). The Conduit program does not run as plain Node (the runAsNode
+// fuse is off in electron-builder.yml), and many users have no Node.js, so the helper carries its own.
 
-export const RUN_AS_NODE_ENV = 'ELECTRON_RUN_AS_NODE';
+import path from 'node:path';
 
 export interface McpServerLaunch {
   command: string;
@@ -11,6 +10,20 @@ export interface McpServerLaunch {
   env: Record<string, string>;
 }
 
-export function conduitMcpLaunch(mcpServerPath: string, appExecutable: string = process.execPath): McpServerLaunch {
-  return { command: appExecutable, args: [mcpServerPath], env: { [RUN_AS_NODE_ENV]: '1' } };
+export interface AgentHelperLocation {
+  packaged: boolean;
+  resourcesPath: string;
+  appPath: string;
+  platform: NodeJS.Platform;
+  arch: string;
+}
+
+export function agentHelperPath(where: AgentHelperLocation): string {
+  const file = where.platform === 'win32' ? 'conduit-mcp.exe' : 'conduit-mcp';
+  if (where.packaged) return path.join(where.resourcesPath, 'agent-helper', file);
+  return path.join(where.appPath, 'mcp', 'helper', `${where.platform}-${where.arch}`, file);
+}
+
+export function conduitMcpLaunch(helperPath: string): McpServerLaunch {
+  return { command: helperPath, args: [], env: {} };
 }

@@ -1,0 +1,90 @@
+diff --git a/node_modules/node-pty/lib/conpty_console_list_agent.js b/node_modules/node-pty/lib/conpty_console_list_agent.js
+index 8c4fca9..41e153c 100644
+--- a/node_modules/node-pty/lib/conpty_console_list_agent.js
++++ b/node_modules/node-pty/lib/conpty_console_list_agent.js
+@@ -11,6 +11,12 @@ var utils_1 = require("./utils");
+ var getConsoleProcessList = utils_1.loadNativeModule('conpty_console_list').module.getConsoleProcessList;
+ var shellPid = parseInt(process.argv[2], 10);
+ var consoleProcessList = getConsoleProcessList(shellPid);
+-process.send({ consoleProcessList: consoleProcessList });
+-process.exit(0);
++if (process.parentPort) {
++    // An Electron utility process: the parent stops it once the list arrives.
++    process.parentPort.postMessage({ consoleProcessList: consoleProcessList });
++}
++else {
++    process.send({ consoleProcessList: consoleProcessList });
++    process.exit(0);
++}
+ //# sourceMappingURL=conpty_console_list_agent.js.map
+\ No newline at end of file
+diff --git a/node_modules/node-pty/lib/conpty_console_list_start.js b/node_modules/node-pty/lib/conpty_console_list_start.js
+new file mode 100644
+index 0000000..705ad06
+--- /dev/null
++++ b/node_modules/node-pty/lib/conpty_console_list_start.js
+@@ -0,0 +1,31 @@
++"use strict";
++/**
++ * Conduit: starts the console list agent. In Electron's main process child_process.fork would start
++ * the app's own program as Node, which Conduit's build does not allow (its runAsNode fuse is off), so
++ * there the agent runs as an Electron utility process instead.
++ */
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.electronMain = exports.startConsoleListAgent = void 0;
++var child_process_1 = require("child_process");
++function startConsoleListAgent(agentPath, args, electron) {
++    if (electron && electron.utilityProcess) {
++        var child_1 = electron.utilityProcess.fork(agentPath, args, { serviceName: 'Terminal console list' });
++        return {
++            onMessage: function (cb) { child_1.on('message', cb); },
++            kill: function () { child_1.kill(); }
++        };
++    }
++    var agent = (0, child_process_1.fork)(agentPath, args);
++    return {
++        onMessage: function (cb) { agent.on('message', cb); },
++        kill: function () { agent.kill(); }
++    };
++}
++exports.startConsoleListAgent = startConsoleListAgent;
++function electronMain() {
++    if (!process.versions.electron || process.type !== 'browser') {
++        return null;
++    }
++    return require('electron');
++}
++exports.electronMain = electronMain;
+diff --git a/node_modules/node-pty/lib/windowsPtyAgent.js b/node_modules/node-pty/lib/windowsPtyAgent.js
+index a358ffb..8927745 100644
+--- a/node_modules/node-pty/lib/windowsPtyAgent.js
++++ b/node_modules/node-pty/lib/windowsPtyAgent.js
+@@ -9,7 +9,7 @@ exports.argsToCommandLine = exports.WindowsPtyAgent = void 0;
+ var fs = require("fs");
+ var os = require("os");
+ var path = require("path");
+-var child_process_1 = require("child_process");
++var conpty_console_list_start_1 = require("./conpty_console_list_start");
+ var net_1 = require("net");
+ var windowsConoutConnection_1 = require("./windowsConoutConnection");
+ var utils_1 = require("./utils");
+@@ -181,9 +181,17 @@ var WindowsPtyAgent = /** @class */ (function () {
+     WindowsPtyAgent.prototype._getConsoleProcessList = function () {
+         var _this = this;
+         return new Promise(function (resolve) {
+-            var agent = child_process_1.fork(path.join(__dirname, 'conpty_console_list_agent'), [_this._innerPid.toString()]);
+-            agent.on('message', function (message) {
++            var agent;
++            try {
++                agent = (0, conpty_console_list_start_1.startConsoleListAgent)(path.join(__dirname, 'conpty_console_list_agent.js'), [_this._innerPid.toString()], (0, conpty_console_list_start_1.electronMain)());
++            }
++            catch (e) {
++                resolve([_this._innerPid]);
++                return;
++            }
++            agent.onMessage(function (message) {
+                 clearTimeout(timeout);
++                agent.kill();
+                 resolve(message.consoleProcessList);
+             });
+             var timeout = setTimeout(function () {

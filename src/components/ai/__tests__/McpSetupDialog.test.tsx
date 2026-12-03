@@ -11,7 +11,7 @@ import { MCP_TOOL_COMMANDS } from "../mcpCommands";
 import { freezeHolders } from "../../../lib/native-freeze";
 
 const writeText = vi.fn();
-const LAUNCH = { command: "/Applications/Conduit.app/Contents/MacOS/Conduit", args: ["/opt/conduit-mcp"], env: { ELECTRON_RUN_AS_NODE: "1" } };
+const LAUNCH = { command: "/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp", args: [], env: {} };
 
 function panel(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-dialog-content]");
@@ -91,12 +91,12 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     expect(buttons[0]).toHaveAttribute("title", "Copy command");
   });
 
-  it("tells agents to start the server with Conduit's own program, so no Node.js is needed", async () => {
+  it("tells agents to start the server with Conduit's agent helper, so no Node.js is needed", async () => {
     render(<McpSetupDialog onClose={() => {}} />);
     await screen.findAllByRole("button", { name: "Copy command" });
     for (const code of panel().querySelectorAll("code")) {
-      expect(code.textContent).toContain('-e ELECTRON_RUN_AS_NODE="1"');
-      expect(code.textContent).toMatch(/ -- "\/Applications\/Conduit\.app\/Contents\/MacOS\/Conduit" "\/opt\/conduit-mcp"$/);
+      expect(code.textContent).not.toContain("ELECTRON_RUN_AS_NODE");
+      expect(code.textContent).toMatch(/ -- "\/Applications\/Conduit\.app\/Contents\/Resources\/agent-helper\/conduit-mcp"$/);
     }
   });
 

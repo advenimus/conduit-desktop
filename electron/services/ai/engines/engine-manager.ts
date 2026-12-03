@@ -24,7 +24,7 @@ export class EngineManager {
     this.engines.set(engine.engineType, engine);
   }
 
-  /** Set the path to the MCP server binary (used by SDK engines). */
+  /** Set the agent helper program that runs Conduit's MCP server (chats hand it to their provider). */
   setMcpServerPath(p: string): void {
     this.mcpServerPath = p;
   }

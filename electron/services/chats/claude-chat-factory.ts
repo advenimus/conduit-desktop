@@ -22,7 +22,7 @@ import type { ChatEvent } from './chat-events.js';
 import type { ProviderChatFactory, ProviderChatResumer } from './chat-host.js';
 
 export interface ClaudeChatFactoryOptions {
-  /** Conduit's MCP server script, or null when Conduit's tools are off. */
+  /** The agent helper program that runs Conduit's MCP server, or null when Conduit's tools are off. */
   mcpServerPath(): string | null;
   dataDir(): string;
   /** What the chat's questions say about a tool call, and the queue they wait in. */

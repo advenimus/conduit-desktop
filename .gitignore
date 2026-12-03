@@ -94,3 +94,4 @@ coverage/
 # Mutation testing (Stryker sandbox, reports and incremental files)
 .stryker-tmp/
 reports/mutation/
+mcp/helper/

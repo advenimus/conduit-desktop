@@ -74,7 +74,7 @@ npm run dev:electron
 npm run dev:electron:prod
 
 # Build
-npm run build   # tsc + vite build + electron tsc + mcp tsc
+npm run build   # tsc + vite build + electron tsc + mcp tsc + agent helper (mcp/helper/, scripts/agent-helper/)
 
 # Build FreeRDP helper (C binary) — see docs/BUILD_FREERDP.md
 cd freerdp-helper && bash build-freerdp.sh
@@ -122,7 +122,7 @@ Relevant code:
 - `src/components/ai/EngineSelector.tsx` — engine picker
 
 ### MCP Server
-The MCP server (`mcp/`) runs as a separate Node.js process. It communicates with the desktop app over a Unix domain socket (or named pipe on Windows). Every tool call is authorized and audited by the main process before execution.
+The MCP server (`mcp/`) runs as a separate process: the agent helper, a Node single executable of its own (`scripts/agent-helper/`). The Conduit program never runs as plain Node (its `runAsNode` fuse is off). It communicates with the desktop app over a Unix domain socket (or named pipe on Windows). Every tool call is authorized and audited by the main process before execution.
 
 Relevant code:
 - `mcp/src/index.ts` — server entry

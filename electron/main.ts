@@ -11,7 +11,7 @@ import { OverlayManager } from './services/overlay/overlay-manager.js';
 import { logger } from './services/logger.js';
 import { AppState } from './services/state.js';
 import { surfaceMainWindow } from './services/main-window.js';
-import { writeAgentInstructions } from './services/agent-instructions.js';
+import { getAgentHelperPath, writeAgentInstructions } from './services/agent-instructions.js';
 import {
   disableLocalNetworkWarnings,
   ensureLocalNetworkAccess,
@@ -883,12 +883,12 @@ app.whenReady().then(async () => {
       refreshAgentMcpConfigs,
       reapStaleConduitMcpProcesses,
     } = await import('./services/mcp-migration.js');
-    const currentMcpPath = app.isPackaged
+    const currentMcpScript = app.isPackaged
       ? path.join(process.resourcesPath, 'mcp', 'dist', 'index.js')
       : path.resolve(app.getAppPath(), 'mcp', 'dist', 'index.js');
-    migrateStaleConduitMcpEntries(currentMcpPath);
-    refreshAgentMcpConfigs(currentMcpPath);
-    reapStaleConduitMcpProcesses(currentMcpPath);
+    migrateStaleConduitMcpEntries(getAgentHelperPath());
+    refreshAgentMcpConfigs(getAgentHelperPath());
+    reapStaleConduitMcpProcesses(currentMcpScript);
   } catch (err) {
     console.warn('[main] MCP migration failed:', err);
   }

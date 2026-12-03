@@ -15,7 +15,7 @@ import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-au
 import { readSettings } from './settings.js';
 import { getDataDir, getEnvConfig } from '../services/env-config.js';
 import { getSocketPath } from '../ipc-server/server.js';
-import { getMcpServerPath } from '../services/agent-instructions.js';
+import { getAgentHelperPath } from '../services/agent-instructions.js';
 import { conduitMcpLaunch } from '../services/ai/conduit-mcp-launch.js';
 import { isKnownEngineType, writeProjectMcpFiles } from '../services/ai/cli-harnesses.js';
 import { terminalChatLaunch } from '../services/ai/terminal-chat-launch.js';
@@ -89,7 +89,7 @@ export function registerTerminalHandlers(): void {
         writeProjectMcpFiles(
           cwd,
           engineType,
-          conduitMcpLaunch(getMcpServerPath()),
+          conduitMcpLaunch(getAgentHelperPath()),
           getSocketPath(),
           getEnvConfig().environment,
         );
