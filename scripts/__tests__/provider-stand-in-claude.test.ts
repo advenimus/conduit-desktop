@@ -473,6 +473,36 @@ describe('the Claude stand-in on its stdio protocol', () => {
     expect(s.state().diverged).toContain('the input closed while mcp__conduit__list_hosts waited for the host');
   });
 
+  it('stops with a host that quits while a call waits, where the recording says the host quits: nothing is refused, and a resume asks again only after a new message', async () => {
+    const s = standIn('restart-mid-approval');
+    const cwd = chatFolder();
+    const p = rawProcess(s, cwd);
+    p.write({ type: 'control_request', request_id: 'init-1', request: { subtype: 'initialize', mcpServers: { conduit: { type: 'stdio', command: 'node' } } } });
+    await p.waitFor((m) => m.type === 'control_response' && m.response.request_id === 'init-1');
+    p.write({ type: 'user', message: { role: 'user', content: 'Call echo with survives?' }, parent_tool_use_id: null });
+    await p.waitFor((m) => m.type === 'control_request' && m.request.subtype === 'can_use_tool');
+    p.closeInput();
+
+    expect(await p.exited).toBe(0);
+    expect(p.lines.some((m) => m.type === 'user' || m.type === 'result')).toBe(false);
+    expect(s.state().diverged).toBeNull();
+    expect(s.state().log.filter((l) => l.kind === 'canUseTool' || l.kind === 'hostQuits')).toEqual([
+      { kind: 'canUseTool', toolName: 'mcp__conduit__echo', behavior: null },
+      { kind: 'hostQuits' },
+    ]);
+
+    vi.stubEnv('CLAUDE_CONFIG_DIR', s.configDir);
+    const sessionId = (p.lines.find((m) => m.type === 'system') as { session_id: string }).session_id;
+    const prompt = promptStream();
+    const q = query({ prompt: prompt.iterable, options: chatOptions(s, cwd, { resume: sessionId }) });
+    prompt.send('Conduit restarted. Carry on where you left off.');
+    const resumed = await readTurns(q, 1);
+    prompt.end();
+    await drain(q);
+    expect(JSON.stringify(resumed)).toContain('echo: survives?');
+    expect(s.state().diverged).toBeNull();
+  });
+
   it('answers --version with the recorded Claude Code version', () => {
     const s = standIn('mode-ask');
     expect(execFileSync(s.executable, ['--version'], { encoding: 'utf8' })).toBe('2.1.335 (Claude Code)\n');

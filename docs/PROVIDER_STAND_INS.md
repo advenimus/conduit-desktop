@@ -114,6 +114,10 @@ Extra fields are allowed. Values are only compared for thread and turn ids and f
   the SDK throw "Claude Code process terminated by signal SIGKILL". The waiting call never reaches
   the session file; a resume adds "No response requested." in its place, and nothing is asked again
   until the host sends a new message.
+- Claude: a constructed recording can mark where the host quits while an approval waits
+  (`hostQuits`, in `restart-mid-approval`). The stand-in asks, then stops with the host when its
+  input closes, leaving the call out of the session as a kill does; that is no divergence. A message
+  sent there instead is one.
 - Claude: `canUseTool` and hooks get no timer from the stand-in. A `PreToolUse` hook that answers
   after its own `timeout` blocks the call, as Claude Code does.
 - Claude: an `allow` answer that returns the offered `localSettings` rule writes
@@ -137,6 +141,7 @@ real provider.
 | `fork-rewind` | Three turns, `forkSession` at turn 1, the fork resumed |
 | `fork-rewind-switch-back` | Constructed from `fork-rewind`: the same, then a third process resumes the original session as it was (plain resume, no fork) and replays its turn 3; switching back to a part a rewind hid |
 | `process-dies-mid-approval` | Killed while an approval waits, then resumed with a message |
+| `restart-mid-approval` | Constructed from `process-dies-mid-approval`: the host quits while the approval waits (`hostQuits` in place of the kill), then a second process resumes with a message and the call asks again under a new id; a chat paused by a restart |
 | `hook-timeout-blocks-call` | A hook past its timeout blocks the call |
 | `long-wait-40m`, `long-wait-150m` | One approval held for a long time, then allowed |
 | `error-result` | Constructed from `resume-session-at-in-place`: a turn that ends in an error result |

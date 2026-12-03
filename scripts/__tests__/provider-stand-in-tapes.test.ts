@@ -89,6 +89,7 @@ describe('provider recordings', () => {
 
   it('mark every constructed recording as constructed', () => {
     expect(claudeTapes.loadClaudeTape('error-result').constructed).toBe(true);
+    expect(claudeTapes.loadClaudeTape('restart-mid-approval').constructed).toBe(true);
     expect(claudeTapes.loadClaudeTape('mode-ask').constructed).toBe(false);
   });
 });
