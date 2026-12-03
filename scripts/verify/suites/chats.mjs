@@ -56,6 +56,83 @@ async function providerCheckOnStandIns(ctx) {
   ctx.step(`Settings, AI shows: ${signedIn.claude.split('\n').join(' | ')}; ${signedIn.codex.split('\n').join(' | ')}`);
 }
 
+const CHAT = '[data-cv-chat]';
+const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
+const SEND = `${CHAT} button[aria-label="Send"]`;
+
+function chatState(device) {
+  return device.page.evaluate((chat) => {
+    const root = document.querySelector(chat);
+    if (!root) return null;
+    const texts = (sel) => [...root.querySelectorAll(sel)].map((el) => el.innerText.trim());
+    return {
+      user: texts('[data-cv-chat-user]'),
+      agent: texts('[data-cv-chat-agent]'),
+      notes: texts('[data-cv-chat-note]'),
+      status: root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
+      signIn: root.querySelector('[data-cv-chat-sign-in]')?.innerText ?? null,
+      firstTab: document.querySelector('[data-tabbar] [data-cv-tab]')?.getAttribute('data-cv-tab') ?? null,
+    };
+  }, CHAT);
+}
+
+async function setTheme(ctx, device, theme) {
+  await ctx.ui.dispatchDocumentEvent(device, 'conduit:theme-change', { theme });
+  await ctx.ui.sleep(900);
+}
+
+/** Sends a message and waits for its reply; `shotWhileRunning` photographs the chat right after Send. */
+async function sendInChat(ctx, device, text, replies, shotWhileRunning) {
+  await ctx.ui.typeInto(device, MESSAGE_BOX, text);
+  await ctx.ui.clickSelector(device, SEND);
+  if (shotWhileRunning) await ctx.shot(device, shotWhileRunning);
+  await ctx.ui.waitFor(async () => {
+    const s = await chatState(device);
+    return s?.agent.length === replies && s.status === 'ready';
+  }, { label: `reply ${replies} in the chat` });
+}
+
+/**
+ * The Chat tab, first in the middle pane, starts a Claude chat on the first message; each message gets
+ * its reply streamed into the pane, all from one Claude process with only Conduit's tools.
+ */
+async function sendAndReply(ctx) {
+  const { flows } = ctx;
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
+  const device = await ctx.launchDevice('ch3', { env: standIns.env });
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'ch3'), PASSWORD);
+
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  ctx.checkEqual((await chatState(device)).firstTab, '__chat__', 'the chat is the first tab in the middle pane');
+
+  await setTheme(ctx, device, 'dark');
+  await sendInChat(ctx, device, 'Remember the word APPLE. Reply ok.', 1, 'chat-running-dark');
+  await ctx.shot(device, 'chat-reply-dark');
+  await setTheme(ctx, device, 'light');
+  await sendInChat(ctx, device, 'Remember the word BANANA. Reply ok.', 2, 'chat-running-light');
+  await ctx.shot(device, 'chat-reply-light');
+
+  const state = await chatState(device);
+  ctx.checkEqual(state.user, ['Remember the word APPLE. Reply ok.', 'Remember the word BANANA. Reply ok.'], 'both messages show in order');
+  ctx.checkEqual(state.agent, ['ok', 'ok'], 'each message got its reply, in order');
+  ctx.checkEqual(state.notes, [], 'no error or note in the chat');
+  ctx.checkEqual(state.signIn, 'Signed in with Claude subscription', 'the chat shows the sign-in method');
+
+  const launches = standIns.claude.state().log.filter((l) => l.kind === 'launch');
+  ctx.checkEqual(launches.length, 1, 'one Claude process served both messages');
+  const args = launches[0].args;
+  for (const flag of ['--strict-mcp-config', '--setting-sources=', '--tools=', '--permission-mode=default']) {
+    ctx.check(args.includes(flag), `Claude was started with ${flag}: ${args.join(' ')}`);
+  }
+  ctx.check(args.join(' ').includes('"disableClaudeAiConnectors":true'), `Claude was started with the claude.ai connectors off: ${args.join(' ')}`);
+  const chatStarts = (await ctx.providerSpawns(device)).filter((s) => s.program === 'claude' && s.args.includes('stream-json'));
+  ctx.checkEqual(chatStarts.length, 1, 'the app started one chat process, and it reached the stand-in');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step(`the chat replied ${JSON.stringify(state.agent)} from one Claude process`);
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -67,7 +144,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 }
 
 const PENDING = [
-  ['send-and-reply', 'A sent message gets a streamed reply in the chat, the first tab in the middle pane', 'needs a Claude chat that streams a reply'],
   ['tool-call-asks', "A Claude chat's tool call asks the user, and the answer is applied", 'needs every Claude tool call to ask the user'],
   ['saved-across-restart', 'Send, quit and reopen: the chat is there', 'needs chats saved encrypted on the host'],
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
@@ -86,6 +162,12 @@ export default {
       title: 'Settings, AI shows each provider\'s program, version and sign-in method, and every program start reaches a stand-in',
       needsBackend: false,
       run: onProviderStandIns(providerCheckOnStandIns),
+    },
+    {
+      id: 'send-and-reply',
+      title: 'A sent message gets a streamed reply in the chat, the first tab in the middle pane',
+      needsBackend: false,
+      run: onProviderStandIns(sendAndReply),
     },
     {
       id: 'refuses-device-without-stand-ins',

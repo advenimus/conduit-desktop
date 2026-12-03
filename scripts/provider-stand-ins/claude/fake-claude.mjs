@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { pinnedVersions } from '../errors.mjs';
+import { writeStateFile } from '../state-file.mjs';
 import { authStatusJson } from './auth-status.mjs';
 import { hostMcpServers, launchDifferences, parseLaunchArgs } from './launch.mjs';
 import { materializer, replaceText } from './materialize.mjs';
@@ -34,7 +35,7 @@ if (launchArgs.includes('--version') || launchArgs.includes('-v')) {
 }
 
 const readState = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-const writeState = (state) => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+const writeState = (state) => writeStateFile(stateFile, state);
 function updateState(fn) {
   const state = readState();
   fn(state);

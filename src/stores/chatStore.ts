@@ -13,8 +13,8 @@ import {
 interface ChatState {
   chatId: string | null;
   transcript: ChatTranscript;
-  /** A message is on its way to the main process. */
-  sending: boolean;
+  /** The message on its way to the chat, shown until the chat takes it. */
+  pending: string | null;
   /** Why the last message could not be sent, for example no Claude Code installed. */
   sendError: string | null;
   /** Sends the message, starting a chat on the provider first when none is open; false when it failed. */
@@ -27,11 +27,11 @@ interface ChatState {
 export const useChatStore = create<ChatState>((set, get) => ({
   chatId: null,
   transcript: newTranscript("claude"),
-  sending: false,
+  pending: null,
   sendError: null,
 
   send: async (text, provider = "claude") => {
-    set({ sending: true, sendError: null });
+    set({ pending: text, sendError: null });
     try {
       let chatId = get().chatId;
       if (!chatId) {
@@ -44,7 +44,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({ sendError: err instanceof Error ? err.message : String(err) });
       return false;
     } finally {
-      set({ sending: false });
+      set({ pending: null });
     }
   },
 
@@ -57,7 +57,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   receive: ({ chatId, event }) => {
     if (chatId !== get().chatId) return;
-    set((s) => ({ transcript: applyChatEvent(s.transcript, event) }));
+    set((s) => ({
+      transcript: applyChatEvent(s.transcript, event),
+      pending: event.type === "user_message" ? null : s.pending,
+    }));
   },
 }));
 

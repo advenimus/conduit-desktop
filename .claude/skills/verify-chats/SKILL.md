@@ -17,7 +17,7 @@ is the `verify` skill.
 |---|---|---|
 | `provider-check-on-stand-ins` | runs | The app's own check for Claude and Codex starts both from the PATH; each start reaches a stand-in and is recorded, and neither stand-in sees anything unexpected. |
 | `refuses-device-without-stand-ins` | runs | A chat scenario cannot start a device without the stand-ins env, or with a hand-made one; nothing starts. |
-| `send-and-reply` | pending | A sent message gets a streamed reply in the chat, the first tab in the middle pane. |
+| `send-and-reply` | runs | Two messages in the Chat tab (the first tab) each get their reply, in order, from one Claude process started with only Conduit's tools; the chat shows the sign-in method. |
 | `tool-call-asks` | pending | A Claude chat's tool call asks the user, and the answer is applied. |
 | `saved-across-restart` | pending | Send, quit and reopen: the chat is there. |
 | `restart-shows-paused` | pending | After a restart a running chat shows as paused with a note; nothing resumes until Continue. |

@@ -331,10 +331,10 @@ describe('the chats suite', () => {
     const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
     expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
       ['provider-check-on-stand-ins', false],
+      ['send-and-reply', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'send-and-reply',
       'tool-call-asks',
       'saved-across-restart',
       'restart-shows-paused',

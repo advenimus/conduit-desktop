@@ -11,9 +11,9 @@ function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
     <details data-cv-chat-tool="" className="group rounded border border-card-border bg-well text-label">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
         <IconSlot icon="chevronRight" size={12} className="text-ink-faint transition-transform group-open:rotate-90" />
-        <IconSlot icon="tool" size={14} className="text-ink-faint" />
+        <IconSlot icon="tool" size={12} className="text-ink-faint" />
         <span className="min-w-0 flex-1 truncate font-mono">{block.name}</span>
-        <IconSlot icon={icon} size={14} className={cx(block.status === "error" ? "text-danger" : "text-ink-faint", block.status === "running" && "animate-spin")} />
+        <IconSlot icon={icon} size={12} className={cx(block.status === "error" ? "text-danger" : "text-ink-faint", block.status === "running" && "animate-spin")} />
       </summary>
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
         {block.output ?? JSON.stringify(block.input, null, 2)}
@@ -42,34 +42,40 @@ function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) 
       data-cv-chat-note={message.tone}
       className={cx("flex items-start justify-center gap-1.5 self-center text-center text-label", message.tone === "error" ? "text-danger" : "text-ink-faint")}
     >
-      <IconSlot icon={message.tone === "error" ? "alertCircle" : "infoCircle"} size={14} className="mt-0.5 shrink-0" />
+      <IconSlot icon={message.tone === "error" ? "alertCircle" : "infoCircle"} size={12} className="mt-0.5 shrink-0" />
       <span>{message.text}</span>
     </p>
   );
 }
 
-/** The conversation, newest at the bottom; follows the reply as it streams. */
-export default function ChatMessages({ transcript }: { transcript: ChatTranscript }) {
+function UserMessage({ text }: { text: string }) {
+  return (
+    <p data-cv-chat-user="" className="max-w-[80%] self-end whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
+      {text}
+    </p>
+  );
+}
+
+/**
+ * The conversation, newest at the bottom; follows the reply as it streams. `pending` is the user's
+ * message on its way to the chat, shown until the chat takes it.
+ */
+export default function ChatMessages({ transcript, pending }: { transcript: ChatTranscript; pending: string | null }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [transcript]);
+  }, [transcript, pending]);
   const last = transcript.messages[transcript.messages.length - 1];
-  const waitingForText = transcript.running && last?.role !== "agent";
+  const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
 
   return (
     <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
       {transcript.messages.map((message) => {
-        if (message.role === "user") {
-          return (
-            <p key={message.id} data-cv-chat-user="" className="max-w-[80%] self-end whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
-              {message.text}
-            </p>
-          );
-        }
+        if (message.role === "user") return <UserMessage key={message.id} text={message.text} />;
         if (message.role === "note") return <Note key={message.id} message={message} />;
         return <AgentMessage key={message.id} blocks={message.blocks} working={transcript.running && message === last} />;
       })}
+      {pending !== null && <UserMessage text={pending} />}
       {waitingForText && (
         <p data-cv-chat-working="" className="flex items-center gap-2 text-label text-ink-muted">
           <Spinner size={12} />

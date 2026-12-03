@@ -60,6 +60,24 @@ describe("the chat in the Chat tab", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
+  it("shows the message while Claude Code starts, once", async () => {
+    let sent!: () => void;
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_start") return { chatId: "chat-1" };
+      if (channel === "chat_send") await new Promise<void>((resolve) => (sent = resolve));
+      return undefined;
+    });
+    render(<ChatView />);
+    typeAndSend("Which hosts are down?");
+    expect(await screen.findByText("Which hosts are down?")).toBeInTheDocument();
+    expect(screen.getByText("Claude is working")).toBeInTheDocument();
+    expect(document.querySelector("[data-cv-chat-status]")?.getAttribute("data-cv-chat-status")).toBe("running");
+    emit("chat-1", { type: "user_message", text: "Which hosts are down?" });
+    expect(screen.getAllByText("Which hosts are down?")).toHaveLength(1);
+    await act(async () => sent());
+    expect(screen.getAllByText("Which hosts are down?")).toHaveLength(1);
+  });
+
   it("keeps the next message in the same chat", async () => {
     render(<ChatView />);
     typeAndSend("one");

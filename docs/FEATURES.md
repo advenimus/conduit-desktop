@@ -453,6 +453,7 @@ bring their own agent subscription.
 - Supported versions: the ones the provider stand-ins were recorded with (Claude Code 2.1.335, Codex 0.173.0). On an older version no chat starts, and the message names the version needed and how to update. On a newer version the chat starts with a quiet note, once per version
 - The programs run with an environment Conduit builds from a short list (home, user, PATH, temp folder, locale, the program's own config folder, proxy settings), so a stray `ANTHROPIC_API_KEY` or other key or token in Conduit's environment never beats the user's own sign-in
 - A chat shows the sign-in method its start-up reported ("Signed in with Claude subscription"), read from the account and the login end date, not from the API key source alone
+- Claude chats run in the Chat tab (see Native Chats below); the older engine chat path no longer starts Claude
 - Approval flow for agent operations (approve/deny inline in chat)
 - Default engine setting (persisted in settings, applied on startup)
 - Default working directory for agent sessions
@@ -463,6 +464,14 @@ bring their own agent subscription.
   - Claude Code: clears SDK session context and resends from edit point
   - Codex: uses `thread/rollback` to preserve context before the edit point
 - Conversation history is owned by the underlying CLI (Claude Code / Codex) — the desktop app no longer maintains its own duplicate history layer
+
+### Native Chats (Beta)
+- The Chat tab, always the first tab in the middle pane, holds a chat with Claude. The first message starts the chat; the reply streams into the pane as it comes, and a header shows the provider (fixed for the chat), whether it is running, and the sign-in method
+- Each chat runs one process of the user's own Claude Code for its whole life, started through the Agent SDK with no user settings, no built-in tools, the user's claude.ai connectors off and a strict MCP config, so the agent's only tools are Conduit's own MCP server. That server gets a Conduit session token, so the chat's calls count as Conduit-started, not as an external agent's
+- Every chat gets its own empty working folder under the data folder; the agent's instructions are Conduit's own
+- For now every tool call the agent tries is refused with a note to the agent, until chats can ask the user to approve each call
+- "New chat" closes the chat's process and empties the pane. Chats are not saved yet, and a chat whose Claude process stopped takes no more messages
+- Quit closes every chat's process
 
 ### CLI Agent Terminals
 - CLI agents always launch as native terminals (the rich chat interface and its toggle have been retired)

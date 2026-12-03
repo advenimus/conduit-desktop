@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 import { pinnedVersions } from '../errors.mjs';
+import { writeStateFile } from '../state-file.mjs';
 import { compareClientMessage } from './match.mjs';
 import { loadCodexTape } from './tape.mjs';
 
@@ -36,7 +37,7 @@ const readState = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 function updateState(fn) {
   const state = readState();
   fn(state);
-  fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  writeStateFile(stateFile, state);
   return state;
 }
 

@@ -9,8 +9,8 @@ import ChatMessages from "./ChatMessages";
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
 
-function Status({ transcript, open }: { transcript: ChatTranscript; open: boolean }) {
-  if (transcript.running) {
+function Status({ transcript, open, busy }: { transcript: ChatTranscript; open: boolean; busy: boolean }) {
+  if (busy) {
     return (
       <span data-cv-chat-status="running" className="flex items-center gap-1 rounded-full bg-selected px-2 text-meta text-ink-secondary">
         <Spinner size={12} />
@@ -22,12 +22,12 @@ function Status({ transcript, open }: { transcript: ChatTranscript; open: boolea
   return open ? <span data-cv-chat-status="ready" className="text-meta text-ink-faint">Ready</span> : null;
 }
 
-function Header({ transcript, open, onNewChat }: { transcript: ChatTranscript; open: boolean; onNewChat: () => void }) {
+function Header({ transcript, open, busy, onNewChat }: { transcript: ChatTranscript; open: boolean; busy: boolean; onNewChat: () => void }) {
   const name = PROVIDER_NAMES[transcript.provider];
   return (
     <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
       <h1 className="text-body font-semibold text-ink">{open ? "Chat" : "New chat"}</h1>
-      <Status transcript={transcript} open={open} />
+      <Status transcript={transcript} open={open} busy={busy} />
       <span
         data-cv-chat-provider=""
         title="The provider is fixed for this chat. Start a new chat to switch."
@@ -47,7 +47,7 @@ function Header({ transcript, open, onNewChat }: { transcript: ChatTranscript; o
 export default function ChatView() {
   const chatId = useChatStore((s) => s.chatId);
   const transcript = useChatStore((s) => s.transcript);
-  const sending = useChatStore((s) => s.sending);
+  const pending = useChatStore((s) => s.pending);
   const sendError = useChatStore((s) => s.sendError);
   const send = useChatStore((s) => s.send);
   const newChat = useChatStore((s) => s.newChat);
@@ -56,12 +56,13 @@ export default function ChatView() {
 
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0;
+  const busy = pending !== null || transcript.running;
 
   return (
     <div data-cv-chat="" className="flex h-full w-full min-w-0 flex-col bg-editor">
-      <Header transcript={transcript} open={chatId !== null} onNewChat={() => void newChat()} />
+      <Header transcript={transcript} open={chatId !== null} busy={busy} onNewChat={() => void newChat()} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {empty && !transcript.running ? (
+        {empty && pending === null ? (
           <EmptyState
             icon="messageChatbot"
             title={`Chat with ${name}`}
@@ -69,12 +70,12 @@ export default function ChatView() {
             className="h-full justify-center px-6"
           />
         ) : (
-          <ChatMessages transcript={transcript} />
+          <ChatMessages transcript={transcript} pending={pending} />
         )}
       </div>
       <ChatComposer
         placeholder={`Message ${name}`}
-        busy={sending || transcript.running}
+        busy={busy}
         ended={transcript.ended}
         error={sendError}
         onSend={(text) => send(text)}
