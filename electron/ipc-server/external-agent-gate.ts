@@ -78,10 +78,12 @@ export async function gateExternalAgentCall(
 
 export const APPROVAL_DENIED_CODE = 'APPROVAL_DENIED';
 
-function deniedResponse(tool: string, note: string | null): IpcResponse {
+/** What the agent is told when the user denies its call. */
+export function deniedMessage(tool: string, note: string | null): string {
   const said = note ? ` Their note: ${note}.` : '';
-  return errorResponse(
-    APPROVAL_DENIED_CODE,
-    `The user did not allow this action (${tool}).${said} Do not try it another way; ask the user what to do.`,
-  );
+  return `The user did not allow this action (${tool}).${said} Do not try it another way; ask the user what to do.`;
+}
+
+export function deniedResponse(tool: string, note: string | null): IpcResponse {
+  return errorResponse(APPROVAL_DENIED_CODE, deniedMessage(tool, note));
 }

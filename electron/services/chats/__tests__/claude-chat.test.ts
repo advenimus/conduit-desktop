@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
 import type { ChatEvent } from '../chat-events.js';
 import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
+import { ApprovalQueue } from '../../approval-queue.js';
+import { ChatToolApproval } from '../chat-tool-approval.js';
+import { ToolCallPasses } from '../tool-call-passes.js';
 
 const USER_INSTALL = { path: '/Users/sam/.local/bin/claude', env: { HOME: '/Users/sam', PATH: '/usr/bin:/bin' }, chatStart: { allowed: true as const } };
 
@@ -24,6 +27,16 @@ function chatWith(fake: FakeQuery, over: Partial<ClaudeChatDeps> = {}) {
     },
     workDir: '/data/chats/c1',
     instructions: 'You are an agent inside Conduit.',
+    chatId: 'chat-1',
+    toolApproval: (token, chat) =>
+      new ChatToolApproval({
+        chat,
+        agentName: 'Claude',
+        describe: () => ({ kind: 'refused', message: 'not asked in this test' }),
+        asksItself: () => false,
+        queue: new ApprovalQueue(),
+        passes: new ToolCallPasses().register(token, chat),
+      }),
     ...over,
   };
   const chat = new ClaudeChat(deps, (e) => events.push(e));
@@ -227,18 +240,89 @@ describe('stopping a reply', () => {
   });
 });
 
-describe('tool calls before the chat can ask the user', () => {
-  it('refuses every call with a note for the agent and never returns the offered "always allow" rule', async () => {
+describe("the chat's tool calls ask the user", () => {
+  type CanUse = (name: string, input: unknown, opts: unknown) => Promise<Record<string, unknown>>;
+  const askOpts = (toolUseID: string) => ({ signal: new AbortController().signal, suggestions: [], toolUseID });
+  const covers = (passes: ToolCallPasses, token: string) => passes.covers(token, { tool: 'echo', toolClass: 'always-ask', vaultId: 'vault-a', targetId: null });
+
+  function asking(fake: FakeQuery) {
+    const queue = new ApprovalQueue();
+    const passes = new ToolCallPasses();
+    const made = chatWith(fake, {
+      toolApproval: (token, chat) =>
+        new ChatToolApproval({
+          chat,
+          agentName: 'Claude',
+          describe: (tool) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: null } }),
+          asksItself: () => false,
+          queue,
+          passes: passes.register(token, chat),
+        }),
+    });
+    return { ...made, queue, passes };
+  }
+
+  it('asks in the approval queue, naming the chat after its first message, and lets the call run on Once', async () => {
     const fake = fakeQuery();
-    const { chat } = chatWith(fake);
-    await chat.send('hello');
-    const canUseTool = fake.calls[0].options.canUseTool as (name: string, input: unknown, opts: unknown) => Promise<Record<string, unknown>>;
-    const suggestions = [{ type: 'addRules', rules: [{ toolName: 'mcp__conduit__echo' }], behavior: 'allow', destination: 'localSettings' }];
-    const answer = await canUseTool('mcp__conduit__echo', { text: 'hi' }, { signal: new AbortController().signal, suggestions, toolUseID: 'toolu_1' });
-    expect(answer.behavior).toBe('deny');
-    expect(answer.message).toMatch(/not run/);
-    expect(answer).not.toHaveProperty('updatedPermissions');
-    expect(answer).not.toHaveProperty('interrupt');
+    const { chat, queue, passes } = asking(fake);
+    await chat.send('Check the disks on web-01 and tell me which one is full');
+    const canUseTool = fake.calls[0].options.canUseTool as CanUse;
+    const answer = canUseTool('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    const [question] = queue.listPending();
+    expect(question.chat).toEqual({ id: 'chat-1', name: 'Check the disks on web-01 and tell me which one is…' });
+    expect(question.vault).toEqual({ id: 'vault-a', name: 'Work' });
+    queue.answer(question.request_id, { choice: 'once' });
+    expect(await answer).toEqual({ behavior: 'allow', updatedInput: { text: 'hi' } });
+    expect(passes.chatOf('token-1')?.id).toBe('chat-1');
+    expect(covers(passes, 'token-1')).toBe(true);
+  });
+
+  it("ends the call's pass with its result, and every pass with the turn", async () => {
+    const fake = fakeQuery();
+    const { chat, queue, passes } = asking(fake);
+    await chat.send('echo');
+    const canUseTool = fake.calls[0].options.canUseTool as CanUse;
+    const answer = canUseTool('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    await answer;
+    fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }] }, session_id: 's-1', parent_tool_use_id: null });
+    await settle();
+    expect(covers(passes, 'token-1')).toBe(false);
+
+    const second = canUseTool('mcp__conduit__echo', { text: 'again' }, askOpts('toolu_2'));
+    await settle();
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    await second;
+    fake.emit({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: 's-1' });
+    await settle();
+    expect(covers(passes, 'token-1')).toBe(false);
+  });
+
+  it('takes a waiting question down when the chat closes, and the call does not run', async () => {
+    const fake = fakeQuery();
+    const { chat, queue, passes } = asking(fake);
+    await chat.send('echo');
+    const answer = (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    expect(queue.listPending()).toHaveLength(1);
+    chat.close();
+    expect(queue.listPending()).toEqual([]);
+    expect((await answer).behavior).toBe('deny');
+    expect(passes.chatOf('token-1')).toBeNull();
+  });
+
+  it('takes a waiting question down when the Claude process dies', async () => {
+    const fake = fakeQuery();
+    const { chat, queue } = asking(fake);
+    await chat.send('echo');
+    const answer = (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    fake.finish(new Error('Claude Code process terminated by signal SIGKILL'));
+    await settle();
+    expect(queue.listPending()).toEqual([]);
+    expect((await answer).behavior).toBe('deny');
   });
 });
 

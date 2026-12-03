@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalQueue, ASKER_GONE_NOTE, DENY_NOTE_MAX, parseAnswer, type QuestionInput } from '../approval-queue.js';
-import { runAsCaller } from '../request-caller.js';
+import { runAsCaller, runInChat } from '../request-caller.js';
 import { collectApprovals } from '../action-log/action-context.js';
 
 const VAULT = { id: '/vaults/work.conduit', name: 'work' };
@@ -269,5 +269,41 @@ describe('the answer in the action log', () => {
     await left.result;
     expect(denied.notes).toEqual([{ kind: 'answer', choice: 'deny' }]);
     expect(left.notes).toEqual([{ kind: 'answer', choice: 'deny' }]);
+  });
+});
+
+describe("questions from one of Conduit's own chats", () => {
+  const CHAT = { id: 'chat-1', name: 'Patch the web servers' };
+
+  it('names the chat it was asked for, and no chat otherwise', () => {
+    const queue = new ApprovalQueue();
+    void queue.ask(reveal({ chat: CHAT }));
+    void queue.ask(reveal());
+    expect(queue.listPending().map((q) => q.chat)).toEqual([CHAT, null]);
+  });
+
+  it('names the chat whose request is being served, after an await, when the asker does not say', async () => {
+    const queue = new ApprovalQueue();
+    void runInChat(CHAT, async () => {
+      await Promise.resolve();
+      return queue.ask(reveal());
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queue.listPending().map((q) => q.chat)).toEqual([CHAT]);
+  });
+
+  it("denies only that chat's waiting questions when the chat ends", async () => {
+    const queue = new ApprovalQueue();
+    const mine = queue.ask(reveal({ chat: CHAT }));
+    const served = runInChat(CHAT, () => queue.ask(reveal()));
+    const other = queue.ask(reveal({ chat: { id: 'chat-2', name: 'Other' } }));
+    const external = queue.ask(reveal());
+
+    queue.denyForChat('chat-1', 'The chat ended.');
+
+    expect(await stateOf(mine)).toEqual({ choice: 'deny', note: 'The chat ended.' });
+    expect(await stateOf(served)).toEqual({ choice: 'deny', note: 'The chat ended.' });
+    expect(await stateOf(other)).toBe('waiting');
+    expect(await stateOf(external)).toBe('waiting');
   });
 });

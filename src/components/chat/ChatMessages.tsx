@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Spinner, IconSlot, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
@@ -60,11 +60,11 @@ function UserMessage({ text }: { text: string }) {
  * The conversation, newest at the bottom; follows the reply as it streams. `pending` is the user's
  * message on its way to the chat, shown until the chat takes it.
  */
-export default function ChatMessages({ transcript, pending }: { transcript: ChatTranscript; pending: string | null }) {
+export default function ChatMessages({ transcript, pending, footer }: { transcript: ChatTranscript; pending: string | null; footer?: ReactNode }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [transcript, pending]);
+  }, [transcript, pending, footer]);
   const last = transcript.messages[transcript.messages.length - 1];
   const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
 
@@ -82,6 +82,7 @@ export default function ChatMessages({ transcript, pending }: { transcript: Chat
           {PROVIDER_NAMES[transcript.provider]} is working
         </p>
       )}
+      {footer}
       <div ref={end} />
     </div>
   );

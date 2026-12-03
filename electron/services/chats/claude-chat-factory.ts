@@ -11,6 +11,10 @@ import { getChatInstructions } from '../ai/instructions.js';
 import { getEnvConfig, getSocketPath } from '../env-config.js';
 import { readSettings, writeSettings } from '../../ipc/settings.js';
 import { ClaudeChat } from './claude-chat.js';
+import { AppState } from '../state.js';
+import { callAsksItself, describeToolCall } from '../../ipc-server/tool-call-question.js';
+import { ChatToolApproval } from './chat-tool-approval.js';
+import { toolCallPasses } from './tool-call-passes.js';
 import type { ProviderChatFactory } from './chat-host.js';
 
 export interface ClaudeChatFactoryOptions {
@@ -53,6 +57,18 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         tokens: agentSessionTokens,
         workDir: chatFolder(opts.dataDir(), chatId),
         instructions: getChatInstructions(),
+        chatId,
+        toolApproval: (token, chat) => {
+          const state = AppState.getInstance();
+          return new ChatToolApproval({
+            chat,
+            agentName: 'Claude',
+            describe: (tool, input) => describeToolCall(tool, input, state),
+            asksItself: callAsksItself,
+            queue: state.approvalQueue,
+            passes: toolCallPasses.register(token, chat),
+          });
+        },
       },
       emit,
     );

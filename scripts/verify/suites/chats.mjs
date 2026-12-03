@@ -200,6 +200,70 @@ async function codexReply(ctx) {
   ctx.step(`a Codex chat replied in the Chat tab: ${JSON.stringify(deltas.join(''))}`);
 }
 
+const QUESTION_CARD = `${CHAT} [data-cv-chat-question]`;
+
+function questionCard(device) {
+  return device.page.evaluate((sel) => {
+    const card = document.querySelector(sel);
+    return card ? { text: card.innerText, label: card.getAttribute('aria-label') } : null;
+  }, QUESTION_CARD);
+}
+
+function toolOutputs(device) {
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool] pre`)].map((el) => el.textContent.trim()), CHAT);
+}
+
+/** Sends a message, then waits for the agent's question to show as a card in the chat. */
+async function sendAndWaitForQuestion(ctx, device, text) {
+  await ctx.ui.typeInto(device, MESSAGE_BOX, text);
+  await ctx.ui.clickSelector(device, SEND);
+  return ctx.ui.waitFor(() => questionCard(device), { label: 'the question card in the chat' });
+}
+
+async function waitForReply(ctx, device, replies) {
+  await ctx.ui.waitFor(async () => {
+    const s = await chatState(device);
+    return s?.agent.length === replies && s.status === 'ready' && (await questionCard(device)) === null;
+  }, { label: `reply ${replies} in the chat` });
+}
+
+/**
+ * Each tool call of a Claude chat asks in the chat, naming the vault; nothing runs before the answer.
+ * Once lets the call run; Deny with a note reaches the agent as its tool result. The approval dialog
+ * for external agents never opens for a chat's question.
+ */
+async function toolCallAsks(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['ask-allow-deny'] });
+  const device = await openChatTab(ctx, 'ch5', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+
+  const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with hello.');
+  ctx.checkEqual(first.label, 'Approval request, always asks', 'a tool Conduit does not know asks as an always-ask action');
+  ctx.check(first.text.includes('Use echo?') && /Vault\s+Vault/.test(first.text) && first.text.includes('hello'), `the card names the tool, the vault and what it would do: ${JSON.stringify(first.text)}`);
+  ctx.checkEqual((await chatState(device)).status, 'needs-you', 'the chat header says it needs you');
+  ctx.checkEqual(await toolOutputs(device), [JSON.stringify({ text: 'hello' }, null, 2)], 'the call has not run while the question waits');
+  ctx.check(!(await ctx.ui.bodyText(device)).includes('Allow once'), 'the external agent dialog did not open');
+  await ctx.shot(device, 'chat-question-waiting');
+  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await waitForReply(ctx, device, 1);
+  ctx.checkEqual(await toolOutputs(device), ['echo: hello'], 'Once let the call run');
+
+  await sendAndWaitForQuestion(ctx, device, 'Call echo with world.');
+  await ctx.ui.clickText(device, 'Deny', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.typeInto(device, `${QUESTION_CARD} input[aria-label="Note for the agent"]`, 'do not echo that');
+  await ctx.shot(device, 'chat-question-deny-note');
+  await ctx.ui.clickText(device, 'Deny with this note', { exact: true, selector: `${QUESTION_CARD} button` });
+  await waitForReply(ctx, device, 2);
+  const outputs = await toolOutputs(device);
+  ctx.check(outputs[1]?.includes('Their note: do not echo that.'), `the note reached the agent as its tool result: ${JSON.stringify(outputs[1])}`);
+  await ctx.shot(device, 'chat-question-answered');
+
+  const answers = standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
+  ctx.checkEqual(answers, ['allow', 'deny'], 'Claude got Once as allow and Deny as deny');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step(`a tool call asked in the chat; Once ran it, Deny reached the agent: ${JSON.stringify(outputs[1])}`);
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -211,7 +275,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 }
 
 const PENDING = [
-  ['tool-call-asks', "A Claude chat's tool call asks the user, and the answer is applied", 'needs every Claude tool call to ask the user'],
   ['saved-across-restart', 'Send, quit and reopen: the chat is there', 'needs chats saved encrypted on the host'],
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
   ['codex-saved-across-restart', 'A Codex chat survives quit and reopen on the same conversation', 'needs Codex chats saved and resumed'],
@@ -240,6 +303,12 @@ export default {
       title: 'A Codex chat in the Chat tab replies, streamed in parts, with Conduit\'s settings and tools',
       needsBackend: false,
       run: onProviderStandIns(codexReply),
+    },
+    {
+      id: 'tool-call-asks',
+      title: "A Claude chat's tool call asks the user in the chat, and the answer is applied",
+      needsBackend: false,
+      run: onProviderStandIns(toolCallAsks),
     },
     {
       id: 'refuses-device-without-stand-ins',

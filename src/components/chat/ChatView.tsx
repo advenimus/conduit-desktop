@@ -1,5 +1,7 @@
 import { useEffect } from "react";
-import { EmptyState, IconButton, SegmentedControl, Spinner, type SegmentOption } from "../ui";
+import { EmptyState, IconButton, IconSlot, SegmentedControl, Spinner, type SegmentOption } from "../ui";
+import ChatQuestionCard from "./ChatQuestionCard";
+import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
@@ -13,7 +15,15 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
   { value: "codex", label: "Codex" },
 ];
 
-function Status({ transcript, open, busy }: { transcript: ChatTranscript; open: boolean; busy: boolean }) {
+function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean }) {
+  if (needsYou) {
+    return (
+      <span data-cv-chat-status="needs-you" className="flex items-center gap-1 rounded-full bg-warning-bg px-2 text-meta text-warning">
+        <IconSlot icon="lock" size={12} />
+        Needs you
+      </span>
+    );
+  }
   if (busy) {
     return (
       <span data-cv-chat-status="running" className="flex items-center gap-1 rounded-full bg-selected px-2 text-meta text-ink-secondary">
@@ -26,12 +36,12 @@ function Status({ transcript, open, busy }: { transcript: ChatTranscript; open: 
   return open ? <span data-cv-chat-status="ready" className="text-meta text-ink-faint">Ready</span> : null;
 }
 
-function Header({ transcript, open, busy, onNewChat }: { transcript: ChatTranscript; open: boolean; busy: boolean; onNewChat: () => void }) {
+function Header({ transcript, open, busy, needsYou, onNewChat }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean; onNewChat: () => void }) {
   const name = PROVIDER_NAMES[transcript.provider];
   return (
     <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
       <h1 className="text-body font-semibold text-ink">{open ? "Chat" : "New chat"}</h1>
-      <Status transcript={transcript} open={open} busy={busy} />
+      <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} />
       <span
         data-cv-chat-provider=""
         title="The provider is fixed for this chat. Start a new chat to switch."
@@ -58,14 +68,16 @@ export default function ChatView() {
   const chooseProvider = useChatStore((s) => s.chooseProvider);
 
   useEffect(() => listenForChatEvents(), []);
+  const questions = useChatQuestions(chatId);
 
   const name = PROVIDER_NAMES[transcript.provider];
-  const empty = transcript.messages.length === 0;
+  const empty = transcript.messages.length === 0 && questions.length === 0;
   const busy = pending !== null || transcript.running;
+  const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
 
   return (
     <div data-cv-chat="" className="flex h-full w-full min-w-0 flex-col bg-editor">
-      <Header transcript={transcript} open={chatId !== null} busy={busy} onNewChat={() => void newChat()} />
+      <Header transcript={transcript} open={chatId !== null} busy={busy} needsYou={questions.length > 0} onNewChat={() => void newChat()} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
           <EmptyState
@@ -87,7 +99,7 @@ export default function ChatView() {
             }
           />
         ) : (
-          <ChatMessages transcript={transcript} pending={pending} />
+          <ChatMessages transcript={transcript} pending={pending} footer={cards} />
         )}
       </div>
       <ChatComposer

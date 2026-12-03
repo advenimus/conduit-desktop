@@ -162,4 +162,17 @@ describe("ApprovalDialog", () => {
       expect(screen.queryByText("What it would do")).not.toBeInTheDocument();
     });
   });
+
+  it("leaves a question from one of Conduit's chats to that chat", async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "approval_list_pending" ? [{ ...REVEAL, request_id: "r0", chat: { id: "chat-1", name: "Patch" } }] : true,
+    );
+    render(<ApprovalDialog />);
+    ask({ ...REVEAL, chat: { id: "chat-1", name: "Patch" } });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_list_pending"));
+    expect(screen.queryByText("Local admin on web-01")).not.toBeInTheDocument();
+    ask({ ...REVEAL, request_id: "r2", chat: null });
+    expect(screen.getByText("Local admin on web-01")).toBeInTheDocument();
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "approval_list_pending" ? [] : true));
+  });
 });

@@ -1,6 +1,7 @@
 /**
  * Who the MCP request being served came from, carried through every await of that request, so
- * work it starts (like a question in the approval queue) can be traced back to an external agent.
+ * work it starts (like a question in the approval queue) can be traced back to an external agent,
+ * or to the Conduit chat whose agent sent it.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -8,7 +9,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 /** 'conduit': an agent Conduit started itself. 'outside': an external agent. */
 export type Caller = 'conduit' | 'outside';
 
+/** One of Conduit's own chats, as a question names it. */
+export interface ChatRef {
+  readonly id: string;
+  readonly name: string;
+}
+
 const storage = new AsyncLocalStorage<Caller>();
+const chatStorage = new AsyncLocalStorage<ChatRef>();
 
 export function runAsCaller<T>(caller: Caller, fn: () => T): T {
   return storage.run(caller, fn);
@@ -17,4 +25,13 @@ export function runAsCaller<T>(caller: Caller, fn: () => T): T {
 /** The caller of the request being served, or null outside any MCP request. */
 export function currentCaller(): Caller | null {
   return storage.getStore() ?? null;
+}
+
+export function runInChat<T>(chat: ChatRef, fn: () => T): T {
+  return chatStorage.run(chat, fn);
+}
+
+/** The chat whose agent sent the request being served, or null. */
+export function currentChat(): ChatRef | null {
+  return chatStorage.getStore() ?? null;
 }

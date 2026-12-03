@@ -1,0 +1,180 @@
+// @vitest-environment node
+// A chat asks about an MCP tool call before the MCP server sends anything. The question names the
+// vault and asset the call's requests will reach, and the pass the answer opens covers exactly the
+// requests the MCP server then sends for that call.
+import { describe, expect, it } from 'vitest';
+import { callAsksItself, describeToolCall } from '../tool-call-question.js';
+import { requestClass, requestTool } from '../request-classes.js';
+import { requestTarget } from '../request-detail.js';
+import { OpenVaultRegistry } from '../../services/open-vaults.js';
+import { SessionRegistry, MANUAL, type SessionVault } from '../../services/session-record.js';
+import { chooseVaultOf } from '../session-vault.js';
+import { passCovers } from '../../services/chats/tool-call-passes.js';
+import type { RequestVaultState } from '../request-vault.js';
+import type { DescribedCall } from '../../services/chats/chat-tool-approval.js';
+
+const WORK: SessionVault = { kind: 'personal', vaultId: 'lin-work' };
+const REF = '{{cred:6f1c2f9e-3333-4c1a-8a1a-000000000001}}';
+
+function fakeVault(file: string, names: Record<string, string>) {
+  return {
+    isUnlocked: () => true,
+    getFilePath: () => file,
+    getEntryMeta: (id: string) => {
+      if (!(id in names)) throw new Error('NOT_FOUND');
+      return { name: names[id] };
+    },
+  };
+}
+
+function setup(opts: { clinic?: boolean } = {}) {
+  const registry = new OpenVaultRegistry<ReturnType<typeof fakeVault>>();
+  registry.open({ id: 'lin-work', kind: 'personal', vault: fakeVault('/v/Work.conduit', { 'entry-1': 'web-01 notes' }) });
+  if (opts.clinic !== false) registry.open({ id: 'tv-clinic', kind: 'team', vault: fakeVault('/v/clinic.conduit', { 'entry-9': 'Front desk PC' }), name: 'Clinic', teamId: 't1' });
+  const sessions = new SessionRegistry();
+  sessions.register({ session_id: 's-1', name: 'web-01', connection_type: 'ssh', host: null, port: null, status: 'connected', created_at: 0, origin: { vault: WORK, entryId: 'entry-1', openedBy: MANUAL } });
+  const state = { openVaults: registry, mcpConnections: sessions } as unknown as RequestVaultState;
+  return { state, registry };
+}
+
+function asked(call: DescribedCall) {
+  if (call.kind !== 'ask') throw new Error(`refused: ${call.message}`);
+  return call;
+}
+
+/** The pass the user's Once opens, checked against a request the MCP server sends for the call, as the chat gate sees it. */
+function covers(call: DescribedCall, tool: string, request: { type: string; payload: Record<string, unknown> }, state: RequestVaultState): boolean {
+  const { vault, targetId } = asked(call);
+  const resolution = chooseVaultOf(request, state);
+  if (resolution.kind === 'refused') return false;
+  const pass = { toolUseId: 'toolu_1', tool, vaultId: vault!.id, targetId };
+  return passCovers(pass, {
+    tool: requestTool(request.type),
+    toolClass: requestClass(request, { isOwnSession: () => false }),
+    vaultId: resolution.vault.question()?.id ?? null,
+    targetId: requestTarget(request.type, request.payload)?.id ?? null,
+  });
+}
+
+describe('what a question about a tool call names', () => {
+  it("names a session's own vault and the session, the command and the tool's class", () => {
+    const { state } = setup();
+    const call = asked(describeToolCall('terminal_execute', { connection_id: 's-1', command: 'df -h' }, state));
+    expect(call).toEqual({
+      kind: 'ask',
+      toolClass: 'act',
+      vault: { id: '/v/Work.conduit', name: 'Work' },
+      targetId: 's-1',
+      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h' },
+    });
+  });
+
+  it('names the vault the call names and the entry by its name', () => {
+    const { state } = setup();
+    const call = asked(describeToolCall('entry_info', { entry_id: 'entry-9', vault: 'Clinic' }, state));
+    expect(call.vault).toEqual({ id: 'tv-clinic', name: 'Clinic' });
+    expect(call.detail).toMatchObject({ tool: 'entry_info', tool_class: 'look', target: 'Front desk PC' });
+  });
+
+  it('names every open vault for a list that names none', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('entry_list', {}, state)).vault).toEqual({ id: '/v/Work.conduit\ntv-clinic', name: 'Work and Clinic' });
+  });
+
+  it('takes the class from the call: a credential read that reveals is always-ask', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('credential_read', { credential_id: 'entry-1', reveal: true, vault: 'Work' }, state)).toolClass).toBe('always-ask');
+    expect(asked(describeToolCall('credential_delete', { credential_id: 'entry-1', vault: 'Work' }, state)).toolClass).toBe('always-ask');
+  });
+
+  it("names every open vault for a tool Conduit does not know, which always asks", () => {
+    const { state } = setup();
+    const call = asked(describeToolCall('echo', { text: 'hello' }, state));
+    expect(call).toMatchObject({ toolClass: 'always-ask', vault: { name: 'Work and Clinic' }, targetId: null, detail: { tool: 'echo', summary: 'hello' } });
+  });
+
+  it('names no asset for a session or entry it cannot find', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('terminal_read_pane', { connection_id: 'gone', vault: 'Work' }, state)).detail.target).toBeNull();
+    expect(asked(describeToolCall('entry_info', { entry_id: 'missing', vault: 'Clinic' }, state)).detail.target).toBeNull();
+  });
+
+  it('shows the keys an agent would type, and none when it sent no text', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('terminal_send_keys', { connection_id: 's-1', keys: 'yes\\r' }, state)).detail.summary).toBe('yes\\r');
+    expect(asked(describeToolCall('terminal_send_keys', { connection_id: 's-1', keys: 42 }, state)).detail.summary).toBeNull();
+  });
+
+  it('has no vault when none is open', () => {
+    const state = { openVaults: new OpenVaultRegistry(), mcpConnections: new SessionRegistry() } as unknown as RequestVaultState;
+    expect(asked(describeToolCall('local_shell_create', {}, state)).vault).toBeNull();
+  });
+
+  it("is refused with the request's own reason when the vault cannot be chosen", () => {
+    const { state } = setup();
+    const call = describeToolCall('entry_info', { entry_id: 'entry-1' }, state);
+    expect(call).toEqual({ kind: 'refused', message: expect.stringContaining('Several vaults are open') });
+    expect(describeToolCall('entry_info', { entry_id: 'entry-1', vault: 'Home' }, state)).toEqual({ kind: 'refused', message: expect.stringContaining('No open vault') });
+  });
+});
+
+describe('calls whose handler asks the user itself', () => {
+  it('are the reveals of a secret, and nothing else', () => {
+    expect(callAsksItself('credential_read', { credential_id: 'c-1', reveal: true, purpose: 'x' })).toBe(true);
+    expect(callAsksItself('secret_reveal', { secret: REF, purpose: 'x' })).toBe(true);
+    expect(callAsksItself('credential_read', { credential_id: 'c-1' })).toBe(false);
+    expect(callAsksItself('credential_read', { credential_id: 'c-1', reveal: 'true' })).toBe(false);
+    expect(callAsksItself('credential_delete', { credential_id: 'c-1', reveal: true })).toBe(false);
+    expect(callAsksItself('echo', { reveal: true })).toBe(false);
+  });
+});
+
+describe("the pass covers the requests the MCP server sends for the call, and no other", () => {
+  it('a command on a session', () => {
+    const { state } = setup();
+    const call = describeToolCall('terminal_execute', { connection_id: 's-1', command: 'df -h' }, state);
+    expect(covers(call, 'terminal_execute', { type: 'TerminalExecute', payload: { session_id: 's-1', command: 'df -h', timeout_ms: 1000 } }, state)).toBe(true);
+    expect(covers(call, 'terminal_execute', { type: 'TerminalReadScreen', payload: { session_id: 's-1', lines: 20 } }, state)).toBe(true);
+    expect(covers(call, 'terminal_execute', { type: 'CredentialDelete', payload: { id: 'entry-1', vault: 'Work' } }, state)).toBe(false);
+  });
+
+  it('closing a session, whose request names it by id', () => {
+    const { state } = setup();
+    const call = describeToolCall('connection_close', { connection_id: 's-1' }, state);
+    expect(asked(call).vault).toEqual({ id: '/v/Work.conduit', name: 'Work' });
+    expect(covers(call, 'connection_close', { type: 'ConnectionClose', payload: { id: 's-1' } }, state)).toBe(true);
+  });
+
+  it('editing notes: the read, then the save', () => {
+    const { state } = setup();
+    const call = describeToolCall('entry_edit_notes', { entry_id: 'entry-9', vault: 'Clinic', edits: [] }, state);
+    expect(asked(call).detail).toMatchObject({ tool: 'entry_edit_notes', target: 'Front desk PC' });
+    expect(covers(call, 'entry_edit_notes', { type: 'EntryGetInfo', payload: { id: 'entry-9', include_notes: true, vault: 'Clinic' } }, state)).toBe(true);
+    expect(covers(call, 'entry_edit_notes', { type: 'EntryUpdateNotes', payload: { id: 'entry-9', notes: 'x', vault: 'Clinic' } }, state)).toBe(true);
+    expect(covers(call, 'entry_edit_notes', { type: 'EntryUpdateNotes', payload: { id: 'entry-1', notes: 'x', vault: 'Work' } }, state)).toBe(false);
+  });
+
+  it('a list over every open vault', () => {
+    const { state } = setup();
+    const call = describeToolCall('entry_list', {}, state);
+    expect(covers(call, 'entry_list', { type: 'EntryList', payload: { entry_type: null, folder_id: null, tags: null, limit: null } }, state)).toBe(true);
+  });
+
+  it('keys with secret refs from another vault, typed into a session', () => {
+    const { state } = setup();
+    const call = describeToolCall('terminal_send_keys', { connection_id: 's-1', keys: `${REF}\\r`, vault: 'Clinic', wait_ms: 500 }, state);
+    expect(asked(call).vault).toEqual({ id: 'tv-clinic', name: 'Clinic' });
+    const data = [...new TextEncoder().encode(`${REF}\r`)];
+    expect(covers(call, 'terminal_send_keys', { type: 'TerminalSendKeys', payload: { session_id: 's-1', data, wait_ms: 500, vault: 'Clinic' } }, state)).toBe(true);
+  });
+
+  it('keys sent without waiting go out as a plain write, which types no secret and takes no other vault', () => {
+    const { state } = setup();
+    for (const wait_ms of [undefined, 0, '500']) {
+      const call = describeToolCall('terminal_send_keys', { connection_id: 's-1', keys: `${REF}\\r`, vault: 'Clinic', wait_ms }, state);
+      expect([wait_ms, call]).toEqual([wait_ms, { kind: 'refused', message: expect.stringContaining('was opened from') }]);
+    }
+    const call = describeToolCall('terminal_send_keys', { connection_id: 's-1', keys: 'ls\\r' }, state);
+    expect(covers(call, 'terminal_send_keys', { type: 'TerminalWrite', payload: { session_id: 's-1', data: [108, 115, 13] } }, state)).toBe(true);
+  });
+});

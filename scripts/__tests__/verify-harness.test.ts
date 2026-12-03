@@ -333,10 +333,10 @@ describe('the chats suite', () => {
       ['provider-check-on-stand-ins', false],
       ['send-and-reply', false],
       ['codex-reply', false],
+      ['tool-call-asks', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'tool-call-asks',
       'saved-across-restart',
       'restart-shows-paused',
       'codex-saved-across-restart',
