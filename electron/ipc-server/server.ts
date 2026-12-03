@@ -33,7 +33,7 @@ import {
   parseReadScreenRequest,
   parseSendKeysRequest,
 } from './terminal-requests.js';
-import { lockedResponse, vaultFailure } from './vault-guard.js';
+import { lockedResponse } from './vault-guard.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
@@ -49,15 +49,12 @@ import { logRequest } from './action-logging.js';
 import { actionLoggingFor } from './action-logging-state.js';
 import { guardInlineSecrets } from './inline-secret-guard.js';
 import { listConnections } from './connection-list.js';
-import { notifyRendererEntryChanged, resolveEntryId } from './entry-helpers.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
 import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/knowledge.js';
 import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
+import { DOCUMENT_REQUEST_TYPES, handleDocumentRequest } from './handlers/documents.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
-import { updateArticle, type KbVault } from '../services/knowledge/kb-store.js';
-import { isKbArticle } from '../services/knowledge/kb-model.js';
 import { agentDisplayName } from './agent-names.js';
-import { createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { chooseRequestVault, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
@@ -191,8 +188,9 @@ async function dispatchRequest(
 ): Promise<IpcResponse> {
   if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
   if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
+  if (DOCUMENT_REQUEST_TYPES.has(request.type)) return handleDocumentRequest(request, state, agent, reached);
   if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
-  if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent);
+  if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
   try {
     switch (request.type) {
       // ---- Terminal operations ----
@@ -1391,117 +1389,6 @@ async function dispatchRequest(
           }
         } catch (e) {
           return errorResponse('COMMAND_ERROR', String(e));
-        }
-      }
-
-      // ---- Entry operations ----
-
-      case 'EntryGetDocument': {
-        const { id } = request.payload as { id: string };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const entry = vault.getEntryMeta(resolvedId);
-          if (entry.entry_type !== 'document') {
-            return errorResponse('INVALID_TYPE', 'Entry is not a document type');
-          }
-
-          const config = (entry.config ?? {}) as { content?: string };
-          return successResponse({
-            id: entry.id,
-            name: entry.name,
-            content: config.content ?? null,
-            tags: entry.tags ?? [],
-            created_at: entry.created_at,
-            updated_at: entry.updated_at,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'DocumentCreate': {
-        const { name, content, folder_id, tags } = request.payload as {
-          name: string;
-          content: string;
-          folder_id: string | null;
-          tags: string[];
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const { entry, converted } = vault.runNonInteractive(() => createWithSecrets(vault, {
-            name,
-            entry_type: 'document',
-            folder_id: folder_id ?? undefined,
-            config: { content },
-            tags,
-          }));
-          notifyRendererEntryChanged();
-          return successResponse({
-            id: entry.id,
-            name: entry.name,
-            created_at: entry.created_at,
-            secrets_encrypted: converted,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'DocumentUpdate': {
-        const { id, content, name: newName } = request.payload as {
-          id: string;
-          content: string;
-          name: string | null;
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const existing = vault.getEntryMeta(resolvedId);
-          if (existing.entry_type !== 'document') {
-            return errorResponse('INVALID_TYPE', 'Entry is not a document type');
-          }
-          if (isKbArticle(existing)) {
-            // Articles keep a revision for every agent edit so the user can review and undo it.
-            const editor = { kind: 'agent' as const, name: agentDisplayName(agent) };
-            const article = vault.runNonInteractive(() => updateArticle(vault as unknown as KbVault, resolvedId, {
-              content,
-              ...(newName ? { title: newName } : {}),
-              reason: 'Edited with document_update',
-            }, editor));
-            notifyRendererEntryChanged();
-            return successResponse({ id: article.id, name: article.name, updated_at: article.updated_at });
-          }
-
-          const existingConfig = (existing.config ?? {}) as Record<string, unknown>;
-          const updatedConfig = { ...existingConfig, content };
-          const updateInput: Record<string, unknown> = { config: updatedConfig };
-          if (newName) {
-            updateInput.name = newName;
-          }
-
-          const { entry: updated, converted } = vault.runNonInteractive(() => updateWithSecrets(vault, resolvedId, updateInput));
-          notifyRendererEntryChanged();
-          return successResponse({
-            id: updated.id,
-            name: updated.name,
-            updated_at: updated.updated_at,
-            secrets_encrypted: converted,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
         }
       }
 
