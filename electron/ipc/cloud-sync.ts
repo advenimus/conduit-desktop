@@ -24,6 +24,7 @@ import {
   optionalVaultName,
   requireSignedInUser,
   requireStoragePath,
+  restoreTargetFor,
   vaultHasContent,
 } from './backup-restore-app.js';
 import { handleChannel, type ChannelOptions } from './sync-errors.js';
@@ -49,18 +50,18 @@ async function requireRestorePlan(state: AppState): Promise<{ readonly id: strin
   return user;
 }
 
-/** Latest cloud copy of the most recently backed-up vault, into the default vault path. */
+/** Latest cloud copy of the most recently backed-up vault: into that vault when it is open, else the default vault path. */
 async function restoreLatestCloudVault(state: AppState, a: IpcArgs): Promise<RestoreResult> {
   const user = await requireRestorePlan(state);
   const request = parseRestoreRequest(a);
   const password = backupPasswordOf(request);
   const bytes = await downloadForRestore(() => state.cloudSync.downloadVault(password, user.id));
-  const vaultPath = state.getDefaultVaultPath();
+  const vaultPath = await restoreTargetFor(state, bytes, state.getDefaultVaultPath());
   const host = appRestoreHost(state, CLOUD_RESTORE_HOST_OPTIONS);
   return restoreBackup(host, { bytes, vaultPath, request, source: 'cloud_vault_restore' });
 }
 
-/** One backup snapshot, into the recent vault with its name (or a new file of that name). */
+/** One backup snapshot, into the vault it came from when open, else the recent vault with its name (or a new file of that name). */
 async function restoreCloudBackup(state: AppState, a: IpcArgs): Promise<RestoreResult> {
   const user = await requireRestorePlan(state);
   const storagePath = requireStoragePath(a.storagePath, user.id);
@@ -68,7 +69,7 @@ async function restoreCloudBackup(state: AppState, a: IpcArgs): Promise<RestoreR
   const request = parseRestoreRequest(a);
   const password = backupPasswordOf(request);
   const bytes = await downloadForRestore(() => state.cloudSync.downloadBackup(storagePath, password));
-  const vaultPath = cloudRestoreTarget(state, vaultName);
+  const vaultPath = await restoreTargetFor(state, bytes, cloudRestoreTarget(state, vaultName));
   const host = appRestoreHost(state, CLOUD_RESTORE_HOST_OPTIONS);
   return restoreBackup(host, { bytes, vaultPath, request, source: 'cloud_backup_restore' });
 }
