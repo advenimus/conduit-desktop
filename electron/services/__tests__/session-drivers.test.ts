@@ -127,3 +127,29 @@ describe('the user\'s own input', () => {
     expect(drivers.userInputRefusal('s-agent')).toBeNull();
   });
 });
+
+describe('a record that changes without telling', () => {
+  it('a session replaced under the same id is not taken over even before any change is heard', () => {
+    const held = new Map<string, SessionRecord>();
+    const drivers = new SessionDrivers({ get: (id) => held.get(id), onChange: () => undefined });
+    held.set('s-1', record('s-1', AGENT, 1));
+    drivers.takeOver('s-1');
+    held.set('s-1', record('s-1', AGENT, 2));
+    expect(drivers.isTakenOver('s-1')).toBe(false);
+    expect(drivers.driverOf('s-1')).toBe('agent');
+  });
+});
+
+describe('forgetting an ended session', () => {
+  it('tells its listeners once, not again on later changes', () => {
+    const { registry, drivers } = setup();
+    registry.register(record('s-1', AGENT));
+    drivers.takeOver('s-1');
+    const listener = vi.fn();
+    drivers.onChange(listener);
+    registry.delete('s-1');
+    registry.register(record('s-2', MANUAL));
+    registry.register(record('s-3', MANUAL));
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});

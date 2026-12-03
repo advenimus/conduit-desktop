@@ -60,3 +60,11 @@ describe('sessionTakenOverMessage', () => {
     expect(sessionTakenOverMessage('x', null)).not.toContain('second login');
   });
 });
+
+describe('a taken-over session the record no longer names', () => {
+  it('is still refused, as this session', () => {
+    const refused = takenOverRefusal({ type: 'TerminalWrite', payload: { session_id: 'gone' } }, lookup(['gone']));
+    expect(refused?.payload.message).toContain('The user took over this session and is driving it by hand.');
+    expect(refused?.payload.message).toContain('Reading it (screenshots)');
+  });
+});
