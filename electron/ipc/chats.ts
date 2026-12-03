@@ -17,16 +17,18 @@ import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete
 import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
 import { resumePoint } from '../services/chats/chat-record.js';
-import { chosenReach, savedReach, type VaultReach } from '../services/chats/vault-reach.js';
+import { chosenReach, type VaultReach } from '../services/chats/vault-reach.js';
 import { chatReaches } from '../services/chats/chat-reach.js';
 import { vaultNameOf } from '../services/vault-name.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
-import { readSettings } from './settings.js';
+import { readSettings, writeSettings } from './settings.js';
+import { savedChatMode } from '../services/chats/chat-approvals.js';
+import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
@@ -40,6 +42,9 @@ export interface ChatIpcDeps {
   now(): number;
   /** Ends the sessions a chat owns when the chat is archived or deleted: closed, or kept as manual sessions. */
   sessions?: { end(chatId: string, close: boolean): Promise<void> };
+  /** The approval mode used last, as saved; undefined before any chat picked one. */
+  lastApprovalMode(): unknown;
+  rememberApprovalMode(mode: ApprovalMode): void;
   /** The vaults a chat may be given: an open vault's name by id (null: not open), and each open chat's reach. */
   reach?: { openVaultName(vaultId: string): string | null; of(chatId: string): VaultReach | null };
 }
@@ -116,8 +121,16 @@ function reachOf(raw: unknown, deps: ChatIpcDeps, current: VaultReach | null): V
   return chosenReach(field(raw, 'reach'), (id) => reach.openVaultName(id) ?? kept(id));
 }
 
+function approvalModeOf(raw: unknown, name: string): ApprovalMode {
+  const mode = field(raw, name);
+  // savedMode reads anything it does not know as Ask; a request must name a mode exactly.
+  if (typeof mode !== 'string' || savedMode(mode, 'ask') !== mode) throw new Error('That is not an approval mode.');
+  return mode as ApprovalMode;
+}
+
 function startOptionsOf(raw: unknown, deps: ChatIpcDeps): ChatStartOptions {
   const options: ChatStartOptions = {};
+  options.approvalMode = field(raw, 'approvalMode') === undefined ? savedChatMode(deps.lastApprovalMode()) : approvalModeOf(raw, 'approvalMode');
   if (field(raw, 'reach') !== undefined) options.reach = reachOf(raw, deps, null);
   if (field(raw, 'model') !== undefined && field(raw, 'model') !== null) options.model = modelOf(raw);
   if (field(raw, 'context') !== undefined && field(raw, 'context') !== null) options.context = parseChatContext(field(raw, 'context'));
@@ -263,7 +276,7 @@ async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const point = resumePoint(saved.events);
   if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
   deps.saved.begin(saved.header);
-  await deps.host.resume(chatId, saved.header.provider, point, { reach: savedReach(saved.events) });
+  await deps.host.resume(chatId, saved.header.provider, point, saved.events);
 }
 
 function appDeps(): ChatIpcDeps {
@@ -286,18 +299,30 @@ function appDeps(): ChatIpcDeps {
       },
       of: (chatId) => chatReaches.of(chatId),
     },
+    lastApprovalMode: () => readSettings().chat_approval_mode,
+    rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
   };
 }
 
 export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegistrar = ipcMain): void {
   ipc.handle('chat_start', async (_e, raw) => {
     const provider = providerOf(raw);
-    return { chatId: deps.host.start(provider, startOptionsOf(raw, deps)) };
+    const options = startOptionsOf(raw, deps);
+    const chatId = deps.host.start(provider, options);
+    if (options.approvalMode) deps.rememberApprovalMode(options.approvalMode);
+    return { chatId };
   });
   ipc.handle('chat_set_reach', async (_e, raw) => {
     const chatId = chatIdOf(raw);
     deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
   });
+  ipc.handle('chat_set_approval_mode', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    const mode = approvalModeOf(raw, 'mode');
+    deps.host.setApprovalMode(chatId, mode);
+    deps.rememberApprovalMode(mode);
+  });
+  ipc.handle('chat_approval_mode_last', async () => ({ mode: savedChatMode(deps.lastApprovalMode()) }));
   ipc.handle('chat_set_model', async (_e, raw) => {
     const chatId = chatIdOf(raw);
     await deps.host.setModel(chatId, modelOf(raw));

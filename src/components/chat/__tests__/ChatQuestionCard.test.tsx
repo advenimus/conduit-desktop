@@ -104,6 +104,38 @@ describe("a question from the chat's agent", () => {
     expect(shown.getByText(/Always asks, in every approval mode/)).toBeInTheDocument();
   });
 
+  it('offers "This asset" with the full meaning on hover, and sends it', async () => {
+    render(<ChatView />);
+    ask({ ...RUN, choices: ["once", "asset_in_chat", "deny"], mode: "ask_for_changes" });
+    const shown = within(card());
+    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Once", "This asset", "Deny"]);
+    const asset = shown.getByRole("button", { name: "This asset" });
+    expect(asset).toHaveAttribute("title", "Allow this kind of action on this asset for the rest of this chat");
+    fireEvent.click(asset);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q1", choice: "asset_in_chat" }));
+  });
+
+  it("says which mode asked", () => {
+    render(<ChatView />);
+    ask({ ...RUN, mode: "ask_for_changes" });
+    expect(within(card()).getByText("This chat is in Ask for changes, so changes need your OK.")).toBeInTheDocument();
+    act(() => listeners.get("mcp:approval_resolved")!({ payload: { request_id: "q1", answer: { choice: "once" } } }));
+    ask({ ...RUN, request_id: "q2", mode: "ask", detail: { ...RUN.detail, tool: "terminal_read_pane", tool_class: "look", summary: null } });
+    expect(within(card()).getByText("This chat is in Ask, so every action needs your OK.")).toBeInTheDocument();
+  });
+
+  it("puts a bar above the message box that jumps to the waiting question", () => {
+    render(<ChatView />);
+    expect(screen.queryByRole("button", { name: /Waiting for your OK/ })).not.toBeInTheDocument();
+    ask(RUN);
+    ask({ ...RUN, request_id: "q2" });
+    const bar = screen.getByRole("button", { name: "Waiting for your OK (2)" });
+    fireEvent.click(bar);
+    const first = screen.getAllByRole("group", { name: "Approval request" })[0];
+    expect(first.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+    expect(within(first).getByRole("button", { name: "Once" })).toHaveFocus();
+  });
+
   it("shows a secret reveal the agent asked for, with its reason", () => {
     render(<ChatView />);
     ask({

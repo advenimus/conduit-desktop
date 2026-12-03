@@ -2,10 +2,13 @@
 // pane folds those events into. The main process sends ChatEventEnvelopes on CHAT_EVENT_CHANNEL; the
 // renderer applies them with applyChatEvent. Pure: no Node or DOM imports, so both sides share it.
 
+import type { ApprovalMode } from '../ai/approval-mode-name.js';
 import { rewound, switchedBack } from './chat-rewind.js';
 import { ALL_OPEN_VAULTS, readReach, type VaultReach } from './vault-reach.js';
 
 export type { VaultReach };
+
+export type { ApprovalMode };
 
 export type ChatProvider = 'claude' | 'codex';
 
@@ -59,7 +62,11 @@ export type ChatEvent =
    * the approval queue.
    */
   | { type: 'question'; id: string; tool: string; input: unknown; kind: QuestionKind; vault: { id: string; name: string }; detail: QuestionToolDetail }
-  | { type: 'question_answered'; id: string; choice: 'once' | 'deny'; note: string | null }
+  | { type: 'question_answered'; id: string; choice: 'once' | 'asset_in_chat' | 'deny'; note: string | null }
+  /** The chat's approval mode, when it starts and whenever it changes. */
+  | { type: 'approval_mode'; mode: ApprovalMode }
+  /** "This asset in this chat": that kind of action on that asset, in that vault, runs for the rest of the chat. */
+  | { type: 'asset_allowed'; vault_id: string; asset_id: string; tool_class: 'look' | 'act' }
   /** The question went away unanswered and nothing ran. */
   | { type: 'question_taken_down'; id: string; reason: QuestionTakenDown }
   /** The chat went back to before the user's message `messageId`; that message and the rest became the hidden part `id`. */
@@ -125,12 +132,19 @@ export interface ChatTranscript {
   model: string | null;
   /** The models it can change to; empty while the provider has not listed any. */
   modelChoices: ModelChoice[];
+  /** The chat's approval mode; null for a chat saved before chats had one. */
+  approvalMode: ApprovalMode | null;
   /** Which open vaults the chat can reach. */
   reach: VaultReach;
 }
 
-export function newTranscript(provider: ChatProvider, model: string | null = null, reach: VaultReach = ALL_OPEN_VAULTS): ChatTranscript {
-  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], reach };
+export function newTranscript(
+  provider: ChatProvider,
+  model: string | null = null,
+  approvalMode: ApprovalMode | null = null,
+  reach: VaultReach = ALL_OPEN_VAULTS,
+): ChatTranscript {
+  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], approvalMode, reach };
 }
 
 /** The next free message id; after a rewind cut the list short, the ids of the messages kept stay unique. */
@@ -197,6 +211,8 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       return { ...t, signIn: event.label };
     case 'model':
       return { ...t, model: event.current, modelChoices: event.choices };
+    case 'approval_mode':
+      return { ...t, approvalMode: event.mode };
     case 'vault_reach':
       return { ...t, reach: readReach(event.reach) };
     case 'notice':
@@ -218,6 +234,8 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       return rewound(t, event);
     case 'switched_back':
       return switchedBack(t, event);
+    case 'asset_allowed':
+      return t;
   }
 }
 

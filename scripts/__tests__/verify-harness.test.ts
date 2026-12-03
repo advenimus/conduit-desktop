@@ -341,6 +341,7 @@ describe('the chats suite', () => {
       ['rewind-branch', false],
       ['screenshots-in-settings', false],
       ['vault-reach', false],
+      ['codex-rewind-branch', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
@@ -350,13 +351,61 @@ describe('the chats suite', () => {
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
   });
 
-  it('the approvals suite holds the chat checks it will run as pending; the external-agents suite runs its terminal chat check', async () => {
+  it('the approvals suite runs its chat modes check and holds the chat checks it will run as pending; the external-agents suite runs its terminal chat check', async () => {
     const real = await runner.loadSuites();
     const pendingIds = (id: string) =>
       ((real.find((s) => s.id === id)?.scenarios ?? []) as Array<Scenario & { pending?: string }>).filter((sc) => sc.pending).map((sc) => sc.id);
-    expect(pendingIds('approvals')).toEqual(['chat-modes', 'answer-from-needs-you', 'codex-chat-approvals']);
+    expect(pendingIds('approvals')).toEqual(['answer-from-needs-you', 'codex-chat-approvals']);
     expect(pendingIds('external-agents')).toEqual([]);
     expect(real.find((s) => s.id === 'external-agents')?.scenarios.map((sc) => sc.id)).toContain('terminal-chat-gated');
+    expect(real.find((s) => s.id === 'approvals')?.scenarios.map((sc) => sc.id)).toContain('chat-modes');
+  });
+});
+
+describe('the scheduled suite', () => {
+  it('runs its moved clock checks on the stand-ins without the backend and lists every scheduled chat check still to build as pending', async () => {
+    const real = await runner.loadSuites();
+    const suite = real.find((s) => s.id === 'scheduled');
+    expect(suite?.optIn).toBeUndefined();
+    const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
+    expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
+      ['moved-clock-chat-replies', false],
+      ['refuses-device-without-stand-ins', false],
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
+      'run-fires-on-time',
+      'run-pauses-on-needs-you',
+      'always-ask-in-run-waits',
+      'runs-with-window-closed',
+      'catch-up-once-after-sleep',
+      'catch-up-once-after-restart',
+      'waits-on-unlock',
+      'agent-change-always-asks',
+      'user-creates-without-question',
+      'free-plan-no-runs',
+      'plan-ends-runs-stop-kept',
+    ]);
+    expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
+  });
+
+  it('wraps every runnable scenario in the provider stand-ins guard', async () => {
+    const real = await runner.loadSuites();
+    const runnable = ((real.find((s) => s.id === 'scheduled')?.scenarios ?? []) as Array<Scenario & { pending?: string; run(ctx: unknown): Promise<void> }>)
+      .filter((sc) => !sc.pending && sc.id !== 'refuses-device-without-stand-ins');
+    expect(runnable.length).toBeGreaterThan(0);
+    for (const sc of runnable) {
+      const launched: string[] = [];
+      const ctx = {
+        providerStandIns: () => ({ env: { CV_PROVIDER_STAND_INS: '/run/provider-stand-ins-1/bin' } }),
+        launchDevice: async (name: string) => {
+          launched.push(name);
+          return { name, page: { url: () => '' } };
+        },
+        ui: { mainEval: async () => false },
+      };
+      await expect(sc.run(ctx), sc.id).rejects.toThrow(/provider switch/);
+      expect(launched, sc.id).toHaveLength(1);
+    }
   });
 });
 

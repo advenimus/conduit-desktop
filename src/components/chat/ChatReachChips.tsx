@@ -15,7 +15,7 @@ function Chips({ reach }: { reach: VaultReach }) {
           key={chip.name}
           data-cv-chat-reach-chip=""
           title={chip.title}
-          className="flex h-6 max-w-40 shrink-0 items-center truncate whitespace-nowrap rounded border border-card-border px-2 text-label text-ink-secondary"
+          className="h-6 min-w-16 max-w-40 truncate whitespace-nowrap rounded border border-card-border px-2 text-label leading-6 text-ink-secondary"
         >
           {chip.name}
         </span>
@@ -40,7 +40,7 @@ export default function ChatReachChips({ reach, provider, editable, onChange }: 
   };
   if (!editable) {
     return (
-      <span data-cv-chat-reach="" className="flex shrink-0 items-center gap-1" aria-label={`Can reach: ${names}`}>
+      <span data-cv-chat-reach="" className="flex shrink-[4] items-center gap-1" aria-label={`Can reach: ${names}`}>
         <span className="shrink-0 whitespace-nowrap text-meta text-ink-faint">Can reach</span>
         <Chips reach={reach} />
       </span>
@@ -55,7 +55,7 @@ export default function ChatReachChips({ reach, provider, editable, onChange }: 
         aria-label={`Can reach: ${names}`}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex shrink-0 items-center gap-1 rounded px-1 hover:bg-hover"
+        className="flex shrink-[4] items-center gap-1 rounded px-1 hover:bg-hover"
       >
         <span className="shrink-0 whitespace-nowrap text-meta text-ink-faint">Can reach</span>
         <Chips reach={reach} />

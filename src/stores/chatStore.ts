@@ -5,6 +5,7 @@ import {
   applyChatEvents,
   CHAT_EVENT_CHANNEL,
   newTranscript,
+  type ApprovalMode,
   type ChatEvent,
   type ChatEventEnvelope,
   type ChatProvider,
@@ -14,6 +15,7 @@ import {
 import { reachArg } from "../lib/chatReach";
 import { carryOverSummary, type ChatContext } from "../lib/chatContext";
 import { useTerminalChatStore } from "./terminalChatStore";
+import { APPROVAL_MODES } from "../lib/approvalModes";
 
 /** The asset a new chat is about, with the vault it is in. */
 export type AssetTarget = Omit<Extract<ChatContext, { kind: "asset" }>, "kind">;
@@ -75,6 +77,12 @@ interface ChatState {
   draft: number;
   /** Changes when a chat takes a message, ends a reply or ends, so the chat list knows to look again. */
   activity: number;
+  /** The approval mode a chat used last, which a new chat starts in; null until known. */
+  lastMode: ApprovalMode | null;
+  /** Reads the mode used last, and starts the new chat shown in it. */
+  loadLastMode: () => Promise<void>;
+  /** Picks the mode of the next chat, or changes the open chat's mode. */
+  chooseApprovalMode: (mode: ApprovalMode) => Promise<void>;
   /** Text to put back in the message box, after a rewind; `key` changes each time. */
   refill: { text: string; key: number } | null;
   /** What rewinding the open chat to before its message would change. */
@@ -110,8 +118,14 @@ interface ChatState {
   receive: (envelope: ChatEventEnvelope) => void;
 }
 
-function startArgs(provider: ChatProvider, model: string | null, context: ChatContext | null, reach: VaultReach) {
-  return { provider, ...(model !== null ? { model } : {}), ...(context ? { context } : {}), ...(reach.kind === "chosen" ? { reach: reachArg(reach) } : {}) };
+function startArgs(provider: ChatProvider, model: string | null, context: ChatContext | null, approvalMode: ApprovalMode | null, reach: VaultReach) {
+  return {
+    provider,
+    ...(model !== null ? { model } : {}),
+    ...(context ? { context } : {}),
+    ...(approvalMode !== null ? { approvalMode } : {}),
+    ...(reach.kind === "chosen" ? { reach: reachArg(reach) } : {}),
+  };
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -140,6 +154,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   parked: {},
   draft: 0,
   activity: 0,
+  lastMode: null,
   refill: null,
 
   rewindPlan: async (messageId) => {
@@ -168,14 +183,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!chatId) {
       const draft = get().draft;
       const stillShown = () => get().chatId === null && get().draft === draft;
-      const { provider, model, reach } = get().transcript;
+      const { provider, model, approvalMode, reach } = get().transcript;
       try {
-        chatId = (await invoke<{ chatId: string }>("chat_start", startArgs(provider, model, get().context, reach))).chatId;
+        chatId = (await invoke<{ chatId: string }>("chat_start", startArgs(provider, model, get().context, approvalMode, reach))).chatId;
       } catch (err) {
         if (stillShown()) set({ sendError: errorText(err), pending: null });
         return false;
       }
-      const slot: ChatSlot = { transcript: newTranscript(provider, model, reach), pending: text, sendError: null };
+      if (approvalMode !== null) set({ lastMode: approvalMode });
+      const slot: ChatSlot = { transcript: newTranscript(provider, model, approvalMode, reach), pending: text, sendError: null };
       const started = chatId;
       if (stillShown()) set({ chatId: started, ...slot });
       else set((s) => ({ parked: { ...s.parked, [started]: slot } }));
@@ -193,7 +209,26 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   chooseProvider: (provider) => {
-    if (get().chatId === null) set({ transcript: newTranscript(provider), sendError: null });
+    if (get().chatId === null) set((s) => ({ transcript: newTranscript(provider, null, s.transcript.approvalMode), sendError: null }));
+  },
+
+  loadLastMode: async () => {
+    await readLastMode();
+  },
+
+  chooseApprovalMode: async (mode) => {
+    const chatId = get().chatId;
+    if (chatId === null) {
+      set((s) => ({ transcript: { ...s.transcript, approvalMode: mode } }));
+      return;
+    }
+    set({ sendError: null });
+    try {
+      await invoke("chat_set_approval_mode", { chatId, mode });
+      set({ lastMode: mode });
+    } catch (err) {
+      updateSlot(chatId, { sendError: errorText(err) });
+    }
   },
 
   chooseModel: async (model) => {
@@ -230,7 +265,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((s) => ({
       parked: parkShown(s),
       chatId: null,
-      transcript: newTranscript(s.transcript.provider),
+      transcript: newTranscript(s.transcript.provider, null, s.lastMode),
       context: null,
       pending: null,
       sendError: null,
@@ -258,20 +293,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
       console.warn("[chat] could not open the saved chat", err);
     }
     if (get().chatId !== chatId) return;
-    set(chat ? { transcript: savedTranscript(chat) } : { chatId: null, transcript: newTranscript(get().transcript.provider) });
+    set(chat ? { transcript: savedTranscript(chat) } : { chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode) });
   },
 
   forget: (chatId) => {
     set((s) => ({
       parked: without(s.parked, chatId),
       ...(s.chatId === chatId
-        ? { chatId: null, transcript: newTranscript(s.transcript.provider), pending: null, sendError: null, draft: s.draft + 1 }
+        ? { chatId: null, transcript: newTranscript(s.transcript.provider, null, s.lastMode), pending: null, sendError: null, draft: s.draft + 1 }
         : {}),
     }));
   },
 
   loadSaved: async () => {
-    const before = get();
+    let before = get();
+    const filled = await readLastMode();
+    // The new chat shown, put in the mode used last, is not a chat picked meanwhile.
+    if (filled !== null && filled.from === before.transcript && get().transcript === filled.to) before = { ...before, transcript: filled.to };
     let latest: LatestSavedChat;
     try {
       const answer = await invoke<LatestSavedChat | null | undefined>("chat_saved_latest");
@@ -291,7 +329,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set(
       chat
         ? { chatId: chat.chatId, transcript: savedTranscript(chat), sendError: null }
-        : { chatId: null, transcript: newTranscript(get().transcript.provider), sendError: null },
+        : { chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode), sendError: null },
     );
   },
 
@@ -318,7 +356,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const { transcript } = get();
     const context: ChatContext = { kind: "carry_over", from: transcript.provider, summary: carryOverSummary(transcript) };
     await get().newChat();
-    set({ transcript: newTranscript(provider), context });
+    set((s) => ({ transcript: newTranscript(provider, null, s.lastMode), context }));
   },
 
   dropContext: () => set({ context: null }),
@@ -344,6 +382,27 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((s) => ({ ...activity, parked: { ...s.parked, [chatId]: next } }));
   },
 }));
+
+/** Reads the mode used last; a new chat shown with no mode yet is put in it, and its transcript before and after is returned. */
+async function readLastMode(): Promise<{ from: ChatTranscript; to: ChatTranscript } | null> {
+  let mode: unknown;
+  try {
+    mode = (await invoke<{ mode?: unknown } | undefined>("chat_approval_mode_last"))?.mode;
+  } catch (err) {
+    console.warn("[chat] could not read the approval mode used last", err);
+    return null;
+  }
+  if (!APPROVAL_MODES.includes(mode as ApprovalMode)) return null;
+  const lastMode = mode as ApprovalMode;
+  const s = useChatStore.getState();
+  if (s.chatId !== null || s.transcript.approvalMode !== null) {
+    useChatStore.setState({ lastMode });
+    return null;
+  }
+  const transcript = { ...s.transcript, approvalMode: lastMode };
+  useChatStore.setState({ lastMode, transcript });
+  return { from: s.transcript, to: transcript };
+}
 
 /** Changes a chat's slot, shown or parked; nothing when the chat is neither. */
 function updateSlot(chatId: string, change: Partial<ChatSlot>): void {

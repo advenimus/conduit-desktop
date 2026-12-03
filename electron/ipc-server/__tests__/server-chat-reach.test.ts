@@ -15,6 +15,7 @@ const { SessionRegistry, MANUAL } = await import('../../services/session-record.
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { toolCallPasses } = await import('../../services/chats/tool-call-passes.js');
 const { chatReaches } = await import('../../services/chats/chat-reach.js');
+const { chatApprovals } = await import('../../services/chats/chat-approvals.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 
@@ -109,6 +110,25 @@ describe("a limited chat's requests on the socket", () => {
     const response = await call('EntryGetInfo', { id: 'e-clinic', vault: 'Clinic' });
     expect(codeOf(response)).toBe('VAULT_OUT_OF_REACH');
     expect(state.approvalQueue.listPending()).toEqual([]);
+  });
+
+  it('are refused for a vault outside its reach before a call that asks for itself asks, as revealing a secret does', async () => {
+    stopAllowing();
+    const response = await call('CredentialGet', { id: 'e-clinic', reveal: true, purpose: 'log in', vault: 'Clinic' });
+    expect(codeOf(response)).toBe('VAULT_OUT_OF_REACH');
+    expect(state.approvalQueue.listPending()).toEqual([]);
+  });
+
+  it('are refused for a vault outside its reach in Full auto too, where the vault in reach runs without asking', async () => {
+    stopAllowing();
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    try {
+      expect(codeOf(await call('EntryList', { vault: 'Clinic' }))).toBe('VAULT_OUT_OF_REACH');
+      expect(idsOf(await call('EntryList', { vault: 'Work' }))).toEqual(['e-work']);
+      expect(state.approvalQueue.listPending()).toEqual([]);
+    } finally {
+      chatApprovals.end(CHAT.id);
+    }
   });
 
   it('read the vault in its reach, named or not', async () => {

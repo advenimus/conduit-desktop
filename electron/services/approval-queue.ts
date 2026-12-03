@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { currentCaller, currentChat, type Caller, type ChatRef } from './request-caller.js';
 import { approvalNoter } from './action-log/action-context.js';
+import type { ApprovalMode } from './ai/approval-mode.js';
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -77,6 +78,8 @@ export interface Question {
   readonly detail: QuestionDetail;
   /** The Conduit chat whose agent asks; the question shows in that chat. Null for an external agent. */
   readonly chat: ChatRef | null;
+  /** The approval mode that asked, when a chat's mode did. */
+  readonly mode?: ApprovalMode;
 }
 
 export type QuestionInput = Omit<Question, 'request_id' | 'choices' | 'chat'> & {

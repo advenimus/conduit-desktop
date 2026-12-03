@@ -122,7 +122,7 @@ HITL:
 | [036](issues/036-tracer-a-claude-chat-streams-a-reply.md) | Tracer: a Claude chat streams a reply | 3 | AFK | ready-for-agent | 034, 035 |
 | [036a](issues/036a-chats-start-their-tool-server-without-node.md) | Chats start their tool server without Node.js | 3 | AFK | ready-for-agent | 036, 044 |
 | [037](issues/037-every-claude-tool-call-asks-the-user.md) | Every Claude tool call asks the user | 3 | AFK | ready-for-agent | 003, 004, 036 |
-| [038](issues/038-approval-modes-and-approval-cards.md) | Approval modes and approval cards | 3 | AFK | needs-owner-decision | 021, 037 |
+| [038](issues/038-approval-modes-and-approval-cards.md) | Approval modes and approval cards | 3 | AFK | ready-for-agent | 021, 037 |
 | [039](issues/039-needs-you-view-and-in-app-notices.md) | "Needs you" view and in-app notices | 3 | AFK | ready-for-agent | 038 |
 | [040](issues/040-chats-saved-encrypted-on-the-host.md) | Chats saved encrypted on the host | 3 | AFK | ready-for-agent | 030, 036 |
 | [041](issues/041-screenshots-in-saved-chats-and-the-30-day-drop.md) | Screenshots in saved chats and the 30-day drop | 3 | AFK | ready-for-agent | 040 |
@@ -195,7 +195,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D2.** Decided 2026-12-03: a separate `vault` parameter (an open vault's id or name) beside unchanged entry ids; optional with one vault open, refused with the open vaults listed when several are open, never guessed. Gates 019, 020, 021.
 - **D3.** Decided 2026-12-03: the panel is named "Vaults"; long vault names wrap to a second line, cut short only after two lines with the full name on hover; the panel can be dragged wider. Gates 025, 026.
 - **D4.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): the supported versions are the ones the provider stand-ins were recorded against (Claude Code 2.1.335 with Agent SDK 0.3.335; Codex 0.173.0). Older than the oldest tested: no chat starts, with a plain message naming the version needed and how to update. Newer and untested: the chat starts with a quiet note, shown once per version. Settings, AI shows each program's version against the tested one. Gates 035, 044.
-- **D5.** How the crowded "This asset in this chat" choice is shown (a short label with a tooltip, or a second line), and how to keep Full auto from being missed on New chat. Gates 038.
+- **D5.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): "This asset in this chat" shows as the short label "This asset" with the tooltip "Allow this kind of action on this asset for the rest of this chat"; Full auto shows on the mode control in a distinct warning colour, with a one-line note under it while it is picked on New chat ("Actions run without asking. Always-ask actions still ask."). Gates 038.
 - **D6.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): only screenshots an agent took as tool results are saved, never session card pictures (those are live). Each is kept only on this computer in its own encrypted file beside the chat file, under the chat's key, and dropped after 30 days; the chat keeps a "Screenshot removed after 30 days" placeholder. The user is told plainly once in the chat, and in Settings, that screenshots are kept encrypted on this computer for 30 days and can show anything that was on screen, including secrets. "Delete screenshots now" in Settings removes them all. Gates 041.
 - **D7.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): a session opened in a rewound part stays live and stays in the Open sessions list; the rewind marker in the chat lists the sessions opened in the hidden part that are still open, each with "Open in tab" and "Close". Gates 047, 048.
 - **D8.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): the chip in the chat header and the New chat choice read "All open vaults", with the tooltip (and, on New chat, the note beside it) "Includes vaults you open later"; a chosen set shows as the vault names, one chip each. Gates 051.
@@ -210,7 +210,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D17.** Notifications: a notification answered on the other device must update or vanish; clearing a phone notification the host already answered; the notification extension's limits and how it gets the pairing keys. Gates 097.
 - **D18.** How the pairing paid gate is enforced, and where "See plans" leads for Free users (within App Store rules). Gates 098.
 
-17 tickets wait on one of these decisions.
+16 tickets wait on one of these decisions.
 
 ## Work that needs a human or hardware
 

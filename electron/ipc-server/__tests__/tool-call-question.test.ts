@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { callAsksItself, describeToolCall, type ToolCallState } from '../tool-call-question.js';
 import { requestClass, requestTool } from '../request-classes.js';
 import { requestTarget } from '../request-detail.js';
+import { requestAsset } from '../request-asset.js';
 import { OpenVaultRegistry } from '../../services/open-vaults.js';
 import { SessionRegistry, MANUAL, type SessionVault } from '../../services/session-record.js';
 import { chooseVaultOf } from '../session-vault.js';
@@ -66,6 +67,7 @@ describe('what a question about a tool call names', () => {
       toolClass: 'act',
       vault: { id: '/v/Work.conduit', name: 'Work' },
       targetId: 's-1',
+      assetId: 'entry:entry-1',
       detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h' },
     });
   });
@@ -130,6 +132,42 @@ describe('what a question about a tool call names', () => {
     const call = describeToolCall('entry_info', { entry_id: 'entry-1' }, state);
     expect(call).toEqual({ kind: 'refused', message: expect.stringContaining('Several vaults are open') });
     expect(describeToolCall('entry_info', { entry_id: 'entry-1', vault: 'Home' }, state)).toEqual({ kind: 'refused', message: expect.stringContaining('No open vault') });
+  });
+});
+
+describe('the asset a question names, for "This asset in this chat"', () => {
+  it('is the entry a session was opened to', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('terminal_execute', { connection_id: 's-1', command: 'df -h' }, state)).assetId).toBe('entry:entry-1');
+  });
+
+  it('is the entry a call names', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('entry_info', { entry_id: 'entry-9', vault: 'Clinic' }, state)).assetId).toBe('entry:entry-9');
+  });
+
+  it('is the session itself when it was opened to no saved entry', () => {
+    const { state } = setup();
+    (state.mcpConnections as SessionRegistry).register({ session_id: 's-2', name: 'shell', connection_type: 'local_shell', host: null, port: null, status: 'connected', created_at: 0, origin: { vault: null, entryId: null, openedBy: MANUAL } });
+    expect(asked(describeToolCall('terminal_execute', { connection_id: 's-2', command: 'ls', vault: 'Work' }, state)).assetId).toBe('session:s-2');
+  });
+
+  it('is none for a call that names no session or entry', () => {
+    const { state } = setup();
+    expect(asked(describeToolCall('local_shell_create', {}, state)).assetId).toBeNull();
+    expect(asked(describeToolCall('entry_list', {}, state)).assetId).toBeNull();
+  });
+
+  it('is the same asset the main process reads from the requests the MCP server sends', () => {
+    const { state } = setup();
+    const sessions = state.mcpConnections;
+    const call = asked(describeToolCall('terminal_execute', { connection_id: 's-1', command: 'df -h' }, state));
+    expect(requestAsset('TerminalExecute', { session_id: 's-1', command: 'df -h' }, sessions)).toBe(call.assetId);
+    expect(requestAsset('TerminalReadScreen', { session_id: 's-1' }, sessions)).toBe(call.assetId);
+    expect(requestAsset('ConnectionClose', { id: 's-1' }, sessions)).toBe(call.assetId);
+    expect(requestAsset('EntryGetInfo', { id: 'entry-1' }, sessions)).toBe(call.assetId);
+    expect(requestAsset('EntryList', {}, sessions)).toBeNull();
+    expect(requestAsset('TerminalExecute', { session_id: 'gone' }, sessions)).toBe('session:gone');
   });
 });
 

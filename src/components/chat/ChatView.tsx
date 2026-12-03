@@ -5,7 +5,7 @@ import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
-import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
+import type { ApprovalMode, ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
 import RewindDialog from "./RewindDialog";
@@ -13,6 +13,8 @@ import { toast } from "../common/Toast";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
+import ChatWaitingBar from "./ChatWaitingBar";
+import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatReachChips from "./ChatReachChips";
 import ChatReachPicker from "./ChatReachPicker";
 import type { VaultReach } from "../../lib/chatEvents";
@@ -29,7 +31,7 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
 function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean }) {
   if (needsYou) {
     return (
-      <span data-cv-chat-status="needs-you" className="flex items-center gap-1 rounded-full bg-warning-bg px-2 text-meta text-warning">
+      <span data-cv-chat-status="needs-you" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning-bg px-2 text-meta text-warning">
         <IconSlot icon="lock" size={12} />
         Needs you
       </span>
@@ -37,7 +39,7 @@ function Status({ transcript, open, busy, needsYou }: { transcript: ChatTranscri
   }
   if (busy) {
     return (
-      <span data-cv-chat-status="running" className="flex items-center gap-1 rounded-full bg-selected px-2 text-meta text-ink-secondary">
+      <span data-cv-chat-status="running" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
         <Spinner size={12} />
         Running
       </span>
@@ -54,11 +56,12 @@ interface HeaderProps {
   needsYou: boolean;
   onNewChat: () => void;
   onChooseModel: (model: string | null) => void;
+  onChooseMode: (mode: ApprovalMode) => void;
   onContinueIn: (provider: ChatProvider) => void;
   onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onContinueIn, onChooseReach }: HeaderProps) {
+function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
@@ -74,6 +77,7 @@ function Header({ transcript, open, busy, needsYou, onNewChat, onChooseModel, on
         {name}
       </span>
       <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
+      <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
       <ChatReachChips reach={transcript.reach} provider={transcript.provider} editable={open && !transcript.ended} onChange={onChooseReach} />
       {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
       <span className="flex-1" />
@@ -105,6 +109,7 @@ export default function ChatView() {
   // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const chooseModel = useChatStore((s) => s.chooseModel);
+  const chooseMode = useChatStore((s) => s.chooseApprovalMode);
   const continueIn = useChatStore((s) => s.continueIn);
   const continueChat = useChatStore((s) => s.continueChat);
   const context = useChatStore((s) => s.context);
@@ -149,9 +154,11 @@ export default function ChatView() {
         needsYou={questions.length > 0}
         onNewChat={() => void newChat()}
         onChooseModel={(model) => void chooseModel(model)}
+        onChooseMode={(mode) => void chooseMode(mode)}
         onContinueIn={(provider) => void continueIn(provider)}
         onChooseReach={chooseReach}
       />
+      {chatId === null && transcript.approvalMode === "full_auto" && <FullAutoNote />}
       <SavedChatsNotice />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
@@ -201,6 +208,7 @@ export default function ChatView() {
           </Button>
         </div>
       )}
+      <ChatWaitingBar questions={questions} />
       <ChatComposer
         placeholder={`Message ${name}`}
         busy={busy}

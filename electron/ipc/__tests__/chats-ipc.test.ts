@@ -30,13 +30,14 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     send: vi.fn(async () => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
+    setApprovalMode: vi.fn(),
     setReach: vi.fn(),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
     rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
     rewind: vi.fn(async () => {}),
     switchBack: vi.fn(async () => {}),
-    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }) => {}),
+    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[]) => {}),
   };
   const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
@@ -47,6 +48,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
   const scrub = { fn: null as ((text: string) => string) | null };
   const removeWorkFolder = vi.fn();
   const sessions = { end: vi.fn(async (_chatId: string, _close: boolean) => {}) };
+  const lastMode = { value: undefined as unknown };
   const ipc = new FakeIpc();
   registerChatHandlers(
     {
@@ -58,11 +60,15 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
       scrub: () => scrub.fn,
       removeWorkFolder,
       now: () => NOW,
+      lastApprovalMode: () => lastMode.value,
+      rememberApprovalMode: (mode) => {
+        lastMode.value = mode;
+      },
       sessions,
     },
     ipc,
   );
-  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions };
+  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions, lastMode };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, text: string, ownerId: string | null = 'user-1') {
@@ -75,7 +81,7 @@ describe('chat IPC', () => {
   it('starts a chat on the chosen provider and returns its id', async () => {
     const { host, ipc } = setup();
     expect(await ipc.invoke('chat_start', { provider: 'claude' })).toEqual({ chatId: 'chat-1' });
-    expect(host.start).toHaveBeenCalledWith('claude', {});
+    expect(host.start).toHaveBeenCalledWith('claude', { approvalMode: 'ask_for_changes' });
   });
 
   it('says what a rewind changes, rewinds with the sessions kept open unless asked, and switches back', async () => {
@@ -159,7 +165,7 @@ describe('chat IPC', () => {
     const ipc = new FakeIpc();
     const restarted = createSavedChats({ secureStore, storeUsable: async () => true, dir: () => dir, now: () => 5 });
     registerChatHandlers(
-      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW },
+      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
       ipc,
     );
     expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ status: 'unreadable', chat: null });
@@ -176,6 +182,7 @@ describe('chat IPC', () => {
     expect(host.start).toHaveBeenCalledWith('codex', {
       model: 'gpt-6-luna',
       context: { kind: 'asset', asset: { id: 'e-1', name: 'nas-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } },
+      approvalMode: 'ask_for_changes',
     });
   });
 
@@ -207,6 +214,60 @@ describe('chat IPC', () => {
     expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 0 });
     viewer.id = 'user-2';
     expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 1 });
+  });
+});
+
+describe('the approval mode of chats over IPC', () => {
+  it('starts a new chat in Ask for changes before any chat picked a mode', async () => {
+    const { ipc } = setup();
+    expect(await ipc.invoke('chat_approval_mode_last')).toEqual({ mode: 'ask_for_changes' });
+  });
+
+  it('starts a chat in the mode picked, which becomes the mode used last, Full auto included', async () => {
+    const { host, ipc, lastMode } = setup();
+    await ipc.invoke('chat_start', { provider: 'claude', approvalMode: 'full_auto' });
+    expect(host.start).toHaveBeenCalledWith('claude', { approvalMode: 'full_auto' });
+    expect(lastMode.value).toBe('full_auto');
+    expect(await ipc.invoke('chat_approval_mode_last')).toEqual({ mode: 'full_auto' });
+  });
+
+  it('starts a chat with no mode named in the mode used last', async () => {
+    const { host, ipc, lastMode } = setup();
+    lastMode.value = 'ask';
+    await ipc.invoke('chat_start', { provider: 'codex' });
+    expect(host.start).toHaveBeenCalledWith('codex', { approvalMode: 'ask' });
+  });
+
+  it('starts in Ask when the mode used last is not one this build knows', async () => {
+    const { host, ipc, lastMode } = setup();
+    lastMode.value = 'yolo';
+    await ipc.invoke('chat_start', { provider: 'claude' });
+    expect(host.start).toHaveBeenCalledWith('claude', { approvalMode: 'ask' });
+  });
+
+  it("changes an open chat's mode, which becomes the mode used last", async () => {
+    const { host, ipc, lastMode } = setup();
+    await ipc.invoke('chat_set_approval_mode', { chatId: 'chat-1', mode: 'ask' });
+    expect(host.setApprovalMode).toHaveBeenCalledWith('chat-1', 'ask');
+    expect(lastMode.value).toBe('ask');
+  });
+
+  it('keeps the mode used last when the change is refused', async () => {
+    const { host, ipc, lastMode } = setup();
+    host.setApprovalMode.mockImplementation(() => {
+      throw new Error('This chat is not open.');
+    });
+    await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-9', mode: 'full_auto' })).rejects.toThrow('This chat is not open.');
+    expect(lastMode.value).toBeUndefined();
+  });
+
+  it('refuses a mode that is not one', async () => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_start', { provider: 'claude', approvalMode: 'yolo' })).rejects.toThrow(/approval mode/);
+    await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-1', mode: 'yolo' })).rejects.toThrow(/approval mode/);
+    await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-1' })).rejects.toThrow(/approval mode/);
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.setApprovalMode).not.toHaveBeenCalled();
   });
 });
 
@@ -328,8 +389,10 @@ describe('continuing a saved chat over IPC', () => {
   async function savedCodexChat() {
     const before = setup();
     before.saved.begin({ chatId: OLDER, provider: 'codex', ownerId: 'user-1', createdAt: 1 });
+    await before.saved.append(OLDER, { type: 'approval_mode', mode: 'full_auto' });
     await before.saved.append(OLDER, { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' });
     await before.saved.append(OLDER, { type: 'user_message', text: 'check the backups' });
+    await before.saved.append(OLDER, { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' });
     return setup({ restartOf: { dir: before.dir, secureStore: before.secureStore } });
   }
 
@@ -339,7 +402,12 @@ describe('continuing a saved chat over IPC', () => {
       await saved.append(chatId, { type: 'user_message', text: 'and the logs' });
     });
     await ipc.invoke('chat_continue', { chatId: OLDER });
-    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' }, { reach: { kind: 'all' } });
+    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' }, [
+      { type: 'approval_mode', mode: 'full_auto' },
+      { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' },
+      { type: 'user_message', text: 'check the backups' },
+      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
+    ]);
     const chat = await saved.read(OLDER, 'user-1');
     expect(chat?.header.ownerId).toBe('user-1');
     expect(chat?.events.filter((e) => e.type === 'user_message')).toEqual([

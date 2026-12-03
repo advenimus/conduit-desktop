@@ -14,6 +14,9 @@ import { ApprovalQueue } from '../../approval-queue.js';
 import { toolCallClass } from '../../ai/tool-classes.js';
 import { ChatToolApproval } from '../chat-tool-approval.js';
 import { ToolCallPasses } from '../tool-call-passes.js';
+import { ChatApprovals } from '../chat-approvals.js';
+import type { ApprovalMode } from '../../ai/approval-mode.js';
+import type { ToolClass } from '../../ai/tool-classes.js';
 
 interface ClaudeStandIn { executable: string; configDir: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[] }> }; close(): void }
 const { createClaudeStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
@@ -59,8 +62,15 @@ function watched(q: Query, seen: SDKMessage[]): Query {
 }
 
 const VAULT = { id: 'vault-a', name: 'Northwind IT' };
+/** The probe tools the mode recordings call, by the class they stand for. */
+const PROBE_CLASSES: Readonly<Record<string, ToolClass>> = { list_hosts: 'look', echo: 'act', delete_entry: 'always-ask' };
 
-function startChat(tapes: string[]) {
+function assetOf(input: Record<string, unknown>): string | null {
+  const id = input.entry_id ?? input.credential_id ?? input.id;
+  return typeof id === 'string' ? `entry:${id}` : null;
+}
+
+function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
   const standIn = createClaudeStandIn({ tapes });
   cleanups.push(() => standIn.close());
   vi.stubEnv('CLAUDE_CONFIG_DIR', standIn.configDir);
@@ -68,6 +78,8 @@ function startChat(tapes: string[]) {
   const tokens = new AgentSessionTokens();
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
+  const rules = new ChatApprovals();
+  rules.begin('chat-1', mode, () => {});
   const events: ChatEvent[] = [];
   const seen: SDKMessage[] = [];
   let live: Query | undefined;
@@ -87,16 +99,21 @@ function startChat(tapes: string[]) {
         new ChatToolApproval({
           chat: chatRef,
           agentName: 'Claude',
-          describe: (tool, input) => ({
-            kind: 'ask',
-            toolClass: toolCallClass(tool, input),
-            vault: VAULT,
-            targetId: null,
-            detail: { type: 'tool_call', tool, tool_class: toolCallClass(tool, input), target: null, summary: String(input.text ?? '') },
-          }),
+          describe: (tool, input) => {
+            const toolClass = PROBE_CLASSES[tool] ?? toolCallClass(tool, input);
+            return {
+              kind: 'ask',
+              toolClass,
+              vault: VAULT,
+              targetId: null,
+              assetId: assetOf(input),
+              detail: { type: 'tool_call', tool, tool_class: toolClass, target: null, summary: String(input.text ?? '') },
+            };
+          },
           asksItself: () => false,
           queue,
           passes: passes.register(token, chatRef),
+          rules,
           emit: record,
         }),
     },
@@ -120,7 +137,7 @@ function startChat(tapes: string[]) {
     }
     throw new Error('no question was asked');
   };
-  return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, question, workDir };
+  return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, rules, question, workDir };
 }
 
 describe('a Claude chat streams its replies (provider stand-ins)', () => {
@@ -280,6 +297,70 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     expect(events.some((e) => e.type === 'tool_result')).toBe(false);
     expect(events.at(-1)).toMatchObject({ type: 'ended', message: expect.stringContaining('Claude stopped') });
     expect(standIn.state().log.filter((l) => l.kind === 'canUseTool')).toEqual([{ kind: 'canUseTool', toolName: 'mcp__conduit__echo', behavior: null }]);
+  });
+
+  it('asks exactly what each approval mode asks about, and nothing else', async () => {
+    const cases: Array<[string, ApprovalMode, number, string[]]> = [
+      ['mode-ask', 'ask', 2, ['list_hosts', 'echo']],
+      ['mode-ask-for-changes', 'ask_for_changes', 2, ['echo']],
+      ['mode-full-auto', 'full_auto', 3, ['delete_entry']],
+    ];
+    for (const [tape, mode, turns, expected] of cases) {
+      const { standIn, queue, turn } = startChat([tape], mode);
+      const asked: Array<[string, readonly string[]]> = [];
+      queue.setNotifier({
+        asked: (q) => {
+          const tool = q.detail.type === 'tool_call' ? q.detail.tool : q.detail.type;
+          asked.push([tool, q.choices]);
+          queueMicrotask(() => queue.answer(q.request_id, tool === 'delete_entry' ? { choice: 'deny', note: null } : { choice: 'once' }));
+        },
+        answered: () => {},
+      });
+      for (let i = 0; i < turns; i++) await turn(`turn ${i + 1}`);
+      expect([tape, asked.map(([tool]) => tool)]).toEqual([tape, expected]);
+      expect(standIn.state().diverged).toBeNull();
+      if (mode === 'full_auto') expect(asked).toEqual([['delete_entry', ['once', 'deny']]]);
+    }
+  });
+
+  it('follows mode changes and "This asset in this chat" answers through one chat', async () => {
+    const { standIn, queue, rules, turn } = startChat(['chat-modes'], 'ask');
+    const asked: string[] = [];
+    const answers: Record<string, 'once' | 'asset_in_chat' | 'deny'> = {};
+    queue.setNotifier({
+      asked: (q) => {
+        const detail = q.detail as { tool: string; summary: string | null };
+        const key = `${detail.tool} ${(q.choices as string[]).join('/')}`;
+        asked.push(key);
+        const choice = answers[detail.tool] ?? 'once';
+        queueMicrotask(() => queue.answer(q.request_id, choice === 'deny' ? { choice, note: null } : { choice }));
+      },
+      answered: () => {},
+    });
+    const ask = 'once/asset_in_chat/deny';
+
+    answers.entry_info = 'asset_in_chat';
+    await turn('Look at web-01.');
+    await turn('Note that web-01 is patched.');
+    await turn('Look at web-01 again.');
+    expect(asked).toEqual([`entry_info ${ask}`, `entry_update_notes ${ask}`]);
+
+    rules.setMode('chat-1', 'ask_for_changes');
+    answers.entry_update_notes = 'asset_in_chat';
+    await turn('Look at db-01.');
+    await turn('Note on db-01 that it is tuned.');
+    await turn('Note on db-01 that it is tuned again.');
+    expect(asked.slice(2)).toEqual([`entry_update_notes ${ask}`]);
+
+    rules.setMode('chat-1', 'full_auto');
+    answers.credential_delete = 'deny';
+    await turn('Note on app-01 that it runs by itself.');
+    await turn('Delete the old credential.');
+    expect(asked.slice(3)).toEqual(['credential_delete once/deny']);
+    expect(standIn.state().log.filter((l) => l.kind === 'canUseTool').map((l) => (l as { behavior?: string }).behavior)).toEqual([
+      'allow', 'allow', 'allow', 'allow', 'allow', 'allow', 'allow', 'deny',
+    ]);
+    expect(standIn.state().diverged).toBeNull();
   });
 
   it("ends the chat's session token when the chat closes", async () => {

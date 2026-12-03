@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ChatHost, type ProviderChat } from '../chat-host.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 import { withContext, type ChatContext } from '../chat-context.js';
+import { ChatApprovals } from '../chat-approvals.js';
 
 class FakeChat implements ProviderChat {
   sent: string[] = [];
@@ -197,6 +198,84 @@ describe('the provider and model of a chat', () => {
   });
 });
 
+describe('the approval mode of a chat', () => {
+  function withRules() {
+    const rules = new ChatApprovals();
+    const published: ChatEventEnvelope[] = [];
+    let n = 0;
+    const h = new ChatHost(
+      { claude: (chatId, emit) => new FakeChat(chatId, emit) },
+      (envelope) => published.push(envelope),
+      () => `chat-${++n}`,
+      undefined,
+      {},
+      undefined,
+      rules,
+    );
+    return { h, rules, published };
+  }
+
+  it('starts the chat in the mode given, and records it with the first thing the chat says', async () => {
+    const { h, rules, published } = withRules();
+    const id = h.start('claude', { approvalMode: 'full_auto' });
+    expect(rules.modeOf(id)).toBe('full_auto');
+    expect(published).toEqual([]);
+    await h.send(id, 'hello');
+    expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'full_auto' }, { type: 'user_message', text: 'hello' }]);
+  });
+
+  it('starts in Ask when no mode was given', () => {
+    const { h, rules } = withRules();
+    expect(rules.modeOf(h.start('claude'))).toBe('ask');
+  });
+
+  it('changes the mode of an open chat and records the change', async () => {
+    const { h, rules, published } = withRules();
+    const id = h.start('claude', { approvalMode: 'ask' });
+    await h.send(id, 'hello');
+    h.setApprovalMode(id, 'ask_for_changes');
+    expect(rules.modeOf(id)).toBe('ask_for_changes');
+    expect(published.at(-1)).toEqual({ chatId: id, event: { type: 'approval_mode', mode: 'ask_for_changes' } });
+  });
+
+  it('cannot change the mode of a chat that is not open', () => {
+    const { h } = withRules();
+    expect(() => h.setApprovalMode('chat-9', 'full_auto')).toThrow('This chat is not open.');
+  });
+
+  it('carries on a saved chat in the mode it recorded, with its This asset answers', async () => {
+    const rules = new ChatApprovals();
+    const published: ChatEventEnvelope[] = [];
+    const h = new ChatHost({}, (envelope) => published.push(envelope), undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, undefined, rules);
+    const saved: ChatEvent[] = [
+      { type: 'approval_mode', mode: 'ask' },
+      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
+      { type: 'approval_mode', mode: 'ask_for_changes' },
+    ];
+    await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null }, saved);
+    expect(rules.modeOf('saved-chat')).toBe('ask_for_changes');
+    expect(rules.decide('saved-chat', { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('run');
+    expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'ask_for_changes' }]);
+  });
+
+  it('carries on a saved chat from before chats had modes in Ask, and asks everything after a failed start', async () => {
+    const rules = new ChatApprovals();
+    const h = new ChatHost({}, () => {}, undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, undefined, rules);
+    await h.resume('old-chat', 'codex', { conversationId: 'thread-1', model: null }, [{ type: 'user_message', text: 'hi' }]);
+    expect(rules.modeOf('old-chat')).toBe('ask');
+    const failing = new ChatHost({}, () => {}, undefined, undefined, { codex: async () => { throw new Error('Codex no longer has it.'); } }, undefined, rules);
+    await expect(failing.resume('gone-chat', 'codex', { conversationId: 't', model: null }, [{ type: 'approval_mode', mode: 'full_auto' }])).rejects.toThrow('Codex no longer has it.');
+    expect(rules.decide('gone-chat', { toolClass: 'act', vaultId: 'vault-a', assetId: null })).toBe('ask_normal');
+  });
+
+  it('forgets the rules of a chat that closed', () => {
+    const { h, rules } = withRules();
+    const id = h.start('claude', { approvalMode: 'full_auto' });
+    h.close(id);
+    expect(rules.modeOf(id)).toBe('ask');
+  });
+});
+
 describe('continuing a saved chat', () => {
   function resumingHost(resume: (chatId: string, emit: (e: ChatEvent) => void) => Promise<ProviderChat>) {
     const published: ChatEventEnvelope[] = [];
@@ -220,7 +299,7 @@ describe('continuing a saved chat', () => {
   it('opens the chat again under its own id, on its saved conversation, and sends it messages', async () => {
     const { h, published, asked, started } = resumingHost(async (chatId, emit) => new FakeChat(chatId, emit));
     await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
-    expect(asked).toEqual([{ chatId: 'saved-chat', conversationId: 'thread-1', model: 'gpt-6-luna' }]);
+    expect(asked).toMatchObject([{ chatId: 'saved-chat', conversationId: 'thread-1', model: 'gpt-6-luna' }]);
     expect(started).toEqual([]);
     expect(h.isOpen('saved-chat')).toBe(true);
     expect(h.providerOf('saved-chat')).toBe('codex');

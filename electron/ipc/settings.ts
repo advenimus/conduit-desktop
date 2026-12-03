@@ -133,6 +133,8 @@ export interface AppSettings {
   removed_agent_notice: string | null;
   // Saved chats with no activity for this many days are deleted; 0 = never
   chat_auto_delete_days: number;
+  // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
+  chat_approval_mode?: ApprovalMode;
 }
 
 const defaultSettings: AppSettings = {

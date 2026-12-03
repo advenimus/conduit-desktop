@@ -9,6 +9,7 @@ import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
 import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval } from '../chat-tool-approval.js';
 import { ToolCallPasses } from '../tool-call-passes.js';
+import { ChatApprovals } from '../chat-approvals.js';
 
 /** Claude Code's saved sessions: each a line of message ids. A fork copies a line with new ids. */
 function savedSessions() {
@@ -57,6 +58,7 @@ function chatWith(fake: FakeQuery, sessions: ReturnType<typeof savedSessions>) {
         asksItself: () => false,
         queue: new ApprovalQueue(),
         passes: new ToolCallPasses().register(token, chat),
+        rules: new ChatApprovals(),
       }),
   };
   const chat = new ClaudeChat(deps, (e) => events.push(e));

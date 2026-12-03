@@ -1,12 +1,14 @@
 // @vitest-environment node
-// Every tool call of a Claude chat asks the user in the approval queue before it runs. Once opens a
-// pass for that one call in the main process; Deny goes back to the agent with the user's note.
+// A Claude chat's tool call asks the user in the approval queue when the chat's mode says so. Once
+// opens a pass for that one call in the main process; "This asset in this chat" also allows that kind
+// of action on that asset for the rest of the chat; Deny goes back to the agent with the user's note.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval, type ChatToolApprovalDeps, type DescribedCall } from '../chat-tool-approval.js';
 import { ToolCallPasses } from '../tool-call-passes.js';
-import type { ChatEvent } from '../chat-events.js';
+import { ChatApprovals } from '../chat-approvals.js';
+import type { ApprovalMode, ChatEvent } from '../chat-events.js';
 
 const CHAT = { id: 'chat-1', name: 'Patch the web servers' };
 const VAULT = { id: 'vault-a', name: 'Northwind IT' };
@@ -15,14 +17,18 @@ const RUN_DF: DescribedCall = {
   toolClass: 'act',
   vault: VAULT,
   targetId: 'session-1',
+  assetId: 'entry:web-01',
   detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h' },
 };
 const SUGGESTIONS = [{ type: 'addRules', rules: [{ toolName: 'mcp__conduit__terminal_execute' }], behavior: 'allow', destination: 'localSettings' }];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function setUp(over: Partial<ChatToolApprovalDeps> = {}) {
+function setUp(over: Partial<ChatToolApprovalDeps> = {}, mode: ApprovalMode = 'ask') {
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
+  const rules = new ChatApprovals();
+  const ruleEvents: ChatEvent[] = [];
+  rules.begin(CHAT.id, mode, (e) => ruleEvents.push(e));
   const described: Array<[string, unknown]> = [];
   const approval = new ChatToolApproval({
     chat: () => CHAT,
@@ -34,6 +40,7 @@ function setUp(over: Partial<ChatToolApprovalDeps> = {}) {
     asksItself: () => false,
     queue,
     passes: passes.register('token-1', () => CHAT),
+    rules,
     ...over,
   });
   const ask = (
@@ -43,7 +50,7 @@ function setUp(over: Partial<ChatToolApprovalDeps> = {}) {
     mcpServer: { name: string; source: string } | undefined = { name: 'conduit', source: 'dynamic' },
   ) => approval.canUseTool(toolName, input, { signal, suggestions: SUGGESTIONS as never, toolUseID: 'toolu_1', requestId: 'req-1', mcpServer }) as Promise<PermissionResult>;
   const covered = () => passes.covers('token-1', { tool: 'terminal_execute', toolClass: 'act', vaultId: 'vault-a', targetId: 'session-1' });
-  return { queue, passes, approval, ask, covered, described };
+  return { queue, passes, rules, ruleEvents, approval, ask, covered, described };
 }
 
 async function stateOf<T>(promise: Promise<T>): Promise<T | 'waiting'> {
@@ -60,7 +67,7 @@ describe('a tool call in a Claude chat', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(described).toEqual([['terminal_execute', { connection_id: 'session-1', command: 'df -h' }]]);
     expect(queue.listPending()).toEqual([
-      expect.objectContaining({ kind: 'normal', choices: ['once', 'deny'], chat: CHAT, agent_name: 'Claude', vault: VAULT, detail: RUN_DF.kind === 'ask' && RUN_DF.detail }),
+      expect.objectContaining({ kind: 'normal', choices: ['once', 'asset_in_chat', 'deny'], chat: CHAT, agent_name: 'Claude', vault: VAULT, mode: 'ask', detail: RUN_DF.kind === 'ask' && RUN_DF.detail }),
     ]);
   });
 
@@ -151,6 +158,124 @@ describe('a tool call in a Claude chat', () => {
     const result = await ask('mcp__conduit__credential_read', { credential_id: 'c-1', reveal: true, purpose: 'type it' });
     expect(result).toEqual({ behavior: 'allow', updatedInput: { credential_id: 'c-1', reveal: true, purpose: 'type it' } });
     expect(queue.listPending()).toEqual([]);
+  });
+});
+
+describe("the chat's approval mode", () => {
+  const ofClass = (toolClass: 'look' | 'act' | 'always-ask') => () => ({ ...RUN_DF, toolClass } as DescribedCall);
+
+  async function asked(mode: ApprovalMode, toolClass: 'look' | 'act' | 'always-ask') {
+    const events: ChatEvent[] = [];
+    const set = setUp({ describe: ofClass(toolClass), emit: (e) => events.push(e) }, mode);
+    const answer = set.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    return { ...set, events, answer, waiting: set.queue.listPending() };
+  }
+
+  it('asks exactly the classes each mode asks about', async () => {
+    const table: Record<ApprovalMode, Record<'look' | 'act' | 'always-ask', string | null>> = {
+      ask: { look: 'normal', act: 'normal', 'always-ask': 'always_ask' },
+      ask_for_changes: { look: null, act: 'normal', 'always-ask': 'always_ask' },
+      full_auto: { look: null, act: null, 'always-ask': 'always_ask' },
+    };
+    for (const mode of Object.keys(table) as ApprovalMode[]) {
+      for (const toolClass of ['look', 'act', 'always-ask'] as const) {
+        const { waiting } = await asked(mode, toolClass);
+        expect([mode, toolClass, waiting[0]?.kind ?? null]).toEqual([mode, toolClass, table[mode][toolClass]]);
+      }
+    }
+  });
+
+  it('runs a call the mode does not ask about, under a pass for that one call, recording no question', async () => {
+    const { answer, covered, waiting, events } = await asked('full_auto', 'act');
+    expect(waiting).toEqual([]);
+    expect(await answer).toEqual({ behavior: 'allow', updatedInput: { connection_id: 'session-1', command: 'df -h' } });
+    expect(covered()).toBe(true);
+    expect(events).toEqual([]);
+  });
+
+  it('offers only Once or Deny for an always-ask action, even in Full auto', async () => {
+    const { waiting } = await asked('full_auto', 'always-ask');
+    expect(waiting.map((q) => [q.kind, q.choices])).toEqual([['always_ask', ['once', 'deny']]]);
+  });
+
+  it('offers only Once or Deny for a call that names no asset', async () => {
+    const set = setUp({ describe: () => ({ ...RUN_DF, assetId: null } as DescribedCall) });
+    void set.ask('mcp__conduit__local_shell_create', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(set.queue.listPending().map((q) => q.choices)).toEqual([['once', 'deny']]);
+  });
+
+  it('keeps a waiting question waiting when the mode changes, even to Full auto', async () => {
+    const { rules, queue, answer, waiting } = await asked('ask', 'act');
+    rules.setMode(CHAT.id, 'full_auto');
+    await vi.advanceTimersByTimeAsync(DAY_MS);
+    expect(await stateOf(answer)).toBe('waiting');
+    expect(queue.listPending().map((q) => q.request_id)).toEqual([waiting[0].request_id]);
+  });
+
+  it('decides a call by the mode the chat has when the call comes', async () => {
+    const set = setUp({}, 'ask');
+    set.rules.setMode(CHAT.id, 'full_auto');
+    expect((await set.ask()).behavior).toBe('allow');
+    expect(set.queue.listPending()).toEqual([]);
+  });
+});
+
+describe('"This asset in this chat"', () => {
+  async function answeredForAsset(toolClass: 'look' | 'act' = 'act') {
+    const events: ChatEvent[] = [];
+    const set = setUp({ emit: (e) => events.push(e), describe: () => ({ ...RUN_DF, toolClass } as DescribedCall) });
+    const answer = set.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    set.queue.answer(set.queue.listPending()[0].request_id, { choice: 'asset_in_chat' });
+    return { ...set, events, result: await answer };
+  }
+
+  it('runs the call and allows that kind of action on that asset in that vault for the rest of the chat', async () => {
+    const { result, rules, covered } = await answeredForAsset();
+    expect(result.behavior).toBe('allow');
+    expect(covered()).toBe(true);
+    expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('run');
+    expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:db-01' })).toBe('ask_normal');
+  });
+
+  it('allows only Look when the question was about a Look', async () => {
+    const { rules } = await answeredForAsset('look');
+    expect(rules.decide(CHAT.id, { toolClass: 'look', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('run');
+    expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('ask_normal');
+  });
+
+  it('records the answer with the question, and the allowed asset in the chat', async () => {
+    const { events, ruleEvents } = await answeredForAsset();
+    expect(events.at(-1)).toEqual({ type: 'question_answered', id: 'toolu_1', choice: 'asset_in_chat', note: null });
+    expect(ruleEvents.at(-1)).toEqual({ type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' });
+  });
+
+  it('is not given by Once: the next call on that asset asks again', async () => {
+    const set = setUp();
+    const first = set.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    set.queue.answer(set.queue.listPending()[0].request_id, { choice: 'once' });
+    await first;
+    expect(set.rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('ask_normal');
+    void set.ask();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(set.queue.listPending()).toHaveLength(1);
+  });
+
+  it('lets the next call on that asset run without a question', async () => {
+    const { ask, queue } = await answeredForAsset();
+    expect((await ask()).behavior).toBe('allow');
+    expect(queue.listPending()).toEqual([]);
+  });
+
+  it('still asks an always-ask action on that asset', async () => {
+    const set = await answeredForAsset();
+    const always = setUp({ describe: () => ({ ...RUN_DF, toolClass: 'always-ask' } as DescribedCall), rules: set.rules });
+    void always.ask('mcp__conduit__credential_delete', { credential_id: 'c-1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(always.queue.listPending().map((q) => q.kind)).toEqual(['always_ask']);
   });
 });
 

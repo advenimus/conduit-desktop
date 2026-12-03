@@ -15,6 +15,7 @@ const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { toolCallPasses } = await import('../../services/chats/tool-call-passes.js');
+const { chatApprovals } = await import('../../services/chats/chat-approvals.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 
@@ -81,6 +82,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  chatApprovals.end(CHAT.id);
   state.approvalQueue.denyAll(null);
   book.release();
   agentSessionTokens.revoke(token);
@@ -138,6 +140,36 @@ describe("a chat's requests on the socket", () => {
     book.open({ toolUseId: 'toolu_1', tool: 'terminal_send_keys', vaultId: VAULT_ID, targetId: 'manual' });
     expect((await call('TerminalWrite', { session_id: 'manual', data: [120] })).payload).toMatchObject({ code: 'SESSION_TAKEN_OVER' });
     expect(state.approvalQueue.listPending()).toEqual([]);
+    expect(state.ran).toEqual([]);
+  });
+
+  it("run at once when the chat's mode lets them, with no question", async () => {
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    expect((await call('TerminalWrite', { session_id: 'manual', data: [108, 115] })).type).toBe('Success');
+    expect(state.ran).toEqual(['write manual']);
+    expect(state.approvalQueue.listPending()).toEqual([]);
+  });
+
+  it("ask, offering This asset in this chat, when the chat's mode asks; the answer covers the next one", async () => {
+    chatApprovals.begin(CHAT.id, 'ask_for_changes', () => {});
+    const first = call('TerminalWrite', { session_id: 'manual', data: [108, 115] });
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ chat: CHAT, mode: 'ask_for_changes', choices: ['once', 'asset_in_chat', 'deny'] });
+    state.approvalQueue.answer(question.request_id, { choice: 'asset_in_chat' });
+    expect((await first).type).toBe('Success');
+    expect((await call('TerminalWrite', { session_id: 'manual', data: [120] })).type).toBe('Success');
+    expect(state.ran).toEqual(['write manual', 'write manual']);
+    expect(state.approvalQueue.listPending()).toEqual([]);
+  });
+
+  it('still ask by the secret typing rule in Full auto, in the chat', async () => {
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    const typed = `echo {{cred:${SECRET_ID}}}`;
+    const result = call('TerminalSendKeys', { session_id: 'manual', data: Array.from(new TextEncoder().encode(typed)) });
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ kind: 'always_ask', chat: CHAT, choices: ['once', 'deny'], detail: { type: 'type_secret' } });
+    state.approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
+    expect((await result).type).toBe('Error');
     expect(state.ran).toEqual([]);
   });
 

@@ -1,10 +1,10 @@
 # 038: Approval modes and approval cards
 
-**What to build:** Design decision needed from the owner first: How the crowded "This asset in this chat" choice is shown (a short label with a tooltip, or a second line), and how to keep Full auto from being missed on New chat. (Decision D5 in the build README.) Each chat has an approval mode: Ask, Ask for changes or Full auto. A new chat starts in the last used mode. Questions appear as cards in the chat, with a bar above the message box that jumps to them. "This asset in this chat" covers that one asset in that one vault for the rest of the chat.
+**What to build:** Decision D5 (decided by default on 2026-12-03 while the owner was away; the owner may revisit): the "This asset in this chat" choice shows as the short label "This asset", with the tooltip "Allow this kind of action on this asset for the rest of this chat". Full auto is kept from being missed on New chat by a distinct warning colour on the mode control and a one-line note under it while Full auto is picked ("Actions run without asking. Always-ask actions still ask."). Also decided while building: "This asset in this chat" allows the class of the call the user answered on that asset in that vault for the rest of that chat (allowing Act covers Act and Look; allowing Look covers Look only), never an always-ask action; it is offered only when the call names an asset; it is recorded in the chat's events so a chat that carries on after a restart can read it back. Each chat has an approval mode: Ask, Ask for changes or Full auto. A new chat starts in the last used mode. Questions appear as cards in the chat, with a bar above the message box that jumps to them. "This asset in this chat" covers that one asset in that one vault for the rest of the chat.
 
 **Blocked by:** 021 (Migrate: MCP session tools name their vault), 037 (Every Claude tool call asks the user)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 3: Native Claude and Codex chats
 

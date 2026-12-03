@@ -29,9 +29,18 @@ export interface ThreadSetup {
 export interface CodexTurn {
   id: string;
   status: string;
+  /** The user's message that started the turn, as Codex got it; null when the answer did not carry it. */
+  text: string | null;
 }
 
 const record = (v: unknown): Params => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Params) : {});
+
+/** The text of a turn's user message, from the items `thread/turns/list` gives. */
+function userText(items: unknown): string | null {
+  const message = (Array.isArray(items) ? items : []).map(record).find((item) => item.type === 'userMessage');
+  if (!message || !Array.isArray(message.content)) return null;
+  return message.content.map(record).filter((part) => part.type === 'text' && typeof part.text === 'string').map((part) => part.text as string).join('');
+}
 
 export class CodexAppServer {
   private readonly threads = new Map<string, ThreadListener>();
@@ -115,7 +124,7 @@ export class CodexAppServer {
   async listTurns(threadId: string): Promise<CodexTurn[]> {
     const answer = record(await this.rpc.request('thread/turns/list', { threadId }));
     const turns = Array.isArray(answer.data) ? answer.data : [];
-    return turns.map((t) => ({ id: String(record(t).id), status: String(record(t).status) }));
+    return turns.map((t) => ({ id: String(record(t).id), status: String(record(t).status), text: userText(record(t).items) }));
   }
 
   async startTurn(threadId: string, text: string): Promise<string> {

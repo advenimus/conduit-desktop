@@ -45,6 +45,8 @@ export interface Question {
   detail: RevealDetail | TypeSecretDetail | ToolCallDetail;
   /** The Conduit chat that asks; its question shows in that chat. Absent or null for an external agent. */
   chat?: { id: string; name: string } | null;
+  /** The approval mode that asked, when a chat's mode did. */
+  mode?: "ask" | "ask_for_changes" | "full_auto";
 }
 
 export const QUESTION_TITLES: Record<Question["detail"]["type"], string> = {

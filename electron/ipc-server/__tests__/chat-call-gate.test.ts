@@ -1,11 +1,14 @@
 // @vitest-environment node
-// The main-process side of a chat's approvals. A request carrying a chat's session token runs only
-// under a pass the user's answer opened in the chat; anything else from that token asks the user
-// here, in the chat, before it runs. Requests from any other caller pass through untouched.
+// The main-process side of a chat's approvals. A request carrying a chat's session token runs under a
+// pass the user's answer opened in the chat, or when the chat's mode or a "This asset in this chat"
+// answer lets it; anything else from that token asks the user here, in the chat, before it runs.
+// Requests from any other caller pass through untouched.
 import { describe, expect, it, vi } from 'vitest';
 import { gateChatCall, type ChatGateDeps } from '../chat-call-gate.js';
 import { ApprovalQueue } from '../../services/approval-queue.js';
 import { ToolCallPasses } from '../../services/chats/tool-call-passes.js';
+import { ChatApprovals } from '../../services/chats/chat-approvals.js';
+import type { ApprovalMode } from '../../services/ai/approval-mode.js';
 import type { ToolClass } from '../../services/ai/tool-classes.js';
 import { currentChat } from '../../services/request-caller.js';
 import { collectApprovals } from '../../services/action-log/action-context.js';
@@ -16,15 +19,19 @@ const OK = { type: 'Success' as const, payload: { ran: true } };
 const LOCKED = { type: 'Error' as const, payload: { code: 'VAULT_LOCKED', message: 'locked' } };
 const EXECUTE = { type: 'TerminalExecute', payload: { session_id: 'session-1', command: 'df -h' }, token: 'chat-token' };
 
-function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null; asksItself?: boolean } = {}) {
+function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null; asksItself?: boolean; mode?: ApprovalMode; asset?: string | null } = {}) {
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
   const book = passes.register('chat-token', () => CHAT);
+  const rules = new ChatApprovals();
+  rules.begin(CHAT.id, opts.mode ?? 'ask', () => {});
   const deps: ChatGateDeps = {
     passes,
     classOf: () => opts.toolClass ?? 'act',
     questionVault: opts.vault ?? (() => VAULT),
     target: () => 'session-1',
+    asset: () => (opts.asset === undefined ? 'entry:web-01' : opts.asset),
+    rules,
     describe: (_r, toolClass) => ({ type: 'tool_call', tool: 'terminal_execute', tool_class: toolClass, target: 'web-01', summary: 'df -h' }),
     asksItself: () => opts.asksItself ?? false,
     lockedResponse: () => LOCKED,
@@ -38,7 +45,7 @@ function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null;
   const waiting = vi.fn();
   const run = (request: { type: string; payload?: Record<string, unknown>; token?: unknown } = EXECUTE, stopped?: AbortSignal) =>
     gateChatCall(request, { agentName: 'Claude', connection: { waiting, stopped } }, deps, next);
-  return { queue, book, next, run, waiting, chatSeen };
+  return { queue, book, rules, next, run, waiting, chatSeen };
 }
 
 const allow = (book: ReturnType<ToolCallPasses['register']>) =>
@@ -68,7 +75,8 @@ describe("a request from a chat's session token", () => {
     await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
     expect(queue.listPending()[0]).toMatchObject({
       kind: 'normal',
-      choices: ['once', 'deny'],
+      choices: ['once', 'asset_in_chat', 'deny'],
+      mode: 'ask',
       chat: CHAT,
       vault: VAULT,
       agent_name: 'Claude',
@@ -153,6 +161,87 @@ describe("a request from a chat's session token", () => {
     expect(queue.listPending()).toEqual([]);
     expect(next).toHaveBeenCalledTimes(1);
     expect(chatSeen).toEqual([CHAT]);
+  });
+});
+
+describe("a chat's approval mode in the main process", () => {
+  async function outcome(mode: ApprovalMode, toolClass: ToolClass) {
+    const { queue, next, run } = setup({ mode, toolClass });
+    const noted = collectApprovals(() => run());
+    await vi.waitFor(() => expect(queue.listPending().length + next.mock.calls.length).toBe(1));
+    return { asked: queue.listPending()[0]?.kind ?? null, ran: next.mock.calls.length === 1, noted };
+  }
+
+  it('asks exactly the classes each mode asks about, and runs the rest at once', async () => {
+    const table: Record<ApprovalMode, Record<ToolClass, string | null>> = {
+      ask: { look: 'normal', act: 'normal', 'always-ask': 'always_ask' },
+      ask_for_changes: { look: null, act: 'normal', 'always-ask': 'always_ask' },
+      full_auto: { look: null, act: null, 'always-ask': 'always_ask' },
+    };
+    for (const mode of Object.keys(table) as ApprovalMode[]) {
+      for (const toolClass of ['look', 'act', 'always-ask'] as const) {
+        const { asked, ran } = await outcome(mode, toolClass);
+        expect([mode, toolClass, asked, ran]).toEqual([mode, toolClass, table[mode][toolClass], table[mode][toolClass] === null]);
+      }
+    }
+  });
+
+  it('notes in the action log that the mode allowed it', async () => {
+    const { noted } = await outcome('full_auto', 'act');
+    await noted.result;
+    expect(noted.notes).toEqual([{ kind: 'mode', mode: 'full_auto' }]);
+  });
+
+  it('runs what an earlier "This asset in this chat" covers, noting that answer', async () => {
+    const { rules, queue, next, run } = setup();
+    rules.allowAsset(CHAT.id, { vaultId: 'vault-a', assetId: 'entry:web-01', toolClass: 'act' });
+    const noted = collectApprovals(() => run());
+    expect(await noted.result).toEqual(OK);
+    expect(noted.notes).toEqual([{ kind: 'answer', choice: 'asset_in_chat' }]);
+    expect(queue.listPending()).toEqual([]);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again for another asset or another vault', async () => {
+    for (const opts of [{ asset: 'entry:db-01' }, { vault: () => ({ id: 'vault-b', name: 'Home' }) }]) {
+      const { rules, queue, run } = setup(opts);
+      rules.allowAsset(CHAT.id, { vaultId: 'vault-a', assetId: 'entry:web-01', toolClass: 'act' });
+      void run();
+      await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    }
+  });
+
+  it('adds the answer "This asset in this chat" to the chat, and runs the request', async () => {
+    const { rules, queue, run } = setup();
+    const result = run();
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    queue.answer(queue.listPending()[0].request_id, { choice: 'asset_in_chat' });
+    expect(await result).toEqual(OK);
+    expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('run');
+  });
+
+  it('adds nothing to the chat on Once', async () => {
+    const { rules, queue, run } = setup();
+    const result = run();
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    expect(await result).toEqual(OK);
+    expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('ask_normal');
+  });
+
+  it('offers only Once or Deny for a request that names no asset', async () => {
+    const { queue, run } = setup({ asset: null });
+    void run();
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    expect(queue.listPending()[0].choices).toEqual(['once', 'deny']);
+  });
+
+  it('asks an always-ask request on a covered asset, with Once or Deny', async () => {
+    const { rules, queue, run } = setup({ toolClass: 'always-ask', mode: 'full_auto' });
+    rules.allowAsset(CHAT.id, { vaultId: 'vault-a', assetId: 'entry:web-01', toolClass: 'act' });
+    void run();
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    expect(queue.listPending()[0]).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'] });
   });
 });
 

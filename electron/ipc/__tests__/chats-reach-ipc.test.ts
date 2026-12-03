@@ -25,6 +25,7 @@ function setup() {
     send: vi.fn(async () => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
+    setApprovalMode: vi.fn(),
     setReach: vi.fn((chatId: string, reach: VaultReach) => {
       reaches.set(chatId, reach);
     }),
@@ -33,7 +34,7 @@ function setup() {
     rewindPlan: vi.fn(() => null),
     rewind: vi.fn(async () => {}),
     switchBack: vi.fn(async () => {}),
-    resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: { reach?: VaultReach }) => {}),
+    resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[]) => {}),
   };
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-reach-')), 'saved');
   const saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => 1 });
@@ -48,6 +49,8 @@ function setup() {
       scrub: () => null,
       removeWorkFolder: vi.fn(),
       now: () => 1,
+      lastApprovalMode: () => undefined,
+      rememberApprovalMode: vi.fn(),
       reach: { openVaultName: (id) => OPEN[id] ?? null, of: (chatId) => reaches.get(chatId) ?? null },
     },
     ipc,
@@ -90,7 +93,7 @@ describe("a chat's vault reach over IPC", () => {
     await expect(ipc.invoke('chat_set_reach', { reach: 'all' })).rejects.toThrow('No chat was named.');
   });
 
-  it('continues a saved chat with the reach it ended with', async () => {
+  it('continues a saved chat with its saved events, from which the host rebuilds its reach', async () => {
     const { host, ipc, saved } = setup();
     saved.begin({ chatId: SAVED, provider: 'claude', ownerId: 'user-1', createdAt: 1 });
     const limited: VaultReach = { kind: 'chosen', vaults: [{ id: 'lin-work', name: 'Work' }] };
@@ -98,6 +101,6 @@ describe("a chat's vault reach over IPC", () => {
     await saved.append(SAVED, { type: 'user_message', text: 'hi' });
     await saved.append(SAVED, { type: 'conversation', id: 'c-1', model: null });
     await ipc.invoke('chat_continue', { chatId: SAVED });
-    expect(host.resume).toHaveBeenCalledWith(SAVED, 'claude', { conversationId: 'c-1', model: null }, { reach: limited });
+    expect(host.resume.mock.calls[0][3]).toContainEqual({ type: 'vault_reach', reach: limited });
   });
 });

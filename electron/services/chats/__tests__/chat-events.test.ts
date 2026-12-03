@@ -110,3 +110,17 @@ describe('a chat transcript built from provider-neutral events', () => {
     });
   });
 });
+
+describe('the approval mode a chat shows', () => {
+  it('follows each recorded mode, and a rewind or a switch back leaves it as it is', () => {
+    const t = applyChatEvents(newTranscript('claude'), [
+      { type: 'approval_mode', mode: 'ask' },
+      { type: 'user_message', id: 'msg-1', text: 'first' },
+      { type: 'approval_mode', mode: 'full_auto' },
+      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
+      { type: 'rewound', id: 'part-1', messageId: 'msg-1', at: 1 },
+    ]);
+    expect(t.approvalMode).toBe('full_auto');
+    expect(applyChatEvents(t, [{ type: 'switched_back', id: 'part-1', at: 2 }]).approvalMode).toBe('full_auto');
+  });
+});

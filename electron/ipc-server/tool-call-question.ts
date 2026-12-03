@@ -8,6 +8,7 @@ import type { DescribedCall } from '../services/chats/chat-tool-approval.js';
 import { toolCallClass } from '../services/ai/tool-classes.js';
 import { handlerAsksItself, toolRequest } from './request-classes.js';
 import { describeRequest, requestTarget } from './request-detail.js';
+import { requestAsset } from './request-asset.js';
 import type { RequestVault, RequestVaultState } from './request-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
 import type { VaultReach } from '../services/chats/vault-reach.js';
@@ -71,6 +72,7 @@ export function describeToolCall(tool: string, input: Payload, state: ToolCallSt
     toolClass,
     vault: reached.question(),
     targetId: requestTarget(request.type, request.payload)?.id ?? null,
+    assetId: requestAsset(request.type, request.payload, state.mcpConnections),
     detail: { ...detail, tool },
   };
 }

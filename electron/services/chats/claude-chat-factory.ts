@@ -13,6 +13,7 @@ import { readSettings, writeSettings } from '../../ipc/settings.js';
 import { ClaudeChat } from './claude-chat.js';
 import { ChatToolApproval, type ChatToolApprovalDeps } from './chat-tool-approval.js';
 import { toolCallPasses } from './tool-call-passes.js';
+import { chatApprovals } from './chat-approvals.js';
 import { chatWorkFolder } from './chat-work-folder.js';
 import type { ProviderChatFactory } from './chat-host.js';
 
@@ -61,7 +62,7 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         instructions: getChatInstructions(),
         chatId,
         toolApproval: (token, chat, record) =>
-          new ChatToolApproval({ ...opts.approvals(chatId), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat), emit: record }),
+          new ChatToolApproval({ ...opts.approvals(chatId), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat), rules: chatApprovals, emit: record }),
         model,
       },
       emit,

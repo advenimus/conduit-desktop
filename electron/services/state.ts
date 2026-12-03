@@ -32,6 +32,7 @@ import { EngineManager } from './ai/engines/engine-manager.js';
 import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
+import { chatApprovals } from './chats/chat-approvals.js';
 import { chatReaches } from './chats/chat-reach.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
@@ -256,6 +257,7 @@ export class AppState {
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
         reaches: chatReaches,
       },
+      chatApprovals,
     );
 
     // Wire MCP gatekeeper to auth state changes

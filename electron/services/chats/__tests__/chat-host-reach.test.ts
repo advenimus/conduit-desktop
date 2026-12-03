@@ -102,7 +102,7 @@ describe("a chat's vault reach", () => {
 
   it('carries on with the reach the saved chat ended with when it continues', async () => {
     const { h, reaches } = host();
-    await h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null }, { reach: CLINIC });
+    await h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null }, [{ type: 'vault_reach', reach: CLINIC }]);
     expect(reaches.of('chat-saved')).toEqual(CLINIC);
     await h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null });
     expect(reaches.of('chat-saved')).toEqual(ALL_OPEN_VAULTS);
@@ -117,13 +117,13 @@ describe("a chat's vault reach", () => {
   it('keeps no reach for a chat that failed to continue', async () => {
     const reaches = new ChatReaches();
     const h = new ChatHost({}, () => {}, () => 'x', () => {}, { claude: async () => { throw new Error('no Claude'); } }, { now: () => 1, closeSessions: async () => {}, reaches });
-    await expect(h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null }, { reach: CLINIC })).rejects.toThrow('no Claude');
+    await expect(h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null }, [{ type: 'vault_reach', reach: CLINIC }])).rejects.toThrow('no Claude');
     expect(reaches.of('chat-saved')).toBeNull();
   });
 
   it('records a change of a continued chat', async () => {
     const { h, reachEvents } = host();
-    await h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null }, { reach: CLINIC });
+    await h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null }, [{ type: 'vault_reach', reach: CLINIC }]);
     h.setReach('chat-saved', WORK);
     expect(reachEvents()).toEqual([{ chatId: 'chat-saved', event: { type: 'vault_reach', reach: WORK } }]);
   });
