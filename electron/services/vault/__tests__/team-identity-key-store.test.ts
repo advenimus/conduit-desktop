@@ -24,7 +24,7 @@ describe('the team identity key on this computer', () => {
   it('is sealed by the OS secure store and loads back', async () => {
     const { privateDer } = generateIdentityKeyPair();
     await storePrivateKey(privateDer, 'user-1');
-    expect(hasPrivateKey('user-1')).toBe(true);
+    expect(await hasPrivateKey('user-1')).toBe(true);
     expect(fs.readFileSync(keyFile('user-1'), 'latin1')).not.toContain(privateDer.toString('base64'));
     expect(await loadPrivateKey('user-1')).toEqual(privateDer);
     expect(await loadPrivateKey('user-2')).toBeNull();
@@ -47,11 +47,11 @@ describe('the team identity key on this computer', () => {
     expect(await loadPrivateKey('user-1')).toEqual(privateDer);
   });
 
-  it('is kept as before, unsealed, where the OS store cannot encrypt', async () => {
+  it('is held for this run only, and never written unsealed, where the OS store cannot encrypt', async () => {
     store.available = false;
     const { privateDer } = generateIdentityKeyPair();
-    await storePrivateKey(privateDer, 'user-1');
-    expect(fs.readFileSync(keyFile('user-1'), 'utf8')).toBe(privateDer.toString('base64'));
-    expect(await loadPrivateKey('user-1')).toEqual(privateDer);
+    await storePrivateKey(privateDer, 'user-9');
+    expect(fs.existsSync(keyFile('user-9'))).toBe(false);
+    expect(await loadPrivateKey('user-9')).toEqual(privateDer);
   });
 });

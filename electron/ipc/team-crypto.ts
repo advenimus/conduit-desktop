@@ -142,7 +142,7 @@ export function registerTeamCryptoHandlers(): void {
   ipcMain.handle('identity_key_exists', async () => {
     const authState = state.authService.getAuthState();
     if (!authState.isAuthenticated || !authState.user) return false;
-    return hasPrivateKey(authState.user.id);
+    return await hasPrivateKey(authState.user.id);
   });
 
   /**
@@ -452,7 +452,7 @@ export function registerTeamCryptoHandlers(): void {
     if (!authState.isAuthenticated || !authState.user) return [];
 
     // Only list requests if we have a key (can actually approve)
-    if (!hasPrivateKey(authState.user.id)) return [];
+    if (!(await hasPrivateKey(authState.user.id))) return [];
 
     const db = state.authService.getDb();
     const deviceId = getOrCreateDeviceId(authState.user.id);

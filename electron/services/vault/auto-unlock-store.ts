@@ -8,16 +8,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { vaultLineageToKey } from './biometric-keys.js';
-import { openSecret, sealSecret, secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
+import { openSecret, sealSecret } from '../secure-store/secure-store.js';
+import { keyStoreBackend, readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
+import type { KeyStoreReason } from '../secure-store/key-store-rule.js';
 
 export const AUTO_UNLOCK_SUFFIX = '.auto.enc';
 const ENVELOPE_VERSION = 1;
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
-const LINUX_KEYRINGS: ReadonlySet<string> = new Set(['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']);
 const LOG = '[auto-unlock]';
 
-export type SecretStoreReason = 'ok' | 'unavailable' | 'weak';
+export type SecretStoreReason = KeyStoreReason;
 
 export interface SecretStoreStatus {
   readonly usable: boolean;
@@ -29,7 +30,7 @@ export interface SecretStoreStatus {
 }
 
 export interface AutoUnlockStoreDeps {
-  readonly secureStore: SecureStore & { getSelectedStorageBackend?(): string };
+  readonly secureStore: KeyStoreSource;
   readonly platform: NodeJS.Platform;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** getDataDir(): `{appData}/{app}/{env folder}`. */
@@ -79,16 +80,6 @@ function storeNameFor(platform: NodeJS.Platform): string {
   return 'system keyring';
 }
 
-function backendFor(deps: AutoUnlockStoreDeps): string {
-  if (deps.platform === 'darwin') return 'keychain';
-  if (deps.platform === 'win32') return 'dpapi';
-  try {
-    return deps.secureStore.getSelectedStorageBackend?.() ?? 'unknown';
-  } catch {
-    return 'unknown';
-  }
-}
-
 function parseEnvelope(text: string): AutoUnlockEnvelope | null {
   const raw: unknown = JSON.parse(text);
   if (typeof raw !== 'object' || raw === null) return null;
@@ -102,14 +93,10 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
   const io = deps.fs ?? fs;
 
   const status = async (): Promise<SecretStoreStatus> => {
-    const backend = backendFor(deps);
+    const verdict = await readKeyStore(deps.secureStore, deps.platform);
     const storeName = storeNameFor(deps.platform);
-    if (!(await secureStoreAvailable(deps.secureStore))) return { usable: false, reason: 'unavailable', backend, storeName };
-    if (deps.platform === 'win32' && !deps.env.LOCALAPPDATA) return { usable: false, reason: 'unavailable', backend, storeName };
-    if (deps.platform !== 'darwin' && deps.platform !== 'win32' && !LINUX_KEYRINGS.has(backend)) {
-      return { usable: false, reason: 'weak', backend, storeName };
-    }
-    return { usable: true, reason: 'ok', backend, storeName };
+    if (verdict.usable && deps.platform === 'win32' && !deps.env.LOCALAPPDATA) return { usable: false, reason: 'unavailable', backend: verdict.backend, storeName };
+    return { ...verdict, storeName };
   };
 
   // Windows: under %LOCALAPPDATA%, which never roams with the profile (spec 3.3).
@@ -217,7 +204,7 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     if (file === null || !io.existsSync(file)) return { kind: 'missing' };
     try {
       const envelope = parseEnvelope(await openSecret(deps.secureStore, io.readFileSync(file), (sealed) => writeAtomic(file, sealed)));
-      if (envelope === null || envelope.v !== ENVELOPE_VERSION || envelope.lineageId !== lineageId || envelope.backend !== backendFor(deps)) {
+      if (envelope === null || envelope.v !== ENVELOPE_VERSION || envelope.lineageId !== lineageId || envelope.backend !== keyStoreBackend(deps.secureStore, deps.platform)) {
         console.warn(`${LOG} saved unlock does not match this vault or store; kept`);
         return { kind: 'unreadable' };
       }

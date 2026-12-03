@@ -23,6 +23,7 @@ import { registerOpenVaultHandlers } from './open-vaults.js';
 import { registerVaultTrustHandlers } from './vault-trust.js';
 import { registerTeamTrustHandlers } from './team-trust-ipc.js';
 import { registerStartUnlockHandlers } from './start-unlock.js';
+import { registerKeyStoreHandlers } from './key-store.js';
 import { registerOpenSessionHandlers } from './open-sessions.js';
 import { registerVncHandlers } from './vnc.js';
 import { registerWebHandlers } from './web.js';
@@ -71,6 +72,7 @@ export function registerIpcHandlers(): void {
   registerOpenVaultHandlers();
   registerVaultTrustHandlers();
   registerStartUnlockHandlers();
+  registerKeyStoreHandlers();
   registerOpenSessionHandlers();
 
   // ── Approval commands ───────────────────────────────────────────────

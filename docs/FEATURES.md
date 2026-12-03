@@ -777,6 +777,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
   - Interstitial "Opening Conduit..." page with fallback manual button
 - Email confirmation flow via website
 - Session secret stored encrypted with Electron `safeStorage`; calls to the website API use a short-lived Appwrite JWT
+- Nothing secret is ever saved unencrypted. Where the computer has no key store that protects it (Linux without a system keyring such as GNOME Keyring or KWallet, or a keychain Conduit can't use), the session and the team identity key are kept in memory only, so the user signs in and recovers the team key again at each start; a short note says why once per start, and the team access setup says so too. Copies left unencrypted by earlier versions are removed at the next start (a team key is sealed instead where the key store protects it). Automatic unlock, saved chats and the agent activity log already stay off on such computers
 - Deep linking for OAuth callbacks (conduit:// protocol)
 - Sign-out with session cleanup; signing out locks every open vault
 - User profile retrieval
