@@ -12,6 +12,10 @@ export interface TrustedVault {
   readonly kind: "personal" | "team";
   readonly path: string | null;
   readonly grantedAt: number;
+  /** The account signed in when trust was granted; null in local mode. */
+  readonly accountId: string | null;
+  /** The last agent use recorded; null before the first. */
+  readonly usedAt: number | null;
 }
 
 export interface TrustQuestion {

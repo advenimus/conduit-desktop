@@ -294,7 +294,7 @@ describe('the agent suites', () => {
 });
 
 describe('the trust suite', () => {
-  it('runs its plumbing checks without the backend, its team checks against it, and lists every trusted vault check still to build as pending', async () => {
+  it('runs its plumbing and clock checks without the backend, its account and team checks against it, and lists every trusted vault check still to build as pending', async () => {
     const real = await runner.loadSuites();
     const suite = real.find((s) => s.id === 'trust');
     expect(suite?.optIn).toBeUndefined();
@@ -306,6 +306,11 @@ describe('the trust suite', () => {
       ['grant-and-remove', false],
       ['team-vault-needs-admin', undefined],
       ['start-unlock-after-restart', false],
+      ['ends-on-sign-out', undefined],
+      ['ends-on-password-change', undefined],
+      ['ends-on-lost-rights', undefined],
+      ['ends-after-30-days-unused', false],
+      ['sleep-gap-counted', false],
       ['close-to-tray-keeps-trusted-open', false],
       ['screen-lock-keeps-trusted-open', false],
       ['chats-run-with-window-closed', false],
@@ -313,11 +318,7 @@ describe('the trust suite', () => {
       ['web-session-window-closed', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'ends-on-sign-out',
-      'ends-on-password-change',
-      'ends-on-lost-rights',
-      'ends-after-30-days-unused',
-      'sleep-gap-counted',
+      'ends-on-leaving-team',
       'agent-web-session-window-closed',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

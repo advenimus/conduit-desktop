@@ -96,7 +96,7 @@ describe("a chat a vault lock paused", () => {
     emit("chat-1", { ...PAUSED, vault: { id: "tv-1", name: "Northwind", kind: "team", path: null } } as ChatEvent);
     expect(screen.getByRole("button", { name: "Unlock Northwind" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Trust it instead" })).toBeNull();
-    useTrustStore.setState({ trusted: [{ vaultId: "lin-work", kind: "personal", path: WORK.path, grantedAt: 1 }] });
+    useTrustStore.setState({ trusted: [{ vaultId: "lin-work", kind: "personal", path: WORK.path, grantedAt: 1, accountId: null, usedAt: null }] });
     emit("chat-1", PAUSED);
     expect(screen.getByRole("button", { name: "Unlock Work" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Trust it instead" })).toBeNull();

@@ -46,6 +46,7 @@ import { errorResponse, successResponse, type IpcResponse } from './ipc-response
 import { guardSecrets } from './secret-guard.js';
 import { logRequest } from './action-logging.js';
 import { actionLoggingFor } from './action-logging-state.js';
+import { noteAgentUse } from '../ipc/vault-trust.js';
 import { guardInlineSecrets } from './inline-secret-guard.js';
 import { listConnections } from './connection-list.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
@@ -203,6 +204,8 @@ async function answerRequest(
   const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => {
     // A chat that acts in a vault uses it: a lock of that vault warns about the chat and pauses it.
     chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
+    // An agent acting in a trusted vault keeps its trust from ending for lack of use.
+    noteAgentUse(reached.reached().map((v) => v.label.id));
     return dispatchRequest(r, state, agent, reached);
   };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.

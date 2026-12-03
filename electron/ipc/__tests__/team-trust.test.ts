@@ -43,8 +43,8 @@ describe("reading the team admin's agent trust setting", () => {
     await t.refresh();
     expect(t.answer('tv-1')).toBe('blocked');
     expect(t.allowedVaultIds()).toEqual([]);
-    const tv1 = { vaultId: 'tv-1', kind: 'team' as const, path: null, grantedAt: 1 };
-    const home = { vaultId: 'home', kind: 'personal' as const, path: '/v/home.conduit', grantedAt: 1 };
+    const tv1 = { vaultId: 'tv-1', kind: 'team' as const, path: null, grantedAt: 1, accountId: null, usedAt: null };
+    const home = { vaultId: 'home', kind: 'personal' as const, path: '/v/home.conduit', grantedAt: 1, accountId: null, usedAt: null };
     expect(t.blocked([tv1, home])).toEqual([tv1]);
     w.account = 'other';
     expect(t.blocked([tv1, home])).toEqual([]);

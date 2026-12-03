@@ -138,8 +138,8 @@ describe("the Vaults panel with several vaults", () => {
   it("marks trusted vaults, open or locked, and offers Not trusted only on open personal vaults", async () => {
     useTrustStore.setState({
       trusted: [
-        { vaultId: "lin-home", kind: "personal", path: "/v/Home lab.conduit", grantedAt: 1 },
-        { vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2 },
+        { vaultId: "lin-home", kind: "personal", path: "/v/Home lab.conduit", grantedAt: 1, accountId: null, usedAt: null },
+        { vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2, accountId: null, usedAt: null },
       ],
       asking: null,
     });
@@ -155,7 +155,7 @@ describe("the Vaults panel with several vaults", () => {
   });
 
   it("asks for the master password from Not trusted, and ends trust in one click on the badge", async () => {
-    useTrustStore.setState({ trusted: [{ vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2 }], asking: null });
+    useTrustStore.setState({ trusted: [{ vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2, accountId: null, usedAt: null }], asking: null });
     await setup();
     fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Not trusted" }));
     expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-clients", name: "Clients", kind: "personal" });

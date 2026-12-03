@@ -107,4 +107,50 @@ describe('signOutReleasingVault', () => {
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
+
+  it('ends trust of every vault after forgetting saved unlocks', async () => {
+    const order: string[] = [];
+    await signOutReleasingVault({
+      lockEveryVault: async () => undefined,
+      releaseVault: async () => undefined,
+      signOut: async () => void order.push('sign-out'),
+      forgetSavedUnlocks: () => void order.push('forget'),
+      endTrust: async () => void order.push('end trust'),
+    });
+    expect(order).toEqual(['sign-out', 'forget', 'end trust']);
+  });
+
+  it('ends trust even when signing out fails, and still passes the failure on', async () => {
+    const order: string[] = [];
+    await expect(
+      signOutReleasingVault({
+        lockEveryVault: async () => undefined,
+        releaseVault: async () => undefined,
+        signOut: () => Promise.reject(new Error('no network')),
+        endTrust: async () => void order.push('end trust'),
+      }),
+    ).rejects.toThrow('no network');
+    expect(order).toEqual(['end trust']);
+  });
+
+  it('a failed trust ending is logged and never blocks sign-out', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(
+      signOutReleasingVault({
+        lockEveryVault: async () => undefined,
+        releaseVault: async () => undefined,
+        signOut: async () => undefined,
+        endTrust: () => Promise.reject(new RangeError('fs')),
+      }),
+    ).resolves.toBeUndefined();
+    await signOutReleasingVault({
+      lockEveryVault: async () => undefined,
+      releaseVault: async () => undefined,
+      signOut: async () => undefined,
+      endTrust: () => Promise.reject('fs'),
+    });
+    const message = '[trust] ending trust at sign-out failed';
+    expect(errors.mock.calls).toEqual([[message, { name: 'RangeError' }], [message, { name: 'Error' }]]);
+    errors.mockRestore();
+  });
 });

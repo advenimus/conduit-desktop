@@ -225,7 +225,7 @@ describe('locking the team vault', () => {
 });
 
 const trusting = (...ids: string[]): TrustPolicy => ({
-  records: ids.map((id) => (id.startsWith('tv-') ? { vaultId: id, kind: 'team', path: null, grantedAt: 1 } : { vaultId: `lineage-${id}`, kind: 'personal', path: `/vaults/${id}.conduit`, grantedAt: 1 })),
+  records: ids.map((id) => (id.startsWith('tv-') ? { vaultId: id, kind: 'team', path: null, grantedAt: 1, accountId: null, usedAt: null } : { vaultId: `lineage-${id}`, kind: 'personal', path: `/vaults/${id}.conduit`, grantedAt: 1, accountId: null, usedAt: null })),
   teamTrustAllowed: () => true,
 });
 

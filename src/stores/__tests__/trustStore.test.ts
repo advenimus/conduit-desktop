@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VAULT_TRUST_CHANGED_EVENT, trustedVault, useTrustStore, watchTrust, type TrustedVault } from "../trustStore";
 
-const HOME: TrustedVault = { vaultId: "lin-home", kind: "personal", path: "/v/Home.conduit", grantedAt: 1 };
+const HOME: TrustedVault = { vaultId: "lin-home", kind: "personal", path: "/v/Home.conduit", grantedAt: 1, accountId: null, usedAt: null };
 const pushed = new Map<string, (payload: unknown) => void>();
 let invoke: ReturnType<typeof vi.fn<(channel: string, args?: unknown) => Promise<unknown>>>;
 
@@ -57,7 +57,7 @@ describe("which vault a record trusts", () => {
   });
 
   it("a locked team vault by its team vault id", () => {
-    const team: TrustedVault = { vaultId: "tv-1", kind: "team", path: null, grantedAt: 1 };
+    const team: TrustedVault = { vaultId: "tv-1", kind: "team", path: null, grantedAt: 1, accountId: null, usedAt: null };
     expect(trustedVault([team], { vaultId: null, path: null, teamVaultId: "tv-1" })).toBe(true);
     expect(trustedVault([team], { vaultId: null, path: null, teamVaultId: "tv-2" })).toBe(false);
   });

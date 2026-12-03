@@ -13,6 +13,8 @@ export interface SignOutDeps {
   signOut(): Promise<void>;
   /** Saved automatic unlocks on this computer go with the account (docs/AUTO_UNLOCK.md 3.7). */
   forgetSavedUnlocks?(): void;
+  /** Trust of every vault on this computer ends with the sign-out, even one that failed. */
+  endTrust?(): Promise<void>;
 }
 
 const LOG = '[vault-session]';
@@ -26,10 +28,16 @@ export async function signOutReleasingVault(deps: SignOutDeps): Promise<void> {
       name: err instanceof Error ? err.name : 'Error',
     });
   }
-  await deps.signOut();
   try {
-    deps.forgetSavedUnlocks?.();
-  } catch (err) {
-    console.error('[auto-unlock] forgetting saved unlocks at sign-out failed', { name: err instanceof Error ? err.name : 'Error' });
+    await deps.signOut();
+    try {
+      deps.forgetSavedUnlocks?.();
+    } catch (err) {
+      console.error('[auto-unlock] forgetting saved unlocks at sign-out failed', { name: err instanceof Error ? err.name : 'Error' });
+    }
+  } finally {
+    await deps.endTrust?.().catch((err: unknown) => {
+      console.error('[trust] ending trust at sign-out failed', { name: err instanceof Error ? err.name : 'Error' });
+    });
   }
 }

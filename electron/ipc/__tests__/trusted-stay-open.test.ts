@@ -10,6 +10,8 @@ const trusted = (vaultId: string, kind: 'personal' | 'team' = 'personal'): Trust
   kind,
   path: kind === 'personal' ? `/vaults/${vaultId}.conduit` : null,
   grantedAt: 1,
+  accountId: null,
+  usedAt: null,
 });
 
 function policy(records: TrustRecord[], teamAllowed: string[] = []): TrustPolicy {

@@ -30,6 +30,7 @@ import {
 } from './sync-args.js';
 import { handleChannel, UserFacingError, type ChannelHandler, type IpcRegistrar } from './sync-errors.js';
 import { applyVaultPasswordChange } from './sync-password.js';
+import { endTrustBy } from './vault-trust.js';
 
 export type AppSyncFacade = Pick<
   AppSyncManager,
@@ -66,6 +67,9 @@ function defaultDeps(): SyncIpcDeps {
     passwordChanged: (lineageId, password) => applyVaultPasswordChange(state, lineageId, password),
     showItemInFolder: (filePath) => shell.showItemInFolder(filePath),
     released: (lineageId) => {
+      void endTrustBy(state, { vaultId: lineageId, path: null, cause: 'lost-rights' }).catch((err: unknown) => {
+        console.error('[sync] ending trust after a release failed', { name: err instanceof Error ? err.name : 'Error' });
+      });
       const file = vaultFileOf(state, lineageId);
       if (file !== null) void followOwnership((l, d) => l.afterRelease(d, file));
     },

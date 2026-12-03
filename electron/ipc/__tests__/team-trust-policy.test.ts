@@ -63,7 +63,7 @@ describe('when the app has no answer for a team vault', () => {
 });
 
 describe('which trusted vaults a blocked team ends', () => {
-  const record = (vaultId: string, kind: 'personal' | 'team'): TrustRecord => ({ vaultId, kind, path: kind === 'personal' ? `/v/${vaultId}.conduit` : null, grantedAt: 1 });
+  const record = (vaultId: string, kind: 'personal' | 'team'): TrustRecord => ({ vaultId, kind, path: kind === 'personal' ? `/v/${vaultId}.conduit` : null, grantedAt: 1, accountId: null, usedAt: null });
 
   it("every trusted vault of a team whose admin turned agent trust off, and only those", () => {
     const policy = new TeamTrustPolicy();

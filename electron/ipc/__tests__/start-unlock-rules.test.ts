@@ -30,7 +30,7 @@ interface World {
 let w: World;
 
 function personal(vaultId: string, path: string | null): TrustRecord {
-  return { vaultId, kind: 'personal', path, grantedAt: 1 };
+  return { vaultId, kind: 'personal', path, grantedAt: 1, accountId: null, usedAt: null };
 }
 
 function vaultById(id: string): Vault | undefined {
@@ -102,7 +102,7 @@ describe('the start unlock prompt lists the trusted vaults', () => {
   it('leaves out a record whose file is gone, holds another vault, or names no file', async () => {
     w.files.delete(WORK);
     w.files.set(OLD, { lineage: 'lin-stranger', password: 'old-pw', open: false });
-    w.records.push(personal('lin-nofile', null), { vaultId: 'team-1', kind: 'team', path: null, grantedAt: 1 });
+    w.records.push(personal('lin-nofile', null), { vaultId: 'team-1', kind: 'team', path: null, grantedAt: 1, accountId: null, usedAt: null });
     const listed = await new StartUnlock(deps()).begin();
     expect(listed?.map((v) => v.vaultId)).toEqual(['lin-home']);
   });
@@ -115,7 +115,7 @@ describe('the start unlock prompt lists the trusted vaults', () => {
   });
 
   it('only a personal vault is listed', async () => {
-    w.records = [{ vaultId: 'lin-home', kind: 'team', path: HOME, grantedAt: 1 }];
+    w.records = [{ vaultId: 'lin-home', kind: 'team', path: HOME, grantedAt: 1, accountId: null, usedAt: null }];
     expect(await new StartUnlock(deps()).begin()).toBeNull();
   });
 
