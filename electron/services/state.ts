@@ -16,6 +16,7 @@ import { LOCAL_BACKUP_STATE_EVENT, LocalBackupService } from './vault/local-back
 import { VaultBackupSet, type VaultBackupSlot } from './vault/vault-backup-set.js';
 import { TerminalManager } from './terminal/manager.js';
 import { WebSessionManager } from './web/manager.js';
+import { createSessionHost } from './web/session-host-window.js';
 import { RdpSessionManager } from './rdp/session.js';
 import { VncSessionManager } from './vnc/session.js';
 import { readSettings, writeSettings, type AppSettings } from '../ipc/settings.js';
@@ -211,7 +212,7 @@ export class AppState {
     this.vault = new ConduitVault(this.currentVaultPath);
     this.chatStore = new ChatStore(path.join(this.getDataDir(), 'conduit-chat.db'));
     this.terminalManager = new TerminalManager(getMainWindow);
-    this.webManager = new WebSessionManager(getMainWindow);
+    this.webManager = new WebSessionManager(getMainWindow, createSessionHost());
     this.rdpManager = new RdpSessionManager();
     this.vncManager = new VncSessionManager();
     this.engineManager = new EngineManager();

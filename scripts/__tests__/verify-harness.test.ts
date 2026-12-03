@@ -302,6 +302,7 @@ describe('the trust suite', () => {
       ['close-to-tray', false],
       ['restart', false],
       ['move-the-clock', false],
+      ['web-session-window-closed', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'grant-and-remove',
@@ -316,6 +317,7 @@ describe('the trust suite', () => {
       'screen-lock-keeps-trusted-open',
       'chats-run-with-window-closed',
       'admin-blocks-trust-ends',
+      'agent-web-session-window-closed',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
   });

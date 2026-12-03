@@ -5,6 +5,7 @@
 
 import { connectExternalAgent } from '../lib/external-agents.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
+import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
 import {
   advanceClock,
   clockOffset,
@@ -135,5 +136,7 @@ export default {
     { id: 'screen-lock-keeps-trusted-open', title: 'Locking the screen keeps a trusted vault open and locks an untrusted one when that is turned on', pending: 'needs the lock rules for trusted vaults' },
     { id: 'chats-run-with-window-closed', title: 'Chats keep running with the window closed, and the tray shows what waits', pending: 'needs chats and running from the tray' },
     { id: 'admin-blocks-trust-ends', title: "A team admin blocking agent trust ends trust on that team's vaults", pending: 'needs the team admin policy for agent trust' },
+    { id: 'web-session-window-closed', title: 'A web page keeps running and is read and screenshotted with the window closed to the tray; reopening shows the same page live', needsBackend: false, run: webSessionWithWindowClosed },
+    { id: 'agent-web-session-window-closed', title: 'An agent reads and screenshots a web session of a trusted vault with the window closed to the tray', pending: 'needs the lock rules for trusted vaults: today closing the window locks every vault, and external agents need an open vault' },
   ],
 };

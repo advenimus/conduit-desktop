@@ -24,6 +24,32 @@ import * as autofill from './web-autofill-handler.js';
 import * as interaction from './web-interaction.js';
 import { mayFillLogin } from './autofill-rule.js';
 import { currentCaller } from '../request-caller.js';
+import { capturePageReliably } from './capture.js';
+
+type Bounds = { x: number; y: number; width: number; height: number };
+
+/** The hidden window that holds every view not on screen (see session-host.ts). */
+export interface ViewHost {
+  window(): BrowserWindow;
+}
+
+type ViewParent = Pick<BrowserWindow, 'contentView' | 'isDestroyed'>;
+
+/** The main window events that move views between it and the host. */
+type WatchedWindow = ViewParent & { on(event: 'show' | 'closed', listener: () => void): unknown };
+
+// A view in the host keeps a non-zero size so it can still be captured and its page lays out as before.
+const HOST_VIEW_WIDTH = 1280;
+const HOST_VIEW_HEIGHT = 800;
+
+function hostBoundsOf(bounds: Bounds | null): Bounds {
+  return {
+    x: 0,
+    y: 0,
+    width: bounds && bounds.width > 0 ? bounds.width : HOST_VIEW_WIDTH,
+    height: bounds && bounds.height > 0 ? bounds.height : HOST_VIEW_HEIGHT,
+  };
+}
 
 /** State for a pending or active download across both engines */
 export interface PendingDownload {
@@ -61,9 +87,15 @@ export class WebSessionManager {
   /** Per-tab WebView2 sessions — maps tabId to its own WebView2Session.
    *  Each tab in a WebView2 session gets its own helper process. */
   private wv2TabMap = new Map<string, WebView2Session>();
-  /** Stored move/resize resync handlers per session (for cleanup on close). */
-  private wv2ResyncHandlers = new Map<string, () => void>();
+  /** Stored move/resize resync handlers per session, with the window they listen on (for cleanup on close). */
+  private wv2ResyncHandlers = new Map<string, { win: BrowserWindow; resync: () => void }>();
   private getMainWindow: () => BrowserWindow | null;
+  /** Null where the host is not used (Windows and Linux): a view off screen is in no window, as before. */
+  private readonly host: ViewHost | null;
+  /** The window each Chromium view is in now: the main window when on screen, else the host. */
+  private viewParents = new WeakMap<WebContentsView, ViewParent>();
+  /** Sessions whose view was on screen when the main window hid; shown again when it shows. */
+  private parkedSessions = new Set<string>();
 
   /** Callback invoked when a tab's first page finishes loading (for auto-autofill). */
   onPageLoaded: ((sessionId: string, entryId: string, tabId: string) => void) | null = null;
@@ -75,8 +107,108 @@ export class WebSessionManager {
   /** Whether the global will-download handler has been registered */
   private downloadHandlerRegistered = false;
 
-  constructor(getMainWindow: () => BrowserWindow | null) {
+  constructor(getMainWindow: () => BrowserWindow | null, host: ViewHost | null) {
     this.getMainWindow = getMainWindow;
+    this.host = host;
+  }
+
+  /** Sends to the main window open now; dropped when there is none. */
+  private send(channel: string, payload: unknown): void {
+    const mainWindow = this.getMainWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  //  Where views live: on screen in the main window, else in the host
+  // ──────────────────────────────────────────────────────────────
+
+  private placeView(view: WebContentsView, parent: ViewParent): void {
+    const from = this.viewParents.get(view);
+    if (from && from !== parent && !from.isDestroyed()) from.contentView.removeChildView(view);
+    parent.contentView.addChildView(view);
+    this.viewParents.set(view, parent);
+  }
+
+  /**
+   * Puts the tab's view on screen at its UI bounds. With no main window it goes to the host; while the
+   * main window is hidden it waits in the host and comes on screen when the window shows.
+   */
+  private showView(sessionId: string, tab: WebTab): void {
+    if (!tab.view) return;
+    const mainWindow = this.getMainWindow();
+    if (!mainWindow || (this.host && !mainWindow.isVisible())) {
+      this.parkView(tab);
+      if (mainWindow) this.parkedSessions.add(sessionId);
+      return;
+    }
+    this.putOnScreen(tab, mainWindow);
+  }
+
+  private putOnScreen(tab: WebTab, mainWindow: ViewParent): void {
+    if (!tab.view) return;
+    tab.view.setBounds(tab.bounds ?? { x: 0, y: 0, width: 0, height: 0 });
+    this.placeView(tab.view, mainWindow);
+  }
+
+  /** Hands the tab's view to the host, keeping its size; with no host it leaves every window. */
+  private parkView(tab: WebTab): void {
+    if (!tab.view) return;
+    if (!this.host) {
+      this.removeView(tab.view);
+      return;
+    }
+    tab.view.setBounds(hostBoundsOf(tab.bounds));
+    this.placeView(tab.view, this.host.window());
+  }
+
+  private isOnScreen(tab: WebTab): boolean {
+    const mainWindow = this.getMainWindow();
+    return !!tab.view && !!mainWindow && this.viewParents.get(tab.view) === mainWindow;
+  }
+
+  /** Takes a view out of its window before its page closes. */
+  private removeView(view: WebContentsView): void {
+    const from = this.viewParents.get(view);
+    if (from && !from.isDestroyed()) from.contentView.removeChildView(view);
+    this.viewParents.delete(view);
+  }
+
+  /**
+   * Follows the main window: parked views come back when it shows; when it is destroyed every view
+   * stays in the host, since a view in no window cannot be captured reliably. Its 'hide' event is
+   * not used: on macOS it also fires when another window covers it.
+   */
+  watchMainWindow(win: WatchedWindow): void {
+    win.on('show', () => this.showParkedViews(win));
+    win.on('closed', () => {
+      this.parkViewsIn(win, false);
+      this.parkedSessions.clear();
+    });
+  }
+
+  /** The main window is about to hide: its views wait in the host until it shows again. */
+  parkViewsOnScreen(win: ViewParent): void {
+    if (this.host) this.parkViewsIn(win, true);
+  }
+
+  private parkViewsIn(win: ViewParent, remember: boolean): void {
+    for (const session of this.sessions.values()) {
+      for (const tab of session.tabs) {
+        if (!tab.view || this.viewParents.get(tab.view) !== win) continue;
+        this.parkView(tab);
+        if (remember && tab.id === session.activeTabId) this.parkedSessions.add(session.id);
+      }
+    }
+  }
+
+  /** The main window is on screen again: the views parked when it hid come back. */
+  showParkedViews(win: ViewParent): void {
+    if (win !== this.getMainWindow()) return;
+    for (const sessionId of this.parkedSessions) {
+      const tab = this.sessions.get(sessionId)?.getActiveTab();
+      if (tab) this.putOnScreen(tab, win);
+    }
+    this.parkedSessions.clear();
   }
 
   /** Convert CSS pixel bounds from the renderer to native DIP bounds.
@@ -132,14 +264,15 @@ export class WebSessionManager {
     return id;
   }
 
-  /** Create the WebContentsView for an existing session and add it to the main window.
-   *  This creates the first tab if none exist. */
+  /** Create the WebContentsView for an existing session: on screen in the main window, or in the
+   *  host when `shown` is false (a session no tab shows). This creates the first tab if none exist. */
   async createWebview(
     sessionId: string,
     x: number,
     y: number,
     width: number,
-    height: number
+    height: number,
+    { shown = true }: { shown?: boolean } = {},
   ): Promise<void> {
     const session = this.getSession(sessionId);
 
@@ -172,7 +305,7 @@ export class WebSessionManager {
       this.wv2TabMap.set(virtualTabId, wv2);
 
       // Wire events for this tab
-      this.wireWv2TabEvents(sessionId, virtualTab, wv2, mainWindow);
+      this.wireWv2TabEvents(sessionId, virtualTab, wv2);
 
       // Track parent window movement — resync the active tab's wv2 bounds
       const resyncBounds = () => {
@@ -185,7 +318,7 @@ export class WebSessionManager {
       mainWindow.on('move', resyncBounds);
       mainWindow.on('resize', resyncBounds);
 
-      this.wv2ResyncHandlers.set(sessionId, resyncBounds);
+      this.wv2ResyncHandlers.set(sessionId, { win: mainWindow, resync: resyncBounds });
 
       try {
         await wv2.create(hwnd, session.originalUrl, dipBounds, this.dipToScreen(dipBounds));
@@ -209,8 +342,8 @@ export class WebSessionManager {
 
     if (activeTab?.view) {
       // Webview already exists (e.g. tab switch remount) — show it and update bounds
-      this.showSession(sessionId);
       this.updateBounds(sessionId, x, y, width, height);
+      if (shown) this.showSession(sessionId);
       return;
     }
 
@@ -222,7 +355,7 @@ export class WebSessionManager {
     }
 
     const tab = session.getActiveTab()!;
-    this.initTabView(session, tab, x, y, width, height);
+    this.initTabView(session, tab, this.cssToDip(x, y, width, height), shown);
     session.state = 'connected';
   }
 
@@ -241,15 +374,16 @@ export class WebSessionManager {
       }
     }
 
+    this.parkedSessions.delete(sessionId);
+
     // WebView2 cleanup — close ALL tab helper processes for this session
     if (this.wv2Sessions.has(sessionId)) {
       this.wv2Sessions.delete(sessionId);
-      // Remove move/resize listener
-      const mainWindow = this.getMainWindow();
-      const resyncFn = this.wv2ResyncHandlers.get(sessionId);
-      if (mainWindow && resyncFn) {
-        mainWindow.removeListener('move', resyncFn);
-        mainWindow.removeListener('resize', resyncFn);
+      // Remove move/resize listener from the window it was added to
+      const resync = this.wv2ResyncHandlers.get(sessionId);
+      if (resync && !resync.win.isDestroyed()) {
+        resync.win.removeListener('move', resync.resync);
+        resync.win.removeListener('resize', resync.resync);
       }
       this.wv2ResyncHandlers.delete(sessionId);
       for (const tab of session.tabs) {
@@ -270,12 +404,9 @@ export class WebSessionManager {
       return;
     }
 
-    const mainWindow = this.getMainWindow();
     for (const tab of session.tabs) {
       if (tab.view) {
-        if (mainWindow) {
-          mainWindow.contentView.removeChildView(tab.view);
-        }
+        this.removeView(tab.view);
         if (!tab.view.webContents.isDestroyed()) {
           tab.view.webContents.close();
         }
@@ -285,38 +416,28 @@ export class WebSessionManager {
     this.sessions.delete(sessionId);
   }
 
-  /** Hide a session's active tab webview by removing it from the parent. */
+  /** Hide a session's active tab webview by handing it to the host. */
   hideSession(sessionId: string): void {
     // WebView2: hide via pipe
     const wv2 = this.wv2Sessions.get(sessionId);
     if (wv2) { wv2.hide(); return; }
 
-    const session = this.sessions.get(sessionId);
-    const tab = session?.getActiveTab();
-    if (!tab?.view) return;
-
-    const mainWindow = this.getMainWindow();
-    if (mainWindow) {
-      mainWindow.contentView.removeChildView(tab.view);
-    }
+    this.parkedSessions.delete(sessionId);
+    const tab = this.sessions.get(sessionId)?.getActiveTab();
+    if (tab) this.parkView(tab);
   }
 
   /** Hide ALL active session views at once (used during tab drag). */
   hideAllSessions(): void {
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
-
     for (const [sessionId, session] of this.sessions) {
       // WebView2
       const wv2 = this.wv2Sessions.get(sessionId);
       if (wv2) { wv2.hide(); continue; }
 
-      // Chromium WebContentsView
       const tab = session.getActiveTab();
-      if (tab?.view) {
-        mainWindow.contentView.removeChildView(tab.view);
-      }
+      if (tab) this.parkView(tab);
     }
+    this.parkedSessions.clear();
   }
 
   /** Capture a screenshot of the active tab (without hiding). Returns a JPEG data URL.
@@ -335,7 +456,7 @@ export class WebSessionManager {
       throw new Error(`No webview for session ${sessionId}`);
     }
 
-    const image = await tab.view.webContents.capturePage();
+    const image = await capturePageReliably(tab.view.webContents);
     if (image.isEmpty()) {
       throw new Error(`capturePage returned empty image for session ${sessionId}`);
     }
@@ -358,11 +479,7 @@ export class WebSessionManager {
       throw new Error(`No webview for session ${sessionId}`);
     }
 
-    const image = await tab.view.webContents.capturePage();
-    const mainWindow = this.getMainWindow();
-    if (mainWindow) {
-      mainWindow.contentView.removeChildView(tab.view);
-    }
+    const image = await capturePageReliably(tab.view.webContents).finally(() => this.hideSession(sessionId));
 
     // Still hide even if empty — but return empty string so frontend knows
     // there's no usable screenshot
@@ -373,23 +490,18 @@ export class WebSessionManager {
     return `data:image/png;base64,${image.toPNG().toString('base64')}`;
   }
 
-  /** Show a session's active tab webview by re-adding it to the parent. */
+  /** Show a session's active tab webview in the main window. */
   showSession(sessionId: string): void {
     // WebView2: show via pipe
     const wv2 = this.wv2Sessions.get(sessionId);
     if (wv2) { wv2.show(); return; }
 
-    const session = this.sessions.get(sessionId);
-    const tab = session?.getActiveTab();
-    if (!tab?.view) return;
-
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
+    const tab = this.sessions.get(sessionId)?.getActiveTab();
+    if (!tab?.view || !this.getMainWindow()) return;
 
     const b = tab.bounds ?? { x: 0, y: 0, width: 0, height: 0 };
     console.debug(`[WebMgr] showSession ${sessionId.slice(0,8)} bounds: ${b.x},${b.y} ${b.width}x${b.height}`);
-    tab.view.setBounds(b);
-    mainWindow.contentView.addChildView(tab.view);
+    this.showView(sessionId, tab);
   }
 
   /** Update the position and size of a session's active tab webview. */
@@ -423,8 +535,8 @@ export class WebSessionManager {
     }
 
     // console.debug(`[WebMgr] updateBounds ${sessionId.slice(0,8)}: css(${Math.round(x)},${Math.round(y)} ${Math.round(width)}x${Math.round(height)}) → dip(${bounds.x},${bounds.y} ${bounds.width}x${bounds.height})`);
-    tab.view.setBounds(bounds);
     tab.bounds = bounds;
+    tab.view.setBounds(this.host && !this.isOnScreen(tab) ? hostBoundsOf(bounds) : bounds);
   }
 
   /** Accept certificate errors for the active tab and reload the page. */
@@ -534,7 +646,7 @@ export class WebSessionManager {
       session.addTab(tab, true);
 
       // Spawn new WebView2 process for this tab (async, fire-and-forget)
-      this.spawnWv2ForTab(sessionId, tab, mainWindow).catch((err) => {
+      this.spawnWv2ForTab(sessionId, tab, mainWindow.getNativeWindowHandle()).catch((err) => {
         console.error(`[WebMgr] Failed to create WebView2 tab ${tabId.slice(0, 8)}:`, err);
       });
 
@@ -561,20 +673,16 @@ export class WebSessionManager {
     // Get bounds from the currently active tab for the new tab
     const activeTab = session.getActiveTab();
     const currentBounds = activeTab?.bounds;
+    const shown = !!activeTab && this.isOnScreen(activeTab);
 
-    // Detach the current active tab's view
-    if (activeTab?.view) {
-      const mainWindow = this.getMainWindow();
-      if (mainWindow) {
-        mainWindow.contentView.removeChildView(activeTab.view);
-      }
-    }
+    // The current active tab's view goes to the host
+    if (activeTab) this.parkView(activeTab);
 
     session.addTab(tab, true);
 
-    // Initialize the new tab's view if we have bounds
+    // Initialize the new tab's view if we have bounds, where the old active tab was
     if (currentBounds) {
-      this.initTabViewWithDipBounds(session, tab, currentBounds);
+      this.initTabView(session, tab, currentBounds, shown);
     }
 
     // Notify frontend about the updated tab list
@@ -590,6 +698,7 @@ export class WebSessionManager {
     if (!tab) return { lastTab: false };
 
     const wasActive = session.activeTabId === tabId;
+    const wasShown = this.isOnScreen(tab);
 
     // Close WebView2 helper process for this tab (if any)
     const tabWv2 = this.wv2TabMap.get(tabId);
@@ -603,10 +712,7 @@ export class WebSessionManager {
       if (!tab.view.webContents.isDestroyed()) {
         this.webContentsIdMap.delete(tab.view.webContents.id);
       }
-      const mainWindow = this.getMainWindow();
-      if (mainWindow) {
-        mainWindow.contentView.removeChildView(tab.view);
-      }
+      this.removeView(tab.view);
       if (!tab.view.webContents.isDestroyed()) {
         tab.view.webContents.close();
       }
@@ -629,14 +735,9 @@ export class WebSessionManager {
         this.wv2Sessions.set(sessionId, newWv2);
         newWv2.show();
       } else if (newActive?.view) {
-        // Chromium path
-        const mainWindow = this.getMainWindow();
-        if (mainWindow) {
-          if (newActive.bounds) {
-            newActive.view.setBounds(newActive.bounds);
-          }
-          mainWindow.contentView.addChildView(newActive.view);
-        }
+        // Chromium path: the new active tab takes the closed one's place
+        if (wasShown) this.showView(sessionId, newActive);
+        else this.parkView(newActive);
       }
     }
 
@@ -652,13 +753,11 @@ export class WebSessionManager {
     const newTab = session.getTab(tabId);
     if (!newTab || session.activeTabId === tabId) return;
 
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
-
     const currentTab = session.getActiveTab();
 
     // WebView2: hide old tab's popup, show new tab's popup
     if (this.wv2Sessions.has(sessionId)) {
+      if (!this.getMainWindow()) return;
       const oldWv2 = currentTab ? this.wv2TabMap.get(currentTab.id) : undefined;
       const newWv2 = this.wv2TabMap.get(tabId);
       if (oldWv2) oldWv2.hide();
@@ -672,10 +771,9 @@ export class WebSessionManager {
       return;
     }
 
-    // Chromium: detach current view, attach new view
-    if (currentTab?.view) {
-      mainWindow.contentView.removeChildView(currentTab.view);
-    }
+    // Chromium: the new view takes the current view's place; the current one goes to the host
+    const shown = !!currentTab && this.isOnScreen(currentTab);
+    if (currentTab) this.parkView(currentTab);
 
     session.activeTabId = tabId;
 
@@ -683,10 +781,8 @@ export class WebSessionManager {
       if (!newTab.bounds && currentTab?.bounds) {
         newTab.bounds = { ...currentTab.bounds };
       }
-      if (newTab.bounds) {
-        newTab.view.setBounds(newTab.bounds);
-      }
-      mainWindow.contentView.addChildView(newTab.view);
+      if (shown) this.showView(sessionId, newTab);
+      else this.parkView(newTab);
     }
 
     this.emitNavState(session.id, newTab);
@@ -801,7 +897,7 @@ export class WebSessionManager {
     const tab = this.getActiveTabOrThrow(sessionId);
     if (!tab.view) throw new Error(`No webview for session ${sessionId}`);
 
-    const nativeImage = await tab.view.webContents.capturePage();
+    const nativeImage = await capturePageReliably(tab.view.webContents);
     const pngBuffer = nativeImage.toPNG();
 
     let img = sharp(pngBuffer);
@@ -866,7 +962,7 @@ export class WebSessionManager {
     return Array.from(this.sessions.values()).map((s) => s.toInfo());
   }
 
-  /** Hide all session views (remove from parent without destroying).
+  /** Hand every session view to the host without destroying it.
    *  Used to clean up orphaned views after renderer reloads. */
   hideAll(): void {
     // Hide all WebView2 tab sessions (not just active ones)
@@ -874,15 +970,12 @@ export class WebSessionManager {
       wv2.hide();
     }
 
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
     for (const session of this.sessions.values()) {
       for (const tab of session.tabs) {
-        if (tab.view) {
-          mainWindow.contentView.removeChildView(tab.view);
-        }
+        if (tab.view) this.parkView(tab);
       }
     }
+    this.parkedSessions.clear();
   }
 
   /** Destroy all sessions (cleanup on app quit). */
@@ -1061,19 +1154,9 @@ export class WebSessionManager {
     return tab;
   }
 
-  /** Initialize a tab's WebContentsView and add it to the main window. */
-  private initTabView(
-    session: WebSession,
-    tab: WebTab,
-    x: number,
-    y: number,
-    width: number,
-    height: number
-  ): void {
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) throw new Error('Main window not available');
-
-    const view = new WebContentsView();
+  /** Initialize a tab's WebContentsView at DIP `bounds`: on screen when `shown`, else in the host. */
+  private initTabView(session: WebSession, tab: WebTab, bounds: Bounds, shown: boolean): void {
+    const view = new WebContentsView({ webPreferences: { backgroundThrottling: false } });
 
     // Set user agent if specified
     if (session.userAgent) {
@@ -1086,46 +1169,13 @@ export class WebSessionManager {
     this.ensureDownloadHandler();
     this.webContentsIdMap.set(view.webContents.id, { sessionId: session.id, tabId: tab.id });
 
-    // Convert CSS pixels from renderer to native DIP coordinates
-    const bounds = this.cssToDip(x, y, width, height);
-    view.setBounds(bounds);
-    mainWindow.contentView.addChildView(view);
+    tab.view = view;
+    tab.bounds = { ...bounds };
+    if (shown) this.showView(session.id, tab);
+    else this.parkView(tab);
 
     // Load the URL
     view.webContents.loadURL(tab.url);
-
-    tab.view = view;
-    tab.bounds = bounds;
-  }
-
-  /** Initialize a tab's WebContentsView using DIP bounds directly. */
-  private initTabViewWithDipBounds(
-    session: WebSession,
-    tab: WebTab,
-    bounds: { x: number; y: number; width: number; height: number }
-  ): void {
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) throw new Error('Main window not available');
-
-    const view = new WebContentsView();
-
-    if (session.userAgent) {
-      view.webContents.setUserAgent(session.userAgent);
-    }
-
-    this.setupTabEventHandlers(session, tab, view);
-
-    // Register for download event matching
-    this.ensureDownloadHandler();
-    this.webContentsIdMap.set(view.webContents.id, { sessionId: session.id, tabId: tab.id });
-
-    view.setBounds(bounds);
-    mainWindow.contentView.addChildView(view);
-
-    view.webContents.loadURL(tab.url);
-
-    tab.view = view;
-    tab.bounds = { ...bounds };
   }
 
   /** Wire up events for a WebView2 tab's session (navigation, title, close). */
@@ -1133,7 +1183,6 @@ export class WebSessionManager {
     sessionId: string,
     tab: WebTab,
     wv2: WebView2Session,
-    mainWindow: BrowserWindow,
   ): void {
     const tabId = tab.id;
 
@@ -1143,7 +1192,7 @@ export class WebSessionManager {
       tab.url = data.url;
       tab.canGoBack = data.canGoBack;
       tab.canGoForward = data.canGoForward;
-      mainWindow.webContents.send('web:nav-state-changed', {
+      this.send('web:nav-state-changed', {
         sessionId,
         tabId,
         url: data.url,
@@ -1155,7 +1204,7 @@ export class WebSessionManager {
 
     wv2.on('title-changed', (data: { title: string }) => {
       tab.title = data.title;
-      mainWindow.webContents.send('web:tab-title-changed', {
+      this.send('web:tab-title-changed', {
         sessionId,
         tabId,
         title: data.title,
@@ -1167,7 +1216,7 @@ export class WebSessionManager {
       const newTabId = this.createTab(sessionId, url, tab);
       const session = this.sessions.get(sessionId);
       if (session) {
-        mainWindow.webContents.send('web:tab-created', { sessionId, tabId: newTabId, url });
+        this.send('web:tab-created', { sessionId, tabId: newTabId, url });
         this.emitTabListChanged(session);
       }
     });
@@ -1198,7 +1247,7 @@ export class WebSessionManager {
         wv2SessionRef: wv2,
       });
 
-      mainWindow.webContents.send('web:download-prompt', {
+      this.send('web:download-prompt', {
         downloadId: data.downloadId,
         sessionId,
         tabId,
@@ -1210,12 +1259,12 @@ export class WebSessionManager {
     });
 
     wv2.on('download-progress', (data: { downloadId: string; receivedBytes: number; totalBytes: number }) => {
-      mainWindow.webContents.send('web:download-progress', data);
+      this.send('web:download-progress', data);
     });
 
     wv2.on('download-done', (data: { downloadId: string; state: string; savePath: string }) => {
       const dl = this.pendingDownloads.get(data.downloadId);
-      mainWindow.webContents.send('web:download-done', {
+      this.send('web:download-done', {
         ...data,
         action: dl?.action,
       });
@@ -1227,13 +1276,11 @@ export class WebSessionManager {
   private async spawnWv2ForTab(
     sessionId: string,
     tab: WebTab,
-    mainWindow: BrowserWindow,
+    hwnd: Buffer,
   ): Promise<void> {
-    const hwnd = mainWindow.getNativeWindowHandle();
-
     const wv2 = new WebView2Session(tab.id);
     this.wv2TabMap.set(tab.id, wv2);
-    this.wireWv2TabEvents(sessionId, tab, wv2, mainWindow);
+    this.wireWv2TabEvents(sessionId, tab, wv2);
 
     try {
       // Don't pass initial bounds — the popup starts hidden at 1×1.
@@ -1261,9 +1308,6 @@ export class WebSessionManager {
 
   /** Set up all event handlers for a tab's WebContentsView. */
   private setupTabEventHandlers(session: WebSession, tab: WebTab, view: WebContentsView): void {
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
-
     const sessionId = session.id;
     const tabId = tab.id;
 
@@ -1282,7 +1326,7 @@ export class WebSessionManager {
 
       console.warn(`[web] cert error for session ${sessionId}: ${error} (${url})`);
       callback(false);
-      mainWindow.webContents.send('web:cert-error', {
+      this.send('web:cert-error', {
         sessionId,
         tabId,
         url,
@@ -1297,7 +1341,7 @@ export class WebSessionManager {
       if (!isMainFrame) return;
       console.warn(`[WebMgr] Load failed for session ${sessionId}: ${errorDescription} (code ${errorCode}, url: ${validatedURL})`);
       session.state = 'error';
-      mainWindow.webContents.send('web:status', {
+      this.send('web:status', {
         sessionId,
         status: 'disconnected',
         error: errorDescription || `Page load failed (error ${errorCode})`,
@@ -1338,7 +1382,7 @@ export class WebSessionManager {
     // ── Title changes ──
     view.webContents.on('page-title-updated', (_event, title) => {
       tab.title = title;
-      mainWindow.webContents.send('web:tab-title-changed', {
+      this.send('web:tab-title-changed', {
         sessionId,
         tabId,
         title,
@@ -1348,7 +1392,7 @@ export class WebSessionManager {
     // ── Favicon changes ──
     view.webContents.on('page-favicon-updated', (_event, favicons) => {
       tab.favicon = favicons[0] ?? null;
-      mainWindow.webContents.send('web:tab-favicon-changed', {
+      this.send('web:tab-favicon-changed', {
         sessionId,
         tabId,
         favicon: tab.favicon,
@@ -1357,6 +1401,8 @@ export class WebSessionManager {
 
     // ── Auto-autofill on first page load ──
     view.webContents.on('did-finish-load', () => {
+      // The webPreferences flag alone leaves a view in a never-shown window throttled and uncapturable.
+      view.webContents.setBackgroundThrottling(false);
       if (session.entryId && !tab.autoAutofilled && this.onPageLoaded) {
         tab.autoAutofilled = true;
         this.onPageLoaded(sessionId, session.entryId, tab.id);
@@ -1367,7 +1413,7 @@ export class WebSessionManager {
     view.webContents.setWindowOpenHandler(({ url, disposition }) => {
       if (['foreground-tab', 'background-tab', 'new-window'].includes(disposition)) {
         const newTabId = this.createTab(sessionId, url, tab);
-        mainWindow.webContents.send('web:tab-created', {
+        this.send('web:tab-created', {
           sessionId,
           tabId: newTabId,
           url,
@@ -1380,10 +1426,7 @@ export class WebSessionManager {
 
   /** Emit navigation state update for a tab. */
   private emitNavState(sessionId: string, tab: WebTab): void {
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
-
-    mainWindow.webContents.send('web:nav-state-changed', {
+    this.send('web:nav-state-changed', {
       sessionId,
       tabId: tab.id,
       url: tab.url,
@@ -1395,10 +1438,7 @@ export class WebSessionManager {
 
   /** Emit the full tab list for a session (after tab create/close). */
   private emitTabListChanged(session: WebSession): void {
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
-
-    mainWindow.webContents.send('web:tab-list-changed', {
+    this.send('web:tab-list-changed', {
       sessionId: session.id,
       tabs: session.tabs.map((t) => t.toInfo()),
       activeTabId: session.activeTabId,
@@ -1461,17 +1501,14 @@ export class WebSessionManager {
     this.pendingDownloads.set(downloadId, pending);
 
     // Prompt the renderer
-    const mainWindow = this.getMainWindow();
-    if (mainWindow) {
-      mainWindow.webContents.send('web:download-prompt', {
-        downloadId, sessionId, tabId, filename, totalBytes, mimeType, url,
-      });
-    }
+    this.send('web:download-prompt', {
+      downloadId, sessionId, tabId, filename, totalBytes, mimeType, url,
+    });
 
     // Wire progress updates (fire when resumed)
     item.on('updated', (_event, state) => {
-      if (state === 'progressing' && mainWindow) {
-        mainWindow.webContents.send('web:download-progress', {
+      if (state === 'progressing') {
+        this.send('web:download-progress', {
           downloadId,
           receivedBytes: item.getReceivedBytes(),
           totalBytes: item.getTotalBytes(),
@@ -1497,7 +1534,7 @@ export class WebSessionManager {
         shell.openPath(tempPath).then((errMsg) => {
           if (errMsg) console.error(`[WebMgr] Failed to open file: ${errMsg}`);
         });
-        mainWindow?.webContents.send('web:download-done', {
+        this.send('web:download-done', {
           downloadId, state: 'completed', savePath: tempPath, action: 'open',
         });
       } else if (state === 'completed' && dl?.userSavePath) {
@@ -1512,14 +1549,14 @@ export class WebSessionManager {
             console.error(`[WebMgr] Failed to move download to ${dl.userSavePath}:`, moveErr);
           }
         }
-        mainWindow?.webContents.send('web:download-done', {
+        this.send('web:download-done', {
           downloadId, state: 'completed', savePath: dl.userSavePath, action: 'save',
         });
       } else {
         if (state !== 'completed') {
           try { fs.unlinkSync(tempPath); } catch { /* ignore */ }
         }
-        mainWindow?.webContents.send('web:download-done', {
+        this.send('web:download-done', {
           downloadId, state, action: dl?.action,
         });
       }
@@ -1554,7 +1591,6 @@ export class WebSessionManager {
     if (!pending) return;
 
     pending.action = 'open';
-    const mainWindow = this.getMainWindow();
 
     // If the file already completed (small file), open it immediately
     if (pending.completedPath) {
@@ -1562,7 +1598,7 @@ export class WebSessionManager {
       shell.openPath(pending.completedPath).then((errMsg) => {
         if (errMsg) console.error(`[WebMgr] Failed to open file: ${errMsg}`);
       });
-      mainWindow?.webContents.send('web:download-done', {
+      this.send('web:download-done', {
         downloadId, state: 'completed', savePath: pending.completedPath, action: 'open',
       });
       return;
@@ -1583,7 +1619,6 @@ export class WebSessionManager {
 
     pending.action = 'save';
     pending.userSavePath = savePath;
-    const mainWindow = this.getMainWindow();
 
     // If the file already completed (small file), move it immediately
     if (pending.completedPath) {
@@ -1598,7 +1633,7 @@ export class WebSessionManager {
           console.error(`[WebMgr] Failed to move download to ${savePath}:`, moveErr);
         }
       }
-      mainWindow?.webContents.send('web:download-done', {
+      this.send('web:download-done', {
         downloadId, state: 'completed', savePath, action: 'save',
       });
       return;
