@@ -1,7 +1,8 @@
 /**
  * Every open vault, personal and team, keyed by vault id: a personal vault's sync lineage id (the
  * vault key its device lease uses), a team vault's id. A vault stays here while soft-locked, with
- * the reason it was locked.
+ * the reason it was locked. One vault (or none) is in front: the one the window shows and the
+ * single-vault accessors act on.
  */
 
 import type { LockedReason } from './vault-session/host.js';
@@ -33,6 +34,24 @@ export interface OpenVaultInput<V> {
 
 export class OpenVaultRegistry<V> {
   private readonly open_ = new Map<string, OpenVault<V>>();
+  private active: string | null = null;
+  private readonly listeners: (() => void)[] = [];
+
+  /** Called after every change of the list, a lock reason, a name or the vault in front. */
+  onChange(listener: () => void): void {
+    this.listeners.push(listener);
+  }
+
+  /** The vault in front of the user; null when none is (a locked vault's unlock screen, the hub). */
+  activeId(): string | null {
+    return this.active;
+  }
+
+  activate(id: string | null): void {
+    if (id !== null && !this.open_.has(id)) throw new Error(NOT_OPEN_MESSAGE);
+    this.active = id;
+    this.changed();
+  }
 
   /** Refuses an id already open: two copies of one vault key on a device supersede each other's lease. */
   open(input: OpenVaultInput<V>): OpenVault<V> {
@@ -47,13 +66,18 @@ export class OpenVaultRegistry<V> {
       lockReason: input.lockReason ?? null,
     };
     this.open_.set(entry.id, entry);
+    this.active = entry.id;
+    this.changed();
     return entry;
   }
 
   /** The vault that was open under `id`, or null when none was. */
   close(id: string): OpenVault<V> | null {
     const entry = this.get(id);
+    if (entry === null) return null;
     this.open_.delete(id);
+    if (this.active === id) this.active = null;
+    this.changed();
     return entry;
   }
 
@@ -77,6 +101,17 @@ export class OpenVaultRegistry<V> {
     const entry = this.get(id);
     if (entry === null) throw new Error(NOT_OPEN_MESSAGE);
     this.open_.set(id, change(entry));
+    this.changed();
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch (err) {
+        console.error('[vault] an open-vault listener failed', { name: err instanceof Error ? err.name : 'Error' });
+      }
+    }
   }
 
   /** In the order they were opened. */

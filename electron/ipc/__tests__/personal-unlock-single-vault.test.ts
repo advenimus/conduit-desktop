@@ -110,20 +110,20 @@ describe('personal unlock', () => {
   });
 });
 
-describe('until the window shows several vaults, a personal unlock replaces an open team vault', () => {
-  it('a personal unlock closes an open team vault and its sessions, so the unlocked personal vault is the active vault', async () => {
+describe('personal and team vaults open together: a personal unlock never closes a team vault', () => {
+  it('a personal unlock leaves an open team vault and its sessions open', async () => {
     fakeState.teamOpen = true;
     await call('vault_unlock', { masterPassword: 'typed' });
     expect(opened).toHaveLength(1);
-    expect(fakeState.teamOpen).toBe(false);
-    expect(fakeState.closedSessionsOf).toEqual([[{ kind: 'team', vaultId: 'tv-1' }]]);
-    expect(fakeState.getActiveVault()).toBe(personalVault);
+    expect(fakeState.teamOpen).toBe(true);
+    expect(fakeState.closedSessionsOf).toEqual([]);
   });
 
-  it('choosing another personal vault file closes an open team vault before the unlock prompt shows', async () => {
+  it('choosing another personal vault file leaves an open team vault open', async () => {
     fakeState.teamOpen = true;
     await call('vault_open', { filePath: '/vaults/Other.conduit' });
-    expect(fakeState.teamOpen).toBe(false);
+    expect(fakeState.teamOpen).toBe(true);
+    expect(fakeState.closedSessionsOf).toEqual([]);
     fakeState.currentVaultPath = '/vaults/Work.conduit';
   });
 

@@ -30,7 +30,12 @@ function fakeState() {
     chatStore: { lock: () => undefined },
     cloudSync: { disable: () => undefined },
     localBackup: { disable: () => undefined },
-    appSync: { hasSession: () => unlocked, lock: async () => undefined },
+    appSync: {
+      hasSession: () => unlocked,
+      hasSelectedSession: (): boolean => s.appSync.hasSession(),
+      heldVaults: () => s.openVaults.list('personal').map((o) => ({ lineageId: o.id, vault: s.vault, path: '/vaults/mine.conduit' })),
+      lock: async () => undefined,
+    },
     mcpConnections: new SessionRegistry(),
     sessions: new Map<string, unknown>(),
     terminalManager: { dispose: () => closed.push('terminals'), close: (id: string) => closed.push(`terminal:${id}`) },

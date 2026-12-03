@@ -11,22 +11,17 @@ type Manager = InstanceType<typeof TeamVaultManager>;
 function withOpenVault(): { mgr: Manager; locked: () => boolean } {
   const mgr = new TeamVaultManager({} as never);
   let isLocked = false;
-  Object.assign(mgr as unknown as Record<string, unknown>, {
-    activeVault: { lock: () => { isLocked = true; } },
-    activeVaultId: 'team-v1',
-    activeVaultName: 'Clinic',
-    activeTeamId: 'team-1',
-  });
+  (mgr as unknown as { holdOpen(v: object, id: string, n: string, t: string): void }).holdOpen({ lock: () => { isLocked = true; } }, 'team-v1', 'Clinic', 'team-1');
   return { mgr, locked: () => isLocked };
 }
 
 describe('team vault closed notice', () => {
-  it('tells listeners after the open team vault is locked and closed', () => {
+  it('tells listeners which vault closed, after it is locked and closed', () => {
     const { mgr, locked } = withOpenVault();
-    const seen: Array<[boolean, string | null]> = [];
-    mgr.onClosed(() => seen.push([locked(), mgr.getActiveVaultId()]));
+    const seen: Array<[string, boolean, string | null]> = [];
+    mgr.onClosed((id) => seen.push([id, locked(), mgr.getActiveVaultId()]));
     mgr.closeTeamVault();
-    expect(seen).toEqual([[true, null]]);
+    expect(seen).toEqual([['team-v1', true, null]]);
   });
 
   it('says nothing when no team vault was open', () => {

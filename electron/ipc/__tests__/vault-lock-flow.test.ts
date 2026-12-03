@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { lockPersonalVault, softLockPersonalVault, type LockFlowState } from '../vault-lock-flow.js';
+import { lockPersonalVault, softLockPersonalVault, softLockVault, type LockFlowState } from '../vault-lock-flow.js';
 import { ACCESS_NOT_READY_MESSAGE, VaultAccessProxy } from '../../services/vault/vault-access-proxy.js';
 
 interface FakeFlags {
@@ -34,7 +34,8 @@ function fakeState(flags: FakeFlags = {}) {
     cloudSync: { disable: () => calls.push('cloud.disable') },
     localBackup: { disable: () => calls.push('local.disable') },
     appSync: {
-      hasSession: () => (flags.open ?? true) || (flags.softLocked ?? false) || (flags.opening ?? false),
+      hasSelectedSession: () => (flags.open ?? true) || (flags.softLocked ?? false) || (flags.opening ?? false),
+      heldVaults: () => [{ lineageId: 'lin-1', vault: state.vault, path: '/vaults/mine.conduit' }],
       lock: async () => {
         calls.push('appSync.lock');
       },
@@ -61,6 +62,20 @@ describe('soft lock (displaced by another device)', () => {
     expect(s.currentMasterPassword).toBeNull();
     expect(s.vaultWatcher).toBeNull();
     expect(s.personalLockReason).toBe('open_elsewhere');
+  });
+
+  it('on Free, another device taking vault A leaves the selected vault B open with its backups and lock reason', () => {
+    const s = fakeState();
+    const reasons: [unknown, string | null][] = [];
+    const a = { locked: false, lock: () => void (a.locked = true), setOnMutation: (cb: unknown) => void s.calls.push(cb === null ? 'A.setOnMutation(null)' : 'A.cb') };
+    const flow = { ...asFlow(s), backupVault: s.vault, setPersonalLockReasonOf: (v: unknown, r: string | null) => void reasons.push([v, r]) } as unknown as LockFlowState;
+    softLockVault(flow, a as never, 'open_elsewhere');
+    expect(a.locked).toBe(true);
+    expect(reasons).toEqual([[a, 'open_elsewhere']]);
+    expect(s.vault.isUnlocked()).toBe(true);
+    expect(s.calls).toEqual(['A.setOnMutation(null)']);
+    expect(s.currentMasterPassword).toBe('pw');
+    expect(s.personalLockReason).toBeNull();
   });
 });
 
@@ -103,21 +118,23 @@ describe('manual lock', () => {
 });
 
 describe('vault access proxy', () => {
-  it('refuses calls before the vault IPC module installs its handlers, then forwards', async () => {
-    const proxy = new VaultAccessProxy();
-    expect(() => proxy.softLock('open_elsewhere')).toThrow(ACCESS_NOT_READY_MESSAGE);
+  it('refuses calls before the vault IPC module installs its handlers, then forwards them for the one vault it was made for', async () => {
+    const proxy = new VaultAccessProxy<string>();
+    const a = proxy.for('A');
+    const b = proxy.for('B');
+    expect(() => a.softLock('open_elsewhere')).toThrow(ACCESS_NOT_READY_MESSAGE);
     const seen: string[] = [];
     proxy.set({
-      blockAccess: (r) => void seen.push(`block:${r}`),
-      softLock: (r) => void seen.push(`soft:${r}`),
-      openPrivateInPlace: async (p) => void seen.push(`open:${p}`),
-      createPrivateInPlace: async (p) => void seen.push(`create:${p}`),
+      blockAccess: (v, r) => void seen.push(`${v} block:${r}`),
+      softLock: (v, r) => void seen.push(`${v} soft:${r}`),
+      openPrivateInPlace: async (v, p) => void seen.push(`${v} open:${p}`),
+      createPrivateInPlace: async (v, p) => void seen.push(`${v} create:${p}`),
     });
-    proxy.blockAccess('open_elsewhere');
-    proxy.softLock('open_elsewhere');
-    await proxy.openPrivateInPlace('/a.conduit', 'pw');
-    await proxy.createPrivateInPlace('/b.conduit', 'pw');
-    expect(seen).toEqual(['block:open_elsewhere', 'soft:open_elsewhere', 'open:/a.conduit', 'create:/b.conduit']);
+    a.blockAccess('open_elsewhere');
+    b.softLock('not_owner');
+    await a.openPrivateInPlace('/a.conduit', 'pw');
+    await b.createPrivateInPlace('/b.conduit', 'pw');
+    expect(seen).toEqual(['A block:open_elsewhere', 'B soft:not_owner', 'A open:/a.conduit', 'B create:/b.conduit']);
   });
 });
 

@@ -6,6 +6,9 @@ import { ApprovalQueue } from '../../services/approval-queue.js';
 import { successResponse } from '../ipc-response.js';
 import { MANUAL, SessionRegistry } from '../../services/session-record.js';
 
+/** The selected personal vault: its registry entry is the vault the tools act on. */
+const SELECTED = { isUnlocked: (): boolean => true };
+
 const SECRET = '11111111-2222-4333-8444-555555555555';
 const OWNER = '99999999-2222-4333-8444-555555555555';
 
@@ -48,9 +51,9 @@ const state = {
   mcpConnections: sessions,
   webManager: { getUrl: (): string => { throw new Error('not a web session'); } },
   getActiveVault: () => vault,
-  vault: { isUnlocked: () => true },
+  vault: SELECTED,
   currentVaultPath: '/data/Work.conduit',
-  openVaults: { list: () => [{ id: 'lin-mine' }] },
+  openVaults: { list: () => [{ id: 'lin-mine', vault: SELECTED }] },
   teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
   approvalQueue: new ApprovalQueue(),
 };

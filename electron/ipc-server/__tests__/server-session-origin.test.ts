@@ -14,6 +14,7 @@ const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { SessionRegistry } = await import('../../services/session-record.js');
 
+
 const AGENT = { id: 'agent-a', pid: 101, client: 'claude-code' };
 const PERSONAL = { kind: 'personal', vaultId: 'lin-mine' };
 const BY_AGENT = { kind: 'external_agent', agent: AGENT };
@@ -32,11 +33,12 @@ const getEntry = (id: string) => {
 };
 
 function fakeState() {
+  const selected = { isUnlocked: (): boolean => true };
   return {
     mcpConnections: new SessionRegistry(),
     currentVaultPath: '/vaults/mine.conduit',
-    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine' }]) },
-    vault: { isUnlocked: () => true },
+    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine', vault: selected }]) },
+    vault: selected,
     teamVaultManager: { getActiveVaultId: () => null as string | null, getActiveVaultName: () => 'Team' },
     getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES, getEntry, resolveCredential: () => null }),
     terminalManager: {

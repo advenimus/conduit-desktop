@@ -170,10 +170,12 @@ export function registerSyncHandlers(deps: SyncIpcDeps = defaultDeps(), ipc: Ipc
   on('sync_enter_new_password', (a) => enterNewPassword(deps, a));
   on('sync_adopt_legacy_password', (a) => adoptLegacyPassword(deps, a));
   on('sync_resolve_concurrent_epoch', (a) => resolveConcurrentEpoch(deps, a));
-  on('vault_session_takeover', () => deps.appSync().answerConflict('use-here'));
-  on('vault_session_lock_here', () => deps.appSync().answerConflict('lock-here'));
-  on('vault_session_stop_waiting', (a) => deps.appSync().stopWaiting(requireString(a.deviceId, 'device')));
-  on('vault_session_open_now', () => deps.appSync().openNow());
+  // Each names the vault whose conflict or wait it answers (older windows send none: the selected vault).
+  const lineage = (a: IpcArgs): string | undefined => optionalString(a.lineageId, 'vault') ?? undefined;
+  on('vault_session_takeover', (a) => deps.appSync().answerConflict('use-here', lineage(a)));
+  on('vault_session_lock_here', (a) => deps.appSync().answerConflict('lock-here', lineage(a)));
+  on('vault_session_stop_waiting', (a) => deps.appSync().stopWaiting(requireString(a.deviceId, 'device'), lineage(a)));
+  on('vault_session_open_now', (a) => deps.appSync().openNow(lineage(a)));
   on('sync_release_ownership', () => releaseOwnership(deps));
   on('sync_make_own_copy', (a) => makeOwnCopy(deps, a));
 }

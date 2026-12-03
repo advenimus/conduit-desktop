@@ -13,7 +13,8 @@ import { NetworkVaultWatcher } from '../services/vault/network-watcher.js';
 import { cloudBackupPlanAllows } from '../services/vault/cloud-backup-plan.js';
 import type { SnapshotWriter } from '../services/vault/backup-snapshot.js';
 import { migrateBiometricKey } from './biometric-lineage.js';
-import { softLockPersonalVault } from './vault-lock-flow.js';
+import { softLockVault } from './vault-lock-flow.js';
+import type { ConduitVault } from '../services/vault/vault.js';
 import { readSettings, updateLastVaultContext, updateRecentVaults } from './settings.js';
 
 const WATCHER_RELOAD_DEBOUNCE_MS = 1000;
@@ -120,8 +121,10 @@ function configureCloudBackup(state: AppState, masterPassword: string, snapshot:
   });
 }
 
-/** After vault is unlocked, configure backup services if enabled. */
+/** After vault is unlocked, configure backup services if enabled. They follow the vault unlocked last. */
 export function wireBackupServices(state: AppState, masterPassword: string): void {
+  if (state.backupVault && state.backupVault !== state.vault) state.backupVault.setOnMutation(null);
+  state.backupVault = state.vault;
   state.currentMasterPassword = masterPassword;
   ensureVaultId(state);
   const engine = state.appSync.isEngineManaged();
@@ -168,25 +171,25 @@ export function completePersonalUnlock(state: AppState, password: string, lineag
   migrateBiometricKey(state.currentVaultPath, lineageId);
 }
 
-function requireSelectedVault(state: AppState, vaultPath: string): void {
-  if (path.resolve(state.vault.getFilePath()) !== path.resolve(vaultPath)) {
-    console.error('[vault] open in place refused: the path is not the selected vault');
+function requireVaultFile(vault: ConduitVault, vaultPath: string): void {
+  if (path.resolve(vault.getFilePath()) !== path.resolve(vaultPath)) {
+    console.error('[vault] open in place refused: the path is not the vault being opened');
     throw new Error(VAULT_MISMATCH_MESSAGE);
   }
 }
 
-/** The handlers behind AppState.vaultAccess (the sync manager's VaultAccessHost). */
+/** The handlers behind AppState.vaultAccess: each acts on the one vault the sync manager names. */
 export function installVaultAccessHandlers(state: AppState): void {
   state.vaultAccess.set({
-    blockAccess: (reason) => state.vault.blockAccess(reason),
-    softLock: (reason) => softLockPersonalVault(state, reason),
-    openPrivateInPlace: async (vaultPath, password) => {
-      requireSelectedVault(state, vaultPath);
-      state.vault.unlock(password);
+    blockAccess: (vault, reason) => vault.blockAccess(reason),
+    softLock: (vault, reason) => softLockVault(state, vault, reason),
+    openPrivateInPlace: async (vault, vaultPath, password) => {
+      requireVaultFile(vault, vaultPath);
+      vault.unlock(password);
     },
-    createPrivateInPlace: async (vaultPath, password) => {
-      requireSelectedVault(state, vaultPath);
-      state.vault.initialize(password);
+    createPrivateInPlace: async (vault, vaultPath, password) => {
+      requireVaultFile(vault, vaultPath);
+      vault.initialize(password);
     },
   });
 }

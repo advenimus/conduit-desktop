@@ -47,6 +47,10 @@ export interface SessionRecord {
 /** Kinds that other managers already count as busy sessions, so they are not counted again as jobs. */
 const NOT_JOBS: ReadonlySet<string> = new Set(['web', 'command']);
 
+export function isJobRecord(record: Pick<SessionRecord, 'connection_type'>): boolean {
+  return !NOT_JOBS.has(record.connection_type);
+}
+
 export class SessionRegistry {
   private readonly records = new Map<string, SessionRecord>();
 
@@ -79,25 +83,26 @@ export class SessionRegistry {
   }
 
   jobCount(): number {
-    return [...this.records.values()].filter((r) => !NOT_JOBS.has(r.connection_type)).length;
+    return [...this.records.values()].filter(isJobRecord).length;
   }
 }
 
 export interface OpenVaultSource {
   readonly vault: { isUnlocked(): boolean };
   readonly teamVaultManager: { getActiveVaultId(): string | null };
-  readonly openVaults: { list(kind?: OpenVaultKind): readonly { readonly id: string }[] };
+  readonly openVaults: { list(kind?: OpenVaultKind): readonly { readonly id: string; readonly vault: unknown }[] };
 }
 
 /**
- * Today's single open vault: the team vault when one is open, else the personal vault when
- * unlocked and held in the registry (not while it is still opening).
+ * The vault the single-vault tools act on: the team vault in front, else the selected personal
+ * vault when it is unlocked and held in the registry (not while it is still opening). With
+ * several personal vaults open, never another one.
  */
 export function openVaultOf(state: OpenVaultSource): SessionVault | null {
   const teamVaultId = state.teamVaultManager.getActiveVaultId();
   if (teamVaultId) return { kind: 'team', vaultId: teamVaultId };
   if (!state.vault.isUnlocked()) return null;
-  const personal = state.openVaults.list('personal')[0];
+  const personal = state.openVaults.list('personal').find((o) => o.vault === state.vault);
   return personal ? { kind: 'personal', vaultId: personal.id } : null;
 }
 

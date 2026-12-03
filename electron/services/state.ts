@@ -19,7 +19,7 @@ import { RdpSessionManager } from './rdp/session.js';
 import { VncSessionManager } from './vnc/session.js';
 import { readSettings, writeSettings, type AppSettings } from '../ipc/settings.js';
 import { AuthService, type AuthState } from './auth/auth-service.js';
-import { AppSyncManager } from './sync/app-sync-manager.js';
+import { AppSyncManager, OPEN_IN_PROGRESS_MESSAGE } from './sync/app-sync-manager.js';
 import { VAULT_PATH_CHANGED_EVENT, type SharedPathChange } from './sync/app-sync-binding.js';
 import { withMovedRecentVault } from '../ipc/recent-vaults.js';
 import { withStartupPathMoved } from '../ipc/startup-vault-core.js';
@@ -36,10 +36,12 @@ import { McpGatekeeper } from './mcp-gatekeeper.js';
 import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
-import { SessionRegistry, type SessionRecord, type SessionVault } from './session-record.js';
+import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } from './session-record.js';
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
+
+const VAULT_NOT_OPEN_MESSAGE = 'This vault is not open.';
 
 // ---------- types ----------
 
@@ -90,21 +92,28 @@ export class AppState {
   mcpGatekeeper: McpGatekeeper;
   commandExecutor: CommandExecutor;
   currentVaultPath: string;
-  /** Soft lock, open-in-place and create-in-place handlers (installed by the vault IPC module). */
-  readonly vaultAccess = new VaultAccessProxy();
+  /** Soft lock, open-in-place and create-in-place handlers of each personal vault (installed by the vault IPC module). */
+  readonly vaultAccess = new VaultAccessProxy<ConduitVault>();
   /** Personal-vault sync: leases, working copies and the merge engine (team vaults never use it). */
   readonly appSync: AppSyncManager;
-  /** Every open vault, personal and team, by vault id. */
+  /** Every open vault, personal and team, by vault id, and the one in front. */
   readonly openVaults = new OpenVaultRegistry<ConduitVault>();
-  private readonly personalOpenVault = new PersonalOpenVault(this.openVaults);
+  private readonly personalOpenVault = new PersonalOpenVault(this.openVaults, () => this.vault);
+  /** The personal vault backups and the chat store follow (the one unlocked last); null when none. */
+  backupVault: ConduitVault | null = null;
 
-  /** Why the personal vault is locked when another device took it over (MCP and IPC errors). */
+  /** Why the selected personal vault is locked when another device took it over (MCP and IPC errors). */
   get personalLockReason(): LockedReason | null {
     return this.personalOpenVault.lockReason;
   }
 
   set personalLockReason(reason: LockedReason | null) {
     this.personalOpenVault.lockReason = reason;
+  }
+
+  /** The lock reason of one open personal vault (a soft lock of a vault that is not selected). */
+  setPersonalLockReasonOf(vault: object, reason: LockedReason | null): void {
+    this.personalOpenVault.setReasonOf(vault as ConduitVault, reason);
   }
 
   /** Master password held in memory while vault is unlocked (for cloud sync re-encryption). */
@@ -188,6 +197,7 @@ export class AppState {
 
     this.appSync = this.createAppSync();
     this.watchSignOut();
+    this.openVaults.onChange(() => this.keepSelectedInFront());
 
     // Ensure data directory exists
     const dataDir = this.getDataDir();
@@ -217,21 +227,26 @@ export class AppState {
         agentJobs: () => this.engineManager.runningTurns() + this.terminalManager.countSessions().agents,
         mcpJobs: () => this.mcpConnections.jobCount(),
       },
-      access: this.vaultAccess,
-      onSharedPathChanged: (change) => this.followSharedFile(change),
-      onSlotChanged: (lineageId) => this.personalOpenVault.follow(lineageId, this.vault),
+      busyRecords: () => [...this.mcpConnections.values()].map((r) => ({ vault: r.origin.vault, job: isJobRecord(r) })),
+      accessFor: (vault) => this.vaultAccess.for(vault as ConduitVault),
+      onSharedPathChanged: (change, vault) => this.followSharedFile(change, vault as ConduitVault),
+      onHeldChanged: (lineageId, held) => {
+        if (held === null) this.personalOpenVault.closed(lineageId);
+        else this.personalOpenVault.opened(lineageId, held.vault as ConduitVault);
+      },
     });
   }
 
-  /** The sync engine moved the open vault to another file (spec 5.9): vault, settings and renderer follow. */
-  private followSharedFile({ from, to }: SharedPathChange): void {
-    this.vault.rebindSharedPath(to);
-    this.currentVaultPath = to;
+  /** The sync engine moved an open vault to another file (spec 5.9): that vault and settings follow, and the renderer when it is selected. */
+  private followSharedFile({ from, to }: SharedPathChange, vault: ConduitVault): void {
+    vault.rebindSharedPath(to);
     try {
       writeSettings(withStartupPathMoved(withMovedRecentVault(readSettings(), from, to), from, to));
     } catch (err) {
       console.error('[vault] could not record the moved vault file in settings', { name: err instanceof Error ? err.name : 'Error' });
     }
+    if (vault !== this.vault) return;
+    this.currentVaultPath = to;
     const win = this.getMainWindow();
     if (win && !win.isDestroyed()) win.webContents.send(VAULT_PATH_CHANGED_EVENT, { path: to });
   }
@@ -313,15 +328,44 @@ export class AppState {
     if (failed.length > 0) throw new AggregateError(failed, `${failed.length} session(s) did not close`);
   }
 
-  /** Switch to a different vault file (callers lock the open vault first: lockVaultFromMain). */
+  /**
+   * Selects a personal vault file. An open vault of that file comes to front; any other file is
+   * selected locked (its unlock screen is in front) and every open vault stays open. Refused while
+   * an unlock is running: it opens into the selected vault.
+   */
   switchVault(filePath: string): void {
-    if (this.appSync.isOpen() || this.appSync.isOpening()) {
-      throw new Error('Lock the open vault before switching');
+    if (this.appSync.isOpening()) throw new Error(OPEN_IN_PROGRESS_MESSAGE);
+    const held = this.appSync.heldForPath(filePath);
+    if (held !== null) {
+      this.vault = held.vault as ConduitVault;
+      this.currentVaultPath = held.path;
+      this.openVaults.activate(held.lineageId);
+      return;
     }
-    // Lock current vault if open
-    this.vault.lock();
+    if (this.appSync.heldVaults().every((h) => h.vault !== this.vault)) this.vault.lock();
     this.currentVaultPath = filePath;
     this.vault = new ConduitVault(filePath);
+    this.openVaults.activate(null);
+  }
+
+  /** The vault in front closed: the selected personal vault, when it is still open, is shown again. */
+  private keepSelectedInFront(): void {
+    if (this.openVaults.activeId() !== null) return;
+    const selected = this.openVaults.list('personal').find((o) => o.vault === this.vault);
+    if (selected !== undefined) this.openVaults.activate(selected.id);
+  }
+
+  /** Brings an open vault to front; a personal one becomes the selected vault. */
+  selectOpenVault(id: string): void {
+    const open = this.openVaults.get(id);
+    if (open === null) throw new Error(VAULT_NOT_OPEN_MESSAGE);
+    if (open.kind === 'personal') {
+      const held = this.appSync.heldVaults().find((h) => h.lineageId === id);
+      if (held === undefined) throw new Error(VAULT_NOT_OPEN_MESSAGE);
+      this.vault = held.vault as ConduitVault;
+      this.currentVaultPath = held.path;
+    }
+    this.openVaults.activate(id);
   }
 
   /** Check if legacy vault files exist (for migration) */

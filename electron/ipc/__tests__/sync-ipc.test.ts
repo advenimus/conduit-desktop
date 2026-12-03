@@ -132,10 +132,23 @@ describe('sync IPC channels', () => {
     await ipc.invoke('vault_session_lock_here');
     await ipc.invoke('vault_session_stop_waiting', { deviceId: 'device-2' });
     await ipc.invoke('vault_session_open_now');
-    expect(appSync.answerConflict).toHaveBeenNthCalledWith(1, 'use-here');
-    expect(appSync.answerConflict).toHaveBeenNthCalledWith(2, 'lock-here');
-    expect(appSync.stopWaiting).toHaveBeenCalledWith('device-2');
+    expect(appSync.answerConflict).toHaveBeenNthCalledWith(1, 'use-here', undefined);
+    expect(appSync.answerConflict).toHaveBeenNthCalledWith(2, 'lock-here', undefined);
+    expect(appSync.stopWaiting).toHaveBeenCalledWith('device-2', undefined);
     expect(appSync.openNow).toHaveBeenCalled();
     await expect(ipc.invoke('vault_session_stop_waiting', {})).rejects.toThrow('Invalid sync request: device');
+  });
+
+  it('a device-session answer that names its vault goes to that vault', async () => {
+    const { ipc, appSync } = setup();
+    await ipc.invoke('vault_session_takeover', { lineageId: 'lineage-b' });
+    await ipc.invoke('vault_session_lock_here', { lineageId: 'lineage-b' });
+    await ipc.invoke('vault_session_stop_waiting', { deviceId: 'device-2', lineageId: 'lineage-b' });
+    await ipc.invoke('vault_session_open_now', { lineageId: 'lineage-b' });
+    expect(appSync.answerConflict).toHaveBeenNthCalledWith(1, 'use-here', 'lineage-b');
+    expect(appSync.answerConflict).toHaveBeenNthCalledWith(2, 'lock-here', 'lineage-b');
+    expect(appSync.stopWaiting).toHaveBeenCalledWith('device-2', 'lineage-b');
+    expect(appSync.openNow).toHaveBeenCalledWith('lineage-b');
+    await expect(ipc.invoke('vault_session_open_now', { lineageId: 42 })).rejects.toThrow('Invalid sync request');
   });
 });

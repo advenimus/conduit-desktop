@@ -16,7 +16,6 @@ import { readSettings, updateRecentVaults, writeSettings } from './settings.js';
 import { StartupAttempt, decidePlan, parseStartupVault, type StartupPlan, type StartupVault } from './startup-vault-core.js';
 import { onPersonalLocked, onPersonalUnlocked } from './vault-events.js';
 import { lockPersonalVault } from './vault-lock-flow.js';
-import { lockOpenVaults } from './vault-locks.js';
 import { openPersonalAndFinish } from './vault-unlock.js';
 import { parseAutoUnlockArgs, runAutoUnlock } from './auto-unlock-open.js';
 import { enableAutoUnlock, parseProof } from './auto-unlock-enable.js';
@@ -182,8 +181,8 @@ function autoUnlockDeps(state: AppState) {
     authInitialized: () => state.authService.hasInitialized(),
     userId: () => state.authService.getAuthState().user?.id ?? null,
     currentPath: () => state.currentVaultPath,
+    // Opening the startup vault never closes another vault.
     prepare: async (p: string) => {
-      await lockOpenVaults(state);
       state.switchVault(p);
       updateRecentVaults(p);
     },

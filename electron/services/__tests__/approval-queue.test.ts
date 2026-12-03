@@ -106,17 +106,29 @@ describe('ApprovalQueue', () => {
     expect(queue.listPending()).toEqual([]);
   });
 
-  it('denies every waiting question at once, with a note, when told to (the vault locked)', async () => {
+  it('denies every waiting question about a vault at once, with a note, when told to (the vault locked)', async () => {
     const queue = new ApprovalQueue();
     const answered = vi.fn();
     queue.setNotifier({ asked: vi.fn(), answered });
     const first = queue.ask(reveal());
     const second = queue.ask(reveal({ kind: 'normal' }));
-    queue.denyAll('The vault locked');
+    queue.denyFor([VAULT.id], 'The vault locked');
     expect(await first).toEqual({ choice: 'deny', note: 'The vault locked' });
     expect(await second).toEqual({ choice: 'deny', note: 'The vault locked' });
     expect(answered).toHaveBeenCalledTimes(2);
     expect(queue.listPending()).toEqual([]);
+  });
+
+  it('a lock of one vault denies only the questions about that vault', async () => {
+    const queue = new ApprovalQueue();
+    const aboutWork = queue.ask(reveal());
+    const aboutHome = queue.ask(reveal({ vault: { id: '/vaults/home.conduit', name: 'home' } }));
+    const aboutTeam = queue.ask(reveal({ vault: { id: 'tv-1', name: 'Clinic' } }));
+    queue.denyFor(['/vaults/work.conduit', 'tv-1'], 'The vault locked.');
+    expect(await aboutWork).toEqual({ choice: 'deny', note: 'The vault locked.' });
+    expect(await aboutTeam).toEqual({ choice: 'deny', note: 'The vault locked.' });
+    expect(await stateOf(aboutHome)).toBe('waiting');
+    expect(queue.listPending().map((q) => q.vault.name)).toEqual(['home']);
   });
 
   it('says an unknown question is not waiting', () => {

@@ -22,9 +22,10 @@ type QuestionWindow = Pick<BrowserWindow, 'isDestroyed' | 'isFocused' | 'flashFr
 export interface ApprovalDeps {
   queue: ApprovalQueue;
   getMainWindow(): QuestionWindow | null;
-  onLocked(listener: () => void): void;
-  /** The open team vault locked or closed. */
-  onTeamVaultClosed(listener: () => void): void;
+  /** Personal vaults locked: their files (a personal question names its vault by file). */
+  onLocked(listener: (paths: readonly string[]) => void): void;
+  /** An open team vault locked or closed. */
+  onTeamVaultClosed(listener: (vaultId: string) => void): void;
   clearScrubber(): void;
 }
 
@@ -33,7 +34,7 @@ function defaultDeps(): ApprovalDeps {
   return {
     queue: state.approvalQueue,
     getMainWindow: () => state.getMainWindow(),
-    onLocked: (listener) => { onPersonalLocked(listener); },
+    onLocked: (listener) => { onPersonalLocked((e) => listener(e.paths)); },
     onTeamVaultClosed: (listener) => { state.teamVaultManager.onClosed(listener); },
     clearScrubber: clearSecretScrubber,
   };
@@ -67,11 +68,11 @@ export function registerApprovalHandlers(deps: ApprovalDeps = defaultDeps(), ipc
   // The renderer asks on mount, so a question asked before the window loaded is not lost.
   ipc.handle('approval_list_pending', async () => queue.listPending());
 
-  // A lock (personal or team) drops the scrubber's decrypted values and answers every waiting question with Deny.
-  const vaultClosed = (): void => {
-    queue.denyAll(LOCKED_NOTE);
+  // A lock (personal or team) drops the scrubber's decrypted values and answers the questions about that vault with Deny.
+  const vaultsClosed = (vaultIds: readonly string[]): void => {
+    queue.denyFor(vaultIds, LOCKED_NOTE);
     deps.clearScrubber();
   };
-  deps.onLocked(vaultClosed);
-  deps.onTeamVaultClosed(vaultClosed);
+  deps.onLocked((paths) => vaultsClosed(paths));
+  deps.onTeamVaultClosed((vaultId) => vaultsClosed([vaultId]));
 }

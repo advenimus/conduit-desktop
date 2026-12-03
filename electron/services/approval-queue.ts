@@ -163,9 +163,16 @@ export class ApprovalQueue {
     return [...this.waiting.values()].map((w) => w.question);
   }
 
-  /** Denies everything still waiting, for example when the vault locks. */
+  /** Denies everything still waiting. */
   denyAll(note: string | null): void {
     for (const id of [...this.waiting.keys()]) this.answer(id, { choice: 'deny', note });
+  }
+
+  /** Denies what is still waiting on these vaults (QuestionVault ids), for example when they lock. */
+  denyFor(vaultIds: readonly string[], note: string | null): void {
+    for (const [id, entry] of [...this.waiting]) {
+      if (vaultIds.includes(entry.question.vault.id)) this.answer(id, { choice: 'deny', note });
+    }
   }
 
   /** Denies what external agents are still waiting on, when "Allow external agents" is turned off. */

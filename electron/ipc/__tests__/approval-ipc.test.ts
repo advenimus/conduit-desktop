@@ -22,8 +22,8 @@ function fakeWindow(focused = true) {
 function setup(win: ReturnType<typeof fakeWindow> | null) {
   const queue = new ApprovalQueue();
   const ipc = new FakeIpc();
-  let lockListener: () => void = () => {};
-  let teamCloseListener: () => void = () => {};
+  let lockListener: (paths: readonly string[]) => void = () => {};
+  let teamCloseListener: (vaultId: string) => void = () => {};
   const clearScrubber = vi.fn();
   registerApprovalHandlers(
     {
@@ -35,7 +35,13 @@ function setup(win: ReturnType<typeof fakeWindow> | null) {
     },
     ipc,
   );
-  return { queue, ipc, lock: () => lockListener(), closeTeamVault: () => teamCloseListener(), clearScrubber };
+  return {
+    queue,
+    ipc,
+    lock: (paths: readonly string[] = ['/data/Work.conduit']) => lockListener(paths),
+    closeTeamVault: (vaultId = 'team-v1') => teamCloseListener(vaultId),
+    clearScrubber,
+  };
 }
 
 beforeEach(() => vi.useRealTimers());
@@ -80,7 +86,7 @@ describe('approval IPC', () => {
     expect(queue.listPending()).toHaveLength(1);
   });
 
-  it('denies every waiting question when the vault locks, and drops the scrubber', async () => {
+  it('denies the waiting questions about a personal vault that locks, and drops the scrubber', async () => {
     const { queue, lock, clearScrubber } = setup(fakeWindow());
     const answer = queue.ask(QUESTION);
     lock();
@@ -88,12 +94,23 @@ describe('approval IPC', () => {
     expect(clearScrubber).toHaveBeenCalled();
   });
 
-  it('denies every waiting question when the open team vault locks or closes, and drops the scrubber', async () => {
+  it('denies the waiting questions about a team vault that locks or closes, and drops the scrubber', async () => {
     const { queue, closeTeamVault, clearScrubber } = setup(fakeWindow());
     const answer = queue.ask({ ...QUESTION, vault: { id: 'team-v1', name: 'Clinic' } });
     closeTeamVault();
     expect(await answer).toEqual({ choice: 'deny', note: 'The vault locked.' });
     expect(queue.listPending()).toEqual([]);
     expect(clearScrubber).toHaveBeenCalled();
+  });
+
+  it('a lock of one vault leaves the questions about other open vaults waiting', async () => {
+    const { queue, lock, closeTeamVault } = setup(fakeWindow());
+    void queue.ask(QUESTION);
+    void queue.ask({ ...QUESTION, vault: { id: 'team-v1', name: 'Clinic' } });
+    const home = queue.ask({ ...QUESTION, vault: { id: '/data/Home.conduit', name: 'Home' } });
+    lock(['/data/Work.conduit']);
+    closeTeamVault('team-v1');
+    expect(queue.listPending().map((q) => q.vault.name)).toEqual(['Home']);
+    void home;
   });
 });

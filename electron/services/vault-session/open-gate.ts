@@ -18,6 +18,8 @@ import { UNLIMITED } from './effective-limit.js';
 import type { Rollback } from './open-async.js';
 import { raceTimeout } from '../sync/sync-engine-timers.js';
 import type { OpenContext } from './open-deps.js';
+import type { OpenDeps } from './open-personal-vault.js';
+import { ALREADY_OPEN_MESSAGE } from '../open-vaults.js';
 import { readLocalQuietly } from './open-peek.js';
 import { errCode } from './open-staging.js';
 import { holderFromClaim, notOwnerError, openElsewhereError, signInRequiredError, updateRequiredError } from './open-errors.js';
@@ -42,6 +44,11 @@ export interface GateInput {
   /** Where the owner claim is read at unlock: the peeked S, else W; null skips claims. */
   readonly claimState: SyncState | null;
   readonly local: LocalJson | null;
+}
+
+/** OpenDeps.isOpenHere: a vault already open on this device is refused before its lease. */
+export function refuseOpenHere(deps: Pick<OpenDeps, 'isOpenHere'>, lineageId: string): void {
+  if (deps.isOpenHere?.(lineageId) === true) throw new Error(ALREADY_OPEN_MESSAGE);
 }
 
 export function ownLocation(ctx: OpenContext, loc: VaultLocation): string {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OpenVaultRegistry } from '../open-vaults.js';
 
 type Vault = { readonly name: string };
@@ -92,5 +92,56 @@ describe('OpenVaultRegistry', () => {
     const reg = new OpenVaultRegistry<Vault>();
     expect(() => reg.open({ id: '', kind: 'team', vault: v('t') })).toThrow('An open vault needs an id.');
     expect(reg.list()).toEqual([]);
+  });
+
+  it('the vault opened last is in front; the user can bring any open vault to front, or none', () => {
+    const reg = new OpenVaultRegistry<Vault>();
+    expect(reg.activeId()).toBeNull();
+    reg.open({ id: 'lineage-1', kind: 'personal', vault: v('p1') });
+    reg.open({ id: 'team-1', kind: 'team', vault: v('t1') });
+    expect(reg.activeId()).toBe('team-1');
+    reg.activate('lineage-1');
+    expect(reg.activeId()).toBe('lineage-1');
+    reg.activate(null);
+    expect(reg.activeId()).toBeNull();
+    expect(() => reg.activate('gone')).toThrow('This vault is not open.');
+    expect(reg.activeId()).toBeNull();
+  });
+
+  it('closing the vault in front leaves no vault in front; closing another keeps it', () => {
+    const reg = new OpenVaultRegistry<Vault>();
+    reg.open({ id: 'lineage-1', kind: 'personal', vault: v('p1') });
+    reg.open({ id: 'lineage-2', kind: 'personal', vault: v('p2') });
+    reg.close('lineage-1');
+    expect(reg.activeId()).toBe('lineage-2');
+    reg.close('lineage-2');
+    expect(reg.activeId()).toBeNull();
+  });
+
+  it('tells its listeners after every change, and a failing listener stops neither the change nor the others', () => {
+    const reg = new OpenVaultRegistry<Vault>();
+    const seen: string[] = [];
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    reg.onChange(() => {
+      throw new TypeError('listener broke');
+    });
+    reg.onChange(() => seen.push(`${reg.list().map((o) => `${o.id}:${o.lockReason ?? 'open'}`).join(',')}|${reg.activeId()}`));
+    reg.open({ id: 'lineage-1', kind: 'personal', vault: v('p1') });
+    reg.open({ id: 'team-1', kind: 'team', vault: v('t1') });
+    reg.setLockReason('lineage-1', 'open_elsewhere');
+    reg.rename('team-1', 'Clinic');
+    reg.activate('lineage-1');
+    reg.close('team-1');
+    reg.close('team-1');
+    expect(seen).toEqual([
+      'lineage-1:open|lineage-1',
+      'lineage-1:open,team-1:open|team-1',
+      'lineage-1:open_elsewhere,team-1:open|team-1',
+      'lineage-1:open_elsewhere,team-1:open|team-1',
+      'lineage-1:open_elsewhere,team-1:open|lineage-1',
+      'lineage-1:open_elsewhere|lineage-1',
+    ]);
+    expect(logged.mock.calls[0]).toEqual(['[vault] an open-vault listener failed', { name: 'TypeError' }]);
+    logged.mockRestore();
   });
 });

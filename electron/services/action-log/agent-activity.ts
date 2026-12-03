@@ -31,14 +31,14 @@ export function agentActivityStore(): ActionLogStore {
   return store;
 }
 
-type ViewerState = Pick<AppState, 'authService' | 'vault' | 'currentVaultPath' | 'teamVaultManager'>;
+type ViewerState = Pick<AppState, 'authService' | 'vault' | 'currentVaultPath' | 'teamVaultManager' | 'appSync'>;
 
-/** The signed-in account, and the vaults open now: today's personal vault (by path) and team vault. */
+/** The signed-in account, and every vault open now: personal vaults by path, team vaults by id. */
 export function activityViewer(state: ViewerState): ActivityViewer {
   const open = new Set<string>();
   if (state.vault.isUnlocked()) open.add(state.currentVaultPath);
-  const teamId = state.teamVaultManager.getActiveVaultId();
-  if (teamId && state.teamVaultManager.getActiveVault()?.isUnlocked()) open.add(teamId);
+  for (const held of state.appSync.heldVaults()) if (held.vault.isUnlocked()) open.add(held.path);
+  for (const id of state.teamVaultManager.openVaultIds()) if (state.teamVaultManager.vaultOf(id)?.isUnlocked()) open.add(id);
   return { userId: state.authService?.getAuthState().user?.id ?? null, openVaultIds: open };
 }
 
@@ -56,8 +56,9 @@ export function readAgentActivity(state: ViewerState, filter: ActivityFilter): A
 
 function toTeamLog(state: AppState, record: ActionRecord): void {
   const event = teamAuditEventOf(record);
-  // logAudit names the active team; a record from a team vault closed since is left out.
-  if (event && state.teamVaultManager.getActiveVaultId() === event.teamVaultId) logAudit(state, event);
+  // Sent to the team of that vault while it is open, in front or not; a record from a team vault closed since is left out.
+  const teamId = event?.teamVaultId ? state.teamVaultManager.teamIdOf(event.teamVaultId) : null;
+  if (event && teamId) logAudit(state, { ...event, teamId });
 }
 
 export function installAgentActivitySink(state: AppState): void {

@@ -1,7 +1,9 @@
 /**
  * The app's facade over personal-vault sync (spec 5.11, 6.3, 6.4, 6.6, 7.x, 11.2):
  * owns the per-launch identity (device.json, session nonce, incarnation registry), the Electron
- * hosts, the dev device-limit override, and the one open PersonalVaultRuntime with its engine.
+ * hosts, the dev device-limit override, and every open personal vault (app-sync-vaults.ts), each
+ * with its PersonalVaultRuntime and engine. Opening a vault never closes another. The
+ * single-vault methods act on the selected vault (AppState.vault), the one an unlock opens into.
  * The nine unlock paths call openPersonalVault; lock, quit and sign-out run the bounded release
  * points; IPC reaches review and file actions through engineVault() (app-sync-review.ts,
  * app-sync-actions.ts); password change, backup snapshot and rename are in app-sync-flows.ts.
@@ -28,8 +30,8 @@ import {
   type FocusTracker,
   type BackendSource,
 } from '../vault-session/host-electron.js';
-import type { SessionHost, VaultAccessHost } from '../vault-session/host.js';
-import { createConsoleLogger, nodeRandom } from './host-node.js';
+import type { BusyReport, SessionHost, VaultAccessHost } from '../vault-session/host.js';
+import { createConsoleLogger, createNodeTimers, nodeRandom } from './host-node.js';
 import { createElectronSyncHost, sendToAll, allWindows, type AuthSource, type SyncableVault, type WindowList } from './host-electron.js';
 import { PERSONAL_SYNC_SETTING, personalSyncEnabled, type SettingsSource } from './host-electron-settings.js';
 import { SYNC_LOG_PREFIX, type SyncHost, type SyncLogger, type WaitingState } from './host.js';
@@ -46,7 +48,9 @@ import { changeEnginePassword, renameEngineShared, snapshotEngineVault } from '.
 import { InvalidSyncRequest, ownershipDto, requireString } from './app-sync-dto-map.js';
 import type { EngineVault } from './app-sync-review.js';
 import type * as Dto from './app-sync-dto.js';
-import { OPEN_IN_PROGRESS_MESSAGE, VaultSlot } from './app-sync-slot.js';
+import { OPEN_IN_PROGRESS_MESSAGE, VAULT_ALREADY_OPEN_MESSAGE } from './app-sync-slot.js';
+import { PersonalVaults, type HeldVault, type LockableVault } from './app-sync-vaults.js';
+import { busyShare, type BusyRecord } from './app-sync-busy.js';
 import { OwnCopyTickets } from '../vault-session/own-copy-tickets.js';
 import { makeOwnCopy } from './app-sync-own-copy.js';
 import { followSharedPath, type SharedPathChange } from './app-sync-binding.js';
@@ -57,7 +61,11 @@ export const OPEN_WAITING_EVENT = 'sync:open-waiting';
 export const SYNC_NOT_RUNNING_MESSAGE = 'Sync is not running for this vault. Unlock it and try again.';
 export { OPEN_IN_PROGRESS_MESSAGE, VAULT_ALREADY_OPEN_MESSAGE } from './app-sync-slot.js';
 export { WRONG_CURRENT_PASSWORD_MESSAGE } from './app-sync-flows.js';
-/** before-quit: final cycle cap + release timeout + a margin for teardown. */
+/**
+ * before-quit, for every open vault together: final cycle cap + release timeout + a margin for
+ * teardown. Releases queue one at a time, so with many vaults the last may not be sent in time;
+ * those leases expire on the server after 90 s, as after a crash.
+ */
 export const QUIT_FLUSH_CAP_MS = FINAL_CYCLE_CAP_MS + QUIT_RELEASE_TIMEOUT_MS + 1000;
 
 export interface SettingsStore extends SettingsSource {
@@ -72,21 +80,28 @@ export interface AppSyncManagerDeps {
   readonly dataDir: string;
   readonly home: string;
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** AppState.vault at call time (the personal ConduitVault). */
-  readonly vault: () => SyncableVault;
+  /** AppState.vault at call time: the selected personal vault, the one an unlock opens into. */
+  readonly vault: () => PersonalVaultObject;
   /** AppState.authService. */
   readonly auth: AuthSource & BackendSource;
   readonly settings: SettingsStore;
   readonly busy: BusySources;
-  /** Soft lock and in-place opens (main-process vault IPC module). */
-  readonly access: VaultAccessHost;
+  /** The open sessions with the vault each was opened from (each vault reports its own busy count). */
+  readonly busyRecords?: () => readonly BusyRecord[];
+  /** Soft lock and in-place opens of one vault object (main-process vault IPC module). */
+  readonly accessFor: (vault: PersonalVaultObject) => VaultAccessHost;
   readonly windows?: WindowList;
   readonly logger?: SyncLogger;
-  /** The open vault's shared file moved (rebind, Locate, rename): the app's vault path follows. */
-  readonly onSharedPathChanged?: (change: SharedPathChange) => void;
-  /** The slot now holds the vault with this lineage id (open or soft-locked), or none. */
-  readonly onSlotChanged?: (lineageId: string | null) => void;
+  /** An open vault's shared file moved (rebind, Locate, rename): that vault and, if selected, the app's path follow. */
+  readonly onSharedPathChanged?: (change: SharedPathChange, vault: PersonalVaultObject) => void;
+  /** The vault with this lineage id is now held (open or soft-locked) in `vault`, or left (null). */
+  readonly onHeldChanged?: (lineageId: string, held: { readonly vault: PersonalVaultObject; readonly path: string } | null) => void;
 }
+
+/** What the manager needs of a personal ConduitVault. */
+export type PersonalVaultObject = SyncableVault & LockableVault & { isUnlocked(): boolean };
+
+type Held = HeldVault<PersonalVaultObject, OpenedPersonalVault>;
 
 export interface PersonalOpenRequest {
   readonly path: string;
@@ -118,8 +133,9 @@ interface Started {
 
 export class AppSyncManager {
   private started: Started | null = null;
-  private readonly slot: VaultSlot<OpenedPersonalVault>;
-  private openedPath: string | null = null;
+  private readonly vaults: PersonalVaults<PersonalVaultObject, OpenedPersonalVault>;
+  /** Open vaults whose shared file moved since they opened: lineage to the file now. */
+  private readonly movedTo = new Map<string, string>();
   private continueWaiters: (() => void)[] = [];
   /** Lineages whose unsynced changes were exported this launch (5.11 turn-off rule). */
   private readonly exported = new Set<string>();
@@ -129,12 +145,29 @@ export class AppSyncManager {
 
   constructor(private readonly deps: AppSyncManagerDeps) {
     this.logger = deps.logger ?? createConsoleLogger();
-    this.slot = new VaultSlot<OpenedPersonalVault>(this.logger, (current) => deps.onSlotChanged?.(current?.lineageId ?? null));
+    this.vaults = new PersonalVaults(this.logger, createNodeTimers(), (lineageId, held) => {
+      this.movedTo.delete(lineageId);
+      deps.onHeldChanged?.(lineageId, held === null ? null : { vault: held.vault, path: held.path });
+    });
   }
 
-  /** The open or soft-locked vault (null while opening or closing). */
+  /** The selected vault while it is open or soft-locked (null while opening or closing). */
+  private get held(): Held | null {
+    return this.vaults.selected(this.deps.vault());
+  }
+
   private get opened(): OpenedPersonalVault | null {
-    return this.slot.current();
+    return this.held?.opened ?? null;
+  }
+
+  private pathOf(held: Held): string {
+    return this.movedTo.get(held.lineageId) ?? held.path;
+  }
+
+  /** The selected vault's file as it is now (it follows a move of the shared file). */
+  private get openedPath(): string | null {
+    const held = this.held;
+    return held === null ? null : this.pathOf(held);
   }
 
   /** Once, after app 'ready' (powerMonitor and window events need it). */
@@ -153,7 +186,16 @@ export class AppSyncManager {
     });
     const syncHost = createElectronSyncHost({ ...deps, firstLaunchMs: () => identity.firstLaunchMs, logger });
     const focus = createFocusTracker(syncHost.clock, logger);
-    const sessionHost = createElectronSessionHost(syncHost, { backend: deps.auth, settings: deps.settings, busy: deps.busy, access: deps.access, focus, windows: deps.windows });
+    const sessionHost = createElectronSessionHost(syncHost, {
+      backend: deps.auth,
+      settings: deps.settings,
+      busy: deps.busy,
+      busyShare: (vaultKey, total) => this.busyShare(vaultKey, total),
+      // Each open gets the access of the vault it opens into (openPersonalVault).
+      access: deps.accessFor(deps.vault()),
+      focus,
+      windows: deps.windows,
+    });
     focus.onFocus(() => this.triggerFocus());
     sessionHost.power.onResume(() => this.triggerFocus());
     const lookup: LineageLookupDeps = {
@@ -199,7 +241,10 @@ export class AppSyncManager {
   async openPersonalVault(req: PersonalOpenRequest): Promise<PersonalOpenOutcome> {
     const s = this.requireStarted();
     // Refused before the try: the finally below would answer the running open's waits.
-    if (this.slot.isOpening()) throw new Error(OPEN_IN_PROGRESS_MESSAGE);
+    if (this.vaults.isOpening()) throw new Error(OPEN_IN_PROGRESS_MESSAGE);
+    const vault = this.deps.vault();
+    const current = this.held;
+    if (current !== null && !current.runtime.isSoftLocked()) throw new Error(VAULT_ALREADY_OPEN_MESSAGE);
     const input: OpenPersonalVaultInput = {
       path: requireString(req.path, 'vault path'),
       password: req.password,
@@ -210,18 +255,19 @@ export class AppSyncManager {
       recoverWorkingCopy: req.recoverWorkingCopy === true,
     };
     const openDeps: OpenDeps = {
-      host: s.sessionHost,
+      host: { ...s.sessionHost, access: this.deps.accessFor(vault) },
       config: s.identity.config,
       progress: this.progress(),
       incarnations: s.identity.incarnations,
       tickets: this.tickets,
       collaborators: devLimitCollaborators(s.devLimit),
       ignoreOwnerTag: s.ignoreOwnerTag,
+      isOpenHere: (lineageId) => this.vaults.isHeldOpen(lineageId),
     };
     try {
-      const opened = await this.slot.open(() => (this.isEnabled() ? openPersonalVault(input, openDeps) : openInPlace(input, openDeps)));
-      this.openedPath = path.resolve(input.path);
-      this.followBinding(opened);
+      const held = await this.vaults.open(vault, input.path, () => (this.isEnabled() ? openPersonalVault(input, openDeps) : openInPlace(input, openDeps)));
+      const opened = held.opened;
+      this.followBinding(held);
       return { lineageId: opened.lineageId, shared: opened.shared, engine: opened.engine !== null, firstCyclePending: opened.firstCyclePending };
     } finally {
       this.releaseContinueWaiters();
@@ -229,47 +275,69 @@ export class AppSyncManager {
   }
 
   /**
-   * 6.4 lock: final cycle (3 s), presence closed, release, W closed (ConduitVault.lock). An open
-   * in progress is cancelled and closed first; a displaced save in progress is awaited.
+   * 6.4 lock of the selected vault: final cycle (3 s), presence closed, release, W closed
+   * (ConduitVault.lock). An open in progress is cancelled and closed first; a displaced save in
+   * progress is awaited. Other open vaults stay open.
    */
   async lock(): Promise<void> {
     this.tickets.clear();
-    await this.slot.close('lock');
+    await this.vaults.lockSelected(this.deps.vault());
     this.logger.info(`${SYNC_LOG_PREFIX} vault locked`);
   }
 
+  /** The same lock for one open vault, by lineage id. */
+  async lockVault(lineageId: string): Promise<void> {
+    await this.vaults.lock(lineageId);
+    this.logger.info(`${SYNC_LOG_PREFIX} vault locked`);
+  }
+
+  /** Every open vault, and an open in progress. */
+  async lockAll(): Promise<void> {
+    this.tickets.clear();
+    await this.vaults.lockAll();
+    this.logger.info(`${SYNC_LOG_PREFIX} every vault locked`);
+  }
+
   /**
-   * 6.4 before-quit: the same flush and release, never longer than QUIT_FLUSH_CAP_MS. The focus
-   * tracker stays armed: a failed update install keeps the app running.
+   * 6.4 before-quit: the same flush and release for every open vault, never longer than
+   * QUIT_FLUSH_CAP_MS in all. The focus tracker stays armed: a failed update install keeps the
+   * app running.
    */
   async quit(): Promise<void> {
     this.tickets.clear();
-    if (!this.slot.isBusy()) return;
-    let timer: NodeJS.Timeout | undefined;
-    const cap = new Promise<'cap'>((resolve) => {
-      timer = setTimeout(() => resolve('cap'), QUIT_FLUSH_CAP_MS);
-    });
-    try {
-      const res = await Promise.race([this.slot.close('quit'), cap]);
-      if (res === 'cap') this.logger.warn(`${SYNC_LOG_PREFIX} quit flush hit its cap; unsynced changes publish at the next unlock`);
-    } finally {
-      clearTimeout(timer);
-    }
+    const res = await this.vaults.quit(QUIT_FLUSH_CAP_MS);
+    if (res === 'cap') this.logger.warn(`${SYNC_LOG_PREFIX} quit flush hit its cap; unsynced changes publish at the next unlock, unreleased leases expire`);
   }
 
-  /** Opening, closing, open or soft-locked: a lock must run and before-quit must flush. */
+  /** Any vault opening, closing, open or soft-locked: a lock must run and before-quit must flush. */
   hasSession(): boolean {
-    return this.slot.isBusy();
+    return this.vaults.isBusy();
+  }
+
+  /** The selected vault is open or soft-locked, or an open (into it) is running. */
+  hasSelectedSession(): boolean {
+    return this.vaults.isOpening() || this.held !== null;
   }
 
   isOpening(): boolean {
-    return this.slot.isOpening();
+    return this.vaults.isOpening();
   }
 
-  /** Signed out while a vault is open: release the lease; owner claims apply from now on. */
+  /** Every open or soft-locked personal vault, in the order opened, with its file as it is now. */
+  heldVaults(): readonly { readonly lineageId: string; readonly vault: PersonalVaultObject; readonly path: string }[] {
+    return this.vaults.list().map((h) => ({ lineageId: h.lineageId, vault: h.vault, path: this.pathOf(h) }));
+  }
+
+  /** The open or soft-locked vault of this file, if any. */
+  heldForPath(vaultPath: string): { readonly lineageId: string; readonly vault: PersonalVaultObject; readonly path: string } | null {
+    const target = path.resolve(vaultPath);
+    return this.heldVaults().find((h) => h.path === target) ?? null;
+  }
+
+  /** Signed out while vaults are open: release every lease; owner claims apply from now on. */
   async signedOut(): Promise<void> {
     this.tickets.clear();
-    await this.opened?.runtime.signedOut();
+    await Promise.all(this.vaults.list().map((h) => h.opened.runtime.signedOut()));
   }
 
   // ---------- Current vault ----------
@@ -371,18 +439,29 @@ export class AppSyncManager {
   // ---------- Waits and session answers ----------
 
   /** [Open now]: ends a stale-file wait, or continues a first-open wait (G1). */
-  openNow(): void {
-    if (this.slot.isOpening()) this.releaseContinueWaiters();
-    else this.opened?.runtime.openNow();
+  openNow(lineageId?: string): void {
+    if (lineageId === undefined && this.vaults.isOpening()) this.releaseContinueWaiters();
+    else this.runtimeOf(lineageId)?.openNow();
   }
 
-  async stopWaiting(deviceId: unknown): Promise<void> {
-    await this.runtime().stopWaiting(requireString(deviceId, 'device'));
+  async stopWaiting(deviceId: unknown, lineageId?: string): Promise<void> {
+    await this.requireRuntime(lineageId).stopWaiting(requireString(deviceId, 'device'));
   }
 
-  /** 6.8 reconnect conflict: [Use here instead] or [Lock here]. */
-  async answerConflict(choice: ConflictChoice): Promise<void> {
-    await this.runtime().answerConflict(choice);
+  /** 6.8 reconnect conflict of the vault that raised it (default: the selected one): [Use here instead] or [Lock here]. */
+  async answerConflict(choice: ConflictChoice, lineageId?: string): Promise<void> {
+    await this.requireRuntime(lineageId).answerConflict(choice);
+  }
+
+  private runtimeOf(lineageId?: string): PersonalVaultRuntime | null {
+    if (lineageId === undefined) return this.opened?.runtime ?? null;
+    return this.vaults.get(lineageId)?.opened.runtime ?? null;
+  }
+
+  private requireRuntime(lineageId?: string): PersonalVaultRuntime {
+    const runtime = this.runtimeOf(lineageId);
+    if (runtime === null) throw new Error(SYNC_NOT_RUNNING_MESSAGE);
+    return runtime;
   }
 
   // ---------- Turning sync off (5.11; support only, no UI) ----------
@@ -425,8 +504,9 @@ export class AppSyncManager {
 
   /** vault_rename on an engine-managed vault: renames S only and rebinds; returns the new path. */
   async renameShared(newFileName: string): Promise<string> {
+    const held = this.held;
     const sharedPath = await renameEngineShared(this.engineVault(), newFileName);
-    this.openedPath = sharedPath;
+    if (held !== null) this.movedTo.set(held.lineageId, sharedPath);
     return sharedPath;
   }
 
@@ -437,14 +517,22 @@ export class AppSyncManager {
 
   // ---------- Internals ----------
 
-  private followBinding(opened: OpenedPersonalVault): void {
-    const binding = opened.engine?.parts().binding;
+  private followBinding(held: Held): void {
+    const binding = held.opened.engine?.parts().binding;
     if (!binding) return;
-    followSharedPath(binding, () => (this.opened === opened ? this.openedPath : null), (change) => {
-      this.openedPath = change.to;
+    const current = (): string | null => (this.vaults.get(held.lineageId) === held ? this.pathOf(held) : null);
+    followSharedPath(binding, current, (change) => {
+      this.movedTo.set(held.lineageId, change.to);
       this.logger.info(`${SYNC_LOG_PREFIX} the open vault's shared file moved`, { file: path.basename(change.to) });
-      this.deps.onSharedPathChanged?.(change);
+      this.deps.onSharedPathChanged?.(change, held.vault);
     }, this.logger);
+  }
+
+  /** This vault's part of the device's busy count (the server adds up a device's vaults). */
+  private busyShare(vaultKey: string, total: BusyReport): BusyReport {
+    const records = this.deps.busyRecords?.() ?? [];
+    const vaults = this.heldVaults().map((h) => ({ key: h.lineageId, ref: { kind: 'personal' as const, vaultId: h.lineageId } }));
+    return busyShare(vaultKey, total, vaults, records);
   }
 
   private requireStarted(): Started {
@@ -456,14 +544,16 @@ export class AppSyncManager {
   }
 
   private triggerFocus(): void {
-    if (this.isEngineManaged()) this.opened?.engine?.trigger('focus');
+    for (const h of this.vaults.list()) {
+      if (!h.runtime.isSoftLocked()) h.opened.engine?.trigger('focus');
+    }
   }
 
   private progress(): OpenProgress {
     return {
       waiting: (state: WaitingState | null) => sendToAll(this.deps.windows ?? allWindows, this.logger, OPEN_WAITING_EVENT, { waiting: state }),
       continueRequested: () => new Promise<void>((resolve) => this.continueWaiters.push(resolve)),
-      cancelRequested: () => this.slot.cancelRequested(),
+      cancelRequested: () => this.vaults.cancelRequested(),
     };
   }
 

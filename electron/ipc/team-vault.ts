@@ -10,7 +10,6 @@ import { AppState } from '../services/state.js';
 import { logAudit } from '../services/audit.js';
 import { updateLastVaultContext } from './settings.js';
 import { lockTeamVault } from './vault-locks.js';
-import { lockPersonalVault } from './vault-lock-flow.js';
 
 const TEAM_VAULT_ID_REQUIRED_MESSAGE = 'Choose a team vault to open.';
 
@@ -20,19 +19,9 @@ function requireTeamVaultId(args: unknown): string {
   return id;
 }
 
-/**
- * The window shows one vault until it can show several, so a team vault that opened replaces
- * the personal vault in main too, and sessions of a vault no longer open close. If the personal
- * vault cannot be locked, the team vault closes again instead of both staying open.
- */
-async function showOnlyTeamVault(state: AppState): Promise<void> {
-  try {
-    await lockPersonalVault(state);
-    await state.closeSessionsOf([]);
-  } catch (err) {
-    await lockTeamVault(state);
-    throw err;
-  }
+function optionalTeamVaultId(args: unknown): string | null {
+  const id = (args as { teamVaultId?: unknown } | null | undefined)?.teamVaultId;
+  return typeof id === 'string' && id !== '' ? id : null;
 }
 
 export function registerTeamVaultHandlers(): void {
@@ -54,10 +43,9 @@ export function registerTeamVaultHandlers(): void {
   });
 
   ipcMain.handle('team_vault_open', async (_e, args: unknown) => {
+    // Opening a team vault never closes another vault or its sessions.
     const teamVaultId = requireTeamVaultId(args);
-    await state.closeAllSessions();
     const vault = await mgr.openTeamVault(teamVaultId);
-    await showOnlyTeamVault(state);
     updateLastVaultContext('team', teamVaultId);
 
     logAudit(state, {
@@ -71,8 +59,8 @@ export function registerTeamVaultHandlers(): void {
     };
   });
 
-  ipcMain.handle('team_vault_close', async () => {
-    await lockTeamVault(state);
+  ipcMain.handle('team_vault_close', async (_e, args?: unknown) => {
+    await lockTeamVault(state, optionalTeamVaultId(args) ?? mgr.getActiveVaultId());
     return { success: true };
   });
 

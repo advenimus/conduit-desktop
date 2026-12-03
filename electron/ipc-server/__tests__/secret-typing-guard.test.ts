@@ -5,6 +5,7 @@ import { ApprovalQueue } from '../../services/approval-queue.js';
 import { SessionRegistry, externalAgent, type SessionRecord, type SessionVault } from '../../services/session-record.js';
 import { successResponse } from '../ipc-response.js';
 
+
 const ASSET = '10000000-0000-4000-8000-000000000001';
 const OTHER_ASSET = '10000000-0000-4000-8000-000000000002';
 const WEB_ASSET = '10000000-0000-4000-8000-000000000003';
@@ -54,11 +55,12 @@ function setup() {
   const pages = new Map<string, string>();
   const sessions = new SessionRegistry();
   const approvals = new ApprovalQueue();
+  const selected = { isUnlocked: (): boolean => true };
   const state = {
     getActiveVault: () => vault,
-    vault: { isUnlocked: (): boolean => true },
+    vault: selected,
     currentVaultPath: '/data/Work.conduit',
-    openVaults: { list: (kind?: string): { id: string }[] => (kind === 'team' ? [] : [{ id: 'lin-work' }]) },
+    openVaults: { list: (kind?: string): { id: string; vault: unknown }[] => (kind === 'team' ? [] : [{ id: 'lin-work', vault: selected }]) },
     teamVaultManager: { getActiveVaultId: (): string | null => null, getActiveVaultName: (): string | null => null },
     mcpConnections: sessions,
     webManager: {
@@ -463,7 +465,7 @@ describe('secret typing rule in the guard', () => {
     it('asks when another personal vault is open now, even at the same file path', async () => {
       const s = setup();
       s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
-      s.state.openVaults.list = (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-home' }]);
+      s.state.openVaults.list = (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-home', vault: s.state.vault }]);
       expect(await typeIntoS(s)).toBe('asked');
     });
 

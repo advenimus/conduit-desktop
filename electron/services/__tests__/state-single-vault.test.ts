@@ -12,6 +12,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false, ge
 
 const { AppState } = await import('../state.js');
 const { SessionRegistry, MANUAL, externalAgent } = await import('../session-record.js');
+const { OpenVaultRegistry } = await import('../open-vaults.js');
 
 type Vault = { name: string; lock: () => void; isUnlocked: () => boolean };
 
@@ -32,14 +33,26 @@ function record(id: string, origin: SessionOrigin) {
 }
 
 /** The AppState members closeAllSessions, getActiveVault and switchVault read. */
-function fakeState(opts: { team?: Vault | null; personal?: Vault; syncOpen?: boolean; syncOpening?: boolean } = {}) {
+interface Held {
+  readonly lineageId: string;
+  readonly vault: Vault;
+  readonly path: string;
+}
+
+function fakeState(opts: { team?: Vault | null; personal?: Vault; syncOpening?: boolean; held?: Held[] } = {}) {
   const calls: string[] = [];
+  const held = opts.held ?? [];
   const state = {
     calls,
     vault: opts.personal ?? vault('personal'),
     currentVaultPath: '/vaults/mine.conduit',
+    openVaults: new OpenVaultRegistry<Vault>(),
     teamVaultManager: { getActiveVault: () => opts.team ?? null },
-    appSync: { isOpen: () => opts.syncOpen ?? false, isOpening: () => opts.syncOpening ?? false },
+    appSync: {
+      isOpening: () => opts.syncOpening ?? false,
+      heldVaults: () => held,
+      heldForPath: (p: string) => held.find((h) => h.path === p) ?? null,
+    },
     mcpConnections: new SessionRegistry(),
     sessions: new Map([['s1', { id: 's1' }]]),
     terminalManager: { dispose: () => calls.push('terminals') },
@@ -90,22 +103,60 @@ describe('single-vault rule: one active vault (changes when several vaults can b
     expect(s.mcpConnections.size).toBe(0);
   });
 
-  it('switching to another personal vault file is refused while the sync slot holds a vault', () => {
-    for (const busy of [{ syncOpen: true }, { syncOpening: true }]) {
-      const personal = vault('personal');
-      const s = fakeState({ personal, ...busy });
-      expect(() => AppState.prototype.switchVault.call(as(s), '/vaults/other.conduit')).toThrow('Lock the open vault before switching');
-      expect(s.vault).toBe(personal);
-      expect(personal.locked).toBe(false);
-    }
+});
+
+describe('several personal vaults open (replaces: switching is refused while a vault is open, and locks the old one)', () => {
+  it('switching to another vault file while one is open keeps it open; the other file is selected with no vault in front', () => {
+    const personal = vault('personal');
+    const s = fakeState({ personal, held: [{ lineageId: 'lineage-1', vault: personal, path: '/vaults/mine.conduit' }] });
+    s.openVaults.open({ id: 'lineage-1', kind: 'personal', vault: personal });
+    AppState.prototype.switchVault.call(as(s), '/vaults/other.conduit');
+    expect(personal.locked).toBe(false);
+    expect(s.vault).not.toBe(personal);
+    expect(s.currentVaultPath).toBe('/vaults/other.conduit');
+    expect(s.openVaults.activeId()).toBeNull();
   });
 
-  it('switching replaces the one personal vault: the old one is locked and the path follows', () => {
+  it('switching to the file of an open vault selects that vault and brings it to front', () => {
+    const a = vault('A');
+    const b = vault('B', false);
+    const s = fakeState({ personal: b, held: [{ lineageId: 'lineage-a', vault: a, path: '/vaults/A.conduit' }] });
+    s.openVaults.open({ id: 'lineage-a', kind: 'personal', vault: a });
+    s.openVaults.activate(null);
+    AppState.prototype.switchVault.call(as(s), '/vaults/A.conduit');
+    expect(s.vault).toBe(a);
+    expect(s.currentVaultPath).toBe('/vaults/A.conduit');
+    expect(s.openVaults.activeId()).toBe('lineage-a');
+    expect(a.locked).toBe(false);
+  });
+
+  it('switching is refused while an unlock runs (it opens into the selected vault)', () => {
+    const personal = vault('personal');
+    const s = fakeState({ personal, syncOpening: true });
+    expect(() => AppState.prototype.switchVault.call(as(s), '/vaults/other.conduit')).toThrow('The vault is still opening. Wait for it to finish.');
+    expect(s.vault).toBe(personal);
+  });
+
+  it('switching away from a vault that is not open locks it, as before', () => {
     const personal = vault('personal');
     const s = fakeState({ personal });
     AppState.prototype.switchVault.call(as(s), '/vaults/other.conduit');
     expect(personal.locked).toBe(true);
-    expect(s.vault).not.toBe(personal);
     expect(s.currentVaultPath).toBe('/vaults/other.conduit');
+  });
+
+  it('an open vault, personal or team, can be brought to front; a personal one becomes the selected vault', () => {
+    const a = vault('A');
+    const s = fakeState({ personal: vault('B'), held: [{ lineageId: 'lineage-a', vault: a, path: '/vaults/A.conduit' }] });
+    s.openVaults.open({ id: 'lineage-a', kind: 'personal', vault: a });
+    s.openVaults.open({ id: 'tv-1', kind: 'team', vault: vault('team') });
+    AppState.prototype.selectOpenVault.call(as(s), 'lineage-a');
+    expect(s.vault).toBe(a);
+    expect(s.currentVaultPath).toBe('/vaults/A.conduit');
+    expect(s.openVaults.activeId()).toBe('lineage-a');
+    AppState.prototype.selectOpenVault.call(as(s), 'tv-1');
+    expect(s.openVaults.activeId()).toBe('tv-1');
+    expect(s.vault).toBe(a);
+    expect(() => AppState.prototype.selectOpenVault.call(as(s), 'nope')).toThrow('This vault is not open.');
   });
 });

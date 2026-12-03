@@ -18,6 +18,9 @@ const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest, sessionClaims } = await import('../agent-sessions.js');
 const { openRdpSession, openSshSession } = await import('../open-session.js');
 
+/** The selected personal vault: its registry entry is the vault the tools act on. */
+const SELECTED = { isUnlocked: (): boolean => true };
+
 const A = { id: 'agent-a', pid: 101, client: 'claude-code' };
 const B = { id: 'agent-b', pid: 202, client: 'codex-mcp-client' };
 
@@ -38,8 +41,8 @@ function fakeState() {
     rdp,
     mcpConnections,
     currentVaultPath: '/vaults/mine.conduit',
-    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine' }]) },
-    vault: { isUnlocked: () => true },
+    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine', vault: SELECTED }]) },
+    vault: SELECTED,
     teamVaultManager: { getActiveVaultId: () => null },
     getActiveVault: () => ({
       isUnlocked: () => true,

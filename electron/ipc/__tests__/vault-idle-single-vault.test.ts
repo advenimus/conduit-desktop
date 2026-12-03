@@ -13,7 +13,11 @@ const state = {
   teamOpen: false,
   vault: { isUnlocked: () => state.personalUnlocked },
   appSync: { hasSession: () => state.personalUnlocked },
-  teamVaultManager: { getActiveVault: () => (state.teamOpen ? {} : null), getActiveVaultId: () => (state.teamOpen ? 'tv-1' : null) },
+  teamVaultManager: {
+    getActiveVault: () => (state.teamOpen ? {} : null),
+    getActiveVaultId: () => (state.teamOpen ? 'tv-1' : null),
+    openVaultIds: () => (state.teamOpen ? ['tv-1'] : []),
+  },
 };
 
 vi.mock('electron', () => ({ powerMonitor }));

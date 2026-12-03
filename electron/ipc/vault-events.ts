@@ -16,6 +16,8 @@ export interface UnlockedEvent {
 
 export interface LockedEvent {
   readonly cause: LockCause;
+  /** The files of the personal vaults that locked. */
+  readonly paths: readonly string[];
 }
 
 type Listener<E> = (event: E) => void;

@@ -65,13 +65,15 @@ describe('a team vault that fails to open', () => {
   });
 });
 
-describe('two team vault opens that overlapped', () => {
-  it('the vault the later open replaced is locked, not left running', () => {
+describe('a second team vault that opens', () => {
+  it('opens beside the first, which stays open with its cloud lock', () => {
     const first = fakeVault();
-    const { mgr } = managerHolding(first);
+    const { mgr, lock, registry } = managerHolding(first);
     (mgr as unknown as { holdOpen(v: object, id: string, n: string, t: string): void }).holdOpen(fakeVault(), 'tv-2', 'Office', 'org-1');
-    expect(first.locked).toBe(true);
+    expect(first.locked).toBe(false);
+    expect(lock.releaseCloudLock).not.toHaveBeenCalled();
     expect(mgr.getActiveVaultId()).toBe('tv-2');
+    expect(registry.list().map((o) => o.id)).toEqual(['tv-1', 'tv-2']);
   });
 });
 

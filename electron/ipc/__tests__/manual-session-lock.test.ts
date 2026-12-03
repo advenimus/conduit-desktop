@@ -72,6 +72,7 @@ function fakeState() {
     commandExecutor: { closeAll: () => closed.push('commands'), close: (id: string) => void closed.push(id) },
     teamVaultManager: {
       getActiveVaultId: () => (openVaults.get('tv-clinic') ? 'tv-clinic' : null),
+      openVaultIds: () => (openVaults.get('tv-clinic') ? ['tv-clinic'] : []),
       closeTeamVault: () => void openVaults.close('tv-clinic'),
     },
     vault: { isUnlocked: () => true, lock: () => undefined, setOnMutation: () => undefined, getFilePath: () => '/vaults/mine.conduit' },
@@ -81,7 +82,12 @@ function fakeState() {
     vaultWatcher: null,
     currentMasterPassword: null,
     personalLockReason: null,
-    appSync: { hasSession: () => true, lock: async () => void openVaults.close('lin-A') },
+    appSync: {
+      hasSession: () => true,
+      hasSelectedSession: () => true,
+      heldVaults: () => openVaults.list('personal').map((o) => ({ lineageId: o.id, vault: s.vault, path: '/vaults/mine.conduit' })),
+      lock: async () => void openVaults.close('lin-A'),
+    },
   };
   const bound = s as unknown as AppStateType;
   Object.assign(s, {

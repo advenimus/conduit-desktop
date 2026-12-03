@@ -1,6 +1,27 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { MANUAL, SessionRegistry, commandSessionRecord, webSessionRecord, type SessionRecord } from '../session-record.js';
+import { MANUAL, SessionRegistry, commandSessionRecord, openVaultOf, webSessionRecord, type SessionRecord } from '../session-record.js';
+
+describe('openVaultOf: the vault a new session is recorded against', () => {
+  const a = { isUnlocked: () => true };
+  const b = { isUnlocked: () => true };
+  const state = (selected: { isUnlocked(): boolean }, team: string | null = null) => ({
+    vault: selected,
+    teamVaultManager: { getActiveVaultId: () => team },
+    openVaults: { list: () => [{ id: 'lineage-a', vault: a }, { id: 'lineage-b', vault: b }] },
+  });
+
+  it('with several personal vaults open, the selected one, never simply the first', () => {
+    expect(openVaultOf(state(b))).toEqual({ kind: 'personal', vaultId: 'lineage-b' });
+    expect(openVaultOf(state(a))).toEqual({ kind: 'personal', vaultId: 'lineage-a' });
+  });
+
+  it('the team vault in front wins; a selected vault that is not open, or locked, gives none', () => {
+    expect(openVaultOf(state(b, 'tv-1'))).toEqual({ kind: 'team', vaultId: 'tv-1' });
+    expect(openVaultOf(state({ isUnlocked: () => true }))).toBeNull();
+    expect(openVaultOf(state({ isUnlocked: () => false }))).toBeNull();
+  });
+});
 
 const origin = { vault: null, entryId: null, openedBy: MANUAL };
 const shell: SessionRecord = {

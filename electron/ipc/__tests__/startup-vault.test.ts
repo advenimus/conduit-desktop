@@ -96,7 +96,7 @@ vi.mock('../vault-lock-flow.js', () => ({
   lockPersonalVault: async (_s: unknown, cause: 'window-close' | 'other' = 'other') => {
     if (fakeState.currentMasterPassword === null) return false;
     fakeState.currentMasterPassword = null;
-    events.emitPersonalLocked({ cause });
+    events.emitPersonalLocked({ cause, paths: [fakeState.currentVaultPath] });
     return true;
   },
 }));

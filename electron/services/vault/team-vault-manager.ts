@@ -44,17 +44,24 @@ export interface TeamVaultMemberInfo {
 
 // ---------- Manager ----------
 
+interface OpenTeamVault {
+  readonly vault: ConduitVault;
+  sync: TeamSyncService | null;
+  name: string | null;
+  readonly teamId: string;
+}
+
 export class TeamVaultManager {
   private authService: AuthService;
   private vaultLock: VaultLockService | null = null;
-  private activeSync: TeamSyncService | null = null;
-  private activeVault: ConduitVault | null = null;
-  private activeVaultId: string | null = null;
-  private activeVaultName: string | null = null;
-  private activeTeamId: string | null = null;
-  private readonly closedListeners: Array<() => void> = [];
+  /** Every open team vault by id, each with its own sync (and cloud lock in VaultLockService). */
+  private readonly open = new Map<string, OpenTeamVault>();
+  private readonly closedListeners: Array<(vaultId: string) => void> = [];
 
-  /** The single slot above stays until every caller names its vault; the registry follows it. */
+  /**
+   * The "active" getters answer for the team vault in front of the user (the registry's active
+   * vault, when it is a team vault) until every caller names its vault.
+   */
   constructor(authService: AuthService, private readonly openVaults = new OpenVaultRegistry<ConduitVault>()) {
     this.authService = authService;
   }
@@ -64,29 +71,50 @@ export class TeamVaultManager {
     this.vaultLock = lockService;
   }
 
-  /** Get the currently open team vault's ID (null if none open). */
+  /** The team vault in front of the user (null when none is, or a personal vault is). */
   getActiveVaultId(): string | null {
-    return this.activeVaultId;
+    const id = this.openVaults.activeId();
+    return id !== null && this.open.has(id) ? id : null;
   }
 
-  /** The open team vault's name as the user sees it (null if none open). */
+  private active(): OpenTeamVault | null {
+    const id = this.getActiveVaultId();
+    return id === null ? null : (this.open.get(id) ?? null);
+  }
+
+  /** The team vault in front's name as the user sees it (null if none). */
   getActiveVaultName(): string | null {
-    return this.activeVaultName;
+    return this.active()?.name ?? null;
   }
 
-  /** Get the team ID for the currently open team vault (null if none open). */
+  /** The team of the team vault in front (null if none). */
   getActiveTeamId(): string | null {
-    return this.activeTeamId;
+    return this.active()?.teamId ?? null;
   }
 
-  /** Get the currently open team vault instance (null if none open). */
+  /** The team vault in front (null if none). */
   getActiveVault(): ConduitVault | null {
-    return this.activeVault;
+    return this.active()?.vault ?? null;
   }
 
-  /** Get the currently active team sync service. */
+  /** The sync of the team vault in front. */
   getActiveSync(): TeamSyncService | null {
-    return this.activeSync;
+    return this.active()?.sync ?? null;
+  }
+
+  /** An open team vault, in front or not (null when it is not open). */
+  vaultOf(vaultId: string): ConduitVault | null {
+    return this.open.get(vaultId)?.vault ?? null;
+  }
+
+  /** The team of an open team vault (null when it is not open). */
+  teamIdOf(vaultId: string): string | null {
+    return this.open.get(vaultId)?.teamId ?? null;
+  }
+
+  /** Every open team vault, in the order opened. */
+  openVaultIds(): string[] {
+    return [...this.open.keys()];
   }
 
   /**
@@ -236,8 +264,12 @@ export class TeamVaultManager {
    * 5. Start TeamSyncService
    */
   async openTeamVault(teamVaultId: string): Promise<ConduitVault> {
-    // Reopening the open vault starts over; another open vault stays open until this one is ready.
-    if (this.activeVaultId === teamVaultId) this.closeTeamVault();
+    // An open vault is never held twice: opening it again brings it to front. Other vaults stay open.
+    const held = this.open.get(teamVaultId);
+    if (held !== undefined) {
+      this.openVaults.activate(teamVaultId);
+      return held.vault;
+    }
     try {
       return await this.openAndHold(teamVaultId);
     } catch (err) {
@@ -247,7 +279,7 @@ export class TeamVaultManager {
   }
 
   private releaseLockOfFailedOpen(teamVaultId: string): void {
-    if (!this.vaultLock?.holds(teamVaultId) || this.activeVaultId === teamVaultId) return;
+    if (!this.vaultLock?.holds(teamVaultId) || this.open.has(teamVaultId)) return;
     this.vaultLock.releaseCloudLock(teamVaultId).catch((err) => {
       console.warn('[team-vault] Failed to release cloud lock after a failed open:', err);
     });
@@ -409,8 +441,7 @@ export class TeamVaultManager {
         syncService.onMutation(mutation);
       });
 
-      this.holdOpen(vault, teamVaultId, typeof vaultRow.name === 'string' ? vaultRow.name : null, vaultRow.team_id as string);
-      this.activeSync = syncService;
+      this.holdOpen(vault, teamVaultId, typeof vaultRow.name === 'string' ? vaultRow.name : null, vaultRow.team_id as string, syncService);
 
       return vault;
     } finally {
@@ -419,57 +450,50 @@ export class TeamVaultManager {
     }
   }
 
-  /** The one slot: the vault it held before (or an overlapping open's) is closed, not dropped. */
-  private holdOpen(vault: ConduitVault, id: string, name: string | null, teamId: string): void {
-    this.closeHeld({ releaseCloudLock: this.activeVaultId !== id });
+  /**
+   * Holds an opened vault beside the others and brings it to front. Two overlapping opens of the
+   * same vault: the earlier one is closed, not dropped, and the later keeps the cloud lock both took.
+   */
+  private holdOpen(vault: ConduitVault, id: string, name: string | null, teamId: string, sync: TeamSyncService | null = null): void {
+    if (this.open.has(id)) this.closeHeld(id, { releaseCloudLock: false, notify: false });
+    this.open.set(id, { vault, sync, name, teamId });
     this.openVaults.open({ id, kind: 'team', vault, name, teamId });
-    this.activeVault = vault;
-    this.activeVaultId = id;
-    this.activeVaultName = name;
-    this.activeTeamId = teamId;
   }
 
-  /** Called after an open team vault is locked and closed. */
-  onClosed(listener: () => void): void {
+  /** Called with the vault id after an open team vault is locked and closed. */
+  onClosed(listener: (vaultId: string) => void): void {
     this.closedListeners.push(listener);
   }
 
-  /** Close the currently open team vault. */
-  closeTeamVault(): void {
-    this.closeHeld({ releaseCloudLock: true });
+  /** Close one open team vault; with no id, the one in front. Other team vaults stay open. */
+  closeTeamVault(vaultId: string | null = this.getActiveVaultId()): void {
+    if (vaultId !== null) this.closeHeld(vaultId, { releaseCloudLock: true, notify: true });
   }
 
-  /** The same vault opened twice at once shares one cloud lock: the later open keeps it. */
-  private closeHeld(opts: { releaseCloudLock: boolean }): void {
-    const wasOpen = this.activeVaultId !== null;
-    if (this.activeSync) {
-      this.activeSync.stop();
-      this.activeSync = null;
-    }
+  /** Close every open team vault. */
+  closeAllTeamVaults(): void {
+    for (const id of this.openVaultIds()) this.closeTeamVault(id);
+  }
 
-    if (this.activeVault) {
-      this.activeVault.lock();
-      this.activeVault = null;
-    }
-
-    // Release any held cloud lock
-    if (opts.releaseCloudLock && this.activeVaultId && this.vaultLock) {
-      this.vaultLock.releaseCloudLock(this.activeVaultId).catch((err) => {
+  private closeHeld(id: string, opts: { releaseCloudLock: boolean; notify: boolean }): void {
+    const held = this.open.get(id);
+    if (held === undefined) return;
+    this.open.delete(id);
+    held.sync?.stop();
+    held.vault.lock();
+    if (opts.releaseCloudLock && this.vaultLock) {
+      this.vaultLock.releaseCloudLock(id).catch((err) => {
         console.warn('[team-vault] Failed to release cloud lock on close:', err);
       });
     }
-
-    if (this.activeVaultId !== null) this.openVaults.close(this.activeVaultId);
-    this.activeVaultId = null;
-    this.activeVaultName = null;
-    this.activeTeamId = null;
-    if (wasOpen) this.notifyClosed();
+    this.openVaults.close(id);
+    if (opts.notify) this.notifyClosed(id);
   }
 
-  private notifyClosed(): void {
+  private notifyClosed(vaultId: string): void {
     for (const listener of this.closedListeners) {
       try {
-        listener();
+        listener(vaultId);
       } catch (err) {
         console.error('[team-vault] a close listener failed', { name: err instanceof Error ? err.name : 'Error' });
       }
@@ -731,7 +755,8 @@ export class TeamVaultManager {
     await this.requireVaultAdmin(db, teamVaultId, userId);
 
     // Ensure the vault is currently open
-    if (this.activeVaultId !== teamVaultId || !this.activeVault) {
+    const held = this.open.get(teamVaultId);
+    if (held === undefined) {
       throw new Error('Vault must be open to rotate keys');
     }
 
@@ -788,7 +813,7 @@ export class TeamVaultManager {
       }
 
       // All prerequisite data validated — now rekey the local vault
-      this.activeVault.rekey(newVek);
+      held.vault.rekey(newVek);
 
       // Post-rekey cloud operations: wrap and upload
       try {
@@ -839,23 +864,22 @@ export class TeamVaultManager {
 
       // Restart sync with new VEK (skip initial reconcile — we must upload first
       // to replace old-VEK cloud data before downloading anything).
-      if (this.activeSync) {
-        this.activeSync.stop();
-      }
-      this.activeSync = new TeamSyncService(this.authService);
-      this.activeSync.start(this.activeVault, newVek, teamVaultId, true);
+      held.sync?.stop();
+      const sync = new TeamSyncService(this.authService);
+      held.sync = sync;
+      sync.start(held.vault, newVek, teamVaultId, true);
 
-      this.activeVault.setOnMutation((mutation) => {
-        this.activeSync?.onMutation(mutation);
+      held.vault.setOnMutation((mutation) => {
+        held.sync?.onMutation(mutation);
       });
 
       // Force re-upload ALL entries/folders encrypted with the new VEK.
       // This replaces the old cloud data (encrypted with old VEK) so
       // other members can decrypt with their new key wraps.
-      await this.activeSync.forceUploadAll();
+      await sync.forceUploadAll();
 
       // Now safe to reconcile (cloud data is encrypted with new VEK)
-      await this.activeSync.syncNow();
+      await sync.syncNow();
     } finally {
       newVek.fill(0);
     }
@@ -1000,8 +1024,9 @@ export class TeamVaultManager {
       .eq('id', teamVaultId);
 
     if (error) throw new Error(`Failed to rename vault: ${error.message}`);
-    if (this.activeVaultId === teamVaultId) {
-      this.activeVaultName = trimmed;
+    const held = this.open.get(teamVaultId);
+    if (held !== undefined) {
+      held.name = trimmed;
       if (this.openVaults.get(teamVaultId) !== null) this.openVaults.rename(teamVaultId, trimmed);
     }
   }

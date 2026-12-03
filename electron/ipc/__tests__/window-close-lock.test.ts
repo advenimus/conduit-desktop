@@ -39,6 +39,7 @@ function teamOnlyState() {
     commandExecutor: { closeAll: () => closed.push('commands'), close: () => undefined },
     teamVaultManager: {
       getActiveVaultId: () => (teamOpen ? 'tv-1' : null),
+      openVaultIds: () => (teamOpen ? ['tv-1'] : []),
       closeTeamVault: () => {
         closed.push('team vault');
         teamOpen = false;
