@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const audit = vi.hoisted(() => ({ logAudit: vi.fn() }));
-vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => false } }));
+vi.mock('electron', () => ({ safeStorage: { isAsyncEncryptionAvailable: async () => false } }));
 vi.mock('../../env-config.js', () => ({ getDataDir: () => '/nowhere' }));
 // No usable OS secret store here, so the store keeps records in memory and writes nothing.
-vi.mock('../../vault/auto-unlock-electron.js', () => ({ getAutoUnlockStore: () => ({ status: () => ({ usable: false }) }) }));
+vi.mock('../../vault/auto-unlock-electron.js', () => ({ getAutoUnlockStore: () => ({ status: async () => ({ usable: false }) }) }));
 vi.mock('../../audit.js', () => audit);
 
 const { activityViewer, installAgentActivitySink, readAgentActivity } = await import('../agent-activity.js');
@@ -62,11 +62,11 @@ describe('who sees agent activity', () => {
 });
 
 describe('the sink the socket server writes to', () => {
-  it('keeps every record and sends a team vault change to the team audit log', () => {
+  it('keeps every record and sends a team vault change to the team audit log', async () => {
     const state = fakeState({ teamId: 'tv-1' });
     installAgentActivitySink(state as unknown as AppState);
     writeAction(teamRecord('r1'));
-    expect(readAgentActivity(state as never, { vaultId: null, agent: null, offset: 0, limit: 10 }))
+    expect(await readAgentActivity(state as never, { vaultId: null, agent: null, offset: 0, limit: 10 }))
       .toMatchObject({ status: 'not_saved', skipped: 0, page: { total: 1, items: [{ id: 'r1' }] } });
     expect(audit.logAudit).toHaveBeenCalledWith(state, expect.objectContaining({ action: 'entry_delete', teamVaultId: 'tv-1' }));
   });

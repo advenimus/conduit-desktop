@@ -27,7 +27,7 @@ vi.mock('../settings.js', async (importOriginal) => ({
 }));
 vi.mock('../../services/vault/auto-unlock-electron.js', () => ({
   getAutoUnlockStore: () => ({
-    status: () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
+    status: async () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
     sealPassword: async (lineageId: string, _user: string | null, password: string) => {
       sealed.set(lineageId, password);
       return { ok: true };

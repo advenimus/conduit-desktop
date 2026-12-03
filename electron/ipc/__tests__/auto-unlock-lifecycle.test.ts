@@ -21,7 +21,7 @@ function fakeStore(): AutoUnlockStore & { entries: Map<string, { password: strin
   const s = {
     entries,
     sealResult: { ok: true } as SealResult,
-    status: () => ({ usable: true, reason: 'ok' as const, backend: 'keychain', storeName: 'system keychain' }),
+    status: async () => ({ usable: true, reason: 'ok' as const, backend: 'keychain', storeName: 'system keychain' }),
     dir: () => '/x',
     sealPassword: async (lineageId: string, userId: string | null, password: string, keep: readonly string[] = []) => {
       if (!s.sealResult.ok) {
@@ -32,7 +32,7 @@ function fakeStore(): AutoUnlockStore & { entries: Map<string, { password: strin
       entries.set(lineageId, { password, userId });
       return s.sealResult;
     },
-    readPassword: () => ({ kind: 'missing' as const }),
+    readPassword: async () => ({ kind: 'missing' as const }),
     hasEntry: (l: string) => entries.has(l),
     removeEntry: (l: string) => entries.delete(l),
     removeAll: () => {

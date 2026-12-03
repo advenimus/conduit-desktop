@@ -1,4 +1,4 @@
-// The website hands its verified session over a conduit:// link; the secret is kept in safeStorage.
+// The website hands its verified session over a conduit:// link; the secret is kept in the OS secure store.
 
 import { Account, AppwriteException, Client, type Models } from 'node-appwrite';
 import { net, safeStorage } from 'electron';
@@ -13,6 +13,7 @@ import { getDataDir, getEnvConfig, isLocalBackend } from '../env-config.js';
 import { AppState } from '../state.js';
 import { EndedLoginWatch, SESSION_ENDED_REASON } from './ended-login.js';
 import { checkCachedTier } from './tier-cache.js';
+import { readSessionFile, writeSessionFile } from './session-file.js';
 
 export interface AuthUser {
   id: string;
@@ -87,6 +88,8 @@ function authUserFrom(user: Models.User<Models.Preferences>): AuthUser {
 export class AuthService {
   private currentState: AuthState = { ...SIGNED_OUT };
   private readonly sessionFilePath: string;
+  /** Bumped by every save and delete of the session file; a save lands only if nothing came after it. */
+  private sessionFileTurn = 0;
   private initPromise: Promise<AuthState> | null = null;
   private hasLoggedNoSession = false;
   private stateChangeCallbacks: Array<(state: AuthState) => void> = [];
@@ -202,7 +205,7 @@ export class AuthService {
   }
 
   private async _doInitialize(): Promise<AuthState> {
-    const saved = this.loadPersistedSession();
+    const saved = await this.loadPersistedSession();
 
     if (!saved) {
       if (!this.hasLoggedNoSession) {
@@ -274,7 +277,7 @@ export class AuthService {
       return this.currentState;
     }
     const authUser = authUserFrom(user);
-    this.persistSession({ session_secret: this.sessionSecret!, expire: this.sessionExpire, user: authUser });
+    await this.persistSession({ session_secret: this.sessionSecret!, expire: this.sessionExpire, user: authUser });
     const profile = await this.fetchProfile(authUser.id);
     const confirmed = !!authUser.email_confirmed_at;
     this.currentState = {
@@ -500,26 +503,20 @@ export class AuthService {
     }
   }
 
-  private persistSession(saved: SavedSession): void {
+  private async persistSession(saved: SavedSession): Promise<void> {
+    const turn = ++this.sessionFileTurn;
     try {
-      const data = JSON.stringify(saved);
-      fs.mkdirSync(path.dirname(this.sessionFilePath), { recursive: true });
-      if (safeStorage.isEncryptionAvailable()) {
-        fs.writeFileSync(this.sessionFilePath, safeStorage.encryptString(data));
-      } else {
-        fs.writeFileSync(this.sessionFilePath, data, 'utf-8');
-      }
+      await writeSessionFile(safeStorage, this.sessionFilePath, JSON.stringify(saved), () => turn === this.sessionFileTurn);
     } catch (err) {
       console.warn('[auth] Failed to persist session:', err);
     }
   }
 
   /** The saved session, or null when missing, unreadable, or written by a build from before the move to Appwrite. */
-  private loadPersistedSession(): SavedSession | null {
+  private async loadPersistedSession(): Promise<SavedSession | null> {
     try {
-      if (!fs.existsSync(this.sessionFilePath)) return null;
-      const raw = fs.readFileSync(this.sessionFilePath);
-      const json = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf-8');
+      const json = await readSessionFile(safeStorage, this.sessionFilePath);
+      if (json === null) return null;
       const parsed = JSON.parse(json) as Partial<SavedSession>;
       if (typeof parsed.session_secret !== 'string' || !parsed.user?.id) return null;
       return { session_secret: parsed.session_secret, expire: parsed.expire ?? null, user: parsed.user };
@@ -530,6 +527,7 @@ export class AuthService {
   }
 
   private deletePersistedSession(): void {
+    this.sessionFileTurn += 1;
     try {
       if (fs.existsSync(this.sessionFilePath)) fs.unlinkSync(this.sessionFilePath);
     } catch (err) {

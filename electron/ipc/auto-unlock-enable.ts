@@ -76,7 +76,7 @@ export async function enableAutoUnlock(deps: EnableDeps, proof: EnableProof): Pr
   const lineageId = await deps.currentLineage();
   if (lineageId === null) throw new Error("Conduit couldn't identify this vault. Try again after it finishes opening.");
   await checkProof(deps, proof, lineageId, held);
-  const status = deps.store.status();
+  const status = await deps.store.status();
   if (!status.usable) throw new Error(storeRefusal(status.reason, status.storeName));
   const sealed = await deps.store.sealPassword(lineageId, deps.userId(), held, deps.otherSavedUnlocks().filter((l) => l !== lineageId));
   if (!sealed.ok) throw new Error(storeRefusal(sealed.reason, status.storeName));
