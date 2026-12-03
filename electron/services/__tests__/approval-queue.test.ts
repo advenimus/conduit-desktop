@@ -189,6 +189,22 @@ describe('questions from external agents when "Allow external agents" is turned 
   });
 });
 
+describe('who names the asking agent', () => {
+  it('marks the name self-declared only for an outside program', () => {
+    const queue = new ApprovalQueue();
+    void runAsCaller('outside', () => queue.ask(reveal({ agent_name: 'some program' })));
+    void runAsCaller('terminal', () => queue.ask(reveal({ agent_name: 'Claude Code in a terminal' })));
+    void runAsCaller('conduit', () => runInChat({ id: 'c1', name: 'Disks' }, () => queue.ask(reveal({ agent_name: 'Claude' }))));
+    void queue.ask(reveal({ agent_name: 'untagged' }));
+    expect(queue.listPending().map((q) => [q.agent_name, q.self_declared])).toEqual([
+      ['some program', true],
+      ['Claude Code in a terminal', false],
+      ['Claude', false],
+      ['untagged', false],
+    ]);
+  });
+});
+
 describe('a question whose asker stops waiting', () => {
   it('is taken down with a Deny the moment the asker stops waiting', async () => {
     const queue = new ApprovalQueue();

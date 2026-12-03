@@ -15,6 +15,9 @@ import { DeleteChatDialog, RenameChatDialog } from "./ChatDialogs";
 import { ArchiveChatDialog, DeleteChatWithSessionsDialog } from "./PutAwayDialogs";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { chatSessionCount } from "../../lib/chatSessions";
+import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
+import { waitingChatIds } from "../../lib/needsYou";
+import NeedsYouView, { ListViewTabs, type ListView } from "./NeedsYouView";
 
 /** Waits for a pause in typing before searching, and for a burst of chat events to pass before listing. */
 const SEARCH_DELAY_MS = 200;
@@ -118,9 +121,12 @@ export default function ChatList() {
   const [archiving, setArchiving] = useState<ChatListEntry | null>(null);
   const actions = useActions(setRenaming, setDeleting, setArchiving);
   const openSessions = useOpenSessionsStore((s) => s.sessions);
+  useNeedsYouFeed();
+  const questions = useNeedsYouStore((s) => s.questions);
+  const [view, setView] = useState<ListView>("all");
 
   const searching = matches !== null && text.trim() !== "";
-  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches } : null);
+  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches } : null, waitingChatIds(questions));
   const now = Date.now();
   const groups = groupChats(entries, now);
   const archivedCount = items.filter((i) => i.archived).length;
@@ -163,8 +169,10 @@ export default function ChatList() {
           New chat
         </Button>
         <SearchInput aria-label="Search chats" placeholder="Search chats" value={text} onChange={setText} />
+        <ListViewTabs view={view} onChange={setView} count={questions.length} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1">
+      {view === "needs_you" && <NeedsYouView questions={questions} />}
+      <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
         {shownGroups.map((group) => (
           <Group key={group.id} group={group} openId={openId} now={now} actions={actions} />
         ))}
@@ -173,7 +181,7 @@ export default function ChatList() {
           <EmptyState icon="message" title="No chats yet" description="Chats with an agent show up here." className="justify-center px-6" />
         )}
       </div>
-      {!searching && archivedCount > 0 && (
+      {view === "all" && !searching && archivedCount > 0 && (
         <div className="shrink-0 border-t border-divider p-1">
           <button
             type="button"

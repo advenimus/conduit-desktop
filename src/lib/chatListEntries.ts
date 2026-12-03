@@ -10,8 +10,9 @@ export function terminalChatTitle(provider: ChatProvider): string {
   return TERMINAL_TITLES[provider];
 }
 
-/** What this window holds of a chat is newer than the last list: running there wins over the list's word. */
-function activityOf(item: ChatListItem, runningHere: ReadonlyMap<string, boolean>): ChatListEntry["activity"] {
+/** A waiting question comes first. What this window holds of a chat is newer than the last list: running there wins over the list's word. */
+function activityOf(item: ChatListItem, runningHere: ReadonlyMap<string, boolean>, waiting: ReadonlySet<string>): ChatListEntry["activity"] {
+  if (waiting.has(item.chatId)) return "needs_you";
   return (runningHere.get(item.chatId) ?? item.running) ? "running" : "idle";
 }
 
@@ -28,6 +29,8 @@ export function chatListEntries(
   runningHere: ReadonlyMap<string, boolean>,
   terminals: readonly TerminalChat[],
   search: ChatSearchState | null,
+  /** The chats whose agent waits on the user. */
+  waiting: ReadonlySet<string> = new Set(),
 ): ChatListEntry[] {
   const saved = items
     .filter((item) => !search || search.matches.includes(item.chatId))
@@ -39,7 +42,7 @@ export function chatListEntries(
       updatedAt: item.updatedAt,
       pinned: item.pinned,
       archived: item.archived,
-      activity: activityOf(item, runningHere),
+      activity: activityOf(item, runningHere, waiting),
     }));
   const words = search ? search.query.toLowerCase().split(/\s+/).filter(Boolean) : [];
   const running = terminals
