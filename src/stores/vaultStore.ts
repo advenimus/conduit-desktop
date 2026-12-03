@@ -975,7 +975,9 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   biometricUnlock: async (opts?: UnlockOptions) => {
     set({ biometricUnlockInProgress: true, error: null });
     try {
-      await invoke("biometric_unlock", unlockArgs({}, opts));
+      // Names the vault this screen shows: main refuses if another one is selected by now.
+      const vaultPath = get().currentVaultPath;
+      await invoke("biometric_unlock", unlockArgs(vaultPath ? { vaultPath } : {}, opts));
       unlockSucceeded(set);
       set({ isUnlocked: true, biometricUnlockInProgress: false });
       await get().refreshOpenVaults();

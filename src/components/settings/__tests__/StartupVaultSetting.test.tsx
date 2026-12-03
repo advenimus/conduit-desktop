@@ -87,6 +87,8 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     );
     expect(startupValue(null, true)).toBe("automatic");
     expect(startupValue(null, false)).toBe("hub");
-    expect(startupValue({ kind: "team", teamVaultId: "t" }, true)).toBe("t:t");
+    expect(startupValue([{ kind: "team", teamVaultId: "t" }], true)).toBe("t:t");
+    expect(startupValue([], true)).toBe("hub");
+    expect(startupValue([{ kind: "team", teamVaultId: "t" }, { kind: "personal", path: "/a/Work.conduit", lineageId: null }], true)).toBe("several");
   });
 });

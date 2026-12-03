@@ -142,6 +142,18 @@ describe('seal and read (spec 3.3)', () => {
     expect(store.hasEntry('B')).toBe(false);
   });
 
+  it('several vaults keep their own saved unlock: a seal keeps the entries it is told to, and removeAllExcept keeps a list', async () => {
+    const store = createAutoUnlockStore(deps());
+    await store.sealPassword('A', null, 'a');
+    await store.sealPassword('B', null, 'b', ['A']);
+    await store.sealPassword('C', null, 'c', ['A', 'B']);
+    expect(['A', 'B', 'C'].map((l) => store.readPassword(l))).toMatchObject([{ password: 'a' }, { password: 'b' }, { password: 'c' }]);
+    expect(store.removeAllExcept(['A', 'C'])).toBe(1);
+    expect(['A', 'B', 'C'].map((l) => store.hasEntry(l))).toEqual([true, false, true]);
+    await store.sealPassword('B', null, 'b', ['C']);
+    expect(['A', 'B', 'C'].map((l) => store.hasEntry(l))).toEqual([false, true, true]);
+  });
+
   it('reads an unknown version, another lineage or another backend as unreadable and keeps the file', async () => {
     const store = createAutoUnlockStore(deps());
     const write = (envelope: object) => fs.writeFileSync(entryFile('L1'), safe.encryptString(JSON.stringify(envelope)));

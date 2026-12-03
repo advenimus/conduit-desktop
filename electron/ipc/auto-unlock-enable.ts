@@ -1,6 +1,6 @@
 /**
- * Turning automatic unlock on (docs/AUTO_UNLOCK.md 5.4): the open personal vault becomes the
- * startup vault and its master password is sealed, after a fresh proof: a typed or Touch ID
+ * Turning automatic unlock on (docs/AUTO_UNLOCK.md 5.4): the open personal vault joins the
+ * startup vaults and its master password is sealed beside the others' saved unlocks, after a fresh proof: a typed or Touch ID
  * unlock of this vault in the last 120 s (the unlock dialog checkbox), the master password again,
  * or Touch ID (Settings). Main seals the password it holds, never one the renderer sends.
  */
@@ -33,7 +33,10 @@ export interface EnableDeps {
   biometricEnabledForCurrent(): Promise<boolean>;
   authenticateBiometric(reason: string): Promise<boolean>;
   userId(): string | null;
+  /** Adds this vault to the startup vaults; the others stay. */
   writeStartup(next: StartupVault): void;
+  /** The other startup vaults' saved unlocks, which this seal keeps. */
+  otherSavedUnlocks(): readonly string[];
 }
 
 export function parseProof(args: unknown): EnableProof {
@@ -75,7 +78,7 @@ export async function enableAutoUnlock(deps: EnableDeps, proof: EnableProof): Pr
   await checkProof(deps, proof, lineageId, held);
   const status = deps.store.status();
   if (!status.usable) throw new Error(storeRefusal(status.reason, status.storeName));
-  const sealed = await deps.store.sealPassword(lineageId, deps.userId(), held);
+  const sealed = await deps.store.sealPassword(lineageId, deps.userId(), held, deps.otherSavedUnlocks().filter((l) => l !== lineageId));
   if (!sealed.ok) throw new Error(storeRefusal(sealed.reason, status.storeName));
   deps.writeStartup({ kind: 'personal', path: deps.currentPath(), lineageId });
   deps.clearRecentUnlock();

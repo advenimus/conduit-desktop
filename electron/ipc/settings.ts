@@ -13,7 +13,7 @@ import { getLocalNetworkStatus, localNetworkWarningsEnabled } from '../services/
 import type { EngineType } from '../services/ai/engines/engine.js';
 import { isKnownEngineType } from '../services/ai/cli-harnesses.js';
 import { clearRecentVaults, removeRecentVault, type RecentVaultDeps } from './recent-vaults.js';
-import { parseStartupVault, type StartupVault } from './startup-vault-core.js';
+import { encodeStartupVaults, parseStartupVaults, type StoredStartup } from './startup-plan.js';
 import { applyAppearanceMigration, migrateAppearance, type AppearanceSettings } from '../services/appearance-migration.js';
 import { windowBackground } from '../services/appearance-palette.js';
 import { externalAgentsSettingChanged } from '../ipc-server/external-agents.js';
@@ -117,8 +117,8 @@ export interface AppSettings {
   personal_sync_enabled: boolean;
   // Idle auto-lock of the personal vault in minutes; 0 = off
   vault_idle_lock_minutes: number;
-  // What opens at startup (docs/AUTO_UNLOCK.md 3.5); null = the last team vault used, else the Vault Hub
-  startup_vault: StartupVault | null;
+  // What opens at startup (docs/AUTO_UNLOCK.md 3.5): null = the last team vault used; one vault or the Vault Hub in the single form, two or more as a list
+  startup_vault: StoredStartup;
   // Beta update channel (docs/BETA_CHANNEL.md); undefined = follow the running version
   beta_updates?: boolean;
   // Lets programs outside Conduit use its tools; agents Conduit starts itself never need it
@@ -229,7 +229,7 @@ export function readSettings(): AppSettings {
     if ('sidebar_mode' in parsed) {
       delete (parsed as Record<string, unknown>).sidebar_mode;
     }
-    parsed.startup_vault = parseStartupVault(raw.startup_vault);
+    parsed.startup_vault = encodeStartupVaults(parseStartupVaults(raw.startup_vault));
     if (!isKnownEngineType(String(parsed.default_engine))) {
       parsed.default_engine = 'claude-code';
     }
@@ -279,7 +279,7 @@ async function recentVaultDeps(): Promise<RecentVaultDeps<AppSettings>> {
     write: writeSettings,
     removeBiometric: (vaultPath) => removeBiometricForPath(AppState.getInstance(), vaultPath),
     removeAllBiometric: () => getBiometricService().removeAll(),
-    forgetAllAutoUnlock: () => getAutoUnlockStore().removeAll(),
+    forgetAutoUnlockExcept: (keep) => getAutoUnlockStore().removeAllExcept(keep),
   };
 }
 

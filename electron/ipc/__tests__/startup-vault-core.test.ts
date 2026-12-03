@@ -65,6 +65,25 @@ describe('settings helpers are pure', () => {
   });
 });
 
+describe('settings helpers with several startup vaults', () => {
+  const home = { kind: 'personal' as const, path: '/v/Home.conduit', lineageId: 'L2' };
+  const team = { kind: 'team' as const, teamVaultId: 't' };
+
+  it('a moved file moves its vault in the list', () => {
+    const s = { startup_vault: [personal, team, home] };
+    expect(withStartupPathMoved(s, '/v/Home.conduit', '/v/House.conduit').startup_vault).toEqual([personal, team, { ...home, path: '/v/House.conduit' }]);
+    expect(withStartupPathMoved(s, '/v/Other.conduit', '/x')).toBe(s);
+  });
+
+  it('a vault leaving the recent list leaves the list; the last one left takes the single form', () => {
+    const s = { startup_vault: [personal, team, home] };
+    expect(withStartupCleared(s, '/v/Work.conduit').startup_vault).toEqual([team, home]);
+    expect(withStartupCleared(s, null).startup_vault).toEqual(team);
+    expect(withStartupCleared({ startup_vault: [personal, home] }, null).startup_vault).toEqual({ kind: 'hub' });
+    expect(withStartupCleared(s, '/v/Other.conduit')).toBe(s);
+  });
+});
+
 describe('decidePlan (spec 4.2 b to f)', () => {
   it('escape hatch goes to the hub and names the skipped vault', () => {
     expect(decidePlan(input({ skipRequested: true }))).toEqual({ kind: 'hub', skipped: { name: 'Work' } });

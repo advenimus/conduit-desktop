@@ -62,14 +62,15 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     expect(screen.getByText("Your master password is kept in the system keyring on this computer.")).toBeInTheDocument();
     fireEvent.click(autoSwitch() as HTMLElement);
     await nextTask();
-    expect(invoke).toHaveBeenCalledWith("auto_unlock_disable", undefined);
+    expect(invoke).toHaveBeenCalledWith("auto_unlock_disable", { vaultPath: WORK });
   });
 
-  it("names another vault that has it on", async () => {
+  it("another vault that has it on keeps it: turning it on here moves nothing", async () => {
     current = status({ savedPath: "/v/Home.conduit" });
     renderTab();
     await nextTask();
-    expect(screen.getByText("Home unlocks automatically now. Turning this on moves it to Work.")).toBeInTheDocument();
+    expect(screen.getByText("Open Work without the master password when Conduit starts")).toBeInTheDocument();
+    expect(screen.queryByText(/Turning this on moves it/)).toBeNull();
   });
 
   it("a weak Linux keyring gets the notice with the open-lock icon, and no switch", async () => {

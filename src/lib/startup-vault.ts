@@ -2,7 +2,8 @@
  * The renderer part of the startup sequence (docs/AUTO_UNLOCK.md 4.2): runs once sign-in has
  * settled, asks main for the plan (main owns the one-shot) and shows the Vault Hub, the last or
  * chosen team vault, the unlock prompt, or the "Opening..." screen of an automatic unlock with
- * its fallbacks. A module flag stops a second run inside one mount; main is the real guard.
+ * its fallbacks; several startup vaults follow startup-several.ts. A module flag stops a second
+ * run inside one mount; main is the real guard.
  */
 
 import { invoke } from "./electron";
@@ -17,13 +18,17 @@ import { classifyUnlockError } from "../stores/vault-unlock-errors";
 import { unlockSucceeded } from "../stores/vault-sync-hooks";
 import { useStartupVaultStore, type AutoUnlockOutcome, type StartupChoice, type StartupFallback } from "../stores/startupVaultStore";
 import { toastAccountChanged, toastAutoUnlockOff, toastSkipped, toastStartupCleared, vaultFileName, vaultName } from "./startup-vault-copy";
+import { followSeveral, type AutoResult, type PersonalStep, type SeveralPlan, type StepRunner } from "./startup-several";
+
+export { startupPromptClosed } from "./startup-several";
 
 export type StartupPlan =
   | { readonly kind: "none" }
   | { readonly kind: "hub"; readonly skipped?: { readonly name: string | null }; readonly missing?: { readonly fileName: string; readonly path: string } }
   | { readonly kind: "automatic" }
   | { readonly kind: "team"; readonly teamVaultId: string }
-  | { readonly kind: "personal"; readonly path: string; readonly name: string; readonly auto: boolean };
+  | { readonly kind: "personal"; readonly path: string; readonly name: string; readonly auto: boolean }
+  | SeveralPlan;
 
 interface StartupSettings {
   readonly onboarding_completed?: boolean;
@@ -52,9 +57,9 @@ async function stopOpeningAtStartup(name: string): Promise<void> {
   }
 }
 
-export async function turnOffAutoUnlock(name: string): Promise<void> {
+export async function turnOffAutoUnlock(name: string, vaultPath: string): Promise<void> {
   try {
-    await useStartupVaultStore.getState().disable();
+    await useStartupVaultStore.getState().disable(vaultPath);
     toastAutoUnlockOff(name);
   } catch (err) {
     toast.error("Couldn't turn off automatic unlock", errorText(err, "Try again in Settings > Security."));
@@ -73,8 +78,8 @@ function toastMissing(fileName: string, name: string): void {
 }
 
 /** Cancel on a fallback dialog of an automatic attempt: the Hub, and a way to stop it for good. */
-export function toastStartupOpenCancelled(name: string, kind: StartupFallback["kind"]): void {
-  void invoke("vault_startup_done").catch(() => undefined);
+export function toastStartupOpenCancelled(name: string, kind: StartupFallback["kind"], vaultId?: string): void {
+  void invoke("vault_startup_done", vaultId ? { vaultId } : undefined).catch(() => undefined);
   toast.info(`${name} didn't open`, {
     // A stale saved password was already forgotten, so the next start asks instead of trying again.
     message: kind === "stale" ? "Automatic unlock is off. Conduit will ask for the master password at the next start." : "It will try again at the next start.",
@@ -94,26 +99,8 @@ async function finishUnlocked(): Promise<void> {
   vault.setShowVaultHub(false);
 }
 
-async function followFallback(fallback: Exclude<AutoUnlockOutcome, { ok: true }>["fallback"], path: string, name: string): Promise<void> {
-  const vault = useVaultStore.getState();
-  const startup = useStartupVaultStore.getState();
-  if (fallback === "missing-file") {
-    showHub();
-    toastMissing(vaultFileName(path), name);
-    return;
-  }
-  if (fallback === "not-allowed") {
-    await vault.openVault(path);
-    promptUnlock();
-    return;
-  }
-  await vault.checkVaultStatus();
-  if (fallback === "account") toastAccountChanged();
-  else startup.setFallback({ kind: fallback, name });
-  promptUnlock();
-}
-
-async function openAutomatically(path: string, name: string): Promise<void> {
+/** One automatic open, on the "Opening..." screen; "Go to Vault Hub" cancels it. */
+async function tryAutomatically(path: string, name: string, vaultId?: string): Promise<AutoResult> {
   const startup = useStartupVaultStore.getState();
   let cancelled = false;
   cancelOpening = () => {
@@ -125,29 +112,67 @@ async function openAutomatically(path: string, name: string): Promise<void> {
   };
   startup.setOpening({ text: `Opening ${name}...`, cancellable: true });
   try {
-    const res = await invoke<AutoUnlockOutcome>("vault_auto_unlock", {});
-    if (cancelled) return;
-    if (res.ok) {
-      unlockSucceeded((partial) => useVaultStore.setState(partial));
-      await finishUnlocked();
-      void startup.refresh();
-      toast.info(`${name} unlocked automatically`, { actions: [{ label: "Turn Off", onClick: () => void turnOffAutoUnlock(name) }] });
-    } else {
-      await followFallback(res.fallback, path, name);
-    }
-  } catch (err) {
-    if (cancelled) return;
-    await useVaultStore.getState().checkVaultStatus();
-    const { payload, message } = classifyUnlockError(err, "Conduit couldn't open the vault.");
-    useSyncStore.getState().setOpenError(payload);
-    useVaultStore.setState({ error: message });
-    startup.setFallback({ kind: "saved", name });
-    promptUnlock();
+    const res = await invoke<AutoUnlockOutcome>("vault_auto_unlock", vaultId ? { vaultId } : {});
+    if (cancelled) return { kind: "cancelled" };
+    if (!res.ok) return { kind: "fallback", fallback: res.fallback };
+    unlockSucceeded((partial) => useVaultStore.setState(partial));
+    await finishUnlocked();
+    void startup.refresh();
+    toast.info(`${name} unlocked automatically`, { actions: [{ label: "Turn Off", onClick: () => void turnOffAutoUnlock(name, path) }] });
+    return { kind: "opened" };
+  } catch (error) {
+    return cancelled ? { kind: "cancelled" } : { kind: "error", error };
   } finally {
     cancelOpening = null;
     if (!cancelled) startup.setOpening(null);
   }
 }
+
+/**
+ * The unlock prompt for a vault whose automatic open did not succeed, with its note. `select`
+ * chooses the vault first: in a start with several vaults another one may be selected by now.
+ * False when there is nothing to ask (the file is gone).
+ */
+async function askAfterAutomatic(path: string, name: string, result: AutoResult, opts: { readonly vaultId?: string; readonly select: boolean }): Promise<boolean> {
+  const vault = useVaultStore.getState();
+  const startup = useStartupVaultStore.getState();
+  const id = opts.vaultId === undefined ? {} : { vaultId: opts.vaultId };
+  if (result.kind === "fallback" && result.fallback === "missing-file") {
+    showHub();
+    toastMissing(vaultFileName(path), name);
+    return false;
+  }
+  if (opts.select || (result.kind === "fallback" && result.fallback === "not-allowed")) await vault.openVault(path);
+  else await vault.checkVaultStatus();
+  if (result.kind === "error") {
+    const { payload, message } = classifyUnlockError(result.error, "Conduit couldn't open the vault.");
+    useSyncStore.getState().setOpenError(payload);
+    useVaultStore.setState({ error: message });
+    startup.setFallback({ kind: "saved", name, ...id });
+  } else if (result.kind === "fallback" && result.fallback === "account") toastAccountChanged();
+  else if (result.kind === "fallback" && (result.fallback === "stale" || result.fallback === "unreadable")) startup.setFallback({ kind: result.fallback, name, ...id });
+  promptUnlock();
+  return true;
+}
+
+async function openAutomatically(path: string, name: string): Promise<void> {
+  const result = await tryAutomatically(path, name);
+  if (result.kind === "opened" || result.kind === "cancelled") return;
+  await askAfterAutomatic(path, name, result, { select: false });
+}
+
+async function askForPassword(step: PersonalStep): Promise<boolean> {
+  await useVaultStore.getState().openVault(step.path);
+  promptUnlock();
+  return true;
+}
+
+const severalRunner: StepRunner = {
+  tryAutomatically: (step) => tryAutomatically(step.path, step.name, step.vaultId ?? undefined),
+  connectTeam: (teamVaultId) => connectChosenTeamVault(teamVaultId),
+  askFor: (step, result) => (result === null ? askForPassword(step) : askAfterAutomatic(step.path, step.name, result, { vaultId: step.vaultId ?? undefined, select: true })),
+  toastMissing: (missing) => toastMissing(missing.fileName, vaultName(missing.path)),
+};
 
 function teamReady(): Promise<boolean> {
   const { isTeamMember, authMode } = useAuthStore.getState();
@@ -177,7 +202,7 @@ async function connectLastTeamVault(settings: StartupSettings): Promise<void> {
 }
 
 /** A team vault chosen in Settings: the same connect, with "Go to Vault Hub" on the opening screen. */
-export async function connectChosenTeamVault(teamVaultId: string): Promise<void> {
+export async function connectChosenTeamVault(teamVaultId: string): Promise<"opened" | "failed" | "cancelled"> {
   const vault = useVaultStore.getState();
   const startup = useStartupVaultStore.getState();
   if (!(await teamReady())) {
@@ -187,7 +212,7 @@ export async function connectChosenTeamVault(teamVaultId: string): Promise<void>
         : "Conduit couldn't open the team vault chosen for startup.",
     );
     showHub();
-    return;
+    return "failed";
   }
   let cancelled = false;
   cancelOpening = () => {
@@ -201,14 +226,16 @@ export async function connectChosenTeamVault(teamVaultId: string): Promise<void>
     await vault.openTeamVault(teamVaultId);
     if (cancelled) {
       await useVaultStore.getState().closeTeamVault();
-      return;
+      return "cancelled";
     }
     useEntryStore.getState().loadAll();
     vault.setShowVaultHub(false);
+    return "opened";
   } catch (err) {
-    if (cancelled) return;
+    if (cancelled) return "cancelled";
     vault.setAutoConnectError(errorText(err, "Failed to connect to the team vault"));
     showHub();
+    return "failed";
   } finally {
     cancelOpening = null;
     if (!cancelled) startup.setOpening(null);
@@ -230,6 +257,9 @@ async function follow(plan: StartupPlan, settings: StartupSettings): Promise<voi
       return;
     case "team":
       await connectChosenTeamVault(plan.teamVaultId);
+      return;
+    case "several":
+      await followSeveral(plan, severalRunner);
       return;
     case "personal":
       if (plan.auto) {

@@ -6,7 +6,7 @@ import { useAppIcon } from "../../hooks/useAppIcon";
 import { invoke } from "../../lib/electron";
 import PendingVaultsWarning, { PendingBadge } from "../sync/PendingVaultsWarning";
 import { AlertCircleIcon, CheckIcon, FingerprintIcon, LockOpenIcon } from "../../lib/icons";
-import { useStartupVaultStore } from "../../stores/startupVaultStore";
+import { opensAtStartup, savedPathsOf, startupVaultsOf, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { clearRecentVaultsWithConfirm, openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
 import { openVaultFile } from "./open-vault-file";
@@ -20,7 +20,8 @@ import { errorText } from "../../lib/errorText";
 export default function VaultHub() {
   const { recentVaults, autoConnectError, isLoading } = useVaultStore();
   const startupStatus = useStartupVaultStore((s) => s.status);
-  const startupVault = startupStatus?.startupVault ?? null;
+  const startupTeamIds = (startupVaultsOf(startupStatus) ?? []).flatMap((v) => (v.kind === "team" ? [v.teamVaultId] : []));
+  const savedPaths = savedPathsOf(startupStatus);
   const { teamVaults, isLoading: teamLoading } = useTeamStore();
   const { isTeamMember, authMode } = useAuthStore();
 
@@ -94,7 +95,7 @@ export default function VaultHub() {
         last_team_vault_id?: string | null;
       }>("settings_get");
 
-      const chosen = startupVault?.kind === "team" ? startupVault.teamVaultId : null;
+      const chosen = startupTeamIds[0] ?? null;
       const teamVaultId = chosen ?? (settings.last_vault_type === "team" ? settings.last_team_vault_id : null);
       if (teamVaultId) {
         vaultState.setAutoConnectInProgress(true);
@@ -191,7 +192,7 @@ export default function VaultHub() {
                                     Offline
                                   </Badge>
                                 )}
-                                {startupVault?.kind === "team" && startupVault.teamVaultId === vault.id && <StartupBadge />}
+                                {startupTeamIds.includes(vault.id) && <StartupBadge />}
                                 <span>
                                   {vault.member_count} {vault.member_count === 1 ? "member" : "members"}
                                 </span>
@@ -269,8 +270,8 @@ export default function VaultHub() {
                             meta={
                               <>
                                 <PendingBadge vaultPath={vaultPath} />
-                                {startupVault?.kind === "personal" && startupVault.path === vaultPath && <StartupBadge />}
-                                {startupStatus?.savedPath === vaultPath && (
+                                {opensAtStartup(startupStatus, { path: vaultPath }) && <StartupBadge />}
+                                {savedPaths.includes(vaultPath) && (
                                   <span className="inline-flex" title={INDICATOR_TEXT}>
                                     <LockOpenIcon size={16} className="text-ink-muted" />
                                     <span className="sr-only">{INDICATOR_TEXT}</span>

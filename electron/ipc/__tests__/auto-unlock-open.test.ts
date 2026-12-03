@@ -18,6 +18,7 @@ const WORK = '/v/Work.conduit';
 interface World {
   read: ReadResult;
   entries: number;
+  otherVaultEntries: number;
   user: string | null;
   initialized: boolean;
   current: string;
@@ -38,10 +39,15 @@ function deps(): AutoUnlockDeps {
       sealPassword: async () => ({ ok: true }),
       readPassword: () => w.read,
       hasEntry: () => w.entries > 0,
-      removeEntry: () => false,
-      removeAll: () => {
-        const n = w.entries;
+      removeEntry: (l) => {
+        if (l !== 'L1' || w.entries === 0) return false;
         w.entries = 0;
+        return true;
+      },
+      removeAll: () => {
+        const n = w.entries + w.otherVaultEntries;
+        w.entries = 0;
+        w.otherVaultEntries = 0;
         return n;
       },
       removeAllExcept: () => 0,
@@ -72,6 +78,7 @@ beforeEach(() => {
   w = {
     read: { kind: 'ok', password: 'saved-pw', userId: 'user-a' },
     entries: 1,
+    otherVaultEntries: 0,
     user: 'user-a',
     initialized: true,
     current: '/v/Default.conduit',
@@ -129,6 +136,13 @@ describe('vault_auto_unlock first try', () => {
     expect(await run()).toEqual({ ok: false, fallback: 'stale' });
     expect(w.entries).toBe(0);
     expect(w.opens).toHaveLength(1);
+  });
+
+  it('a stale saved password forgets that vault\'s saved unlock only; another vault keeps its own', async () => {
+    w.otherVaultEntries = 1;
+    w.failWith = [new Error(INVALID_PASSWORD_MESSAGE)];
+    expect(await run()).toEqual({ ok: false, fallback: 'stale' });
+    expect([w.entries, w.otherVaultEntries]).toEqual([0, 1]);
   });
 
   it('changed elsewhere forgets the entry and still sends the structured error', async () => {

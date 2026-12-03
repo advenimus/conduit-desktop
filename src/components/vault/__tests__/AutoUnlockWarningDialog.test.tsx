@@ -46,13 +46,13 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     expect(screen.queryByPlaceholderText("Enter master password")).toBeNull();
   });
 
-  it("has a replacement line for every prior choice, and none for this vault", () => {
-    const base = { currentPath: VAULT, name: "Work", isTeamMember: false, teamName: () => "Ops" };
+  it("has a replacement line for every prior choice, and none for a vault that opens at start already", () => {
+    const base = { currentPath: VAULT, name: "Work", isTeamMember: false };
     expect(replacementLine({ ...base, startup: null, isTeamMember: true })).toBe("Conduit will open Work instead of your last team vault.");
-    expect(replacementLine({ ...base, startup: { kind: "hub" } })).toBe("Conduit will open Work instead of the Vault Hub.");
-    expect(replacementLine({ ...base, startup: { kind: "personal", path: "/v/Home.conduit", lineageId: null } })).toBe("Conduit will open Work instead of Home.conduit.");
-    expect(replacementLine({ ...base, startup: { kind: "team", teamVaultId: "t" } })).toBe("Conduit will open Work instead of the team vault Ops.");
-    expect(replacementLine({ ...base, startup: { kind: "personal", path: VAULT, lineageId: "L" } })).toBeNull();
+    expect(replacementLine({ ...base, startup: [] })).toBe("Conduit will open Work instead of the Vault Hub.");
+    expect(replacementLine({ ...base, startup: [{ kind: "personal", path: "/v/Home.conduit", lineageId: null }] })).toBe("Conduit will also open Work when it starts.");
+    expect(replacementLine({ ...base, startup: [{ kind: "team", teamVaultId: "t" }] })).toBe("Conduit will also open Work when it starts.");
+    expect(replacementLine({ ...base, startup: [{ kind: "team", teamVaultId: "t" }, { kind: "personal", path: VAULT, lineageId: "L" }] })).toBeNull();
   });
 
   it("from Settings needs the password, and a wrong one shows the message", async () => {
@@ -116,30 +116,28 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     expect(screen.queryByPlaceholderText("Enter master password")).toBeNull();
   });
 
-  it("says when another vault stops unlocking automatically, and toasts it after Turn On", async () => {
+  it("another vault with a saved unlock keeps it: the line says both open, and Turn On says only that it is on", async () => {
     const home = "/v/Home.conduit";
     useStartupVaultStore.setState({ status: status({ startupVault: { kind: "personal", path: home, lineageId: "H" }, savedPath: home }) });
-    invoke.mockResolvedValueOnce(status({ startupVault: { kind: "personal", path: VAULT, lineageId: "W" }, savedPath: VAULT, currentOn: true }));
+    invoke.mockResolvedValueOnce(status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }, { kind: "personal", path: VAULT, lineageId: "W" }], savedPaths: [home, VAULT], currentOn: true }));
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
-    expect(screen.getByText("Conduit will open Work instead of Home.conduit.")).toBeInTheDocument();
-    expect(screen.getByText("Home will stop unlocking automatically.")).toBeInTheDocument();
+    expect(screen.getByText("Conduit will also open Work when it starts.")).toBeInTheDocument();
+    expect(screen.queryByText(/will stop unlocking automatically/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Turn On" }));
     await nextTask();
-    expect(toasts).toEqual([
-      { type: "info", title: "Automatic unlock is off" },
-      { type: "success", title: "Automatic unlock is on" },
-    ]);
+    expect(toasts).toEqual([{ type: "success", title: "Automatic unlock is on" }]);
   });
 
-  it("Use Touch ID Instead toasts that the other vault's automatic unlock is off", async () => {
+  it("Use Touch ID Instead adds this vault to the startup vaults and leaves the other vault's saved unlock", async () => {
     const home = "/v/Home.conduit";
     useVaultStore.setState({ biometricAvailable: true, biometricEnabled: true });
     useStartupVaultStore.setState({ status: status({ startupVault: { kind: "personal", path: home, lineageId: "H" }, savedPath: home }) });
-    invoke.mockResolvedValueOnce({ status: status({ startupVault: { kind: "personal", path: VAULT, lineageId: "W" } }), forgot: true });
+    invoke.mockResolvedValueOnce(status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }, { kind: "personal", path: VAULT, lineageId: "W" }] }));
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Use Touch ID Instead" }));
     await nextTask();
-    expect(toasts.map((t) => t.title)).toEqual(["Automatic unlock is off", "Work opens at startup"]);
+    expect(invoke).toHaveBeenCalledWith("startup_vault_add", { kind: "personal", path: VAULT });
+    expect(toasts.map((t) => t.title)).toEqual(["Work opens at startup"]);
   });
 
   it("names no other vault when this vault is the one saved", () => {
