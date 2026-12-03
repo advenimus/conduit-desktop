@@ -8,6 +8,7 @@ export type SignInMethod = 'subscription' | 'api-key' | 'cloud' | 'other';
 export type SignIn =
   | { state: 'signed-in'; method: SignInMethod }
   | { state: 'signed-out' }
+  | { state: 'not-checked' }
   | { state: 'unknown' };
 
 const UNKNOWN: SignIn = { state: 'unknown' };
@@ -21,6 +22,7 @@ const LABELS: Record<ProviderProgram, Record<SignInMethod, string>> = {
 export function signInLabel(program: ProviderProgram, signIn: SignIn): string {
   if (signIn.state === 'signed-out') return 'Not signed in';
   if (signIn.state === 'unknown') return 'Could not check';
+  if (signIn.state === 'not-checked') return 'Not checked yet';
   return LABELS[program][signIn.method];
 }
 

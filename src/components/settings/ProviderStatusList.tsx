@@ -43,11 +43,11 @@ export default function ProviderStatusList() {
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (signIn: boolean) => {
     setChecking(true);
     setFailed(false);
     try {
-      setStatuses(await invoke<Statuses>("provider_status"));
+      setStatuses(await invoke<Statuses>("provider_status", { signIn }));
     } catch (err) {
       console.error("Failed to check the provider programs:", err);
       setFailed(true);
@@ -57,15 +57,15 @@ export default function ProviderStatusList() {
   }, []);
 
   useEffect(() => {
-    void check();
+    void check(false);
   }, [check]);
 
   return (
     <div className="space-y-1 border-t border-divider pt-4">
       <div className="flex items-center justify-between gap-4">
         <label className={SECTION_LABEL}>Providers on this computer</label>
-        <Button size="sm" variant="ghost" icon="refresh" onClick={() => void check()} loading={checking} loadingLabel="Checking…">
-          Check again
+        <Button size="sm" variant="ghost" icon="refresh" onClick={() => void check(true)} loading={checking} loadingLabel="Checking…">
+          Check sign-in
         </Button>
       </div>
       <p className={HINT}>

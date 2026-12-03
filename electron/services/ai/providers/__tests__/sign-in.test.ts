@@ -97,3 +97,35 @@ describe('what a sign-in check keeps', () => {
     expect(JSON.stringify(results)).not.toMatch(/sam@|Northwind|org-1|user-1/);
   });
 });
+
+describe('reports a sign-in check does not fully understand', () => {
+  it('treats a Codex account that is not an object as no account', () => {
+    for (const account of ['not json', [], 5]) {
+      expect(codexSignInFromAccount({ account, requiresOpenaiAuth: true }), JSON.stringify(account)).toEqual({ state: 'signed-out' });
+    }
+  });
+
+  it('reads no account where OpenAI sign-in is not needed as another sign-in', () => {
+    const signIn = codexSignInFromAccount({ account: null, requiresOpenaiAuth: false });
+    expect(signIn).toEqual({ state: 'signed-in', method: 'other' });
+    expect(signInLabel('codex', signIn)).toBe('Another sign-in');
+  });
+
+  it('reads an API key source the account carries when the init message has not come yet', () => {
+    expect(claudeSignInFromStartup({ account: { apiProvider: 'firstParty', subscriptionType: 'max', apiKeySource: 'ANTHROPIC_API_KEY' } })).toEqual({ state: 'signed-in', method: 'api-key' });
+    expect(claudeSignInFromStartup({ account: { apiKeySource: 5 } })).toEqual({ state: 'unknown' });
+  });
+
+  it('reads an init message with no account answer as another sign-in, and a gateway as another sign-in', () => {
+    expect(claudeSignInFromStartup({ account: {}, apiKeySource: 'none' })).toEqual({ state: 'signed-in', method: 'other' });
+    expect(signInLabel('claude', claudeSignInFromStartup({ account: { apiProvider: 'gateway' }, apiKeySource: 'none' }))).toBe('Another sign-in');
+  });
+
+  it('cannot tell from a report that is not an object', () => {
+    for (const output of [null, 5, [], '[1]']) expect(claudeSignInFromAuthStatus(output), JSON.stringify(output)).toEqual({ state: 'unknown' });
+  });
+
+  it('labels a sign-in not asked about yet', () => {
+    expect(signInLabel('codex', { state: 'not-checked' })).toBe('Not checked yet');
+  });
+});

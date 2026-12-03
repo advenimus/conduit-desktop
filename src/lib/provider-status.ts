@@ -6,6 +6,7 @@ export type InstallJudgement = "tested" | "too-old" | "newer" | "unknown" | "mis
 export type ProviderSignIn =
   | { state: "signed-in"; method: "subscription" | "api-key" | "cloud" | "other" }
   | { state: "signed-out" }
+  | { state: "not-checked" }
   | { state: "unknown" };
 
 export interface ProviderStatus {
@@ -38,10 +39,12 @@ export function versionLine(status: ProviderStatus): string {
 
 export function signInLine(status: ProviderStatus): string | null {
   if (status.judgement === "missing" || status.judgement === "too-old") return null;
+  if (status.signIn.state === "not-checked") return "Sign-in not checked yet";
   return status.signIn.state === "signed-in" ? `Signed in with ${status.signInLabel}` : status.signInLabel;
 }
 
-/** Ready: a chat can start, on a tested version, signed in. */
+/** Ready: a chat can start on a tested version, and the program is signed in or not asked yet. */
 export function isReady(status: ProviderStatus): boolean {
-  return status.chatStart.allowed && status.judgement !== "newer" && status.judgement !== "unknown" && status.signIn.state === "signed-in";
+  const signedIn = status.signIn.state === "signed-in" || status.signIn.state === "not-checked";
+  return status.chatStart.allowed && status.judgement === "tested" && signedIn;
 }

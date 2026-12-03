@@ -104,10 +104,12 @@ export function registerEngineHandlers(state: AppState): void {
     return checkAllHarnessesAvailable();
   });
 
-  // Where each provider program is, its version against the tested one, and how it is signed in.
-  // Runs the user's programs, so only when asked (Settings, AI), never at startup.
-  ipcMain.handle('provider_status', async () => {
-    const statuses = await Promise.all(ENGINE_TYPES.map(async (type) => [type, await checkProvider(PROGRAMS[type])] as const));
+  // Where each provider program is and its version against the tested one; with signIn, also how it
+  // is signed in (that starts `claude auth status` and a short `codex app-server`, so only on request).
+  // Runs the user's programs, so only from Settings, AI, never at startup.
+  ipcMain.handle('provider_status', async (_e, args?: { signIn?: boolean }) => {
+    const signIn = args?.signIn === true;
+    const statuses = await Promise.all(ENGINE_TYPES.map(async (type) => [type, await checkProvider(PROGRAMS[type], { signIn })] as const));
     return Object.fromEntries(statuses);
   });
 

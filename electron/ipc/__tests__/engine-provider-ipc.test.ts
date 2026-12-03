@@ -28,7 +28,7 @@ vi.mock('../../services/ai/providers/provider-check.js', () => ({
     install.asked.push(program);
     return install.current;
   },
-  checkProvider: async (program: string) => ({ program, name: program === 'claude' ? 'Claude' : 'Codex' }),
+  checkProvider: async (program: string, options: { signIn: boolean }) => ({ program, name: program === 'claude' ? 'Claude' : 'Codex', signInAsked: options.signIn }),
 }));
 
 const { registerEngineHandlers } = await import('../engine.js');
@@ -81,10 +81,14 @@ describe('starting a chat checks the provider program first', () => {
 });
 
 describe('provider status for Settings', () => {
-  it("answers for Claude and Codex, keyed by engine", async () => {
+  it('answers for Claude and Codex, keyed by engine, asking about the sign-in only when told to', async () => {
     expect(await handlers.get('provider_status')!(null)).toEqual({
-      'claude-code': { program: 'claude', name: 'Claude' },
-      codex: { program: 'codex', name: 'Codex' },
+      'claude-code': { program: 'claude', name: 'Claude', signInAsked: false },
+      codex: { program: 'codex', name: 'Codex', signInAsked: false },
+    });
+    expect(await handlers.get('provider_status')!(null, { signIn: true })).toEqual({
+      'claude-code': { program: 'claude', name: 'Claude', signInAsked: true },
+      codex: { program: 'codex', name: 'Codex', signInAsked: true },
     });
   });
 });

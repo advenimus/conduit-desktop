@@ -39,7 +39,7 @@ describe("the provider status list in Settings, AI", () => {
     const codex = screen.getByRole("group", { name: "Codex" });
     expect(within(codex).getByText("Signed in with ChatGPT plan")).toBeTruthy();
     expect(screen.queryByText("Claude Code")).toBeNull();
-    expect(invoke).toHaveBeenCalledWith("provider_status");
+    expect(invoke).toHaveBeenCalledWith("provider_status", { signIn: false });
   });
 
   it("shows install help and a link to the install steps when a program is missing", async () => {
@@ -79,12 +79,17 @@ describe("the provider status list in Settings, AI", () => {
     expect(within(codex).getByText("Sign in by running `codex login` in a terminal.")).toBeTruthy();
   });
 
-  it("checks again on request", async () => {
+  it("checks the install when it opens, and the sign-in only on request", async () => {
+    invoke.mockResolvedValueOnce({ "claude-code": status({ signIn: { state: "not-checked" }, signInLabel: "Not checked yet" }), codex: CODEX });
     invoke.mockResolvedValue({ "claude-code": status({}), codex: CODEX });
     render(<ProviderStatusList />);
-    await screen.findByRole("group", { name: "Claude" });
-    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-    await screen.findByRole("group", { name: "Claude" });
-    expect(invoke.mock.calls.filter(([channel]) => channel === "provider_status")).toHaveLength(2);
+    const claude = await screen.findByRole("group", { name: "Claude" });
+    expect(within(claude).getByText("Sign-in not checked yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Check sign-in" }));
+    expect(await within(claude).findByText("Signed in with Claude subscription")).toBeTruthy();
+    expect(invoke.mock.calls.filter(([channel]) => channel === "provider_status")).toEqual([
+      ["provider_status", { signIn: false }],
+      ["provider_status", { signIn: true }],
+    ]);
   });
 });

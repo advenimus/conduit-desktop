@@ -27,7 +27,10 @@ export interface ProviderStatus {
   chatStart: ChatStart;
 }
 
-export type ProviderCheckOptions = FindProgramOptions;
+export interface ProviderCheckOptions extends FindProgramOptions {
+  /** Also ask the program how it is signed in (default true). */
+  signIn?: boolean;
+}
 
 /** stdout of a run, whatever its exit code (a signed-out `auth status` may exit non-zero), or null. */
 function run(executable: string, args: string[], env: Record<string, string>): Promise<string | null> {
@@ -58,7 +61,8 @@ export async function findInstall(program: ProviderProgram, options: ProviderChe
 export async function checkProvider(program: ProviderProgram, options: ProviderCheckOptions = {}): Promise<ProviderStatus> {
   const install = await findInstall(program, options);
   const usable = install.path !== null && install.judgement !== 'too-old';
-  const signIn: SignIn = usable ? await readSignIn(program, install.path!, install.env) : { state: 'unknown' };
+  let signIn: SignIn = { state: 'unknown' };
+  if (usable) signIn = options.signIn === false ? { state: 'not-checked' } : await readSignIn(program, install.path!, install.env);
   return {
     program,
     name: PROVIDER_NAMES[program],

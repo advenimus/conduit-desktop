@@ -55,6 +55,16 @@ describe("checking the user's own Claude Code", () => {
     expect(claude.state().diverged).toBeNull();
   });
 
+  it('can check the install alone, without asking the program how it is signed in', async () => {
+    const claude = track(createClaudeStandIn({ tapes: ['ask-allow-deny'] }));
+    const status = await checkProvider('claude', { ...machine(claude), signIn: false });
+    expect(status).toMatchObject({ version: '2.1.335', signIn: { state: 'not-checked' }, signInLabel: 'Not checked yet', help: null });
+    expect(claude.state().log).toEqual([]);
+    const codex = track(createCodexStandIn({ tapes: ['account-read-chatgpt'] }));
+    expect((await checkProvider('codex', { ...machine(codex), signIn: false })).signIn).toEqual({ state: 'not-checked' });
+    expect(codex.state().log).toEqual([]);
+  });
+
   it('starts no chat process to check the sign-in', async () => {
     const claude = track(createClaudeStandIn({ tapes: ['ask-allow-deny'] }));
     await checkProvider('claude', machine(claude));
