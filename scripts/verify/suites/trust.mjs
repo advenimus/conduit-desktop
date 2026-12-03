@@ -3,7 +3,10 @@
 // against today's rules, where every vault is untrusted. The trust checks are pending until the
 // changes that build trust replace them with runs.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { connectExternalAgent } from '../lib/external-agents.mjs';
+import { readDeviceSettings } from '../lib/settings-file.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
 import {
@@ -117,6 +120,91 @@ async function moveTheClockScenario(ctx) {
   ctx.step('restarted: still 30 days and 8 hours ahead');
 }
 
+const SECTION = `[data-cv-vault-section][data-cv-vault-name="Vault"]`;
+const TRUST_MARK = `${SECTION} [data-cv-vault-trust]`;
+const TRUST_DIALOG = '[data-cv-trust-dialog]';
+const textOf = (device, css) => device.page.evaluate((sel) => document.querySelector(sel)?.innerText ?? null, css);
+const trustMark = (device) => device.page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-cv-vault-trust') ?? null, TRUST_MARK);
+
+/** Every file under the device's data folder. */
+function dataFiles(device) {
+  const out = [];
+  const walk = (dir) => {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name);
+      if (fs.statSync(full).isDirectory()) walk(full);
+      else out.push(path.relative(device.dataDir, full));
+    }
+  };
+  walk(device.dataDir);
+  return out.sort();
+}
+
+function filesHolding(device, secret) {
+  return dataFiles(device).filter((f) => fs.readFileSync(path.join(device.dataDir, f)).includes(secret));
+}
+
+async function typeTrustPassword(ctx, device, password) {
+  await ctx.ui.typeInto(device, `${TRUST_DIALOG} input[type="password"]`, password);
+  await ctx.ui.clickText(device, 'Trust this vault', { exact: true, selector: `${TRUST_DIALOG} button` });
+}
+
+/**
+ * An open vault offers Not trusted. The dialog warns in plain words what agents can then do and asks
+ * for the master password; a wrong one trusts nothing. The right one shows the Trusted badge and adds
+ * only a non-secret record to the settings file. Trust outlives a restart (the locked vault keeps its
+ * badge), and one click on the badge removes it with no password, leaving no record behind.
+ */
+async function grantAndRemoveScenario(ctx) {
+  const { flows, ui } = ctx;
+  const file = vaultAt(ctx, 'tr5');
+  const device = await ctx.launchDevice('tr5');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, file, PASSWORD);
+  const [{ id: vaultId }] = (await ui.invoke(device, 'open_vaults_list')).vaults;
+  await ui.waitFor(async () => (await trustMark(device)) === 'untrusted', { label: 'the open vault marked Not trusted' });
+  ctx.checkEqual(await ui.invoke(device, 'vault_trust_list'), [], 'nothing is trusted at first');
+  await ctx.shot(device, 'not-trusted');
+
+  await ui.clickText(device, 'Not trusted', { exact: true, selector: `${SECTION} button` });
+  const warning = await ui.waitFor(() => textOf(device, TRUST_DIALOG), { label: 'the trust dialog' });
+  for (const line of ['Let agents use Vault?', 'without asking you to unlock it', 'even with the window closed or the screen locked', 'Anyone using this computer while Conduit runs can see its passwords', 'still asks you every time']) {
+    ctx.check(warning.includes(line), `the warning says: ${line}`);
+  }
+  ctx.check(!/keychain|keyring|credential store/i.test(warning), 'the warning claims no protection from the system keychain');
+  await ctx.shot(device, 'trust-dialog');
+
+  const before = dataFiles(device);
+  await typeTrustPassword(ctx, device, 'not-the-password');
+  await ui.waitFor(async () => (await textOf(device, TRUST_DIALOG))?.includes("That password didn't work."), { label: 'the wrong password refused' });
+  ctx.checkEqual(await ui.invoke(device, 'vault_trust_list'), [], 'a wrong password trusts nothing');
+
+  await typeTrustPassword(ctx, device, PASSWORD);
+  await ui.waitFor(async () => !(await ui.exists(device, TRUST_DIALOG)) && (await trustMark(device)) === 'trusted', { label: 'the Trusted badge' });
+  const trusted = await ui.invoke(device, 'vault_trust_list');
+  ctx.checkEqual(trusted.map((r) => [r.vaultId, r.kind, r.path]), [[vaultId, 'personal', file]], 'the vault is trusted on this computer');
+  ctx.checkEqual(Object.keys(readDeviceSettings(device).trusted_vaults[0]).sort(), ['grantedAt', 'kind', 'path', 'vaultId'], 'the settings record holds only the vault id, kind, file and time');
+  const added = dataFiles(device).filter((f) => !before.includes(f));
+  ctx.checkEqual(added, [], 'granting trust adds no file to the data folder');
+  ctx.checkEqual(filesHolding(device, PASSWORD), [], 'no file in the data folder holds the master password');
+  await ctx.shot(device, 'trusted-badge');
+  ctx.step('granted with the master password after the warning; the badge shows; nothing secret on disk');
+
+  const restarted = await restartDevice(ctx, device);
+  await flows.waitForScreen(restarted, 'hub');
+  ctx.checkEqual((await ui.invoke(restarted, 'vault_trust_list')).map((r) => r.vaultId), [vaultId], 'trust outlives a restart');
+  await flows.openVault(restarted, file, PASSWORD, { expect: 'unlocked' });
+  await ui.waitFor(async () => (await trustMark(restarted)) === 'trusted', { label: 'the badge after the restart' });
+
+  await ui.clickSelector(restarted, `${TRUST_MARK} button`);
+  await ui.waitFor(async () => (await trustMark(restarted)) === 'untrusted', { label: 'Not trusted again after one click' });
+  ctx.checkEqual(await ui.invoke(restarted, 'vault_trust_list'), [], 'one click removed trust');
+  ctx.checkEqual(readDeviceSettings(restarted).trusted_vaults, [], 'no trust record is left in the settings file');
+  ctx.checkEqual(await ui.invoke(restarted, 'vault_is_unlocked', { filePath: file }), true, 'removing trust leaves the vault as it was: open');
+  await ctx.shot(restarted, 'trust-removed');
+  ctx.step('trust kept across a restart, then removed with one click and no password');
+}
+
 export default {
   id: 'trust',
   title: 'Trusted vaults and running from the tray',
@@ -124,7 +212,7 @@ export default {
     { id: 'close-to-tray', title: 'Closing the window to the tray keeps the app running and locks an untrusted vault; the tray menu opens the window again', needsBackend: false, run: closeToTrayScenario },
     { id: 'restart', title: 'Quitting and starting the app again gives a new process that keeps its data, with the vault locked', needsBackend: false, run: restartScenario },
     { id: 'move-the-clock', title: "The main process's clock moves forward, a sleep gap reports suspend and resume, and a restart keeps the moved time", needsBackend: false, run: moveTheClockScenario },
-    { id: 'grant-and-remove', title: 'Trust is granted with the master password after a warning, shows its badge, and is removed with one click', pending: 'needs granting and removing trust: "Trust this vault", the warning and the trust badge' },
+    { id: 'grant-and-remove', title: 'Trust is granted with the master password after a warning, shows its badge, and is removed with one click', needsBackend: false, run: grantAndRemoveScenario },
     { id: 'team-vault-needs-admin', title: 'A team vault can be trusted only when a team admin allows it', pending: 'needs the team admin policy for agent trust' },
     { id: 'start-unlock-after-restart', title: 'After a restart one prompt lists the trusted vaults; Touch ID opens those set up for it, the rest ask for their password, skipping leaves chats waiting', pending: 'needs the start unlock prompt for trusted vaults' },
     { id: 'ends-on-sign-out', title: 'Signing out ends trust for every vault on this computer', pending: 'needs trust and its sign-out trigger' },

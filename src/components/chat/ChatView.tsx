@@ -22,6 +22,7 @@ import type { PausedVault, VaultReach } from "../../lib/chatEvents";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { unlockSection } from "../vault-panel/useVaultSections";
+import { usePausedVaultTrust } from "./usePausedVaultTrust";
 
 /** A personal vault asks for its password or Touch ID, a team vault for the device's team key. */
 function unlockPausedVault(vault: PausedVault): Promise<void> {
@@ -132,6 +133,10 @@ export default function ChatView() {
   const paused = useChatStore((s) => s.paused);
   const lockedVaultId = paused?.lock?.vault.id ?? null;
   const lockedVaultOpen = useVaultStore((s) => lockedVaultId !== null && s.openVaults.some((v) => v.id === lockedVaultId && v.unlocked));
+  const unlockLockedVault = () => {
+    if (paused?.lock) void unlockPausedVault(paused.lock.vault);
+  };
+  const trustLockedVault = usePausedVaultTrust(paused, lockedVaultOpen, unlockLockedVault);
   const [continuing, setContinuing] = useState(false);
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
@@ -240,7 +245,8 @@ export default function ChatView() {
           busy={continuing}
           onContinue={() => void carryOn()}
           vaultOpen={lockedVaultOpen}
-          onUnlock={() => paused.lock && void unlockPausedVault(paused.lock.vault)}
+          onUnlock={unlockLockedVault}
+          onTrust={trustLockedVault}
         />
       )}
       <ChatWaitingBar questions={questions} />

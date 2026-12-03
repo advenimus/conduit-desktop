@@ -302,10 +302,10 @@ describe('the trust suite', () => {
       ['close-to-tray', false],
       ['restart', false],
       ['move-the-clock', false],
+      ['grant-and-remove', false],
       ['web-session-window-closed', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'grant-and-remove',
       'team-vault-needs-admin',
       'start-unlock-after-restart',
       'ends-on-sign-out',

@@ -7,6 +7,7 @@ import { useTeamStore } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useStartupVaultStore } from "../../../stores/startupVaultStore";
+import { useTrustStore } from "../../../stores/trustStore";
 import type { OpenVaultsReport } from "../../../stores/open-vault-list";
 
 vi.hoisted(() => {
@@ -134,10 +135,35 @@ describe("the Vaults panel with several vaults", () => {
     expect(marked[0].getAttribute("title")).toBe("Open. Unlocks automatically on this computer");
   });
 
-  it("leaves the trust slot empty until trust exists", async () => {
+  it("marks trusted vaults, open or locked, and offers Not trusted only on open personal vaults", async () => {
+    useTrustStore.setState({
+      trusted: [
+        { vaultId: "lin-home", kind: "personal", path: "/v/Home lab.conduit", grantedAt: 1 },
+        { vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2 },
+      ],
+      asking: null,
+    });
     await setup();
-    for (const s of sections()) expect(s.querySelector("[data-cv-vault-trust]")!.textContent).toBe("");
-    expect(document.body.textContent).not.toMatch(/Trusted|Not trusted/);
+    const marks = sections().map((s) => [s.getAttribute("data-cv-vault-name"), s.querySelector("[data-cv-vault-trust]")!.getAttribute("data-cv-vault-trust")]);
+    expect(marks).toEqual([
+      ["Home lab", "trusted"],
+      ["Clients", "untrusted"],
+      ["Northwind IT", ""],
+      ["Old servers", "trusted"],
+      ["Birchwood Clinic", ""],
+    ]);
+  });
+
+  it("asks for the master password from Not trusted, and ends trust in one click on the badge", async () => {
+    useTrustStore.setState({ trusted: [{ vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2 }], asking: null });
+    await setup();
+    fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Not trusted" }));
+    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-clients", name: "Clients" });
+    await act(async () => {
+      fireEvent.click(within(sectionOf("Old servers")).getByRole("button", { name: /^Trusted/ }));
+    });
+    expect(sent("vault_trust_remove")).toEqual([{ vaultId: "lin-old" }]);
+    useTrustStore.setState({ trusted: [], asking: null });
   });
 
   it("locks one vault from its section", async () => {

@@ -14,6 +14,7 @@ import { resolveBiometricKeys, restoreBiometricAfterPasswordChange } from './bio
 import { wireBackupServices } from './vault-wiring.js';
 import { openPersonalAndFinish, requireMasterPassword } from './vault-unlock.js';
 import { withStartupPathMoved } from './startup-vault-core.js';
+import { withTrustPathMoved } from './vault-trust-rules.js';
 import { resealAfterPasswordChange, savedUnlockAt } from './auto-unlock-lifecycle.js';
 import { lifecycleDeps } from './startup-vault.js';
 import { NOT_PERSONAL_MESSAGE, unlockedPersonalTarget, type PersonalTarget } from './personal-target.js';
@@ -52,6 +53,7 @@ function recordRenameInSettings(oldPath: string, newPath: string): void {
     ...settings,
     last_vault_path: newPath,
     recent_vaults: settings.recent_vaults.map((p) => (p === oldPath ? newPath : p)),
+    trusted_vaults: withTrustPathMoved(settings.trusted_vaults, oldPath, newPath),
   }, oldPath, newPath));
 }
 

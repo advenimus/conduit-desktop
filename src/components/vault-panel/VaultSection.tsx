@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronDownIcon, ChevronRightIcon, LockIcon, LockOpenIcon } from "../../lib/icons";
-import { Badge, Button, IconButton, cx } from "../ui";
+import { Badge, Button, IconButton, IconSlot, cx } from "../ui";
 import type { PanelVault } from "./panel-vaults";
 import type { VaultLockReason } from "../../stores/open-vault-list";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
@@ -19,8 +19,45 @@ interface VaultSectionProps {
   onUnlock: () => void;
   /** This computer unlocks the vault by itself at start. */
   autoUnlock?: boolean;
+  /** Agents may use this vault without asking the user to unlock it. */
+  trusted?: boolean;
+  /** Asks for the master password to trust the vault. */
+  onTrust?: () => void;
+  /** Ends trust at once, no password. */
+  onRemoveTrust?: () => void;
   /** The vault's tree; only drawn while it is open and expanded. */
   children?: ReactNode;
+}
+
+const TRUSTED_TITLE = "Trusted: agents may use this vault without asking you to unlock it. Click to stop trusting it.";
+const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault. Click to trust it.";
+
+/** Trusted shows on every trusted vault; Not trusted only where trust can be granted now (an open personal vault). */
+function TrustMark({ vault, trusted, onTrust, onRemoveTrust }: { vault: PanelVault; trusted: boolean; onTrust?: () => void; onRemoveTrust?: () => void }) {
+  if (trusted) {
+    return (
+      <span data-cv-vault-trust="trusted" className="contents">
+        <button
+          type="button"
+          title={TRUSTED_TITLE}
+          aria-label="Trusted. Click to stop trusting this vault."
+          onClick={onRemoveTrust}
+          className="inline-flex h-4 items-center gap-1 rounded border border-accent px-1 text-badge font-semibold text-accent hover:bg-hover"
+        >
+          <IconSlot icon="shieldCheck" size={12} compact className="shrink-0" />
+          Trusted
+        </button>
+      </span>
+    );
+  }
+  if (vault.kind !== "personal" || vault.state !== "open" || !onTrust) return <span data-cv-vault-trust="" className="contents" />;
+  return (
+    <span data-cv-vault-trust="untrusted" className="contents">
+      <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="rounded px-0.5 text-meta text-ink-faint hover:text-ink-secondary hover:underline">
+        Not trusted
+      </button>
+    </span>
+  );
 }
 
 function nameTitle(vault: PanelVault): string {
@@ -28,7 +65,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, onTrust, onRemoveTrust, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -83,8 +120,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         </button>
         <div className="flex min-h-5 shrink-0 items-center gap-1">
           {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
-          {/* Trust is not shown yet; the slot keeps the row's layout for it. */}
-          <span data-cv-vault-trust="" className="contents" />
+          <TrustMark vault={vault} trusted={trusted} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />
           {vault.state === "unavailable" && vault.lockedReason && (
             <span className="text-meta text-ink-faint">{SOFT_LOCK_TEXT[vault.lockedReason]}</span>
           )}
