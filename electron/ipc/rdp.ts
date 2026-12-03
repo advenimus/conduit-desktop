@@ -16,7 +16,21 @@ import { isFreeRdpAvailable, ensureFreeRdpReady } from '../services/rdp/engines/
 import { GatewayConfigError } from '../services/rdp/gateway-config.js';
 import { connectGateway, describeGateway, parseGatewayIdArg } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
-import { openingManualSession, registerManualSession, VAULT_NOT_NAMED_MESSAGE } from './manual-session.js';
+import { openingManualSession, registerManualSession, VAULT_NOT_NAMED_MESSAGE, type ManualOpening } from './manual-session.js';
+import { openingAddress, openingLogin, type SessionLogin } from '../services/session-login.js';
+import type { ConduitVault } from '../services/vault/vault.js';
+
+/** An RDP login: a stored login with no username or domain takes the entry's own. */
+function rdpLogin(opening: ManualOpening<ConduitVault>, login: SessionLogin): { username: string; password: string; domain?: string } {
+  const entryId = opening.origin.entryId;
+  const entry = opening.vault && entryId ? opening.vault.getEntryMeta(entryId) : null;
+  const domain = login.domain ?? entry?.domain ?? undefined;
+  return {
+    username: login.username ?? entry?.username ?? '',
+    password: login.password ?? '',
+    ...(domain ? { domain } : {}),
+  };
+}
 
 function gatewayErrorForUser(e: unknown): unknown {
   rdpLog(`[RDP] Gateway setup failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -31,12 +45,16 @@ export function registerRdpHandlers(): void {
 
   ipcMain.handle('rdp_connect', async (_e, args: {
     sessionId: string;
-    host: string;
+    /** Only for a quick connect; an entry's address is read from its vault. */
+    host?: string;
     hostname?: string;
     port?: number;
-    username: string;
-    password: string;
+    /** Only for a quick connect; an entry's login is read from its vault. */
+    username?: string;
+    password?: string;
     domain?: string;
+    /** A stored login the user picked for the entry, in the same vault. */
+    credentialId?: string | null;
     width?: number;
     height?: number;
     enableNla?: boolean;
@@ -64,24 +82,28 @@ export function registerRdpHandlers(): void {
     } catch (e) {
       throw gatewayErrorForUser(e);
     }
-    const opening = openingManualSession(state, { vaultId: args.vaultId, entryId: args.entryId });
+    const opening = openingManualSession<ConduitVault>(state, { vaultId: args.vaultId, entryId: args.entryId, uses: [args.credentialId] });
     if (gatewayId && !opening.vault) throw new Error(VAULT_NOT_NAMED_MESSAGE);
+    const login = rdpLogin(opening, openingLogin(state, opening, args.credentialId, {
+      username: args.username,
+      password: args.password,
+      domain: args.domain,
+    }));
+    const { host, port } = openingAddress(opening, args, 3389);
     let gateway: RdpEngineConfig['gateway'];
     try {
       gateway = gatewayId && opening.vault
-        ? connectGateway(gatewayId, { username: args.username, password: args.password, domain: args.domain }, opening.vault)
+        ? connectGateway(gatewayId, login, opening.vault)
         : undefined;
     } catch (e) {
       throw gatewayErrorForUser(e);
     }
 
     const config: RdpEngineConfig = {
-      host: args.host,
+      host,
       hostname: args.hostname,
-      port: args.port ?? 3389,
-      username: args.username,
-      password: args.password,
-      domain: args.domain,
+      port,
+      ...login,
       width: args.width ?? 1920,
       height: args.height ?? 1080,
       enableNla: args.enableNla ?? true,
@@ -111,9 +133,9 @@ export function registerRdpHandlers(): void {
     registerManualSession(state, opening, {
       sessionId: args.sessionId,
       connectionType: 'rdp',
-      host: args.host,
-      port: args.port ?? 3389,
-      fallbackName: `RDP ${args.host}`,
+      host,
+      port,
+      fallbackName: `RDP ${host}`,
       gatewayId,
     });
 

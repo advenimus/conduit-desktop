@@ -23,6 +23,8 @@ import { findInstall } from '../services/ai/providers/provider-check.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
 import type { EngineType } from '../services/ai/engines/engine.js';
 import { openingManualSession, registerManualSession } from './manual-session.js';
+import { openingAddress, openingLogin } from '../services/session-login.js';
+import type { ConduitVault } from '../services/vault/vault.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
 
 export function registerTerminalHandlers(): void {
@@ -107,15 +109,17 @@ export function registerTerminalHandlers(): void {
   );
 
   // ── ssh_session_create ─────────────────────────────────────────
-  // Creates an actual SSH terminal session in the TerminalManager.
-  // Resolves credentials from vault if credential_id is provided,
-  // otherwise uses inline username/password.
+  // An entry's address and login are read from its vault here; the window sends only ids.
+  // A quick connect uses what the user typed, or a stored login named by id.
   ipcMain.handle(
     'ssh_session_create',
     async (_e, args: {
-      host: string;
+      /** Only for a quick connect; an entry's address is read from its vault. */
+      host?: string;
       port?: number;
+      /** A stored login the user picked, in the named vault. */
       credentialId?: string | null;
+      /** Only for a quick connect; an entry's login is read from its vault. */
       username?: string | null;
       password?: string | null;
       privateKey?: string | null;
@@ -125,39 +129,29 @@ export function registerTerminalHandlers(): void {
       /** The entry the user opened; absent for a quick connect. */
       entryId?: string | null;
     }) => {
-      const { host, port, credentialId, username, password, privateKey, sshAuthMethod, vaultId, entryId } = args;
-      const opening = openingManualSession(state, { vaultId, entryId, uses: [credentialId] });
-
-      let auth: SshAuth;
-
-      if (credentialId && opening.vault) {
-        const cred = opening.vault.getCredential(credentialId);
-        if (!cred) {
-          throw new Error(`Credential not found: ${credentialId}`);
-        }
-        auth = resolveSshAuth(cred, sshAuthMethod);
-      } else if (username) {
-        auth = resolveSshAuth({
-          username,
-          password: password || null,
-          private_key: privateKey || null,
-        }, sshAuthMethod);
-      } else {
-        auth = resolveSshAuthSystem();
-      }
-
-      const sshPort = port ?? 22;
-      const sessionId = await state.terminalManager.createSshSession({
-        host,
-        port: sshPort,
-        auth,
+      const opening = openingManualSession<ConduitVault>(state, { vaultId: args.vaultId, entryId: args.entryId, uses: [args.credentialId] });
+      const login = openingLogin(state, opening, args.credentialId, {
+        username: args.username ?? undefined,
+        password: args.password ?? undefined,
+        privateKey: args.privateKey ?? undefined,
       });
+      const { host, port } = openingAddress(opening, args, 22);
+      const auth: SshAuth = login.username !== undefined || login.password !== undefined || login.privateKey !== undefined
+        ? resolveSshAuth({
+          username: login.username ?? null,
+          password: login.password ?? null,
+          private_key: login.privateKey ?? null,
+          ssh_auth_method: login.sshAuthMethod ?? null,
+        }, args.sshAuthMethod ?? null)
+        : resolveSshAuthSystem();
+
+      const sessionId = await state.terminalManager.createSshSession({ host, port, auth });
 
       registerManualSession(state, opening, {
         sessionId,
         connectionType: 'ssh',
         host,
-        port: sshPort,
+        port,
         fallbackName: `SSH ${host}`,
       });
 

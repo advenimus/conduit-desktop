@@ -14,6 +14,7 @@ vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => state
 vi.mock('fs', () => ({ writeFileSync: () => undefined }));
 
 const { registerEntryHandlers } = await import('../entry.js');
+const { registerEntryLoginHandlers } = await import('../entry-login.js');
 const { VAULT_NOT_OPEN_MESSAGE } = await import('../manual-session.js');
 const { NO_VAULT_NAMED_MESSAGE } = await import('../named-vault.js');
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   handlers.clear();
   state = twoOpenVaults();
   registerEntryHandlers();
+  registerEntryLoginHandlers();
 });
 
 const CALLS: [string, Record<string, unknown>][] = [
@@ -104,12 +106,17 @@ describe('the connection limit counts the named vault', () => {
     state.openVaults.open({
       id: PERSONAL_ID,
       kind: 'personal',
-      vault: { isUnlocked: () => true, listEntries: () => entries, resolveCredential: () => ({ password: 'pw' }) } as never,
+      vault: {
+        isUnlocked: () => true,
+        listEntries: () => entries,
+        getEntryMeta: (id: string) => entries.find((e) => e.id === id),
+        resolveCredential: () => ({ password: 'pw' }),
+      } as never,
     });
     state.openVaults.activate(TEAM_ID);
 
     await expect(invoke('entry_resolve_credential', { id: 'new', vaultId: PERSONAL_ID })).rejects.toThrow('This entry is locked');
-    await expect(invoke('entry_resolve_credential', { id: 'old', vaultId: PERSONAL_ID })).resolves.toEqual({ password: 'pw' });
+    await expect(invoke('entry_resolve_credential', { id: 'old', vaultId: PERSONAL_ID })).resolves.toMatchObject({ has_password: true });
   });
 });
 

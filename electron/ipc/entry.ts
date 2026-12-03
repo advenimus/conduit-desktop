@@ -5,7 +5,6 @@
 import { ipcMain, shell, app } from 'electron';
 import { AppState } from '../services/state.js';
 import type { ConduitVault } from '../services/vault/vault.js';
-import { ENTRY_TIER_LOCKED_MESSAGE, isEntryTierLockedIn } from '../services/tier-lock.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import { cloneBorrowedSecrets, createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
@@ -260,13 +259,6 @@ export function registerEntryHandlers(): void {
     });
 
     return result;
-  });
-
-  // ── entry_resolve_credential ──────────────────────────────────
-  ipcMain.handle('entry_resolve_credential', async (_e, args: Named<{ id: string }>) => {
-    const target = vaultFor(state, args);
-    if (isEntryTierLockedIn(state, target, args.id)) throw new Error(ENTRY_TIER_LOCKED_MESSAGE);
-    return target.vault.resolveCredential(args.id);
   });
 
   // ── entry_open_external ─────────────────────────────────────

@@ -33,6 +33,7 @@ function vaultHolding(...ids: string[]) {
       return { name: id };
     },
     getCredential: () => ({ username: 'u', password: 'p' }),
+    resolveCredential: () => null,
     getFilePath: () => '/vaults/mine.conduit',
   };
 }

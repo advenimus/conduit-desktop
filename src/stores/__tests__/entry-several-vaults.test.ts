@@ -101,8 +101,8 @@ describe("an entry acts in its own vault, not the vault in front", () => {
   it("opens a session from the entry's vault", async () => {
     await useEntryStore.getState().openEntry("b1", "lin-B");
 
-    expect(callsTo("entry_resolve_credential")).toEqual([{ id: "b1", vaultId: "lin-B" }]);
-    expect(callsTo("ssh_session_create")[0]).toMatchObject({ host: "hd-backup.lan", vaultId: "lin-B", entryId: "b1" });
+    expect(callsTo("entry_resolve_credential")).toEqual([]);
+    expect(callsTo("ssh_session_create")).toEqual([{ sshAuthMethod: null, vaultId: "lin-B", entryId: "b1" }]);
   });
 
   it("saves an edit in the entry's vault and updates that vault's list only", async () => {
