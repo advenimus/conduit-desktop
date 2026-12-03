@@ -221,7 +221,7 @@ async function latestSavedChat(deps: ChatIpcDeps): Promise<LatestSavedChat> {
 }
 
 /** The viewer's chats, after removing those the auto-delete setting says are too old. */
-async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
+export async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
   const viewer = deps.viewerId();
   const { chats, damaged } = await deps.saved.list(viewer);
   const aging = chats.map((c) => ({ chatId: c.header.chatId, updatedAt: c.updatedAt, pinned: c.marks.pinned }));
@@ -281,7 +281,7 @@ async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
  * Opens a saved chat of the viewer again on its provider's conversation; what it says next is saved with
  * it. A paused chat carries on with the words the user typed, when any.
  */
-async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+export async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const text = field(raw, 'text') === undefined ? null : textOf(raw);
   const saved = await deps.saved.read(chatId, deps.viewerId());
@@ -292,7 +292,25 @@ async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   await deps.host.resume(chatId, saved.header.provider, point, saved.events, text);
 }
 
-function appDeps(): ChatIpcDeps {
+/**
+ * Starts a chat as New chat does: the provider, approval mode and vault reach checked the same way,
+ * and the mode remembered as the one used last.
+ */
+export function startChat(deps: ChatIpcDeps, raw: unknown): { chatId: string } {
+  const provider = providerOf(raw);
+  const options = startOptionsOf(raw, deps);
+  const chatId = deps.host.start(provider, options);
+  if (options.approvalMode) deps.rememberApprovalMode(options.approvalMode);
+  return { chatId };
+}
+
+/** Sends the user's message to a chat open here. */
+export async function sendToChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  await deps.host.send(chatId, textOf(raw));
+}
+
+export function appChatDeps(): ChatIpcDeps {
   const state = AppState.getInstance();
   const saved = appSavedChats();
   return {
@@ -317,14 +335,8 @@ function appDeps(): ChatIpcDeps {
   };
 }
 
-export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegistrar = ipcMain): void {
-  ipc.handle('chat_start', async (_e, raw) => {
-    const provider = providerOf(raw);
-    const options = startOptionsOf(raw, deps);
-    const chatId = deps.host.start(provider, options);
-    if (options.approvalMode) deps.rememberApprovalMode(options.approvalMode);
-    return { chatId };
-  });
+export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: IpcRegistrar = ipcMain): void {
+  ipc.handle('chat_start', async (_e, raw) => startChat(deps, raw));
   ipc.handle('chat_set_reach', async (_e, raw) => {
     const chatId = chatIdOf(raw);
     deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
@@ -340,10 +352,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
     const chatId = chatIdOf(raw);
     await deps.host.setModel(chatId, modelOf(raw));
   });
-  ipc.handle('chat_send', async (_e, raw) => {
-    const chatId = chatIdOf(raw);
-    await deps.host.send(chatId, textOf(raw));
-  });
+  ipc.handle('chat_send', async (_e, raw) => sendToChat(deps, raw));
   ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
   ipc.handle('chat_rewind_plan', async (_e, raw) => {
     const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));

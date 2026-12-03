@@ -37,10 +37,12 @@ const APPROVALS: Readonly<Record<ActivityApproval, string>> = {
 
 export function agentLabel(agent: ActivityRecord["agent"]): string {
   const name = agent.name ?? "Unnamed program";
+  if (agent.caller === "remote") return `${name} (paired phone)`;
   return agent.self_declared ? `${name} (self-declared)` : `${name} (started by Conduit)`;
 }
 
 function whereLabel(record: ActivityRecord): string {
+  if (record.agent.caller === "remote") return "Chats";
   const vault = record.vault?.name ?? "No vault open";
   const asset = record.asset?.name;
   return asset ? `${vault}, ${asset}` : vault;
@@ -140,7 +142,8 @@ export default function AgentActivityTab() {
         <h3 className={`${SECTION_LABEL} mb-1`}>Agent activity</h3>
         <p className={HINT}>
           What AI agents did with Conduit's tools on this computer, kept for 90 days. It is stored encrypted on this
-          computer only and never synced. External agents name themselves, so their names are marked self-declared.
+          computer only and never synced. External agents name themselves, so their names are marked self-declared. What a
+          paired phone asked of this computer's chats is listed here too, under the phone's name.
         </p>
       </div>
 

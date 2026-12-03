@@ -29,7 +29,7 @@ async function joinFromPhone(ctx, relay, user, qr, name) {
 const silent = (promise) => promise.then(() => false, () => true);
 
 /** Shows the code at the host, scans it, and runs the handshake: both sides show their code. */
-async function scanAndCompare(ctx, relay, user, device, name = 'Stand-in iPhone') {
+export async function scanAndCompare(ctx, relay, user, device, name = 'Stand-in iPhone') {
   const qr = await showPairingCode(device);
   const phone = await joinFromPhone(ctx, relay, user, qr, name);
   const phoneCode = await phone.hello();
@@ -38,7 +38,7 @@ async function scanAndCompare(ctx, relay, user, device, name = 'Stand-in iPhone'
 }
 
 /** Confirms on both sides and waits for the phone to get its link. */
-async function confirmBoth(device, phone) {
+export async function confirmBoth(device, phone) {
   phone.confirm();
   await answerAtHost(device, true);
   const linked = await phone.nextMessage({ timeoutMs: 15_000 });

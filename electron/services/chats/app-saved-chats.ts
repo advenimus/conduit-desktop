@@ -9,10 +9,18 @@ import { isUsable, type OpenVault } from '../open-vaults.js';
 import { scrubberFor } from '../../ipc-server/secret-guard.js';
 import type { Scrub } from '../action-log/action-redaction.js';
 import { createSavedChats, type SavedChats } from './saved-chats.js';
+import { savedEventTap, type SavedEventTap } from './saved-event-tap.js';
 
 export const SAVED_CHATS_DIR = path.join('chats', 'saved');
 
 let saved: SavedChats | null = null;
+let tap: SavedEventTap<SavedChats> | null = null;
+
+/** The saved chats as the chat recorder writes to them, telling listeners of each event saved. */
+export function appSavedChatsTap(): SavedEventTap<SavedChats> {
+  tap ??= savedEventTap(appSavedChats());
+  return tap;
+}
 
 export function appSavedChats(): SavedChats {
   saved ??= createSavedChats({

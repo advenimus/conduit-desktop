@@ -27,6 +27,7 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
   const removed: string[] = [];
   const relays: FakeLink[] = [];
   const qrTexts: string[] = [];
+  const paired: { account: string; relayStopped: boolean }[] = [];
   const clock = { now: LOCAL_NOW };
   const timers: { fn: () => void; at: number }[] = [];
   const answers: Record<string, (args: Record<string, unknown>) => RpcResult> = {
@@ -89,13 +90,14 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
       if (i >= 0) timers.splice(i, 1);
     },
     emit: (view) => views.push(view),
+    onPaired: (account) => paired.push({ account, relayStopped: relays.every((r) => r.stopped) }),
   };
   const service = createPairingService(deps);
   const advance = (ms: number) => {
     clock.now += ms;
     for (const t of [...timers]) if (t.at <= clock.now) (timers.splice(timers.indexOf(t), 1), t.fn());
   };
-  return { service, calls, views, kept, removed, relays, qrTexts, clock, advance, pendingTimers: () => timers.length, last: () => views.at(-1)! };
+  return { service, calls, views, kept, removed, relays, qrTexts, clock, advance, paired, pendingTimers: () => timers.length, last: () => views.at(-1)! };
 }
 
 /** Starts pairing and has a phone scan the QR code's text and say hello. */
@@ -130,6 +132,20 @@ describe('pairing a phone from the host app', () => {
     expect(w.calls[1].args).toEqual({ p_id: PAIRING_ID, p_remote_name: "Sam's iPhone" });
     expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'linked', linkId: PAIRING_ID, linkSecret: w.kept[0].linkSecret });
     expect(relay.stopped).toBe(true);
+  });
+
+  it('tells the app a phone was paired only once the link is kept and confirmed and the pairing left the relay', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.paired).toEqual([{ account: 'user-a', relayStopped: true }]));
+    const refused = world({ rpc: { pairing_confirm: () => ({ data: null, error: { code: 'P0001', message: 'expired' } }) } });
+    const again = await showAndScan(refused);
+    again.relay.deliver(again.phone.confirm());
+    await refused.service.confirm(true);
+    await vi.waitFor(() => expect(refused.last()).toMatchObject({ phase: 'failed' }));
+    expect(refused.paired).toEqual([]);
   });
 
   it('waits for the phone after the host confirms first', async () => {

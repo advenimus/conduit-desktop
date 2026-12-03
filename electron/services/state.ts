@@ -44,7 +44,7 @@ import { restartAnswers } from './chats/restart-answers.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
 import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
-import { appSavedChats, openVaultsScrub } from './chats/app-saved-chats.js';
+import { appSavedChatsTap, openVaultsScrub } from './chats/app-saved-chats.js';
 import { randomUUID } from 'node:crypto';
 import { TeamService } from './team/team-service.js';
 import { TeamVaultManager } from './vault/team-vault-manager.js';
@@ -241,7 +241,7 @@ export class AppState {
     const codexChats = appCodexChats(this.engineManager, chatToolApprovals);
     this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
     const recorder = (this.chatRecorder = chatRecorder({
-      store: appSavedChats,
+      store: () => appSavedChatsTap().store,
       ownerId: () => this.authService.getAuthState().user?.id ?? null,
       scrub: () => openVaultsScrub(this.openVaults),
       now: () => Date.now(),

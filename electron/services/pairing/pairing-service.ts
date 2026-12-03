@@ -45,6 +45,8 @@ export interface PairingServiceDeps {
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(handle: unknown): void;
   emit(view: PairingWindowView): void;
+  /** A phone was paired to `account`: its link is kept and the pairing's own relay link is closed. */
+  onPaired?(account: string): void;
 }
 
 export interface PairingService {
@@ -174,6 +176,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
     send(r, [r.machine.finishLink()]);
     console.info('[pairing] a phone was paired');
     await close(r, { phase: 'paired', remoteName: link.remoteName }, false);
+    deps.onPaired?.(r.account);
   }
 
   async function stopCurrent(): Promise<void> {

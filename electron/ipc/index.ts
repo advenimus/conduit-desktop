@@ -51,6 +51,7 @@ import { registerDashboardHandlers } from './dashboard.js';
 import { registerOpenTargetHandlers } from './open-target.js';
 import { registerAgentActivityHandlers } from './agent-activity.js';
 import { registerPairingHandlers } from './pairing.js';
+import { registerRemoteLinks } from './remote-links.js';
 
 export function registerIpcHandlers(): void {
   const state = AppState.getInstance();
@@ -131,6 +132,7 @@ export function registerIpcHandlers(): void {
   // ── Native chats ────────────────────────────────────────────────────
   registerChatHandlers();
   registerScheduledHandlers();
+  registerRemoteLinks();
 
   // ── Team crypto / identity key commands ──────────────────────────
   registerTeamCryptoHandlers();

@@ -1,0 +1,210 @@
+/**
+ * This computer's side of one paired phone's chat link: the session (link-session.ts), the requests
+ * it carries (remote-request.ts) and the chats they reach (remote-chats.ts), the chats the phone
+ * watches, and one action log entry per request, naming the phone. A message or new chat sent again
+ * under an id already acted on gets the first answer and is not acted on twice, across reconnects.
+ */
+
+import type { LinkRecord } from '../pairing/host-pairing.js';
+import type { ChatEvent } from '../chats/chat-events.js';
+import { LinkSession } from './link-session.js';
+import { parseRemoteRequest, READ_LIMIT_MAX, REMOTE_PROTOCOL, type RemoteError, type RemoteRequest } from './remote-request.js';
+import { RemoteChatNotFound, type RemoteChats, type RemoteChatWatch } from './remote-chats.js';
+
+/** The largest message, joined from parts, a phone may send: a long message to an agent fits with room. */
+export const REMOTE_MESSAGE_MAX_BYTES = 1024 * 1024;
+export const WATCH_MAX = 4;
+/** How many acted-on request ids are remembered, so a request sent again after a drop is answered, not repeated. */
+const REMEMBERED_MAX = 200;
+const ACTS_ONCE: ReadonlySet<string> = new Set(['chat.send', 'chat.start']);
+const LOGGED_NAME_RE = /^[a-z._]{1,64}$/;
+const SOMETHING_WENT_WRONG = 'Something went wrong on this computer.';
+
+export interface RemoteActionEntry {
+  readonly remoteName: string | null;
+  readonly request: string;
+  readonly chatId: string | null;
+  readonly result: 'ran' | 'refused' | 'failed';
+  readonly errorCode: string | null;
+  readonly at: number;
+  readonly durationMs: number;
+}
+
+export interface HostLinkDeps {
+  chats: RemoteChats;
+  /** Frames for the phone, through the relay. */
+  send(frames: Buffer[]): void;
+  log(entry: RemoteActionEntry): void;
+  /** The link's account is the one signed in here. */
+  signedIn(): boolean;
+  now(): number;
+}
+
+type Reply = { readonly v: number; readonly re: string; readonly ok: true; readonly result: unknown } | { readonly v: number; readonly re: string; readonly ok: false; readonly error: RemoteError };
+
+interface Outcome {
+  readonly reply: Reply;
+  readonly chatId: string | null;
+  /** Runs once the reply is sent, in the same session. */
+  readonly after?: () => void;
+}
+
+class Refused extends Error {
+  constructor(readonly error: RemoteError) {
+    super(error.message);
+  }
+}
+
+const ok = (id: string, result: unknown): Reply => ({ v: REMOTE_PROTOCOL, re: id, ok: true, result });
+const failed = (id: string, error: RemoteError): Reply => ({ v: REMOTE_PROTOCOL, re: id, ok: false, error });
+
+/** What went wrong, in words fit for the phone: the chat's own message, never a system error's. */
+function errorOf(err: unknown): RemoteError {
+  if (err instanceof Refused) return err.error;
+  if (err instanceof RemoteChatNotFound) return { code: 'not_found', message: err.message };
+  const plain = err instanceof Error && !('code' in err) && err.message !== '';
+  return { code: 'failed', message: plain ? err.message : SOMETHING_WENT_WRONG };
+}
+
+const resultOf = (reply: Reply): RemoteActionEntry['result'] =>
+  reply.ok ? 'ran' : reply.error.code === 'not_found' || reply.error.code === 'failed' ? 'failed' : 'refused';
+
+export class HostLink {
+  private readonly session: LinkSession;
+  /** Bumped whenever a session opens or ends, so nothing of an earlier session reaches a later one. */
+  private generation = 0;
+  private readonly watches = new Map<string, RemoteChatWatch>();
+  private readonly remembered = new Map<string, Promise<Outcome>>();
+
+  constructor(private readonly link: LinkRecord, private readonly deps: HostLinkDeps) {
+    this.session = new LinkSession(link, REMOTE_MESSAGE_MAX_BYTES);
+  }
+
+  get open(): boolean {
+    return this.session.open;
+  }
+
+  /** Takes one frame from the relay; resolves once every request it completed is answered. */
+  async receive(frame: Uint8Array): Promise<void> {
+    const step = this.session.receive(frame);
+    if (step.opened || step.ended) this.reset();
+    if (step.send.length > 0) this.deps.send(step.send);
+    await Promise.all(step.messages.map((m) => this.serve(m, this.generation)));
+  }
+
+  /** The relay link left: the session is gone with it. */
+  drop(): void {
+    this.session.end();
+    this.reset();
+  }
+
+  /** The chat list changed: an open session is told, and asks again. */
+  changed(): void {
+    this.push({ v: REMOTE_PROTOCOL, t: 'chats.changed' });
+  }
+
+  private reset(): void {
+    this.generation += 1;
+    for (const watch of this.watches.values()) watch.stop();
+    this.watches.clear();
+  }
+
+  private push(message: object, generation = this.generation): void {
+    if (generation !== this.generation) return;
+    const frames = this.session.seal(message);
+    if (frames.length > 0) this.deps.send(frames);
+  }
+
+  private async serve(message: Record<string, unknown>, generation: number): Promise<void> {
+    const parsed = parseRemoteRequest(message);
+    const at = this.deps.now();
+    if (!parsed.ok) {
+      const name = typeof message.t === 'string' && LOGGED_NAME_RE.test(message.t) ? message.t : 'unknown';
+      this.record(name, null, 'refused', parsed.error.code.toUpperCase(), at);
+      if (parsed.id !== null) this.push(failed(parsed.id, parsed.error), generation);
+      return;
+    }
+    const { request } = parsed;
+    const key = `${request.t}\u0000${request.id}`;
+    const known = ACTS_ONCE.has(request.t) ? this.remembered.get(key) : undefined;
+    if (known) {
+      this.push((await known).reply, generation);
+      return;
+    }
+    const running = this.outcome(request, generation);
+    if (ACTS_ONCE.has(request.t)) this.remember(key, running);
+    const outcome = await running;
+    const reply = outcome.reply;
+    this.record(request.t, outcome.chatId, resultOf(reply), reply.ok ? null : reply.error.code.toUpperCase(), at);
+    this.push(reply, generation);
+    if (generation === this.generation) outcome.after?.();
+  }
+
+  private remember(key: string, outcome: Promise<Outcome>): void {
+    this.remembered.set(key, outcome);
+    if (this.remembered.size > REMEMBERED_MAX) this.remembered.delete(this.remembered.keys().next().value as string);
+  }
+
+  private record(request: string, chatId: string | null, result: RemoteActionEntry['result'], errorCode: string | null, at: number): void {
+    this.deps.log({ remoteName: this.link.remoteName, request, chatId, result, errorCode, at, durationMs: this.deps.now() - at });
+  }
+
+  private async outcome(request: RemoteRequest, generation: number): Promise<Outcome> {
+    const chatId = 'chatId' in request ? request.chatId : null;
+    try {
+      if (!this.deps.signedIn()) throw new Refused({ code: 'refused', message: 'Sign in on this computer to reach its chats.' });
+      return await this.act(request, generation);
+    } catch (err) {
+      return { reply: failed(request.id, errorOf(err)), chatId };
+    }
+  }
+
+  private async act(request: RemoteRequest, generation: number): Promise<Outcome> {
+    const { chats } = this.deps;
+    switch (request.t) {
+      case 'host.info':
+        return { reply: ok(request.id, await chats.info()), chatId: null };
+      case 'chats.list':
+        return { reply: ok(request.id, await chats.list()), chatId: null };
+      case 'chat.read':
+        return { reply: ok(request.id, await chats.read(request.chatId, request.before, request.limit)), chatId: request.chatId };
+      case 'chat.send':
+        await chats.send(request.chatId, request.text);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.start': {
+        const started = await chats.start(request.start, request.text);
+        return { reply: ok(request.id, { chatId: started.chatId }), chatId: started.chatId };
+      }
+      case 'chat.watch':
+        return this.watch(request.id, request.chatId, request.from, generation);
+      case 'chat.unwatch':
+        this.watches.get(request.chatId)?.stop();
+        this.watches.delete(request.chatId);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+    }
+  }
+
+  private async watch(id: string, chatId: string, from: number, generation: number): Promise<Outcome> {
+    if (!this.watches.has(chatId) && this.watches.size >= WATCH_MAX) {
+      throw new Refused({ code: 'refused', message: `Watch at most ${WATCH_MAX} chats at once.` });
+    }
+    const watch = await this.deps.chats.watch(chatId);
+    const total = watch.events.length;
+    if (generation !== this.generation || from > total || total - from > READ_LIMIT_MAX) {
+      watch.stop();
+      if (generation !== this.generation) throw new Refused({ code: 'refused', message: 'The session ended.' });
+      throw new Refused({ code: 'bad_request', message: from > total ? 'The chat has fewer events than that.' : 'Read the chat first, then watch it from its end.' });
+    }
+    this.watches.get(chatId)?.stop();
+    this.watches.set(chatId, watch);
+    const event = (index: number, e: ChatEvent) => ({ v: REMOTE_PROTOCOL, t: 'chat.event', chatId, index, event: e });
+    return {
+      reply: ok(id, { total }),
+      chatId,
+      after: () => {
+        watch.events.slice(from).forEach((e, i) => this.push(event(from + i, e), generation));
+        watch.listen((index, e) => this.push(event(index, e), generation));
+      },
+    };
+  }
+}

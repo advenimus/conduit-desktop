@@ -1,0 +1,28 @@
+/** A paired phone's request as an action log record: the phone named as who acted, with the chat it named. */
+
+import { ACTION_RECORD_VERSION, type ActionRecord } from '../action-log/action-record.js';
+import type { RemoteActionEntry } from './host-link.js';
+
+const NAME_MAX = 64;
+const UNNAMED = 'Paired phone';
+
+export function remoteActionRecord(entry: RemoteActionEntry, facts: { id: string; userId: string | null }): ActionRecord {
+  return {
+    v: ACTION_RECORD_VERSION,
+    id: facts.id,
+    at: entry.at,
+    duration_ms: entry.durationMs,
+    user_id: facts.userId,
+    agent: { caller: 'remote', name: (entry.remoteName ?? UNNAMED).slice(0, NAME_MAX), self_declared: false },
+    chat_id: entry.chatId,
+    tool: entry.request.slice(0, NAME_MAX),
+    request: entry.request.slice(0, NAME_MAX),
+    tool_class: null,
+    vault: null,
+    asset: null,
+    summary: null,
+    result: entry.result,
+    error_code: entry.errorCode,
+    approval: entry.result === 'refused' ? 'not_asked' : 'none_needed',
+  };
+}

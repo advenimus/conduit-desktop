@@ -1,0 +1,132 @@
+/**
+ * This computer keeps one relay link per phone paired to the signed-in account, as the host, and
+ * serves each through its HostLink. Signed out, or signed in to another account, it keeps none. The
+ * link keys come from the link store, which keeps nothing where the key store cannot protect them,
+ * so on such a computer there is nothing to serve. The relay checks the plan on every connection: a
+ * plan without pairing leaves the link waiting and nothing is served.
+ */
+
+import type { LinkRecord } from '../pairing/host-pairing.js';
+import type { LinkStore } from '../pairing/link-store.js';
+import { HostLink, type RemoteActionEntry } from './host-link.js';
+import type { RemoteChats } from './remote-chats.js';
+
+export interface RelayEvents {
+  onFrame(frame: Buffer): void;
+  onState(state: 'connecting' | 'open' | 'waiting' | 'stopped', detail?: string): void;
+  onPeer?(up: boolean): void;
+}
+
+export interface RelayHandle {
+  start(): void;
+  send(frame: Uint8Array): boolean;
+  stop(): void;
+}
+
+export interface HostLinksDeps {
+  account(): string | null;
+  links: Pick<LinkStore, 'list'>;
+  openRelay(opts: { hostId: string; linkId: string; events: RelayEvents }): RelayHandle;
+  chats: RemoteChats;
+  log(entry: RemoteActionEntry): void;
+  now(): number;
+}
+
+export interface HostLinks {
+  /** Brings the open links in line with the signed-in account's pairings. */
+  sync(): Promise<void>;
+  /** Tells every open session the chat list changed. */
+  changed(): void;
+  stop(): void;
+}
+
+interface Running {
+  readonly relay: RelayHandle;
+  readonly host: HostLink;
+}
+
+/** The relay said this link is gone (removed) or held by another connection of this host: not opened again this run. */
+const FINAL_STOPS: ReadonlySet<string | undefined> = new Set(['link', 'replaced']);
+
+export function createHostLinks(deps: HostLinksDeps): HostLinks {
+  let account: string | null = null;
+  const running = new Map<string, Running>();
+  const ended = new Set<string>();
+  let queue: Promise<void> = Promise.resolve();
+
+  function close(linkId: string): void {
+    running.get(linkId)?.relay.stop();
+    running.delete(linkId);
+  }
+
+  function closeAll(): void {
+    for (const linkId of [...running.keys()]) close(linkId);
+  }
+
+  function open(owner: string, link: LinkRecord): void {
+    const holder: { relay: RelayHandle | null } = { relay: null };
+    const host = new HostLink(link, {
+      chats: deps.chats,
+      send: (frames) => frames.forEach((f) => holder.relay?.send(f)),
+      log: deps.log,
+      signedIn: () => deps.account() === owner,
+      now: deps.now,
+    });
+    const relay = deps.openRelay({
+      hostId: link.hostId,
+      linkId: link.linkId,
+      events: {
+        onFrame: (frame) => {
+          void host.receive(frame).catch((err: unknown) => {
+            console.warn('[remote] a request from a paired phone failed', { name: err instanceof Error ? err.name : 'Error' });
+          });
+        },
+        onState: (state, detail) => {
+          if (state !== 'open') host.drop();
+          if (state === 'stopped' && FINAL_STOPS.has(detail)) {
+            ended.add(link.linkId);
+            if (running.get(link.linkId)?.relay === holder.relay) close(link.linkId);
+          }
+        },
+        onPeer: (up) => {
+          if (!up) host.drop();
+        },
+      },
+    });
+    holder.relay = relay;
+    running.set(link.linkId, { relay, host });
+    relay.start();
+  }
+
+  async function reconcile(): Promise<void> {
+    const now = deps.account();
+    if (now !== account) {
+      closeAll();
+      ended.clear();
+      account = now;
+    }
+    if (now === null) return;
+    const kept = await deps.links.list(now);
+    if (deps.account() !== now) return;
+    const ids = new Set(kept.map((l) => l.linkId));
+    for (const linkId of [...running.keys()]) if (!ids.has(linkId)) close(linkId);
+    for (const link of kept) if (!running.has(link.linkId) && !ended.has(link.linkId)) open(now, link);
+  }
+
+  return {
+    sync() {
+      const next = queue.then(reconcile);
+      queue = next.catch((err: unknown) => {
+        console.warn('[remote] the links to paired phones could not be brought up to date', { name: err instanceof Error ? err.name : 'Error' });
+      });
+      return next;
+    },
+    changed() {
+      for (const { host } of running.values()) host.changed();
+    },
+    stop() {
+      closeAll();
+      account = null;
+    },
+  };
+}

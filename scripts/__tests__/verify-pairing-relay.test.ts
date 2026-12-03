@@ -6,6 +6,9 @@ import { silentLog } from '../../relay/src/log.ts';
 import { startRelay } from '../../relay/src/server.ts';
 import { FakeAppwrite, PROJECT } from '../../relay/src/__tests__/fake-appwrite.ts';
 import { HostPairing } from '../../electron/services/pairing/host-pairing.ts';
+import { generateKeyPair, type KeyPair } from '../../electron/services/pairing/noise.ts';
+import { HostLink } from '../../electron/services/remote/host-link.ts';
+import type { RemoteChats } from '../../electron/services/remote/remote-chats.ts';
 
 interface Target { jwt?: string; host: string; link: string; role?: 'remote' | 'host' }
 interface Remote {
@@ -26,8 +29,15 @@ interface StandInPhone {
   nextMessage(): Promise<{ t: string; linkId?: string; linkSecret?: Buffer } | null>;
   close(): Promise<void>;
 }
-const { connectStandInRemote, relayAnswer, scanAndJoin } = (await import('../verify/lib/pairing-remote.mjs' as string)) as {
+interface KeptLink { host: string; link: string; hostPublic: Buffer; linkSecret: Buffer; key: KeyPair }
+interface LinkSessionClient {
+  request(t: string, args?: Record<string, unknown>, opts?: { id?: string; timeoutMs?: number }): Promise<Record<string, unknown>>;
+  push(match: (m: Record<string, unknown>) => boolean): Promise<Record<string, unknown>>;
+  close(): Promise<void>;
+}
+const { connectStandInRemote, openLinkSession, relayAnswer, scanAndJoin } = (await import('../verify/lib/pairing-remote.mjs' as string)) as {
   connectStandInRemote(relayUrl: string, target: Target): Promise<Remote>;
+  openLinkSession(relayUrl: string, opts: { jwt: string; kept: KeptLink }): Promise<LinkSessionClient>;
   relayAnswer(relayUrl: string, target: Target): Promise<number | 'open'>;
   scanAndJoin(relayUrl: string, opts: { jwt: string; qr: string; name?: string }): Promise<StandInPhone>;
 };
@@ -50,14 +60,14 @@ describe('the pairing suite', () => {
       ['qr-code-expires', true],
       ['replayed-frame-refused', true],
       ['paired-phone-takes-no-device-slot', true],
+      ['host-reconnects-after-a-drop', true],
+      ['read-a-chat-and-send', true],
+      ['start-a-chat-with-mode-and-reach', true],
+      ['no-hand-takeover', true],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'host-reconnects-after-a-drop',
       'remove-from-the-host',
       'remove-from-another-device',
-      'read-a-chat-and-send',
-      'start-a-chat-with-mode-and-reach',
-      'no-hand-takeover',
       'approve-from-the-remote',
       'first-answer-wins',
       'reveal-goes-to-the-agent',
@@ -152,5 +162,33 @@ describe('the stand-in phone pairing through the relay', () => {
     const linked = await phone.nextMessage();
     expect(linked?.t).toBe('linked');
     expect(linked?.linkId).toBe(target.link);
+  });
+});
+
+describe('the stand-in phone on its chat link', () => {
+  it("opens a session on the app's chat link once the host is up, and gets answers and pushes", async () => {
+    const { url, target } = await relayWithUser();
+    const hostKey = generateKeyPair();
+    const phoneKey = generateKeyPair();
+    const linkSecret = Buffer.alloc(32, 7);
+    const chats = { list: async () => ({ chats: [], needsYou: [] }) } as unknown as RemoteChats;
+    const relayHost = await track(connectStandInRemote(url, { ...target, role: 'host' }));
+    const host = new HostLink(
+      { linkId: target.link, hostId: target.host, hostPrivate: hostKey.privateKey, hostPublic: hostKey.publicKey, phonePublic: phoneKey.publicKey, linkSecret, remoteName: 'Stand-in', pairedAt: 0 },
+      { chats, send: (frames) => frames.forEach((f) => relayHost.send(f)), log: () => {}, signedIn: () => true, now: Date.now },
+    );
+    let pumping = true;
+    cleanups.push(async () => void (pumping = false));
+    void (async () => {
+      while (pumping) {
+        const frame = await relayHost.nextFrame({ timeoutMs: 60_000 }).catch(() => null);
+        if (frame) await host.receive(frame);
+      }
+    })();
+    const session = await openLinkSession(url, { jwt: target.jwt, kept: { host: target.host, link: target.link, hostPublic: hostKey.publicKey, linkSecret, key: phoneKey } });
+    cleanups.push(() => session.close());
+    expect(await session.request('chats.list', undefined, { id: 'one' })).toEqual({ v: 1, re: 'one', ok: true, result: { chats: [], needsYou: [] } });
+    host.changed();
+    expect(await session.push((m) => m.t === 'chats.changed')).toEqual({ v: 1, t: 'chats.changed' });
   });
 });

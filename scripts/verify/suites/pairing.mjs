@@ -1,7 +1,8 @@
 // Phones paired to a host, run as remotes. Each scenario runs the real relay service against the
-// local Appwrite. Pairing scenarios run the app's own Pair a remote with the stand-in phone; the
-// relay-only scenarios write pairing rows as the service and use a probe in the host device's main
-// process. Checks still pending wait for the changes that build them.
+// local Appwrite. Pairing scenarios run the app's own Pair a remote with the stand-in phone, and the
+// chat scenarios then use the phone's link to the host's chats; the relay-only scenarios write
+// pairing rows as the service and use a probe in the host device's main process. Checks still
+// pending wait for the changes that build them.
 
 import crypto from 'node:crypto';
 import { endSessions, jwtForSession, userJwt } from '../lib/backend.mjs';
@@ -17,6 +18,7 @@ import {
   waitForHostFrames,
 } from '../lib/pairing-flows.mjs';
 import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, replayedFrameRefused } from '../lib/pairing-scenarios.mjs';
+import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
 
 const NOTHING_WITHIN_MS = 500;
 const SESSION_CLOSE = 4401;
@@ -141,12 +143,8 @@ async function relayRechecksAnExpiredSession(ctx) {
 }
 
 const PENDING = [
-  ['host-reconnects-after-a-drop', 'The host link comes back by itself after the relay drops it', 'needs the host side of the relay link in the app'],
   ['remove-from-the-host', 'Removing a phone at the host cuts its access at once and the host list drops it', 'needs listing and removing remotes'],
   ['remove-from-another-device', 'Removing a phone from another signed-in device cuts its access at once', 'needs listing and removing remotes'],
-  ['read-a-chat-and-send', "The remote lists and reads the host's chats and sends a message", 'needs the host side of the remote chat link'],
-  ['start-a-chat-with-mode-and-reach', 'The remote starts a chat with an approval mode and vault reach', 'needs the host side of the remote chat link'],
-  ['no-hand-takeover', 'The remote can never take over a session by hand', 'needs the host side of the remote chat link'],
   ['approve-from-the-remote', "The remote approves a question bound to its id, the exact call and an expiry, and the host re-checks all three", 'needs approving from the phone'],
   ['first-answer-wins', 'An answer from the remote and one at the host: the first wins and the other is told', 'needs approving from the phone'],
   ['reveal-goes-to-the-agent', 'A reveal approved from the remote goes to the agent, and no password ever reaches the remote', 'needs approving from the phone'],
@@ -204,6 +202,30 @@ export default {
       title: 'A paired phone does not use up a device slot',
       needsBackend: true,
       run: pairedPhoneTakesNoDeviceSlot,
+    },
+    {
+      id: 'host-reconnects-after-a-drop',
+      title: 'The host link comes back by itself after the relay drops it, the phone opens a new session, and a frame from the old one ends it',
+      needsBackend: true,
+      run: hostReconnectsAfterADrop,
+    },
+    {
+      id: 'read-a-chat-and-send',
+      title: "The remote lists and reads the host's chats, sends a message, watches the reply come in, and each request is logged under the phone",
+      needsBackend: true,
+      run: readAChatAndSend,
+    },
+    {
+      id: 'start-a-chat-with-mode-and-reach',
+      title: 'The remote starts a chat with an approval mode and vault reach, checked as New chat checks them',
+      needsBackend: true,
+      run: startAChatWithModeAndReach,
+    },
+    {
+      id: 'no-hand-takeover',
+      title: 'The remote can never take over a session by hand: the host takes no such request and logs the refusal',
+      needsBackend: true,
+      run: noHandTakeover,
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

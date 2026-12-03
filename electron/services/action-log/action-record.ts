@@ -16,6 +16,9 @@ const TEXT_MAX = 400;
 
 export type ActionResult = 'ran' | 'denied' | 'failed' | 'refused';
 
+/** Who acted: an agent on the socket (its Caller), or 'remote', a phone paired to this computer. */
+export type RecordCaller = Caller | 'remote';
+
 export type RecordedApproval =
   | 'none_needed'
   | 'not_asked'
@@ -31,7 +34,7 @@ const APPROVALS: readonly RecordedApproval[] = [
   'none_needed', 'not_asked', 'once', 'asset_in_chat', 'denied', 'mode_ask', 'mode_ask_for_changes', 'mode_full_auto',
 ];
 const TOOL_CLASSES: readonly ToolClass[] = ['look', 'act', 'always-ask'];
-const CALLERS: readonly Caller[] = ['conduit', 'terminal', 'outside'];
+const CALLERS: readonly RecordCaller[] = ['conduit', 'terminal', 'outside', 'remote'];
 const VAULT_KINDS = ['personal', 'team'] as const;
 
 /** Codes for a request Conduit's own rules stopped before it ran. */
@@ -68,8 +71,8 @@ export interface ActionRecord {
   readonly duration_ms: number;
   /** The signed-in account when it ran; null in local mode. */
   readonly user_id: string | null;
-  readonly agent: { readonly caller: Caller; readonly name: string | null; readonly self_declared: boolean };
-  /** Always null until agents run inside chats. */
+  readonly agent: { readonly caller: RecordCaller; readonly name: string | null; readonly self_declared: boolean };
+  /** The chat a paired phone's request named; null for an agent's request. */
   readonly chat_id: string | null;
   readonly tool: string;
   readonly request: string;

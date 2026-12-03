@@ -2,7 +2,7 @@
 // (lib/relay-service.mjs) against the local Appwrite. Pairing runs in the app itself: Settings,
 // Remotes, Pair a remote, with the QR code read off the screen. For the relay-only scenarios a
 // probe opens a relay link from inside the device's main process (its own WebSocket with the
-// session header) and keeps the frames it receives; the chat link change replaces it.
+// session header) and keeps the frames it receives, on a link the app itself does not serve.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';

@@ -1,7 +1,7 @@
 // The stand-in remote of the pairing suite: it stands in for a phone. It joins the relay with a
-// user's session for a link, sends and receives frames, and pairs with a host exactly as the phone
-// does (docs/PAIRING.md), on the app's own handshake modules. The chat requests are added by the
-// change that builds them.
+// user's session for a link, sends and receives frames, pairs with a host exactly as the phone does
+// (docs/PAIRING.md), and once paired opens sessions on its link and sends chat requests
+// (docs/REMOTE_LINK.md), all on the app's own handshake and message modules.
 
 import WebSocket from 'ws';
 import { FRAME_HANDSHAKE_ONE, handshakeFrame, openFrame, parseFrame, sealFrame } from '../../../electron/services/pairing/link-frame.ts';
@@ -11,12 +11,14 @@ import {
   confirmMessage,
   decodeOffer,
   deviceNameFrom,
+  linkPrologue,
   PAIRING_PATTERN,
   pairingCode,
   pairingPrologue,
   parseLinkMessage,
   phoneHello,
 } from '../../../electron/services/pairing/pairing-protocol.ts';
+import { encodeMessage, MessageJoiner } from '../../../electron/services/remote/remote-wire.ts';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
@@ -144,6 +146,7 @@ export async function scanAndJoin(relayUrl, { jwt, qr, name = 'Stand-in iPhone' 
   };
   return {
     offer,
+    key,
     publicKey: key.publicKey,
     remote,
     hostName: null,
@@ -170,6 +173,117 @@ export async function scanAndJoin(relayUrl, { jwt, qr, name = 'Stand-in iPhone' 
     resendHello: () => remote.send(helloFrame),
     async nextMessage({ timeoutMs } = {}) {
       return parseLinkMessage(openFrame(transport.receive, await remote.nextFrame({ timeoutMs })));
+    },
+    close: () => remote.close(),
+  };
+}
+
+const PEER_UP_TIMEOUT_MS = 30_000;
+const REPLY_TIMEOUT_MS = 30_000;
+const PUMP_WAIT_MS = 60 * 60_000;
+
+/** What the phone keeps of a link once paired: from the QR code, its own key and the `linked` message. */
+export function keptLink(phone, linked) {
+  return { host: phone.offer.hostId, link: linked.linkId, hostPublic: phone.offer.hostLinkPublic, linkSecret: linked.linkSecret, key: phone.key };
+}
+
+async function untilPeerUp(remote, timeoutMs, seen) {
+  const until = Date.now() + timeoutMs;
+  while (remote.controls().filter((c) => c.type === 'peer' && c.state === 'up').length <= seen) {
+    if (remote.closedWith()) throw new Error(`the relay closed the link (${remote.closedWith().code})`);
+    if (Date.now() > until) throw new Error(`the host did not come up on the link within ${timeoutMs} ms`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/**
+ * A paired phone opening a session on its link (`kept` from keptLink) as `jwt`'s user: it joins the
+ * relay, waits for the host, says hello with the link secret and, once the host answers, sends
+ * requests and hears pushes. `request(t, args)` resolves with the host's answer to it.
+ */
+export async function openLinkSession(relayUrl, { jwt, kept, peerTimeoutMs = PEER_UP_TIMEOUT_MS }) {
+  const remote = await connectStandInRemote(relayUrl, { jwt, host: kept.host, link: kept.link });
+  await untilPeerUp(remote, peerTimeoutMs, 0);
+  const hs = new HandshakeState({
+    pattern: PAIRING_PATTERN,
+    initiator: true,
+    prologue: linkPrologue(kept.link),
+    s: kept.key,
+    rs: kept.hostPublic,
+    psks: [kept.linkSecret],
+  });
+  remote.send(handshakeFrame(FRAME_HANDSHAKE_ONE, hs.writeMessage()));
+  hs.readMessage(parseFrame(await remote.nextFrame({ timeoutMs: REPLY_TIMEOUT_MS })).body);
+  const transport = hs.split();
+  const joiner = new MessageJoiner(16 * 1024 * 1024);
+  const waiting = new Map();
+  const pushes = [];
+  const sentFrames = [];
+  let n = 0;
+
+  void (async () => {
+    for (;;) {
+      let frame;
+      try {
+        frame = await remote.nextFrame({ timeoutMs: PUMP_WAIT_MS });
+      } catch {
+        break;
+      }
+      let message;
+      try {
+        message = joiner.take(openFrame(transport.receive, frame));
+      } catch {
+        break;
+      }
+      if (!message) continue;
+      const pending = typeof message.re === 'string' ? waiting.get(message.re) : undefined;
+      if (pending) {
+        waiting.delete(message.re);
+        pending(message);
+      } else pushes.push(message);
+    }
+    for (const [, pending] of waiting) pending(null);
+  })();
+
+  const sendMessage = (message) => {
+    for (const plaintext of encodeMessage(message)) {
+      const frame = sealFrame(transport.send, plaintext);
+      sentFrames.push(frame);
+      remote.send(frame);
+    }
+  };
+
+  return {
+    remote,
+    pushes,
+    /** Sends request `t` and resolves with the host's answer ({ok, result} or {ok: false, error}); rejects when none comes. */
+    request(t, args, { id = `sr${++n}`, timeoutMs = REPLY_TIMEOUT_MS } = {}) {
+      const answer = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          reject(new Error(`no answer to ${t} within ${timeoutMs} ms`));
+        }, timeoutMs);
+        waiting.set(id, (m) => {
+          clearTimeout(timer);
+          if (m === null) reject(new Error(`the link closed before ${t} was answered`));
+          else resolve(m);
+        });
+      });
+      sendMessage({ v: 1, id, t, ...(args ? { args } : {}) });
+      return answer;
+    },
+    /** Every frame this session sent, to send one again as a relay replaying it would. */
+    sentFrames: () => [...sentFrames],
+    resend: (frame) => remote.send(frame),
+    /** Waits for a push `match` accepts; resolves with it. */
+    async push(match, { timeoutMs = REPLY_TIMEOUT_MS } = {}) {
+      const until = Date.now() + timeoutMs;
+      for (;;) {
+        const found = pushes.find(match);
+        if (found) return found;
+        if (Date.now() > until) throw new Error(`no matching push within ${timeoutMs} ms`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
     },
     close: () => remote.close(),
   };

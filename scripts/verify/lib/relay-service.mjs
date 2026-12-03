@@ -20,13 +20,13 @@ async function healthy(httpBase) {
 }
 
 /**
- * Starts the relay on a free loopback port. `env` adds relay settings (RELAY_RECHECK_MS and the
- * like, see docs/RELAY.md). Returns { url, http, port, logFile, stop }; `url` is the ws base the
+ * Starts the relay on a free loopback port, or on `env.RELAY_PORT` to bring a stopped one back at
+ * its address. `env` adds relay settings (RELAY_RECHECK_MS and the like, see docs/RELAY.md). Returns { url, http, port, logFile, stop }; `url` is the ws base the
  * link path hangs off (`${url}/link?...`).
  */
 export async function startRelayService(run, env = {}) {
   const stack = stackEnv();
-  const port = await freePort();
+  const port = env.RELAY_PORT ? Number(env.RELAY_PORT) : await freePort();
   const logFile = path.join(run.logsDir, `relay-${port}.log`);
   const child = startBackground(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], {
     cwd: path.join(REPO, 'relay'),

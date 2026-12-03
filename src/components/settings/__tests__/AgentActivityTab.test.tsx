@@ -59,6 +59,14 @@ describe("Agent activity in Settings", () => {
     expect(screen.getByText("Not asked")).toBeInTheDocument();
   });
 
+  it("names a paired phone as the one who asked, in Chats", async () => {
+    ipc.invoke.mockResolvedValue(response({}, {
+      items: [rec({ tool: "chat.send", chat_id: "c1", agent: { caller: "remote", name: "Sam's iPhone", self_declared: false }, vault: null, asset: null, summary: null, approval: "none_needed" })],
+    }));
+    render(<AgentActivityTab />);
+    expect(await screen.findByText("Sam's iPhone (paired phone) in Chats")).toBeInTheDocument();
+  });
+
   it("filters by vault and by agent", async () => {
     ipc.invoke.mockResolvedValue(response());
     render(<AgentActivityTab />);
