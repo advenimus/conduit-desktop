@@ -25,8 +25,8 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `ends-on-lost-rights` | pending | Leaving the team, or a vault of another account, ends trust. |
 | `ends-after-30-days-unused` | pending | 30 days with no agent use ends trust; 29 do not. |
 | `sleep-gap-counted` | pending | Time asleep counts toward the 30 days. |
-| `close-to-tray-keeps-trusted-open` | pending | Closing the window keeps a trusted vault open and locks an untrusted one. |
-| `screen-lock-keeps-trusted-open` | pending | Locking the screen keeps a trusted vault open. |
+| `close-to-tray-keeps-trusted-open` | runs | Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock. |
+| `screen-lock-keeps-trusted-open` | runs | With the idle lock on, the screen lock and idle time lock the untrusted vault and keep the trusted one open. |
 | `chats-run-with-window-closed` | pending | Chats keep running with the window closed. |
 | `admin-blocks-trust-ends` | pending | A team admin blocking agent trust ends it on the team's vaults. |
 

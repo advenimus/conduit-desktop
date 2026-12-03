@@ -240,7 +240,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Markdown notes with GitHub-style Write/Preview editor, formatting toolbar, and `!!secret!!` syntax for masking sensitive inline text
 
 ### Auto-Lock
-- Manual lock via menu or Cmd+Shift+L; locking, closing the window to the tray, the idle lock, the screen lock and signing out all lock every open vault, personal and team
+- Manual lock via menu or Cmd+Shift+L; locking and signing out lock every open vault, personal and team. Closing the window to the tray, the idle lock and the screen lock lock every open vault that is not trusted; trusted vaults stay open (see Trusted Vaults)
 - Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session ended on the server while the app runs (signed out everywhere, removed, expired, or the account deleted or blocked), a session found ended when the window reloads, or another account signing in. The app notices an ended session when the server refuses one of its calls and the account check confirms it, and also checks every few minutes; being offline, a timeout, a server error or a rate limit never signs out. The sign-in screen then says the session ended. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
 - Optional "Lock the vault when idle" in Settings > Security: Off (default), 5, 15 or 30 minutes, or 1 hour
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
@@ -259,6 +259,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - **The Trusted badge** shows on every trusted vault's section, open or locked. One click on it ends trust, with no password; the vault stays as it was (an open vault stays open)
 - **Nothing secret is stored for trust**: the settings file gains a record of the vault's id, kind, file and when trust was granted, and nothing else. No password, key or sealed file is written. Saving Settings never grants or removes trust. Renaming a trusted vault's file moves its record with it
 - A team vault can be trusted only when a team admin allows agent trust; until that policy exists, team vaults cannot be trusted and offer no trust link
+- **Trusted vaults stay open when you step away**: closing the window to the tray, locking the screen and the idle lock leave trusted vaults open, with their sessions, and agents keep working in them. Vaults that are not trusted lock as before, and the chats using them pause first. Opening the window again needs no unlock for a trusted vault: it is still open in the Vaults panel with its Trusted badge, and only the vaults that locked leave the window. The Lock command (Cmd+Shift+L), locking one vault yourself and signing out still lock, trusted or not
 
 ### Quick Unlock (Biometric)
 - **Touch ID / Apple Watch unlock** (macOS): Unlock personal vaults using Touch ID, Apple Watch, or system password instead of re-entering the master password

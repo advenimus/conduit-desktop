@@ -1,10 +1,10 @@
 # 066: Trusted vaults stay open on window close and screen lock
 
-**What to build:** Design decision needed from the owner first: Whether the window shows that trusted vaults stay open after window close and screen lock (today only the tray says how many vaults are open). (Decision D11 in the build README.) Closing the window or locking the screen keeps trusted vaults open, and agents keep working. The window opens again with no unlock. Vaults that are not trusted keep today's rules: they lock on close to tray, and on idle or screen lock if set.
+**What to build:** Decision D11: the window adds no separate notice that trusted vaults stayed open. When it opens again, each trusted vault is still listed as open in the Vaults panel with its Trusted badge, only the vaults that locked leave the window, and the tray's open-vault count (072) stays the one summary while the window is closed. The idle lock follows the same rule as window close and screen lock: trusted vaults stay open, untrusted ones lock (decided by default on 2026-12-03 while the owner was away; the owner may revisit). Closing the window or locking the screen keeps trusted vaults open, and agents keep working. The window opens again with no unlock. Vaults that are not trusted keep today's rules: they lock on close to tray, and on idle or screen lock if set.
 
 **Blocked by:** 015 (Migrate: locking works per vault), 056 (Prefactor: one main window reference), 061 (Check: macOS Keychain gap and team vaults on window close), 063 (Grant and remove trust)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 

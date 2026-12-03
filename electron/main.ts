@@ -20,7 +20,7 @@ import {
 import { readAll, writeAll } from './ipc/ui-state.js';
 import { readSettings } from './ipc/settings.js';
 import { windowBackground } from './services/appearance-palette.js';
-import { lockVaultFromMain } from './ipc/vault.js';
+import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
@@ -790,7 +790,7 @@ function createWindow(): BrowserWindow {
           mainWindow.hide();
         },
       };
-      void lockAndHideOnClose(hidingWebViews, { lockEveryVault: lockVaultFromMain });
+      void lockAndHideOnClose(hidingWebViews, { lockWhenAway: lockWhenAwayFromMain });
     }
   });
 

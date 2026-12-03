@@ -60,6 +60,8 @@ Locking a vault that chats are using joined with three parts: which chats use a 
 
 Trusting a vault joined with one part: granting and removing trust (`electron/ipc/vault-trust-rules.ts`, 96.00 percent in the full `npm run test:mutation` run, which scored 96.01 overall): the master password typed again and compared with the one the open vault holds, a team vault refused while no team admin allows trust, the stored records read back with only well-formed ones kept, one per vault, and a renamed vault file followed. The run reported six survivors: emptying three of the error messages, and dropping the checks for a vault that is not open, a stored record that is not an object and a stored time that is not a finite number. Each one fails the rules test when applied by hand, so the run reused stale results or its `perTest` coverage did not list the tests that kill them.
 
+Trusted vaults staying open when the user steps away joined with one part: which open vaults lock on window close, screen lock and idle (`electron/ipc/trusted-stay-open.ts`, 100 percent: a trusted personal vault stays, a team vault stays only while its team admin allows agent trust, a record of the other kind never keeps a vault open). The lock itself is in `electron/ipc/vault-locks.ts`, already a security part, at 98.68 percent; together 98.99 in a run limited to these two files with `--mutate` (the full run takes hours on this machine). Its one survivor is harmless and older than this change: the default `'other'` cause of `lockOneVault` mutated to an empty string, because a lock cause is only ever compared with `'window-close'`.
+
 | Module | Score | Survived | No coverage |
 |---|---|---|---|
 | `electron/services/secrets/secret-scrubber.ts` | 72.97 | 19 | 1 |

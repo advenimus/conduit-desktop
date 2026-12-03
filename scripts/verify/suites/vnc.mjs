@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { startTigerVnc, VNC_SIZE } from '../lib/vnc-server.mjs';
+import { closeToTray, trayState } from '../lib/trust-flows.mjs';
 
 const VAULT_PASSWORD = 'verify-vnc-password-1';
 const VNC_PASSWORD = 'verify-vnc-pw';
@@ -16,11 +17,12 @@ async function setup(ctx, deviceName) {
   ctx.step(`TigerVNC with its default login types listens on ${server.host}:${server.port}`);
   const device = await ctx.launchDevice(deviceName);
   await flows.enterLocalMode(device);
-  await flows.createVault(device, path.join(ctx.cloudDir, `Vnc-${deviceName}.conduit`), VAULT_PASSWORD);
+  const vaultFile = path.join(ctx.cloudDir, `Vnc-${deviceName}.conduit`);
+  await flows.createVault(device, vaultFile, VAULT_PASSWORD);
   const mcp = await ctx.connectMcp(device);
   const open = (password) => mcp.callToolRaw('connection_open', { connection_type: 'vnc', host: server.host, port: server.port, password });
   const mainLog = () => fs.readFileSync(device.mainLog, 'utf8');
-  return { server, device, mcp, open, mainLog };
+  return { server, device, mcp, open, mainLog, vaultFile };
 }
 
 async function mainProcessLogin(ctx) {
@@ -62,8 +64,8 @@ async function agentToolsNoWindow(ctx) {
   ctx.check(!opened.isError, `the agent opened the VNC session: ${opened.text.slice(0, 200)}`);
   const id = opened.data.id;
 
-  // Destroying skips the close handler, so the vault stays open: today closing the window locks
-  // every vault, and external agents need an open vault.
+  // Destroying skips the close handler, so this untrusted vault stays open: closing the window
+  // locks every vault that is not trusted, and external agents need an open vault.
   const left = await ui.mainEval(device, ({ BrowserWindow }) => {
     for (const win of BrowserWindow.getAllWindows()) win.destroy();
     return BrowserWindow.getAllWindows().length;
@@ -106,6 +108,45 @@ async function agentToolsNoWindow(ctx) {
   ctx.step('the server went away: the session ended with no window');
 }
 
+async function agentToolsWindowClosedToTray(ctx) {
+  const { ui } = ctx;
+  const { server, device, mcp, open, vaultFile } = await setup(ctx, 'x');
+  const [{ id: vaultId }] = (await ui.invoke(device, 'open_vaults_list')).vaults;
+  await ui.invoke(device, 'vault_trust_grant', { vaultId, password: VAULT_PASSWORD });
+  ctx.checkEqual((await ui.invoke(device, 'vault_trust_list')).map((r) => r.vaultId), [vaultId], 'the vault is trusted');
+  const opened = await open(VNC_PASSWORD);
+  ctx.check(!opened.isError, `the agent opened the VNC session: ${opened.text.slice(0, 200)}`);
+  const id = opened.data.id;
+  ctx.step('a trusted vault is open and an agent opened a VNC session');
+
+  await closeToTray(device);
+  ctx.checkEqual((await trayState(device)).visible, false, 'the window closed to the tray');
+  ctx.checkEqual(await ui.invoke(device, 'vault_is_unlocked', { filePath: vaultFile }), true, 'the trusted vault stays open with the window closed');
+  const listed = await mcp.callTool('connection_list', {});
+  ctx.check((listed.connections ?? []).some((c) => c.id === id), 'the VNC session is still open with the window closed');
+  ctx.step('closed to the tray: the trusted vault and its VNC session stayed open');
+
+  const before = await server.input();
+  const typed = await mcp.callToolRaw('vnc_type', { connection_id: id, text: 'Ok2' });
+  ctx.check(!typed.isError, `vnc_type works with the window closed: ${typed.text.slice(0, 200)}`);
+  const clicked = await mcp.callToolRaw('vnc_click', { connection_id: id, x: 64, y: 48 });
+  ctx.check(!clicked.isError, `vnc_click works with the window closed: ${clicked.text.slice(0, 200)}`);
+  const shot = await mcp.callToolRaw('vnc_screenshot', { connection_id: id, format: 'png', max_width: 0 });
+  const image = (shot.result?.content ?? []).find((c) => c.type === 'image');
+  ctx.check(!shot.isError && !!image, `vnc_screenshot works with the window closed: ${shot.text.slice(0, 200)}`);
+  const png = Buffer.from(image.data, 'base64');
+  ctx.checkEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [VNC_SIZE.width, VNC_SIZE.height], 'the screenshot is a full-size PNG of the remote screen');
+  const got = await ctx.waitFor(async () => {
+    const now = await server.input();
+    const keys = now.keys.slice(before.keys.length);
+    const buttons = now.buttons.slice(before.buttons.length);
+    return keys.length >= 4 && buttons.length >= 1 ? { keys, buttons } : null;
+  }, { timeoutMs: 10_000, intervalMs: 250, label: 'the desktop receives the keys and the click' });
+  ctx.checkEqual(got.keys, [SHIFT_L, 0x4f, 0x6b, 0x32], 'the desktop received "Ok2" (Shift held for the capital)');
+  ctx.checkEqual(got.buttons, [{ button: 1, x: 64, y: 48 }], 'the desktop received a left click where the agent clicked');
+  ctx.step('with the window closed to the tray, an agent typed, clicked and took a screenshot in the trusted vault\'s VNC session');
+}
+
 export default {
   id: 'vnc',
   title: 'VNC sessions held by the main process',
@@ -126,7 +167,8 @@ export default {
     {
       id: 'agent-tools-window-closed-to-tray',
       title: 'An agent types, clicks and takes screenshots in a VNC session of a trusted vault with the window closed to the tray',
-      pending: 'needs the lock rules for trusted vaults: today closing the window locks every vault, and external agents need an open vault',
+      needsBackend: false,
+      run: agentToolsWindowClosedToTray,
     },
   ],
 };
