@@ -237,7 +237,7 @@ A structured memory that agents and the user build up about every asset. Data co
 
 ### Auto-Lock
 - Manual lock via menu or Cmd+Shift+L; locking, closing the window to the tray, the idle lock, the screen lock and signing out all lock every open vault, personal and team
-- Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session found ended when the window reloads, or another account signing in. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
+- Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session ended on the server while the app runs (signed out everywhere, removed, expired, or the account deleted or blocked), a session found ended when the window reloads, or another account signing in. The app notices an ended session when the server refuses one of its calls and the account check confirms it, and also checks every few minutes; being offline, a timeout, a server error or a rate limit never signs out. The sign-in screen then says the session ended. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
 - Optional "Lock the vault when idle" in Settings > Security: Off (default), 5, 15 or 30 minutes, or 1 hour
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
 - While it is on, open vaults also lock when the computer's screen locks

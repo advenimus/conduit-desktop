@@ -11,6 +11,7 @@ import { directFiles, functionTransport } from '../backend/transport.js';
 import { SUPPORT_EMAIL } from '../constants.js';
 import { getDataDir, getEnvConfig, isLocalBackend } from '../env-config.js';
 import { AppState } from '../state.js';
+import { EndedLoginWatch, SESSION_ENDED_REASON } from './ended-login.js';
 import { checkCachedTier } from './tier-cache.js';
 
 export interface AuthUser {
@@ -98,6 +99,11 @@ export class AuthService {
   private transport: Transport | null = null;
   private jwt: { value: string; at: number } | null = null;
   private readonly db: ConduitDb;
+  private readonly endedLogin = new EndedLoginWatch({
+    checkAccount: () => this.account().get(),
+    currentLogin: () => this.sessionSecret,
+    endLogin: () => this.signOut(SESSION_ENDED_REASON),
+  });
 
   constructor() {
     this.isLocalBackend = isLocalBackend(getEnvConfig());
@@ -107,8 +113,11 @@ export class AuthService {
       if (!this.transport) {
         return { status: 401, body: JSON.stringify({ data: null, error: { code: '28000', message: 'not authenticated', details: null, hint: null } }) };
       }
-      return this.transport(body, signal);
+      const res = await this.transport(body, signal);
+      if (res.status === 401 || res.status === 403) void this.endedLogin.suspect();
+      return res;
     }, directFiles(() => this.client));
+    this.endedLogin.start();
   }
 
   private useSession(secret: string | null, expire: string | null = null): void {

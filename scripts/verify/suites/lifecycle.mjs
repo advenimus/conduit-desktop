@@ -1,7 +1,7 @@
 // Vault lifecycle, live (docs/MULTI_DEVICE_SYNC.md 4.7, 5.9, 3.2 and the Settings Sync tab):
 // Recently deleted and "Delete permanently", renaming a shared vault and the other device's
 // automatic rebind, making a separate vault, a damaged working copy, the idle auto-lock, signing
-// out locking the vault, and the plan line and devices list on Settings > Sync. Each scenario uses its own folder in the cloud dir.
+// out (or the server ending the session) locking the vault, and the plan line and devices list on Settings > Sync. Each scenario uses its own folder in the cloud dir.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +15,7 @@ import { corruptWorkingCopy, lineageIdOf, makeUserCopy, parkedWorkingCopies, wor
 import { readDeviceSettings, waitForSetting } from '../lib/settings-file.mjs';
 import { bytesContaining, entryStorage, fileSha256, historyPasswordCiphers, storedPasswordCipher, vaultIdentity } from '../lib/vault-inspect.mjs';
 import { connectExternalAgent } from '../lib/external-agents.mjs';
+import { endSessions } from '../lib/backend.mjs';
 import { emitLockScreen, idleChecks, renameVaultFromMenu, stubSystemIdle, unlockShownDialog, waitRecentlyDeleted } from '../lib/lifecycle-flows.mjs';
 
 const PW = 'verify-lifecycle-password-1';
@@ -27,6 +28,9 @@ const REBIND_MS = 75_000;
 const IDLE_CHECK_WINDOW_MS = 45_000;
 const IDLE_MINUTES = 5;
 const RELEASE_MS = 10_000;
+// The next lease heartbeat (every 30 s) is refused, then the account check confirms it.
+const ENDED_LOGIN_MS = 60_000;
+const SESSION_ENDED_TEXT = 'You were signed out because your session ended. Sign in again to keep going.';
 
 const scratch = (ctx) => path.join(ctx.run.runDir, 'scratch');
 
@@ -358,6 +362,33 @@ async function signOutLocks(ctx) {
   await agent.close();
 }
 
+// ---------- L7b: a session the server ended locks the vault ----------
+
+async function endedLoginLocks(ctx) {
+  const { flows } = ctx;
+  const user = await ctx.createUser('pro');
+  const [a] = await signedIn(ctx, user, ['l7b']);
+  await flows.createVault(a, vaultIn(ctx, 'l7b'), PW);
+  const entry = await flows.addEntry(a, { name: 'l7b web server', host: '10.70.7.2' });
+  await waitLease(ctx, user.email, deviceUuid(a), 'active', RELEASE_MS);
+  const agent = await connectExternalAgent(ctx, a);
+  const before = await agent.callToolRaw('entry_list', {});
+  ctx.check(!before.isError && before.text.includes(entry.name), 'signed in: the outside agent lists the entries');
+
+  await endSessions(user.id);
+  await ctx.waitFor(async () => !(await ctx.ui.invoke(a, 'vault_is_unlocked')), { timeoutMs: ENDED_LOGIN_MS, intervalMs: 1_000, label: 'the vault locks after the server ended the session' });
+  ctx.checkEqual((await ctx.ui.invoke(a, 'open_vaults_list'))?.vaults, [], 'session ended: no vault is listed open');
+  const after = await agent.callToolRaw('entry_list', {});
+  ctx.check(after.isError && after.data?.code === 'VAULT_LOCKED', `session ended: the outside agent is refused: ${after.text.slice(0, 200)}`);
+  ctx.check(!after.text.includes(entry.name), 'the refusal carries no vault data');
+  await flows.waitForScreen(a, 'auth');
+  const text = await a.page.evaluate(() => document.body.innerText);
+  ctx.check(text.includes(SESSION_ENDED_TEXT), 'the sign-in screen says the session ended');
+  await ctx.shot(a, 'session-ended-sign-in');
+  ctx.step('a session ended on the server locked the vault, refused the outside agent and showed the sign-in screen');
+  await agent.close();
+}
+
 // ---------- L6: Settings > Sync ----------
 
 async function syncTab(ctx) {
@@ -407,6 +438,7 @@ export default {
     { id: 'damaged-working-copy', title: 'A corrupt working copy is parked and rebuilt from the shared file at unlock', run: damagedWorkingCopy },
     { id: 'idle-auto-lock', title: 'The idle auto-lock setting persists; idle time and the screen lock lock the vault and release the lease', run: idleAutoLock },
     { id: 'sign-out-locks', title: 'Signing out locks the vault: an outside agent is refused and the window shows it locked', run: signOutLocks },
+    { id: 'ended-login-locks', title: 'A session the server ends while the app runs locks the vault, refuses an outside agent and shows the sign-in screen', run: endedLoginLocks },
     { id: 'settings-sync-tab', title: 'Settings > Sync shows the plan line, device limit and devices for Free and Pro', run: syncTab },
   ],
 };
