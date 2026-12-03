@@ -257,8 +257,14 @@ A structured memory that agents and the user build up about every asset. Data co
 - A trusted vault is one agents may use without asking you to unlock it. Trust is chosen per vault, on this computer only
 - **Granting trust**: an open personal vault shows "Not trusted" in its Vaults panel section; clicking it opens "Let agents use <vault>?", which lists in plain words what changes and asks for that vault's master password again. A wrong password trusts nothing. A chat paused because its personal vault locked also offers "Trust it instead": the vault unlocks the usual way first, then the same dialog asks for its master password
 - **The Trusted badge** shows on every trusted vault's section, open or locked. One click on it ends trust, with no password; the vault stays as it was (an open vault stays open)
-- **Nothing secret is stored for trust**: the settings file gains a record of the vault's id, kind, file and when trust was granted, and nothing else. No password, key or sealed file is written. Saving Settings never grants or removes trust. Renaming a trusted vault's file moves its record with it
+- **Nothing secret is stored for trust**: the settings file gains a record of the vault's id, kind, file, the account signed in when trust was granted, when it was granted and when an agent last used the vault, and nothing else. No password, key or sealed file is written. Saving Settings never grants or removes trust. Renaming a trusted vault's file moves its record with it
 - A team vault can be trusted only when a team admin allows agent trust; until that policy exists, team vaults cannot be trusted and offer no trust link
+- **Trust ends by itself**, and must be granted again, when:
+  - you sign out of Conduit on that computer, or another account signs in (every vault there). A vault trusted in local mode loses trust once an account signs in
+  - the vault's master password changes: at once on the computer where it changed, and on every other computer as soon as sync learns of the change (sync pauses for the new password, or an unlock takes the new password or an old one)
+  - you lose rights to the vault: it belongs to another account (your grace ends, or an unlock is refused), or you release it
+  - no agent has used the vault for 30 days. Any agent tool call that reads or acts in the vault counts as use (recorded at most once an hour). The days are counted on the wall clock, so time the computer slept counts; the check runs at start, every hour, on waking and when the account changes. A clock set back more than a day before the last use also ends trust
+- When trust ends the badge goes back to "Not trusted". With the window showing, an open vault stays open; with the window closed to the tray, the vault locks, as an untrusted vault would have
 
 ### Quick Unlock (Biometric)
 - **Touch ID / Apple Watch unlock** (macOS): Unlock personal vaults using Touch ID, Apple Watch, or system password instead of re-entering the master password

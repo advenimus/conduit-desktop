@@ -9,6 +9,7 @@ import { connectExternalAgent } from '../lib/external-agents.mjs';
 import { readDeviceSettings } from '../lib/settings-file.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
+import { endsAfter30DaysUnused, endsOnLostRights, endsOnPasswordChange, endsOnSignOut, sleepGapCounted } from '../lib/trust-ending-scenarios.mjs';
 import {
   advanceClock,
   clockOffset,
@@ -183,7 +184,7 @@ async function grantAndRemoveScenario(ctx) {
   await ui.waitFor(async () => !(await ui.exists(device, TRUST_DIALOG)) && (await trustMark(device)) === 'trusted', { label: 'the Trusted badge' });
   const trusted = await ui.invoke(device, 'vault_trust_list');
   ctx.checkEqual(trusted.map((r) => [r.vaultId, r.kind, r.path]), [[vaultId, 'personal', file]], 'the vault is trusted on this computer');
-  ctx.checkEqual(Object.keys(readDeviceSettings(device).trusted_vaults[0]).sort(), ['grantedAt', 'kind', 'path', 'vaultId'], 'the settings record holds only the vault id, kind, file and time');
+  ctx.checkEqual(Object.keys(readDeviceSettings(device).trusted_vaults[0]).sort(), ['accountId', 'grantedAt', 'kind', 'path', 'usedAt', 'vaultId'], 'the settings record holds only the vault id, kind, file, account and times');
   const added = dataFiles(device).filter((f) => !before.includes(f));
   ctx.checkEqual(added, [], 'granting trust adds no file to the data folder');
   ctx.checkEqual(filesHolding(device, PASSWORD), [], 'no file in the data folder holds the master password');
@@ -215,11 +216,12 @@ export default {
     { id: 'grant-and-remove', title: 'Trust is granted with the master password after a warning, shows its badge, and is removed with one click', needsBackend: false, run: grantAndRemoveScenario },
     { id: 'team-vault-needs-admin', title: 'A team vault can be trusted only when a team admin allows it', pending: 'needs the team admin policy for agent trust' },
     { id: 'start-unlock-after-restart', title: 'After a restart one prompt lists the trusted vaults; Touch ID opens those set up for it, the rest ask for their password, skipping leaves chats waiting', pending: 'needs the start unlock prompt for trusted vaults' },
-    { id: 'ends-on-sign-out', title: 'Signing out ends trust for every vault on this computer', pending: 'needs trust and its sign-out trigger' },
-    { id: 'ends-on-password-change', title: "Changing a vault's master password ends its trust on every computer", pending: 'needs trust and its master password change trigger' },
-    { id: 'ends-on-lost-rights', title: 'Leaving the team, or a vault that belongs to another account, ends trust', pending: 'needs trust and its lost rights trigger' },
-    { id: 'ends-after-30-days-unused', title: 'Trust ends after 30 days with no agent use, and not after 29', pending: 'needs trust and its 30 days unused trigger (move the clock with advanceClock)' },
-    { id: 'sleep-gap-counted', title: 'Time the computer slept counts toward the 30 days', pending: 'needs trust and its 30 days unused trigger (move the clock with sleepGap)' },
+    { id: 'ends-on-sign-out', title: 'Signing out ends trust for every vault on this computer', run: endsOnSignOut },
+    { id: 'ends-on-password-change', title: "Changing a vault's master password ends its trust on every computer", run: endsOnPasswordChange },
+    { id: 'ends-on-lost-rights', title: 'Releasing a vault, or a vault that belongs to another account, ends trust', run: endsOnLostRights },
+    { id: 'ends-on-leaving-team', title: 'Leaving the team ends trust on its vaults', pending: 'needs the team admin policy for agent trust (no team vault can be trusted yet)' },
+    { id: 'ends-after-30-days-unused', title: 'Trust ends after 30 days with no agent use, and not after 29; an agent use starts the 30 days again', needsBackend: false, run: endsAfter30DaysUnused },
+    { id: 'sleep-gap-counted', title: 'Time the computer slept counts toward the 30 days', needsBackend: false, run: sleepGapCounted },
     { id: 'close-to-tray-keeps-trusted-open', title: 'Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock', pending: 'needs the lock rules for trusted vaults' },
     { id: 'screen-lock-keeps-trusted-open', title: 'Locking the screen keeps a trusted vault open and locks an untrusted one when that is turned on', pending: 'needs the lock rules for trusted vaults' },
     { id: 'chats-run-with-window-closed', title: 'Chats keep running with the window closed, and the tray shows what waits', pending: 'needs chats and running from the tray' },

@@ -54,6 +54,7 @@ import { busyShare, type BusyRecord } from './app-sync-busy.js';
 import { OwnCopyTickets } from '../vault-session/own-copy-tickets.js';
 import { makeOwnCopy } from './app-sync-own-copy.js';
 import { followSharedPath, type SharedPathChange } from './app-sync-binding.js';
+import { observedEmitter, openFacts, VaultFacts, type VaultFactListener } from './app-sync-facts.js';
 
 /** Event sent while an unlock waits for the cloud drive (4.4 G1), before the vault is open. */
 export const OPEN_WAITING_EVENT = 'sync:open-waiting';
@@ -154,6 +155,7 @@ export class AppSyncManager {
   private readonly logger: SyncLogger;
   /** "Make my own copy" keys (memory only), cleared on lock, sign-out and quit. */
   private readonly tickets = new OwnCopyTickets();
+  private readonly facts = new VaultFacts();
 
   constructor(private readonly deps: AppSyncManagerDeps) {
     this.logger = deps.logger ?? createConsoleLogger();
@@ -181,9 +183,10 @@ export class AppSyncManager {
       randomUuid: () => nodeRandom.uuid(),
       logger,
     });
-    const syncHost = createElectronSyncHost({ ...deps, openingVault: () => this.requireOpening(), firstLaunchMs: () => identity.firstLaunchMs, logger });
+    const windowsHost = createElectronSyncHost({ ...deps, openingVault: () => this.requireOpening(), firstLaunchMs: () => identity.firstLaunchMs, logger });
+    const syncHost: SyncHost = { ...windowsHost, events: observedEmitter(windowsHost.events, this.facts) };
     const focus = createFocusTracker(syncHost.clock, logger);
-    const sessionHost = createElectronSessionHost(syncHost, {
+    const windowsSessionHost = createElectronSessionHost(syncHost, {
       backend: deps.auth,
       settings: deps.settings,
       busy: deps.busy,
@@ -193,6 +196,7 @@ export class AppSyncManager {
       focus,
       windows: deps.windows,
     });
+    const sessionHost: SessionHost = { ...windowsSessionHost, sessionEvents: observedEmitter(windowsSessionHost.sessionEvents, this.facts) };
     focus.onFocus(() => this.triggerFocus());
     sessionHost.power.onResume(() => this.triggerFocus());
     const lookup: LineageLookupDeps = {
@@ -206,6 +210,11 @@ export class AppSyncManager {
       lookup,
     };
     logger.info(`${SYNC_LOG_PREFIX} sync manager started`, { enabled: this.isEnabled() });
+  }
+
+  /** Main-process listeners of opens, refused opens and the sync and session events of personal vaults. */
+  onVaultFact(listener: VaultFactListener): void {
+    this.facts.listen(listener);
   }
 
   /** settings personal_sync_enabled (on by default; no UI, support can turn it off). */
@@ -267,7 +276,12 @@ export class AppSyncManager {
       const held = await this.vaults.open(vault, input.path, () => (this.isEnabled() ? openPersonalVault(input, openDeps) : openInPlace(input, openDeps)));
       const opened = held.opened;
       this.followBinding(held);
+      this.facts.tell(openFacts.opened(vaultPath, opened));
       return { lineageId: opened.lineageId, shared: opened.shared, engine: opened.engine !== null, firstCyclePending: opened.firstCyclePending };
+    } catch (err) {
+      const refused = openFacts.refused(vaultPath, err);
+      if (refused !== null) this.facts.tell(refused);
+      throw err;
     } finally {
       this.releaseContinueWaiters();
     }

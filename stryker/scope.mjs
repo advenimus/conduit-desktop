@@ -94,6 +94,9 @@ export const securityParts = [
   'electron/services/chats/vault-lock-pause.ts',
   'electron/services/chats/chat-vault-acts.ts',
   'electron/ipc/vault-trust-rules.ts',
+  'electron/ipc/trust-end-signals.ts',
+  'electron/ipc/trust-review.ts',
+  'electron/services/sync/app-sync-facts.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

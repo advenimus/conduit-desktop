@@ -1,6 +1,6 @@
 ---
 name: verify-trust
-description: Run only the live trust suite (closing the window to the tray and opening it again from the tray menu, restarting the app, and moving the app's clock for time-based rules such as 30 days unused and sleep gaps) against the real Conduit app. Use after changing trusted vaults, granting or removing trust, start unlock, the trust-ending triggers, what locks on window close or screen lock, the tray, or running with no window, or when asked to verify trust live. Fully isolated; takes under a minute.
+description: Run only the live trust suite (closing the window to the tray and opening it again from the tray menu, restarting the app, and moving the app's clock for time-based rules such as 30 days unused and sleep gaps) against the real Conduit app. Use after changing trusted vaults, granting or removing trust, start unlock, the trust-ending triggers, what locks on window close or screen lock, the tray, or running with no window, or when asked to verify trust live. Fully isolated; takes about 2 minutes.
 ---
 
 # /verify-trust: trust suite
@@ -20,11 +20,12 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `grant-and-remove` | runs | Trust needs the master password and a warning, shows its badge, and goes with one click. |
 | `team-vault-needs-admin` | pending | A team vault can be trusted only when a team admin allows it. |
 | `start-unlock-after-restart` | pending | After a restart one prompt lists the trusted vaults; skipping leaves chats waiting. |
-| `ends-on-sign-out` | pending | Signing out ends trust for every vault on this computer. |
-| `ends-on-password-change` | pending | A master password change ends trust on every computer. |
-| `ends-on-lost-rights` | pending | Leaving the team, or a vault of another account, ends trust. |
-| `ends-after-30-days-unused` | pending | 30 days with no agent use ends trust; 29 do not. |
-| `sleep-gap-counted` | pending | Time asleep counts toward the 30 days. |
+| `ends-on-sign-out` | runs | Signing out ends trust for every vault on this computer, the locked one too; each record named the signed-in account. Needs the local Appwrite. |
+| `ends-on-password-change` | runs | A change on A ends A's trust at once (the vault stays open); B ends its trust as soon as sync learns of the change, with no one asking. Needs the local Appwrite. |
+| `ends-on-lost-rights` | runs | Releasing a vault ends its trust; another account's vault ends trust when the grace ends. Needs the local Appwrite. |
+| `ends-on-leaving-team` | pending | Leaving the team ends trust on its vaults. |
+| `ends-after-30-days-unused` | runs | 29 days unused keep trust; an agent's tool call starts the 30 days again; 30 days unused end it, the badge says Not trusted and the vault stays open with the window showing. |
+| `sleep-gap-counted` | runs | An 8 hour sleep keeps trust; waking after 30 days asleep ends it with no one asking. |
 | `close-to-tray-keeps-trusted-open` | pending | Closing the window keeps a trusted vault open and locks an untrusted one. |
 | `screen-lock-keeps-trusted-open` | pending | Locking the screen keeps a trusted vault open. |
 | `chats-run-with-window-closed` | pending | Chats keep running with the window closed. |
@@ -46,10 +47,11 @@ the harness writes under `/tmp/cv-<id>/`, so it can never be in a packaged build
 ## Prerequisites (the harness checks or fixes these itself)
 
 - macOS or Linux, Node 20+, `mcp/` dependencies installed. The build phase compiles `mcp/` each run.
-- The runnable scenarios run in local mode (`needsBackend: false`), so Docker is not needed. Scenarios
-  that later need the backend (sign-out, team policy) use the local stack at localhost:8085.
+- Most scenarios run in local mode (`needsBackend: false`). The sign-out, password change and lost
+  rights scenarios sign in and use the local stack at localhost:8085; `--only` the others to run
+  without Docker.
 - Isolation as in every suite: own Vite, own HOME, app data and MCP socket per device,
-  `--use-mock-keychain`. Devices are `tr1` to `tr3`; new scenarios keep the `tr` prefix and name
+  `--use-mock-keychain`. Devices are `tr1` to `tr11`; new scenarios keep the `tr` prefix and name
   their cloud folders the same way.
 
 ## Run it

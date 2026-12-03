@@ -7,94 +7,37 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
 import { cancelUnlockDialog } from '../lib/password-flows.mjs';
-import { deviceUuid, withPrivateCopy } from '../lib/sync-files.mjs';
-import { dialogDetails, waitForDialog, waitForDisplaced, useHereFromTakeover } from '../lib/sync-flows.mjs';
-import { openSettings, readSyncTab, cancelSettings } from '../lib/settings-flows.mjs';
+import { deviceUuid } from '../lib/sync-files.mjs';
+import { dialogDetails, waitForDisplaced, useHereFromTakeover } from '../lib/sync-flows.mjs';
 import { clickInDialog, stubDialogs, waitForBanner, waitForToast } from '../lib/ui-forms.mjs';
 import { cloudBackupSection, enableCloudBackup } from '../lib/backup-flows.mjs';
 import { SELECTORS } from '../lib/selectors.mjs';
+import {
+  HEARTBEAT_MS,
+  OWNER_PASSWORD,
+  backdateOwnerSince,
+  endGrace,
+  lineageOf,
+  ownerAndGuest,
+  ownerRow,
+  ownerTagOf,
+  releaseFromSettings,
+  scratch,
+  signedIn,
+  vaultIn,
+  waitOwnership,
+} from '../lib/ownership-flows.mjs';
 
-const PW = 'verify-owner-password-1';
+const PW = OWNER_PASSWORD;
 const NOT_OWNER_TITLE = 'This vault belongs to another account';
 const S4_BODY = 'This vault, or the file it was copied from, belongs to another Conduit account.';
 const S8_BODY = 'This vault belongs to another Conduit account, and your 14 days of access ended.';
 const S8B_BODY = 'You released this vault and another account now owns it.';
 const GRACE_BANNER = 'This vault belongs to another Conduit account. You can use it until';
 const SHARED_BANNER = 'Another Conduit account is using this vault until';
-const HEARTBEAT_MS = 45_000;
 const DISPLACED_MS = 45_000;
 const MIN_VERSION_OFF = '{"desktop": "0.0.0", "ios": "0.0.0"}';
-
-const scratch = (ctx) => path.join(ctx.run.runDir, 'scratch');
-
-function vaultIn(ctx, scenario, name = 'Vault.conduit') {
-  const dir = path.join(ctx.cloudDir, scenario);
-  fs.mkdirSync(dir, { recursive: true });
-  return path.join(dir, name);
-}
-
-async function signedIn(ctx, role, names) {
-  const user = await ctx.createUser(role);
-  const devices = await Promise.all(names.map((n) => ctx.launchDevice(n)));
-  await Promise.all(devices.map((d) => ctx.flows.signIn(d, user)));
-  ctx.step(`${names.join(', ')} signed in as ${role} ${user.email}`);
-  return { user, devices };
-}
-
-async function lineageOf(ctx, device) {
-  const s = await ctx.waitFor(async () => (await ctx.ui.readSyncState(device))?.vault ?? null, { timeoutMs: 20_000, label: `${device.name}: open vault` });
-  return s.lineageId;
-}
-
-function ownerRow(ctx, lineage) {
-  return ctx.rows('personal_vault_owners', { vault_key: lineage }, { columns: 'owner_id, owner_since, grace_started_at, released_by' }).then((rows) => rows[0] ?? null);
-}
-
-const DAY_S = 86_400;
-
-function waitOwnership(ctx, device, kind, timeoutMs = HEARTBEAT_MS) {
-  return ctx.waitFor(async () => {
-    const o = (await ctx.ui.readSyncState(device))?.ownership ?? null;
-    return o?.kind === kind ? o : null;
-  }, { timeoutMs, intervalMs: 1_000, label: `${device.name}: ownership ${kind}` });
-}
-
-/** Ends the vault and pair grace clocks (15 days back), as the SQL tests do. */
-async function endGrace(ctx, lineage, a, b) {
-  await ctx.shiftBack('personal_vault_owners', 'grace_started_at', { vault_key: lineage }, 15 * DAY_S);
-  const [lo, hi] = [a.id, b.id].sort();
-  await ctx.shiftBack('personal_vault_guest_grace', 'started_at', { account_lo: lo, account_hi: hi }, 15 * DAY_S);
-  ctx.step('grace clocks moved back 15 days');
-}
-
-/** The provisional `_sync/owner/account` value in a vault file, read through a private copy. */
-function ownerTagOf(file, scratchDir) {
-  return withPrivateCopy(file, scratchDir, (db) => {
-    const rows = db.prepare(
-      `select s.value, s.hlc_ms, s.hlc_c, s.dev from sync_sibling s join sync_rowkey k on k.rid = s.rid where k.row_id = 'owner' and s.reg = 'account'`,
-    ).all();
-    const top = rows.sort((x, y) => x.hlc_ms - y.hlc_ms || x.hlc_c - y.hlc_c || x.dev - y.dev).pop();
-    return top ? JSON.parse(Buffer.isBuffer(top.value) ? top.value.toString('utf8') : String(top.value)) : null;
-  });
-}
-
-/** Owner A creates the vault; B (another account) opens it during grace. */
-async function ownerAndGuest(ctx, scenario, { roleA = 'pro', roleB = 'pro' } = {}) {
-  const { flows } = ctx;
-  const { user: ua, devices: [a] } = await signedIn(ctx, roleA, [`${scenario}a`]);
-  const { user: ub, devices: [b] } = await signedIn(ctx, roleB, [`${scenario}b`]);
-  const vault = vaultIn(ctx, scenario);
-  await flows.createVault(a, vault, PW);
-  const lineage = await lineageOf(ctx, a);
-  const row = await ctx.waitFor(() => ownerRow(ctx, lineage), { timeoutMs: 10_000, label: 'owner row of the new vault' });
-  ctx.checkEqual(row.owner_id, ua.id, 'the account that created the vault owns it');
-  await ctx.waitFor(async () => (fs.existsSync(vault) ? ownerTagOf(vault, scratch(ctx)) : null), { timeoutMs: 30_000, label: 'the owner tag reached the shared file' });
-  const res = await flows.openVault(b, vault, PW);
-  ctx.checkEqual(res.outcome, 'unlocked', `B opens during grace (${res.dialogs?.join(', ') ?? ''})`);
-  return { ua, ub, a, b, vault, lineage };
-}
 
 // ---------- L1 ----------
 
@@ -149,21 +92,6 @@ async function graceEnds(ctx) {
 
 // ---------- L3 ----------
 
-async function releaseFromSettings(ctx, device) {
-  // The backdated owner_since reaches the app with its next heartbeat (release_after).
-  await ctx.waitFor(async () => {
-    const o = (await ctx.ui.readSyncState(device))?.ownership ?? null;
-    return o?.kind === 'owner' && o.releaseAfterMs !== null && o.releaseAfterMs <= Date.now();
-  }, { timeoutMs: HEARTBEAT_MS, intervalMs: 1_000, label: `${device.name}: release allowed` });
-  await openSettings(device, 'sync');
-  const tab = await readSyncTab(device, { reopen: false });
-  ctx.check(tab.text.includes('Owner: this account.'), `owner line: ${tab.text.slice(0, 400)}`);
-  await ctx.ui.clickText(device, 'Release this vault...', { exact: true, selector: `${SELECTORS.settingsRoot.hook} button` });
-  await waitForDialog(device, 'Release this vault?');
-  await clickInDialog(device, 'Release this vault?', 'Release');
-  await waitForToast(device, 'Vault released.', { timeoutMs: 20_000 });
-  await cancelSettings(device);
-}
 
 async function releaseHandOver(ctx) {
   const { flows } = ctx;
@@ -171,7 +99,7 @@ async function releaseHandOver(ctx) {
   const vault = vaultIn(ctx, 'o3');
   await flows.createVault(a, vault, PW);
   const lineage = await lineageOf(ctx, a);
-  await ctx.shiftBack('personal_vault_owners', 'owner_since', { vault_key: lineage }, 8 * DAY_S);
+  await backdateOwnerSince(ctx, lineage, 8);
   await releaseFromSettings(ctx, a);
   const released = await ownerRow(ctx, lineage);
   ctx.check(released.owner_id === null && released.released_by === ua.id, `released (${JSON.stringify(released)})`);
@@ -202,7 +130,7 @@ async function releaseSurvivesReacquire(ctx) {
   await flows.createVault(a1, vault, PW);
   await flows.openVault(a2, vault, PW, { expect: 'unlocked' });
   const lineage = await lineageOf(ctx, a1);
-  await ctx.shiftBack('personal_vault_owners', 'owner_since', { vault_key: lineage }, 8 * DAY_S);
+  await backdateOwnerSince(ctx, lineage, 8);
   await releaseFromSettings(ctx, a1);
   const u2 = deviceUuid(a2);
   await ctx.updateRows('personal_vault_sessions', { expires_at: new Date(Date.now() - 1_000).toISOString() }, { vault_key: lineage, device_id: u2 });

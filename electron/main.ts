@@ -23,6 +23,7 @@ import { windowBackground } from './services/appearance-palette.js';
 import { lockVaultFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
+import { startTrustEnding } from './ipc/vault-trust.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
 import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
@@ -239,6 +240,7 @@ let pickerWindow: BrowserWindow | null = null;
 let pickerOverlay: OverlayManager | null = null;
 let overlayManager: OverlayManager | null = null;
 let stopIdleLock: (() => void) | null = null;
+let stopTrustEnding: (() => void) | null = null;
 
 function currentMainWindow(): BrowserWindow | null {
   return AppState.getInstance().getMainWindow();
@@ -941,6 +943,7 @@ app.whenReady().then(async () => {
   showMainWindow();
   createTray();
   stopIdleLock = startVaultIdleLock(currentMainWindow);
+  stopTrustEnding = startTrustEnding(AppState.getInstance());
 
   // ── Credential Picker IPC + global shortcut ─────────────────────
   ipcMain.handle('picker_close', () => {
@@ -1042,6 +1045,8 @@ app.on('before-quit', (event) => {
   if (appQuitFlush().beforeQuit(event)) return;
   stopIdleLock?.();
   stopIdleLock = null;
+  stopTrustEnding?.();
+  stopTrustEnding = null;
   stopPeriodicUpdateChecks();
   globalShortcut.unregisterAll();
 

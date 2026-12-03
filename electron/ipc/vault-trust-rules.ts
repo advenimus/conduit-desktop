@@ -15,6 +15,10 @@ export interface TrustRecord {
   /** A personal vault's file when trust was granted; null for a team vault. */
   readonly path: string | null;
   readonly grantedAt: number;
+  /** The account signed in when trust was granted; null in local mode. */
+  readonly accountId: string | null;
+  /** The last agent use recorded for the vault; null before the first. */
+  readonly usedAt: number | null;
 }
 
 /** A vault open in this app, as trust sees it. */
@@ -31,6 +35,8 @@ export interface TrustDeps {
   read(): readonly TrustRecord[];
   write(records: readonly TrustRecord[]): void;
   now(): number;
+  /** The signed-in account; null in local mode. */
+  accountId(): string | null;
   target(vaultId: string): TrustTarget | null;
   /** Whether the vault's team admin allows agent trust for it. */
   teamTrustAllowed(vaultId: string): boolean;
@@ -59,20 +65,29 @@ export function grantTrust(deps: TrustDeps, req: GrantRequest): TrustRecord {
   if (typeof req.password !== 'string' || req.password === '') throw new Error(PASSWORD_REQUIRED_MESSAGE);
   const { target, held } = openTarget(deps, req.vaultId);
   if (!samePassword(req.password, held)) throw new Error(WRONG_PASSWORD_MESSAGE);
-  const record: TrustRecord = { vaultId: target.vaultId, kind: target.kind, path: target.path, grantedAt: deps.now() };
+  const record: TrustRecord = {
+    vaultId: target.vaultId,
+    kind: target.kind,
+    path: target.path,
+    grantedAt: deps.now(),
+    accountId: deps.accountId(),
+    usedAt: null,
+  };
   deps.write([...deps.read().filter((r) => r.vaultId !== record.vaultId), record]);
   return record;
 }
 
+const isTime = (v: unknown): v is number => Number.isFinite(v);
+
 function parseRecord(raw: unknown): TrustRecord | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.vaultId !== 'string' || r.vaultId === '') return null;
-  if (typeof r.grantedAt !== 'number' || !Number.isFinite(r.grantedAt)) return null;
-  if (r.kind === 'team' && r.path === null) return { vaultId: r.vaultId, kind: 'team', path: null, grantedAt: r.grantedAt };
-  if (r.kind === 'personal' && (typeof r.path === 'string' || r.path === null)) {
-    return { vaultId: r.vaultId, kind: 'personal', path: r.path, grantedAt: r.grantedAt };
-  }
+  // Object() reads null, undefined and other values as an object with none of the fields.
+  const r = Object(raw) as Record<string, unknown>;
+  if (typeof r.vaultId !== 'string' || r.vaultId === '' || !isTime(r.grantedAt)) return null;
+  if (!(typeof r.accountId === 'string' || r.accountId === null)) return null;
+  if (!(isTime(r.usedAt) || r.usedAt === null)) return null;
+  const base = { vaultId: r.vaultId, grantedAt: r.grantedAt, accountId: r.accountId, usedAt: r.usedAt };
+  if (r.kind === 'team' && r.path === null) return { ...base, kind: 'team', path: null };
+  if (r.kind === 'personal' && (typeof r.path === 'string' || r.path === null)) return { ...base, kind: 'personal', path: r.path };
   return null;
 }
 
@@ -92,11 +107,76 @@ export function withTrustPathMoved(records: readonly TrustRecord[], oldPath: str
   return records.map((r) => (r.path === oldPath ? { ...r, path: newPath } : r));
 }
 
+/** Ends trust for every record `match` picks, in one write. Returns the ended records. */
+export function endTrust(deps: Pick<TrustDeps, 'read' | 'write'>, match: (record: TrustRecord) => boolean): TrustRecord[] {
+  const records = deps.read();
+  const ended = records.filter(match);
+  if (ended.length > 0) deps.write(records.filter((r) => !match(r)));
+  return ended;
+}
+
 /** Ends trust for one vault, open or locked, with no password. True when it was trusted. */
 export function removeTrust(deps: TrustDeps, vaultId: unknown): boolean {
-  const records = deps.read();
-  const kept = records.filter((r) => r.vaultId !== vaultId);
-  if (kept.length === records.length) return false;
-  deps.write(kept);
-  return true;
+  return endTrust(deps, (r) => r.vaultId === vaultId).length > 0;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Trust ends after this long with no agent using the vault. */
+export const UNUSED_LIMIT_MS = 30 * DAY_MS;
+/** A clock that reads this much before the last use was set back: the time is unclear. */
+export const CLOCK_BACK_LIMIT_MS = DAY_MS;
+
+export type TrustEndCause = 'sign-out' | 'password-change' | 'lost-rights' | 'unused';
+
+export interface ReviewContext {
+  readonly now: number;
+  /** The signed-in account (null in local mode); undefined while the sign-in is still starting. */
+  readonly accountId: string | null | undefined;
+  teamTrustAllowed(vaultId: string): boolean;
+}
+
+/** The last time that counts as use: the last agent use, or the grant when that came later. */
+function lastUseOf(record: TrustRecord): number {
+  return Math.max(record.usedAt ?? 0, record.grantedAt);
+}
+
+/** Why a trusted vault's trust has ended by itself; null while it lasts. */
+export function trustEndCause(record: TrustRecord, ctx: ReviewContext): TrustEndCause | null {
+  if (ctx.accountId !== undefined && record.accountId !== ctx.accountId) return 'sign-out';
+  if (record.kind === 'team' && !ctx.teamTrustAllowed(record.vaultId)) return 'lost-rights';
+  const since = ctx.now - lastUseOf(record);
+  if (since >= UNUSED_LIMIT_MS || since < -CLOCK_BACK_LIMIT_MS) return 'unused';
+  return null;
+}
+
+/** A use is written at most this often for a vault, so trust may end up to this much early. */
+export const USE_RECORD_STEP_MS = 60 * 60 * 1000;
+
+export interface EndedTrust {
+  readonly record: TrustRecord;
+  readonly cause: TrustEndCause;
+}
+
+/** Ends every record whose trust has ended by itself, in one write. */
+export function reviewTrust(deps: Pick<TrustDeps, 'read' | 'write'>, ctx: ReviewContext): EndedTrust[] {
+  const ended: EndedTrust[] = [];
+  for (const record of deps.read()) {
+    const cause = trustEndCause(record, ctx);
+    if (cause !== null) ended.push({ record, cause });
+  }
+  endTrust(deps, (r) => ended.some((e) => e.record.vaultId === r.vaultId));
+  return ended;
+}
+
+/** Records that an agent used these vaults at `now`. True when a record changed. */
+export function noteTrustUse(deps: Pick<TrustDeps, 'read' | 'write'>, vaultIds: readonly string[], now: number): boolean {
+  let changed = false;
+  const records = deps.read().map((r) => {
+    const since = now - lastUseOf(r);
+    if (!vaultIds.includes(r.vaultId) || since < USE_RECORD_STEP_MS || since >= UNUSED_LIMIT_MS) return r;
+    changed = true;
+    return { ...r, usedAt: now };
+  });
+  if (changed) deps.write(records);
+  return changed;
 }

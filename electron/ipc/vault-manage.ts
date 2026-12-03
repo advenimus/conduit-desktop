@@ -15,6 +15,7 @@ import { wireBackupServices } from './vault-wiring.js';
 import { openPersonalAndFinish, requireMasterPassword } from './vault-unlock.js';
 import { withStartupPathMoved } from './startup-vault-core.js';
 import { withTrustPathMoved } from './vault-trust-rules.js';
+import { endTrustBy } from './vault-trust.js';
 import { resealAfterPasswordChange, savedUnlockAt } from './auto-unlock-lifecycle.js';
 import { lifecycleDeps } from './startup-vault.js';
 import { NOT_PERSONAL_MESSAGE, unlockedPersonalTarget, type PersonalTarget } from './personal-target.js';
@@ -162,6 +163,7 @@ async function changePassword(state: AppState, args: unknown): Promise<void> {
     if (previousPassword) wireBackupServices(state, target, previousPassword);
     throw err;
   }
+  await endTrustBy(state, { vaultId: target.lineageId, path: null, cause: 'password-change' });
   wireBackupServices(state, target, a.newPassword);
   await restoreBiometricAfterPasswordChange(state, target, biometricBefore, a.newPassword);
   await resealAfterPasswordChange(autoUnlock, target, autoUnlockBefore, a.newPassword);

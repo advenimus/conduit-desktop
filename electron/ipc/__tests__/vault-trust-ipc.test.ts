@@ -26,6 +26,7 @@ vi.mock('../../services/state.js', () => ({
       approvalQueue: { denyFromOutside: vi.fn() },
       openVaults: { get: (id: string) => world.open.get(id) ?? null },
       backupSlotOf: (vault: { held: string | null }) => ({ currentMasterPassword: vault.held }),
+      authService: { hasInitialized: () => true, getAuthState: () => ({ user: { id: 'user-a' } }) },
       getMainWindow: () => ({ isDestroyed: () => false, setBackgroundColor: vi.fn(), webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) } }),
     }),
   },
@@ -80,7 +81,7 @@ describe('granting trust on this computer', () => {
     const { trusted_vaults: trusted, ...rest } = JSON.parse(after['settings.json']!);
     const { trusted_vaults: _none, ...restBefore } = JSON.parse(before['settings.json']!);
     expect(rest).toEqual(restBefore);
-    expect(trusted).toEqual([{ vaultId: 'lin-1', kind: 'personal', path: path.join(dataDir.current, 'home.conduit'), grantedAt: expect.any(Number) }]);
+    expect(trusted).toEqual([{ vaultId: 'lin-1', kind: 'personal', path: path.join(dataDir.current, 'home.conduit'), grantedAt: expect.any(Number), accountId: 'user-a', usedAt: null }]);
     expect(after['settings.json']).not.toContain(PASSWORD);
     expect(isVaultTrusted('lin-1')).toBe(true);
   });

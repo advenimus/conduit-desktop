@@ -75,13 +75,14 @@ function lockDepsOf(state: SignOutState): SignOutLockDeps {
   return { lockEveryVault: (cause) => lockOpenVaults(state, cause), getMainWindow: () => state.getMainWindow() };
 }
 
-/** The Sign Out button: lock, release, sign out, then forget saved unlocks. */
-export async function signOutOfApp(state: SignOutState, forgetSavedUnlocks?: () => void): Promise<void> {
+/** The Sign Out button: lock, release, sign out, forget saved unlocks, then end trust. */
+export async function signOutOfApp(state: SignOutState, forgetSavedUnlocks?: () => void, endTrust?: () => Promise<void>): Promise<void> {
   await signOutReleasingVault({
     lockEveryVault: () => lockForSignOut(lockDepsOf(state)),
     releaseVault: () => state.appSync.signedOut(),
     signOut: () => state.authService.signOut(),
     forgetSavedUnlocks,
+    endTrust,
   });
 }
 
