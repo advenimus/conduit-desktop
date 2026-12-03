@@ -40,8 +40,8 @@ describe("trust store", () => {
   });
 
   it("asks about one vault at a time", () => {
-    useTrustStore.getState().ask({ vaultId: "lin-home", name: "Home" });
-    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-home", name: "Home" });
+    useTrustStore.getState().ask({ vaultId: "lin-home", name: "Home", kind: "personal" });
+    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-home", name: "Home", kind: "personal" });
     useTrustStore.getState().stopAsking();
     expect(useTrustStore.getState().asking).toBeNull();
   });

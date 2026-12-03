@@ -50,6 +50,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
   // The open personal vaults that unlock by themselves at start, each by its id.
   const status = useStartupVaultStore((s) => s.status);
   const trusted = useTrustStore((s) => s.trusted);
+  const teamAllowed = useTrustStore((s) => s.teamAllowed);
   const query = searchQuery.trim();
 
   if (query) {
@@ -100,7 +101,8 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             onUnlock={() => void unlockSection(vault)}
             autoUnlock={vault.kind === "personal" && vault.state === "open" && autoUnlockOnFor(status, vault.vaultId)}
             trusted={trust !== null}
-            onTrust={openId === null ? undefined : () => useTrustStore.getState().ask({ vaultId: openId, name: vault.name })}
+            teamTrustAllowed={vault.kind === "team" && openId !== null && teamAllowed.includes(openId)}
+            onTrust={openId === null ? undefined : () => useTrustStore.getState().ask({ vaultId: openId, name: vault.name, kind: vault.kind })}
             onRemoveTrust={trust === null ? undefined : () => void removeTrustOf(trust.vaultId, vault.name)}
           >
             <EntryTree vault={treeVault(vault)} showFavoritesOnly={showFavoritesOnly} />

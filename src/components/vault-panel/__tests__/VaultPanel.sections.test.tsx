@@ -158,12 +158,21 @@ describe("the Vaults panel with several vaults", () => {
     useTrustStore.setState({ trusted: [{ vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2 }], asking: null });
     await setup();
     fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Not trusted" }));
-    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-clients", name: "Clients" });
+    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-clients", name: "Clients", kind: "personal" });
     await act(async () => {
       fireEvent.click(within(sectionOf("Old servers")).getByRole("button", { name: /^Trusted/ }));
     });
     expect(sent("vault_trust_remove")).toEqual([{ vaultId: "lin-old" }]);
     useTrustStore.setState({ trusted: [], asking: null });
+  });
+
+  it("offers Not trusted on an open team vault while its team admin allows agent trust, and asks with no password", async () => {
+    useTrustStore.setState({ trusted: [], asking: null, teamAllowed: ["tv-north"] });
+    await setup();
+    expect(sectionOf("Northwind IT").querySelector("[data-cv-vault-trust]")!.getAttribute("data-cv-vault-trust")).toBe("untrusted");
+    fireEvent.click(within(sectionOf("Northwind IT")).getByRole("button", { name: "Not trusted" }));
+    expect(useTrustStore.getState().asking).toEqual({ vaultId: "tv-north", name: "Northwind IT", kind: "team" });
+    useTrustStore.setState({ trusted: [], asking: null, teamAllowed: [] });
   });
 
   it("locks one vault from its section", async () => {

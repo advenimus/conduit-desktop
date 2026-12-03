@@ -832,6 +832,7 @@ function App() {
     void useOpenSessionsStore.getState().refresh();
     const unwatchTrust = watchTrust();
     void useTrustStore.getState().refresh();
+    void useTrustStore.getState().refreshTeam();
     const unlistenSystemLock = window.electron.on(LOCKED_BY_SYSTEM_EVENT, (payload: unknown) => {
       void followSystemLock(payload);
     });
