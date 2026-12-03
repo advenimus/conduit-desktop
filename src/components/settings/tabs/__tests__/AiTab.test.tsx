@@ -57,4 +57,18 @@ describe("AiTab", () => {
     fireEvent.change(select, { target: { value: "full_auto" } });
     expect(setSettings).toHaveBeenCalledWith({ ...settings, external_agent_mode: "full_auto" });
   });
+
+  it("deletes old chats only when the user picks a time, off by default", () => {
+    useAiStore.setState({ engineAvailability: {} as never, checkEngineAvailability: async () => {} });
+    const setSettings = vi.fn();
+    const settings = { default_engine: "claude-code", cli_font_size: 14 };
+    render(<AiTab settings={settings as never} setSettings={setSettings} onClose={() => {}} />);
+
+    const select = screen.getByRole("combobox", { name: "Delete old chats" }) as HTMLSelectElement;
+    expect(select.value).toBe("0");
+    expect([...select.options].map((o) => o.text)).toEqual(["Never", "After 30 days", "After 90 days", "After 6 months", "After 1 year"]);
+    expect(screen.getByText(/Pinned chats and chats running now are kept\./)).toBeTruthy();
+    fireEvent.change(select, { target: { value: "90" } });
+    expect(setSettings).toHaveBeenCalledWith({ ...settings, chat_auto_delete_days: 90 });
+  });
 });

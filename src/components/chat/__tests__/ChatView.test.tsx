@@ -131,15 +131,16 @@ describe("the chat in the Chat tab", () => {
     expect(screen.queryByText("not mine")).not.toBeInTheDocument();
   });
 
-  it("New chat closes the open chat and empties the pane", async () => {
+  it("New chat empties the pane and leaves the open chat running", async () => {
     render(<ChatView />);
     typeAndSend("hi");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", expect.anything()));
     emit("chat-1", { type: "user_message", text: "hi" });
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_close", { chatId: "chat-1" }));
-    expect(screen.queryByText("hi")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("hi")).not.toBeInTheDocument());
     expect(screen.getByText("Chat with Claude")).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith("chat_close", expect.anything());
+    expect(useChatStore.getState().parked["chat-1"]?.transcript.running).toBe(true);
   });
 });
 

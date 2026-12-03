@@ -1,7 +1,7 @@
 import { CHATS_PANE_WIDTH, useShellStore } from "../../../stores/shellStore";
 import { IconButton } from "../../ui";
 import BetaPill from "../../common/BetaPill";
-import ChatsPlaceholder from "./ChatsPlaceholder";
+import ChatList from "../../chat-list/ChatList";
 import PaneHeader from "./PaneHeader";
 
 export default function ChatsPane() {
@@ -18,7 +18,7 @@ export default function ChatsPane() {
         <BetaPill className="mx-1" />
         <IconButton icon="chevronLeft" label="Hide chats" onClick={toggleChats} />
       </PaneHeader>
-      <ChatsPlaceholder />
+      <ChatList />
     </aside>
   );
 }

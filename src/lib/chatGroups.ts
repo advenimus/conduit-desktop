@@ -52,6 +52,14 @@ function groupOf(entry: ChatListEntry, today: number): ChatGroupId {
 const newestFirst = (a: ChatListEntry, b: ChatListEntry) => b.updatedAt - a.updatedAt;
 const byWork = (a: ChatListEntry, b: ChatListEntry) => WORKING_ORDER[a.activity] - WORKING_ORDER[b.activity] || newestFirst(a, b);
 
+/** When a chat was last active, as its row says it: the time today, Yesterday, or the date. */
+export function whenLabel(time: number, now: number): string {
+  const today = startOfDay(now);
+  if (time >= today) return new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (time >= startOfDay(today - DAY_MS)) return "Yesterday";
+  return new Date(time).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 /** The list's groups in the order shown, each newest first; Working now by what needs the user most. Empty groups are left out. */
 export function groupChats(entries: readonly ChatListEntry[], now: number): ChatGroup[] {
   const today = startOfDay(now);

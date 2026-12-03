@@ -16,7 +16,7 @@ import EntryDashboard from "../dashboard/EntryDashboard";
 import FolderDashboard from "../dashboard/FolderDashboard";
 import DashboardOverview from "../dashboard/DashboardOverview";
 import { Spinner } from "../ui";
-import ChatView from "../chat/ChatView";
+import ChatTab from "../chat/ChatTab";
 import { dashboardViewOf } from "../../lib/dashboardSessions";
 import SessionDriverBar from "../sessions/SessionDriverBar";
 import WatchOnlyGuard from "../sessions/WatchOnlyGuard";
@@ -148,7 +148,7 @@ export default function PaneContent({ paneId, isFocused }: PaneContentProps) {
           <CommandView sessionId={session.id} entryId={session.entryId!} isActive={isActive} />
         );
       case "chat":
-        return <ChatView />;
+        return <ChatTab />;
       case "dashboard": {
         const view = dashboardViewOf(session);
         const withArticles = (homeLabel: string, body: ReactNode) => (

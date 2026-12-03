@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useShellStore, type RailView } from "../../../stores/shellStore";
 import { IconButton, SegmentedControl, type SegmentOption } from "../../ui";
 import BetaPill from "../../common/BetaPill";
-import ChatsPlaceholder from "./ChatsPlaceholder";
+import ChatList from "../../chat-list/ChatList";
 import PaneHeader from "./PaneHeader";
 import PaneResizeHandle from "./PaneResizeHandle";
 
@@ -40,7 +40,7 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
         />
       </div>
       <div hidden={railView !== "chats"} className="flex min-h-0 flex-1 flex-col">
-        <ChatsPlaceholder />
+        <ChatList />
       </div>
       <div hidden={railView !== "vaults"} data-cv-shell-slot="" className="flex min-h-0 flex-1 flex-col">
         {vaults}
