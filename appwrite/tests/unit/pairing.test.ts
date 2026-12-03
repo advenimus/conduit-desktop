@@ -176,3 +176,94 @@ describe('a paired phone and device slots', () => {
     expect(await w.hb('ann', 'V1', 'mac')).toMatchObject({ status: 'ok' });
   });
 });
+
+const remove = (id: string, from: unknown = 'Studio Mac'): ApiRequest => ({ kind: 'rpc', fn: 'pairing_remove', args: { p_id: id, p_device_name: from } });
+const touch = (id: string): ApiRequest => ({ kind: 'rpc', fn: 'pairing_touch', args: { p_id: id } });
+const HOUR_MS = 60 * 60_000;
+
+async function paired(w: World, who: string, host = HOST): Promise<string> {
+  const started = (await w.ok(who, start(host))) as Started;
+  await w.ok(who, confirm(started.id));
+  return started.id;
+}
+
+describe('removing a paired phone', () => {
+  it('ends the pairing for the same account at once, notes when and from which device, and the relay no longer routes it', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const id = await paired(w, 'ann');
+    const kept = await paired(w, 'ann', OTHER_HOST);
+    expect(await w.ok('ann', remove(id, 'Work Laptop'))).toEqual({ id, status: 'removed' });
+    expect(await w.row('pairings', { id })).toMatchObject({ status: 'removed', removed_at: w.nowIso, removed_from: 'Work Laptop' });
+    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [{ id: kept, host_id: OTHER_HOST }] });
+  });
+
+  it("refuses another account's pairing and leaves it routable", async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    await w.mkUser('bob', 'pro');
+    const id = await paired(w, 'ann');
+    expect(await w.err('bob', remove(id))).toMatch(/^P0002/);
+    expect(await w.err('anon', remove(id))).toMatch(/^28000/);
+    expect(await w.err('ann', remove('nope'))).toMatch(/^P0002/);
+    expect((await w.row('pairings', { id }))?.status).toBe('active');
+    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [{ id }] });
+  });
+
+  it('works after the plan lapsed, ends a code still showing, and a second removal keeps the first record', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const id = await paired(w, 'ann');
+    const showing = (await w.ok('ann', start(OTHER_HOST))) as Started;
+    await w.setTier('ann', 'free');
+    expect(await w.ok('ann', remove(id, 'Studio Mac'))).toEqual({ id, status: 'removed' });
+    expect(await w.ok('ann', remove(showing.id))).toEqual({ id: showing.id, status: 'removed' });
+    const first = await w.row('pairings', { id });
+    w.clock += 60_000;
+    expect(await w.ok('ann', remove(id, 'Other Mac'))).toEqual({ id, status: 'removed' });
+    expect(await w.row('pairings', { id })).toMatchObject({ removed_at: first?.removed_at, removed_from: 'Studio Mac' });
+  });
+
+  it('keeps the device name to one plain line, or none, and refuses a name that is not text', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const a = await paired(w, 'ann');
+    await w.ok('ann', remove(a, `  Mac\n${'y'.repeat(200)}`));
+    expect(((await w.row('pairings', { id: a }))?.removed_from as string).length).toBe(100);
+    const b = await paired(w, 'ann', OTHER_HOST);
+    expect(await w.err('ann', remove(b, 7))).toMatch(/^22023/);
+    expect((await w.row('pairings', { id: b }))?.status).toBe('active');
+    await w.ok('ann', remove(b, null));
+    expect(await w.row('pairings', { id: b })).toMatchObject({ status: 'removed', removed_from: null });
+  });
+});
+
+describe('when a paired phone was last used', () => {
+  it('starts unset, is noted on first use, and is written at most once an hour', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    const id = await paired(w, 'ann');
+    expect((await w.row('pairings', { id }))?.last_used_at).toBeNull();
+    const first = w.nowIso;
+    expect(await w.ok('ann', touch(id))).toEqual({ id, last_used_at: first });
+    w.clock += HOUR_MS - 1;
+    expect(await w.ok('ann', touch(id))).toEqual({ id, last_used_at: first });
+    expect((await w.row('pairings', { id }))?.last_used_at).toBe(first);
+    w.clock += 1;
+    expect(await w.ok('ann', touch(id))).toEqual({ id, last_used_at: w.nowIso });
+    expect((await w.row('pairings', { id }))?.last_used_at).toBe(w.nowIso);
+  });
+
+  it("is refused for another account's pairing, one not yet confirmed, and a removed one", async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    await w.mkUser('bob', 'pro');
+    const id = await paired(w, 'ann');
+    const pending = (await w.ok('ann', start(OTHER_HOST))) as Started;
+    expect(await w.err('bob', touch(id))).toMatch(/^P0002/);
+    expect(await w.err('ann', touch(pending.id))).toMatch(/^P0002/);
+    await w.ok('ann', remove(id));
+    expect(await w.err('ann', touch(id))).toMatch(/^P0002/);
+    expect((await w.row('pairings', { id }))?.last_used_at).toBeNull();
+  });
+});

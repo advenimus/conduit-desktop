@@ -79,6 +79,48 @@ export async function pairingConfirm(ctx: Ctx, engine: Engine, args: Json): Prom
   return { id: row.id, status: 'active' };
 }
 
+/** The caller's own pairing `id` in any state, or P0002. */
+async function ownPairing(ctx: Ctx, args: Json, uid: string) {
+  const id = typeof args.p_id === 'string' ? args.p_id : null;
+  const row = id === null ? null : await ctx.uow.get(PAIRINGS, id);
+  if (row === null || row.user_id !== uid) throw new ApiError('P0002', 'no such pairing');
+  return row;
+}
+
+/**
+ * The user removes a phone, from its host or any signed-in device of the account. The relay stops
+ * routing it on its next look at the account's links. The row stays as the record of the removal:
+ * when, and the name of the device it came from. Works on any plan, so a lapsed plan can still
+ * remove. Removing again changes nothing.
+ */
+export async function pairingRemove(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
+  const uid = ctx.requireUid();
+  const from = plainName(args.p_device_name, 'p_device_name', false);
+  const row = await ownPairing(ctx, args, uid);
+  if (row.status !== 'removed') {
+    const at = ctx.uow.nowIso();
+    await engine.updateRow(PAIRINGS, row, { status: 'removed', removed_at: at, removed_from: from, updated_at: at });
+  }
+  return { id: row.id, status: 'removed' };
+}
+
+/** How often a pairing's last use is written: at most once an hour, never per message. */
+export const LAST_USED_EVERY_MS = 60 * 60_000;
+
+/** The host served the paired phone: its last use is noted, at most once an hour. */
+export async function pairingTouch(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
+  const uid = ctx.requireUid();
+  const row = await ownPairing(ctx, args, uid);
+  if (row.status !== 'active') throw new ApiError('P0002', 'no such pairing');
+  const last = typeof row.last_used_at === 'string' ? Date.parse(row.last_used_at) : Number.NaN;
+  if (!(ctx.uow.now - last < LAST_USED_EVERY_MS)) {
+    const at = ctx.uow.nowIso();
+    await engine.updateRow(PAIRINGS, row, { last_used_at: at });
+    return { id: row.id, last_used_at: at };
+  }
+  return { id: row.id, last_used_at: row.last_used_at };
+}
+
 /** The codes differed or the user stopped: the pending pairing ends. */
 export async function pairingCancel(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
   const uid = ctx.requireUid();

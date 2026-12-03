@@ -569,6 +569,11 @@ export const TABLES: readonly TableSpec[] = [
       // Labels only, so a phone can be told apart and removed from any signed-in device.
       host_name: varchar(100),
       remote_name: varchar(100),
+      // Written at most once an hour per pairing, never per message.
+      last_used_at: datetime(),
+      // The record of a removal: when, and the name of the signed-in device it came from.
+      removed_at: datetime(),
+      removed_from: varchar(100),
       ...stamps,
     },
     indexes: [['user_id', 'status'], ['host_id']],

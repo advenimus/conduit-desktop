@@ -8,7 +8,7 @@ import { teamMembersWithEmail, upsertVaultEntryVersioned } from './rpc/team.ts';
 import { setTeamAgentTrust } from './rpc/team-agent-trust.ts';
 import { scheduledRunsAllowed } from './rpc/scheduled-plan.ts';
 import { relayAccess } from './rpc/relay-access.ts';
-import { pairingCancel, pairingConfirm, pairingStart } from './rpc/pairing.ts';
+import { pairingCancel, pairingConfirm, pairingRemove, pairingStart, pairingTouch } from './rpc/pairing.ts';
 import { type FileStore, Storage, type StorageRequest } from './storage.ts';
 import type { Store } from './store.ts';
 import type { Effects } from './triggers.ts';
@@ -55,6 +55,8 @@ const RPCS: Record<string, Rpc> = {
   pairing_start: (ctx, a, fx) => pairingStart(ctx, new Engine(ctx.definer(), fx), a),
   pairing_confirm: (ctx, a, fx) => pairingConfirm(ctx, new Engine(ctx.definer(), fx), a),
   pairing_cancel: (ctx, a, fx) => pairingCancel(ctx, new Engine(ctx.definer(), fx), a),
+  pairing_remove: (ctx, a, fx) => pairingRemove(ctx, new Engine(ctx.definer(), fx), a),
+  pairing_touch: (ctx, a, fx) => pairingTouch(ctx, new Engine(ctx.definer(), fx), a),
   submit_fingerprint: (ctx, a, fx, deps) => submitFingerprint(ctx, new Engine(ctx.definer(), fx), a, deps.abuseChecks !== false),
   rate_limit_hit: (ctx, a, fx) => rateLimitHit(ctx, new Engine(ctx.definer(), fx), a),
 };
