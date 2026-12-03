@@ -6,6 +6,7 @@ import { rateLimitHit } from './rpc/rate-limit.ts';
 import { submitFingerprint } from './rpc/fingerprint.ts';
 import { teamMembersWithEmail, upsertVaultEntryVersioned } from './rpc/team.ts';
 import { setTeamAgentTrust } from './rpc/team-agent-trust.ts';
+import { scheduledRunsAllowed } from './rpc/scheduled-plan.ts';
 import { type FileStore, Storage, type StorageRequest } from './storage.ts';
 import type { Store } from './store.ts';
 import type { Effects } from './triggers.ts';
@@ -47,6 +48,7 @@ const RPCS: Record<string, Rpc> = {
   upsert_vault_entry_versioned: (ctx, a, fx) => upsertVaultEntryVersioned(ctx, new Engine(ctx.definer(), fx), a),
   get_team_members_with_email: (ctx, a) => teamMembersWithEmail(ctx, a),
   set_team_agent_trust: (ctx, a, fx) => setTeamAgentTrust(ctx, new Engine(ctx.definer(), fx), a),
+  scheduled_runs_allowed: (ctx) => scheduledRunsAllowed(ctx),
   submit_fingerprint: (ctx, a, fx, deps) => submitFingerprint(ctx, new Engine(ctx.definer(), fx), a, deps.abuseChecks !== false),
   rate_limit_hit: (ctx, a, fx) => rateLimitHit(ctx, new Engine(ctx.definer(), fx), a),
 };

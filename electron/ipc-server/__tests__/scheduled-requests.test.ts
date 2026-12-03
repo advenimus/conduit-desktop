@@ -22,6 +22,7 @@ function setup(reach: VaultReach | null = null) {
     viewer: () => 'user-1',
     vaults: { isOpen: (id) => open.some((v) => v.id === id), anyOpen: () => open.length > 0 },
     changed: () => {},
+    plan: { runsAllowed: async () => true },
   });
   schedulers.push(scheduler);
   const deps: ScheduledRequestDeps = { scheduler, openVaults: () => open, reach, now: () => NOW };

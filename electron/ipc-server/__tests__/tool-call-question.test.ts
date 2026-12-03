@@ -264,6 +264,7 @@ describe('a question in a chat about setting up a scheduled chat', () => {
       viewer: () => null,
       vaults: { isOpen: () => true, anyOpen: () => true },
       changed: () => {},
+      plan: { runsAllowed: async () => true },
     });
     const made = await scheduler.create({ name: 'Nightly', instructions: 'x', provider: 'codex', model: null, approvalMode: 'ask', reach: { kind: 'all' }, timing: { kind: 'daily', hour: 1, minute: 0 } });
     scheduler.stop();

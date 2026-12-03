@@ -15,6 +15,7 @@ import { vaultNameOf } from '../vault-name.js';
 import { createScheduledChatsStore } from './scheduled-chats-store.js';
 import { SCHEDULED_CHANGED_EVENT } from './scheduled-view.js';
 import { Scheduler } from './scheduler.js';
+import { appPlanCheck } from './app-plan-check.js';
 import type { ScheduledIpcDeps } from '../../ipc/scheduled.js';
 import { outsideWindowUnlockWaits } from '../../ipc/tray.js';
 
@@ -45,6 +46,7 @@ export function appScheduler(): Scheduler {
       const win = state.getMainWindow();
       if (win && !win.isDestroyed()) win.webContents.send(SCHEDULED_CHANGED_EVENT);
     },
+    plan: appPlanCheck(),
     unlockWaits: outsideWindowUnlockWaits,
   });
   state.scheduledChats = scheduler;

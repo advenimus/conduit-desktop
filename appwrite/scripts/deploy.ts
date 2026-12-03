@@ -3,7 +3,7 @@ import { AppwriteException, Client, Compression, Functions, Runtime, Storage, Ta
 import { InputFile } from 'node-appwrite/file';
 import { handle } from '../src/api/handler.ts';
 import { AppwriteStore } from '../src/api/store.ts';
-import { SEED_CONFIG, SEED_TIERS } from '../src/schema/seed.ts';
+import { SEED_CONFIG, SEED_TIERS, withSeedFeatures } from '../src/schema/seed.ts';
 import { BUCKETS, DATABASE_ID, GUARDS_TABLE, TABLES } from '../src/schema/tables.ts';
 import type { ColumnSpec, TableSpec } from '../src/schema/types.ts';
 import { buildFunctionTarball } from './lib/build.ts';
@@ -204,6 +204,17 @@ async function seed(): Promise<void> {
       const r = await handle({ kind: 'query', op: 'upsert', table, rows: row, ignoreDuplicates: true }, service, deps);
       if (r.body.error) throw new Error(`seed ${table}: ${r.body.error.message}`);
     }
+  }
+  for (const tier of SEED_TIERS) {
+    const byId = [{ column: 'id', op: 'eq' as const, value: tier.id }];
+    const found = await handle({ kind: 'query', op: 'select', table: 'tiers', filters: byId }, service, deps);
+    if (found.body.error) throw new Error(`seed tiers: ${found.body.error.message}`);
+    const [row] = (found.body.data ?? []) as Record<string, unknown>[];
+    const features = row ? withSeedFeatures(row.features, tier.features) : null;
+    if (features === null) continue;
+    const r = await handle({ kind: 'query', op: 'update', table: 'tiers', values: { features }, filters: byId }, service, deps);
+    if (r.body.error) throw new Error(`seed tiers: ${r.body.error.message}`);
+    log(`tier ${tier.name}: added the feature keys it lacked`);
   }
   log('seeded tiers and app_config');
 }

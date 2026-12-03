@@ -11,12 +11,14 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 
 /**
- * A stand-in chat device in local mode with a vault open and the Chat tab shown, its main clock
- * `clockOffsetMs` ahead of real time. `ctx` must be the onProviderStandIns ctx.
+ * A stand-in chat device with a vault open and the Chat tab shown, its main clock `clockOffsetMs`
+ * ahead of real time. Scheduled chats run on Pro and Team, so it is signed in to `user`, or to a new
+ * Pro test user; `local: true` uses local mode instead. `ctx` must be the onProviderStandIns ctx.
  */
-export async function launchScheduledDevice(ctx, name, standIns, { password, clockOffsetMs = 0 }) {
+export async function launchScheduledDevice(ctx, name, standIns, { password, clockOffsetMs = 0, user, local = false }) {
   const device = await launchTrustDevice(ctx, name, { env: standIns.env, clockOffsetMs });
-  await ctx.flows.enterLocalMode(device);
+  if (local) await ctx.flows.enterLocalMode(device);
+  else await ctx.flows.signIn(device, user ?? (await ctx.createUser('pro')));
   await ctx.flows.createVault(device, vaultAt(ctx, name), password);
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   return device;
