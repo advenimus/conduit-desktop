@@ -33,14 +33,22 @@ const getEntry = (id: string) => {
 };
 
 function fakeState() {
-  const selected = { isUnlocked: (): boolean => true };
+  const selected = {
+    isUnlocked: (): boolean => true,
+    getFilePath: () => '/vaults/mine.conduit',
+    listEntries: () => ENTRIES,
+    getEntry,
+    getEntryMeta: getEntry,
+    resolveCredential: () => null,
+  };
+  const held = { id: 'lin-mine', kind: 'personal', vault: selected, name: null, teamId: null, lockReason: null };
   return {
     mcpConnections: new SessionRegistry(),
     currentVaultPath: '/vaults/mine.conduit',
-    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine', vault: selected }]) },
+    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [held]), get: (id: string) => (id === held.id ? held : null) },
     vault: selected,
     teamVaultManager: { getActiveVaultId: () => null as string | null, getActiveVaultName: () => 'Team' },
-    getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES, getEntry, resolveCredential: () => null }),
+    getActiveVault: () => selected,
     terminalManager: {
       createLocalShell: () => 'shell-1',
       createSshSession: async () => 'ssh-1',

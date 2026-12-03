@@ -36,6 +36,7 @@ function fakeState() {
     approvalQueue: new ApprovalQueue(),
     vault,
     currentVaultPath: '/vaults/work.conduit',
+    openVaults: { list: () => [], get: () => null },
     teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     getActiveVault: () => vault,
     mcpConnections: { get: (id: string) => mcpConnections.get(id), values: () => mcpConnections.values(), delete: (id: string) => ran.push(`delete ${id}`) },

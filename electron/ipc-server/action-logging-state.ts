@@ -1,43 +1,34 @@
 /** The app's own answers to what the action logger asks about a request. */
 
 import { randomUUID } from 'node:crypto';
-import { questionVaultOf, type QuestionVaultSource } from '../services/question-vault.js';
 import { writeAction } from '../services/action-log/action-sink.js';
-import type { RecordAsset, RecordVault } from '../services/action-log/action-record.js';
+import type { RecordAsset } from '../services/action-log/action-record.js';
 import type { SessionRecord } from '../services/session-record.js';
 import type { ActionLogging, LoggedRequest } from './action-logging.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { requestClass } from './request-classes.js';
 import { requestTarget } from './request-detail.js';
-import { vaultScrubber } from './secret-guard.js';
+import { scrubberFor } from './secret-guard.js';
+import { frontVault, type FrontVaultState, type RequestVault } from './request-vault.js';
 
-export type ActionLoggingState = QuestionVaultSource & {
+export type ActionLoggingState = FrontVaultState & {
   readonly authService?: { getAuthState(): { user: { id: string } | null } } | null;
   readonly mcpConnections: { get(sessionId: string): SessionRecord | undefined };
-  getActiveVault(): unknown;
 };
 
-/** Today's open vault as a record names it. */
-export function recordVaultOf(state: ActionLoggingState): RecordVault | null {
-  const vault = questionVaultOf(state);
-  if (!vault) return null;
-  const kind = state.teamVaultManager.getActiveVaultId() === vault.id ? 'team' : 'personal';
-  return { id: vault.id, name: vault.name, kind };
-}
-
-function entryName(state: ActionLoggingState, entryId: string): string | null {
+function entryName(reached: RequestVault | null, entryId: string): string | null {
   try {
-    return (state.getActiveVault() as { getEntryMeta(id: string): { name: string } }).getEntryMeta(entryId).name || null;
+    return (reached?.unlocked() as { getEntryMeta(id: string): { name: string } } | null)?.getEntryMeta(entryId).name || null;
   } catch {
     return null;
   }
 }
 
-function assetOf(state: ActionLoggingState, request: LoggedRequest): RecordAsset | null {
+function assetOf(state: ActionLoggingState, reached: RequestVault | null, request: LoggedRequest): RecordAsset | null {
   const target = requestTarget(request.type, request.payload ?? {});
   if (target === null) return null;
-  if (target.kind === 'entry') return { id: target.id, name: entryName(state, target.id), session_id: null };
+  if (target.kind === 'entry') return { id: target.id, name: entryName(reached, target.id), session_id: null };
   const session = state.mcpConnections.get(target.id);
   return { id: session?.origin.entryId ?? null, name: session?.name ?? null, session_id: target.id };
 }
@@ -48,17 +39,22 @@ function isOwnSession(state: ActionLoggingState, request: LoggedRequest, session
   return !!agent && openedBy?.kind === 'external_agent' && openedBy.agent?.id === agent.id;
 }
 
-export function actionLoggingFor(state: ActionLoggingState, externalAgents: ExternalAgentsDeps): ActionLogging {
+/** `reached` is the vault the request reaches; null when the request was refused for the vault it named. */
+export function actionLoggingFor(
+  state: ActionLoggingState,
+  externalAgents: ExternalAgentsDeps,
+  reached: RequestVault | null = frontVault(state),
+): ActionLogging {
   return {
     now: Date.now,
     newId: randomUUID,
     callerOf: (request) => callerOf(request, externalAgents),
     admitted: (caller) => externalAgentsRefusal(caller, externalAgents) === null,
     userId: () => state.authService?.getAuthState().user?.id ?? null,
-    vault: () => recordVaultOf(state),
+    vault: () => reached?.record() ?? null,
     classOf: (request) => requestClass(request, { isOwnSession: (id) => isOwnSession(state, request, id) }),
-    asset: (request) => assetOf(state, request),
-    scrub: () => vaultScrubber(state),
+    asset: (request) => assetOf(state, reached, request),
+    scrub: () => scrubberFor(reached?.reached().map((r) => r.vault) ?? []),
     write: writeAction,
   };
 }

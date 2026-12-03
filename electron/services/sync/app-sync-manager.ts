@@ -429,11 +429,11 @@ export class AppSyncManager {
     return { lineageId: o.lineageId, path: p, fileName: path.basename(p), shared: o.shared, engine };
   }
 
-  /** MCP entry_info / credential_read has_conflict (7.2). */
-  hasConflictForEntry(entryId: string): boolean {
-    if (!this.isEngineManaged()) return false;
-    const v = this.engineVault();
-    return hasConflict(v.replica.state(), { tbl: TBL.entries, rowId: entryId }, v.replica.implicit());
+  /** MCP entry_info / credential_read has_conflict (7.2), in the selected vault or the open vault of `lineageId`. */
+  hasConflictForEntry(entryId: string, lineageId?: string): boolean {
+    const o = lineageId === undefined ? this.opened : this.vaults.get(lineageId)?.opened ?? null;
+    if (o === null || o.engine === null || o.replica === null || o.runtime.isSoftLocked()) return false;
+    return hasConflict(o.replica.state(), { tbl: TBL.entries, rowId: entryId }, o.replica.implicit());
   }
 
   // ---------- Waits and session answers ----------

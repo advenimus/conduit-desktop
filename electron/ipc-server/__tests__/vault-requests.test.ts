@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { entryIdsOf, vaultUseOf } from '../vault-requests.js';
+
+const SECRET = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+describe('which requests name a vault', () => {
+  it('entry and credential lists and searches cover every open vault', () => {
+    for (const type of ['EntryList', 'EntrySearch', 'CredentialList']) expect([type, vaultUseOf({ type })]).toEqual([type, 'every']);
+  });
+
+  it('entry, credential, secret and command requests act on one vault', () => {
+    const one = [
+      'EntryGetInfo', 'EntryUpdateNotes', 'CredentialGet', 'CredentialCreate', 'CredentialDelete', 'SshKeyGenerate',
+      'SecretCreate', 'SecretRotate', 'SecretCommit', 'SecretDiscard', 'SecretCapture', 'CommandExecute',
+    ];
+    for (const type of one) expect([type, vaultUseOf({ type, payload: {} })]).toEqual([type, 'one']);
+  });
+
+  it('opening a server by hand needs a vault only to sign in with a stored credential or a ref', () => {
+    const open = (payload: Record<string, unknown>) => vaultUseOf({ type: 'ConnectionOpen', payload });
+    expect(open({ host: 'h', username: 'root', password: 'typed' })).toBe('optional');
+    expect(open({ host: 'h', credential_id: null })).toBe('optional');
+    expect(open({ host: 'h', credential_id: '' })).toBe('optional');
+    expect(open({ host: 'h', credential_id: 'c1' })).toBe('one');
+    expect(open({ host: 'h', username: `{{cred:${SECRET}.username}}` })).toBe('one');
+    expect(open({ host: 'h', password: `{{secret:${SECRET}}}` })).toBe('one');
+    expect(open({ host: 'h', password: 42 })).toBe('optional');
+  });
+
+  it('every other request keeps the vault in front for now', () => {
+    for (const type of ['EntryGetDocument', 'DocumentCreate', 'KbSearch', 'ConnectionOpenEntry', 'TerminalExecute', 'ConnectionList', 'GetTierInfo']) {
+      expect([type, vaultUseOf({ type, payload: {} })]).toEqual([type, null]);
+    }
+  });
+});
+
+describe('the entries a request acts on, to check they are in the vault it names', () => {
+  it('reads each request\'s entry id field', () => {
+    expect(entryIdsOf({ type: 'EntryGetInfo', payload: { id: 'e1' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'EntryUpdateNotes', payload: { id: 'e1', notes: 'x' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'CredentialGet', payload: { id: 'c1' } })).toEqual(['c1']);
+    expect(entryIdsOf({ type: 'CredentialDelete', payload: { id: 'c1' } })).toEqual(['c1']);
+    expect(entryIdsOf({ type: 'SecretCreate', payload: { owner_id: 'e1' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'SecretCapture', payload: { owner_id: 'e1', connection_id: 's1' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'CommandExecute', payload: { entry_id: 'e1' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'ConnectionOpen', payload: { credential_id: 'c1' } })).toEqual(['c1']);
+  });
+
+  it('reads a secret named by id or by ref', () => {
+    for (const type of ['SecretRotate', 'SecretCommit', 'SecretDiscard']) {
+      expect(entryIdsOf({ type, payload: { secret: SECRET } })).toEqual([SECRET]);
+      expect(entryIdsOf({ type, payload: { secret: `{{secret:${SECRET}|Admin}}` } })).toEqual([SECRET]);
+      expect(entryIdsOf({ type, payload: { secret: `{{cred:${SECRET}.totp}}` } })).toEqual([SECRET]);
+    }
+  });
+
+  it('leaves out a missing or malformed id, which the request then reports itself', () => {
+    expect(entryIdsOf({ type: 'EntryGetInfo', payload: {} })).toEqual([]);
+    expect(entryIdsOf({ type: 'EntryGetInfo', payload: { id: '' } })).toEqual([]);
+    expect(entryIdsOf({ type: 'CredentialGet', payload: { id: 7 } })).toEqual([]);
+    expect(entryIdsOf({ type: 'ConnectionOpen', payload: { credential_id: null } })).toEqual([]);
+    expect(entryIdsOf({ type: 'SecretCommit', payload: { secret: 'not a ref' } })).toEqual([]);
+    expect(entryIdsOf({ type: 'CredentialCreate', payload: { name: 'n' } })).toEqual([]);
+    expect(entryIdsOf({ type: 'EntryList' })).toEqual([]);
+  });
+});

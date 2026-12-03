@@ -15,7 +15,10 @@ import { agentDisplayName } from '../agent-names.js';
 import { notifyRendererEntryChanged, resolveEntryId } from '../entry-helpers.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
 import type { AgentIdentity } from '../session-claims.js';
-import { lockedResponse, vaultFailure } from '../vault-guard.js';
+import type { ConduitVault } from '../../services/vault/vault.js';
+import type { RequestVault } from '../request-vault.js';
+import { vaultFailure } from '../vault-guard.js';
+import { isResponse, oneVault, vaultField } from './vault-reach.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CAPTURE_SCREEN_LINES = 500;
@@ -42,10 +45,10 @@ function valueFrom(payload: Record<string, unknown>): string {
   throw new BadRequest('Give generate (preferred, so the value never passes through you) or value.');
 }
 
-function ownerIdOf(payload: Record<string, unknown>, state: AppState): string {
+function ownerIdOf(payload: Record<string, unknown>, state: AppState, vault: ConduitVault): string {
   if (typeof payload.owner_id !== 'string' || !payload.owner_id) throw new BadRequest('owner_id is required');
   const id = resolveEntryId(payload.owner_id, state);
-  state.getActiveVault().getEntryMeta(id);
+  vault.getEntryMeta(id);
   return id;
 }
 
@@ -82,48 +85,50 @@ export async function handleSecretRequest(
   request: { type: string; payload?: Record<string, unknown> },
   state: AppState,
   agent: AgentIdentity | null,
+  reached: RequestVault<ConduitVault>,
 ): Promise<IpcResponse> {
-  const vault = state.getActiveVault();
-  if (!vault.isUnlocked()) return lockedResponse(state, 'Vault is locked');
+  const vault = oneVault(reached);
+  if (isResponse(vault)) return vault;
   const payload = request.payload ?? {};
   const sv = vault as unknown as SecretVault;
+  const named = vaultField(reached);
 
   try {
     switch (request.type) {
       case 'SecretCreate': {
-        const ownerId = ownerIdOf(payload, state);
+        const ownerId = ownerIdOf(payload, state, vault);
         const value = valueFrom(payload);
         const created = vault.runNonInteractive(() => createEmbeddedSecret(sv, ownerId, String(payload.label ?? ''), value));
         notifyRendererEntryChanged();
-        return successResponse({ ...created, length: value.length });
+        return successResponse({ ...created, length: value.length, ...named });
       }
       case 'SecretRotate': {
         const id = secretIdOf(payload.secret);
         const value = valueFrom(payload);
         const staged = vault.runNonInteractive(() => stageRotation(sv, id, value));
         notifyRendererEntryChanged();
-        return successResponse({ id, pending_ref: staged.pendingRef, length: value.length });
+        return successResponse({ id, pending_ref: staged.pendingRef, length: value.length, ...named });
       }
       case 'SecretCommit': {
         const id = secretIdOf(payload.secret);
         vault.runNonInteractive(() => commitRotation(sv, id, agentDisplayName(agent)));
         notifyRendererEntryChanged();
-        return successResponse({ id, committed: true });
+        return successResponse({ id, committed: true, ...named });
       }
       case 'SecretDiscard': {
         const id = secretIdOf(payload.secret);
         const discarded = vault.runNonInteractive(() => discardRotation(sv, id));
         notifyRendererEntryChanged();
-        return successResponse({ id, discarded });
+        return successResponse({ id, discarded, ...named });
       }
       case 'SecretCapture': {
-        const ownerId = ownerIdOf(payload, state);
+        const ownerId = ownerIdOf(payload, state, vault);
         const value = await captureValue(payload, state);
         if (!value) throw new BadRequest('The captured value is empty.');
         if (value.length > MAX_CAPTURE_LENGTH) throw new BadRequest(`The captured value is longer than ${MAX_CAPTURE_LENGTH} characters.`);
         const created = vault.runNonInteractive(() => createEmbeddedSecret(sv, ownerId, String(payload.label ?? ''), value));
         notifyRendererEntryChanged();
-        return successResponse({ ...created, length: value.length });
+        return successResponse({ ...created, length: value.length, ...named });
       }
       default:
         return errorResponse('UNKNOWN_REQUEST', `Unknown secret request ${request.type}`);

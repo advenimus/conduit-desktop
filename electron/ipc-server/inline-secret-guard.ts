@@ -9,6 +9,7 @@ import type { AppState } from '../services/state.js';
 import { maskSecrets, redactSecrets, restoreSecrets, type RedactedText } from '../services/secrets/inline-secrets.js';
 import { resolveEntryId } from './entry-helpers.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
+import { frontVault, type FrontVaultState } from './request-vault.js';
 
 interface GuardRequest {
   type: string;
@@ -22,7 +23,12 @@ interface StoredEntry {
   config: Record<string, unknown>;
 }
 
-export type InlineState = Pick<AppState, 'mcpConnections'> & { getActiveVault(): unknown };
+export type InlineState = Pick<AppState, 'mcpConnections'> & FrontVaultState;
+
+/** The vault whose stored text a write restores its tokens from. */
+interface StoredVault {
+  unlocked(): unknown;
+}
 
 /** The response field that holds stored notes or a stored body. */
 const MASKED_FIELD: Readonly<Record<string, string>> = {
@@ -52,9 +58,9 @@ function masked(type: string, response: IpcResponse): IpcResponse {
 const asText = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** The stored text, redacted; null when it can't be read (locked, no such entry), so the request reports that itself. */
-function storedText(state: InlineState, id: unknown, stored: (e: StoredEntry) => unknown): RedactedText | null {
+function storedText(state: InlineState, reached: StoredVault, id: unknown, stored: (e: StoredEntry) => unknown): RedactedText | null {
   try {
-    const vault = state.getActiveVault() as { getEntryMeta(id: string): StoredEntry };
+    const vault = reached.unlocked() as { getEntryMeta(id: string): StoredEntry };
     return redactSecrets(asText(stored(vault.getEntryMeta(resolveEntryId(id as string, state)))));
   } catch {
     return null;
@@ -66,17 +72,17 @@ interface Restored {
   readonly removed: number | null;
 }
 
-function restored(request: GuardRequest, state: InlineState): Restored {
+function restored(request: GuardRequest, state: InlineState, reached: StoredVault): Restored {
   const payload = request.payload ?? {};
   const rule = RESTORED[request.type];
   if (rule && typeof payload[rule.text] === 'string') {
-    const current = storedText(state, payload[rule.id], rule.stored);
+    const current = storedText(state, reached, payload[rule.id], rule.stored);
     if (!current) return { request, removed: null };
     const out = restoreSecrets(payload[rule.text] as string, current);
     return { request: { ...request, payload: { ...payload, [rule.text]: out.text } }, removed: out.secretsRemoved };
   }
   if (request.type === 'KbImportNotes' && Array.isArray(payload.articles)) {
-    const current = storedText(state, payload.entry_id, notesOf);
+    const current = storedText(state, reached, payload.entry_id, notesOf);
     if (!current) return { request, removed: null };
     const articles = payload.articles.map((a: Record<string, unknown>) => ({ ...a, content: restoreSecrets(asText(a.content), current).text }));
     return { request: { ...request, payload: { ...payload, articles } }, removed: null };
@@ -84,10 +90,15 @@ function restored(request: GuardRequest, state: InlineState): Restored {
   return { request, removed: null };
 }
 
-export async function guardInlineSecrets(request: GuardRequest, state: InlineState, next: Next): Promise<IpcResponse> {
+export async function guardInlineSecrets(
+  request: GuardRequest,
+  state: InlineState,
+  next: Next,
+  reached: StoredVault = frontVault(state),
+): Promise<IpcResponse> {
   let write: Restored;
   try {
-    write = restored(request, state);
+    write = restored(request, state, reached);
   } catch (e) {
     return errorResponse('INVALID_ARGUMENT', `${(e as Error).message} Nothing was saved.`);
   }

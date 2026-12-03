@@ -5,9 +5,16 @@
  */
 
 import { readEmbedded } from '../services/knowledge/kb-model.js';
-import { openVaultOf, type OpenVaultSource, type SessionRecord } from '../services/session-record.js';
+import type { OpenVaultSource, SessionRecord, SessionVault } from '../services/session-record.js';
 import { sameVault } from '../services/vault-lock-scope.js';
 import type { AssetFacts, Destination, SecretOwnership } from '../services/secrets/secret-typing-rule.js';
+import { frontVault, type FrontVaultState } from './request-vault.js';
+
+/** The vault whose secrets the request types: a session's asset counts only when it is in that vault. */
+export interface SecretVaultScope {
+  unlocked(): unknown;
+  ref(): SessionVault | null;
+}
 
 /** The slice of a vault the rule reads. */
 export interface DestinationVault {
@@ -47,10 +54,11 @@ export interface DestinationView {
   readonly key: string;
 }
 
-function assetOf(state: DestinationState, record: SessionRecord): AssetFacts | null {
+function assetOf(record: SessionRecord, secrets: SecretVaultScope): AssetFacts | null {
   const { entryId } = record.origin;
-  if (!entryId || !sameVault(record.origin.vault, openVaultOf(state))) return null;
-  const vault = state.getActiveVault() as DestinationVault;
+  if (!entryId || !sameVault(record.origin.vault, secrets.ref())) return null;
+  const vault = secrets.unlocked() as DestinationVault | null;
+  if (vault === null) return null;
   try {
     const meta = vault.getEntryMeta(entryId);
     const login = vault.resolveCredential(entryId);
@@ -77,7 +85,11 @@ function text(payload: Record<string, unknown>, field: string): string | null {
 }
 
 /** Where `request` would type its text. ConnectionOpen types into a server the caller named. */
-export function destinationOf(state: DestinationState, request: { type: string; payload?: Record<string, unknown> }): DestinationView {
+export function destinationOf(
+  state: DestinationState,
+  request: { type: string; payload?: Record<string, unknown> },
+  secrets: SecretVaultScope = frontVault(state as DestinationState & FrontVaultState),
+): DestinationView {
   const payload = request.payload ?? {};
   if (request.type === 'ConnectionOpen') {
     const type = text(payload, 'connection_type') ?? 'unknown';
@@ -99,7 +111,7 @@ export function destinationOf(state: DestinationState, request: { type: string; 
     }
   }
   return view(
-    { kind: 'session', asset: assetOf(state, record), page, web },
+    { kind: 'session', asset: assetOf(record, secrets), page, web },
     { kind: 'session', name: record.name, connection_type: record.connection_type, address: page ?? record.host },
   );
 }

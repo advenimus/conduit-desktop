@@ -1,0 +1,61 @@
+/** Which socket requests name the vault they act on, and the entries they act on in it. */
+
+import { hasRefs } from '../services/secrets/secret-refs.js';
+import { secretIdOf } from './handlers/secrets.js';
+import type { VaultUse } from './vault-choice.js';
+
+interface VaultRequest {
+  readonly type: string;
+  readonly payload?: Record<string, unknown>;
+}
+
+const EVERY = new Set(['EntryList', 'EntrySearch', 'CredentialList']);
+
+/** Each request that acts on one vault, and the payload field naming the entry it acts on (null: it makes a new one). */
+const ENTRY_FIELD: Readonly<Record<string, string | null>> = {
+  EntryGetInfo: 'id',
+  EntryUpdateNotes: 'id',
+  CredentialGet: 'id',
+  CredentialDelete: 'id',
+  CredentialCreate: null,
+  SshKeyGenerate: null,
+  SecretCreate: 'owner_id',
+  SecretCapture: 'owner_id',
+  SecretRotate: 'secret',
+  SecretCommit: 'secret',
+  SecretDiscard: 'secret',
+  CommandExecute: 'entry_id',
+  ConnectionOpen: 'credential_id',
+};
+
+const SECRET_FIELD = 'secret';
+
+function text(payload: Record<string, unknown>, field: string): string | null {
+  const value = payload[field];
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/** A server typed in by hand signs in with a vault's secret only through a stored credential or a ref. */
+function opensWithVaultSecret(payload: Record<string, unknown>): boolean {
+  return text(payload, 'credential_id') !== null || ['username', 'password'].some((f) => hasRefs(text(payload, f) ?? ''));
+}
+
+/** null: the request does not take a vault yet, and acts on the vault in front as before. */
+export function vaultUseOf(request: VaultRequest): VaultUse | null {
+  if (EVERY.has(request.type)) return 'every';
+  if (request.type === 'ConnectionOpen') return opensWithVaultSecret(request.payload ?? {}) ? 'one' : 'optional';
+  return Object.hasOwn(ENTRY_FIELD, request.type) ? 'one' : null;
+}
+
+/** The entry ids (or session ids) a request names; a missing or malformed one is left for the request to report. */
+export function entryIdsOf(request: VaultRequest): string[] {
+  const field = Object.hasOwn(ENTRY_FIELD, request.type) ? ENTRY_FIELD[request.type] : null;
+  const id = field === null ? null : text(request.payload ?? {}, field);
+  if (id === null) return [];
+  if (field !== SECRET_FIELD) return [id];
+  try {
+    return [secretIdOf(id)];
+  } catch {
+    return [];
+  }
+}

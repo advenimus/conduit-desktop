@@ -38,6 +38,7 @@ function fakeState() {
     mcpConnections,
     vault: { isUnlocked: () => true },
     currentVaultPath: '/vaults/mine.conduit',
+    openVaults: { list: () => [], get: () => null },
     teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     getActiveVault: () => ({ isUnlocked: () => true, listEntries: () => ENTRIES }),
     terminalManager: {
