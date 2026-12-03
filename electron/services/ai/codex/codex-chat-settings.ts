@@ -1,0 +1,123 @@
+// The settings every Codex chat sends on thread/start, thread/resume and thread/fork, and the check
+// of Codex's answer. Codex has no switch to ignore the user's own config.toml, so each thing it could
+// add to a Conduit chat is cancelled here, per chat: the built-in shell and other tools, an AI reviewer
+// answering approvals, a wider sandbox, hooks, plugins, skills, sub-agents, a notify program and the
+// user's own MCP servers. These were checked on the tested Codex version only; a newer one may read
+// settings this list does not cancel.
+
+export interface ConduitServer {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+export interface ChatSettingsInput {
+  /** The Conduit-owned empty folder the chat runs in. */
+  cwd: string;
+  /** null leaves the choice to Codex. */
+  model: string | null;
+  /** The names of the user's own MCP servers, from config/read. */
+  userMcpServers: readonly string[];
+  /** Conduit's MCP server for this chat, or null when Conduit's tools are not available. */
+  conduitServer: ConduitServer | null;
+}
+
+export interface ChatSettings {
+  /** The name Conduit's server has in this chat, or null when none is attached. */
+  serverName: string | null;
+  params: {
+    cwd: string;
+    model: string | null;
+    approvalPolicy: 'on-request';
+    approvalsReviewer: 'user';
+    sandbox: 'read-only';
+    config: Record<string, unknown>;
+  };
+}
+
+export const CONDUIT_SERVER_NAME = 'conduit_app';
+
+/** Long enough for a tool that waits on the user inside Conduit; Codex's own default is 300 seconds. */
+export const TOOL_TIMEOUT_SEC = 3600;
+
+export const REASONING_EFFORT = 'medium';
+
+const BUILT_IN_TOOLS_OFF = {
+  'features.shell_tool': false,
+  'features.unified_exec': false,
+  'features.view_image': false,
+  'features.image_generation': false,
+  'features.goals': false,
+  'features.sleep_tool': false,
+  'features.tool_suggest': false,
+  'features.memories': false,
+  'agents.enabled': false,
+  web_search: 'disabled',
+} as const;
+
+const USER_CONFIG_OFF = {
+  'features.hooks': false,
+  'features.plugins': false,
+  'features.apps': false,
+  notify: [],
+  'skills.include_instructions': false,
+  model_reasoning_effort: REASONING_EFFORT,
+} as const;
+
+/** A name that works as one key in a dotted config path. */
+const PLAIN_NAME = /^[A-Za-z0-9_-]+$/;
+
+export class CodexSettingsError extends Error {}
+
+function freeServerName(taken: ReadonlySet<string>): string {
+  if (!taken.has(CONDUIT_SERVER_NAME)) return CONDUIT_SERVER_NAME;
+  let n = 2;
+  while (taken.has(`${CONDUIT_SERVER_NAME}_${n}`)) n++;
+  return `${CONDUIT_SERVER_NAME}_${n}`;
+}
+
+export function chatSettings({ cwd, model, userMcpServers, conduitServer }: ChatSettingsInput): ChatSettings {
+  const config: Record<string, unknown> = { ...BUILT_IN_TOOLS_OFF, ...USER_CONFIG_OFF };
+  for (const name of userMcpServers) {
+    if (!PLAIN_NAME.test(name)) {
+      throw new CodexSettingsError(
+        `Conduit cannot turn off your Codex MCP server "${name}" for this chat, so the chat did not start. Rename it in your Codex config to letters, digits, "_" and "-" only.`,
+      );
+    }
+    config[`mcp_servers.${name}.enabled`] = false;
+  }
+  let serverName: string | null = null;
+  if (conduitServer) {
+    serverName = freeServerName(new Set(userMcpServers));
+    config[`mcp_servers.${serverName}`] = {
+      command: conduitServer.command,
+      args: conduitServer.args,
+      env: conduitServer.env,
+      default_tools_approval_mode: 'prompt',
+      tool_timeout_sec: TOOL_TIMEOUT_SEC,
+    };
+  }
+  return {
+    serverName,
+    params: { cwd, model, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'read-only', config },
+  };
+}
+
+const record = (v: unknown): Record<string, unknown> | null =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+
+/** What in Codex's answer to thread/start, resume or fork differs from the chat's settings; [] when nothing. */
+export function settingsProblems(reply: unknown): string[] {
+  const answer = record(reply);
+  if (!answer) return ['Codex did not say which settings it took'];
+  const problems: string[] = [];
+  if (answer.approvalPolicy !== 'on-request') problems.push(`tool calls use the ${JSON.stringify(answer.approvalPolicy)} approval rule`);
+  if (answer.approvalsReviewer !== 'user') problems.push(`approvals go to ${JSON.stringify(answer.approvalsReviewer)}, not to you`);
+  const sandbox = record(answer.sandbox);
+  if (sandbox?.type !== 'readOnly') problems.push(`the chat may change files (${JSON.stringify(sandbox?.type)})`);
+  else if (sandbox.networkAccess !== false) problems.push('the chat may reach the network');
+  const sources = answer.instructionSources;
+  if (!Array.isArray(sources)) problems.push('Codex did not say which instruction files it loaded');
+  else if (sources.length > 0) problems.push(`Codex loaded ${sources.length} instruction file${sources.length === 1 ? '' : 's'} of its own`);
+  return problems;
+}

@@ -169,6 +169,13 @@ export function registerEngineHandlers(state: AppState): void {
     );
     if (versionNote) writeSettings({ ...settingsNow, provider_version_notes_shown: shown });
 
+    // A Codex chat runs in its own empty Conduit folder and gets Conduit's server per chat, so no folder
+    // is resolved and no project config is written for it.
+    if (engineType === 'codex') {
+      const session = await em.createSession(engineType, { model });
+      return versionNote ? { ...session, versionNote } : session;
+    }
+
     // Resolve working directory with same priority as terminal agent:
     // 1. Explicit cwd arg (if provided and exists)
     // 2. default_working_directory from settings (if set and exists)

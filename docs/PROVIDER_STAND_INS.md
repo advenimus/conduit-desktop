@@ -41,14 +41,18 @@ standIn.close();
 
 Codex: start `<executable> app-server` and talk JSON-RPC over its stdio, as Conduit will. Use the
 thread and turn ids the stand-in hands out. A list of recordings plays one per app-server process,
-for example `['resume-part1', 'resume-part2', 'fork-rewind']`.
+for example `['resume-part1', 'resume-part2', 'fork-rewind']`. `config/read` may be sent at any point
+and is answered outside the recordings (see below); `userMcpServers: ['conduit', 'tmux']` makes it
+report those names as the user's own MCP servers (default none). `standIn.state().log` holds each
+client request with its `params` (every value under an `env` key shows as `<set>`) and each answer
+with its `result`.
 
 The tests in `scripts/__tests__/provider-stand-in-*.test.ts` show every recording in use.
 
 ## Using them in a live suite
 
 ```js
-const standIns = ctx.providerStandIns({ claude: ['resume-after-restart'], codex: ['stream-reply'] });
+const standIns = ctx.providerStandIns({ claude: ['resume-after-restart'], codex: ['stream-reply'], codexUserMcpServers: ['conduit'] });
 const device = await ctx.launchDevice('c1', { env: standIns.env });
 // ... drive the chat ...
 const starts = await ctx.providerSpawns(device);   // [{ program, command, args }]
@@ -143,8 +147,12 @@ init message's `apiKeySource`, the results' login end date) in the field layout 
 writes for that command, with placeholders for the email and organisation. It does not use up a
 recorded process.
 
-Not recorded yet: Codex `config/read` (it was left out because it carries the user's whole config),
-`item/commandExecution/requestApproval` and `item/permissions/requestApproval` (they do not occur
+The Codex stand-in answers `config/read` outside the recordings, which left it out because it carries
+the recorder's whole config. The answer, `codex/config-read-decoy.json`, is Codex 0.173's real answer
+from a decoy Codex home with an empty config (paths scrubbed), with one made-up entry per name in
+`userMcpServers` added under `mcp_servers`. It does not use up a recorded message.
+
+Not recorded yet: `item/commandExecution/requestApproval` and `item/permissions/requestApproval` (they do not occur
 with the shell removed), and a real-provider Codex reply. The Claude stand-in does not replay
 `interrupt`; it answers that control request with an error.
 
@@ -189,8 +197,9 @@ Codex:
    `recorded`, `model`, `note`), then `{ t, dir, msg }` with `dir` `out` (client to app-server),
    `in` or `exit`.
 4. Scrub: leave out `config/read` exchanges, fold the recorder's own MCP server names into one
-   placeholder key, and replace paths, host name, installation id and user agent. To record
-   `config/read`, run that exchange against a decoy `CODEX_HOME` that holds only a made-up config.
+   placeholder key, and replace paths, host name, installation id and user agent. Re-record
+   `codex/config-read-decoy.json` against a decoy `CODEX_HOME` with an empty `config.toml`, and set its
+   header's `codex` to the new version.
 
 Then, for both:
 
