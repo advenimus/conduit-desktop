@@ -1,6 +1,6 @@
 /**
- * The external agent approval mode, applied to every request from an external agent. Agents
- * Conduit starts itself pass through; their approvals are decided elsewhere.
+ * The external agent approval mode, applied to every request from an external agent and from a
+ * terminal chat. Chats Conduit runs itself pass through; their approvals are decided in the chat.
  */
 
 import { decideToolCall, type ApprovalMode } from '../services/ai/approval-mode.js';
@@ -46,7 +46,7 @@ export async function gateExternalAgentCall(
   deps: ExternalAgentGateDeps,
   next: () => Promise<IpcResponse>,
 ): Promise<IpcResponse> {
-  if (ctx.caller !== 'outside') return next();
+  if (ctx.caller === 'conduit') return next();
   const toolClass = deps.classOf(request);
   const vault = deps.openVault();
   const mode = deps.mode();

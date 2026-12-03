@@ -11,7 +11,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LAUNCHER_MAIN = `import fs from 'node:fs';
 import cp from 'node:child_process';
 import os from 'node:os';
-import { syncBuiltinESMExports } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { BrowserWindow, Tray, View, app, globalShortcut, ipcMain } from 'electron';
 import { clockFromLaunchEnv } from './movable-clock.mjs';
@@ -74,7 +74,9 @@ cp.execSync = (command, options) =>
 globalThis.__cvProviderSpawns = [];
 // Code the harness runs in the main process cannot import() by itself (it is evaluated, not loaded).
 globalThis.__cvImport = (specifier) => import(specifier);
-if (installProviderRedirect(cp, process.env.CV_PROVIDER_STAND_INS, globalThis.__cvProviderSpawns)) {
+// node-pty is loaded here, before the app imports it, so the app's terminal chats get the patched spawn.
+const pty = process.env.CV_PROVIDER_STAND_INS ? createRequire(mainJs)('node-pty') : null;
+if (installProviderRedirect(cp, process.env.CV_PROVIDER_STAND_INS, globalThis.__cvProviderSpawns, pty)) {
   process.env.PATH = \`\${process.env.CV_PROVIDER_STAND_INS}:\${process.env.PATH ?? ''}\`;
 }
 syncBuiltinESMExports();

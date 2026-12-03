@@ -1,0 +1,110 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("../../../lib/electron", () => ({
+  invoke,
+  listen: vi.fn(async () => () => undefined),
+  listenSync: vi.fn(() => () => undefined),
+}));
+vi.mock("../../sessions/TerminalView", () => ({
+  default: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>,
+  disposeTerminalEntry: vi.fn(),
+}));
+
+import ChatView from "../ChatView";
+import { useChatStore } from "../../../stores/chatStore";
+import { useTerminalChatStore } from "../../../stores/terminalChatStore";
+
+const initialChat = useChatStore.getState();
+const initialTerminal = useTerminalChatStore.getState();
+let settings: Record<string, unknown>;
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  invoke.mockReset();
+  settings = { external_agent_mode: "ask_for_changes", allow_external_agents: false };
+  invoke.mockImplementation(async (channel: string) => {
+    if (channel === "agent_terminal_create") return "pty-1";
+    if (channel === "settings_get") return settings;
+    return undefined;
+  });
+  useChatStore.setState(initialChat, true);
+  useTerminalChatStore.setState(initialTerminal, true);
+});
+
+const strip = () => screen.getByRole("list", { name: "What a terminal chat lacks" });
+
+describe("a terminal chat", () => {
+  it("can be started instead of a new chat, and runs the chosen provider's own program in a terminal pane", async () => {
+    render(<ChatView />);
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start in a terminal instead" }));
+
+    await waitFor(() => expect(screen.getByTestId("terminal")).toHaveTextContent("pty-1"));
+    expect(invoke).toHaveBeenCalledWith("agent_terminal_create", expect.objectContaining({ engineType: "codex" }));
+    expect(screen.getByRole("heading", { name: "Terminal chat" })).toBeInTheDocument();
+    expect(screen.getByText("Codex")).toBeInTheDocument();
+  });
+
+  it("lists what it lacks, and says it works with external agents off under their approval mode", async () => {
+    settings.external_agent_mode = "full_auto";
+    useTerminalChatStore.getState().start("claude");
+    render(<ChatView />);
+
+    expect(within(strip()).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "No rewind",
+      "No session cards; sessions open as tabs",
+      "Approvals pop up over the window, not in the chat",
+      "History is kept by Claude's own program, not saved by Conduit",
+    ]);
+    await waitFor(() =>
+      expect(screen.getByText(/Works with "Allow external agents" off\. Its actions follow the external agent approval mode: Full auto\./)).toBeInTheDocument(),
+    );
+  });
+
+  it("is offered when a normal chat cannot start", async () => {
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_start") throw new Error("Claude Code is not installed on this computer.");
+      if (channel === "agent_terminal_create") return "pty-2";
+      if (channel === "settings_get") return settings;
+      return undefined;
+    });
+    render(<ChatView />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "hello" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Start a terminal chat instead" }));
+    await waitFor(() => expect(screen.getByTestId("terminal")).toHaveTextContent("pty-2"));
+    expect(invoke).toHaveBeenCalledWith("agent_terminal_create", expect.objectContaining({ engineType: "claude-code" }));
+  });
+
+  it("is not offered while a normal chat is open", () => {
+    useChatStore.setState({ chatId: "chat-1" });
+    render(<ChatView />);
+    expect(screen.queryByRole("button", { name: "Start in a terminal instead" })).toBeNull();
+  });
+
+  it('"Open as a normal chat" ends the terminal and opens a new normal chat with the same provider', async () => {
+    useTerminalChatStore.getState().start("codex");
+    render(<ChatView />);
+    await waitFor(() => expect(screen.getByTestId("terminal")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Open as a normal chat" }));
+    expect(await screen.findByText("Chat with Codex")).toBeInTheDocument();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("terminal_close", { sessionId: "pty-1" }));
+    expect(useTerminalChatStore.getState().provider).toBeNull();
+  });
+
+  it("shows why it could not start, with a retry", async () => {
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "agent_terminal_create") throw new Error("Codex is not installed on this computer.");
+      if (channel === "settings_get") return settings;
+      return undefined;
+    });
+    useTerminalChatStore.getState().start("codex");
+    render(<ChatView />);
+    expect(await screen.findByText("Codex is not installed on this computer.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});

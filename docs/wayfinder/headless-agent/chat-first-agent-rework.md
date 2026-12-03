@@ -300,7 +300,7 @@ An external agent is a tool outside Conduit, like Claude Code or Codex in your o
 - Terminal chats are not saved by Conduit. They cannot be rewound.
 - They have no session cards.
 - Conduit treats them as external agents. Questions pop up over the window, not in the chat.
-- Whether a terminal chat needs "Allow external agents" on is not decided yet. It is an owner decision in the build plan.
+- A terminal chat works with "Allow external agents" off, because Conduit starts it and gives it its own session token (decision D9 in the build plan, decided by default on 2026-12-03 while the owner was away).
 - A strip in the chat lists what it lacks.
 - A terminal chat has an "Open as a normal chat" button.
 - On the phone, terminal chats show greyed and open only on the host.

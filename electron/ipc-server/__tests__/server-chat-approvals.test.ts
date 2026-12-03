@@ -129,6 +129,17 @@ describe("a chat's requests on the socket", () => {
     expect(state.approvalQueue.listPending()).toEqual([]);
   });
 
+  it("leave a terminal chat to the external agent approval mode: no pass, no chat card", async () => {
+    settings.external_agent_mode = 'ask_for_changes';
+    const terminal = agentSessionTokens.forTerminalChat('Claude terminal chat');
+    const result = call('TerminalWrite', { session_id: 'manual', data: [120] }, terminal.env.CONDUIT_AGENT_TOKEN);
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ chat: null, agent_name: 'Claude terminal chat', detail: { tool: 'terminal_send_keys' } });
+    state.approvalQueue.answer(question.request_id, { choice: 'once' });
+    expect((await result).type).toBe('Success');
+    terminal.release();
+  });
+
   it("leave other agents Conduit started to their own rules", async () => {
     const other = agentSessionTokens.issue();
     expect((await call('TerminalWrite', { session_id: 'manual', data: [120] }, other)).type).toBe('Success');

@@ -49,6 +49,8 @@ describe('an action record', () => {
   it('marks only an external agent\'s name as self-declared', () => {
     expect(buildActionRecord(facts({ caller: 'conduit', approvals: [] })).agent).toEqual({ caller: 'conduit', name: 'Claude Code', self_declared: false });
     expect(buildActionRecord(facts({ agentName: null })).agent).toEqual({ caller: 'outside', name: null, self_declared: true });
+    expect(buildActionRecord(facts({ caller: 'terminal', agentName: 'Claude terminal chat' })).agent)
+      .toEqual({ caller: 'terminal', name: 'Claude terminal chat', self_declared: false });
   });
 
   it('cuts a long self-declared name', () => {
@@ -126,7 +128,7 @@ describe('reading a stored record back', () => {
     for (const [field, list] of Object.entries(values)) {
       for (const value of list) expect([field, value, parseActionRecord({ ...good, [field]: value })?.[field as 'result']]).toEqual([field, value, value]);
     }
-    for (const caller of ['conduit', 'outside']) expect(parseActionRecord({ ...good, agent: { ...good.agent, caller } })?.agent.caller).toBe(caller);
+    for (const caller of ['conduit', 'terminal', 'outside']) expect(parseActionRecord({ ...good, agent: { ...good.agent, caller } })?.agent.caller).toBe(caller);
   });
 
   it('accepts text up to 400 characters and no longer', () => {
