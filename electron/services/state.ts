@@ -34,6 +34,9 @@ import { codexChatFactory } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
+import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
+import { appSavedChats, openVaultsScrub } from './chats/app-saved-chats.js';
+import { randomUUID } from 'node:crypto';
 import { TeamService } from './team/team-service.js';
 import { TeamVaultManager } from './vault/team-vault-manager.js';
 import { VaultLockService } from './vault/vault-lock.js';
@@ -90,6 +93,8 @@ export class AppState {
   engineManager: EngineManager;
   /** Native chats with the user's own Claude Code (and, later, Codex). */
   chatHost: ChatHost;
+  /** Saves what each chat publishes; flushed before quit. */
+  chatRecorder: ChatRecorder;
   approvalQueue: ApprovalQueue;
   authService: AuthService;
   teamService: TeamService;
@@ -200,15 +205,24 @@ export class AppState {
     // Register engine adapters
     const codexChats = appCodexChats(this.engineManager);
     this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
+    const recorder = (this.chatRecorder = chatRecorder({
+      store: appSavedChats,
+      ownerId: () => this.authService.getAuthState().user?.id ?? null,
+      scrub: () => openVaultsScrub(this.openVaults),
+      now: () => Date.now(),
+    }));
     this.chatHost = new ChatHost(
       {
         claude: claudeChatFactory({ mcpServerPath: () => this.engineManager.getMcpServerPath(), dataDir: () => this.getDataDir() }),
         codex: codexChatFactory(codexChats),
       },
       (envelope) => {
+        recorder.record(envelope);
         const win = getMainWindow();
         if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, envelope);
       },
+      randomUUID,
+      recorder.started,
     );
 
     // Wire MCP gatekeeper to auth state changes

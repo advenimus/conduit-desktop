@@ -1,0 +1,65 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { canSee, isChatId, parseChatLine } from '../chat-record.js';
+
+const CHAT = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
+const header = { chatId: CHAT, provider: 'codex', ownerId: 'user-1', createdAt: 5 };
+const line = (value: unknown) => JSON.stringify(value);
+
+describe('a saved chat line', () => {
+  it('reads a header and an event', () => {
+    expect(parseChatLine(line({ k: 'h', header }))).toEqual({ k: 'h', header });
+    expect(parseChatLine(line({ k: 'h', header: { ...header, ownerId: null } }))).toEqual({ k: 'h', header: { ...header, ownerId: null } });
+    expect(parseChatLine(line({ k: 'e', at: 7, event: { type: 'thinking' } }))).toEqual({ k: 'e', at: 7, event: { type: 'thinking' } });
+  });
+
+  it('skips a header with a missing or wrong part', () => {
+    for (const bad of [
+      { ...header, chatId: '../x' },
+      { ...header, provider: 'gemini' },
+      { ...header, provider: 'toString' },
+      { ...header, ownerId: 3 },
+      { ...header, ownerId: undefined },
+      { ...header, createdAt: '5' },
+      null,
+      [header],
+    ]) {
+      expect(parseChatLine(line({ k: 'h', header: bad }))).toBeNull();
+    }
+  });
+
+  it('skips an event of a kind this build does not know, or with no time', () => {
+    expect(parseChatLine(line({ k: 'e', at: 7, event: { type: 'approval_asked' } }))).toBeNull();
+    expect(parseChatLine(line({ k: 'e', at: 7, event: { type: 'constructor' } }))).toBeNull();
+    expect(parseChatLine(line({ k: 'e', at: 7, event: { type: 3 } }))).toBeNull();
+    expect(parseChatLine(line({ k: 'e', at: 7, event: [] }))).toBeNull();
+    expect(parseChatLine(line({ k: 'e', at: 7, event: null }))).toBeNull();
+    expect(parseChatLine(line({ k: 'e', at: '7', event: { type: 'thinking' } }))).toBeNull();
+  });
+
+  it('skips anything else', () => {
+    expect(parseChatLine('not json')).toBeNull();
+    expect(parseChatLine(line(null))).toBeNull();
+    expect(parseChatLine(line([1]))).toBeNull();
+    expect(parseChatLine(line({ k: 'x', header }))).toBeNull();
+    expect(parseChatLine(line({ k: 'x', at: 7, event: { type: 'thinking' } }))).toBeNull();
+  });
+});
+
+describe('chat ids', () => {
+  it('accepts only the ids the chat host makes', () => {
+    expect(isChatId(CHAT)).toBe(true);
+    for (const bad of [CHAT.toUpperCase(), `${CHAT}x`, `x${CHAT}`, '../../etc/passwd', '', 42, null]) expect(isChatId(bad)).toBe(false);
+  });
+});
+
+describe('who sees a saved chat', () => {
+  it('is the account that started it, and local mode for local-mode chats', () => {
+    const h = { chatId: CHAT, provider: 'claude' as const, ownerId: 'user-1', createdAt: 1 };
+    expect(canSee(h, 'user-1')).toBe(true);
+    expect(canSee(h, 'user-2')).toBe(false);
+    expect(canSee(h, null)).toBe(false);
+    expect(canSee({ ...h, ownerId: null }, null)).toBe(true);
+    expect(canSee({ ...h, ownerId: null }, 'user-1')).toBe(false);
+  });
+});

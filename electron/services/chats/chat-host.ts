@@ -31,14 +31,21 @@ export class ChatHost {
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
     private readonly publish: (envelope: ChatEventEnvelope) => void,
     private readonly newId: () => string = randomUUID,
+    /** Told of each new chat before its provider chat exists, so nothing it publishes comes first. */
+    private readonly onStart: (chatId: string, provider: ChatProvider) => void = () => {},
   ) {}
 
   start(provider: ChatProvider): string {
     const factory = this.factories[provider];
     if (!factory) throw new Error(`${PROVIDER_NAMES[provider]} chats are not available in this version of Conduit.`);
     const chatId = this.newId();
+    this.onStart(chatId, provider);
     this.chats.set(chatId, factory(chatId, (event) => this.publish({ chatId, event })));
     return chatId;
+  }
+
+  isOpen(chatId: string): boolean {
+    return this.chats.has(chatId);
   }
 
   async send(chatId: string, text: string): Promise<void> {

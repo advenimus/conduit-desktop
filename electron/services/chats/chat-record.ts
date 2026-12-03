@@ -1,0 +1,76 @@
+// What one saved chat holds, line by line: a header naming the chat, its provider and the account
+// that started it, then every chat event in the order it came. Read back only after checking each
+// line's shape, so a line from an older or newer build is skipped instead of breaking the chat.
+
+import type { ChatEvent, ChatProvider } from './chat-events.js';
+
+export interface SavedChatHeader {
+  readonly chatId: string;
+  readonly provider: ChatProvider;
+  /** The signed-in account that started the chat; null in local mode. */
+  readonly ownerId: string | null;
+  readonly createdAt: number;
+}
+
+export type ChatLine = { readonly k: 'h'; readonly header: SavedChatHeader } | { readonly k: 'e'; readonly at: number; readonly event: ChatEvent };
+
+/** Every event type, so a type added to ChatEvent must be added here before it can be saved and read. */
+const EVENT_TYPES: Record<ChatEvent['type'], true> = {
+  user_message: true,
+  text_delta: true,
+  thinking: true,
+  tool_call: true,
+  tool_result: true,
+  turn_ended: true,
+  sign_in: true,
+  notice: true,
+  ended: true,
+};
+
+const PROVIDERS: Record<ChatProvider, true> = { claude: true, codex: true };
+
+/** Chat ids name files, so only the shape the chat host makes is accepted. */
+const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function isChatId(value: unknown): value is string {
+  return typeof value === 'string' && CHAT_ID.test(value);
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function parseHeader(raw: unknown): SavedChatHeader | null {
+  if (!isObject(raw)) return null;
+  const { chatId, provider, ownerId, createdAt } = raw;
+  if (!isChatId(chatId) || !Object.hasOwn(PROVIDERS, provider as string)) return null;
+  if (ownerId !== null && typeof ownerId !== 'string') return null;
+  if (typeof createdAt !== 'number') return null;
+  return { chatId, provider: provider as ChatProvider, ownerId, createdAt };
+}
+
+function parseEvent(raw: unknown): ChatEvent | null {
+  return isObject(raw) && typeof raw.type === 'string' && Object.hasOwn(EVENT_TYPES, raw.type) ? (raw as ChatEvent) : null;
+}
+
+export function parseChatLine(text: string): ChatLine | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(raw)) return null;
+  if (raw.k === 'h') {
+    const header = parseHeader(raw.header);
+    return header && { k: 'h', header };
+  }
+  if (raw.k === 'e' && typeof raw.at === 'number') {
+    const event = parseEvent(raw.event);
+    return event && { k: 'e', at: raw.at, event };
+  }
+  return null;
+}
+
+/** A chat is seen only by the account that started it; local-mode chats only in local mode. */
+export function canSee(header: SavedChatHeader, viewerId: string | null): boolean {
+  return header.ownerId === viewerId;
+}

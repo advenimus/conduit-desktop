@@ -48,7 +48,8 @@ not fail the run (unless `--strict`).
 **chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, under 15 s)
 - `provider-check-on-stand-ins`: the app's own check for Claude and Codex starts both from the PATH, reaches only the provider stand-ins, and every start is recorded.
 - `refuses-device-without-stand-ins`: a chat scenario cannot start a device without the stand-ins env; nothing starts.
-- Pending: send and reply, a tool call asks, saved across a restart, paused after a restart, a Codex reply and restart, rewind, locking a vault a chat uses.
+- `saved-across-restart`: a chat is saved encrypted as it goes and is back in the Chat tab after a quit and restart, read with no password.
+- Pending: a tool call asks, paused after a restart, a Codex chat across a restart, rewind, locking a vault a chat uses.
 
 **pairing** (phones paired to a host; `npm run verify:pairing`, under 30 s)
 - `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and never to another account.

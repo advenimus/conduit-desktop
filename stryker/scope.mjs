@@ -59,6 +59,11 @@ export const securityParts = [
   'electron/services/ai/providers/sign-in.ts',
   'electron/services/ai/codex/codex-chat-settings.ts',
   'electron/services/ai/codex/codex-server-requests.ts',
+  'electron/services/secure-store/sealed-lines.ts',
+  'electron/services/chats/saved-chats.ts',
+  'electron/services/chats/chat-record.ts',
+  'electron/services/chats/chat-redaction.ts',
+  'electron/services/chats/chat-recorder.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

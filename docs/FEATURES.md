@@ -477,8 +477,12 @@ bring their own agent subscription.
 - Each chat runs one process of the user's own Claude Code for its whole life, started through the Agent SDK with no user settings, no built-in tools, the user's claude.ai connectors off and a strict MCP config, so the agent's only tools are Conduit's own MCP server. That server gets a Conduit session token, so the chat's calls count as Conduit-started, not as an external agent's
 - Every chat gets its own empty working folder under the data folder; the agent's instructions are Conduit's own
 - For now every tool call the agent tries is refused with a note to the agent, until chats can ask the user to approve each call
-- "New chat" closes the chat's process and empties the pane. Chats are not saved yet, and a chat whose Claude process stopped takes no more messages
+- "New chat" closes the chat's process and empties the pane; the closed chat stays saved. A chat whose Claude process stopped takes no more messages
 - Quit closes every chat's process
+- Chats are saved on this computer as they go, one file per chat in the data folder (`chats/saved/`), each line encrypted (AES-256-GCM) with a random key that the OS secure store seals (Keychain, DPAPI, or the Linux keyring through the async safeStorage calls). Opening them needs no password. Lines are only added, and a line cut short by a crash is skipped when the chat is read. A reply's streamed text is saved whole once the reply moves on (a tool call, the end of the turn, or a quit), so a crash loses only the reply text streaming at that moment. Chats are never synced or sent to the backend
+- Before saving, every text in a chat event (messages, whole replies, tool calls and results) has the secret values of the open vaults replaced, as agent output is, and inline `!!secret!!` values masked; an event that cannot be checked is saved with its text withheld. The chat on screen is not changed. Scrubbing catches exact values only: a password the user types that is not in an open vault is saved as typed
+- After a restart the Chat tab shows the newest saved chat of the signed-in account (local-mode chats in local mode only), ended; a turn cut short by the quit shows as it stood. Each account on the computer sees only the chats it started
+- When the computer has no usable secure storage, chats are kept until Conduit quits and the Chat tab says so. When saved chats can't be read (their key is gone or can't be opened), they are kept as they are, new chats are kept until quit, and "Delete saved chats and start over" (after a confirmation) deletes them and saves again. Damaged saved chats are counted and never shown
 
 ### CLI Agent Terminals
 - CLI agents always launch as native terminals (the rich chat interface and its toggle have been retired)

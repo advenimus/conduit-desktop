@@ -4,9 +4,12 @@
 // scenarios prove that plumbing; the chat checks are pending until the changes that build chats
 // replace them with runs.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings } from '../lib/settings-flows.mjs';
+import { restartDevice } from '../lib/trust-flows.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -200,6 +203,48 @@ async function codexReply(ctx) {
   ctx.step(`a Codex chat replied in the Chat tab: ${JSON.stringify(deltas.join(''))}`);
 }
 
+const SAVED_DIR = ['chats', 'saved'];
+
+function savedFiles(device) {
+  const dir = path.join(device.dataDir, ...SAVED_DIR);
+  return fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((name) => ({ name, text: fs.readFileSync(path.join(dir, name), 'latin1') })) : [];
+}
+
+/**
+ * A chat is saved as it goes, encrypted on this computer: after a quit and a fresh start it is back in
+ * the Chat tab, read with no password, and its words never sit on disk in the clear.
+ */
+async function savedAcrossRestart(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
+  const device = await openChatTab(ctx, 'ch5', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await sendInChat(ctx, device, 'Remember the word APPLE. Reply ok.', 1);
+  await sendInChat(ctx, device, 'Remember the word BANANA. Reply ok.', 2);
+  const before = await chatState(device);
+
+  const files = savedFiles(device);
+  ctx.checkEqual(files.map((f) => f.name.replace(/^[0-9a-f-]{36}/, '<chat>')), ['<chat>.chat', 'chats.key'], 'one chat file and its sealed key in the data folder');
+  ctx.check(files.every((f) => !/APPLE|BANANA|user_message|Remember/.test(f.text)), 'no word of the chat is on disk in the clear');
+
+  const restarted = await restartDevice(ctx, device, { env: standIns.env });
+  const latest = await ctx.ui.invoke(restarted, 'chat_saved_latest');
+  ctx.checkEqual(latest.status, 'saved', 'the saved chats open after the restart');
+  ctx.checkEqual(latest.chat?.events.filter((e) => e.type === 'user_message').map((e) => e.text), before.user, 'the saved chat reads back with no vault open and no password asked');
+  ctx.checkEqual(latest.chat?.live, false, 'the chat is not running after the restart');
+
+  await ctx.flows.waitForScreen(restarted, 'hub');
+  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch5'), PASSWORD, { expect: 'unlocked' });
+  await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitFor(async () => (await chatState(restarted))?.agent.length === 2, { label: 'the saved chat in the Chat tab' });
+  const after = await chatState(restarted);
+  ctx.checkEqual({ user: after.user, agent: after.agent }, { user: before.user, agent: before.agent }, 'the chat is there after the restart, every message in order');
+  ctx.checkEqual(after.status, 'ended', 'the chat shows it no longer runs');
+  ctx.checkEqual(after.notes, [], 'no note: nothing in the chat was lost');
+  await ctx.shot(restarted, 'chat-after-restart');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step(`after a restart the Chat tab shows ${after.user.length} messages and ${after.agent.length} replies`);
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -212,7 +257,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 
 const PENDING = [
   ['tool-call-asks', "A Claude chat's tool call asks the user, and the answer is applied", 'needs every Claude tool call to ask the user'],
-  ['saved-across-restart', 'Send, quit and reopen: the chat is there', 'needs chats saved encrypted on the host'],
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
   ['codex-saved-across-restart', 'A Codex chat survives quit and reopen on the same conversation', 'needs Codex chats saved and resumed'],
   ['rewind-branch', 'Rewind on an own message goes back, returns the old text to the box and keeps the rewound part behind a marker', 'needs rewind for Claude chats'],
@@ -240,6 +284,12 @@ export default {
       title: 'A Codex chat in the Chat tab replies, streamed in parts, with Conduit\'s settings and tools',
       needsBackend: false,
       run: onProviderStandIns(codexReply),
+    },
+    {
+      id: 'saved-across-restart',
+      title: 'Send, quit and reopen: the chat is there, saved encrypted and read with no password',
+      needsBackend: false,
+      run: onProviderStandIns(savedAcrossRestart),
     },
     {
       id: 'refuses-device-without-stand-ins',

@@ -2,9 +2,11 @@ import { useEffect } from "react";
 import { EmptyState, IconButton, SegmentedControl, Spinner, type SegmentOption } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
+import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages from "./ChatMessages";
+import SavedChatsNotice from "./SavedChatsNotice";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
@@ -56,8 +58,14 @@ export default function ChatView() {
   const send = useChatStore((s) => s.send);
   const newChat = useChatStore((s) => s.newChat);
   const chooseProvider = useChatStore((s) => s.chooseProvider);
+  const loadSaved = useChatStore((s) => s.loadSaved);
+  // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
+  const userId = useAuthStore((s) => s.user?.id ?? null);
 
   useEffect(() => listenForChatEvents(), []);
+  useEffect(() => {
+    void loadSaved();
+  }, [loadSaved, userId]);
 
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0;
@@ -66,6 +74,7 @@ export default function ChatView() {
   return (
     <div data-cv-chat="" className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header transcript={transcript} open={chatId !== null} busy={busy} onNewChat={() => void newChat()} />
+      <SavedChatsNotice />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
           <EmptyState

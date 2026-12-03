@@ -1,0 +1,76 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import { redactChatEvent, WITHHELD } from '../chat-redaction.js';
+import type { ChatEvent } from '../chat-events.js';
+
+const SECRET = 'hunter2-correct-horse';
+const scrub = (text: string) => text.split(SECRET).join('[password: prod-web-1]');
+
+describe('what a saved chat keeps of an event', () => {
+  it('replaces a vault secret value in every text the event carries', () => {
+    expect(redactChatEvent({ type: 'user_message', text: `the password is ${SECRET}` }, scrub)).toEqual({
+      type: 'user_message',
+      text: 'the password is [password: prod-web-1]',
+    });
+    expect(redactChatEvent({ type: 'text_delta', text: SECRET }, scrub)).toEqual({ type: 'text_delta', text: '[password: prod-web-1]' });
+    expect(redactChatEvent({ type: 'tool_result', id: 'toolu_1', output: `echo ${SECRET}`, isError: false }, scrub)).toEqual({
+      type: 'tool_result',
+      id: 'toolu_1',
+      output: 'echo [password: prod-web-1]',
+      isError: false,
+    });
+    expect(redactChatEvent({ type: 'turn_ended', outcome: 'error', message: `failed: ${SECRET}` }, scrub)).toEqual({
+      type: 'turn_ended',
+      outcome: 'error',
+      message: 'failed: [password: prod-web-1]',
+    });
+  });
+
+  it('scrubs every string inside a tool call input, however deep, and keeps its other values', () => {
+    const event: ChatEvent = {
+      type: 'tool_call',
+      id: 'toolu_2',
+      name: 'mcp__conduit__terminal_execute',
+      input: { command: `mysql -p${SECRET}`, lines: [1, `x ${SECRET}`, { deep: SECRET }], wait: true, timeout: null },
+    };
+    expect(redactChatEvent(event, scrub)).toEqual({
+      ...event,
+      input: { command: 'mysql -p[password: prod-web-1]', lines: [1, 'x [password: prod-web-1]', { deep: '[password: prod-web-1]' }], wait: true, timeout: null },
+    });
+  });
+
+  it('hides inline !!secret!! values even with no vault open to scrub with', () => {
+    expect(redactChatEvent({ type: 'user_message', text: 'note: !!s3cret-value!! done' }, null)).toEqual({ type: 'user_message', text: 'note: [SECRET_1] done' });
+  });
+
+  it('keeps text as it is when no vault is open and it holds no inline secret', () => {
+    expect(redactChatEvent({ type: 'user_message', text: 'hello there' }, null)).toEqual({ type: 'user_message', text: 'hello there' });
+  });
+
+  it('never changes what kind of event it is, or the id that pairs a tool call with its result', () => {
+    const everything = (text: string) => text.replace(/.+/, '[gone]');
+    expect(redactChatEvent({ type: 'notice', text: 'note' }, everything)).toEqual({ type: 'notice', text: '[gone]' });
+    expect(redactChatEvent({ type: 'thinking' }, everything)).toEqual({ type: 'thinking' });
+    expect(redactChatEvent({ type: 'tool_result', id: 'toolu_4', output: 'out', isError: true }, everything)).toEqual({
+      type: 'tool_result',
+      id: 'toolu_4',
+      output: '[gone]',
+      isError: true,
+    });
+  });
+
+  it('withholds every text of the event when the scrubbing fails, so no secret is saved', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failing = () => {
+      throw new Error('vault went away');
+    };
+    expect(redactChatEvent({ type: 'tool_call', id: 'toolu_3', name: 'run', input: { command: SECRET, n: 2 } }, failing)).toEqual({
+      type: 'tool_call',
+      id: 'toolu_3',
+      name: WITHHELD,
+      input: { command: WITHHELD, n: 2 },
+    });
+    expect(console.warn).toHaveBeenCalledWith('[chats] could not check a chat event for secrets; its text is not saved', { name: 'Error' });
+    expect(WITHHELD).toBe('[not saved: could not be checked for secrets]');
+  });
+});

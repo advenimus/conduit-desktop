@@ -1,0 +1,38 @@
+/**
+ * What a saved chat keeps of an event: every text in it with the secret values of the open vaults
+ * replaced (the way agent output is scrubbed) and inline !!secret!! values masked. Unlike the agent
+ * activity log, a chat keeps the text itself, since the chat is the conversation; text that cannot
+ * be checked is withheld rather than saved as it came.
+ */
+
+import { maskSecrets } from '../secrets/inline-secrets.js';
+import type { Scrub } from '../action-log/action-redaction.js';
+import type { ChatEvent } from './chat-events.js';
+
+export const WITHHELD = '[not saved: could not be checked for secrets]';
+
+/** Name the event and pair a tool call with its result; never text the agent or the user wrote. */
+const KEPT_KEYS = new Set(['type', 'id']);
+
+function mapStrings(value: unknown, change: (text: string) => string): unknown {
+  if (typeof value === 'string') return change(value);
+  if (Array.isArray(value)) return value.map((v) => mapStrings(v, change));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapStrings(v, change)]));
+  }
+  return value;
+}
+
+function mapEvent(event: ChatEvent, change: (text: string) => string): ChatEvent {
+  return Object.fromEntries(Object.entries(event).map(([k, v]) => [k, KEPT_KEYS.has(k) ? v : mapStrings(v, change)])) as ChatEvent;
+}
+
+/** `scrub` is null when no vault is open to scrub with. */
+export function redactChatEvent(event: ChatEvent, scrub: Scrub | null): ChatEvent {
+  try {
+    return mapEvent(event, (text) => (scrub ? scrub(maskSecrets(text)) : maskSecrets(text)));
+  } catch (err) {
+    console.warn('[chats] could not check a chat event for secrets; its text is not saved', { name: err instanceof Error ? err.name : 'Error' });
+    return mapEvent(event, () => WITHHELD);
+  }
+}

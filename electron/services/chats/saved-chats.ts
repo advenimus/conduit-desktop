@@ -1,0 +1,307 @@
+/**
+ * Chats saved on this computer, one file per chat: each line is one AES-256-GCM encrypted record
+ * (the chat's header, then its events in order) under a random key sealed by the OS secure store,
+ * the way the agent activity log is kept. Lines are only ever added, so a crash loses at most the
+ * line being written; a line cut short is skipped when the chat is read and never joins the next one.
+ * When the key cannot be used, chats are kept in memory until the app quits and nothing on disk is
+ * touched. Nothing here leaves this computer.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ChatEvent } from './chat-events.js';
+import { canSee, isChatId, parseChatLine, type ChatLine, type SavedChatHeader } from './chat-record.js';
+import { secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
+import { createLocalKey, FILE_MODE, openLine, openLocalKey, sealLine } from '../secure-store/sealed-lines.js';
+
+const KEY_FILE = 'chats.key';
+const CHAT_EXT = '.chat';
+const LOG = '[chats]';
+/** The head of a chat file read to list it: its header and first message are near the start. */
+const HEAD_BYTES = 64 * 1024;
+export const TITLE_MAX = 80;
+
+/** saved: on disk, encrypted. not_saved: the OS secret store is not usable here. unreadable: saved chats' key cannot be opened. */
+export type SavedChatsStatus = 'saved' | 'not_saved' | 'unreadable';
+
+export interface SavedChatsDeps {
+  readonly secureStore: SecureStore;
+  /** False when the OS secret store is missing or weak (a Linux desktop with no keyring). */
+  storeUsable(): Promise<boolean>;
+  dir(): string;
+  now(): number;
+}
+
+export interface SavedChat {
+  readonly header: SavedChatHeader;
+  /** Oldest first. */
+  readonly events: readonly ChatEvent[];
+  /** Damaged lines in the chat's file. */
+  readonly skipped: number;
+}
+
+export interface SavedChatSummary {
+  readonly header: SavedChatHeader;
+  /** The chat's first message, cut short; null before the first message. */
+  readonly title: string | null;
+  readonly updatedAt: number;
+}
+
+export interface ChatList {
+  /** Newest activity first. */
+  readonly chats: readonly SavedChatSummary[];
+  /** Saved chats whose header cannot be read, so nobody is shown them. */
+  readonly damaged: number;
+}
+
+/** Every call runs after the calls made before it, so events land in the order they came. Append never rejects. */
+export interface SavedChats {
+  status(): Promise<SavedChatsStatus>;
+  /** Names a chat before its first event; its file is made with that event, so an empty chat is never saved. */
+  begin(header: SavedChatHeader): void;
+  append(chatId: string, event: ChatEvent): Promise<void>;
+  /** null when there is no such chat, or `viewerId` may not see it. */
+  read(chatId: string, viewerId: string | null): Promise<SavedChat | null>;
+  list(viewerId: string | null): Promise<ChatList>;
+  /** false when there is no such chat, or `viewerId` may not see it. */
+  remove(chatId: string, viewerId: string | null): Promise<boolean>;
+  /** Only while unreadable: removes the chats no key opens and saves what is in memory under a new key. */
+  startOver(): Promise<void>;
+}
+
+interface Held {
+  readonly at: number;
+  readonly event: ChatEvent;
+}
+
+function errName(err: unknown): string {
+  return err instanceof Error ? err.name : 'Error';
+}
+
+const aadOf = (chatId: string) => Buffer.from(`conduit-saved-chat-v1:${chatId}`);
+
+function titleOf(events: Iterable<ChatEvent>): string | null {
+  for (const event of events) {
+    if (event.type !== 'user_message') continue;
+    const text = event.text.trim().split('\n')[0];
+    return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX)}…` : text;
+  }
+  return null;
+}
+
+export function createSavedChats(deps: SavedChatsDeps): SavedChats {
+  const keyFile = () => path.join(deps.dir(), KEY_FILE);
+  const chatFile = (chatId: string) => path.join(deps.dir(), `${chatId}${CHAT_EXT}`);
+  const exists = (file: string) => fs.existsSync(file);
+  let state: SavedChatsStatus | null = null;
+  let key: Buffer | null = null;
+  const headers = new Map<string, SavedChatHeader>();
+  /** Events not on disk: the key cannot be used, or a write failed. */
+  const held = new Map<string, Held[]>();
+  /** Chat files whose end was checked this run, so a line cut short by a crash stays on a line of its own. */
+  const tailChecked = new Set<string>();
+
+  const savedFiles = (): string[] => {
+    if (!exists(deps.dir())) return [];
+    return fs.readdirSync(deps.dir()).filter((name) => name.endsWith(CHAT_EXT) && isChatId(name.slice(0, -CHAT_EXT.length)));
+  };
+
+  const openKey = async (): Promise<SavedChatsStatus> => {
+    if (exists(keyFile())) {
+      key = await openLocalKey(deps.secureStore, keyFile(), `${LOG} the saved chats key could not be opened; the chats are kept`);
+      return key ? 'saved' : 'unreadable';
+    }
+    // Chats whose key is gone can never be read again; they are kept until the user starts over.
+    return savedFiles().length > 0 ? 'unreadable' : 'saved';
+  };
+
+  const ready = async (): Promise<SavedChatsStatus> => {
+    if (state !== null) return state;
+    try {
+      state = (await deps.storeUsable()) && (await secureStoreAvailable(deps.secureStore)) ? await openKey() : 'not_saved';
+    } catch (err) {
+      console.warn(`${LOG} saved chats could not be opened; chats are kept until the app quits`, { name: errName(err) });
+      state = 'not_saved';
+    }
+    return state;
+  };
+
+  const sealed = (chatId: string, line: ChatLine) => `${sealLine(key as Buffer, aadOf(chatId), JSON.stringify(line))}\n`;
+
+  const endTail = (file: string): void => {
+    const size = fs.statSync(file).size;
+    if (size === 0) return;
+    const last = Buffer.alloc(1);
+    const fd = fs.openSync(file, 'r');
+    try {
+      fs.readSync(fd, last, 0, 1, size - 1);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (last[0] !== 0x0a) fs.appendFileSync(file, '\n');
+  };
+
+  const writeEvents = async (header: SavedChatHeader, events: readonly Held[]): Promise<void> => {
+    key ??= await createLocalKey(deps.secureStore, keyFile());
+    const file = chatFile(header.chatId);
+    const lines = events.map(({ at, event }) => sealed(header.chatId, { k: 'e', at, event })).join('');
+    if (!exists(file)) {
+      fs.appendFileSync(file, sealed(header.chatId, { k: 'h', header }) + lines, { mode: FILE_MODE });
+    } else {
+      if (!tailChecked.has(header.chatId)) endTail(file);
+      fs.appendFileSync(file, lines, { mode: FILE_MODE });
+    }
+    tailChecked.add(header.chatId);
+  };
+
+  const hold = (chatId: string, entry: Held): void => {
+    held.set(chatId, [...(held.get(chatId) ?? []), entry]);
+  };
+
+  const append = async (chatId: string, event: ChatEvent): Promise<void> => {
+    const header = headers.get(chatId);
+    if (!header) {
+      console.warn(`${LOG} an event came for a chat that was never begun; it is not saved`);
+      return;
+    }
+    const entry = { at: deps.now(), event };
+    if ((await ready()) !== 'saved') return hold(chatId, entry);
+    try {
+      await writeEvents(header, [entry]);
+    } catch (err) {
+      console.warn(`${LOG} could not save a chat; chats are kept until the app quits`, { name: errName(err) });
+      state = 'not_saved';
+      hold(chatId, entry);
+    }
+  };
+
+  const readDisk = (chatId: string): SavedChat | null => {
+    if (!key || !exists(chatFile(chatId))) return null;
+    let header: SavedChatHeader | null = null;
+    const events: ChatEvent[] = [];
+    let skipped = 0;
+    for (const raw of fs.readFileSync(chatFile(chatId), 'utf8').split('\n')) {
+      if (raw === '') continue;
+      const text = openLine(key, aadOf(chatId), raw);
+      const line = text === null ? null : parseChatLine(text);
+      if (line?.k === 'h' && header === null && line.header.chatId === chatId) header = line.header;
+      else if (line?.k === 'e') events.push(line.event);
+      else skipped += 1;
+    }
+    return header && { header, events, skipped };
+  };
+
+  const heldChat = (chatId: string): SavedChat | null => {
+    const header = headers.get(chatId);
+    const events = held.get(chatId);
+    return header && events ? { header, events: events.map((h) => h.event), skipped: 0 } : null;
+  };
+
+  const readChat = (chatId: string): SavedChat | null => {
+    const disk = readDisk(chatId);
+    const memory = heldChat(chatId);
+    if (disk && memory) return { ...disk, events: [...disk.events, ...memory.events] };
+    return disk ?? memory;
+  };
+
+  const read = async (chatId: string, viewerId: string | null): Promise<SavedChat | null> => {
+    if (!isChatId(chatId)) return null;
+    await ready();
+    const chat = readChat(chatId);
+    return chat && canSee(chat.header, viewerId) ? chat : null;
+  };
+
+  const headOf = (chatId: string): { header: SavedChatHeader | null; title: string | null } => {
+    const buf = Buffer.alloc(HEAD_BYTES);
+    const fd = fs.openSync(chatFile(chatId), 'r');
+    let length: number;
+    try {
+      length = fs.readSync(fd, buf, 0, HEAD_BYTES, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const lines = buf.subarray(0, length).toString('utf8').split('\n').map((raw) => {
+      const text = raw === '' ? null : openLine(key as Buffer, aadOf(chatId), raw);
+      return text === null ? null : parseChatLine(text);
+    });
+    const first = lines[0];
+    const header = first?.k === 'h' && first.header.chatId === chatId ? first.header : null;
+    const events = lines.flatMap((l) => (l?.k === 'e' ? [l.event] : []));
+    return { header, title: titleOf(events) };
+  };
+
+  const diskSummaries = (): { chats: SavedChatSummary[]; damaged: number } => {
+    if (!key) return { chats: [], damaged: 0 };
+    const chats: SavedChatSummary[] = [];
+    let damaged = 0;
+    for (const name of savedFiles()) {
+      const chatId = name.slice(0, -CHAT_EXT.length);
+      const { header, title } = headOf(chatId);
+      if (!header) damaged += 1;
+      else chats.push({ header, title, updatedAt: fs.statSync(chatFile(chatId)).mtimeMs });
+    }
+    return { chats, damaged };
+  };
+
+  const list = async (viewerId: string | null): Promise<ChatList> => {
+    await ready();
+    const { chats, damaged } = diskSummaries();
+    const byId = new Map(chats.map((c) => [c.header.chatId, c]));
+    for (const [chatId, events] of held) {
+      const header = headers.get(chatId) as SavedChatHeader;
+      const disk = byId.get(chatId);
+      const updatedAt = events[events.length - 1].at;
+      byId.set(chatId, disk ? { ...disk, updatedAt: Math.max(disk.updatedAt, updatedAt) } : { header, title: titleOf(events.map((h) => h.event)), updatedAt });
+    }
+    const visible = [...byId.values()].filter((c) => canSee(c.header, viewerId));
+    return { chats: visible.sort((a, b) => b.updatedAt - a.updatedAt), damaged };
+  };
+
+  const remove = async (chatId: string, viewerId: string | null): Promise<boolean> => {
+    if ((await read(chatId, viewerId)) === null) return false;
+    fs.rmSync(chatFile(chatId), { force: true });
+    held.delete(chatId);
+    headers.delete(chatId);
+    tailChecked.delete(chatId);
+    return true;
+  };
+
+  const startOver = async (): Promise<void> => {
+    if ((await ready()) !== 'unreadable') return;
+    for (const name of savedFiles()) fs.rmSync(path.join(deps.dir(), name), { force: true });
+    fs.rmSync(keyFile(), { force: true });
+    key = null;
+    state = 'saved';
+    tailChecked.clear();
+    const kept = [...held];
+    held.clear();
+    for (const [chatId, events] of kept) {
+      try {
+        await writeEvents(headers.get(chatId) as SavedChatHeader, events);
+      } catch (err) {
+        console.warn(`${LOG} could not save a chat; chats are kept until the app quits`, { name: errName(err) });
+        state = 'not_saved';
+        held.set(chatId, events);
+      }
+    }
+  };
+
+  let tail: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = tail.then(run);
+    tail = next.catch(() => undefined);
+    return next;
+  };
+
+  return {
+    status: () => inTurn(ready),
+    begin: (header) => {
+      headers.set(header.chatId, header);
+    },
+    append: (chatId, event) => inTurn(() => append(chatId, event)),
+    read: (chatId, viewerId) => inTurn(() => read(chatId, viewerId)),
+    list: (viewerId) => inTurn(() => list(viewerId)),
+    remove: (chatId, viewerId) => inTurn(() => remove(chatId, viewerId)),
+    startOver: () => inTurn(startOver),
+  };
+}
