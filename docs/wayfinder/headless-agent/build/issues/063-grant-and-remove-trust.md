@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** check 061, [findings/061-keychain-gap-and-team-vaults.md](../findings/061-keychain-gap-and-team-vaults.md) (any program running as the user can open what Conduit seals with the OS store, so never seal anything for trust; keep trust in memory plus a non-secret settings flag; the warning must not claim the keychain keeps other programs away).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: trust needs the correct master password; a wrong one grants nothing; one click removes trust; nothing new is written to disk for trust.
 - [ ] Live suite `trust`: grant, see the badge, remove.

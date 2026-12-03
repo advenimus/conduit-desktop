@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** check 061, [findings/061-keychain-gap-and-team-vaults.md](../findings/061-keychain-gap-and-team-vaults.md) (Touch ID reuses Quick Unlock's `.bio.enc` entries and is app logic only, a convenience rather than protection against programs running as the user; open each vault from its own entry and add no new sealed file).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: one prompt lists every trusted vault; one Touch ID opens all that have it; the rest ask for their password; skipping leaves chats waiting.
 - [ ] Live suite `trust`: start unlock after a restart.

@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** check 061, [findings/061-keychain-gap-and-team-vaults.md](../findings/061-keychain-gap-and-team-vaults.md) (trust leaves nothing on disk to wipe: ending it locks the vault and clears the in-memory and settings flags; no Keychain work).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit (fake clock): each trigger ends trust exactly as stated; 30 days unused ends it, 29 does not; a sleep gap is counted correctly.
 - [ ] Live suite `trust`: each trigger ends trust.
