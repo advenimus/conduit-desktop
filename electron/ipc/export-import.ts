@@ -11,6 +11,7 @@ import {
   type ImportPreview,
   type ImportResult,
 } from '../services/vault/export-import.js';
+import { vaultFor } from './named-vault.js';
 
 export function registerExportImportHandlers(): void {
   const state = AppState.getInstance();
@@ -38,9 +39,10 @@ export function registerExportImportHandlers(): void {
         folderIds?: string[];
         passphrase: string;
         outputPath: string;
+        vaultId?: unknown;
       },
     ): Promise<{ folderCount: number; entryCount: number }> => {
-      const vault = state.getActiveVault();
+      const vault = vaultFor(state, args, 'export_execute').vault;
       if (!vault.isUnlocked()) {
         throw new Error('Vault must be unlocked to export');
       }
@@ -87,9 +89,10 @@ export function registerExportImportHandlers(): void {
       args: {
         filePath: string;
         passphrase: string;
+        vaultId?: unknown;
       },
     ): Promise<ImportResult> => {
-      const vault = state.getActiveVault();
+      const vault = vaultFor(state, args, 'import_execute_export').vault;
       if (!vault.isUnlocked()) {
         throw new Error('Vault must be unlocked to import');
       }

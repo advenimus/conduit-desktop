@@ -9,7 +9,7 @@
 import { ipcMain, dialog, shell } from 'electron';
 import { AppState } from '../services/state.js';
 import { webSessionRecord } from '../services/session-record.js';
-import { openingManualSession, vaultOfSession } from './manual-session.js';
+import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
 
 export function registerWebHandlers(): void {
@@ -230,14 +230,18 @@ export function registerWebHandlers(): void {
   });
 
   ipcMain.handle('web_session_save_autofill_selectors', async (_e, args) => {
-    const { entryId, selectors } = args ?? {};
-    return saveAutofillSelectors(state.getActiveVault(), entryId, selectors);
+    const { sessionId, entryId, selectors } = args ?? {};
+    const vault = vaultOfSession(state, sessionId);
+    if (!vault) throw new Error(VAULT_NOT_OPEN_MESSAGE);
+    return saveAutofillSelectors(vault, entryId, selectors);
   });
 
   ipcMain.handle('web_session_get_autofill_config', async (_e, args) => {
-    const { entryId } = args ?? {};
+    const { sessionId, entryId } = args ?? {};
     try {
-      const entry = state.getActiveVault().getEntryMeta(entryId);
+      const vault = vaultOfSession(state, sessionId);
+      if (!vault) return null;
+      const entry = vault.getEntryMeta(entryId);
       const config = (entry.config ?? {}) as { autofill?: { enabled?: boolean; loginUrlPattern?: string } };
       return config.autofill ?? null;
     } catch {
