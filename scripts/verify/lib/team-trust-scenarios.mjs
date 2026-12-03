@@ -3,7 +3,7 @@
 // set_team_agent_trust). The member trusts the vault only once the admin allows it, and the trust
 // ends when the admin turns it off.
 
-import { openSettings } from './settings-flows.mjs';
+import { cancelSettings, openSettings } from './settings-flows.mjs';
 import { openTeamVaultInUi } from './team-flows.mjs';
 import { createTeamVault, ensureIdentityKey, openTeamVault } from './team.mjs';
 import { closeToTray, reopenFromTray } from './trust-flows.mjs';
@@ -50,10 +50,15 @@ async function serverAllows(ctx, team) {
   return row?.agent_trust_allowed === true;
 }
 
-/** The team audit log rows about agent trust, oldest first: [action, actor email]. */
-async function trustAudit(ctx, team) {
-  const rows = await ctx.rows('vault_audit_log', { team_id: team.id }, { order: { column: 'created_at' } });
-  return rows.filter((r) => /trust/.test(r.action)).map((r) => [r.action, r.actor_email]);
+/** Waits until the team audit log's agent trust rows, oldest first, are `expected` ([action, actor email]). */
+async function expectTrustAudit(ctx, team, expected, label) {
+  const read = async () => {
+    const rows = await ctx.rows('vault_audit_log', { team_id: team.id }, { order: { column: 'created_at' } });
+    return rows.filter((r) => /trust/.test(r.action)).map((r) => [r.action, r.actor_email]);
+  };
+  const want = JSON.stringify(expected);
+  await ctx.ui.waitFor(async () => JSON.stringify(await read()) === want, { timeoutMs: 30_000, label }).catch(() => null);
+  ctx.checkEqual(await read(), expected, label);
 }
 
 /** The admin turns Agent trust on or off with the switch in Settings, Team. */
@@ -66,7 +71,7 @@ async function adminSwitches(ctx, device, on) {
   await ui.clickSelector(device, TEAM_SWITCH);
   await ui.waitFor(async () => (await state()) === String(on), { label: `the switch shows ${on ? 'on' : 'off'}` });
   await ctx.shot(device, on ? 'admin-allows-agent-trust' : 'admin-blocks-agent-trust');
-  await device.page.keyboard.press('Escape');
+  await cancelSettings(device);
 }
 
 /** The member's grant through the dialog: the warning, no password, Trust this vault. */
@@ -118,7 +123,7 @@ export async function teamVaultNeedsAdmin(ctx) {
   await memberTrusts(ctx, m, vault);
   ctx.checkEqual((await ui.invoke(m, 'vault_trust_list')).map((r) => [r.vaultId, r.kind, r.path]), [[vault.id, 'team', null]], 'the team vault is trusted on the member computer');
   await ctx.shot(m, 'team-vault-trusted');
-  ctx.checkEqual(await trustAudit(ctx, team), [['agent_trust_allowed', admin.email], ['vault_trust_granted', member.email]], 'the team audit log has the switch and the grant, each with who did it');
+  await expectTrustAudit(ctx, team, [['agent_trust_allowed', admin.email], ['vault_trust_granted', member.email]], 'the team audit log has the switch and the grant, each with who did it');
   ctx.step('the admin turned agent trust on; the member trusted the team vault with no password; both are in the team audit log');
 }
 
@@ -129,7 +134,7 @@ export async function teamVaultNeedsAdmin(ctx) {
  */
 export async function adminBlocksTrustEnds(ctx) {
   const { ui } = ctx;
-  const { admin, team, vault, a, m } = await teamVaultWorld(ctx, ['tr13a', 'tr13b']);
+  const { admin, member, team, vault, a, m } = await teamVaultWorld(ctx, ['tr13a', 'tr13b']);
   await ui.invoke(a, 'team_agent_trust_set', { teamId: team.id, allowed: true });
   ctx.checkEqual(await ui.invoke(m, 'team_trust_allowed_vaults'), [vault.id], 'the admin allowed agent trust');
   await ui.invoke(m, 'vault_trust_grant', { vaultId: vault.id });
@@ -149,6 +154,6 @@ export async function adminBlocksTrustEnds(ctx) {
   await closeToTray(m);
   ctx.checkEqual((await ui.invoke(m, 'open_vaults_list')).vaults, [], 'with trust ended, the team vault locks when the window closes');
   await reopenFromTray(m);
-  ctx.checkEqual(await trustAudit(ctx, team), [['agent_trust_allowed', admin.email], ['agent_trust_blocked', admin.email]], 'the team audit log has the admin turning agent trust on and off');
+  await expectTrustAudit(ctx, team, [['agent_trust_allowed', admin.email], ['vault_trust_granted', member.email], ['agent_trust_blocked', admin.email]], 'the team audit log has the switch on, the grant and the switch off');
   ctx.step('the admin turned agent trust off: trust ended, the badge went, and the vault locked when the window closed');
 }

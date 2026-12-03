@@ -58,6 +58,64 @@ describe("reading the team admin's agent trust setting", () => {
     expect(t.allowed('tv-1')).toBe(true);
   });
 
+  it('a check whose account cannot be read says it failed instead of throwing, and keeps the last answer', async () => {
+    let broken = false;
+    const t = createTeamTrust({
+      account: () => {
+        if (broken) throw new Error('no auth');
+        return w.account;
+      },
+      readRows: async () => w.rows,
+    });
+    await t.refresh();
+    broken = true;
+    await expect(t.refresh()).resolves.toBe(false);
+    broken = false;
+    expect(t.allowed('tv-1')).toBe(true);
+  });
+
+  it('signing out forgets the answer, so signing in again as the same account reads it afresh', async () => {
+    const t = trust();
+    await t.refresh();
+    w.account = null;
+    expect(await t.refresh()).toBe(false);
+    w.account = 'me';
+    expect(t.answer('tv-1')).toBe('unknown');
+  });
+
+  it('logs only the kind of failure: of a read, of a listener, or of a thrown non-error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const t = trust();
+      const heard: string[] = [];
+      t.onRefreshed(() => heard.push('first'));
+      expect(await t.refresh()).toBe(true);
+      expect(error).not.toHaveBeenCalled();
+      t.onRefreshed(() => {
+        throw new TypeError('listener broke with secret-ish detail');
+      });
+      t.onRefreshed(() => heard.push('last'));
+      expect(await t.refresh()).toBe(true);
+      expect(heard).toEqual(['first', 'first', 'last']);
+      expect(error).toHaveBeenCalledWith('[team-trust] a listener failed', { name: 'TypeError' });
+      w.fail = true;
+      await t.refresh();
+      expect(warn).toHaveBeenCalledWith('[team-trust] reading the team agent trust setting failed', { name: 'Error' });
+      const odd = createTeamTrust({
+        account: () => 'me',
+        readRows: () => Promise.reject('not an error'),
+      });
+      warn.mockClear();
+      await odd.refresh();
+      expect(warn).toHaveBeenCalledWith('[team-trust] reading the team agent trust setting failed', { name: 'Error' });
+      expect(JSON.stringify([...warn.mock.calls, ...error.mock.calls])).not.toMatch(/secret-ish|offline|not an error/);
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  });
+
   it('signed out, nothing is read and nothing is allowed', async () => {
     const t = trust();
     await t.refresh();
@@ -123,7 +181,9 @@ describe('checking the setting again on its own', () => {
     await vi.advanceTimersByTimeAsync(TEAM_TRUST_CHECK_EVERY_MS);
     expect(refresh).toHaveBeenCalledTimes(3);
     stop();
+    expect(vi.getTimerCount()).toBe(0);
     needed = true;
+    accountChanged();
     await vi.advanceTimersByTimeAsync(TEAM_TRUST_CHECK_EVERY_MS * 3);
     expect(refresh).toHaveBeenCalledTimes(3);
     expect(TEAM_TRUST_CHECK_EVERY_MS).toBe(5 * 60_000);

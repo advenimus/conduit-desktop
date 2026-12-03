@@ -40,6 +40,20 @@ describe('when the app has no answer for a team vault', () => {
     expect(policy.answer('me', 'tv-x')).toBe('unknown');
   });
 
+  it('names no allowed vault and no team before the rows are read, or for another account or nobody', () => {
+    const policy = new TeamTrustPolicy();
+    expect(policy.allowedVaultIds('me')).toEqual([]);
+    expect(policy.teamIdOf('me', 'tv-a')).toBeNull();
+    policy.set('me', snapshot());
+    expect(policy.allowedVaultIds('me')).toEqual(['tv-a']);
+    expect(policy.teamIdOf('me', 'tv-a')).toBe('acme');
+    expect(policy.teamIdOf('me', 'tv-unlisted')).toBeNull();
+    for (const account of ['someone-else', null]) {
+      expect(policy.allowedVaultIds(account)).toEqual([]);
+      expect(policy.teamIdOf(account, 'tv-a')).toBeNull();
+    }
+  });
+
   it('clearing forgets the answer', () => {
     const policy = new TeamTrustPolicy();
     policy.set('me', snapshot());

@@ -34,19 +34,13 @@ const errName = (err: unknown): string => (err instanceof Error ? err.name : 'Er
 export function createTeamTrust(deps: TeamTrustDeps): TeamTrust {
   const policy = new TeamTrustPolicy();
   const listeners: (() => void)[] = [];
-  const refresh = async (): Promise<boolean> => {
+  const read = async (): Promise<boolean> => {
     const account = deps.account();
     if (account === null) {
       policy.clear();
       return false;
     }
-    let rows: { readonly teams: unknown; readonly vaults: unknown };
-    try {
-      rows = await deps.readRows();
-    } catch (err) {
-      console.warn('[team-trust] reading the team agent trust setting failed', { name: errName(err) });
-      return false;
-    }
+    const rows = await deps.readRows();
     if (deps.account() !== account) return false;
     policy.set(account, parseTeamTrustSnapshot(rows.teams, rows.vaults));
     for (const cb of listeners) {
@@ -57,6 +51,15 @@ export function createTeamTrust(deps: TeamTrustDeps): TeamTrust {
       }
     }
     return true;
+  };
+  // Callers start a check and move on, so a check never rejects: a failure keeps the last answer.
+  const refresh = async (): Promise<boolean> => {
+    try {
+      return await read();
+    } catch (err) {
+      console.warn('[team-trust] reading the team agent trust setting failed', { name: errName(err) });
+      return false;
+    }
   };
   return {
     answer: (vaultId) => policy.answer(deps.account(), vaultId),

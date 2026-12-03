@@ -43,7 +43,7 @@ export class TeamTrustPolicy {
   }
 
   answer(account: string | null, vaultId: string): TeamTrustAnswer {
-    if (this.current === null || account === null || this.current.account !== account) return 'unknown';
+    if (this.current === null || this.current.account !== account) return 'unknown';
     const { teams, vaultTeams } = this.current.snapshot;
     const teamId = vaultTeams.get(vaultId);
     const allowed = teamId === undefined ? undefined : teams.get(teamId);
@@ -62,7 +62,7 @@ export class TeamTrustPolicy {
   }
 
   teamIdOf(account: string | null, vaultId: string): string | null {
-    if (this.current === null || account === null || this.current.account !== account) return null;
+    if (this.current === null || this.current.account !== account) return null;
     return this.current.snapshot.vaultTeams.get(vaultId) ?? null;
   }
 }
