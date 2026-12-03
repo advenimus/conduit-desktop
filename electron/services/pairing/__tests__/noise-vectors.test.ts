@@ -50,7 +50,7 @@ describe('the handshake inside Electron', () => {
   it('uses only the primitives Electron and CryptoKit both have', () => {
     const dir = fileURLToPath(new URL('../', import.meta.url));
     const sources = fs.readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
-    const named = [...sources.matchAll(/create(?:Cipheriv|Decipheriv|Hash|Hmac)\(\s*'([^']+)'/g)].map((m) => m[1]);
+    const named = [...sources.matchAll(/['"`]((?:aes|sha|des|rc|camellia|aria|sm)[-\w]*\d[-\w]*)['"`]/gi)].map((m) => m[1].toLowerCase());
     expect(new Set(named)).toEqual(new Set(['aes-256-gcm', 'sha256']));
     expect(sources).not.toMatch(/chacha|blake|poly1305/i);
   });

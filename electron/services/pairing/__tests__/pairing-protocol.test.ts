@@ -35,6 +35,10 @@ describe('the short code both sides show', () => {
     expect(() => pairingCode(Buffer.alloc(31))).toThrow(/32 bytes/);
   });
 
+  it('pads a small number with zeros to six digits', () => {
+    expect(pairingCode(hex('032661d73079f358abc6744c3184108be079ff0598e9bbc5d89388e121ca451b'))).toBe('000772');
+  });
+
   it('shows as two groups of three digits', () => {
     expect(formatCode('041827')).toBe('041 827');
   });
@@ -49,6 +53,8 @@ describe('the prologues bind a handshake to its pairing or link', () => {
   it('take only lowercase or uppercase UUIDs', () => {
     expect(idFromBytes(idBytes(PAIRING_ID.toUpperCase()))).toBe(PAIRING_ID);
     expect(() => idBytes('not-a-uuid')).toThrow(/UUID/);
+    expect(() => idBytes(`x${PAIRING_ID}`)).toThrow(/UUID/);
+    expect(() => idBytes(`${PAIRING_ID}0`)).toThrow(/UUID/);
     expect(() => idFromBytes(Buffer.alloc(15))).toThrow(/16 bytes/);
   });
 });
@@ -103,6 +109,18 @@ describe('the messages on the pairing link', () => {
       linkId: '82da6d77-680c-573a-b61a-43a3d5e9c88c',
       linkSecret: hex('9d2e1dde4136df19d5b4c3e7a64c11ebf26d67063e6ba6bee712fe85991df0a5'),
     });
+    const secret = '9d2e1dde4136df19d5b4c3e7a64c11ebf26d67063e6ba6bee712fe85991df0a5';
+    const id = '82da6d77680c573ab61a43a3d5e9c88c';
+    for (const bad of [
+      { t: 'linked', linkId: [id], linkSecret: secret },
+      { t: 'linked', linkId: id, linkSecret: [secret] },
+      { t: 'linked', linkId: `${id}0`, linkSecret: secret },
+      { t: 'linked', linkId: `zz${id}`, linkSecret: secret },
+      { t: 'linked', linkId: id, linkSecret: `${secret}0` },
+      { t: 'linked', linkId: id, linkSecret: `zz${secret}` },
+    ]) {
+      expect(parseLinkMessage(Buffer.from(JSON.stringify(bad))), JSON.stringify(bad)).toBeNull();
+    }
     for (const bad of ['', 'nope', '[]', 'null', '{"t":"reveal"}', '{"t":"linked","linkId":"x","linkSecret":"00"}', '{"t":"linked","linkId":"82da6d77680c573ab61a43a3d5e9c88c","linkSecret":"zz"}']) {
       expect(parseLinkMessage(Buffer.from(bad)), bad).toBeNull();
     }
@@ -111,6 +129,7 @@ describe('the messages on the pairing link', () => {
   it('read a device name as a short plain label, whatever the other side sent', () => {
     expect(deviceNameFrom(phoneHello("Sam's iPhone"), 'device')).toBe("Sam's iPhone");
     expect(deviceNameFrom(Buffer.from('{"device":"  A\\u0000B\\nC  "}'), 'device')).toBe('A B C');
+    expect(deviceNameFrom(Buffer.from('{"device":"Sam  \\t iPhone"}'), 'device')).toBe('Sam iPhone');
     expect(deviceNameFrom(Buffer.from(JSON.stringify({ device: 'x'.repeat(200) })), 'device')).toHaveLength(64);
     expect(deviceNameFrom(Buffer.from('{"device":7}'), 'device')).toBeNull();
     expect(deviceNameFrom(Buffer.from('{"device":"   "}'), 'device')).toBeNull();

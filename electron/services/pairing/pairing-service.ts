@@ -54,25 +54,35 @@ export interface PairingService {
   view(): PairingWindowView;
 }
 
-export const PAIRING_MESSAGES: Record<PairingFailure, string> = {
-  'signed-out': 'Sign in to pair a phone.',
-  'key-store': "This computer's key store can't keep pairing keys safe, so Conduit can't pair a phone here.",
-  plan: 'Pairing a phone is part of Pro and Team.',
-  offline: "Couldn't reach Conduit. Check your connection and try again.",
-  expired: 'The code expired. Start again for a new one.',
-  differ: 'The codes did not match, so nothing was paired.',
-  'cancelled-on-phone': 'Pairing was cancelled on the phone.',
-  'link-broken': 'The connection to the phone broke. Start again.',
-  'save-failed': "Couldn't finish pairing. Start again.",
-};
+/** What the window says for each failure. A function, so each text is read when it is shown. */
+export function pairingMessage(reason: PairingFailure): string {
+  switch (reason) {
+    case 'signed-out':
+      return 'Sign in to pair a phone.';
+    case 'key-store':
+      return "This computer's key store can't keep pairing keys safe, so Conduit can't pair a phone here.";
+    case 'plan':
+      return 'Pairing a phone is part of Pro and Team.';
+    case 'offline':
+      return "Couldn't reach Conduit. Check your connection and try again.";
+    case 'expired':
+      return 'The code expired. Start again for a new one.';
+    case 'differ':
+      return 'The codes did not match, so nothing was paired.';
+    case 'cancelled-on-phone':
+      return 'Pairing was cancelled on the phone.';
+    case 'link-broken':
+      return 'The connection to the phone broke. Start again.';
+    case 'save-failed':
+      return "Couldn't finish pairing. Start again.";
+  }
+}
 
-const END_TO_FAILURE: Record<PairingEnd, PairingFailure> = {
-  expired: 'expired',
-  'cancelled-here': 'differ',
-  'cancelled-on-phone': 'cancelled-on-phone',
-  'link-broken': 'link-broken',
-  failed: 'save-failed',
-};
+function failureOf(end: PairingEnd): PairingFailure {
+  if (end === 'cancelled-here') return 'differ';
+  if (end === 'failed') return 'save-failed';
+  return end;
+}
 
 interface Run {
   readonly id: string;
@@ -87,7 +97,7 @@ interface Run {
 
 const settled = (r: Run): boolean => r.done || r.saving;
 
-const failed = (reason: PairingFailure, message = PAIRING_MESSAGES[reason]): PairingWindowView => ({ phase: 'failed', reason, message });
+const failed = (reason: PairingFailure): PairingWindowView => ({ phase: 'failed', reason, message: pairingMessage(reason) });
 
 export function createPairingService(deps: PairingServiceDeps): PairingService {
   let current: PairingWindowView = { phase: 'idle' };
@@ -122,14 +132,13 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
   }
 
   async function react(r: Run): Promise<void> {
-    if (settled(r)) return;
     const v = r.machine.view;
     if (v.phase === 'comparing') {
       show({ phase: 'comparing', code: formatCode(v.code), remoteName: v.remoteName, hostConfirmed: v.hostConfirmed });
     } else if (v.phase === 'linking') {
       await keep(r, v.link);
     } else if (v.phase === 'ended') {
-      const reason = END_TO_FAILURE[v.reason];
+      const reason = failureOf(v.reason);
       await close(r, failed(reason), reason !== 'expired');
     }
   }
@@ -189,7 +198,6 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       onState: (state, detail) => {
         const r = holder.run;
         if (!r || settled(r)) return;
-        if (state === 'stopped' || state === 'waiting') console.info('[pairing] relay link', { state, detail: detail ?? null });
         if (state === 'stopped') void close(r, failed('offline'), true);
         else if (state === 'waiting' && detail === 'plan') void close(r, failed('plan'), true);
       },

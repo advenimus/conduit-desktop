@@ -13,6 +13,9 @@ describe('where the host reaches the relay', () => {
     expect(relayBase({ ...dev, override: 'ws://127.0.0.1:9123/v1/relay/' })).toBe('ws://127.0.0.1:9123/v1/relay');
     expect(relayBase({ ...dev, override: 'http://localhost:9123/v1/relay' })).toBe('ws://localhost:9123/v1/relay');
     expect(relayBase({ ...dev, override: 'wss://evil.example/v1/relay' })).toBe('ws://localhost:8085/v1/relay');
+    expect(relayBase({ ...dev, override: 'ws://evil.example/v1/relay' })).toBe('ws://localhost:8085/v1/relay');
+    expect(relayBase({ ...dev, override: 'wss://127.0.0.1:9123/v1/relay' })).toBe('ws://localhost:8085/v1/relay');
+    expect(relayBase({ ...dev, override: ' ws://[::1]:9123/v1/relay// ' })).toBe('ws://[::1]:9123/v1/relay');
     expect(relayBase({ ...dev, override: 'not a url' })).toBe('ws://localhost:8085/v1/relay');
     expect(relayBase({ ...dev, override: '  ' })).toBe('ws://localhost:8085/v1/relay');
     expect(relayBase({ ...dev, packaged: true, override: 'ws://127.0.0.1:9123/v1/relay' })).toBe('ws://localhost:8085/v1/relay');

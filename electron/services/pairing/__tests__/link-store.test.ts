@@ -16,12 +16,12 @@ function fakeStore(opts: { available?: boolean; backend?: string } = {}) {
     getSelectedStorageBackend: () => opts.backend ?? 'gnome_libsecret',
     encryptStringAsync: async (plain: string) => {
       sealed.push(plain);
-      return Buffer.from(`sealed:${Buffer.from(plain).reverse().toString('base64')}`);
+      return Buffer.from(`sealed:${sealed.length}:${Buffer.from(plain).reverse().toString('base64')}`);
     },
     decryptStringAsync: async (bytes: Buffer) => {
       const text = bytes.toString();
       if (!text.startsWith('sealed:')) throw new Error('not sealed');
-      return { result: Buffer.from(text.slice(7), 'base64').reverse().toString(), shouldReEncrypt: false };
+      return { result: Buffer.from(text.split(':')[2], 'base64').reverse().toString(), shouldReEncrypt: false };
     },
   };
 }
@@ -94,6 +94,45 @@ describe('the link keys a host keeps', () => {
     expect(store.sealed).toHaveLength(writes);
     await links.remove('user-a', link(1).linkId);
     expect((await links.list('user-a')).map((l) => l.linkId)).toEqual([link(2).linkId]);
+  });
+
+  it('skips an entry with any key not 32 bytes, an id not a UUID, or no pairing time, and keeps a name only as text', async () => {
+    const store = fakeStore();
+    const links = createLinkStore({ store, platform: 'darwin', dir });
+    await links.add('user-a', link(1));
+    const [file] = fs.readdirSync(dir);
+    const good = JSON.parse(store.sealed.at(-1)!).links[0];
+    const short = Buffer.alloc(31).toString('base64');
+    const bad = [
+      { hostPrivate: short }, { hostPublic: short }, { phonePublic: short }, { linkSecret: short }, { linkSecret: 7 },
+      { linkId: 7 }, { linkId: `x${good.linkId}` }, { linkId: `${good.linkId}0` }, { hostId: 7 }, { hostId: 'nope' }, { hostId: `x${good.hostId}` }, { hostId: `${good.hostId}0` }, { pairedAt: '1' },
+    ].map((patch, i) => ({ ...good, linkId: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`, ...patch }));
+    const unnamed = { ...good, linkId: '00000000-0000-4000-8000-000000000999', remoteName: 5 };
+    fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync(JSON.stringify({ v: 1, links: [good, ...bad, unnamed] })));
+    const read = await links.list('user-a');
+    expect(read.map((l) => l.linkId)).toEqual([good.linkId, unnamed.linkId]);
+    expect(read[1].remoteName).toBeNull();
+    fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync(JSON.stringify({ v: 2, links: [good] })));
+    expect(await links.list('user-a')).toEqual([]);
+    fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync(JSON.stringify({ v: 1, links: {} })));
+    expect(await links.list('user-a')).toEqual([]);
+  });
+
+  it('names the file by a hash of the account, closes the folder to other users, and seals again under a moved key', async () => {
+    fs.chmodSync(dir, 0o755);
+    const store = fakeStore();
+    const links = createLinkStore({ store, platform: 'darwin', dir });
+    await links.add('user-a', link(1));
+    const [file] = fs.readdirSync(dir);
+    expect(file).toMatch(/^links-[0-9a-f]{32}\.sealed$/);
+    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+    const moved = { ...store, decryptStringAsync: async (b: Buffer) => ({ ...(await store.decryptStringAsync(b)), shouldReEncrypt: true }) };
+    const before = fs.readFileSync(path.join(dir, file));
+    const seals = store.sealed.length;
+    expect(await createLinkStore({ store: moved, platform: 'darwin', dir }).list('user-a')).toHaveLength(1);
+    expect(store.sealed).toHaveLength(seals + 1);
+    expect(fs.readFileSync(path.join(dir, file)).equals(before)).toBe(false);
+    expect(await links.list('user-a')).toHaveLength(1);
   });
 
   it('skips a damaged entry and keeps the rest', async () => {

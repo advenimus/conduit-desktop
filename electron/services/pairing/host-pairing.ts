@@ -76,9 +76,7 @@ export class HostPairing {
 
   /** Takes one frame from the phone; returns the frames to send back. */
   receive(frame: Uint8Array): Buffer[] {
-    if (this.state.phase === 'waiting') return this.hello(frame);
-    if (this.state.phase === 'comparing') return this.fromPhone(frame);
-    return NOTHING;
+    return this.state.phase === 'waiting' ? this.hello(frame) : this.fromPhone(frame);
   }
 
   /** The user's answer at the host to "Does your phone show the same code?". */

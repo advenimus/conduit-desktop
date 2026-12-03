@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LinkRecord } from '../host-pairing.js';
 import type { LinkStore } from '../link-store.js';
-import { createPairingService, type PairingServiceDeps, type PairingWindowView, type RpcResult } from '../pairing-service.js';
+import { createPairingService, pairingMessage, type PairingServiceDeps, type PairingWindowView, type RpcResult } from '../pairing-service.js';
 import { Phone } from './phone.js';
 
 const HOST_ID = '0b9e4c52-6f0a-4f43-9d55-1e0c5a0f7c11';
@@ -14,6 +14,7 @@ interface FakeLink {
   hostId: string;
   linkId: string;
   sent: Buffer[];
+  started: boolean;
   stopped: boolean;
   deliver(frame: Buffer): void;
   state(state: 'waiting' | 'stopped', detail?: string): void;
@@ -62,12 +63,13 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
         hostId: o.hostId,
         linkId: o.linkId,
         sent: [],
+        started: false,
         stopped: false,
         deliver: (frame) => o.onFrame(frame),
         state: (state, detail) => o.onState(state, detail),
       };
       relays.push(link);
-      return { start: () => {}, send: (f) => (link.sent.push(Buffer.from(f)), true), stop: () => void (link.stopped = true) };
+      return { start: () => void (link.started = true), send: (f) => (link.sent.push(Buffer.from(f)), true), stop: () => void (link.stopped = true) };
     },
     renderQr: (text) => {
       qrTexts.push(text);
@@ -90,7 +92,7 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
     clock.now += ms;
     for (const t of [...timers]) if (t.at <= clock.now) (timers.splice(timers.indexOf(t), 1), t.fn());
   };
-  return { service, calls, views, kept, removed, relays, qrTexts, clock, advance, last: () => views.at(-1)! };
+  return { service, calls, views, kept, removed, relays, qrTexts, clock, advance, pendingTimers: () => timers.length, last: () => views.at(-1)! };
 }
 
 /** Starts pairing and has a phone scan the QR code's text and say hello. */
@@ -247,6 +249,146 @@ describe('pairing a phone from the host app', () => {
     expect(w.relays.map((r) => r.stopped)).toEqual([true, false]);
     expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_cancel', 'pairing_start']);
     expect(w.last().phase).toBe('showing');
+  });
+
+  it('is idle before anything starts, says it is starting, and joins the relay once the code shows', async () => {
+    const w = world();
+    expect(w.service.view()).toEqual({ phase: 'idle' });
+    await w.service.start();
+    expect(w.views.map((v) => v.phase)).toEqual(['starting', 'showing']);
+    expect(w.relays[0].started).toBe(true);
+    expect(w.service.view().phase).toBe('showing');
+  });
+
+  it('keeps showing the code when a phone without the secret says hello', async () => {
+    const w = world();
+    await w.service.start();
+    const impostor = new Phone(w.qrTexts[0], { secret: Buffer.alloc(32, 1) });
+    w.relays[0].deliver(impostor.hello());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.last().phase).toBe('showing');
+    expect(w.relays[0].sent).toEqual([]);
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start']);
+  });
+
+  it('logs only an error code or name when something fails, never the details', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const odd = world({ rpc: { pairing_start: () => ({ data: null, error: null }) } });
+      await odd.service.start();
+      expect(warn).toHaveBeenLastCalledWith('[pairing] starting a pairing failed', { code: 'bad-answer' });
+      const refused = world({ rpc: { pairing_start: () => ({ data: null, error: { code: 'FETCH', message: 'secret detail' } }) } });
+      await refused.service.start();
+      expect(warn).toHaveBeenLastCalledWith('[pairing] starting a pairing failed', { code: 'FETCH' });
+      const thrown = world({ hostIdFails: true });
+      await thrown.service.start();
+      expect(warn).toHaveBeenLastCalledWith('[pairing] starting a pairing failed', { name: 'Error' });
+      const unsaved = world({ addFails: true });
+      const { phone, relay } = await showAndScan(unsaved);
+      relay.deliver(phone.confirm());
+      await unsaved.service.confirm(true);
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('[pairing] keeping the link keys failed', { name: 'Error' }));
+      const noCancel = world({ rpc: { pairing_cancel: () => ({ data: null, error: { code: '42501', message: 'x' } }) } });
+      await showAndScan(noCancel);
+      await noCancel.service.confirm(false);
+      await vi.waitFor(() => expect(warn).toHaveBeenLastCalledWith('[pairing] ending a pairing on the server failed', { code: '42501' }));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('treats an error with an answer as an error', async () => {
+    const good = { id: PAIRING_ID, host_id: HOST_ID, expires_at: new Date(SERVER_NOW + 300_000).toISOString(), server_now: new Date(SERVER_NOW).toISOString() };
+    const w = world({ rpc: { pairing_start: () => ({ data: good, error: { code: 'XX000', message: 'odd' } }) } });
+    expect(await w.service.start()).toMatchObject({ phase: 'failed', reason: 'offline' });
+    expect(w.relays).toEqual([]);
+  });
+
+  it('reads an odd answer to the start as a failure, whatever field is missing', async () => {
+    const good = { id: PAIRING_ID, host_id: HOST_ID, expires_at: new Date(SERVER_NOW + 300_000).toISOString(), server_now: new Date(SERVER_NOW).toISOString() };
+    for (const missing of ['id', 'expires_at', 'server_now'] as const) {
+      const w = world({ rpc: { pairing_start: () => ({ data: { ...good, [missing]: 5 }, error: null }) } });
+      expect(await w.service.start(), missing).toMatchObject({ phase: 'failed', reason: 'offline' });
+      expect(w.relays).toEqual([]);
+    }
+    const nothing = world({ rpc: { pairing_start: () => ({ data: null, error: null }) } });
+    expect(await nothing.service.start()).toMatchObject({ phase: 'failed', reason: 'offline' });
+  });
+
+  it('drops the kept link when the server refuses the confirm for another reason, and tells the phone', async () => {
+    const w = world({ rpc: { pairing_confirm: () => ({ data: null, error: { code: 'FETCH', message: 'network' } }) } });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'offline' }));
+    expect(w.removed).toEqual([PAIRING_ID]);
+    expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'cancel' });
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_confirm']);
+  });
+
+  it('tells the phone when the keys could not be kept', async () => {
+    const w = world({ addFails: true });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'save-failed' }));
+    expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'cancel' });
+  });
+
+  it('leaves an expired code to lapse on the server, and ends the others there', async () => {
+    const w = world();
+    await w.service.start();
+    w.advance(300_001);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ reason: 'expired' }));
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start']);
+    for (const [state, detail] of [['stopped', 'link'], ['waiting', 'plan']] as const) {
+      const r = world();
+      await r.service.start();
+      r.relays[0].state(state, detail);
+      await vi.waitFor(() => expect(r.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_cancel']));
+    }
+  });
+
+  it('once ended, ignores later frames, relay news, timers and cancels', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    await w.service.confirm(false);
+    const seen = w.views.length;
+    const calls = w.calls.length;
+    relay.deliver(phone.confirm());
+    relay.state('stopped', 'link');
+    w.advance(400_000);
+    await w.service.cancel();
+    await w.service.confirm(true);
+    expect(w.views).toHaveLength(seen);
+    expect(w.calls).toHaveLength(calls);
+  });
+
+  it('stops the expiry timer once paired', async () => {
+    const w = world();
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    await vi.waitFor(() => expect(w.last().phase).toBe('paired'));
+    expect(w.pendingTimers()).toBe(0);
+    w.advance(400_000);
+    expect(w.last().phase).toBe('paired');
+    expect(w.views.filter((v) => v.phase === 'failed')).toEqual([]);
+  });
+
+  it('says each failure in plain words', async () => {
+    const reasons = ['signed-out', 'key-store', 'plan', 'offline', 'expired', 'differ', 'cancelled-on-phone', 'link-broken', 'save-failed'] as const;
+    expect(Object.fromEntries(reasons.map((r) => [r, pairingMessage(r)]))).toEqual({
+      'signed-out': 'Sign in to pair a phone.',
+      'key-store': "This computer's key store can't keep pairing keys safe, so Conduit can't pair a phone here.",
+      plan: 'Pairing a phone is part of Pro and Team.',
+      offline: "Couldn't reach Conduit. Check your connection and try again.",
+      expired: 'The code expired. Start again for a new one.',
+      differ: 'The codes did not match, so nothing was paired.',
+      'cancelled-on-phone': 'Pairing was cancelled on the phone.',
+      'link-broken': 'The connection to the phone broke. Start again.',
+      'save-failed': "Couldn't finish pairing. Start again.",
+    });
   });
 
   it('ignores a confirm when nothing is being compared', async () => {

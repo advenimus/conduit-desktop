@@ -11,16 +11,14 @@ export interface RelayBaseInputs {
 }
 
 function asWebSocket(url: URL): string {
-  const protocol = url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:';
+  const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`;
 }
 
 function loopbackOverride(raw: string | undefined): string | null {
-  const text = raw?.trim();
-  if (!text) return null;
   let url: URL;
   try {
-    url = new URL(text);
+    url = new URL(raw ?? '');
   } catch {
     return null;
   }

@@ -198,6 +198,35 @@ describe('pairing a phone at the host', () => {
     expect(() => host.finishLink()).toThrow(/not ready/);
   });
 
+  it('answers a confirm before any phone only with nothing, and keeps waiting', () => {
+    const { host } = setup();
+    expect(host.confirmOnHost(true)).toEqual([]);
+    expect(host.view).toEqual({ phase: 'waiting' });
+  });
+
+  it('stays paired when ended after pairing, and ending twice tells the phone once', () => {
+    const { host } = setup();
+    const phone = new Phone(host.qr);
+    handshake(host, phone);
+    expect(host.end('cancelled-here')).toHaveLength(1);
+    expect(host.end('cancelled-here')).toEqual([]);
+    const paired = setup();
+    const p2 = new Phone(paired.host.qr);
+    handshake(paired.host, p2);
+    paired.host.receive(p2.confirm());
+    paired.host.confirmOnHost(true);
+    paired.host.finishLink();
+    expect(paired.host.end('cancelled-here')).toEqual([]);
+    expect(paired.host.view.phase).toBe('paired');
+  });
+
+  it('sends nothing more on a link that broke', () => {
+    const { host } = setup();
+    handshake(host, new Phone(host.qr));
+    expect(host.end('link-broken')).toEqual([]);
+    expect(host.view).toEqual({ phase: 'ended', reason: 'link-broken' });
+  });
+
   it('can be ended by the host at any point, after which it answers nothing', () => {
     const { host } = setup();
     const phone = new Phone(host.qr);
