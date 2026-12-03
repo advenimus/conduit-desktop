@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** [findings/085-handshake-library.md](../findings/085-handshake-library.md) ("What tickets 088 to 092 must do"). Short answer: requests travel only in transport messages after the handshake and the confirm, never in handshake payloads; any decrypt failure or out-of-order sequence number ends the session; requests repeated after a reconnect need their own ids, because the counter does not span sessions; split anything over about 64 KB.
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: each remote request maps to the host's chat actions; requests from an unpaired link are refused.
 - [ ] Live suite `pairing`: the stand-in remote reads a chat and sends a message.
