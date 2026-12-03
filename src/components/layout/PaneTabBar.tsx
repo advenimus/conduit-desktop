@@ -473,10 +473,10 @@ function ShowChatsButton() {
   );
 }
 
-/** A small mark on the tab of a session an external agent opened. */
+/** A small mark on the tab of a session an external agent or a chat opened. */
 function AgentMark({ sessionId }: { sessionId: string }) {
   const openedBy = useOpenSessionsStore((s) => s.sessions.find((o) => o.sessionId === sessionId)?.openedBy);
-  if (openedBy?.kind !== "external_agent") return null;
+  if (!openedBy || openedBy.kind === "manual") return null;
   return (
     <span data-cv-agent-mark="" className="flex text-ink-muted" title={`Opened by ${openerLabel(openedBy)}`}>
       <RobotIcon size={12} />

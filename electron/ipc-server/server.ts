@@ -12,7 +12,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { AppState } from '../services/state.js';
-import { commandSessionRecord, externalAgent, webSessionRecord, type SessionOrigin } from '../services/session-record.js';
+import { agentOpener, commandSessionRecord, openedByAgent, webSessionRecord, type SessionOrigin } from '../services/session-record.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-auth.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
@@ -58,6 +58,7 @@ import type { ConduitVault } from '../services/vault/vault.js';
 import { pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
 import { runWithAgentClaims } from './agent-sessions.js';
+import { anotherChatRefusal } from './chat-sessions.js';
 
 // ---------- IPC Protocol Types ----------
 
@@ -83,12 +84,11 @@ const NO_VAULT_FOR_EXTERNAL_AGENTS =
 
 /** A local shell or a page an agent opens is of no vault: no vault's lock closes it while another vault stays open. */
 function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
-  return { vault: null, entryId: null, openedBy: externalAgent(agent) };
+  return { vault: null, entryId: null, openedBy: agentOpener(agent) };
 }
 
 function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
-  const openedBy = state.mcpConnections.get(sessionId)?.origin.openedBy;
-  return !!agent && openedBy?.kind === 'external_agent' && openedBy.agent?.id === agent.id;
+  return openedByAgent(state.mcpConnections.get(sessionId)?.origin.openedBy, agent);
 }
 
 function entryName(reached: Reached, entryId: string): string | null {
@@ -186,6 +186,9 @@ async function answerRequest(
   const agent = parseAgentIdentity(request.agent);
   const gate = { caller, agentName: conduitNameOf(request, externalAgents) ?? agentDisplayName(agent), connection: { stopped: signal, waiting } };
   const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => dispatchRequest(r, state, agent, reached);
+  // A chat that ended is told so by the chat gate rather than that the session is another chat's.
+  const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
+  if (notOwner) return notOwner;
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>
       gateChatCall(request, gate, chatGateDeps(state, agent, reached), () =>
@@ -351,7 +354,7 @@ async function dispatchRequest(
               port: port ?? 22,
               auth,
               name: `SSH ${host}`,
-              origin: { vault: reached.ref(), entryId: null, openedBy: externalAgent(agent) },
+              origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
             });
             return successResponse(result);
           } catch (e) {
@@ -392,7 +395,7 @@ async function dispatchRequest(
               skipCertVerification: true,
             };
 
-            const result = await openRdpSession(state, { config, name: `RDP ${host}`, origin: { vault: reached.ref(), entryId: null, openedBy: externalAgent(agent) } });
+            const result = await openRdpSession(state, { config, name: `RDP ${host}`, origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) } });
             return successResponse(result);
           } catch (e) {
             return errorResponse('RDP_ERROR', String(e));
@@ -427,7 +430,7 @@ async function dispatchRequest(
               password: vncPassword,
               username: vncUsername,
               name: `VNC ${host}`,
-              origin: { vault: reached.ref(), entryId: null, openedBy: externalAgent(agent) },
+              origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
             });
             return successResponse(result);
           } catch (e) {
@@ -1200,7 +1203,7 @@ async function dispatchRequest(
           }
 
           const sessionId = `mcp-cmd-${randomUUID()}`;
-          state.mcpConnections.register(commandSessionRecord(sessionId, entry.name, { vault: reached.ref(), entryId: entry_id, openedBy: externalAgent(agent) }));
+          state.mcpConnections.register(commandSessionRecord(sessionId, entry.name, { vault: reached.ref(), entryId: entry_id, openedBy: agentOpener(agent) }));
           try {
             const session = state.commandExecutor.execute(sessionId, config, credential);
 

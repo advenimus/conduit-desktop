@@ -126,6 +126,7 @@ function fakeState() {
     openVaults,
     mcpConnections,
     sessionDrivers: new SessionDrivers(mcpConnections),
+    chatSessionIdle: { touched: () => undefined },
     vault: { isUnlocked: () => true },
     teamVaultManager: { getActiveVaultId: () => null as string | null },
     getMainWindow: () => mainWindow,

@@ -35,6 +35,8 @@ export interface ChatIpcDeps {
   /** Removes the chat's own working folder, which a deleted chat no longer needs. */
   removeWorkFolder(chatId: string): void;
   now(): number;
+  /** Ends the sessions a chat owns when the chat is archived or deleted: closed, or kept as manual sessions. */
+  sessions?: { end(chatId: string, close: boolean): Promise<void> };
 }
 
 /** One row of the chat list, as the renderer shows it. */
@@ -188,21 +190,33 @@ async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
   return { status: await deps.saved.status(), damaged, chats: items };
 }
 
+/** Whether to close the chat's sessions as it is put away; they close unless the user keeps them. */
+function closeSessionsOf(raw: unknown): boolean {
+  const value = field(raw, 'closeSessions');
+  if (value === undefined) return true;
+  if (typeof value !== 'boolean') throw new Error("Say whether to close the chat's sessions.");
+  return value;
+}
+
 async function markChat(deps: ChatIpcDeps, raw: unknown): Promise<ChatMarks> {
   const chatId = chatIdOf(raw);
   const change = marksChangeOf(raw, deps.scrub);
+  const closeSessions = closeSessionsOf(raw);
   const marks = await deps.saved.mark(chatId, deps.viewerId(), change);
   if (!marks) throw new Error(NOT_FOUND);
   // An archived chat is put away: whatever it was doing stops.
   if (change.archived === true && deps.host.isOpen(chatId)) deps.host.close(chatId);
+  if (change.archived === true) await deps.sessions?.end(chatId, closeSessions);
   return marks;
 }
 
 async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
+  const closeSessions = closeSessionsOf(raw);
   const viewer = deps.viewerId();
   if ((await deps.saved.read(chatId, viewer)) === null) throw new Error(NOT_FOUND);
   if (deps.host.isOpen(chatId)) deps.host.close(chatId);
+  await deps.sessions?.end(chatId, closeSessions);
   await deps.saved.remove(chatId, viewer);
   deps.removeWorkFolder(chatId);
 }
@@ -230,6 +244,7 @@ function appDeps(): ChatIpcDeps {
     scrub: () => openVaultsScrub(state.openVaults),
     removeWorkFolder: (chatId) => removeChatWorkFolder(getDataDir(), chatId),
     now: () => Date.now(),
+    sessions: { end: (chatId, close) => state.endChatSessions(chatId, close) },
   };
 }
 

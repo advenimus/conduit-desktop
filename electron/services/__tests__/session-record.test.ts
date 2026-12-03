@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { MANUAL, SessionRegistry, commandSessionRecord, webSessionRecord, type SessionRecord } from '../session-record.js';
+import { MANUAL, SessionRegistry, agentOpener, commandSessionRecord, openedByAgent, owningChat, webSessionRecord, type SessionRecord } from '../session-record.js';
+import { runInChat } from '../request-caller.js';
 import { SessionEnds, followSessionEnds } from '../session-ends.js';
 
 const origin = { vault: null, entryId: null, openedBy: MANUAL };
@@ -55,5 +56,44 @@ describe('SessionRegistry job count', () => {
 
     expect(registry.size).toBe(3);
     expect(registry.jobCount()).toBe(1);
+  });
+});
+
+describe('who opened a session', () => {
+  const agent = { id: 'agent-1', pid: null, client: 'claude-code' };
+  const chat = { id: 'chat-1', name: 'Patch the web servers' };
+
+  it('is the chat whose request is being served, else an external agent', () => {
+    expect(agentOpener(agent)).toEqual({ kind: 'external_agent', agent });
+    expect(runInChat(chat, () => agentOpener(agent))).toEqual({ kind: 'chat', chat, agent });
+  });
+
+  it("names the owning chat of a chat's session only", () => {
+    expect(owningChat({ origin: { vault: null, entryId: null, openedBy: { kind: 'chat', chat, agent } } })).toEqual(chat);
+    expect(owningChat({ origin: { vault: null, entryId: null, openedBy: { kind: 'external_agent', agent } } })).toBeNull();
+    expect(owningChat(shell)).toBeNull();
+  });
+
+  it("counts a session as the sending agent's own when that agent opened it, for a chat or not", () => {
+    expect(openedByAgent({ kind: 'external_agent', agent }, agent)).toBe(true);
+    expect(openedByAgent({ kind: 'chat', chat, agent }, agent)).toBe(true);
+    expect(openedByAgent({ kind: 'chat', chat, agent }, { ...agent, id: 'agent-2' })).toBe(false);
+    expect(openedByAgent({ kind: 'external_agent', agent: null }, agent)).toBe(false);
+    expect(openedByAgent(MANUAL, agent)).toBe(false);
+    expect(openedByAgent(undefined, agent)).toBe(false);
+    expect(openedByAgent({ kind: 'external_agent', agent }, null)).toBe(false);
+  });
+
+  it('records a session anew for its new owner', () => {
+    const registry = new SessionRegistry();
+    let heard = 0;
+    registry.onChange(() => { heard += 1; });
+    registry.register({ ...shell, origin: { ...origin, openedBy: { kind: 'chat', chat, agent } } });
+    const before = registry.get('shell-1');
+    registry.reassign('shell-1', MANUAL);
+    registry.reassign('missing', MANUAL);
+    expect(registry.get('shell-1')).toEqual(shell);
+    expect(registry.get('shell-1')).not.toBe(before);
+    expect(heard).toBe(2);
   });
 });

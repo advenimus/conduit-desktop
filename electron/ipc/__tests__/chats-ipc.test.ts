@@ -42,6 +42,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
   const settings = { autoDeleteDays: 0 };
   const scrub = { fn: null as ((text: string) => string) | null };
   const removeWorkFolder = vi.fn();
+  const sessions = { end: vi.fn(async (_chatId: string, _close: boolean) => {}) };
   const ipc = new FakeIpc();
   registerChatHandlers(
     {
@@ -53,10 +54,11 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
       scrub: () => scrub.fn,
       removeWorkFolder,
       now: () => NOW,
+      sessions,
     },
     ipc,
   );
-  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder };
+  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, text: string, ownerId: string | null = 'user-1') {
@@ -305,5 +307,35 @@ describe('continuing a saved chat over IPC', () => {
     const { ipc, host } = await savedCodexChat();
     host.resume.mockRejectedValue(new Error('Codex did not take Conduit\'s settings for this chat, so the chat did not continue: the chat may change files ("workspaceWrite").'));
     await expect(ipc.invoke('chat_continue', { chatId: OLDER })).rejects.toThrow(/so the chat did not continue/);
+  });
+});
+
+describe("a chat's sessions when the chat is put away", () => {
+  it('close when the chat is archived or deleted, unless the user keeps them open', async () => {
+    const { ipc, saved, sessions } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await savedChat(saved, NEWER, 'newer');
+    await ipc.invoke('chat_mark', { chatId: OLDER, archived: true });
+    await ipc.invoke('chat_mark', { chatId: NEWER, archived: true, closeSessions: false });
+    await ipc.invoke('chat_delete', { chatId: NEWER });
+    await ipc.invoke('chat_delete', { chatId: OLDER, closeSessions: false });
+    expect(sessions.end.mock.calls).toEqual([[OLDER, true], [NEWER, false], [NEWER, true], [OLDER, false]]);
+  });
+
+  it('are left alone by pinning, naming and unarchiving', async () => {
+    const { ipc, saved, sessions } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await ipc.invoke('chat_mark', { chatId: OLDER, pinned: true, name: 'x' });
+    await ipc.invoke('chat_mark', { chatId: OLDER, archived: false });
+    expect(sessions.end).not.toHaveBeenCalled();
+  });
+
+  it('refuses a close choice that is not yes or no, before changing anything', async () => {
+    const { ipc, saved, sessions } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await expect(ipc.invoke('chat_delete', { chatId: OLDER, closeSessions: 'yes' })).rejects.toThrow(/sessions/);
+    await expect(ipc.invoke('chat_mark', { chatId: OLDER, archived: true, closeSessions: 1 })).rejects.toThrow(/sessions/);
+    expect(sessions.end).not.toHaveBeenCalled();
+    expect(await saved.read(OLDER, 'user-1')).not.toBeNull();
   });
 });
