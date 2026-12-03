@@ -8,6 +8,7 @@ import { activityFilesHold, activitySavedOnDisk, agentActivity } from '../lib/ag
 import { evaluateIn } from '../lib/selectors.mjs';
 import { setSidebar } from '../lib/restyle-data.mjs';
 import { createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
+import { startRecordingSsh } from '../lib/recording-ssh.mjs';
 
 const PASSWORD = 'verify-mcp-password-1';
 const REQUIRED_TOOLS = ['entry_list', 'entry_info', 'entry_search', 'entry_update_notes', 'entry_edit_notes', 'document_create', 'document_update', 'credential_list'];
@@ -791,6 +792,23 @@ function errorCode(res) {
   return res.isError ? res.data?.code ?? res.text : null;
 }
 
+const FIRST_TYPED = 'v2-first-typed-7731';
+const SECOND_TYPED = 'v2-second-typed-7732';
+
+async function sshServer(ctx, label) {
+  const server = await startRecordingSsh();
+  const stop = ctx.run.onCleanup(`stop recording SSH server (${label})`, () => server.close());
+  return { ...server, stop };
+}
+
+/** A login and an SSH asset that signs in with it, on a local recording server, in the vault in front. */
+async function sshAsset(ctx, device, tag, password) {
+  const server = await sshServer(ctx, tag);
+  const login = await ctx.flows.addEntry(device, { name: `${tag} login`, entry_type: 'credential', host: null, port: null, username: 'svc', password });
+  const asset = await ctx.flows.addEntry(device, { name: `${tag}-ssh`, host: '127.0.0.1', port: server.port, credential_id: login.id });
+  return { server, login, asset };
+}
+
 /** Two personal vaults open on one device: an agent names each, and a missing or wrong vault is refused. */
 async function twoVaults(ctx) {
   const { flows, ui } = ctx;
@@ -798,9 +816,11 @@ async function twoVaults(ctx) {
   const [device] = await signedInDevices(ctx, user, ['v2']);
   const firstPath = await createSharedVault(ctx, device, 'McpFirst.conduit');
   const first = await flows.addEntry(device, { name: 'first-web-01', host: '10.91.0.1' });
+  const firstSsh = await sshAsset(ctx, device, 'first', FIRST_TYPED);
   const secondPath = path.join(ctx.cloudDir, 'McpSecond.conduit');
   await ui.invoke(device, 'vault_create', { filePath: secondPath, masterPassword: PASSWORD });
   const second = await flows.addEntry(device, { name: 'second-web-01', host: '10.91.0.2' });
+  const secondSsh = await sshAsset(ctx, device, 'second', SECOND_TYPED);
   const report = await ui.invoke(device, 'open_vaults_list');
   const idOf = (p) => report.vaults.find((v) => v.path === p)?.id;
   const [firstId, secondId] = [idOf(firstPath), idOf(secondPath)];
@@ -833,6 +853,45 @@ async function twoVaults(ctx) {
   const notes = await mcp.call('entry_info', { entry_id: first.id, vault: firstId, include_notes: true });
   ctx.checkEqual(notes.notes, 'Written by an agent in the first vault', 'the write landed in the first vault while the second is in front');
   ctx.step('writes named the vault they changed');
+
+  await twoVaultSessions(ctx, device, mcp, { FIRST, SECOND, firstSsh, secondSsh });
+}
+
+/** Sessions of two open vaults: each is opened from its vault, listed with it, and types its own vault's secrets. */
+async function twoVaultSessions(ctx, device, mcp, { FIRST, SECOND, firstSsh, secondSsh }) {
+  const saved = (await mcp.call('connection_list', {})).connections.filter((c) => c.status === 'disconnected' && c.name.endsWith('-ssh'));
+  ctx.checkEqual(saved.map((c) => [c.name, c.vault]).sort(), [['first-ssh', FIRST], ['second-ssh', SECOND]], 'the list shows each saved asset with its vault');
+
+  ctx.checkEqual(errorCode(await mcp.callRaw('connection_open_entry', { entry_id: firstSsh.asset.id })), 'VAULT_REQUIRED', 'opening an asset without naming its vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('connection_open_entry', { entry_id: firstSsh.asset.id, vault: SECOND.id })), 'NOT_FOUND', 'an asset of the other vault is refused');
+  const one = await mcp.call('connection_open_entry', { entry_id: firstSsh.asset.id, vault: FIRST.id });
+  const two = await mcp.call('connection_open_entry', { entry_id: secondSsh.asset.id, vault: 'McpSecond' });
+  ctx.checkEqual([one.vault, two.vault], [FIRST, SECOND], 'each opened session says which vault it came from');
+  ctx.step('the agent opened an SSH session from each vault');
+
+  const open = (await mcp.call('connection_list', {})).connections.filter((c) => c.status === 'connected');
+  ctx.checkEqual(
+    [one.id, two.id].map((id) => open.find((c) => c.id === id)).map((c) => [c?.entry_id, c?.vault]),
+    [[firstSsh.asset.id, FIRST], [secondSsh.asset.id, SECOND]],
+    'the list shows each open session with the vault and entry it was opened from',
+  );
+  ctx.checkEqual(errorCode(await mcp.callRaw('terminal_execute', { connection_id: one.id, command: 'true', vault: SECOND.id })), 'WRONG_VAULT', 'naming a vault that is not the session\'s is refused');
+  ctx.step('the list names each session\'s vault; a wrong vault was refused');
+
+  const typeLogin = (session, login, vault) => () =>
+    mcp.callRaw('terminal_send_keys', { connection_id: session, keys: `{{cred:${login.id}}}\\n`, wait_ms: 300, ...(vault ? { vault } : {}) });
+  const own = await askAndAnswer(device, typeLogin(one.id, firstSsh.login), 'Deny');
+  ctx.checkEqual([own.question, own.result.isError], [null, false], 'a secret of the first vault types into its own asset with no question while the second vault is in front');
+  await ctx.waitFor(() => firstSsh.server.received().includes(FIRST_TYPED), { timeoutMs: 10_000, label: 'the first vault\'s login reached its own asset' });
+  const across = await askAndAnswer(device, typeLogin(one.id, secondSsh.login, SECOND.id), 'Deny');
+  ctx.checkEqual([across.question?.request?.kind, across.question?.request?.vault?.name], ['always_ask', 'McpSecond'], 'a secret of the second vault typed into the first vault\'s session always asks, naming its vault');
+  ctx.check(across.result.isError && /APPROVAL_DENIED/.test(across.result.text), `Deny refuses: ${across.result.text.slice(0, 160)}`);
+  ctx.check(!firstSsh.server.received().includes(SECOND_TYPED), 'Deny typed nothing from the other vault');
+  ctx.step('each vault\'s secret typed into its own asset; a secret from the other vault asked first');
+
+  for (const id of [one.id, two.id]) await mcp.callRaw('connection_close', { connection_id: id });
+  await firstSsh.server.stop();
+  await secondSsh.server.stop();
 }
 
 export default {
@@ -849,7 +908,7 @@ export default {
     { id: 'knowledge', title: 'Free user: an agent imports notes, writes, logs, verifies and searches knowledge; articles stay out of lists', run: knowledgeBase },
     { id: 'knowledge-sync', title: 'Pro user: an article and its secret reach a second device; concurrent edits resolve to one article', run: knowledgeSync },
     { id: 'knowledge-team', title: 'Team vault: articles and chips upload encrypted and a second member gets them', run: knowledgeTeam },
-    { id: 'two-vaults', title: 'Two vaults open on one device: an agent names each vault, and a missing or wrong vault is refused', run: twoVaults },
+    { id: 'two-vaults', title: 'Two vaults open on one device: an agent names each vault, opens a session from each, and a missing or wrong vault is refused', run: twoVaults },
     { id: 'audit', title:"MCP calls are in the app's encrypted agent activity log with their results; a locked vault's activity is hidden; no secret reaches it", run: auditLog },
   ],
 };
