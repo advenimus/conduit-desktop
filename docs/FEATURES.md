@@ -236,7 +236,8 @@ A structured memory that agents and the user build up about every asset. Data co
 - Markdown notes with GitHub-style Write/Preview editor, formatting toolbar, and `!!secret!!` syntax for masking sensitive inline text
 
 ### Auto-Lock
-- Manual lock via menu or Cmd+Shift+L; locking, closing the window to the tray, the idle lock and the screen lock all lock every open vault, personal and team
+- Manual lock via menu or Cmd+Shift+L; locking, closing the window to the tray, the idle lock, the screen lock and signing out all lock every open vault, personal and team
+- Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session found ended when the window reloads, or another account signing in. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
 - Optional "Lock the vault when idle" in Settings > Security: Off (default), 5, 15 or 30 minutes, or 1 hour
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
 - While it is on, open vaults also lock when the computer's screen locks
@@ -666,7 +667,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Email confirmation flow via website
 - Session secret stored encrypted with Electron `safeStorage`; calls to the website API use a short-lived Appwrite JWT
 - Deep linking for OAuth callbacks (conduit:// protocol)
-- Sign-out with session cleanup
+- Sign-out with session cleanup; signing out locks every open vault
 - User profile retrieval
 - Token usage metrics from backend
 - Auth modes: authenticated, cached (offline), local (standalone)
