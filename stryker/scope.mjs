@@ -44,6 +44,8 @@ export const securityParts = [
   'electron/ipc-server/vault-choice.ts',
   'electron/ipc-server/vault-requests.ts',
   'electron/ipc-server/request-vault.ts',
+  'electron/ipc-server/session-vault.ts',
+  'electron/ipc-server/typed-secrets.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read
