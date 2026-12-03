@@ -1,7 +1,7 @@
 // Phones paired to a host, run as remotes. Each scenario runs the real relay service against the
-// local Appwrite. Until pairing exists, pairing rows are written as the service, the remote is a
-// stand-in that sends opaque bytes, and a probe in the host device's main process plays the host. The
-// pairing checks are pending until the changes that build them replace them with runs.
+// local Appwrite. Pairing scenarios run the app's own Pair a remote with the stand-in phone; the
+// relay-only scenarios write pairing rows as the service and use a probe in the host device's main
+// process. Checks still pending wait for the changes that build them.
 
 import crypto from 'node:crypto';
 import { endSessions, jwtForSession, userJwt } from '../lib/backend.mjs';
@@ -16,6 +16,7 @@ import {
   startScenarioRelay,
   waitForHostFrames,
 } from '../lib/pairing-flows.mjs';
+import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, replayedFrameRefused } from '../lib/pairing-scenarios.mjs';
 
 const NOTHING_WITHIN_MS = 500;
 const SESSION_CLOSE = 4401;
@@ -141,10 +142,6 @@ async function relayRechecksAnExpiredSession(ctx) {
 
 const PENDING = [
   ['host-reconnects-after-a-drop', 'The host link comes back by itself after the relay drops it', 'needs the host side of the relay link in the app'],
-  ['pair-the-stand-in-remote', 'The host shows a QR code, both sides show the same short code, and confirming it on both pairs the stand-in remote with fresh link keys', 'needs pairing a remote from the host'],
-  ['qr-code-expires', 'A QR code older than a few minutes no longer pairs', 'needs pairing a remote from the host'],
-  ['replayed-frame-refused', 'A frame sent again on the link is refused', 'needs the pairing handshake and its sequence counter'],
-  ['paired-phone-takes-no-device-slot', 'A paired phone does not use up a device slot', 'needs pairing a remote from the host'],
   ['remove-from-the-host', 'Removing a phone at the host cuts its access at once and the host list drops it', 'needs listing and removing remotes'],
   ['remove-from-another-device', 'Removing a phone from another signed-in device cuts its access at once', 'needs listing and removing remotes'],
   ['read-a-chat-and-send', "The remote lists and reads the host's chats and sends a message", 'needs the host side of the remote chat link'],
@@ -183,6 +180,30 @@ export default {
       title: 'The relay closes a link whose session expired without a fresh one, keeps a refreshed one, and drops a signed-out user at the next re-check',
       needsBackend: true,
       run: relayRechecksAnExpiredSession,
+    },
+    {
+      id: 'pair-the-stand-in-remote',
+      title: 'The host shows a QR code, both sides show the same short code, and confirming it on both pairs the stand-in remote with fresh link keys kept sealed',
+      needsBackend: true,
+      run: pairTheStandInRemote,
+    },
+    {
+      id: 'qr-code-expires',
+      title: 'A QR code older than a few minutes no longer pairs',
+      needsBackend: true,
+      run: qrCodeExpires,
+    },
+    {
+      id: 'replayed-frame-refused',
+      title: 'A handshake or link frame sent again is refused, and nothing is paired',
+      needsBackend: true,
+      run: replayedFrameRefused,
+    },
+    {
+      id: 'paired-phone-takes-no-device-slot',
+      title: 'A paired phone does not use up a device slot',
+      needsBackend: true,
+      run: pairedPhoneTakesNoDeviceSlot,
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

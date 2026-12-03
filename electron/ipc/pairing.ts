@@ -56,7 +56,7 @@ function createService(state: AppState): PairingService {
         onState,
       }),
     renderQr: qrSvg,
-    now: Date.now,
+    now: () => Date.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     emit: (view) => state.getMainWindow()?.webContents.send(PAIRING_CHANGED_EVENT, view),
