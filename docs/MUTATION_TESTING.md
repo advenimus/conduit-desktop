@@ -28,6 +28,8 @@ The user's own Claude Code and Codex joined with two parts: the environment they
 
 Codex chats joined with two parts: the settings every Codex chat sends and the check of Codex's answer to them (`electron/services/ai/codex/codex-chat-settings.ts`, 98.89 percent: the built-in tools off, the user's own config and MCP servers cancelled, Conduit's server under a free name with its tool timeout, and the reviewer, sandbox and instruction files Codex reports), and the answers to the questions Codex sends a chat (`electron/services/ai/codex/codex-server-requests.ts`, 100: every one a no, never an "always", anything else an error). The one survivor is harmless: dropping `v !== null` from the answer check's object test returns the same null, since `typeof null` is `'object'`.
 
+Take over and Hand back joined with three parts at 100 percent: who drives each open session and Take over and Hand back themselves (`electron/services/session-drivers.ts`), the refusal of every agent's acting request on a session the user took over (`electron/ipc-server/taken-over.ts`), and telling an agent's input to a web page from the user's (`electron/services/web/agent-input.ts`). The taken-over check keeps two guards that each stop a session replaced under the same id from staying taken over (the record's identity, and forgetting the session when the record changes); the tests reach each one on its own.
+
 | Module | Score | Survived | No coverage |
 |---|---|---|---|
 | `electron/services/secrets/secret-scrubber.ts` | 72.97 | 19 | 1 |
