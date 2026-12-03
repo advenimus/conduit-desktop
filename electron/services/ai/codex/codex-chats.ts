@@ -4,6 +4,7 @@
 // events.
 
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import type { AgentSessionTokens } from '../../agent-session-tokens.js';
 import type { ChatStart } from '../providers/provider-help.js';
 import { CodexAppServer, type CodexTurn, type ThreadSetup } from './codex-app-server.js';
@@ -46,6 +47,8 @@ interface RunningTurn {
 export class CodexChat implements ProviderChat {
   private turn: RunningTurn | null = null;
   private ended = false;
+  /** The Codex turn of each message this chat sent, by the message's id; a fork keeps these turn ids. */
+  readonly turnIds = new Map<string, string>();
   private readonly unlisten: () => void;
 
   constructor(
@@ -77,9 +80,11 @@ export class CodexChat implements ProviderChat {
       turn.finish = resolve;
     });
     this.turn = turn;
-    this.emit({ type: 'user_message', text });
+    const id = randomUUID();
+    this.emit({ type: 'user_message', text, id });
     try {
       turn.id = await this.server.startTurn(this.threadId, text);
+      this.turnIds.set(id, turn.id);
       if (turn.stopAsked && this.turn === turn) await this.server.interruptTurn(this.threadId, turn.id);
     } catch (err) {
       if (this.turn === turn) {

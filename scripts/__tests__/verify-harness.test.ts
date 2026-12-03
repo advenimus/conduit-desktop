@@ -339,6 +339,7 @@ describe('the chats suite', () => {
       ['codex-saved-across-restart', false],
       ['two-chats-at-once', false],
       ['rewind-branch', false],
+      ['codex-rewind-branch', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([

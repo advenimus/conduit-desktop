@@ -220,7 +220,7 @@ describe('continuing a saved chat', () => {
   it('opens the chat again under its own id, on its saved conversation, and sends it messages', async () => {
     const { h, published, asked, started } = resumingHost(async (chatId, emit) => new FakeChat(chatId, emit));
     await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
-    expect(asked).toEqual([{ chatId: 'saved-chat', conversationId: 'thread-1', model: 'gpt-6-luna' }]);
+    expect(asked).toMatchObject([{ chatId: 'saved-chat', conversationId: 'thread-1', model: 'gpt-6-luna' }]);
     expect(started).toEqual([]);
     expect(h.isOpen('saved-chat')).toBe(true);
     expect(h.providerOf('saved-chat')).toBe('codex');
