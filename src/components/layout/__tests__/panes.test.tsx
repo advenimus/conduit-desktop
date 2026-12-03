@@ -86,6 +86,15 @@ describe("panes", () => {
     expect(screen.getAllByTestId("home-overview")).toHaveLength(2);
   });
 
+  it("show the chat placeholder in one pane while a session fills the one beside it", () => {
+    const chat: Session = { id: "__chat__", type: "chat", title: "Chat", status: "connected" };
+    const { container } = setup(split("horizontal", leaf("pane-a", ["__chat__"]), leaf("pane-b", ["s-doc"])), [chat, DOC]);
+    const areas = [...container.querySelectorAll("[data-cv-session-area]")];
+    expect(areas[0].querySelector("[data-cv-chat-placeholder]")?.textContent).toContain("No chat open");
+    expect(areas[1].querySelector("[data-cv-chat-placeholder]")).toBeNull();
+    expect(areas[1].querySelector("[data-testid=home-overview]")).toBeNull();
+  });
+
   it("show a Spinner with today's text while a session connects", () => {
     const ssh: Session = { id: "s-ssh", type: "ssh", title: "db-01", status: "connecting" };
     const { container } = setup(leaf("pane-a", ["s-ssh"]), [ssh]);

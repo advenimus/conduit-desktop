@@ -7,6 +7,7 @@ import { Badge, Button, Callout, IconButton, SearchInput, cx } from "../ui";
 import EntryTree from "../entries/EntryTree";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
 import VaultContextBar from "./VaultContextBar";
+import OpenSessionsList from "./shell/OpenSessionsList";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
 import { useEntryStore } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -259,6 +260,8 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           {inPane && <IconButton icon="chevronRight" label="Hide vaults" title="Hide vaults (Ctrl+B)" onClick={toggleVaults} />}
         </div>
       </div>
+
+      <OpenSessionsList />
 
       <div
         data-cv-vault-row=""
