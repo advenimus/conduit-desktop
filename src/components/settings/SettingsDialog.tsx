@@ -14,6 +14,7 @@ import AiTab from "./tabs/AiTab";
 import AgentActivityTab from "./tabs/AgentActivityTab";
 import BackupTab from "./tabs/BackupTab";
 import MobileTab from "./tabs/MobileTab";
+import RemotesTab from "./tabs/RemotesTab";
 import SecurityTab from "./tabs/SecurityTab";
 import SyncTab from "./tabs/SyncTab";
 import TeamSettingsTab from "./TeamSettingsTab";
@@ -184,6 +185,8 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
         return <SyncTab />;
       case "mobile":
         return <MobileTab />;
+      case "remotes":
+        return <RemotesTab />;
       case "team":
         return <TeamSettingsTab />;
       case "account":

@@ -52,6 +52,7 @@ export type SettingsTab =
   | "backup"
   | "sync"
   | "mobile"
+  | "remotes"
   | "team"
   | "account";
 
