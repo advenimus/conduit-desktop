@@ -9,6 +9,7 @@ npm run verify:sync             # node scripts/verify/run.mjs sync
 npm run verify:mcp              # node scripts/verify/run.mjs mcp
 npm run verify:agents           # node scripts/verify/run.mjs approvals external-agents
 npm run verify:data             # backup, copies, lifecycle, password and resilience
+npm run verify:trust            # node scripts/verify/run.mjs trust
 node scripts/verify/run.mjs lifecycle     # one suite
 node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
@@ -40,6 +41,7 @@ in all); each suite alone adds about 8 s of setup.
 | `smoke` | 2 | 4 s | none | Harness health |
 | `startup` | 13 | 230 s | `verify-data` | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2, 13): relaunch, lock keeps asking, escape hatch, Go to Vault Hub, stale saved password, no automatic take-over, missing file, sign-out and account switch, external agents right after an automatic unlock, team startup vault, several vaults at start (two unlock by themselves, a third asks for its own password) |
 | `sync` | 9 | about 2 min | `verify-sync` | Take-over, merge and conflicts, plan changes, leases, owner claims, legacy writer, one device holding two personal vaults (a lease each, release of one, a Free take-over of one), file safety |
+| `trust` | 15 (3 run, 12 pending) | about 15 s | `verify-trust` | Trusted vaults and running from the tray. Runs today: closing the window to the tray keeps the app running and locks an untrusted vault, and the tray menu opens the window again; a restart keeps the data with the vault locked; the main process's clock moves, a sleep gap reports suspend and resume, and a restart keeps the moved time. Pending: granting and removing trust, start unlock, every trust-ending trigger, the lock rules for trusted vaults, chats with the window closed, the team admin policy |
 | `auto-unlock-shots` (opt-in) | 2 | about 45 s | none | Screenshots of every automatic unlock control in light and dark, saved to `.verify/auto-unlock-shots/` |
 | `restyle` (opt-in) | 10 | about 6 min | none | Layout reference of the visual restyle: before and after composites, control inventories, geometry rules, the icon pack sheets (see below) |
 
@@ -309,6 +311,34 @@ returns, so sampling it after the launch is a race. Launch with `env: { CV_HOLD_
 (comma-separated for more) and the launcher holds those invoke channels; check the screen, then
 release with `ctx.ui.mainEval(d, () => globalThis.__cvReleaseIpc('<channel>'))`. `team-startup` holds
 `team_vault_open` this way.
+
+### Trust plumbing (`lib/trust-flows.mjs`, `lib/movable-clock.mjs`)
+
+Import them directly in a suite (they are not on `ctx`). `suites/trust.mjs` uses them.
+
+- Clock: `launchTrustDevice(ctx, name, {clockOffsetMs, ...launchOpts})` launches with `CV_CLOCK=<offset
+  ms>`, and only then does the launcher install the movable clock in the main process
+  (`lib/movable-clock.mjs`, `globalThis.__cvClock`) before the app's `main.js` loads.
+  `advanceClock(d, ms)` moves it forward and returns the offset, `clockOffset(d)` reads it,
+  `mainNow(d)` is `Date.now()` there, and `sleepGap(d, ms)` emits powerMonitor `suspend`, moves the
+  clock and emits `resume`, as a real sleep reports it. Only `Date` moves (`Date.now()`, `new Date()`,
+  `Date()`); timers do not fire early, and `performance.now`, file times, the renderer, the MCP server
+  and the backend keep the real time. Code that checks time on a timer sees the move at its next check,
+  so a scenario triggers that check (a `resume`, the action that checks) or waits one interval. The
+  clock only goes forward. A device launched without `CV_CLOCK` keeps the real `Date`.
+- Restart: `restartDevice(ctx, d, launchOpts)` quits normally (it throws if the quit was not clean) and
+  launches the same name again; a moved clock stays moved. A relaunched local-mode device shows the
+  sign-in screen first.
+- Tray: the launcher records the tray the app makes (`globalThis.__cvTray`: its menu, tooltip and
+  title). `trayState(d)` is `{visible, menu, toolTip, title}` (menu labels without separators),
+  `closeToTray(d)` is the close button (`startup-flows` `closeWindow`: the close handler runs, then the
+  window hides), `reopenFromTray(d)` clicks the tray menu's "Show Conduit" on macOS (a tray click
+  elsewhere) and waits until the window is visible, and `processAlive(d)` says the app process still
+  runs.
+
+The movable clock and the tray recorder live in the launcher app the harness writes under
+`/tmp/cv-<id>/<name>/launcher/`, never in the app's own code, so a packaged build cannot contain
+them; the same holds for `CV_HOLD_IPC`.
 
 ### Settings file (`lib/settings-file.mjs`)
 

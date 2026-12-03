@@ -3,14 +3,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { REPO } from './run-context.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const LAUNCHER_MAIN = `import fs from 'node:fs';
 import cp from 'node:child_process';
 import os from 'node:os';
 import { syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { BrowserWindow, View, app, globalShortcut, ipcMain } from 'electron';
+import { BrowserWindow, Tray, View, app, globalShortcut, ipcMain } from 'electron';
+import { clockFromLaunchEnv } from './movable-clock.mjs';
 
 const appData = process.env.CV_APPDATA;
 const mainJs = process.env.CV_MAIN_JS;
@@ -96,6 +100,21 @@ if (heldChannels.size > 0) {
 }
 globalThis.__cvReleaseIpc = (channel) => heldChannels.get(channel)?.release();
 
+// CV_CLOCK=<offset ms> gives the main process a wall clock the harness moves with __cvClock.advance(ms).
+// Without it Date is left alone. This file is the harness's own app, never part of a packaged build.
+globalThis.__cvClock = clockFromLaunchEnv(globalThis, process.env);
+
+// The tray the app made, its menu and tooltip, so the harness can read it and click its items.
+globalThis.__cvTray = { tray: null, menu: null, toolTip: null, title: null };
+for (const [method, key] of [['setContextMenu', 'menu'], ['popUpContextMenu', 'menu'], ['setToolTip', 'toolTip'], ['setTitle', 'title']]) {
+  const original = Tray.prototype[method];
+  Tray.prototype[method] = function recordTray(value, ...rest) {
+    globalThis.__cvTray.tray = this;
+    if (value !== undefined) globalThis.__cvTray[key] = value;
+    return original.call(this, value, ...rest);
+  };
+}
+
 // Popup menus and the picker close when they lose focus, and a test device is rarely the active app,
 // so a device launched with CV_KEEP_POPUPS=1 keeps them open until the harness closes them.
 if (process.env.CV_KEEP_POPUPS === '1') {
@@ -178,6 +197,7 @@ export function writeLauncher(root, { version }) {
   const pkg = { name: 'conduit', version, private: true, type: 'module', main: 'main.mjs' };
   fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
   fs.writeFileSync(path.join(dir, 'main.mjs'), LAUNCHER_MAIN);
+  fs.copyFileSync(path.join(HERE, 'movable-clock.mjs'), path.join(dir, 'movable-clock.mjs'));
   // app.getAppPath() is this directory; the app registers <appPath>/mcp/dist/index.js with agents.
   linkIfMissing(path.join(REPO, 'mcp'), path.join(dir, 'mcp'));
   // The RDP engine looks for its helper under <appPath>/freerdp-helper/bundle.

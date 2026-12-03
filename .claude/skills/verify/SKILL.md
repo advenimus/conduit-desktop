@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, copies, external-agents, lifecycle, mcp, ownership, password, resilience, smoke, sync; 51 scenarios) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, copies, external-agents, lifecycle, mcp, ownership, password, resilience, smoke, sync, trust; 66 scenarios) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-trust, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -19,6 +19,7 @@ troubleshooting:
 | `verify-sync` (`.claude/skills/verify-sync/SKILL.md`) | `sync` | `npm run verify:sync` |
 | `verify-mcp` (`.claude/skills/verify-mcp/SKILL.md`) | `mcp` | `npm run verify:mcp` |
 | `verify-agents` (`.claude/skills/verify-agents/SKILL.md`) | `approvals`, `external-agents` | `npm run verify:agents` |
+| `verify-trust` (`.claude/skills/verify-trust/SKILL.md`) | `trust` | `npm run verify:trust` |
 | `verify-ownership` (`.claude/skills/verify-ownership/SKILL.md`) | `ownership` | `npm run verify:ownership` |
 | `verify-data` (`.claude/skills/verify-data/SKILL.md`) | `backup`, `copies`, `lifecycle`, `password`, `resilience` | `npm run verify:data`, or `node scripts/verify/run.mjs <suite>` |
 
@@ -41,6 +42,12 @@ not fail the run (unless `--strict`).
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
 - `ipc-and-mcp`: in local mode an entry is created, renamed and deleted, and an MCP client on the device sees each change.
 - `removed-default-agent`: a saved default agent Conduit no longer hosts opens Claude Code, with a one-time notice naming it.
+
+**trust** (trusted vaults and running from the tray; `npm run verify:trust`, under a minute)
+- `close-to-tray`: closing the window keeps the app running and locks an untrusted vault (an outside program is told it is locked); the tray menu's Show Conduit opens the window again.
+- `restart`: quit and start again gives a new process with its data kept and the vault locked.
+- `move-the-clock`: the main process's clock moves 30 days, an 8 hour sleep reports suspend and resume, and a restart keeps the moved time.
+- Pending: the trust checks (grant and remove, start unlock, every trust-ending trigger, the lock rules for trusted vaults, chats with the window closed, the team admin policy).
 
 **sync** (personal vault sync and device limits, `docs/MULTI_DEVICE_SYNC.md`)
 - `free-takeover-server`: on Free, device B opens a vault A has open, is offered a take-over, takes it and gets A's data; A is locked out and offered "Use here instead".
@@ -126,8 +133,8 @@ node scripts/verify/run.mjs --help
 
 Exit code 0 means every phase, scenario and cleanup step passed; 1 means something failed; 2 means
 bad arguments. Suites run in file-name order: approvals, backup, copies, external-agents, lifecycle,
-mcp, ownership, password, resilience, smoke, startup, sync (sync last, so its `file-safety` watch also sees what the other suites left in the cloud
-folder). Test windows appear on screen: leave them alone.
+mcp, ownership, password, resilience, smoke, startup, sync, trust (sync after the others but trust, so its `file-safety` watch also sees what the suites before it
+left in the cloud folder). Test windows appear on screen: leave them alone.
 
 The run id looks like `20260926-163755-1596d7`; the first output line prints it. Device roots live
 in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/cv-1596d7`), and
