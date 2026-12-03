@@ -8,6 +8,7 @@ import { agentSessionTokens } from '../agent-session-tokens.js';
 import { findInstall } from '../ai/providers/provider-check.js';
 import { noteOnce } from '../ai/providers/provider-help.js';
 import { getChatInstructions } from '../ai/instructions.js';
+import { conduitMcpLaunch } from '../ai/conduit-mcp-launch.js';
 import { getEnvConfig, getSocketPath } from '../env-config.js';
 import { readSettings, writeSettings } from '../../ipc/settings.js';
 import { ClaudeChat } from './claude-chat.js';
@@ -43,11 +44,12 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         conduitServer: (tokenEnv) => {
           const mcpPath = opts.mcpServerPath();
           if (!mcpPath) return null;
+          const launch = conduitMcpLaunch(mcpPath);
           return {
             type: 'stdio',
-            command: 'node',
-            args: [mcpPath],
-            env: { CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
+            command: launch.command,
+            args: launch.args,
+            env: { ...launch.env, CONDUIT_SOCKET_PATH: getSocketPath(), CONDUIT_ENV: getEnvConfig().environment, CONDUIT_INTERNAL_AGENT: '1', ...tokenEnv },
           };
         },
         tokens: agentSessionTokens,

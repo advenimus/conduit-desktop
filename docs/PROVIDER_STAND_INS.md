@@ -36,8 +36,8 @@ standIn.close();
 - The recorded MCP server (`conduit_probe` with `echo`, `list_hosts`, `delete_entry`) is renamed to
   the one server the host configures, so tool names read `mcp__<your server>__echo`. The stand-in
   never starts that server; tool results come from the recording.
-- `standIn.state()` shows what happened: `log` (each launch with its arguments, each prompt, each
-  question and answer) and `diverged` (the first loud failure, or null).
+- `standIn.state()` shows what happened: `log` (each launch with its arguments, the MCP servers the
+  host configured with their environment values hidden, each prompt, each question and answer) and `diverged` (the first loud failure, or null).
 
 Codex: start `<executable> app-server` and talk JSON-RPC over its stdio, as Conduit will. Use the
 thread and turn ids the stand-in hands out. A list of recordings plays one per app-server process,

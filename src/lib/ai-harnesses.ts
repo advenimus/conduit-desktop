@@ -34,11 +34,20 @@ export function getHarness(id: EngineType): AiHarnessInfo {
   return HARNESSES[id];
 }
 
-export function mcpSetupCommand(id: EngineType, mcpPath: string, socketPath: string): string {
+/** How the app says to start its MCP server: its own program run as Node (see electron/services/ai/conduit-mcp-launch.ts). */
+export interface McpServerLaunch {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+export function mcpSetupCommand(id: EngineType, launch: McpServerLaunch, socketPath: string): string {
+  const env = Object.entries({ ...launch.env, CONDUIT_SOCKET_PATH: socketPath }).map(([key, value]) => `-e ${key}="${value}"`).join(" ");
+  const run = [launch.command, ...launch.args].map((part) => `"${part}"`).join(" ");
   switch (id) {
     case "claude-code":
-      return `claude mcp add --transport stdio --scope project conduit -e CONDUIT_SOCKET_PATH="${socketPath}" -- node "${mcpPath}"`;
+      return `claude mcp add --transport stdio --scope project conduit ${env} -- ${run}`;
     case "codex":
-      return `codex mcp add conduit -e CONDUIT_SOCKET_PATH="${socketPath}" -- node "${mcpPath}"`;
+      return `codex mcp add conduit ${env} -- ${run}`;
   }
 }

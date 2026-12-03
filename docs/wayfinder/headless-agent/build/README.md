@@ -120,6 +120,7 @@ HITL:
 | [034](issues/034-live-suite-skeleton-chats.md) | Live suite skeleton: chats | 3 | AFK | ready-for-agent | 025, 033 |
 | [035](issues/035-claude-install-check-and-sign-in-method.md) | Claude install check and sign-in method | 3 | AFK | ready-for-agent | 025, 033 |
 | [036](issues/036-tracer-a-claude-chat-streams-a-reply.md) | Tracer: a Claude chat streams a reply | 3 | AFK | ready-for-agent | 034, 035 |
+| [036a](issues/036a-chats-start-their-tool-server-without-node.md) | Chats start their tool server without Node.js | 3 | AFK | ready-for-agent | 036, 044 |
 | [037](issues/037-every-claude-tool-call-asks-the-user.md) | Every Claude tool call asks the user | 3 | AFK | ready-for-agent | 003, 004, 036 |
 | [038](issues/038-approval-modes-and-approval-cards.md) | Approval modes and approval cards | 3 | AFK | needs-owner-decision | 021, 037 |
 | [039](issues/039-needs-you-view-and-in-app-notices.md) | "Needs you" view and in-app notices | 3 | AFK | ready-for-agent | 038 |

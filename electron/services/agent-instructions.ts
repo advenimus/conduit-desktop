@@ -18,6 +18,7 @@ import os from 'node:os';
 import { getSocketPath, getEnvConfig, getDataDir } from './env-config.js';
 import { getExternalClaudeMd, getExternalAgentsMd } from './ai/instructions.js';
 import { ENGINE_TYPES, getHarness } from './ai/cli-harnesses.js';
+import { conduitMcpLaunch } from './ai/conduit-mcp-launch.js';
 
 const MARKER_START = '<!-- conduit-managed-start -->';
 const MARKER_END = '<!-- conduit-managed-end -->';
@@ -154,7 +155,7 @@ export async function writeAgentInstructions(): Promise<void> {
   const mcpServerPath = getMcpServerPath();
   const socketPath = getSocketPath();
   const conduitEnv = getEnvConfig().environment;
-  const opts = { mcpServerPath, socketPath, conduitEnv };
+  const opts = { mcpLaunch: conduitMcpLaunch(mcpServerPath), socketPath, conduitEnv };
 
   // Undo the global writes older builds performed
   removeGlobalManagedSections();
