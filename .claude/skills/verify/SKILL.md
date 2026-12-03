@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, smoke, sync, trust; 89 scenarios) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, smoke, sync, trust; 137 scenarios, some pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -19,6 +19,7 @@ troubleshooting:
 | `verify-sync` (`.claude/skills/verify-sync/SKILL.md`) | `sync` | `npm run verify:sync` |
 | `verify-mcp` (`.claude/skills/verify-mcp/SKILL.md`) | `mcp` | `npm run verify:mcp` |
 | `verify-agents` (`.claude/skills/verify-agents/SKILL.md`) | `approvals`, `external-agents` | `npm run verify:agents` |
+| `verify-chats` (`.claude/skills/verify-chats/SKILL.md`) | `chats` | `npm run verify:chats` |
 | `verify-trust` (`.claude/skills/verify-trust/SKILL.md`) | `trust` | `npm run verify:trust` |
 | `verify-pairing` (`.claude/skills/verify-pairing/SKILL.md`) | `pairing` | `npm run verify:pairing` |
 | `verify-ownership` (`.claude/skills/verify-ownership/SKILL.md`) | `ownership` | `npm run verify:ownership` |
@@ -43,6 +44,11 @@ not fail the run (unless `--strict`).
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
 - `ipc-and-mcp`: in local mode an entry is created, renamed and deleted, and an MCP client on the device sees each change.
 - `removed-default-agent`: a saved default agent Conduit no longer hosts opens Claude Code, with a one-time notice naming it.
+
+**chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, under 15 s)
+- `provider-check-on-stand-ins`: the app's own check for Claude and Codex starts both from the PATH, reaches only the provider stand-ins, and every start is recorded.
+- `refuses-device-without-stand-ins`: a chat scenario cannot start a device without the stand-ins env; nothing starts.
+- Pending: send and reply, a tool call asks, saved across a restart, paused after a restart, a Codex reply and restart, rewind, locking a vault a chat uses.
 
 **pairing** (phones paired to a host; `npm run verify:pairing`, under 30 s)
 - `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and never to another account.
@@ -137,7 +143,7 @@ node scripts/verify/run.mjs --help
 ```
 
 Exit code 0 means every phase, scenario and cleanup step passed; 1 means something failed; 2 means
-bad arguments. Suites run in file-name order: approvals, backup, copies, external-agents, lifecycle,
+bad arguments. Suites run in file-name order: approvals, backup, chats, copies, external-agents, lifecycle,
 mcp, ownership, pairing, password, resilience, smoke, startup, sync, trust (sync after the others but trust, so its `file-safety` watch also sees what the suites before it
 left in the cloud folder). Test windows appear on screen: leave them alone.
 
