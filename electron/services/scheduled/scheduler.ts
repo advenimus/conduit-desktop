@@ -12,10 +12,12 @@
  */
 
 import type { ChatHost } from '../chats/chat-host.js';
-import type { ReachVault } from '../chats/vault-reach.js';
 import { latestDue, nextRunAfter } from './schedule-timing.js';
-import { readScheduledChat, type ScheduledChat, type ScheduledChatSetup } from './scheduled-chat.js';
+import { readScheduledChat } from './scheduled-chat.js';
+import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView } from './scheduled-view.js';
 import { runGate, type RunGate } from './scheduled-run-gate.js';
+
+export type { RunWaiting, ScheduledChatView };
 
 export const CHECK_EVERY_MS = 60_000;
 
@@ -37,19 +39,6 @@ export interface SchedulerDeps {
   changed(): void;
 }
 
-/** What a due run waits for before it can start. */
-export type RunWaiting =
-  | { readonly on: 'vaults'; readonly vaults: readonly ReachVault[] }
-  | { readonly on: 'any_vault' }
-  | { readonly on: 'previous_run'; readonly chatId: string };
-
-export interface ScheduledChatView extends ScheduledChat {
-  /** The next run time; null while paused. */
-  readonly nextRunAt: number | null;
-  /** A run time passed and its run waits; null when nothing waits. */
-  readonly waiting: RunWaiting | null;
-}
-
 const NOT_FOUND = 'This scheduled chat was not found.';
 const LOG = '[scheduled]';
 
@@ -59,6 +48,8 @@ export class Scheduler {
   private stopped = false;
   /** Every change and check runs after the ones before it, so a run time never starts twice. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** What waited when the window was last told, so it hears when a due run starts or stops waiting. */
+  private toldWaiting = '[]';
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -132,7 +123,9 @@ export class Scheduler {
       const gate = this.gateOf(chat);
       if (gate.kind === 'wait_for_vaults') throw new Error(`Open ${gate.vaults.map((v) => v.name).join(', ')} first. This scheduled chat reaches ${gate.vaults.length === 1 ? 'it' : 'them'}.`);
       if (gate.kind !== 'start') throw new Error('Open a vault first.');
-      return this.fire(chat, this.deps.now(), chat.since);
+      const chatId = await this.fire(chat, this.deps.now(), chat.since);
+      this.deps.changed();
+      return chatId;
     });
   }
 
@@ -141,10 +134,20 @@ export class Scheduler {
     return this.serial(async () => {
       if (this.stopped) return;
       const now = this.deps.now();
+      let fired = false;
       for (const chat of this.mine()) {
         const due = chat.paused ? null : latestDue(chat.timing, chat.since, now);
-        if (due !== null && this.waitingOf(chat, now) === null) await this.fire(chat, due, due);
+        if (due !== null && this.waitingOf(chat, now) === null) {
+          await this.fire(chat, due, due);
+          fired = true;
+        }
       }
+      const waiting = JSON.stringify(this.mine().flatMap((c) => {
+        const w = this.waitingOf(c, now);
+        return w === null ? [] : [[c.id, w]];
+      }));
+      if (fired || waiting !== this.toldWaiting) this.deps.changed();
+      this.toldWaiting = waiting;
       this.arm(now);
     });
   }
@@ -170,7 +173,6 @@ export class Scheduler {
     });
     this.replace({ ...chat, since, lastRunChatId: chatId });
     await this.save();
-    this.deps.changed();
     // Not awaited: a reply can wait on the user for as long as it takes.
     this.deps.host.send(chatId, chat.instructions).catch((err: unknown) => {
       console.warn(`${LOG} a run did not take its instructions`, { message: err instanceof Error ? err.message : String(err) });

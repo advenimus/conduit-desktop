@@ -83,6 +83,11 @@ export default function ChatRow({ entry, open, now, actions }: { entry: ChatList
         data-cv-chat-row={entry.id}
         title={entry.title}
       >
+        {entry.scheduled && (
+          <span data-cv-chat-scheduled="" title="Scheduled run" className="mr-1 inline-flex align-[-2px] text-ink-faint">
+            <IconSlot icon="clock" size={12} />
+          </span>
+        )}
         <span data-cv-chat-title="">{entry.title}</span>
       </ListRow>
     </div>

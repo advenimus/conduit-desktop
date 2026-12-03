@@ -6,34 +6,9 @@ import { isChatId } from '../chats/chat-record.js';
 import { chosenReach, readReach, type VaultReach } from '../chats/vault-reach.js';
 import { savedMode, type ApprovalMode } from '../ai/approval-mode.js';
 import { readTiming, type ScheduleTiming } from './schedule-timing.js';
+import type { ScheduledChat, ScheduledChatSetup } from './scheduled-view.js';
 
-export interface ScheduledChatSetup {
-  readonly name: string;
-  /** The run's first message, as the user wrote it. */
-  readonly instructions: string;
-  readonly provider: ChatProvider;
-  /** null leaves the choice to the provider. */
-  readonly model: string | null;
-  readonly approvalMode: ApprovalMode;
-  readonly reach: VaultReach;
-  readonly timing: ScheduleTiming;
-}
-
-export interface ScheduledChat extends ScheduledChatSetup {
-  readonly id: string;
-  /** The account that made it; null in local mode. */
-  readonly ownerId: string | null;
-  /** Paused by the user: no runs until resumed. */
-  readonly paused: boolean;
-  readonly createdAt: number;
-  /** Runs only for run times after this: the last run's time, or when the timing was set or the schedule resumed. */
-  readonly since: number;
-  /** The chat of the last run, while it may still be working. */
-  readonly lastRunChatId: string | null;
-}
-
-/** Sent to the window when the scheduled chats change or a run starts, so it lists them again. */
-export const SCHEDULED_CHANGED_EVENT = 'scheduled:changed';
+export type { ScheduledChat, ScheduledChatSetup };
 
 export const NAME_MAX = 80;
 export const INSTRUCTIONS_MAX = 20_000;

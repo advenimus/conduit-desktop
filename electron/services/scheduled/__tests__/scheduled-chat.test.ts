@@ -48,6 +48,7 @@ describe('scheduledInput', () => {
     [{ name: 'x'.repeat(81) }, 'The name is longer than 80 characters.'],
     [{ name: 3 }, 'Name the scheduled chat.'],
     [{ instructions: ' \n ' }, 'Say what the scheduled chat should do.'],
+    [{ instructions: 4 }, 'Say what the scheduled chat should do.'],
     [{ instructions: 'x'.repeat(INSTRUCTIONS_MAX + 1) }, `The instructions are longer than ${INSTRUCTIONS_MAX} characters.`],
     [{ provider: 'gpt' }, 'Unknown chat provider.'],
     [{ approvalMode: 'yolo' }, 'That is not an approval mode.'],
@@ -58,6 +59,19 @@ describe('scheduledInput', () => {
     [{ model: '' }, 'No model was named.'],
   ])('refuses %j', (change, message) => {
     expect(() => scheduledInput({ ...input, ...change }, nameOf, NOW)).toThrow(message);
+  });
+
+  it('takes a name, instructions and model right at their longest', () => {
+    const longest = { name: 'n'.repeat(80), instructions: 'i'.repeat(INSTRUCTIONS_MAX), model: 'm'.repeat(100) };
+    expect(scheduledInput({ ...input, ...longest }, nameOf, NOW)).toMatchObject(longest);
+  });
+
+  it.each([
+    [{ model: 'm'.repeat(101) }],
+    [{ model: '   ' }],
+    [{ model: 7 }],
+  ])('refuses the model %j', (change) => {
+    expect(() => scheduledInput({ ...input, ...change }, nameOf, NOW)).toThrow('No model was named.');
   });
 
   it('refuses a request that is not an object', () => {
@@ -101,8 +115,21 @@ describe('readScheduledChat', () => {
     ['createdAt', -1],
     ['since', 'later'],
     ['lastRunChatId', 'x'],
+    ['name', 'n'.repeat(81)],
+    ['name', 4],
+    ['instructions', 'i'.repeat(INSTRUCTIONS_MAX + 1)],
+    ['instructions', 4],
+    ['createdAt', 1.5],
+    ['createdAt', '1'],
+    ['since', -1],
+    ['since', Number.MAX_SAFE_INTEGER + 2],
   ])('skips one whose %s is damaged', (field, value) => {
     expect(readScheduledChat({ ...saved, [field]: value })).toBeNull();
+  });
+
+  it('reads names and instructions right at their longest, and a start at time zero', () => {
+    const longest = { ...saved, name: 'n'.repeat(80), instructions: 'i'.repeat(INSTRUCTIONS_MAX), createdAt: 0, since: 0 };
+    expect(readScheduledChat(longest)).toEqual(longest);
   });
 
   it('reads a damaged reach as no vault, never more', () => {

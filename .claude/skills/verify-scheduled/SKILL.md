@@ -1,6 +1,6 @@
 ---
 name: verify-scheduled
-description: Run only the live scheduled suite (scheduled chats on a timer, always on the provider stand-ins and with a movable main-process clock, never the real Claude Code or Codex) against the real Conduit app. Use after changing scheduled chats, their scheduler, missed-run catch-up, the always-ask rule for creating or changing a schedule, the scheduled chat plan gate, or the movable clock, or when asked to verify scheduled chats live. Fully isolated; takes under 20 seconds.
+description: Run only the live scheduled suite (scheduled chats on a timer, always on the provider stand-ins and with a movable main-process clock, never the real Claude Code or Codex) against the real Conduit app. Use after changing scheduled chats, their scheduler, missed-run catch-up, the always-ask rule for creating or changing a schedule, the scheduled chat plan gate, or the movable clock, or when asked to verify scheduled chats live. Fully isolated; takes about a minute.
 ---
 
 # /verify-scheduled: scheduled suite
@@ -18,15 +18,15 @@ the `verify` skill.
 |---|---|---|
 | `moved-clock-chat-replies` | runs | A stand-in chat device launched a day ahead reads the moved time in its main process; a chat replies and the chat list dates it a day ahead; an 8 hour sleep reports suspend then resume, and the same chat replies again. |
 | `refuses-device-without-stand-ins` | runs | A scheduled chat scenario cannot start a device without the stand-ins env, even with a moved clock; nothing starts. |
-| `run-fires-on-time` | pending | A daily scheduled chat starts a run once its time passes, shown as a normal chat in the Scheduled group. |
-| `run-pauses-on-needs-you` | pending | A run that needs the user pauses with "needs you", tells the desktop, and still waits a day later. |
-| `always-ask-in-run-waits` | pending | An always-ask action in a run waits whatever the scheduled chat's own approval mode. |
-| `runs-with-window-closed` | pending | A run starts with the window closed to the tray, and the tray shows when it needs you. |
+| `run-fires-on-time` | runs | A daily scheduled chat made in the app starts one run once its time passes, shown as a normal chat marked as a scheduled run. |
+| `run-pauses-on-needs-you` | runs | A run that needs the user pauses with "needs you", tells the desktop, still waits a day later while the next run waits for it, then the waiting run starts once. |
+| `always-ask-in-run-waits` | runs | In a Full auto run Looks and changes run; an always-ask action waits a day for the user. |
+| `runs-with-window-closed` | runs | A run starts with the window closed to the tray, and the tray shows when it needs you. |
 | `catch-up-once-after-sleep` | pending | A sleep over several firings gives exactly one late run, with a note. |
 | `catch-up-once-after-restart` | pending | The app off over several firings gives exactly one late run once it runs again. |
 | `waits-on-unlock` | pending | A run of a trusted vault not unlocked since start tells the user, then runs once after the unlock. |
 | `agent-change-always-asks` | pending | An agent creating or changing a schedule asks with Once or Deny only, in every mode. |
-| `user-creates-without-question` | pending | The user creates and changes scheduled chats in the app with no question. |
+| `user-creates-without-question` | runs | The user creates, changes and pauses a scheduled chat in the app with no question. |
 | `free-plan-no-runs` | pending | On Free scheduled runs are refused; on Pro and Team they run. |
 | `plan-ends-runs-stop-kept` | pending | When the plan ends runs stop and schedules stay; on renewal they run again. |
 

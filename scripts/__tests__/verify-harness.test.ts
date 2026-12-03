@@ -373,17 +373,17 @@ describe('the scheduled suite', () => {
     expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
       ['moved-clock-chat-replies', false],
       ['refuses-device-without-stand-ins', false],
+      ['run-fires-on-time', false],
+      ['run-pauses-on-needs-you', false],
+      ['always-ask-in-run-waits', false],
+      ['runs-with-window-closed', false],
+      ['user-creates-without-question', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'run-fires-on-time',
-      'run-pauses-on-needs-you',
-      'always-ask-in-run-waits',
-      'runs-with-window-closed',
       'catch-up-once-after-sleep',
       'catch-up-once-after-restart',
       'waits-on-unlock',
       'agent-change-always-asks',
-      'user-creates-without-question',
       'free-plan-no-runs',
       'plan-ends-runs-stop-kept',
     ]);

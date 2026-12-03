@@ -98,6 +98,9 @@ export const securityParts = [
   'electron/ipc/trusted-stay-open.ts',
   'electron/services/tray/question-notices.ts',
   'electron/services/tray/question-text.ts',
+  'electron/services/scheduled/scheduled-run-gate.ts',
+  'electron/services/scheduled/scheduled-chat.ts',
+  'electron/services/scheduled/scheduler.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

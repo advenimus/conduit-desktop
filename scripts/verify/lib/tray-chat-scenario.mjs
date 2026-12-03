@@ -74,7 +74,7 @@ async function trustedChat(ctx, name) {
  * the window still closed. A second question opens the chat from its row in the tray menu.
  */
 export async function chatsRunWithWindowClosed(ctx) {
-  const { device, standIns, file } = await trustedChat(ctx, 'tr8');
+  const { device, standIns, file } = await trustedChat(ctx, 'tr9');
   const quiet = await trayState(device);
   ctx.checkEqual([quiet.title, quiet.menu.includes('Needs you'), quiet.menu.includes('1 vault open')], ['', false, true], 'the tray counts nothing and says one vault is open');
 

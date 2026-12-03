@@ -1,7 +1,7 @@
 /**
  * IPC for scheduled chats: list the signed-in account's scheduled chats, create, change, pause,
  * resume, run now and delete them. The user sets them up here, in the app, with no question asked.
- * Runs show up as normal chats on CHAT_EVENT_CHANNEL; SCHEDULED_CHANGED_EVENT (scheduled-chat.ts) tells
+ * Runs show up as normal chats on CHAT_EVENT_CHANNEL; SCHEDULED_CHANGED_EVENT (scheduled-view.ts) tells
  * the window to list the scheduled chats again.
  */
 

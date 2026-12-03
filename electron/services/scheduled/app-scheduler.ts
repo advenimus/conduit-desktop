@@ -13,7 +13,7 @@ import { isUsable } from '../open-vaults.js';
 import { isVaultOpenIn } from '../chats/app-vault-lock-pause.js';
 import { vaultNameOf } from '../vault-name.js';
 import { createScheduledChatsStore } from './scheduled-chats-store.js';
-import { SCHEDULED_CHANGED_EVENT } from './scheduled-chat.js';
+import { SCHEDULED_CHANGED_EVENT } from './scheduled-view.js';
 import { Scheduler } from './scheduler.js';
 import type { ScheduledIpcDeps } from '../../ipc/scheduled.js';
 

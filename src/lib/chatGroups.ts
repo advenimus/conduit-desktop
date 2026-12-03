@@ -13,6 +13,8 @@ export interface ChatListEntry {
   pinned: boolean;
   archived: boolean;
   activity: ChatActivity;
+  /** A run of a scheduled chat. */
+  scheduled?: boolean;
 }
 
 export type ChatGroupId = "working" | "pinned" | "today" | "yesterday" | "earlier" | "archived";

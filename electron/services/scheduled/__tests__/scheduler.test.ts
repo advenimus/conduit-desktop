@@ -125,6 +125,16 @@ describe('runs on a timer', () => {
     scheduler.stop();
   });
 
+  it('starts the run at its time, not up to a check later', async () => {
+    vi.setSystemTime(at(2026, 12, 3, 8, 0) + 30_000);
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(at(2026, 12, 3, 9) - Date.now());
+    expect(w.started.map((s) => s.options.run?.due)).toEqual([at(2026, 12, 3, 9)]);
+    scheduler.stop();
+  });
+
   it('runs again at each run time, once each', async () => {
     const w = world();
     const scheduler = await running(w);
@@ -207,6 +217,35 @@ describe('what a run waits for', () => {
     scheduler.stop();
   });
 
+  it('with all open vaults, waits until any vault is open', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    await scheduler.create(setup({ reach: { kind: 'all' } }));
+    await pass(2 * HOUR);
+    expect([w.started, scheduler.list()[0].waiting]).toEqual([[], { on: 'any_vault' }]);
+    w.open.add('v-other');
+    await scheduler.check();
+    expect(w.started.map((s) => s.options.reach)).toEqual([{ kind: 'all' }]);
+    scheduler.stop();
+  });
+
+  it('a change that keeps the timing keeps a run that waits; a new timing drops it', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    const { id: other } = await scheduler.create(setup({ name: 'Patch report' }));
+    await pass(2 * HOUR);
+    await scheduler.update(id, setup({ name: 'Nightly backup check' }));
+    await scheduler.update(other, setup({ name: 'Patch report', timing: { kind: 'daily', hour: 9, minute: 30 } }));
+    await scheduler.setPaused(id, false);
+    w.open.add('v-home');
+    await scheduler.check();
+    expect(w.started.map((s) => [s.options.run?.scheduleId, s.options.run?.due])).toEqual([[id, at(2026, 12, 3, 9)]]);
+    scheduler.stop();
+  });
+
   it('runs only for the account that made it', async () => {
     const w = world();
     const scheduler = await running(w);
@@ -262,6 +301,42 @@ describe('the scheduled chats', () => {
     scheduler.stop();
   });
 
+  it('changes, pauses and removes only the one named', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    const { id: first } = await scheduler.create(setup());
+    const { id: second } = await scheduler.create(setup({ name: 'Patch report' }));
+    await scheduler.update(second, setup({ name: 'Weekly patch report' }));
+    await scheduler.setPaused(second, true);
+    expect(scheduler.list().map((c) => [c.id, c.name, c.paused])).toEqual([[first, 'Backup check', false], [second, 'Weekly patch report', true]]);
+    await scheduler.remove(second);
+    expect(scheduler.list().map((c) => c.id)).toEqual([first]);
+    await pass(2 * HOUR);
+    expect(w.started.map((s) => s.options.run?.scheduleId)).toEqual([first]);
+    scheduler.stop();
+  });
+
+  it('skips a damaged saved one and keeps the rest', async () => {
+    const w = world();
+    const first = await running(w);
+    await first.create(setup());
+    first.stop();
+    await w.deps.store.save([...(w.saved() as never[]), { id: 'not-an-id' } as never]);
+    const second = await running(w);
+    expect(second.list().map((c) => c.name)).toEqual(['Backup check']);
+    second.stop();
+  });
+
+  it('starts nothing once stopped', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    scheduler.stop();
+    await pass(2 * HOUR);
+    await scheduler.check();
+    expect(w.started).toEqual([]);
+  });
+
   it('can be removed, and then never runs', async () => {
     const w = world();
     const scheduler = await running(w);
@@ -294,6 +369,46 @@ describe('the scheduled chats', () => {
     expect(w.changed).toHaveBeenCalledTimes(1);
     await pass(HOUR);
     expect(w.changed).toHaveBeenCalledTimes(2);
+    const { id } = scheduler.list()[0];
+    await scheduler.runNow(id);
+    expect(w.changed).toHaveBeenCalledTimes(3);
+    await scheduler.remove(id);
+    expect(w.changed).toHaveBeenCalledTimes(4);
+    scheduler.stop();
+  });
+
+  it('tells the window once when a due run starts waiting, and again when it stops waiting', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    w.changed.mockClear();
+    await pass(2 * HOUR);
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'vaults', vaults: [HOME] });
+    expect(w.changed).toHaveBeenCalledTimes(1);
+    await pass(HOUR);
+    expect(w.changed).toHaveBeenCalledTimes(1);
+    w.open.add('v-home');
+    await scheduler.check();
+    expect(scheduler.list()[0].waiting).toBeNull();
+    expect(w.changed).toHaveBeenCalledTimes(2);
+    scheduler.stop();
+  });
+
+  it('tells the window when a run waits for something else', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(HOUR);
+    w.working.add(w.started[0].chatId);
+    w.open.clear();
+    await pass(DAY);
+    expect(scheduler.list()[0].waiting?.on).toBe('previous_run');
+    w.changed.mockClear();
+    w.working.clear();
+    await scheduler.check();
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'vaults', vaults: [HOME] });
+    expect(w.changed).toHaveBeenCalledTimes(1);
     scheduler.stop();
   });
 });
@@ -325,6 +440,8 @@ describe('run now', () => {
     const { id } = await scheduler.create(setup());
     w.open.clear();
     await expect(scheduler.runNow(id)).rejects.toThrow('Open Home first. This scheduled chat reaches it.');
+    await scheduler.update(id, setup({ reach: { kind: 'chosen', vaults: [HOME, { id: 'v-work', name: 'Work' }] } }));
+    await expect(scheduler.runNow(id)).rejects.toThrow('Open Home, Work first. This scheduled chat reaches them.');
     await scheduler.update(id, setup({ reach: { kind: 'all' } }));
     await expect(scheduler.runNow(id)).rejects.toThrow('Open a vault first.');
     expect(w.started).toEqual([]);
