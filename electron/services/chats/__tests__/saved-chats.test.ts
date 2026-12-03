@@ -252,6 +252,21 @@ describe('the saved chats store', () => {
       ]);
     });
 
+    it('reads again only the chat files that changed since the last list', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await saved(store, [reply], OTHER_CHAT);
+      await store.list(OWNER);
+      const opened = vi.spyOn(fs, 'openSync');
+      await store.list(OWNER);
+      expect(opened).not.toHaveBeenCalled();
+      clock += 1;
+      await store.append(OTHER_CHAT, { type: 'user_message', text: 'Later' });
+      opened.mockClear();
+      expect((await store.list(OWNER)).chats.map((c) => c.title).sort()).toEqual(['Later', 'Restart the web server on prod-web-1']);
+      expect(opened.mock.calls.map(([file]) => path.basename(String(file)))).toEqual([`${OTHER_CHAT}.chat`]);
+    });
+
     it('names a chat with no message yet by nothing', async () => {
       const store = open();
       await saved(store, [{ type: 'notice', text: 'Version note' }]);

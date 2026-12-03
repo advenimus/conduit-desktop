@@ -110,6 +110,8 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   const tailChecked = new Set<string>();
   /** Marks read or set this run; a chat with no entry has none on disk yet, or they were not read. */
   const marks = new Map<string, ChatMarks>();
+  /** Each listed chat file's head as last read, so listing again reads only files that changed. */
+  const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null }>();
 
   const savedFiles = (): string[] => {
     if (!exists(deps.dir())) return [];
@@ -246,9 +248,12 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     let damaged = 0;
     for (const name of savedFiles()) {
       const chatId = name.slice(0, -CHAT_EXT.length);
-      const { header, title } = headOf(chatId);
-      if (!header) damaged += 1;
-      else chats.push({ header, title, updatedAt: fs.statSync(chatFile(chatId)).mtimeMs, marks: NO_MARKS });
+      const { mtimeMs, size } = fs.statSync(chatFile(chatId));
+      const known = heads.get(chatId);
+      const head = known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId) };
+      heads.set(chatId, head);
+      if (!head.header) damaged += 1;
+      else chats.push({ header: head.header, title: head.title, updatedAt: mtimeMs, marks: NO_MARKS });
     }
     return { chats, damaged };
   };
@@ -304,6 +309,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     fs.rmSync(chatFile(chatId), { force: true });
     fs.rmSync(marksFile(chatId), { force: true });
     marks.delete(chatId);
+    heads.delete(chatId);
     held.delete(chatId);
     headers.delete(chatId);
     tailChecked.delete(chatId);
@@ -318,6 +324,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     key = null;
     state = 'saved';
     tailChecked.clear();
+    heads.clear();
     const kept = [...held];
     held.clear();
     for (const chatId of [...marks.keys()]) if (!headers.has(chatId)) marks.delete(chatId);
