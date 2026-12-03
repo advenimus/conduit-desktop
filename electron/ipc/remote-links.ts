@@ -2,6 +2,7 @@
  * Serving the phones paired to this computer: one relay link per pairing of the signed-in account,
  * kept up as the account signs in, out or pairs another phone. Each request reaches the chats through
  * the desktop's own chat code (remote-chats.ts) and goes in the action log under the phone's name.
+ * A pairing removed on the server is dropped here with its keys, and the window's list is told.
  */
 
 import { app } from 'electron';
@@ -14,6 +15,7 @@ import { relayLinkUrl } from '../services/pairing/relay-address.js';
 import { RelayLink } from '../services/relay/relay-link.js';
 import { openRelaySocket } from '../services/relay/relay-socket.js';
 import { createHostLinks, type HostLinks } from '../services/remote/host-links.js';
+import { createLastUsedNotes } from '../services/remote/last-used.js';
 import { remoteActionRecord } from '../services/remote/remote-action.js';
 import { onQuestionsChanged } from '../services/remote/question-changes.js';
 import { AppState } from '../services/state.js';
@@ -37,11 +39,32 @@ const LIST_EVENTS: ReadonlySet<ChatEvent['type']> = new Set([
 /** Changes that come together are told once. */
 const CHANGED_AFTER_MS = 250;
 
+export const REMOTES_CHANGED_EVENT = 'remotes:changed';
+
 let links: HostLinks | null = null;
 
 /** Brings the links in line with the signed-in account's pairings, as after a phone was paired. */
 export function syncRemoteLinks(): Promise<void> {
   return links?.sync() ?? Promise.resolve();
+}
+
+/** Tells the window the list of paired phones changed. */
+export function remotesChanged(): void {
+  AppState.getInstance().getMainWindow()?.webContents.send(REMOTES_CHANGED_EVENT);
+}
+
+/** The server's status of each of these links of the signed-in account. */
+async function serverStatus(linkIds: readonly string[]): Promise<ReadonlyMap<string, string> | null> {
+  const { data, error } = await AppState.getInstance().authService.getDb().from('pairings').select('id,status').in('id', linkIds);
+  if (error || !Array.isArray(data)) {
+    console.warn('[remote] could not ask which paired phones were removed', { code: error?.code ?? 'bad-answer' });
+    return null;
+  }
+  const status = new Map<string, string>();
+  for (const row of data as { id?: unknown; status?: unknown }[]) {
+    if (typeof row?.id === 'string' && typeof row.status === 'string') status.set(row.id, row.status);
+  }
+  return status;
 }
 
 export function registerRemoteLinks(): void {
@@ -57,9 +80,23 @@ export function registerRemoteLinks(): void {
     openVaults: () => state.openVaults.list().filter(isUsable).map((open) => ({ id: open.id, name: vaultNameOf(open) })),
     onSaved: tap.onSaved,
   });
+  const notes = createLastUsedNotes({
+    now: () => Date.now(),
+    write: async (linkId) => {
+      const { error } = await auth.getDb().rpc('pairing_touch', { p_id: linkId });
+      if (error) throw Object.assign(new Error('the server did not note the use'), { name: 'BackendError' });
+    },
+  });
   const hostLinks = createHostLinks({
     account,
     links: pairingLinks(),
+    serverStatus,
+    used: (linkId) => notes.used(linkId),
+    onDropped: (ids) => {
+      ids.forEach((id) => notes.forget(id));
+      console.info('[remote] dropped phones removed from the account', { count: ids.length });
+      remotesChanged();
+    },
     openRelay: ({ hostId, linkId, events }) =>
       new RelayLink({
         url: relayLinkUrl(base, { host: hostId, link: linkId, role: 'host' }),

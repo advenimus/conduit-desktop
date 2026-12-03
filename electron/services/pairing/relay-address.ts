@@ -38,3 +38,11 @@ export function relayLinkUrl(base: string, target: { host: string; link: string;
   url.searchParams.set('role', target.role);
   return url.href;
 }
+
+/** Where a device that removed a link asks the relay to cut it: the same place, over HTTP. */
+export function relayRevokeUrl(base: string, linkId: string): string {
+  const url = new URL(`${base}/revoke`);
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+  url.searchParams.set('link', linkId);
+  return url.href;
+}

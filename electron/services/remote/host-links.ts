@@ -3,7 +3,9 @@
  * serves each through its HostLink. Signed out, or signed in to another account, it keeps none. The
  * link keys come from the link store, which keeps nothing where the key store cannot protect them,
  * so on such a computer there is nothing to serve. The relay checks the plan on every connection: a
- * plan without pairing leaves the link waiting and nothing is served.
+ * plan without pairing leaves the link waiting and nothing is served. A pairing the server says was
+ * removed (from here or any device of the account) is dropped with its keys before its link opens,
+ * and again whenever the relay says a link was removed.
  */
 
 import type { LinkRecord } from '../pairing/host-pairing.js';
@@ -25,7 +27,16 @@ export interface RelayHandle {
 
 export interface HostLinksDeps {
   account(): string | null;
-  links: Pick<LinkStore, 'list'>;
+  links: Pick<LinkStore, 'list' | 'remove'>;
+  /**
+   * The server's status of each of these links of the signed-in account; a link missing from the
+   * answer was deleted there. Null when the server could not say.
+   */
+  serverStatus(linkIds: readonly string[]): Promise<ReadonlyMap<string, string> | null>;
+  /** A paired phone opened a session or sent a request on this link. */
+  used?(linkId: string): void;
+  /** These links were removed on the server and dropped here, keys and all. */
+  onDropped?(linkIds: readonly string[]): void;
   openRelay(opts: { hostId: string; linkId: string; events: RelayEvents }): RelayHandle;
   chats: RemoteChats;
   log(entry: RemoteActionEntry): void;
@@ -47,6 +58,15 @@ interface Running {
 
 /** The relay said this link is gone (removed) or held by another connection of this host: not opened again this run. */
 const FINAL_STOPS: ReadonlySet<string | undefined> = new Set(['link', 'replaced']);
+
+/** Links the server removed or no longer has. Nothing is removed when the server could not say. */
+function removedOnServer(kept: readonly LinkRecord[], status: ReadonlyMap<string, string> | null): LinkRecord[] {
+  if (status === null) return [];
+  return kept.filter((l) => {
+    const s = status.get(l.linkId);
+    return s === undefined || s === 'removed';
+  });
+}
 
 export function createHostLinks(deps: HostLinksDeps): HostLinks {
   let account: string | null = null;
@@ -71,6 +91,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
       log: deps.log,
       signedIn: () => deps.account() === owner,
       now: deps.now,
+      onUsed: () => deps.used?.(link.linkId),
     });
     const relay = deps.openRelay({
       hostId: link.hostId,
@@ -86,6 +107,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
           if (state === 'stopped' && FINAL_STOPS.has(detail)) {
             ended.add(link.linkId);
             if (running.get(link.linkId)?.relay === holder.relay) close(link.linkId);
+            if (detail === 'link') void sync().catch(() => undefined);
           }
         },
         onPeer: (up) => {
@@ -108,19 +130,36 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
     if (now === null) return;
     const kept = await deps.links.list(now);
     if (deps.account() !== now) return;
-    const ids = new Set(kept.map((l) => l.linkId));
+    const status = kept.length === 0 ? null : await askServer(kept);
+    if (deps.account() !== now) return;
+    const removed = removedOnServer(kept, status);
+    for (const link of removed) await deps.links.remove(now, link.linkId);
+    if (removed.length > 0) deps.onDropped?.(removed.map((l) => l.linkId));
+    const live = kept.filter((l) => !removed.includes(l));
+    const ids = new Set(live.map((l) => l.linkId));
     for (const linkId of [...running.keys()]) if (!ids.has(linkId)) close(linkId);
-    for (const link of kept) if (!running.has(link.linkId) && !ended.has(link.linkId)) open(now, link);
+    for (const link of live) if (!running.has(link.linkId) && !ended.has(link.linkId)) open(now, link);
+  }
+
+  async function askServer(kept: readonly LinkRecord[]): Promise<ReadonlyMap<string, string> | null> {
+    try {
+      return await deps.serverStatus(kept.map((l) => l.linkId));
+    } catch (err) {
+      console.warn('[remote] could not ask which paired phones were removed', { name: err instanceof Error ? err.name : 'Error' });
+      return null;
+    }
+  }
+
+  function sync(): Promise<void> {
+    const next = queue.then(reconcile);
+    queue = next.catch((err: unknown) => {
+      console.warn('[remote] the links to paired phones could not be brought up to date', { name: err instanceof Error ? err.name : 'Error' });
+    });
+    return next;
   }
 
   return {
-    sync() {
-      const next = queue.then(reconcile);
-      queue = next.catch((err: unknown) => {
-        console.warn('[remote] the links to paired phones could not be brought up to date', { name: err instanceof Error ? err.name : 'Error' });
-      });
-      return next;
-    },
+    sync,
     changed() {
       for (const { host } of running.values()) host.changed();
     },

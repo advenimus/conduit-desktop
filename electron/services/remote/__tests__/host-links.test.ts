@@ -35,6 +35,16 @@ function world() {
   };
   const logged: unknown[] = [];
   const sendFails = { on: false };
+  /** The server's word on each link; a link it does not list was deleted there. Null: the server could not be asked. */
+  const server: { status: Record<string, string> | null; asked: string[][]; fail: boolean; wait: Promise<void> | null } = {
+    status: { [link.linkId]: 'active', [other.linkId]: 'active' },
+    asked: [],
+    fail: false,
+    wait: null,
+  };
+  const forgotten: [string, string][] = [];
+  const used: string[] = [];
+  const dropped: string[][] = [];
   const deps: HostLinksDeps = {
     account: () => state.account,
     links: {
@@ -47,7 +57,20 @@ function world() {
         }
         return stored[account] ?? [];
       },
+      remove: async (account, linkId) => {
+        forgotten.push([account, linkId]);
+        stored[account] = (stored[account] ?? []).filter((l) => l.linkId !== linkId);
+      },
     },
+    serverStatus: async (linkIds) => {
+      server.asked.push([...linkIds]);
+      await server.wait;
+      if (server.fail) throw new Error('offline');
+      if (server.status === null) return null;
+      return new Map(linkIds.filter((id) => id in server.status!).map((id) => [id, server.status![id]!]));
+    },
+    used: (linkId) => used.push(linkId),
+    onDropped: (ids) => dropped.push([...ids]),
     openRelay: (opts) => {
       const relay: FakeRelay = {
         ...opts.events,
@@ -91,7 +114,7 @@ function world() {
     await new Promise((r) => setTimeout(r, 10));
     return c.phone.read(c.relay.sent.splice(0));
   }
-  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask };
+  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask, server, forgotten, used, dropped };
 }
 
 describe("this computer's links to its paired phones", () => {
@@ -314,5 +337,102 @@ describe("this computer's links to its paired phones", () => {
     await w.links.sync();
     w.links.stop();
     expect(w.running()).toEqual([]);
+  });
+});
+
+describe('a phone removed from the account', () => {
+  it('is dropped with its keys, and its link closed, once the server says it was removed', async () => {
+    const w = world();
+    await w.links.sync();
+    w.server.status![w.link.linkId] = 'removed';
+    await w.links.sync();
+    expect(w.forgotten).toEqual([['user-a', w.link.linkId]]);
+    expect(w.running()).toEqual([w.other.linkId]);
+    expect(w.dropped).toEqual([[w.link.linkId]]);
+    expect(w.server.asked.at(-1)!.sort()).toEqual([w.link.linkId, w.other.linkId].sort());
+  });
+
+  it('is dropped before its link is ever opened when it was removed while this computer was off', async () => {
+    const w = world();
+    w.server.status![w.other.linkId] = 'removed';
+    delete w.server.status![w.link.linkId];
+    await w.links.sync();
+    expect(w.forgotten.map(([, id]) => id).sort()).toEqual([w.link.linkId, w.other.linkId].sort());
+    expect(w.relays).toHaveLength(0);
+  });
+
+  it("keeps every link when the server cannot say, or still pairs it, and asks nothing with no links kept", async () => {
+    const w = world();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.server.fail = true;
+    await w.links.sync();
+    expect(w.running()).toHaveLength(2);
+    w.server.fail = false;
+    w.server.status = null;
+    await w.links.sync();
+    w.server.status = { [w.link.linkId]: 'pending', [w.other.linkId]: 'active' };
+    await w.links.sync();
+    expect(w.forgotten).toEqual([]);
+    expect(w.dropped).toEqual([]);
+    expect(w.running()).toHaveLength(2);
+    expect(warn).toHaveBeenCalledWith('[remote] could not ask which paired phones were removed', { name: 'Error' });
+    warn.mockRestore();
+    w.state.account = 'user-b';
+    const before = w.server.asked.length;
+    await w.links.sync();
+    expect(w.server.asked).toHaveLength(before);
+  });
+
+  it('asks the server again when the relay says the link was removed, and drops it when the server agrees', async () => {
+    const w = world();
+    await w.links.sync();
+    w.server.status![w.link.linkId] = 'removed';
+    w.relayOf(w.link.linkId).onState('stopped', 'link');
+    await vi.waitFor(() => expect(w.forgotten).toEqual([['user-a', w.link.linkId]]));
+    expect(w.dropped).toEqual([[w.link.linkId]]);
+  });
+
+  it('keeps the keys of a link the relay closed when the server still has it, and does not open it again this run', async () => {
+    const w = world();
+    await w.links.sync();
+    const asked = w.server.asked.length;
+    w.relayOf(w.link.linkId).onState('stopped', 'link');
+    await vi.waitFor(() => expect(w.server.asked.length).toBe(asked + 1));
+    await w.links.sync();
+    expect(w.forgotten).toEqual([]);
+    expect(w.running()).toEqual([w.other.linkId]);
+  });
+
+  it('serves nothing for an account that signed out while the server was asked', async () => {
+    const w = world();
+    let release!: () => void;
+    w.server.wait = new Promise<void>((r) => (release = r));
+    w.server.status![w.link.linkId] = 'removed';
+    const syncing = w.links.sync();
+    await vi.waitFor(() => expect(w.server.asked).toHaveLength(1));
+    w.state.account = null;
+    release();
+    await syncing;
+    expect(w.relays).toHaveLength(0);
+    expect(w.forgotten).toEqual([]);
+  });
+});
+
+describe('when a paired phone was last used', () => {
+  it('is told when the phone opens a session and with each request, for that link only', async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    expect(w.used).toEqual([w.link.linkId]);
+    await w.ask(c);
+    expect(w.used).toEqual([w.link.linkId, w.link.linkId]);
+  });
+
+  it('is not told for a hello that does not check out', async () => {
+    const w = world();
+    await w.links.sync();
+    w.relayOf(w.link.linkId).onFrame(Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 0, 7]));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(w.used).toEqual([]);
   });
 });

@@ -38,6 +38,8 @@ export interface HostLinkDeps {
   /** The link's account is the one signed in here. */
   signedIn(): boolean;
   now(): number;
+  /** The phone opened a session or sent a request. */
+  onUsed?(): void;
 }
 
 type Reply = { readonly v: number; readonly re: string; readonly ok: true; readonly result: unknown } | { readonly v: number; readonly re: string; readonly ok: false; readonly error: RemoteError };
@@ -88,6 +90,7 @@ export class HostLink {
   async receive(frame: Uint8Array): Promise<void> {
     const step = this.session.receive(frame);
     if (step.opened || step.ended) this.reset();
+    if (step.opened || step.messages.length > 0) this.deps.onUsed?.();
     if (step.send.length > 0) this.deps.send(step.send);
     await Promise.all(step.messages.map((m) => this.serve(m, this.generation)));
   }

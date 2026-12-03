@@ -52,6 +52,7 @@ import { registerOpenTargetHandlers } from './open-target.js';
 import { registerAgentActivityHandlers } from './agent-activity.js';
 import { registerPairingHandlers } from './pairing.js';
 import { registerRemoteLinks } from './remote-links.js';
+import { registerRemotesHandlers } from './remotes.js';
 
 export function registerIpcHandlers(): void {
   const state = AppState.getInstance();
@@ -133,6 +134,7 @@ export function registerIpcHandlers(): void {
   registerChatHandlers();
   registerScheduledHandlers();
   registerRemoteLinks();
+  registerRemotesHandlers();
 
   // ── Team crypto / identity key commands ──────────────────────────
   registerTeamCryptoHandlers();

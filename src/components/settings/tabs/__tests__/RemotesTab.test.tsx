@@ -1,19 +1,21 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RemotesTab from "../RemotesTab";
 import type { PairingView } from "../../../../lib/pairing";
 
 const invoke = vi.fn();
-let push: ((view: PairingView) => void) | null = null;
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const listeners = new Map<string, (e: { payload: unknown }) => void>();
 vi.mock("../../../../lib/electron", () => ({
   invoke: (...args: unknown[]) => invoke(...args),
-  listenSync: (_event: string, handler: (e: { payload: PairingView }) => void) => {
-    push = (view) => handler({ payload: view });
+  listenSync: (event: string, handler: (e: { payload: unknown }) => void) => {
+    listeners.set(event, handler);
     return () => {
-      push = null;
+      if (listeners.get(event) === handler) listeners.delete(event);
     };
   },
 }));
+vi.mock("../../../common/Toast", () => ({ toast }));
 vi.mock("../../../../stores/authStore", () => ({
   useAuthStore: (pick: (s: { user: { email: string } }) => unknown) => pick({ user: { email: "sam@example.test" } }),
 }));
@@ -21,13 +23,35 @@ vi.mock("../../../../stores/authStore", () => ({
 const QR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h1v1H0z"/></svg>';
 
 function send(view: PairingView) {
-  act(() => push!(view));
+  act(() => listeners.get("pairing:changed")!({ payload: view }));
 }
+
+const NOW = Date.now();
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+const PAIRED = Date.parse("2026-11-12T12:00:00.000Z");
+const remote = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  hostId: "h-here",
+  hostName: "Studio Mac",
+  remoteName: `Phone ${id}`,
+  pairedAt: PAIRED,
+  lastUsedAt: null,
+  thisHost: true,
+  ...extra,
+});
+let listed: unknown[] = [];
 
 beforeEach(() => {
   invoke.mockReset();
+  toast.success.mockReset();
+  toast.error.mockReset();
+  listeners.clear();
+  listed = [];
   invoke.mockImplementation(async (cmd: string) => {
     if (cmd === "pairing_start") return { phase: "showing", qrSvg: QR, expiresAt: Date.now() + 272_000 };
+    if (cmd === "remotes_list") return { remotes: listed };
+    if (cmd === "remotes_remove") return undefined;
     return { phase: "idle" };
   });
 });
@@ -100,5 +124,93 @@ describe("Settings, Remotes", () => {
     render(<RemotesTab />);
     fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
     expect(await screen.findByText(/key store can't keep pairing keys safe/)).toBeTruthy();
+  });
+});
+
+describe("Settings, Remotes: the paired phones", () => {
+  it("lists each phone paired to this computer with when it was paired and last used", async () => {
+    listed = [
+      remote("a", { lastUsedAt: NOW - 20 * 60_000 }),
+      remote("b", { lastUsedAt: NOW - 5 * HOUR }),
+      remote("c", { lastUsedAt: NOW - 3 * DAY }),
+      remote("d", { lastUsedAt: Date.parse("2026-10-02T12:00:00.000Z") }),
+      remote("e", { remoteName: null }),
+    ];
+    render(<RemotesTab />);
+    const rows = await screen.findAllByTestId("remote-row");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "Phone aPaired Nov 12, 2026. Last used within the hour.Remove",
+      "Phone bPaired Nov 12, 2026. Last used 5 hours ago.Remove",
+      "Phone cPaired Nov 12, 2026. Last used 3 days ago.Remove",
+      "Phone dPaired Nov 12, 2026. Last used Oct 2, 2026.Remove",
+      "A phonePaired Nov 12, 2026. Not used yet.Remove",
+    ]);
+    expect(screen.getByRole("button", { name: "Pair another remote" })).toBeTruthy();
+    expect(screen.queryByText("Pair your phone with this computer")).toBeNull();
+  });
+
+  it("lists phones paired to the account's other computers apart, naming the computer", async () => {
+    listed = [remote("a"), remote("z", { hostId: "h-there", hostName: "Work Laptop", thisHost: false, lastUsedAt: NOW - 2 * DAY })];
+    render(<RemotesTab />);
+    const elsewhere = await screen.findByRole("region", { name: "On your other computers" });
+    expect(within(elsewhere).getByText("Phone z")).toBeTruthy();
+    expect(within(elsewhere).getByText("On Work Laptop. Paired Nov 12, 2026. Last used 2 days ago.")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "On this computer" })).getByText("Phone a")).toBeTruthy();
+  });
+
+  it("offers to pair when no phone is paired to this computer", async () => {
+    listed = [remote("z", { thisHost: false, hostName: "Work Laptop" })];
+    render(<RemotesTab />);
+    await screen.findByText("Phone z");
+    expect(screen.getByText("Pair your phone with this computer")).toBeTruthy();
+  });
+
+  it("removes a phone once confirmed, says so, and lists again", async () => {
+    listed = [remote("a")];
+    render(<RemotesTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(screen.getByText("Remove Phone a?")).toBeTruthy();
+    expect(screen.getByText(/loses access at once: it can no longer see or answer the chats of Studio Mac/)).toBeTruthy();
+    listed = [];
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Phone a removed"));
+    expect(invoke).toHaveBeenCalledWith("remotes_remove", { id: "a" });
+    await vi.waitFor(() => expect(screen.queryByText("Phone a")).toBeNull());
+  });
+
+  it("removes nothing when the user cancels, and says why a removal failed", async () => {
+    listed = [remote("a")];
+    render(<RemotesTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(invoke).not.toHaveBeenCalledWith("remotes_remove", expect.anything());
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "remotes_list") return { remotes: listed };
+      if (cmd === "remotes_remove") throw new Error("Couldn't remove the phone. Check your connection and try again.");
+      return { phase: "idle" };
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't remove Phone a", "Couldn't remove the phone. Check your connection and try again."));
+    expect(screen.getByText("Phone a")).toBeTruthy();
+  });
+
+  it("lists again when the main process says the paired phones changed", async () => {
+    listed = [remote("a")];
+    render(<RemotesTab />);
+    await screen.findByText("Phone a");
+    listed = [];
+    act(() => listeners.get("remotes:changed")!({ payload: undefined }));
+    await vi.waitFor(() => expect(screen.queryByText("Phone a")).toBeNull());
+  });
+
+  it("says when the list cannot be loaded", async () => {
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "remotes_list") throw new Error("Couldn't load your paired phones. Check your connection and try again.");
+      return { phase: "idle" };
+    });
+    render(<RemotesTab />);
+    expect(await screen.findByText("Couldn't load your paired phones. Check your connection and try again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pair a remote" })).toBeTruthy();
   });
 });

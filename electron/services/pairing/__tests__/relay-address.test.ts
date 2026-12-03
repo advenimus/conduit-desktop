@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { relayBase, relayLinkUrl } from '../relay-address.js';
+import { relayBase, relayLinkUrl, relayRevokeUrl } from '../relay-address.js';
 
 describe('where the host reaches the relay', () => {
   it('is the backend address with /relay, over a secure WebSocket in production', () => {
@@ -24,5 +24,10 @@ describe('where the host reaches the relay', () => {
 
   it('names the host, the link and the role in the link address', () => {
     expect(relayLinkUrl('wss://backend.example/v1/relay', { host: 'h-1', link: 'l-2', role: 'host' })).toBe('wss://backend.example/v1/relay/link?host=h-1&link=l-2&role=host');
+  });
+
+  it('asks the relay over https (http on loopback) to cut a removed link', () => {
+    expect(relayRevokeUrl('wss://backend.example/v1/relay', 'l-2')).toBe('https://backend.example/v1/relay/revoke?link=l-2');
+    expect(relayRevokeUrl('ws://127.0.0.1:9123/v1/relay', 'l 2')).toBe('http://127.0.0.1:9123/v1/relay/revoke?link=l+2');
   });
 });

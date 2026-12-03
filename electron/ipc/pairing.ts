@@ -11,7 +11,7 @@ import { relayLinkUrl } from '../services/pairing/relay-address.js';
 import { RelayLink } from '../services/relay/relay-link.js';
 import { openRelaySocket } from '../services/relay/relay-socket.js';
 import { AppState } from '../services/state.js';
-import { syncRemoteLinks } from './remote-links.js';
+import { remotesChanged, syncRemoteLinks } from './remote-links.js';
 import { computerName, pairingDir, pairingLinks, pairingRelayBase } from './pairing-parts.js';
 
 export { DEV_RELAY_URL_ENV } from './pairing-parts.js';
@@ -44,7 +44,10 @@ function createService(state: AppState): PairingService {
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     emit: (view) => state.getMainWindow()?.webContents.send(PAIRING_CHANGED_EVENT, view),
-    onPaired: () => void syncRemoteLinks(),
+    onPaired: () => {
+      void syncRemoteLinks();
+      remotesChanged();
+    },
   });
 }
 
