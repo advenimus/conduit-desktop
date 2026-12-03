@@ -272,11 +272,21 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     return { chats: visible.sort((a, b) => b.updatedAt - a.updatedAt), damaged };
   };
 
+  /** The sealed marks of a chat as text; null when there are none or they cannot be read, so the chat is listed unmarked. */
+  const readMarks = (chatId: string): string | null => {
+    if (key === null || !exists(marksFile(chatId))) return null;
+    try {
+      return openLine(key, marksAadOf(chatId), fs.readFileSync(marksFile(chatId), 'utf8').trim());
+    } catch (err) {
+      console.warn(`${LOG} how a chat is marked could not be read; it is listed unmarked`, { name: errName(err) });
+      return null;
+    }
+  };
+
   const marksOf = (chatId: string): ChatMarks => {
     const known = marks.get(chatId);
     if (known) return known;
-    const raw = key && exists(marksFile(chatId)) ? openLine(key, marksAadOf(chatId), fs.readFileSync(marksFile(chatId), 'utf8').trim()) : null;
-    const read = parseMarks(raw);
+    const read = parseMarks(readMarks(chatId));
     marks.set(chatId, read);
     return read;
   };
@@ -288,7 +298,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
 
   /** Marks go to disk only beside a chat saved there; otherwise they are kept with the chat in memory. */
   const writeMarks = (chatId: string, set: ChatMarks): void => {
-    if (state !== 'saved' || !key || !exists(chatFile(chatId))) return;
+    if (key === null || !exists(chatFile(chatId))) return;
     try {
       writeAtomic(marksFile(chatId), `${sealLine(key, marksAadOf(chatId), JSON.stringify(set))}\n`);
     } catch (err) {
@@ -327,11 +337,11 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     heads.clear();
     const kept = [...held];
     held.clear();
-    for (const chatId of [...marks.keys()]) if (!headers.has(chatId)) marks.delete(chatId);
     for (const [chatId, events] of kept) {
       try {
         await writeEvents(headers.get(chatId) as SavedChatHeader, events);
-        writeMarks(chatId, marksOf(chatId));
+        const set = marks.get(chatId);
+        if (set) writeMarks(chatId, set);
       } catch (err) {
         console.warn(`${LOG} could not save a chat; chats are kept until the app quits`, { name: errName(err) });
         state = 'not_saved';

@@ -267,6 +267,17 @@ describe('the saved chats store', () => {
       expect(opened.mock.calls.map(([file]) => path.basename(String(file)))).toEqual([`${OTHER_CHAT}.chat`]);
     });
 
+    it('reads a chat again when it grew, even if the clock left its change time as it was', async () => {
+      const store = open();
+      await saved(store, [reply]);
+      const fixed = new Date(START);
+      fs.utimesSync(chatFile(), fixed, fixed);
+      await store.list(OWNER);
+      await store.append(CHAT, hello);
+      fs.utimesSync(chatFile(), fixed, fixed);
+      expect((await store.list(OWNER)).chats[0].title).toBe('Restart the web server on prod-web-1');
+    });
+
     it('names a chat with no message yet by nothing', async () => {
       const store = open();
       await saved(store, [{ type: 'notice', text: 'Version note' }]);
@@ -289,6 +300,7 @@ describe('the saved chats store', () => {
       await saved(store, [hello]);
       expect(await summary(store)).toEqual([['Restart the web server on prod-web-1', { pinned: false, archived: false, name: null }]]);
       expect(fs.existsSync(marksFile())).toBe(false);
+      expect(console.warn).not.toHaveBeenCalled();
     });
 
     it('keeps a pin, an archive and a new name across a restart, encrypted beside the chat', async () => {
@@ -348,6 +360,39 @@ describe('the saved chats store', () => {
       expect(fs.existsSync(marksFile())).toBe(false);
       await saved(store, [hello]);
       expect((await store.list(OWNER)).chats[0].marks.pinned).toBe(false);
+    });
+
+    it('keeps the marks in memory, and says so, when they cannot be written', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      fs.mkdirSync(marksFile());
+      expect(await store.mark(CHAT, OWNER, { pinned: true })).toEqual({ pinned: true, archived: false, name: null });
+      expect((await store.list(OWNER)).chats[0].marks.pinned).toBe(true);
+      expect(console.warn).toHaveBeenCalledWith('[chats] how a chat is marked could not be read; it is listed unmarked', { name: 'Error' });
+      expect(console.warn).toHaveBeenCalledWith('[chats] could not save how a chat is marked; it is kept until the app quits', { name: 'Error' });
+      expect((await open().list(OWNER)).chats[0].marks.pinned).toBe(false);
+    });
+
+    it('writes no marks file for a chat kept only in memory after its first write failed', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      fs.chmodSync(dir, 0o500);
+      await saved(store, [reply], OTHER_CHAT);
+      fs.chmodSync(dir, 0o700);
+      expect(await store.mark(OTHER_CHAT, OWNER, { pinned: true })).toEqual({ pinned: true, archived: false, name: null });
+      expect(fs.existsSync(marksFile(OTHER_CHAT))).toBe(false);
+    });
+
+    it('saves the marks of chats kept in memory when it starts over', async () => {
+      await saved(open(), [hello]);
+      secureStore.decryptFails = true;
+      const store = open();
+      await saved(store, [reply], OTHER_CHAT);
+      await store.mark(OTHER_CHAT, OWNER, { pinned: true, name: 'Kept' });
+      secureStore.decryptFails = false;
+      await store.startOver();
+      expect((await open().list(OWNER)).chats.map((c) => [c.title, c.marks.pinned])).toEqual([['Kept', true]]);
+      expect(fs.readdirSync(dir).filter((f) => f.endsWith('.marks'))).toEqual([`${OTHER_CHAT}.marks`]);
     });
 
     it('keeps marks in memory while chats cannot be saved', async () => {
@@ -450,7 +495,7 @@ describe('the saved chats store', () => {
       expect(fs.existsSync(chatFile())).toBe(false);
       await store.append(OTHER_CHAT, done);
       expect(await store.read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });
-      expect(await open().read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });
+      expect(await open().read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });      expect(console.warn).not.toHaveBeenCalledWith('[chats] could not save how a chat is marked; it is kept until the app quits', expect.anything());
     });
 
     it('starts over when the key file is gone, marks and all', async () => {

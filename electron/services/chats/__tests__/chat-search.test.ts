@@ -47,6 +47,20 @@ describe('searching saved chats', () => {
     expect(await search.search('terminal_read_pane', OWNER)).toEqual([]);
   });
 
+  it('searches only what the user and the agent said, each message apart, never notices or tool calls', async () => {
+    await chat(PRINTER, [
+      { type: 'user_message', text: 'alpha' },
+      { type: 'text_delta', text: 'beta' },
+      { type: 'notice', text: 'Version note zulu' },
+      { type: 'turn_ended', outcome: 'error', message: 'quebec failed' },
+    ]);
+    const search = createChatSearch(saved);
+    expect(await search.search('alpha beta', OWNER)).toEqual([PRINTER]);
+    expect(await search.search('alphabeta', OWNER)).toEqual([]);
+    expect(await search.search('zulu', OWNER)).toEqual([]);
+    expect(await search.search('quebec', OWNER)).toEqual([]);
+  });
+
   it("finds the user's own name for a chat", async () => {
     await saved.mark(PRINTER, OWNER, { name: 'Harbor Dental files' });
     expect(await createChatSearch(saved).search('harbor', OWNER)).toEqual([PRINTER]);
