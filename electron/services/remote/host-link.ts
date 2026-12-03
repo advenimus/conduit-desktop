@@ -146,7 +146,11 @@ export class HostLink {
   }
 
   private record(request: string, chatId: string | null, result: RemoteActionEntry['result'], errorCode: string | null, at: number): void {
-    this.deps.log({ remoteName: this.link.remoteName, request, chatId, result, errorCode, at, durationMs: this.deps.now() - at });
+    try {
+      this.deps.log({ remoteName: this.link.remoteName, request, chatId, result, errorCode, at, durationMs: this.deps.now() - at });
+    } catch (err) {
+      console.warn('[remote] could not write an action record', { name: err instanceof Error ? err.name : 'Error' });
+    }
   }
 
   private async outcome(request: RemoteRequest, generation: number): Promise<Outcome> {

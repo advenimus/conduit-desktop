@@ -69,10 +69,10 @@ export class MessageJoiner {
       return message;
     }
     const { of, i, n, data } = message;
-    if (!Number.isInteger(n) || !Number.isInteger(i) || typeof data !== 'string' || !BASE64_RE.test(data)) {
+    if (!Number.isInteger(n) || (n as number) < 1 || !Number.isInteger(i) || typeof data !== 'string' || !BASE64_RE.test(data)) {
       throw new RemoteWireError('a part is not well formed');
     }
-    const joining = this.joining ?? this.begin(of, n as number, i as number);
+    const joining = this.joining ?? this.begin(of, n as number);
     if (of !== joining.of || n !== joining.n || i !== joining.parts.length) throw new RemoteWireError('a part is out of order');
     joining.parts.push(Buffer.from(data, 'base64'));
     if (joining.parts.length < joining.n) return null;
@@ -82,9 +82,8 @@ export class MessageJoiner {
     return objectOf(whole);
   }
 
-  private begin(of: unknown, n: number, i: number): Joining {
-    if (i !== 0) throw new RemoteWireError('a part came with no first part');
-    if (n < 1 || n * PART_DATA_BYTES > this.maxBytes + PART_DATA_BYTES) throw new RemoteWireError('a message is larger than this side takes');
+  private begin(of: unknown, n: number): Joining {
+    if (n * PART_DATA_BYTES > this.maxBytes + PART_DATA_BYTES) throw new RemoteWireError('a message is larger than this side takes');
     this.joining = { of, n, parts: [] };
     return this.joining;
   }

@@ -43,22 +43,23 @@ function mapStrings(value: unknown, change: (text: string) => string): unknown {
 }
 
 function remoteQuestion(q: Question, scrub: ((text: string) => string) | null): RemoteQuestion {
-  let clean: (text: string) => string = (text) => (scrub ? scrub(maskSecrets(text)) : maskSecrets(text));
+  const clean = (text: string) => (scrub ? scrub(maskSecrets(text)) : maskSecrets(text));
+  let texts: Pick<RemoteQuestion, 'agentName' | 'detail'> & { chatName: string | null };
   try {
-    mapStrings([q.agent_name, q.chat?.name ?? null, q.detail], clean);
+    texts = { agentName: q.agent_name === null ? null : clean(q.agent_name), chatName: q.chat ? clean(q.chat.name) : null, detail: mapStrings(q.detail, clean) };
   } catch {
-    clean = () => WITHHELD;
+    texts = { agentName: q.agent_name === null ? null : WITHHELD, chatName: q.chat ? WITHHELD : null, detail: { type: q.detail.type } };
   }
   return {
     requestId: q.request_id,
     kind: q.kind,
     choices: q.choices,
     vault: { id: q.vault.id, name: q.vault.name },
-    agentName: q.agent_name === null ? null : clean(q.agent_name),
+    agentName: texts.agentName,
     selfDeclared: q.self_declared,
-    chat: q.chat ? { id: q.chat.id, name: clean(q.chat.name) } : null,
+    chat: q.chat ? { id: q.chat.id, name: texts.chatName as string } : null,
     mode: q.mode ?? null,
-    detail: mapStrings(q.detail, clean),
+    detail: texts.detail,
   };
 }
 

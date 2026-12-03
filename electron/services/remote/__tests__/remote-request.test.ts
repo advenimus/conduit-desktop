@@ -24,7 +24,7 @@ describe('requests from a paired phone', () => {
       request: { id: 'r-1', t: 'chat.start', start: { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'] }, text: 'go' },
     });
     const plain = parseRemoteRequest(req('chat.start', { provider: 'codex', text: 'go' }));
-    expect(plain).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.start', start: { provider: 'codex' }, text: 'go' } });
+    expect(plain).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.start', start: { provider: 'codex' }, text: 'go' } });
   });
 
   it('refuses any request the link does not carry, naming it so the phone can tell', () => {
@@ -54,16 +54,20 @@ describe('requests from a paired phone', () => {
     expect(bad('chat.read', null)).toMatchObject({ ok: false, error: { code: 'bad_request' } });
     expect(bad('chat.read', { chatId: '' })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No chat was named.' } });
     expect(bad('chat.read', { chatId: 'x'.repeat(101) })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
-    expect(bad('chat.read', { chatId: 'c', before: -1 })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(bad('chat.read', { chatId: 'x'.repeat(100) })).toMatchObject({ ok: true });
+    expect(bad('chat.read', { chatId: 'c', limit: 1 })).toMatchObject({ ok: true, request: { limit: 1 } });
+    expect(bad('chat.read', { chatId: 'c', before: -1 })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say where to read up to.' } });
     expect(bad('chat.read', { chatId: 'c', before: 1.5 })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
-    expect(bad('chat.read', { chatId: 'c', limit: 0 })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(bad('chat.read', { chatId: 'c', limit: 0 })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Read 1 to 200 events at a time.' } });
+    expect(bad('chat.read', { chatId: 'c', limit: 'ten' })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say how many events to read.' } });
     expect(bad('chat.read', { chatId: 'c', limit: READ_LIMIT_MAX + 1 })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
     expect(bad('chat.read', { chatId: 'c', limit: READ_LIMIT_MAX })).toMatchObject({ ok: true });
-    expect(bad('chat.watch', { chatId: 'c' })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(bad('chat.watch', { chatId: 'c' })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say where to watch from.' } });
     expect(bad('chat.watch', { chatId: 'c', from: '3' })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
     expect(bad('chat.send', { chatId: 'c', text: 5 })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'The message is empty.' } });
     expect(bad('chat.send', { chatId: 'c', text: '  ' })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'The message is empty.' } });
     expect(bad('chat.start', { provider: 'claude' })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'The message is empty.' } });
-    expect(bad('chats.list', 'x')).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(bad('chats.list', 'x')).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'The request is not well formed.' } });
+    expect(bad('chats.list', [1])).toMatchObject({ ok: false, error: { code: 'bad_request' } });
   });
 });

@@ -5,7 +5,7 @@
  * A handshake that does not check out is ignored and leaves an open session as it was.
  */
 
-import { FRAME_HANDSHAKE_ONE, FRAME_TRANSPORT, openFrame, parseFrame, sealFrame } from '../pairing/link-frame.js';
+import { FRAME_HANDSHAKE_ONE, openFrame, sealFrame } from '../pairing/link-frame.js';
 import { answerLinkHello } from '../pairing/link-handshake.js';
 import type { LinkRecord } from '../pairing/host-pairing.js';
 import type { Transport } from '../pairing/noise.js';
@@ -43,15 +43,8 @@ export class LinkSession {
   }
 
   receive(frame: Uint8Array): SessionStep {
-    let type: number;
-    try {
-      type = parseFrame(frame).type;
-    } catch {
-      return this.current ? this.ended() : NOTHING;
-    }
-    if (type === FRAME_HANDSHAKE_ONE) return this.hello(frame);
+    if (frame[0] === FRAME_HANDSHAKE_ONE) return this.hello(frame);
     if (!this.current) return NOTHING;
-    if (type !== FRAME_TRANSPORT) return this.ended();
     try {
       const message = this.current.joiner.take(openFrame(this.current.transport.receive, frame));
       return { ...NOTHING, messages: message ? [message] : [] };

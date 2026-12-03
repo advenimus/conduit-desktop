@@ -57,6 +57,15 @@ function setup() {
   let clock = 1000;
   const saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => (clock += 1) });
   const tap = savedEventTap(saved);
+  const listening = { count: 0 };
+  const onSaved: typeof tap.onSaved = (listener) => {
+    listening.count += 1;
+    const stop = tap.onSaved(listener);
+    return () => {
+      listening.count -= 1;
+      return stop();
+    };
+  };
   const lastMode = { value: 'full_auto' as unknown };
   const pending: Question[] = [];
   const scrub = { fn: ((text: string) => text.replaceAll('hunter2', '[secret]')) as ((text: string) => string) | null };
@@ -80,9 +89,9 @@ function setup() {
     questions: () => pending,
     hostName: () => 'Desk',
     openVaults: () => Object.entries(OPEN_VAULTS).map(([id, name]) => ({ id, name })),
-    onSaved: tap.onSaved,
+    onSaved,
   });
-  return { host, saved: tap.store, remote, lastMode, pending, scrub };
+  return { host, saved: tap.store, remote, lastMode, pending, scrub, listening };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, events: ChatEvent[], ownerId = 'user-1') {
@@ -129,7 +138,47 @@ describe('the chats a paired phone reaches', () => {
       throw new Error('vault gone');
     };
     const withheld = (await s.remote.list()).needsYou[0];
+    expect(withheld).toMatchObject({
+      agentName: '[not shown: could not be checked for secrets]',
+      chat: { id: ASKING, name: '[not shown: could not be checked for secrets]' },
+      detail: { type: 'tool_call' },
+    });
     expect(JSON.stringify(withheld)).not.toContain('echo');
+    s.pending.splice(0, 1, question({ agent_name: null }));
+    expect((await s.remote.list()).needsYou[0].agentName).toBeNull();
+  });
+
+  it('scrubs every text of a question, however deep, and keeps a missing agent name and mode missing', async () => {
+    const s = setup();
+    s.pending.push(
+      question({
+        chat: null,
+        agent_name: null,
+        mode: undefined,
+        detail: {
+          type: 'type_secret',
+          secrets: [{ secret_kind: 'credential', target_id: 'e1', target_name: 'db hunter2', owner_name: null, part: 'password' }],
+          destination: { kind: 'session', name: 'shell', connection_type: 'local', address: 'hunter2.example' },
+          count: 2,
+          final: true,
+        } as unknown as Question['detail'],
+      }),
+    );
+    const [q] = (await s.remote.list()).needsYou;
+    expect([q.agentName, q.chat, q.mode]).toEqual([null, null, null]);
+    expect(q.detail).toEqual({
+      type: 'type_secret',
+      secrets: [{ secret_kind: 'credential', target_id: 'e1', target_name: 'db [secret]', owner_name: null, part: 'password' }],
+      destination: { kind: 'session', name: 'shell', connection_type: 'local', address: '[secret].example' },
+      count: 2,
+      final: true,
+    });
+  });
+
+  it('shows a chat a restart stopped while it worked as paused', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('working'), { type: 'conversation', id: 'thread-1', model: null }, { type: 'text_delta', text: 'half' }]);
+    expect((await s.remote.list()).chats.map((c) => c.activity)).toEqual(['paused']);
   });
 
   it('reads a page of a chat, newest first by default, without its pictures', async () => {
@@ -150,6 +199,7 @@ describe('the chats a paired phone reaches', () => {
     await expect(s.remote.read(THEIRS, null, 10)).rejects.toBeInstanceOf(RemoteChatNotFound);
     await expect(s.remote.send(THEIRS, 'hi')).rejects.toBeInstanceOf(RemoteChatNotFound);
     await expect(s.remote.watch(THEIRS)).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(s.listening.count).toBe(0);
     await expect(s.remote.send('no-such-chat', 'hi')).rejects.toBeInstanceOf(RemoteChatNotFound);
     expect(s.host.send).not.toHaveBeenCalled();
     expect(s.host.resume).not.toHaveBeenCalled();
@@ -211,9 +261,11 @@ describe('the chats a paired phone reaches', () => {
     watch.listen((i, e) => got.push([i, e]));
     await s.saved.append(MINE, { type: 'tool_result', id: 't', output: 'o', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data: 'AA==' }] });
     await s.saved.append('9d2f3e45-0000-4a3c-9e55-2f0c1f6a7d10', said('other chat'));
-    expect(got).toEqual([[3, said('d')], [4, { type: 'tool_result', id: 't', output: 'o', isError: false }]]);
+    await s.saved.append(MINE, said('f'));
+    expect(got).toEqual([[3, said('d')], [4, { type: 'tool_result', id: 't', output: 'o', isError: false }], [5, said('f')]]);
     watch.stop();
+    expect(s.listening.count).toBe(0);
     await s.saved.append(MINE, said('e'));
-    expect(got).toHaveLength(2);
+    expect(got).toHaveLength(3);
   });
 });

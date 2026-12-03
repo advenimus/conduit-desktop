@@ -20,6 +20,9 @@ function world() {
   const { link, phoneKey } = pairedLink();
   const other = withId(pairedLink().link, '92da6d77-680c-573a-b61a-43a3d5e9c88c');
   const stored: Record<string, LinkRecord[]> = { 'user-a': [link, other], 'user-b': [] };
+  const listed: (string | null)[] = [];
+  const gate: { wait: Promise<void> | null } = { wait: null };
+  const failList = { next: false };
   const relays: FakeRelay[] = [];
   const state = { account: 'user-a' as string | null };
   const chats: RemoteChats = {
@@ -31,9 +34,20 @@ function world() {
     watch: vi.fn(),
   };
   const logged: unknown[] = [];
+  const sendFails = { on: false };
   const deps: HostLinksDeps = {
     account: () => state.account,
-    links: { list: async (account) => stored[account] ?? [] },
+    links: {
+      list: async (account) => {
+        listed.push(account);
+        await gate.wait;
+        if (failList.next) {
+          failList.next = false;
+          throw new Error('unreadable');
+        }
+        return stored[account] ?? [];
+      },
+    },
     openRelay: (opts) => {
       const relay: FakeRelay = {
         ...opts.events,
@@ -48,6 +62,7 @@ function world() {
           relay.started = true;
         },
         send: (frame) => {
+          if (sendFails.on) throw new Error('socket gone');
           relay.sent.push(Buffer.from(frame));
           return true;
         },
@@ -62,7 +77,21 @@ function world() {
   };
   const links = createHostLinks(deps);
   const running = () => relays.filter((r) => r.started && !r.stopped).map((r) => r.linkId).sort();
-  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running };
+  const relayOf = (linkId: string) => relays.filter((r) => r.linkId === linkId).at(-1)!;
+  async function connect(linkId = link.linkId) {
+    const relay = relayOf(linkId);
+    const phone = new RemotePhone(link, phoneKey);
+    relay.onFrame(phone.hello());
+    await vi.waitFor(() => expect(relay.sent.length).toBeGreaterThan(0));
+    phone.answer(relay.sent.splice(0)[0]);
+    return { relay, phone };
+  }
+  async function ask(c: { relay: FakeRelay; phone: RemotePhone }, t = 'chats.list') {
+    c.relay.onFrame(c.phone.request(t).frames[0]);
+    await new Promise((r) => setTimeout(r, 10));
+    return c.phone.read(c.relay.sent.splice(0));
+  }
+  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask };
 }
 
 describe("this computer's links to its paired phones", () => {
@@ -153,6 +182,7 @@ describe("this computer's links to its paired phones", () => {
     second.onState('stopped', 'replaced');
     await w.links.sync();
     expect(w.relays).toHaveLength(2);
+    expect(w.running()).toEqual([]);
   });
 
   it('tells every open session the chat list changed', async () => {
@@ -165,6 +195,118 @@ describe("this computer's links to its paired phones", () => {
     phone.answer(relay.sent.shift()!);
     w.links.changed();
     expect(phone.read(relay.sent)).toEqual([{ v: 1, t: 'chats.changed' }]);
+  });
+
+  it('opens a link again once it is kept again after being dropped', async () => {
+    const w = world();
+    await w.links.sync();
+    w.stored['user-a'] = [w.other];
+    await w.links.sync();
+    w.stored['user-a'] = [w.link, w.other];
+    await w.links.sync();
+    expect(w.running()).toEqual([w.link.linkId, w.other.linkId].sort());
+    expect(w.relays).toHaveLength(3);
+  });
+
+  it("serves the account the link was opened for: another account signed in here gets nothing until the links follow", async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    w.state.account = 'user-b';
+    expect(await w.ask(c)).toMatchObject([{ ok: false, error: { code: 'refused' } }]);
+    expect(w.chats.list).not.toHaveBeenCalled();
+  });
+
+  it("opens the same pairing anew for another account, with that account's own link", async () => {
+    const w = world();
+    w.stored['user-b'] = [w.link];
+    await w.links.sync();
+    w.state.account = 'user-b';
+    await w.links.sync();
+    expect(w.relays.filter((r) => r.linkId === w.link.linkId)).toHaveLength(2);
+    expect(w.running()).toEqual([w.link.linkId]);
+  });
+
+  it('opens a link the relay ended for good again after signing out and in', async () => {
+    const w = world();
+    await w.links.sync();
+    w.relayOf(w.link.linkId).onState('stopped', 'link');
+    w.state.account = null;
+    await w.links.sync();
+    w.state.account = 'user-a';
+    await w.links.sync();
+    expect(w.running()).toEqual([w.link.linkId, w.other.linkId].sort());
+  });
+
+  it('keeps a link that waits on the plan or a drop, or stopped for another reason, and does not open it twice', async () => {
+    const w = world();
+    await w.links.sync();
+    w.relayOf(w.link.linkId).onState('waiting', 'plan');
+    w.relayOf(w.other.linkId).onState('stopped');
+    await w.links.sync();
+    expect(w.running()).toEqual([w.link.linkId, w.other.linkId].sort());
+    expect(w.relays).toHaveLength(2);
+  });
+
+  it('keeps the session when the relay link opens or the phone comes up', async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    c.relay.onState('open');
+    c.relay.onPeer?.(true);
+    expect(await w.ask(c)).toMatchObject([{ ok: true }]);
+  });
+
+  it('does not let a relay link replaced since close the one that replaced it', async () => {
+    const w = world();
+    await w.links.sync();
+    const first = w.relayOf(w.link.linkId);
+    w.stored['user-a'] = [w.other];
+    await w.links.sync();
+    w.stored['user-a'] = [w.link, w.other];
+    await w.links.sync();
+    first.onState('stopped', 'replaced');
+    expect(w.running()).toContain(w.link.linkId);
+  });
+
+  it('asks for no links while signed out, and opens none for an account that signed out while they were read', async () => {
+    const w = world();
+    w.state.account = null;
+    await w.links.sync();
+    expect(w.listed).toEqual([]);
+    w.state.account = 'user-a';
+    let release!: () => void;
+    w.gate.wait = new Promise((r) => (release = r));
+    const syncing = w.links.sync();
+    await vi.waitFor(() => expect(w.listed).toEqual(['user-a']));
+    w.state.account = null;
+    release();
+    await syncing;
+    expect(w.relays).toHaveLength(0);
+  });
+
+  it('keeps going after the links could not be read once, saying only what kind of failure it was', async () => {
+    const w = world();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.failList.next = true;
+    await expect(w.links.sync()).rejects.toThrow('unreadable');
+    await w.links.sync();
+    expect(w.running()).toHaveLength(2);
+    expect(warn).toHaveBeenCalledWith('[remote] the links to paired phones could not be brought up to date', { name: 'Error' });
+    warn.mockRestore();
+  });
+
+  it('serves a new session after an answer could not be sent, saying only what kind of failure it was', async () => {
+    const w = world();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await w.links.sync();
+    const c = await w.connect();
+    w.sendFails.on = true;
+    await w.ask(c);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('[remote] a request from a paired phone failed', { name: 'Error' }));
+    w.sendFails.on = false;
+    expect(await w.ask(await w.connect())).toMatchObject([{ ok: true }]);
+    warn.mockRestore();
   });
 
   it('closes everything on stop', async () => {

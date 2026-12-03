@@ -115,6 +115,40 @@ describe("the host's side of a paired phone's chat link", () => {
     expect(w.logged.filter((e) => e.request === 'chat.send')).toHaveLength(2);
   });
 
+  it('forgets the oldest acted-on id only after 200 newer ones', async () => {
+    const w = world();
+    await w.connect();
+    await w.ask('chat.send', { chatId: 'c1', text: 'x' }, 'first');
+    for (let i = 0; i < 199; i++) await w.ask('chat.send', { chatId: 'c1', text: 'x' }, `n${i}`);
+    await w.ask('chat.send', { chatId: 'c1', text: 'x' }, 'first');
+    expect(w.chats.send).toHaveBeenCalledTimes(200);
+    await w.ask('chat.send', { chatId: 'c1', text: 'x' }, 'n199');
+    await w.ask('chat.send', { chatId: 'c1', text: 'x' }, 'first');
+    expect(w.chats.send).toHaveBeenCalledTimes(202);
+  });
+
+  it('takes a long message sent in parts, and ends the session on one over 1 MiB', async () => {
+    const w = world();
+    await w.connect();
+    const long = 'x'.repeat(200_000);
+    expect(await w.ask('chat.send', { chatId: 'c1', text: long }, 'long')).toMatchObject([{ re: 'long', ok: true }]);
+    expect(w.chats.send).toHaveBeenCalledWith('c1', long);
+    const tooLong = w.phone.request('chat.send', { chatId: 'c1', text: 'x'.repeat(1024 * 1024) });
+    for (const f of tooLong.frames.slice(0, -1)) await w.host.receive(f);
+    expect(w.host.open).toBe(true);
+    await w.host.receive(tooLong.frames.at(-1)!);
+    expect(w.host.open).toBe(false);
+    expect(w.chats.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a request it does not know by its name only when that is a short plain name', async () => {
+    const w = world();
+    await w.connect();
+    for (const t of ['Bad Name', `a${'b'.repeat(64)}`, 'x\nsession.take_over', 'chat.delete']) for (const f of w.phone.raw({ v: 1, id: 'k', t })) await w.host.receive(f);
+    for (const f of w.phone.raw({ v: 1, id: 'k', t: 7 })) await w.host.receive(f);
+    expect(w.logged.map((e) => e.request)).toEqual(['unknown', 'unknown', 'unknown', 'chat.delete', 'unknown']);
+  });
+
   it('reads again on a repeated read, which changes nothing', async () => {
     const w = world();
     await w.connect();
@@ -138,11 +172,29 @@ describe("the host's side of a paired phone's chat link", () => {
     expect((await w.ask('chat.send', { chatId: 'c1', text: 'x' }))[0]).toMatchObject({ ok: false, error: { code: 'failed', message: 'That is not an approval mode.' } });
     w.chats.send.mockRejectedValueOnce(Object.assign(new Error("EACCES: permission denied, open '/Users/sam/secret'"), { code: 'EACCES' }));
     expect((await w.ask('chat.send', { chatId: 'c1', text: 'x' }))[0]).toMatchObject({ ok: false, error: { code: 'failed', message: 'Something went wrong on this computer.' } });
+    w.chats.send.mockRejectedValueOnce(new Error(''));
+    expect((await w.ask('chat.send', { chatId: 'c1', text: 'x' }))[0]).toMatchObject({ ok: false, error: { code: 'failed', message: 'Something went wrong on this computer.' } });
     w.chats.send.mockRejectedValueOnce('not an error');
     expect((await w.ask('chat.send', { chatId: 'c1', text: 'x' }))[0]).toMatchObject({ ok: false, error: { code: 'failed', message: 'Something went wrong on this computer.' } });
     w.chats.read.mockRejectedValueOnce(new RemoteChatNotFound());
     expect((await w.ask('chat.read', { chatId: 'c9' }))[0]).toMatchObject({ ok: false, error: { code: 'not_found', message: 'This chat was not found.' } });
-    expect(w.logged.slice(0, 3).map((e) => e.errorCode)).toEqual(['FAILED', 'FAILED', 'FAILED']);
+    expect(w.logged.map((e) => [e.result, e.errorCode])).toEqual([
+      ['failed', 'FAILED'], ['failed', 'FAILED'], ['failed', 'FAILED'], ['failed', 'FAILED'], ['failed', 'NOT_FOUND'],
+    ]);
+  });
+
+  it('still answers when the action log cannot be written, saying only what kind of failure it was', async () => {
+    const w = world();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await w.connect();
+    const failing = new HostLink(w.link, { chats: w.chats, send: (f) => w.sent.push(...f), log: () => { throw new TypeError('disk'); }, signedIn: () => true, now: () => 1 });
+    await failing.receive(w.phone.hello());
+    w.phone.answer(w.take()[0]);
+    const req = w.phone.request('chats.list', undefined, 'q');
+    await failing.receive(req.frames[0]);
+    expect(w.phone.read(w.take())).toMatchObject([{ re: 'q', ok: true }]);
+    expect(warn).toHaveBeenCalledWith('[remote] could not write an action record', { name: 'TypeError' });
+    warn.mockRestore();
   });
 
   it('answers a request with no usable id with nothing, and logs it refused', async () => {
@@ -208,14 +260,26 @@ describe('watching a chat from the phone', () => {
     expect(watch.stop).toHaveBeenCalled();
   });
 
+  it('watches from the end, or from up to 200 events back', async () => {
+    const w = world();
+    await w.connect();
+    const events = Array.from({ length: 201 }, (_, i) => said(String(i)));
+    w.chats.watch.mockResolvedValueOnce(fakeWatch(events).watch);
+    expect((await w.ask('chat.watch', { chatId: 'c1', from: 201 }))[0]).toEqual({ v: 1, re: expect.any(String), ok: true, result: { total: 201 } });
+    w.chats.watch.mockResolvedValueOnce(fakeWatch(events).watch);
+    const back = await w.ask('chat.watch', { chatId: 'c1', from: 1 });
+    expect(back).toHaveLength(201);
+    expect(back.at(-1)).toMatchObject({ t: 'chat.event', index: 200 });
+  });
+
   it('refuses to watch from past the end, or from too far back, and stops that watch', async () => {
     const w = world();
     await w.connect();
     const ahead = fakeWatch([said('a')]);
     w.chats.watch.mockResolvedValueOnce(ahead.watch);
-    expect((await w.ask('chat.watch', { chatId: 'c1', from: 2 }))[0]).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect((await w.ask('chat.watch', { chatId: 'c1', from: 2 }))[0]).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'The chat has fewer events than that.' } });
     expect(ahead.watch.stop).toHaveBeenCalled();
-    const far = fakeWatch(Array.from({ length: 300 }, (_, i) => said(String(i))));
+    const far = fakeWatch(Array.from({ length: 201 }, (_, i) => said(String(i))));
     w.chats.watch.mockResolvedValueOnce(far.watch);
     expect((await w.ask('chat.watch', { chatId: 'c1', from: 0 }))[0]).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Read the chat first, then watch it from its end.' } });
     expect(far.watch.stop).toHaveBeenCalled();
@@ -249,6 +313,18 @@ describe('watching a chat from the phone', () => {
     expect(w.chats.watch).toHaveBeenCalledTimes(4);
     expect((await w.ask('chat.watch', { chatId: 'a', from: 0 }))[0]).toMatchObject({ ok: true });
     expect(watches[0].watch.stop).toHaveBeenCalled();
+    await w.ask('chat.unwatch', { chatId: 'b' });
+    expect((await w.ask('chat.unwatch', { chatId: 'not-watched' }))[0]).toMatchObject({ ok: true, result: {} });
+    expect((await w.ask('chat.watch', { chatId: 'e', from: 0 }))[0]).toMatchObject({ ok: true });
+  });
+
+  it('gives a new session its own four watches', async () => {
+    const w = world();
+    await w.connect();
+    w.chats.watch.mockImplementation(async () => fakeWatch([]).watch);
+    for (const id of ['a', 'b', 'c', 'd']) await w.ask('chat.watch', { chatId: id, from: 0 });
+    await w.connect();
+    for (const id of ['e', 'f', 'g', 'h']) expect((await w.ask('chat.watch', { chatId: id, from: 0 }))[0]).toMatchObject({ ok: true });
   });
 
   it('stops a watch that came back after its session ended', async () => {
