@@ -19,6 +19,7 @@ export interface ProviderStatus {
   signIn: ProviderSignIn;
   signInLabel: string;
   help: string | null;
+  ownKeyHelp: string | null;
   chatStart: { allowed: true; note?: string } | { allowed: false; message: string };
 }
 

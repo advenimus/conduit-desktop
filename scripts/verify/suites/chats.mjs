@@ -45,6 +45,7 @@ async function providerCheckOnStandIns(ctx) {
   const signedIn = { claude: await rowText(device, 'claude'), codex: await rowText(device, 'codex') };
   ctx.check(signedIn.claude.includes('Signed in with Claude subscription'), `Claude shows the Claude subscription: ${JSON.stringify(signedIn.claude)}`);
   ctx.check(!/<email>|<org id>|<organisation>|<user id>/.test(JSON.stringify(signedIn)), 'no email, organisation or user id is shown');
+  ctx.check(signedIn.claude.includes('`claude auth login --console`') && signedIn.codex.includes('codex login --with-api-key'), 'each provider says how to use your own API key in its own program');
   await ctx.shot(device, 'settings-ai-providers');
   await cancelSettings(device);
 

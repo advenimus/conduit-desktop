@@ -34,6 +34,20 @@ export function providerHelp(program: ProviderProgram, judgement: InstallJudgeme
   return null;
 }
 
+// Conduit never asks for, stores or passes on a provider key: the user signs the program itself in
+// with one, and the sign-in check then shows it as the active method.
+const OWN_KEY: Record<ProviderProgram, string> = {
+  claude: 'To use your own Anthropic API key instead, run `claude auth login --console` in a terminal.',
+  codex: 'To use your own OpenAI API key instead, run `printenv OPENAI_API_KEY | codex login --with-api-key` in a terminal where the key is set.',
+};
+
+/** How to switch the program to the user's own API key, or null when it is not usable or already on one. */
+export function ownKeyHelp(program: ProviderProgram, judgement: InstallJudgement, signIn: SignIn): string | null {
+  if (judgement === 'missing' || judgement === 'too-old') return null;
+  if (signIn.state === 'signed-in' && signIn.method === 'api-key') return null;
+  return `${OWN_KEY[program]} ${PROGRAM_NAMES[program]} keeps the key; Conduit never sees it.`;
+}
+
 export function chatStart(program: ProviderProgram, judgement: InstallJudgement, version: string | null): ChatStart {
   const name = PROGRAM_NAMES[program];
   const tested = TESTED_VERSIONS[program];
