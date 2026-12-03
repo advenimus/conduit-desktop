@@ -16,9 +16,8 @@ import { getDataDir, getEnvConfig } from '../services/env-config.js';
 import { getSocketPath } from '../ipc-server/server.js';
 import { getMcpServerPath } from '../services/agent-instructions.js';
 import {
-  approveAgentMcpServer,
+  getLaunchSpec,
   isKnownEngineType,
-  resolveLaunchCommand,
   writeProjectMcpFiles,
 } from '../services/ai/cli-harnesses.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
@@ -77,7 +76,7 @@ export function registerTerminalHandlers(): void {
         throw new Error(`Invalid engine type: ${engineType}`);
       }
 
-      const { command, args: launchArgs } = await resolveLaunchCommand(engineType);
+      const { command, args: launchArgs } = getLaunchSpec(engineType);
       const settings = readSettings();
       const { cwd, usedManagedAgentDir } = resolveAgentWorkingDir({
         engineType,
@@ -94,7 +93,6 @@ export function registerTerminalHandlers(): void {
           getSocketPath(),
           getEnvConfig().environment,
         );
-        await approveAgentMcpServer(cwd, engineType);
       }
 
       // Whether terminal chats need "Allow external agents" on is still an open owner decision.

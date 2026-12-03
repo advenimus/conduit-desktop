@@ -8,15 +8,7 @@
 
 // ── Engine types ────────────────────────────────────────────────────────────
 
-export type EngineType =
-  | 'claude-code'
-  | 'codex'
-  | 'grok'
-  | 'cursor'
-  | 'openclaw'
-  | 'gemini'
-  | 'copilot'
-  | 'opencode';
+export type EngineType = 'claude-code' | 'codex';
 
 // ── Session ─────────────────────────────────────────────────────────────────
 

@@ -441,7 +441,7 @@ agents via an MCP server. There is no built-in Conduit AI model. Users
 bring their own agent subscription.
 
 ### Engine Architecture
-- CLI engines: **Claude Code**, **Codex**, **Grok Build**, **Cursor Agent**, **OpenClaw**, **Gemini CLI**, **GitHub Copilot**, and **OpenCode**, each running under the user's own subscription
+- CLI engines: **Claude Code** and **Codex**, each running under the user's own subscription. Terminal agents Conduit hosted before are no longer offered: a user whose saved default engine was one of them gets Claude Code instead and sees a one-time notice naming the removed agent, with a button to Settings > AI to pick Codex
 - Engine selector in the chat panel header and Settings → AI with brand icons
 - Claude Agent SDK integration: async generator streaming with rich structured output
 - Codex App Server integration: JSON-RPC over stdin/stdout child process
@@ -460,14 +460,14 @@ bring their own agent subscription.
 
 ### CLI Agent Terminals
 - CLI agents always launch as native terminals (the rich chat interface and its toggle have been retired)
-- Up to 3 agents at once: the panel's + stacks a new agent pane (disabled at 3), panes split the height with draggable dividers, and with more than one open each pane has a header whose engine name switches that pane's engine (so Claude Code, Codex and Grok Build can run side by side; a switch restarts only that pane) and an X that ends its terminal. The top header's engine switcher and model button show only with one agent; with several it keeps just the +. New panes start with the focused pane's engine
-- Launch commands: `claude`, `codex`, `grok`, `cursor-agent` (Cursor; falls back to a verified `agent` binary), `openclaw tui --local`, `gemini`, `copilot`, `opencode`
+- Up to 3 agents at once: the panel's + stacks a new agent pane (disabled at 3), panes split the height with draggable dividers, and with more than one open each pane has a header whose engine name switches that pane's engine (so Claude Code and Codex can run side by side; a switch restarts only that pane) and an X that ends its terminal. The top header's engine switcher and model button show only with one agent; with several it keeps just the +. New panes start with the focused pane's engine
+- Launch commands: `claude`, `codex`
 - Working directory: explicit cwd, then Settings default, then `{userData}/conduit[-dev]/agent/{engine}/`
 - Configurable terminal font size
-- Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code, Codex, Gemini CLI, Grok Build and Cursor Agent read as a new line)
+- Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code and Codex read as a new line)
 - Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) open in the default app, with folders opening in Finder or Explorer. Scripts and apps (`.app`, `.sh`, `.command`, `.exe` and similar) are revealed in the file manager instead of run. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
 - Cmd/Ctrl + and - change the font size of just the focused agent pane (8 to 32 pt) and Cmd/Ctrl+0 returns it to the Terminal Font Size setting; the size survives an engine switch in that pane. With focus outside the agent panes the keys zoom the whole app as before (dev builds only, the zoom items live in the dev View menu)
-- MCP tool access: the agent connects to Conduit via the MCP server. Settings > AI includes an "MCP Server Setup" button that shows the setup command or config snippet for each supported CLI
+- MCP tool access: the agent connects to Conduit via the MCP server. Settings > AI includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
 - Managed agent directories get a project MCP config pointing at the running build's socket: `.mcp.json` for every CLI, plus `.cursor/mcp.json` for Cursor and `.codex/config.toml` for Codex (Codex loads it once the folder is trusted, and it overrides any global `conduit` entry)
 
 ### Tier System
@@ -568,7 +568,7 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 
 ### In-App Agent Instructions (Auto-Generated)
 - Auto-generates `CLAUDE.md` in the Claude Code agent working directory (`{userData}/conduit[-dev]/agent/claude-code/`) with MCP setup instructions and tool reference
-- Auto-generates `AGENTS.md` in the Codex, Grok, Cursor, Copilot, OpenCode, and OpenClaw agent directories, and `GEMINI.md` for Gemini CLI
+- Auto-generates `AGENTS.md` in the Codex agent directory
 - Scoped to Conduit-owned directories only — never written to the user's global `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or a custom working directory, so Conduit instructions never leak into unrelated projects
 - Managed sections written by builds up to v0.16.1 are stripped from the global files on launch (marker-based, user content preserved)
 - Marker-based sections (`<!-- conduit-managed-start/end -->`) preserve user content in existing files
@@ -737,7 +737,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Behavior
 - Default shell (bash, zsh, fish, etc.)
-- Default AI engine: icon grid for Claude Code, Codex, Grok Build, Cursor Agent, OpenClaw, Gemini CLI, GitHub Copilot, and OpenCode
+- Default AI engine: icon grid for Claude Code and Codex
 - Default working directory for agent sessions
 - Engine status indicators (available/unavailable with auth instructions)
 

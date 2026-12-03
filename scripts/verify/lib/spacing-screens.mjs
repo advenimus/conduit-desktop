@@ -184,7 +184,7 @@ async function panes(ctx, d, rec, env) {
   await sleep(1_500);
   await rec.shot('ai-panel', 'AI panel open beside the panes');
   await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await waitForText(d, 'GitHub Copilot');
+  await waitForText(d, 'Codex');
   await rec.shot('ai-engine-menu', 'AI panel engine menu open');
   await clickSelector(d, 'button[title="Switch engine for this session"]');
   await clickSelector(d, 'button[title="Toggle AI Panel"]');

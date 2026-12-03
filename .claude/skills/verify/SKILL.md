@@ -40,6 +40,7 @@ not fail the run (unless `--strict`).
 **smoke** (harness health)
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
 - `ipc-and-mcp`: in local mode an entry is created, renamed and deleted, and an MCP client on the device sees each change.
+- `removed-default-agent`: a saved default agent Conduit no longer hosts opens Claude Code, with a one-time notice naming it.
 
 **sync** (personal vault sync and device limits, `docs/MULTI_DEVICE_SYNC.md`)
 - `free-takeover-server`: on Free, device B opens a vault A has open, is offered a take-over, takes it and gets A's data; A is locked out and offered "Use here instead".

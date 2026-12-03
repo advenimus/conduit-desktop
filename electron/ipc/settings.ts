@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import { getDataDir } from '../services/env-config.js';
 import { getLocalNetworkStatus, localNetworkWarningsEnabled } from '../services/local-network.js';
 import type { EngineType } from '../services/ai/engines/engine.js';
-import { isKnownEngineType } from '../services/ai/cli-harnesses.js';
+import { savedDefaultEngine } from '../services/ai/removed-agents.js';
 import { clearRecentVaults, removeRecentVault, type RecentVaultDeps } from './recent-vaults.js';
 import { encodeStartupVaults, parseStartupVaults, type StoredStartup } from './startup-plan.js';
 import { applyAppearanceMigration, migrateAppearance, type AppearanceSettings } from '../services/appearance-migration.js';
@@ -127,6 +127,8 @@ export interface AppSettings {
   external_agents_notice_seen: boolean;
   // How external agents' calls are approved: one mode for every external agent
   external_agent_mode: ApprovalMode;
+  // The removed agent the saved default named, kept until the one-time notice about it has shown
+  removed_agent_notice: string | null;
 }
 
 const defaultSettings: AppSettings = {
@@ -165,6 +167,7 @@ const defaultSettings: AppSettings = {
   allow_external_agents: false,
   external_agents_notice_seen: true,
   external_agent_mode: EXTERNAL_AGENT_MODE_START,
+  removed_agent_notice: null,
 };
 
 export function settingsPath(): string {
@@ -230,9 +233,10 @@ export function readSettings(): AppSettings {
       delete (parsed as Record<string, unknown>).sidebar_mode;
     }
     parsed.startup_vault = encodeStartupVaults(parseStartupVaults(raw.startup_vault));
-    if (!isKnownEngineType(String(parsed.default_engine))) {
-      parsed.default_engine = 'claude-code';
-    }
+    const savedEngine = savedDefaultEngine(raw.default_engine ?? defaultSettings.default_engine);
+    parsed.default_engine = savedEngine.engine;
+    parsed.removed_agent_notice =
+      savedEngine.removedAgent ?? (typeof raw.removed_agent_notice === 'string' ? raw.removed_agent_notice : null);
     // Nested merge so files saved before a default existed still get it.
     if (raw.session_defaults_rdp && typeof raw.session_defaults_rdp === 'object' && !Array.isArray(raw.session_defaults_rdp)) {
       parsed.session_defaults_rdp = { ...HARDCODED_RDP_DEFAULTS, ...withoutStaleGatewayKeys(raw.session_defaults_rdp) };

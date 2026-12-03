@@ -30,96 +30,6 @@ function OpenAILogo({ size, className }: { size: number; className?: string }) {
   );
 }
 
-function GrokLogo({ size, className }: { size: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      aria-label="Grok"
-    >
-      <path d="M12 2.2l1.15 6.1 5.35-3.2-3.2 5.35 6.1 1.15-6.1 1.15 3.2 5.35-5.35-3.2L12 21.8l-1.15-6.1-5.35 3.2 3.2-5.35L2.6 12.4l6.1-1.15-3.2-5.35 5.35 3.2L12 2.2z" />
-    </svg>
-  );
-}
-
-function CursorLogo({ size, className }: { size: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      aria-label="Cursor"
-    >
-      <path d="M4 3.2l16.5 8.1c.7.35.7 1.35 0 1.7L13 16.1l-2.4 6.2c-.28.72-1.28.78-1.66.1L4 3.2z" />
-    </svg>
-  );
-}
-
-function OpenClawLogo({ size, className }: { size: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      aria-label="OpenClaw"
-    >
-      <path d="M12 4c1.4 0 2.6.8 3.2 2 .9-.4 2-.4 2.9.2 1.3.9 1.6 2.6.8 3.9-.3.4-.6.8-1 1.1 1.1.7 1.8 1.9 1.8 3.3 0 2.2-1.8 4-4 4H8.3c-2.2 0-4-1.8-4-4 0-1.4.7-2.6 1.8-3.3-.4-.3-.7-.7-1-1.1-.8-1.3-.5-3 .8-3.9.9-.6 2-.6 2.9-.2C9.4 4.8 10.6 4 12 4zm-3.2 7.2c-.7.3-1.3.9-1.5 1.7H12V8.4c-.8.2-1.5.7-1.9 1.4-.4.6-1.2.9-1.9.8.2-.5.3-1 .2-1.4h-.6zm6.4 0c.7.3 1.3.9 1.5 1.7H12V8.4c.8.2 1.5.7 1.9 1.4.4.6 1.2.9 1.9.8-.2-.5-.3-1-.2-1.4h.6z" />
-    </svg>
-  );
-}
-
-function GeminiLogo({ size, className }: { size: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      aria-label="Gemini"
-    >
-      <path d="M12 2c.4 3.8 2.2 6.6 6 7-3.8.4-5.6 3.2-6 7-.4-3.8-2.2-6.6-6-7 3.8-.4 5.6-3.2 6-7zm7.5 12.2c.2 1.7 1 3 2.7 3.3-1.7.2-2.5 1.6-2.7 3.3-.2-1.7-1-3-2.7-3.3 1.7-.2 2.5-1.6 2.7-3.3zM4.8 13.5c.15 1.2.7 2.1 1.9 2.3-1.2.15-1.75 1.1-1.9 2.3-.15-1.2-.7-2.1-1.9-2.3 1.2-.15 1.75-1.1 1.9-2.3z" />
-    </svg>
-  );
-}
-
-function CopilotLogo({ size, className }: { size: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      aria-label="GitHub Copilot"
-    >
-      <path d="M12 2a7 7 0 0 0-7 7v3.2c-1.7.8-3 2.6-3 4.8v2.5C2 21 3 22 4.5 22S7 21 7 19.5V17h10v2.5c0 1.5 1 2.5 2.5 2.5S22 21 22 19.5V17c0-2.2-1.3-4-3-4.8V9a7 7 0 0 0-7-7zm-3.2 9.2a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm6.4 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6z" />
-    </svg>
-  );
-}
-
-function OpenCodeLogo({ size, className }: { size: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      aria-label="OpenCode"
-    >
-      <path d="M8.2 4.5L2.5 12l5.7 7.5 1.8-1.4L5.7 12l4.3-5.6-1.8-1.9zm7.6 0l-1.8 1.9L18.3 12l-4.3 5.6 1.8 1.4L21.5 12 15.8 4.5z" />
-    </svg>
-  );
-}
-
 export default function EngineLogo({
   type,
   size = 16,
@@ -134,17 +44,5 @@ export default function EngineLogo({
       return <ClaudeLogo size={size} className={className} />;
     case "codex":
       return <OpenAILogo size={size} className={className} />;
-    case "grok":
-      return <GrokLogo size={size} className={className} />;
-    case "cursor":
-      return <CursorLogo size={size} className={className} />;
-    case "openclaw":
-      return <OpenClawLogo size={size} className={className} />;
-    case "gemini":
-      return <GeminiLogo size={size} className={className} />;
-    case "copilot":
-      return <CopilotLogo size={size} className={className} />;
-    case "opencode":
-      return <OpenCodeLogo size={size} className={className} />;
   }
 }
