@@ -56,23 +56,23 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           title={nameTitle(vault)}
           className="flex min-h-5 min-w-0 flex-1 items-start gap-1 rounded px-0.5 text-left enabled:hover:bg-hover disabled:cursor-default"
         >
-          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-ink-muted">
+          <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
             {expandable && (collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />)}
           </span>
-          <span data-cv-vault-lock-state="" className="mt-0.5 flex shrink-0" title={lockLabel} aria-label={lockLabel}>
+          <span data-cv-vault-lock-state="" className="flex size-5 shrink-0 items-center justify-center" title={lockLabel} aria-label={lockLabel}>
             {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
           </span>
           <span
             data-cv-vault-title=""
             className={cx(
-              "min-w-0 line-clamp-2 wrap-anywhere text-body font-semibold",
+              "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
               open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
             )}
           >
             {vault.name}
           </span>
         </button>
-        <div className="mt-0.5 flex shrink-0 items-center gap-1">
+        <div className="flex min-h-5 shrink-0 items-center gap-1">
           {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
           {/* Trust is not shown yet; the slot keeps the row's layout for it. */}
           <span data-cv-vault-trust="" className="contents" />

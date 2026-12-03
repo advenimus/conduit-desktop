@@ -1190,7 +1190,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       {!isFlatMode && (
         <div
           className={cx(
-            "h-6 mx-1 mt-1 rounded",
+            // In a vault's section the next section follows, so the drop strip stays thin until a drag nears it.
+            vault ? "mx-1 rounded" : "h-6 mx-1 mt-1 rounded",
+            vault && (dragOverRoot ? "h-6" : "h-2"),
             dragOverRoot && "bg-(--c-drop-bg) border border-dashed border-accent",
           )}
           onDragOver={(e) => {
