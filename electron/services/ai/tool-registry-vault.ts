@@ -14,3 +14,12 @@ export const LIST_VAULT_PARAM = {
   type: 'string',
   description: 'Only this vault: its id or name. Leave it out to cover every open vault.',
 };
+
+/** Typing tools: secret refs come from the session's own vault unless vault names another. */
+export const TYPING_VAULT_NOTE =
+  ' Secret refs come from the session\'s own vault; vault names another vault to type from, and Conduit always asks the user before typing a secret from another vault.';
+
+export const TYPING_VAULT_PARAM = {
+  type: 'string',
+  description: 'The vault the secret refs in the text come from: its id or name. Leave it out to use the vault the session was opened from.',
+};

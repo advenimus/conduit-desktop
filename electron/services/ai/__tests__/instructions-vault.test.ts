@@ -10,6 +10,9 @@ const VAULT_TOOLS = [
   'secret_create', 'secret_rotate', 'secret_commit', 'secret_discard', 'secret_capture', 'secret_reveal',
 ];
 
+const SESSION_VAULT_TOOLS = ['connection_open_entry', 'connection_list'];
+const TYPING_TOOLS = ['terminal_execute', 'terminal_send_keys', 'rdp_type', 'vnc_type', 'website_type', 'website_fill_input'];
+
 describe('agent instructions teach the vault parameter', () => {
   for (const [file, text] of [['CLAUDE.md', getExternalClaudeMd(OPTS)], ['AGENTS.md', getExternalAgentsMd(OPTS)]]) {
     it(`${file} explains how a call names its vault`, () => {
@@ -25,6 +28,20 @@ describe('agent instructions teach the vault parameter', () => {
         const line = text.split('\n').find((l) => l.startsWith(`- **${tool}**`));
         expect([tool, line]).toEqual([tool, expect.stringMatching(/vault \(its id or name|vault names one/)]);
       }
+    });
+
+    it(`${file} says how sessions name their vault`, () => {
+      for (const tool of SESSION_VAULT_TOOLS) {
+        const line = text.split('\n').find((l) => l.startsWith(`- **${tool}**`));
+        expect([tool, line]).toEqual([tool, expect.stringMatching(/vault \(its id or name|vault names one/)]);
+      }
+      for (const tool of TYPING_TOOLS) {
+        const line = text.split('\n').find((l) => l.startsWith(`- **${tool}**`));
+        expect([tool, line]).toEqual([tool, expect.stringMatching(/session's own vault/)]);
+      }
+      expect(text).toMatch(/connection_list.*vault/);
+      expect(text).toMatch(/WRONG_VAULT/);
+      expect(text).toMatch(/always asks/i);
     });
   }
 });

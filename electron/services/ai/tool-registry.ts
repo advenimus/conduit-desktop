@@ -9,7 +9,7 @@
 
 import type { AppState } from '../state.js';
 import { KB_AND_SECRET_TOOLS } from './tool-registry-kb.js';
-import { EVERY_VAULT_NOTE, LIST_VAULT_PARAM, ONE_VAULT_NOTE, VAULT_PARAM } from './tool-registry-vault.js';
+import { EVERY_VAULT_NOTE, LIST_VAULT_PARAM, ONE_VAULT_NOTE, TYPING_VAULT_NOTE, TYPING_VAULT_PARAM, VAULT_PARAM } from './tool-registry-vault.js';
 
 // ── Registry types ──────────────────────────────────────────────────────────
 
@@ -39,12 +39,13 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     description:
       'Run a shell command (or multi-line script) in a terminal session and wait for it to finish. Returns the exit ' +
       'code and plain-text output; heredocs, quotes and comments run as written, and cd/exported variables persist. ' +
-      'POSIX shells and PowerShell. One command at a time per session; avoid pagers and interactive prompts.',
+      'POSIX shells and PowerShell. One command at a time per session; avoid pagers and interactive prompts.' + TYPING_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
         connection_id: { type: 'string', description: 'UUID of the connection/session' },
         command: { type: 'string', description: 'Command or multi-line script to run' },
+        vault: TYPING_VAULT_PARAM,
         timeout_ms: { type: 'number', description: 'Maximum wait in milliseconds (default: 30000, max: 600000)' },
         shell: {
           type: 'string',
@@ -78,12 +79,13 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     name: 'terminal_send_keys',
     description:
       'Send keystrokes to a terminal session (\\r = Enter, \\x03 = Ctrl+C, \\e = Escape, \\x1b[A = arrow up) to answer ' +
-      'prompts or drive REPLs and full-screen programs. Set wait_ms to get the program\'s response in the same call.',
+      'prompts or drive REPLs and full-screen programs. Set wait_ms to get the program\'s response in the same call.' + TYPING_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
         connection_id: { type: 'string', description: 'UUID of the connection/session' },
         keys: { type: 'string', description: 'Keys to send (supports \\r, \\n, \\t, \\e, \\xHH escapes)' },
+        vault: TYPING_VAULT_PARAM,
         wait_ms: { type: 'number', description: 'Wait up to this long for output and return it (default: 0)' },
       },
       required: ['connection_id', 'keys'],
@@ -93,6 +95,7 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
       session_id: args.connection_id as string,
       data: Array.from(Buffer.from(args.keys as string)),
       wait_ms: (args.wait_ms as number | undefined) ?? 0,
+      ...(args.vault === undefined ? {} : { vault: args.vault }),
     }),
   },
   {
@@ -115,9 +118,9 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   {
     name: 'connection_list',
     description:
-      'List all connections (active and saved). Each entry includes id (session ID for terminal/RDP/VNC tools) and entry_id (vault entry ID for entry_info, entry_update_notes, entry_edit_notes, document_read tools). ' +
-      'Active sessions have an owner: "you", "other_agent" (another AI agent is working in it; do not use it) or "free".',
-    parameters: { type: 'object', properties: {}, required: [] },
+      'List all connections (active and saved). Each entry includes id (session ID for terminal/RDP/VNC tools) and entry_id (vault entry ID for entry_info, entry_update_notes, entry_edit_notes, document_read tools; null for a session of no entry). ' +
+      'Active sessions have an owner: "you", "other_agent" (another AI agent is working in it; do not use it) or "free".' + EVERY_VAULT_NOTE,
+    parameters: { type: 'object', properties: { vault: LIST_VAULT_PARAM }, required: [] },
     ipcType: 'ConnectionList',
   },
   {
@@ -149,10 +152,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
       'Open a saved connection from the vault by its entry_id. Host, port, and credentials are resolved ' +
       'from the saved entry server-side. Works for ssh, rdp, and vnc entries. Get entry_id values from ' +
       'connection_list, entry_list, or entry_search. SSH always opens a new session of your own; RDP and VNC ' +
-      'return the entry\'s open session when no other agent is using it, and fail with SESSION_IN_USE when one is.',
+      'return the entry\'s open session when no other agent is using it, and fail with SESSION_IN_USE when one is.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'Vault entry ID of the saved ssh/rdp/vnc connection to open' },
         ssh_auth_method: { type: 'string', description: 'Optional SSH auth method override: "key" or "password"' },
       },
@@ -315,12 +319,13 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_type',
-    description: 'Type text in a web session at the currently focused element',
+    description: 'Type text in a web session at the currently focused element.' + TYPING_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
         connection_id: { type: 'string', description: 'UUID of the web session' },
         text: { type: 'string', description: 'Text to type' },
+        vault: TYPING_VAULT_PARAM,
       },
       required: ['connection_id', 'text'],
     },
@@ -439,13 +444,14 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'website_fill_input',
-    description: 'Fill an input field by CSS selector. Sets value with native setter + dispatches input/change events for React/Vue/Angular compatibility.',
+    description: 'Fill an input field by CSS selector. Sets value with native setter + dispatches input/change events for React/Vue/Angular compatibility.' + TYPING_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
         connection_id: { type: 'string', description: 'UUID of the web session' },
         selector: { type: 'string', description: 'CSS selector of the input element' },
         value: { type: 'string', description: 'Value to set on the input' },
+        vault: TYPING_VAULT_PARAM,
       },
       required: ['connection_id', 'selector', 'value'],
     },
@@ -635,12 +641,13 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'rdp_type',
-    description: 'Type text in an RDP session',
+    description: 'Type text in an RDP session.' + TYPING_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
         connection_id: { type: 'string', description: 'UUID of the RDP session' },
         text: { type: 'string', description: 'Text to type' },
+        vault: TYPING_VAULT_PARAM,
         delay_ms: { type: 'number', description: 'Delay between keystrokes in ms (default: 0)' },
       },
       required: ['connection_id', 'text'],
@@ -931,12 +938,13 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'vnc_type',
-    description: 'Type text in a VNC session',
+    description: 'Type text in a VNC session.' + TYPING_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
         connection_id: { type: 'string', description: 'UUID of the VNC session' },
         text: { type: 'string', description: 'Text to type' },
+        vault: TYPING_VAULT_PARAM,
       },
       required: ['connection_id', 'text'],
     },
