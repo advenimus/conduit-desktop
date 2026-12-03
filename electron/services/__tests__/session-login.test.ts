@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loginForWindow, loginStaysInMain, sessionLogin, type LoginVault } from '../session-login.js';
+import { loginForWindow, loginStaysInMain, openingAddress, openingLogin, sessionLogin, type LoginVault } from '../session-login.js';
 
 function vault(): LoginVault & { asked: string[] } {
   const asked: string[] = [];
@@ -85,5 +85,42 @@ describe('what the window sees of an entry\'s login', () => {
 
   it('keeps the login in the main process for SSH and RDP only', () => {
     expect(['ssh', 'rdp', 'vnc', 'web', 'credential'].filter(loginStaysInMain)).toEqual(['ssh', 'rdp']);
+  });
+});
+
+describe('where and as whom a checked session opens', () => {
+  const entries = [
+    { id: 'web1', entry_type: 'ssh', created_at: '2026-01-01', host: 'web1.lan', port: 2222 },
+    { id: 'bare', entry_type: 'ssh', created_at: '2026-01-02', host: null, port: null },
+  ];
+  const checked = (entryId: string | null) => ({
+    origin: { vault: { kind: 'personal' as const, vaultId: 'lin-A' }, entryId, openedBy: { kind: 'manual' as const } },
+    vault: { ...vault(), getEntryMeta: (id: string) => entries.find((e) => e.id === id)!, listEntries: () => entries },
+  });
+  const quick = { origin: { vault: null, entryId: null, openedBy: { kind: 'manual' as const } }, vault: null };
+  const limit = (max: number) => ({ authService: { getAuthState: () => ({ authMode: 'cloud', profile: { tier: { features: { max_connections: max } } } }) } });
+
+  it("connects to the entry's saved address, not one the window sends", () => {
+    expect(openingAddress(checked('web1'), { host: 'elsewhere', port: 1 }, 22)).toEqual({ host: 'web1.lan', port: 2222 });
+  });
+
+  it('connects to the typed address for a quick connect, on the default port when none is typed', () => {
+    expect(openingAddress(quick, { host: 'typed.lan' }, 3389)).toEqual({ host: 'typed.lan', port: 3389 });
+    expect(openingAddress(checked(null), { host: 'typed.lan', port: 2200 }, 22)).toEqual({ host: 'typed.lan', port: 2200 });
+  });
+
+  it('refuses when there is no host', () => {
+    expect(() => openingAddress(checked('bare'), { host: 'elsewhere' }, 22)).toThrow('There is no host to connect to.');
+    expect(() => openingAddress(quick, {}, 22)).toThrow('There is no host to connect to.');
+  });
+
+  it('refuses an entry the plan has locked, and reads the login of one it has not', () => {
+    expect(() => openingLogin(limit(1), checked('bare'), null, {})).toThrow('This entry is locked.');
+    expect(openingLogin(limit(1), checked('web1'), null, {})).toStrictEqual({ username: 'ana', password: 'entry-pw', domain: 'CORP' });
+  });
+
+  it('reads a stored login picked for a quick connect, which no plan lock covers', () => {
+    expect(openingLogin(limit(0), checked(null), 'cred-1', { password: 'typed' })).toMatchObject({ username: 'admin', password: 'picked-pw' });
+    expect(openingLogin(limit(0), quick, null, { password: 'typed' })).toStrictEqual({ password: 'typed' });
   });
 });

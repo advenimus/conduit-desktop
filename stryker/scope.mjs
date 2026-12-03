@@ -110,6 +110,8 @@ export const securityParts = [
   'electron/ipc/trust-end-signals.ts',
   'electron/ipc/trust-review.ts',
   'electron/services/sync/app-sync-facts.ts',
+  'electron/services/session-login.ts',
+  'electron/services/autotype/login-steps.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

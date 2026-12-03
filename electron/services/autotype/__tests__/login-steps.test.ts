@@ -21,6 +21,8 @@ describe("the keys typed for an entry's login", () => {
     expect(() => loginSteps({ username: 'ana' }, 'password')).toThrow('No password available');
     expect(() => loginSteps({ password: 'pw-1' }, 'username_tab_password')).toThrow('No username available');
     expect(() => loginSteps({ username: 'ana' }, 'username_tab_password')).toThrow('No password available');
+    expect(() => loginSteps({ username: '', password: 'pw-1' }, 'username')).toThrow('No username available');
+    expect(() => loginSteps({ username: 'ana', password: '' }, 'password')).toThrow('No password available');
   });
 
   it('refuses an unknown choice of what to type', () => {

@@ -1,6 +1,10 @@
 // Many terminal tabs: the browser's WebGL context limit, idle cost, and sizes of tabs in the back.
 
+import net from 'node:net';
 import path from 'node:path';
+import { startRecordingSsh } from '../lib/recording-ssh.mjs';
+import { openEntry, withStores } from '../lib/restyle-data.mjs';
+import { secretCalls, secretHits, watchForSecrets } from '../lib/secret-watch.mjs';
 
 const PASSWORD = 'verify-terminals-pw-1';
 const TABS = 25;
@@ -94,6 +98,91 @@ async function manyTabs(ctx) {
   await agent.close();
 }
 
+const SSH_PW = 'verify-ssh-entry-pw-7Kq';
+const PICKED_PW = 'verify-picked-login-pw-3Zx';
+const OTHER_PW = 'verify-ssh-other-pw-9Wd';
+const RDP_PW = 'verify-rdp-entry-pw-5Mv';
+
+/** A TCP port that takes a connection and drops it at once, so an RDP open fails fast after its login is read. */
+async function droppingPort(ctx) {
+  const server = net.createServer((socket) => socket.destroy());
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  ctx.run.onCleanup('stop the RDP stand-in port', () => new Promise((resolve) => server.close(() => resolve())));
+  return server.address().port;
+}
+
+function sessionOf(device, entryId) {
+  return withStores(device, (id, s) => {
+    const found = s.session.getState().sessions.find((x) => x.entryId === id);
+    return found ? { id: found.id, type: found.type, status: found.status, error: found.error ?? null } : null;
+  }, entryId);
+}
+
+function connected(ctx, device, entryId, label) {
+  return ctx.waitFor(async () => {
+    const s = await sessionOf(device, entryId);
+    return s?.status === 'connected' ? s : null;
+  }, { timeoutMs: 20_000, intervalMs: 250, label });
+}
+
+/** SSH and RDP entries open, type and are read from the vault in the main process; the window never receives their passwords. */
+async function loginsStayInMain(ctx) {
+  const { flows, ui } = ctx;
+  const ssh = await startRecordingSsh({ passwordOnly: true });
+  ctx.run.onCleanup('stop the recording SSH server', () => ssh.close());
+  const rdpPort = await droppingPort(ctx);
+  const device = await ctx.launchDevice('lg');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, path.join(ctx.cloudDir, 'Logins.conduit'), PASSWORD);
+
+  const own = await flows.addEntry(device, { name: 'own-login', host: '127.0.0.1', port: ssh.port, username: 'verify', password: SSH_PW });
+  const picked = await flows.addEntry(device, { name: 'picked login', entry_type: 'credential', host: null, port: null, username: 'picked', password: PICKED_PW });
+  const other = await flows.addEntry(device, { name: 'other-login', host: '127.0.0.1', port: ssh.port, username: 'other', password: OTHER_PW });
+  const rdp = await flows.addEntry(device, { name: 'rdp-login', entry_type: 'rdp', host: '127.0.0.1', port: rdpPort, username: 'verify', password: RDP_PW });
+  ctx.step(`two SSH entries, a stored login and an RDP entry, each with its own password; SSH on ${ssh.port}, RDP stand-in on ${rdpPort}`);
+
+  const watching = await watchForSecrets(ui, device, [SSH_PW, PICKED_PW, OTHER_PW, RDP_PW]);
+  ctx.check(watching.ok, 'the main process IPC can be watched');
+  ctx.step(`watching ${watching.channels} IPC channels: every call from the window, every answer and every message to it`);
+
+  await openEntry(device, own.id);
+  const ownTab = await connected(ctx, device, own.id, 'the SSH entry connects');
+  ctx.checkEqual(ssh.logins().map((l) => [l.username, l.password === SSH_PW]), [['verify', true]], "the server got the entry's own login, read from the vault");
+  ctx.step('an SSH entry opened from ids signed in with its own password');
+
+  await withStores(device, (ids, s) => void s.entry.getState().openEntryWithCredential(ids[0], ids[1]), [other.id, picked.id]);
+  await connected(ctx, device, other.id, 'the SSH entry opened with the stored login connects');
+  const last = ssh.logins().at(-1);
+  ctx.check(last?.username === 'picked' && last?.password === PICKED_PW, 'the server got the stored login the user picked, read from the vault');
+  ctx.step('an SSH entry opened with a stored login signed in with that login');
+
+  await ui.invoke(device, 'entry_type_login', { id: own.id, fields: 'password', sessionId: ownTab.id, sessionType: 'ssh' });
+  await ctx.waitFor(() => ssh.received().includes(SSH_PW), { timeoutMs: 10_000, label: 'the typed password reaches the server' });
+  ctx.step("typing the entry's password into its tab reached the server from the main process");
+
+  const shown = await ui.invoke(device, 'entry_resolve_credential', { id: own.id });
+  ctx.check(shown?.username === 'verify' && shown?.password === null && shown?.has_password === true, `the window sees who signs in and that there is a password: ${JSON.stringify(shown)}`);
+
+  await openEntry(device, rdp.id);
+  const rdpEnd = await ctx.waitFor(async () => {
+    const s = await sessionOf(device, rdp.id);
+    return s && s.status !== 'connecting' ? s : null;
+  }, { timeoutMs: 45_000, intervalMs: 500, label: 'the RDP open ends at the stand-in port' });
+  ctx.step(`the RDP entry opened from ids; the stand-in dropped it (${rdpEnd.status}: ${rdpEnd.error ?? 'no error'})`);
+
+  const calls = await secretCalls(ui, device);
+  for (const channel of ['ssh_session_create', 'rdp_connect', 'entry_type_login', 'entry_resolve_credential']) {
+    ctx.check(calls.includes(channel), `the watch saw ${channel}`);
+  }
+  ctx.checkEqual(await secretHits(ui, device), [], 'no call from the window, no answer to it and no message to it held an SSH or RDP password');
+  await ctx.shot(device, 'ssh-rdp-logins');
+
+  // The watch itself: an answer that does hold a password is seen. The entry editor reads the whole entry.
+  await ui.invoke(device, 'entry_get_full', { id: own.id });
+  ctx.checkEqual(await secretHits(ui, device), ['answer to entry_get_full (secret 1)'], 'the watch sees a password in an answer that holds it');
+  ctx.step('the window never received an SSH or RDP password while opening, typing or reading who signs in');
+}
+
 export default {
   id: 'terminals',
   title: 'Terminal tabs',
@@ -103,6 +192,12 @@ export default {
       title: `${TABS} terminal tabs: each draws when brought to the front, idle stays cheap, and a shell in a tab in the back keeps its size`,
       needsBackend: false,
       run: manyTabs,
+    },
+    {
+      id: 'logins-stay-in-main',
+      title: 'SSH and RDP entries open from ids: the main process reads each login from the vault, signs in, types it, and the window never receives an SSH or RDP password',
+      needsBackend: false,
+      run: loginsStayInMain,
     },
   ],
 };

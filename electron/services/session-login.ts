@@ -99,6 +99,8 @@ export function openingLogin<V extends EntryLoginVault>(
   return sessionLogin(opening.vault, { entryId, credentialId }, typed);
 }
 
+export const NO_HOST_MESSAGE = 'There is no host to connect to.';
+
 /** Where a session connects: an entry's own saved address, or what the user typed for a quick connect. */
 export function openingAddress<V extends EntryLoginVault>(
   opening: CheckedOpening<V>,
@@ -107,7 +109,8 @@ export function openingAddress<V extends EntryLoginVault>(
 ): { host: string; port: number } {
   const entryId = opening.origin.entryId;
   const from = opening.vault !== null && entryId !== null ? opening.vault.getEntryMeta(entryId) : typed;
-  return { host: from.host ?? '', port: from.port ?? defaultPort };
+  if (!from.host) throw new Error(NO_HOST_MESSAGE);
+  return { host: from.host, port: from.port ?? defaultPort };
 }
 
 /** Entry types whose login is used only in the main process: the window never receives its password or key. */
