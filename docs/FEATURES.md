@@ -806,6 +806,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Inline folder creation
 - The vault menu (open a vault file, create a vault, team vaults, lock the vault in front) opens from the folder button in the header
 - A trust badge slot sits beside each vault's name, empty until trust arrives
+- When the personal vault in front unlocks by itself at start on this computer, its padlock says so on hover ("Unlocks automatically on this computer")
 - **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars and the AI panel header, on the same bar color; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault menu shares the popup menu look (24px rows, 8px-radius panel)
 
 ### Tab Bar
