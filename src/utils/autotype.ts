@@ -31,7 +31,6 @@ export function getTypeableActiveSession(): Session | null {
 
 const AUTOTYPE_DELAY_MS = 2000;
 const GLOBAL_AUTOTYPE_DELAY_MS = 3000;
-const INTER_STEP_DELAY_MS = 100;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,32 +62,6 @@ async function typeTextInSession(session: Session, text: string): Promise<void> 
   }
 }
 
-/** Send a Tab keystroke to a specific session. */
-async function sendTabToSession(session: Session): Promise<void> {
-  const sessionId = session.id;
-
-  switch (session.type) {
-    case "rdp":
-      await invoke("rdp_send_key", { sessionId, key: "Tab" });
-      break;
-    case "ssh":
-    case "local_shell":
-      await invoke("terminal_write", {
-        sessionId,
-        data: [0x09],
-      });
-      break;
-    case "vnc":
-      await invoke("vnc_send_key", { sessionId, key: "Tab" });
-      break;
-    case "web":
-      await invoke("web_session_send_key", { sessionId, key: "Tab" });
-      break;
-    default:
-      throw new Error(`Unsupported session type: ${session.type}`);
-  }
-}
-
 /**
  * Type text into the currently active session after a 2-second delay,
  * giving the user time to click into the target field.
@@ -111,30 +84,6 @@ export async function typeIntoActiveSession(text: string): Promise<void> {
   await typeTextInSession(currentSession, text);
 }
 
-/**
- * Type username, send Tab, then type password into the active session
- * after a 2-second delay. Throws if no typeable session is active.
- */
-export async function typeUsernameTabPassword(username: string, password: string): Promise<void> {
-  const session = getTypeableActiveSession();
-  if (!session) {
-    throw new Error("No active typeable session");
-  }
-
-  await delay(AUTOTYPE_DELAY_MS);
-
-  const currentSession = getTypeableActiveSession();
-  if (!currentSession) {
-    throw new Error("Session closed during auto-type delay");
-  }
-
-  await typeTextInSession(currentSession, username);
-  await delay(INTER_STEP_DELAY_MS);
-  await sendTabToSession(currentSession);
-  await delay(INTER_STEP_DELAY_MS);
-  await typeTextInSession(currentSession, password);
-}
-
 // ── Global auto-type (types into any external OS window) ─────────────────
 
 /**
@@ -146,11 +95,3 @@ export async function globalTypeText(text: string): Promise<void> {
   await invoke("autotype:global_type", { text });
 }
 
-/**
- * Type username, send Tab, then type password into the focused OS window
- * after a 3-second delay.
- */
-export async function globalTypeUsernameTabPassword(username: string, password: string): Promise<void> {
-  await delay(GLOBAL_AUTOTYPE_DELAY_MS);
-  await invoke("autotype:global_type_sequence", { username, password });
-}

@@ -13,6 +13,8 @@ vi.hoisted(() => {
 });
 
 vi.mock("../../sync/EntryConflictInline", () => ({ default: () => null }));
+const copyEntryPassword = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../lib/entryLogin", () => ({ copyEntryPassword }));
 
 const api = vi.hoisted(() => ({ checkReachability: vi.fn(), historyForEntry: vi.fn() }));
 vi.mock("../../../lib/dashboardApi", () => ({ dashboardApi: api }));
@@ -32,7 +34,9 @@ const updateEntry = vi.fn();
 const openEntry = vi.fn();
 
 async function setup(meta: EntryMeta = SSH, full: Partial<EntryFull> = {}) {
-  const credential: ResolvedCredential = { source: "inline", username: "admin", password: "s3cret" } as ResolvedCredential;
+  // As the main process answers: an SSH or RDP entry's login comes without its password.
+  const hidden = meta.entry_type === "ssh" || meta.entry_type === "rdp";
+  const credential = { source: "inline", username: "admin", password: hidden ? null : "s3cret", has_password: true } as ResolvedCredential;
   useEntryStore.setState({
     entries: [meta],
     openEntry,
@@ -105,9 +109,22 @@ describe("EntryDashboard (restyle)", () => {
     expect(screen.getByRole("tab", { name: "Notes" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Knowledge" })).toBeInTheDocument();
     expect(screen.getByText("10.0.0.5:22")).toBeInTheDocument();
-    for (const title of ["Copy host", "Copy username", "Reveal password", "Copy password", "Password history"]) {
+    for (const title of ["Copy host", "Copy username", "Copy password", "Password history"]) {
       expect(screen.getByTitle(title)).toHaveClass("size-5");
     }
+  });
+
+  it("never shows an SSH or RDP password: the main process copies it", async () => {
+    await setup();
+    expect(screen.queryByTitle("Reveal password")).toBeNull();
+    expect(screen.queryByText("s3cret")).toBeNull();
+    fireEvent.click(screen.getByTitle("Copy password"));
+    expect(copyEntryPassword).toHaveBeenCalledWith("e1");
+  });
+
+  it("reveals a website entry's password on request", async () => {
+    await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example", username: "admin" }));
+    expect(screen.getByTitle("Reveal password")).toHaveClass("size-5");
     fireEvent.click(screen.getByTitle("Reveal password"));
     expect(screen.getByText("s3cret")).toBeInTheDocument();
     expect(screen.getByTitle("Hide password")).toBeInTheDocument();

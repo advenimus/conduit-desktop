@@ -17,6 +17,8 @@ vi.hoisted(() => {
 vi.mock("../../../../lib/dashboardApi", () => ({ dashboardApi: { historyRecent: vi.fn() } }));
 vi.mock("../../../../lib/openDashboard", () => ({ openDashboardForEntry: vi.fn(), openFolderView: vi.fn() }));
 vi.mock("../../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+const copyEntryPassword = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../../lib/entryLogin", () => ({ copyEntryPassword }));
 
 const recent = vi.mocked(dashboardApi.historyRecent);
 
@@ -71,28 +73,14 @@ describe("RecentConnectionsCard", () => {
     expect(openDashboardForEntry).toHaveBeenCalledWith("s1");
   });
 
-  it("copies the password with the tab menu toasts", async () => {
-    const writeText = vi.fn(async () => undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+  it("has the main process copy the password, and never resolves the login in the window", async () => {
     const { actions } = setup([row("s1", "closed", 5)]);
     await screen.findByText("web-01");
-    const copy = screen.getByRole("button", { name: "Copy password" });
 
-    actions.resolveCredential.mockResolvedValueOnce({ password: "hunter2" });
-    fireEvent.click(copy);
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Password copied"));
-    expect(writeText).toHaveBeenCalledWith("hunter2");
-    expect(actions.resolveCredential).toHaveBeenCalledWith("s1");
+    fireEvent.click(screen.getByRole("button", { name: "Copy password" }));
 
-    actions.resolveCredential.mockResolvedValueOnce({ password: null });
-    fireEvent.click(copy);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No password available"));
-
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    writeText.mockRejectedValueOnce(new Error("denied"));
-    actions.resolveCredential.mockResolvedValueOnce({ password: "x" });
-    fireEvent.click(copy);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't copy the password"));
+    await waitFor(() => expect(copyEntryPassword).toHaveBeenCalledWith("s1"));
+    expect(actions.resolveCredential).not.toHaveBeenCalled();
   });
 
   it("hides when there is nothing to show or the load fails, without a toast", async () => {

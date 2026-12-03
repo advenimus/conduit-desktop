@@ -31,6 +31,7 @@ import { AI_HARNESSES } from "../../lib/ai-harnesses";
 import { IconButton, cx } from "../ui";
 import BetaPill from "../common/BetaPill";
 import type { EntryMeta } from "../../types/entry";
+import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
@@ -110,15 +111,14 @@ function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined
   return items;
 }
 
-async function copyCredentialField(entryId: string, field: "username" | "password"): Promise<void> {
-  const cred = await useEntryStore.getState().resolveCredential(entryId);
-  const value = cred?.[field];
-  if (!value) {
-    toast.error(field === "username" ? "No username available" : "No password available");
+async function copyUsername(entryId: string, vaultId: string | undefined): Promise<void> {
+  const username = (await useEntryStore.getState().resolveCredential(entryId, vaultId))?.username;
+  if (!username) {
+    toast.error("No username available");
     return;
   }
-  await navigator.clipboard.writeText(value);
-  toast.success(field === "username" ? "Username copied" : "Password copied");
+  await navigator.clipboard.writeText(username);
+  toast.success("Username copied");
 }
 
 async function openLocalShell(choice: string): Promise<void> {
@@ -237,10 +237,10 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
         if (!session.metadata?.reconnecting) useEntryStore.getState().reconnectSession(session.id);
         break;
       case "copy_username":
-        if (entryId) await copyCredentialField(entryId, "username");
+        if (entryId) await copyUsername(entryId, session.vaultId ?? undefined);
         break;
       case "copy_password":
-        if (entryId) await copyCredentialField(entryId, "password");
+        if (entryId) await copyEntryPassword(entryId, session.vaultId ?? undefined);
         break;
       case "send_cad":
         await invoke("rdp_send_key", { sessionId: session.id, key: "Delete", modifiers: ["ctrl", "alt"] });

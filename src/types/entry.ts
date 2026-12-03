@@ -192,6 +192,9 @@ export interface ResolvedCredential {
   password: string | null;
   domain: string | null;
   private_key: string | null;
+  /** Set by the main process; for SSH and RDP entries the password and key above are always null. */
+  has_password?: boolean;
+  has_private_key?: boolean;
 }
 
 export interface PasswordHistoryEntry {

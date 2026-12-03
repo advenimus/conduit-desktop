@@ -12,6 +12,7 @@ import { describeGatewayAddress, gatewayIdOf, isRdGateway } from "../lib/rdpGate
 import { toast } from "../components/common/Toast";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { errorText } from "../lib/errorText";
+import { loginStaysInMain } from "../lib/loginInMain";
 import { isHiddenEntry } from "../lib/kb";
 import { entriesVaultId } from "./entryVault";
 import { vaultInvoke } from "../lib/vaultInvoke";
@@ -254,9 +255,8 @@ function rdpGatewayMetadata(gatewayId: string | undefined, entries: EntryMeta[])
   };
 }
 
-/** Entries whose address and login the main process reads from the vault, so the window never holds the login. */
 function loginReadInMain(entry: EntryMeta): boolean {
-  return entry.entry_type === "ssh" || entry.entry_type === "rdp";
+  return loginStaysInMain(entry.entry_type);
 }
 
 /**
