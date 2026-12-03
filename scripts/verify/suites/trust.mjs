@@ -13,6 +13,7 @@ import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
 import { mainEval } from '../lib/ui.mjs';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatsRunWithWindowClosed } from '../lib/tray-chat-scenario.mjs';
+import { adminBlocksTrustEnds, teamVaultNeedsAdmin } from '../lib/team-trust-scenarios.mjs';
 import { endsAfter30DaysUnused, endsOnLostRights, endsOnPasswordChange, endsOnSignOut, sleepGapCounted } from '../lib/trust-ending-scenarios.mjs';
 import {
   advanceClock,
@@ -407,19 +408,19 @@ export default {
     { id: 'restart', title: 'Quitting and starting the app again gives a new process that keeps its data, with the vault locked', needsBackend: false, run: restartScenario },
     { id: 'move-the-clock', title: "The main process's clock moves forward, a sleep gap reports suspend and resume, and a restart keeps the moved time", needsBackend: false, run: moveTheClockScenario },
     { id: 'grant-and-remove', title: 'Trust is granted with the master password after a warning, shows its badge, and is removed with one click', needsBackend: false, run: grantAndRemoveScenario },
-    { id: 'team-vault-needs-admin', title: 'A team vault can be trusted only when a team admin allows it', pending: 'needs the team admin policy for agent trust' },
+    { id: 'team-vault-needs-admin', title: 'A team vault can be trusted only when a team admin allows it', run: teamVaultNeedsAdmin },
     { id: 'start-unlock-after-restart', title: 'After a restart one prompt lists the trusted vaults; Touch ID opens those set up for it, the rest ask for their password, skipping leaves chats waiting', needsBackend: false, run: startUnlockAfterRestart },
     { id: 'ends-on-sign-out', title: 'Signing out ends trust for every vault on this computer', run: endsOnSignOut },
     { id: 'ends-on-password-change', title: "Changing a vault's master password ends its trust on every computer", run: endsOnPasswordChange },
     { id: 'ends-on-lost-rights', title: 'Releasing a vault, or a vault that belongs to another account, ends trust', run: endsOnLostRights },
-    { id: 'ends-on-leaving-team', title: 'Leaving the team ends trust on its vaults', pending: 'needs the team admin policy for agent trust (no team vault can be trusted yet)' },
+    { id: 'ends-on-leaving-team', title: 'Leaving the team ends trust on its vaults', pending: 'needs a read of the team setting to tell that this account no longer reaches the team vault (today that reads as unknown, which never ends trust)' },
     { id: 'ends-after-30-days-unused', title: 'Trust ends after 30 days with no agent use, and not after 29; an agent use starts the 30 days again', needsBackend: false, run: endsAfter30DaysUnused },
     { id: 'sleep-gap-counted', title: 'Time the computer slept counts toward the 30 days', needsBackend: false, run: sleepGapCounted },
     { id: 'close-to-tray-keeps-trusted-open', title: 'Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock', needsBackend: false, run: closeToTrayKeepsTrustedOpen },
     { id: 'screen-lock-keeps-trusted-open', title: 'Locking the screen keeps a trusted vault open and locks an untrusted one when that is turned on, and idle time does the same', needsBackend: false, run: screenLockKeepsTrustedOpen },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'chats-run-with-window-closed', title: 'Chats keep running with the window closed, and the tray shows what waits', needsBackend: false, run: onProviderStandIns(chatsRunWithWindowClosed) },
-    { id: 'admin-blocks-trust-ends', title: "A team admin blocking agent trust ends trust on that team's vaults", pending: 'needs the team admin policy for agent trust' },
+    { id: 'admin-blocks-trust-ends', title: "A team admin blocking agent trust ends trust on that team's vaults", run: adminBlocksTrustEnds },
     { id: 'web-session-window-closed', title: 'A web page keeps running and is read and screenshotted with the window closed to the tray; reopening shows the same page live', needsBackend: false, run: webSessionWithWindowClosed },
     { id: 'agent-web-session-window-closed', title: 'An agent reads and screenshots a web session of a trusted vault with the window closed to the tray', pending: 'needs the lock rules for trusted vaults: today closing the window locks every vault, and external agents need an open vault' },
   ],

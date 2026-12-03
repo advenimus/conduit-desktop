@@ -18,7 +18,7 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `restart` | runs | Quit and start again gives a new app process; the vault is locked, opens with its password, and its data is kept. A device launched without the clock flag keeps the real clock. |
 | `move-the-clock` | runs | The main process's clock moves 30 days; an 8 hour sleep reports suspend, then resume 8 hours later; a restart keeps the moved time; the harness's own clock never moves. |
 | `grant-and-remove` | runs | Trust needs the master password and a warning, shows its badge, and goes with one click. |
-| `team-vault-needs-admin` | pending | A team vault can be trusted only when a team admin allows it. |
+| `team-vault-needs-admin` | runs | A team admin and a member on two devices. While the admin has not allowed agent trust, the member's team vault has no trust link, a grant is refused, and the server refuses the member's change and any direct row update; once the admin turns Agent trust on in Settings, Team, the member trusts the vault with the warning and no password, and the team audit log shows the switch and the grant. Needs the local Appwrite. |
 | `start-unlock-after-restart` | runs | After a restart one prompt lists the trusted vaults and no untrusted one; one Touch ID (answered by the harness, never the OS) opens the two set up for it, the third opens with its password; at the next start Not now opens nothing and an agent is told the vaults are locked. |
 | `ends-on-sign-out` | runs | Signing out ends trust for every vault on this computer, the locked one too; each record named the signed-in account. Needs the local Appwrite. |
 | `ends-on-password-change` | runs | A change on A ends A's trust at once (the vault stays open); B ends its trust as soon as sync learns of the change, with no one asking. Needs the local Appwrite. |
@@ -29,7 +29,7 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `close-to-tray-keeps-trusted-open` | runs | Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock. |
 | `screen-lock-keeps-trusted-open` | runs | With the idle lock on, the screen lock and idle time lock the untrusted vault and keep the trusted one open. |
 | `chats-run-with-window-closed` | pending | Chats keep running with the window closed. |
-| `admin-blocks-trust-ends` | pending | A team admin blocking agent trust ends it on the team's vaults. |
+| `admin-blocks-trust-ends` | runs | A trusted team vault stays open with the window closed; when the team admin turns Agent trust off, the member's trust ends, the badge goes, and the vault locks the next time the window closes. Needs the local Appwrite. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
 that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario

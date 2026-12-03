@@ -10,6 +10,7 @@ import { useTeamStore } from '../../stores/teamStore';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useAuthStore } from '../../stores/authStore';
 import AuditLogViewer from '../vault/AuditLogViewer';
+import TeamAgentTrustSetting from './TeamAgentTrustSetting';
 import {
   CrownIcon, ExternalLinkIcon, HistoryIcon, LockIcon, PlusIcon, UserIcon, UsersIcon
 } from "../../lib/icons";
@@ -164,6 +165,13 @@ export default function TeamSettingsTab() {
             })()}
           </div>
         )}
+      </div>
+
+      <div>
+        <SectionHeader title="Agents" />
+        <Card>
+          <TeamAgentTrustSetting />
+        </Card>
       </div>
 
       {/* Actions */}

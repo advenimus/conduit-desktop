@@ -106,6 +106,7 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `vault_owner_release` | `p_vault_key` | object |
 | `upsert_vault_entry_versioned` | the 23 `p_*` entry fields | `[{ success, current_version }]` |
 | `get_team_members_with_email` | `p_team_id` | rows with `user_email`, `user_display_name` |
+| `set_team_agent_trust` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_trust_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_trust_allowed` or `agent_trust_blocked` to `vault_audit_log` |
 | `rate_limit_hit` (service only) | `p_key`, `p_limit`, `p_window_seconds` (at most 86400) | `{ allowed, remaining, retry_after }` (seconds) |
 
 Answers keep the exact JSON shapes of the old SQL functions (see

@@ -27,6 +27,7 @@ interface World {
   writes: TrustRecord[][];
   asked: string[];
   account: string | null;
+  allowedTeamVaults: string[];
   open: Map<unknown, { kind: 'personal' | 'team'; path: string | null; unlocked: boolean; held: string | null }>;
 }
 
@@ -44,7 +45,7 @@ function deps(): TrustDeps {
     accountId: () => w.account,
     teamTrustAllowed: (vaultId) => {
       w.asked.push(vaultId);
-      return false;
+      return w.allowedTeamVaults.includes(vaultId);
     },
     target: (vaultId) => {
       const v = w.open.get(vaultId);
@@ -59,6 +60,7 @@ beforeEach(() => {
     writes: [],
     asked: [],
     account: ACCOUNT,
+    allowedTeamVaults: [],
     open: new Map([['lin-1', { kind: 'personal', path: '/v/home.conduit', unlocked: true, held: PASSWORD }]]),
   };
 });
@@ -108,6 +110,33 @@ describe('granting trust', () => {
       expect(() => grantTrust(deps(), { vaultId, password: PASSWORD })).toThrow(TEAM_NEEDS_ADMIN_MESSAGE);
     }
     expect(w.asked).toEqual(['team-1', 'team-2']);
+    expect(w.writes).toEqual([]);
+  });
+
+  it("trusts an open team vault its team admin allows with no password, since a team vault has none", () => {
+    w.allowedTeamVaults = ['team-1', 'team-2'];
+    w.open.set('team-1', { kind: 'team', path: null, unlocked: true, held: null });
+    w.open.set('team-2', { kind: 'team', path: null, unlocked: true, held: null });
+    expect(grantTrust(deps(), { vaultId: 'team-1', password: undefined })).toEqual({ vaultId: 'team-1', kind: 'team', path: null, grantedAt: NOW, accountId: ACCOUNT, usedAt: null });
+    grantTrust(deps(), { vaultId: 'team-2', password: 'typed anyway' });
+    expect(w.records).toEqual([
+      { vaultId: 'team-1', kind: 'team', path: null, grantedAt: NOW, accountId: ACCOUNT, usedAt: null },
+      { vaultId: 'team-2', kind: 'team', path: null, grantedAt: NOW, accountId: ACCOUNT, usedAt: null },
+    ]);
+    expect(JSON.stringify(w.writes)).not.toContain('typed anyway');
+  });
+
+  it('refuses a team vault its admin allows while it is not open and unlocked here', () => {
+    w.allowedTeamVaults = ['team-locked', 'team-gone'];
+    w.open.set('team-locked', { kind: 'team', path: null, unlocked: false, held: null });
+    for (const vaultId of ['team-locked', 'team-gone']) expect(() => grantTrust(deps(), { vaultId, password: undefined })).toThrow(NOT_OPEN_MESSAGE);
+    expect(w.writes).toEqual([]);
+  });
+
+  it("a team admin's allow never lets a personal vault skip its password", () => {
+    w.allowedTeamVaults = ['lin-1'];
+    expect(() => grantTrust(deps(), { vaultId: 'lin-1', password: '' })).toThrow(PASSWORD_REQUIRED_MESSAGE);
+    expect(() => grantTrust(deps(), { vaultId: 'lin-1', password: 'not it' })).toThrow(WRONG_PASSWORD_MESSAGE);
     expect(w.writes).toEqual([]);
   });
 
@@ -201,7 +230,7 @@ describe('when trust ends by itself', () => {
   const GRANTED = NOW;
   const home: TrustRecord = { vaultId: 'lin-1', kind: 'personal', path: '/v/home.conduit', grantedAt: GRANTED, accountId: ACCOUNT, usedAt: null };
   const team: TrustRecord = { vaultId: 'team-1', kind: 'team', path: null, grantedAt: GRANTED, accountId: ACCOUNT, usedAt: null };
-  const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({ now: GRANTED, accountId: ACCOUNT, teamTrustAllowed: () => true, ...over });
+  const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({ now: GRANTED, accountId: ACCOUNT, ...over });
 
   it('30 days with no agent use ends it; 29 days do not', () => {
     expect(trustEndCause(home, ctx({ now: GRANTED + 29 * DAY }))).toBeNull();
@@ -247,22 +276,15 @@ describe('when trust ends by itself', () => {
     expect(trustEndCause({ ...home, accountId: null }, ctx({ accountId: undefined }))).toBeNull();
   });
 
-  it('a team vault whose team admin no longer allows agent trust loses it; a personal vault never asks', () => {
-    const asked: string[] = [];
-    const allows = (answer: boolean) => (vaultId: string) => {
-      asked.push(vaultId);
-      return answer;
-    };
-    expect(trustEndCause(team, ctx({ teamTrustAllowed: allows(false) }))).toBe('lost-rights');
-    expect(trustEndCause(team, ctx({ teamTrustAllowed: allows(true) }))).toBeNull();
-    expect(trustEndCause(home, ctx({ teamTrustAllowed: allows(false) }))).toBeNull();
-    expect(asked).toEqual(['team-1', 'team-1']);
+  it('never ends team trust by itself: a team setting that is unknown or not read yet ends nothing', () => {
+    expect(trustEndCause(team, ctx())).toBeNull();
+    expect(trustEndCause(team, ctx({ now: GRANTED + 29 * DAY }))).toBeNull();
   });
 
-  it('names the sign-out first, then lost rights, then no use', () => {
+  it('names the sign-out before no use', () => {
     const old = GRANTED + 31 * DAY;
-    expect(trustEndCause(team, ctx({ now: old, accountId: null, teamTrustAllowed: () => false }))).toBe('sign-out');
-    expect(trustEndCause(team, ctx({ now: old, teamTrustAllowed: () => false }))).toBe('lost-rights');
+    expect(trustEndCause(team, ctx({ now: old, accountId: null }))).toBe('sign-out');
+    expect(trustEndCause(team, ctx({ now: old }))).toBe('unused');
   });
 });
 
@@ -272,7 +294,7 @@ describe('ending trust', () => {
   const home: TrustRecord = { vaultId: 'lin-1', kind: 'personal', path: '/v/home.conduit', grantedAt: NOW, accountId: ACCOUNT, usedAt: null };
   const work: TrustRecord = { vaultId: 'lin-2', kind: 'personal', path: '/v/work.conduit', grantedAt: NOW - 25 * DAY, accountId: ACCOUNT, usedAt: null };
   const team: TrustRecord = { vaultId: 'team-1', kind: 'team', path: null, grantedAt: NOW, accountId: ACCOUNT, usedAt: null };
-  const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({ now: NOW, accountId: ACCOUNT, teamTrustAllowed: () => true, ...over });
+  const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({ now: NOW, accountId: ACCOUNT, ...over });
 
   it('by a rule removes the matching records in one write and says which', () => {
     w.records = [home, work, team];
@@ -289,9 +311,9 @@ describe('ending trust', () => {
 
   it('on review ends every record a rule ends, with its cause, and keeps the rest', () => {
     w.records = [home, work, team];
-    const ended = reviewTrust(deps(), ctx({ now: NOW + 5 * DAY, teamTrustAllowed: () => false }));
-    expect(ended).toEqual([{ record: work, cause: 'unused' }, { record: team, cause: 'lost-rights' }]);
-    expect(w.records).toEqual([home]);
+    const ended = reviewTrust(deps(), ctx({ now: NOW + 5 * DAY }));
+    expect(ended).toEqual([{ record: work, cause: 'unused' }]);
+    expect(w.records).toEqual([home, team]);
     expect(w.writes).toHaveLength(1);
   });
 

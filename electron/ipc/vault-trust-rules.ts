@@ -52,19 +52,30 @@ export const NOT_OPEN_MESSAGE = 'Unlock this vault first, then trust it.';
 export const TEAM_NEEDS_ADMIN_MESSAGE = 'A team vault can be trusted only when a team admin allows it.';
 export const PASSWORD_REQUIRED_MESSAGE = "Type the vault's master password to trust it.";
 
-function openTarget(deps: TrustDeps, vaultId: unknown): { target: TrustTarget; held: string } {
+function openTarget(deps: TrustDeps, vaultId: unknown): TrustTarget {
   const target = typeof vaultId === 'string' && vaultId !== '' ? deps.target(vaultId) : null;
-  if (target !== null && target.kind === 'team' && !deps.teamTrustAllowed(target.vaultId)) throw new Error(TEAM_NEEDS_ADMIN_MESSAGE);
-  const held = target !== null && target.unlocked ? target.heldPassword() : null;
-  if (target === null || held === null) throw new Error(NOT_OPEN_MESSAGE);
-  return { target, held };
+  if (target === null) throw new Error(NOT_OPEN_MESSAGE);
+  return target;
 }
 
-/** Grants trust to an open vault after its master password is typed again. */
+/** A team vault has no master password: it needs its team admin's allow and to be unlocked here. */
+function checkTeamGrant(deps: TrustDeps, target: TrustTarget): void {
+  if (!deps.teamTrustAllowed(target.vaultId)) throw new Error(TEAM_NEEDS_ADMIN_MESSAGE);
+  if (!target.unlocked) throw new Error(NOT_OPEN_MESSAGE);
+}
+
+function checkPersonalGrant(target: TrustTarget, password: unknown): void {
+  if (typeof password !== 'string' || password === '') throw new Error(PASSWORD_REQUIRED_MESSAGE);
+  const held = target.unlocked ? target.heldPassword() : null;
+  if (held === null) throw new Error(NOT_OPEN_MESSAGE);
+  if (!samePassword(password, held)) throw new Error(WRONG_PASSWORD_MESSAGE);
+}
+
+/** Grants trust to an open vault: a personal vault after its master password is typed again. */
 export function grantTrust(deps: TrustDeps, req: GrantRequest): TrustRecord {
-  if (typeof req.password !== 'string' || req.password === '') throw new Error(PASSWORD_REQUIRED_MESSAGE);
-  const { target, held } = openTarget(deps, req.vaultId);
-  if (!samePassword(req.password, held)) throw new Error(WRONG_PASSWORD_MESSAGE);
+  const target = openTarget(deps, req.vaultId);
+  if (target.kind === 'team') checkTeamGrant(deps, target);
+  else checkPersonalGrant(target, req.password);
   const record: TrustRecord = {
     vaultId: target.vaultId,
     kind: target.kind,
@@ -132,7 +143,6 @@ export interface ReviewContext {
   readonly now: number;
   /** The signed-in account (null in local mode); undefined while the sign-in is still starting. */
   readonly accountId: string | null | undefined;
-  teamTrustAllowed(vaultId: string): boolean;
 }
 
 /** The last time that counts as use: the last agent use, or the grant when that came later. */
@@ -140,10 +150,12 @@ function lastUseOf(record: TrustRecord): number {
   return Math.max(record.usedAt ?? 0, record.grantedAt);
 }
 
-/** Why a trusted vault's trust has ended by itself; null while it lasts. */
+/**
+ * Why a trusted vault's trust has ended by itself; null while it lasts. A team admin's block is not
+ * read here: it ends trust only once the team setting has been read (vault-trust.ts).
+ */
 export function trustEndCause(record: TrustRecord, ctx: ReviewContext): TrustEndCause | null {
   if (ctx.accountId !== undefined && record.accountId !== ctx.accountId) return 'sign-out';
-  if (record.kind === 'team' && !ctx.teamTrustAllowed(record.vaultId)) return 'lost-rights';
   const since = ctx.now - lastUseOf(record);
   if (since >= UNUSED_LIMIT_MS || since < -CLOCK_BACK_LIMIT_MS) return 'unused';
   return null;

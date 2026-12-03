@@ -98,6 +98,8 @@ export const securityParts = [
   'electron/ipc/trusted-stay-open.ts',
   'electron/services/tray/question-notices.ts',
   'electron/services/tray/question-text.ts',
+  'electron/ipc/team-trust-policy.ts',
+  'electron/ipc/team-trust.ts',
   'electron/ipc/trust-end-signals.ts',
   'electron/ipc/trust-review.ts',
   'electron/services/sync/app-sync-facts.ts',

@@ -15,7 +15,7 @@ let stop: () => void;
 function start(): void {
   stop = startTrustReview({
     review: () => {
-      reviewTrust({ read: () => records, write: (next) => (records = [...next]) }, { now: Date.now(), accountId: 'user-a', teamTrustAllowed: () => false });
+      reviewTrust({ read: () => records, write: (next) => (records = [...next]) }, { now: Date.now(), accountId: 'user-a' });
     },
     onResume: (cb) => {
       resume.push(cb);

@@ -32,10 +32,25 @@ vi.mock('../../services/state.js', () => ({
   },
 }));
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
+const teamRows = vi.hoisted(() => ({ allowed: true as boolean, fail: false }));
+const audit = vi.hoisted(() => ({ logAudit: vi.fn() }));
+vi.mock('../../services/audit.js', () => audit);
+vi.mock('../team-trust-ipc.js', async () => {
+  const { createTeamTrust } = await import('../team-trust.js');
+  const trust = createTeamTrust({
+    account: () => 'me',
+    readRows: async () => {
+      if (teamRows.fail) throw new Error('offline');
+      return { teams: [{ id: 'acme', agent_trust_allowed: teamRows.allowed }], vaults: [{ id: 'tv-1', team_id: 'acme' }, { id: 'tv-2', team_id: 'acme' }] };
+    },
+  });
+  return { teamTrust: () => trust };
+});
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
 const { readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
 const { registerVaultTrustHandlers, isVaultTrusted, VAULT_TRUST_CHANGED_EVENT } = await import('../vault-trust.js');
+const { teamTrust } = await import('../team-trust-ipc.js');
 registerSettingsHandlers();
 registerVaultTrustHandlers();
 
@@ -43,6 +58,10 @@ const call = (channel: string, args?: unknown) => handlers.get(channel)!({}, arg
 
 function personal(id: string, file: string, held: string | null = PASSWORD) {
   world.open.set(id, { id, kind: 'personal', lockReason: null, vault: { getFilePath: () => file, isUnlocked: () => true, held } });
+}
+
+function team(id: string) {
+  world.open.set(id, { id, kind: 'team', lockReason: null, vault: { getFilePath: () => `/team/${id}.conduit`, isUnlocked: () => true, held: null } });
 }
 
 /** Every file under the data folder with its bytes. */
@@ -63,6 +82,9 @@ beforeEach(() => {
   dataDir.current = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-trust-'));
   world.open.clear();
   sent.length = 0;
+  teamRows.allowed = true;
+  teamRows.fail = false;
+  audit.logAudit.mockReset();
   writeSettings({ ...readSettings(), theme: 'dark' });
   personal('lin-1', path.join(dataDir.current, 'home.conduit'));
 });
@@ -131,5 +153,60 @@ describe('the settings screen', () => {
     fs.writeFileSync(path.join(dataDir.current, 'settings.json'), JSON.stringify({ trusted_vaults: [{ vaultId: 'lin-1' }, 'x'] }));
     expect(readSettings().trusted_vaults).toEqual([]);
     expect(isVaultTrusted('lin-1')).toBe(false);
+  });
+});
+
+describe('a team vault', () => {
+  it("is trusted with no password once Conduit reads that its team admin allows it, and the team audit log is told", async () => {
+    team('tv-1');
+    teamRows.allowed = true;
+    const listed = await call('vault_trust_grant', { vaultId: 'tv-1' });
+    expect(listed).toEqual([{ vaultId: 'tv-1', kind: 'team', path: null, grantedAt: expect.any(Number), accountId: 'user-a', usedAt: null }]);
+    expect(audit.logAudit).toHaveBeenCalledWith(expect.anything(), { action: 'vault_trust_granted', targetType: 'vault', targetId: 'tv-1', teamVaultId: 'tv-1', teamId: 'acme' });
+  });
+
+  it("is refused while its team admin blocks agent trust, even if this computer last read that it was allowed", async () => {
+    team('tv-1');
+    await teamTrust().refresh();
+    teamRows.allowed = false;
+    await expect(call('vault_trust_grant', { vaultId: 'tv-1' })).rejects.toThrow('A team vault can be trusted only when a team admin allows it.');
+    expect(isVaultTrusted('tv-1')).toBe(false);
+    expect(audit.logAudit).not.toHaveBeenCalled();
+  });
+
+  it("is refused when Conduit cannot read the team's setting now", async () => {
+    team('tv-1');
+    await teamTrust().refresh();
+    teamRows.fail = true;
+    await expect(call('vault_trust_grant', { vaultId: 'tv-1' })).rejects.toThrow("Conduit couldn't check your team's agent trust setting. Check your connection and try again.");
+    expect(isVaultTrusted('tv-1')).toBe(false);
+  });
+
+  it("loses its trust here when its team admin turns agent trust off; the window is told and personal trust stays", async () => {
+    team('tv-1');
+    team('tv-2');
+    await call('vault_trust_grant', { vaultId: 'tv-1' });
+    await call('vault_trust_grant', { vaultId: 'tv-2' });
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    sent.length = 0;
+    teamRows.allowed = false;
+    await teamTrust().refresh();
+    expect(readSettings().trusted_vaults.map((r) => r.vaultId)).toEqual(['lin-1']);
+    expect(sent).toEqual([{ channel: VAULT_TRUST_CHANGED_EVENT, payload: [expect.objectContaining({ vaultId: 'lin-1' })] }]);
+    sent.length = 0;
+    await teamTrust().refresh();
+    expect(sent).toEqual([]);
+  });
+
+  it('trust removed with one click goes to the team audit log', async () => {
+    team('tv-1');
+    await call('vault_trust_grant', { vaultId: 'tv-1' });
+    audit.logAudit.mockReset();
+    await call('vault_trust_remove', { vaultId: 'tv-1' });
+    expect(isVaultTrusted('tv-1')).toBe(false);
+    expect(audit.logAudit).toHaveBeenCalledWith(expect.anything(), { action: 'vault_trust_removed', targetType: 'vault', targetId: 'tv-1', teamVaultId: 'tv-1', teamId: 'acme' });
+    audit.logAudit.mockReset();
+    await call('vault_trust_remove', { vaultId: 'lin-1' });
+    expect(audit.logAudit).not.toHaveBeenCalled();
   });
 });

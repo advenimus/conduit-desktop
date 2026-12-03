@@ -9,6 +9,7 @@ import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import { logAudit } from '../services/audit.js';
 import { updateLastVaultContext } from './settings.js';
+import { teamTrust } from './team-trust-ipc.js';
 import { lockTeamVault } from './vault-locks.js';
 
 const TEAM_VAULT_ID_REQUIRED_MESSAGE = 'Choose a team vault to open.';
@@ -47,6 +48,7 @@ export function registerTeamVaultHandlers(): void {
     const teamVaultId = requireTeamVaultId(args);
     const vault = await mgr.openTeamVault(teamVaultId);
     updateLastVaultContext('team', teamVaultId);
+    void teamTrust().refresh();
 
     logAudit(state, {
       action: 'vault_access', targetType: 'vault',

@@ -80,7 +80,7 @@ describe("a chat a vault lock paused", () => {
     expect(unlocked).toHaveBeenCalledWith({ kind: "personal", name: "Work", path: WORK.path, teamVaultId: null });
     expect(useTrustStore.getState().asking).toBeNull();
     act(() => workOpen(true));
-    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-work", name: "Work" });
+    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-work", name: "Work", kind: "personal" });
   });
 
   it("asks nothing more when the vault opens after a plain Unlock", async () => {

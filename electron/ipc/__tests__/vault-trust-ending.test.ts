@@ -53,11 +53,24 @@ vi.mock('../vault-locks.js', () => ({
   },
 }));
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
+const teamRows = vi.hoisted(() => ({ account: 'user-a', allowed: true as boolean, fail: false }));
+vi.mock('../team-trust-ipc.js', async () => {
+  const { createTeamTrust } = await import('../team-trust.js');
+  const teamTrust = createTeamTrust({
+    account: () => teamRows.account,
+    readRows: async () => {
+      if (teamRows.fail) throw new Error('offline');
+      return { teams: [{ id: 'acme', agent_trust_allowed: teamRows.allowed }], vaults: [{ id: 'tv-1', team_id: 'acme' }] };
+    },
+  });
+  return { teamTrust: () => teamTrust };
+});
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
 const { readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
 const { AppState } = await import('../../services/state.js');
 const trust = await import('../vault-trust.js');
+const { teamTrust } = await import('../team-trust-ipc.js');
 registerSettingsHandlers();
 trust.registerVaultTrustHandlers();
 
@@ -79,6 +92,7 @@ beforeEach(async () => {
   world.visible = true;
   sent.length = 0;
   locked.length = 0;
+  Object.assign(teamRows, { account: `user-a-${Math.random()}`, allowed: true, fail: false });
   writeSettings({ ...readSettings(), theme: 'dark' });
   personal('lin-1', path.join(dataDir.current, 'home.conduit'));
   personal('lin-2', path.join(dataDir.current, 'work.conduit'));
@@ -183,5 +197,37 @@ describe('the vault itself when trust ends', () => {
     world.visible = false;
     await trust.endAllTrust(state, 'unused');
     expect(locked).toEqual(['lin-1 window-close', 'lin-2 window-close']);
+  });
+});
+
+describe('a team vault', () => {
+  const TEAM_RECORD = { vaultId: 'tv-1', kind: 'team' as const, path: null, grantedAt: GRANTED, accountId: 'user-a', usedAt: null };
+
+  beforeEach(() => {
+    writeSettings({ ...readSettings(), trusted_vaults: [...readSettings().trusted_vaults, TEAM_RECORD] });
+    sent.length = 0;
+  });
+
+  it('keeps its trust while the team setting is unknown: not read yet, or a read that failed', async () => {
+    expect(teamTrust().answer('tv-1')).toBe('unknown');
+    await call('vault_trust_list');
+    await trust.reviewTrustNow(state);
+    teamRows.fail = true;
+    teamRows.allowed = false;
+    expect(await teamTrust().refresh()).toBe(false);
+    await vi.waitFor(() => expect(teamTrust().answer('tv-1')).toBe('unknown'));
+    expect(trustedIds()).toEqual(['lin-1', 'lin-2', 'tv-1']);
+    expect(sent).toEqual([]);
+  });
+
+  it('ends its trust once a read shows the team admin turned agent trust off, and locks it with the window closed', async () => {
+    world.visible = false;
+    teamRows.allowed = true;
+    await teamTrust().refresh();
+    expect(trustedIds()).toEqual(['lin-1', 'lin-2', 'tv-1']);
+    teamRows.allowed = false;
+    await teamTrust().refresh();
+    await vi.waitFor(() => expect(locked).toEqual(['tv-1 window-close']));
+    expect(trustedIds()).toEqual(['lin-1', 'lin-2']);
   });
 });

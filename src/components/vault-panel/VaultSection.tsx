@@ -21,6 +21,8 @@ interface VaultSectionProps {
   autoUnlock?: boolean;
   /** Agents may use this vault without asking the user to unlock it. */
   trusted?: boolean;
+  /** A team vault's team admin allows agent trust. */
+  teamTrustAllowed?: boolean;
   /** Asks for the master password to trust the vault. */
   onTrust?: () => void;
   /** Ends trust at once, no password. */
@@ -32,8 +34,16 @@ interface VaultSectionProps {
 const TRUSTED_TITLE = "Trusted: agents may use this vault without asking you to unlock it. Click to stop trusting it.";
 const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault. Click to trust it.";
 
-/** Trusted shows on every trusted vault; Not trusted only where trust can be granted now (an open personal vault). */
-function TrustMark({ vault, trusted, onTrust, onRemoveTrust }: { vault: PanelVault; trusted: boolean; onTrust?: () => void; onRemoveTrust?: () => void }) {
+interface TrustMarkProps {
+  vault: PanelVault;
+  trusted: boolean;
+  teamTrustAllowed: boolean;
+  onTrust?: () => void;
+  onRemoveTrust?: () => void;
+}
+
+/** Trusted shows on every trusted vault; Not trusted only where trust can be granted now (an open personal vault, or a team vault its admin allows). */
+function TrustMark({ vault, trusted, teamTrustAllowed, onTrust, onRemoveTrust }: TrustMarkProps) {
   if (trusted) {
     return (
       <span data-cv-vault-trust="trusted" className="contents">
@@ -50,7 +60,8 @@ function TrustMark({ vault, trusted, onTrust, onRemoveTrust }: { vault: PanelVau
       </span>
     );
   }
-  if (vault.kind !== "personal" || vault.state !== "open" || !onTrust) return <span data-cv-vault-trust="" className="contents" />;
+  const grantable = vault.kind === "personal" || teamTrustAllowed;
+  if (!grantable || vault.state !== "open" || !onTrust) return <span data-cv-vault-trust="" className="contents" />;
   return (
     <span data-cv-vault-trust="untrusted" className="contents">
       <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="rounded px-0.5 text-meta text-ink-faint hover:text-ink-secondary hover:underline">
@@ -65,7 +76,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, onTrust, onRemoveTrust, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -120,7 +131,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         </button>
         <div className="flex min-h-5 shrink-0 items-center gap-1">
           {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
-          <TrustMark vault={vault} trusted={trusted} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />
+          <TrustMark vault={vault} trusted={trusted} teamTrustAllowed={teamTrustAllowed} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />
           {vault.state === "unavailable" && vault.lockedReason && (
             <span className="text-meta text-ink-faint">{SOFT_LOCK_TEXT[vault.lockedReason]}</span>
           )}

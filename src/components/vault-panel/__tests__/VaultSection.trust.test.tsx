@@ -8,11 +8,11 @@ const HOME: PanelVault = {
   teamVaultId: null, state: "open", lockedReason: null, front: true,
 };
 
-function draw(vault: PanelVault, trusted: boolean) {
+function draw(vault: PanelVault, trusted: boolean, teamTrustAllowed = false) {
   const onTrust = vi.fn();
   const onRemoveTrust = vi.fn();
   const view = render(
-    <VaultSection vault={vault} collapsed={false} onToggle={() => {}} onLock={() => {}} onUnlock={() => {}} trusted={trusted} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />,
+    <VaultSection vault={vault} collapsed={false} onToggle={() => {}} onLock={() => {}} onUnlock={() => {}} trusted={trusted} teamTrustAllowed={teamTrustAllowed} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />,
   );
   const slot = view.container.querySelector("[data-cv-vault-trust]")!;
   return { slot, onTrust, onRemoveTrust };
@@ -54,5 +54,15 @@ describe("a vault section's trust", () => {
       expect(slot.getAttribute("data-cv-vault-trust")).toBe("");
       document.body.innerHTML = "";
     }
+  });
+
+  it("offers Not trusted on an open team vault only while its team admin allows agent trust", () => {
+    const north: PanelVault = { ...HOME, key: "tv-1", vaultId: "tv-1", kind: "team", path: null, teamVaultId: "tv-1", name: "Northwind" };
+    const { slot, onTrust } = draw(north, false, true);
+    expect(slot.getAttribute("data-cv-vault-trust")).toBe("untrusted");
+    fireEvent.click(screen.getByRole("button", { name: "Not trusted" }));
+    expect(onTrust).toHaveBeenCalledTimes(1);
+    document.body.innerHTML = "";
+    expect(draw({ ...north, vaultId: null, state: "locked" }, false, true).slot.textContent).toBe("");
   });
 });

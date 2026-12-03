@@ -16,7 +16,7 @@ beforeEach(() => {
     return [{ vaultId: "lin-clients", kind: "personal", path: "/v/Clients.conduit", grantedAt: 1 }];
   });
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => undefined), removeListener: vi.fn() };
-  useTrustStore.setState({ trusted: [], asking: { vaultId: "lin-clients", name: "Clients" } });
+  useTrustStore.setState({ trusted: [], asking: { vaultId: "lin-clients", name: "Clients", kind: "personal" } });
 });
 
 const dialog = () => document.querySelector("[data-cv-trust-dialog]");
@@ -74,5 +74,48 @@ describe("the trust dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(useTrustStore.getState().asking).toBeNull();
     expect(invoke).not.toHaveBeenCalledWith("vault_trust_grant", expect.anything());
+  });
+});
+
+describe("the trust dialog for a team vault", () => {
+  beforeEach(() => {
+    invoke.mockImplementation(async (channel: string) =>
+      channel === "vault_trust_grant" ? [{ vaultId: "tv-north", kind: "team", path: null, grantedAt: 1 }] : [],
+    );
+    useTrustStore.setState({ trusted: [], asking: { vaultId: "tv-north", name: "Northwind IT", kind: "team" } });
+  });
+
+  it("warns the same way, says the team admin allowed it and can end it, and asks for no password", () => {
+    render(<TrustVaultDialog />);
+    const text = dialog()!.textContent!;
+    expect(text).toMatch(/Anyone using this computer while Conduit runs can see its passwords/);
+    expect(text).toMatch(/still asks you every time/);
+    expect(text).toMatch(/Your team admin allows agent trust for this team's vaults/);
+    expect(text).toMatch(/a team admin turns agent trust off/);
+    expect(text).not.toMatch(/unlock it once each time Conduit starts/);
+    expect(text).not.toMatch(/keychain|keyring|credential store/i);
+    expect(screen.queryByLabelText(/Master password/)).toBeNull();
+  });
+
+  it("trusts the vault with one click on Trust this vault", async () => {
+    render(<TrustVaultDialog />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Trust this vault" }));
+    });
+    expect(invoke).toHaveBeenCalledWith("vault_trust_grant", { vaultId: "tv-north" });
+    expect(useTrustStore.getState().asking).toBeNull();
+    expect(useTrustStore.getState().trusted.map((t) => t.vaultId)).toEqual(["tv-north"]);
+  });
+
+  it("shows main's reason when the admin has turned it off since", async () => {
+    invoke.mockImplementation(async () => {
+      throw new Error("Error invoking remote method 'vault_trust_grant': Error: A team vault can be trusted only when a team admin allows it.");
+    });
+    render(<TrustVaultDialog />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Trust this vault" }));
+    });
+    expect(dialog()!.textContent).toMatch(/A team vault can be trusted only when a team admin allows it\./);
+    expect(useTrustStore.getState().trusted).toEqual([]);
   });
 });

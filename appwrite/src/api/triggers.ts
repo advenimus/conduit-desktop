@@ -93,7 +93,7 @@ export const HOOKS: Record<string, Hooks> = {
   },
   teams: {
     beforeUpdate: async (oldRow, newRow, ctx) => {
-      if (isUserRole(ctx) && changed(oldRow, newRow, ['id', 'slug', 'owner_id', 'max_seats', 'stripe_subscription_id', 'stripe_customer_id', 'created_at'])) {
+      if (isUserRole(ctx) && changed(oldRow, newRow, ['id', 'slug', 'owner_id', 'max_seats', 'stripe_subscription_id', 'stripe_customer_id', 'created_at', 'agent_trust_allowed'])) {
         throw new ApiError('42501', 'protected column');
       }
       return newRow;

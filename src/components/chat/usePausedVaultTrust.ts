@@ -16,7 +16,7 @@ export function usePausedVaultTrust(paused: PausedChat | null, vaultOpen: boolea
   useEffect(() => {
     if (vault === null || waitingFor !== vault.id || !vaultOpen) return;
     setWaitingFor(null);
-    useTrustStore.getState().ask({ vaultId: vault.id, name: vault.name });
+    useTrustStore.getState().ask({ vaultId: vault.id, name: vault.name, kind: "personal" });
   }, [vault, waitingFor, vaultOpen]);
 
   if (lock === null || vault === null || lock.cause !== "locked" || vault.kind !== "personal" || trusted || vaultOpen) return undefined;

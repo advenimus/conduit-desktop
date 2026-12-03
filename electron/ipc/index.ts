@@ -19,6 +19,7 @@ import { registerUpdaterHandlers } from './updater.js';
 import { registerVaultHandlers } from './vault.js';
 import { registerOpenVaultHandlers } from './open-vaults.js';
 import { registerVaultTrustHandlers } from './vault-trust.js';
+import { registerTeamTrustHandlers } from './team-trust-ipc.js';
 import { registerStartUnlockHandlers } from './start-unlock.js';
 import { registerOpenSessionHandlers } from './open-sessions.js';
 import { registerVncHandlers } from './vnc.js';
@@ -126,6 +127,7 @@ export function registerIpcHandlers(): void {
 
   // ── Team management commands ────────────────────────────────────
   registerTeamHandlers();
+  registerTeamTrustHandlers();
 
   // ── Team vault commands ───────────────────────────────────────
   registerTeamVaultHandlers();

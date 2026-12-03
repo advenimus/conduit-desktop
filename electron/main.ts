@@ -5,6 +5,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import fixPath from 'fix-path';
 import { registerIpcHandlers } from './ipc/index.js';
+import { startTeamTrust } from './ipc/team-trust-ipc.js';
 import { setupAutoUpdater, stopPeriodicUpdateChecks, downloadedVersion } from './ipc/updater.js';
 import { OverlayManager } from './services/overlay/overlay-manager.js';
 import { logger } from './services/logger.js';
@@ -854,6 +855,7 @@ app.whenReady().then(async () => {
 
   registerIpcHandlers();
   buildAppMenu();
+  app.on('before-quit', startTeamTrust(AppState.getInstance()));
 
   // Fire anonymous telemetry — no-op if POSTHOG_API_KEY isn't set or if
   // the user has opted out in Settings.
