@@ -14,9 +14,10 @@
 import type { ChatHost } from '../chats/chat-host.js';
 import { latestDue, nextRunAfter } from './schedule-timing.js';
 import { readScheduledChat } from './scheduled-chat.js';
-import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView } from './scheduled-view.js';
+import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView, UnlockWaiting } from './scheduled-view.js';
 import { runGate, type RunGate } from './scheduled-run-gate.js';
 import { ranLate, waitsOnUnlock } from './run-notes.js';
+import { SCHEDULED_PLAN_MESSAGE } from './scheduled-plan-gate.js';
 
 export type { RunWaiting, ScheduledChatView };
 
@@ -38,6 +39,8 @@ export interface SchedulerDeps {
   readonly vaults: { isOpen(vaultId: string): boolean; anyOpen(): boolean };
   /** Told when the scheduled chats change or a run starts, so the window shows them again. */
   changed(): void;
+  /** Whether the signed-in account's plan runs scheduled chats now; asked before runs start. */
+  readonly plan: { runsAllowed(): Promise<boolean> };
   /** Told once when a due run starts waiting for a vault to be unlocked, and once when it stops waiting. */
   readonly unlockWaits?: UnlockWaits;
 }
@@ -45,7 +48,7 @@ export interface SchedulerDeps {
 export interface UnlockWait {
   readonly scheduleId: string;
   readonly name: string;
-  readonly waiting: Exclude<RunWaiting, { on: 'previous_run' }>;
+  readonly waiting: UnlockWaiting;
 }
 
 export interface UnlockWaits {
@@ -66,6 +69,8 @@ export class Scheduler {
   private toldWaiting = '[]';
   /** The scheduled chats whose due run waits for an unlock, as last told. */
   private toldUnlock = new Set<string>();
+  /** The account whose plan refused runs when last asked; undefined when the last answer allowed them. */
+  private planRefusedFor: string | null | undefined = undefined;
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -137,6 +142,7 @@ export class Scheduler {
   runNow(id: string): Promise<string> {
     return this.serial(async () => {
       const chat = this.own(id);
+      if (!(await this.askPlan())) throw new Error(SCHEDULED_PLAN_MESSAGE);
       const gate = this.gateOf(chat);
       if (gate.kind === 'wait_for_vaults') throw new Error(`Open ${gate.vaults.map((v) => v.name).join(', ')} first. This scheduled chat reaches ${gate.vaults.length === 1 ? 'it' : 'them'}.`);
       if (gate.kind !== 'start') throw new Error('Open a vault first.');
@@ -151,6 +157,7 @@ export class Scheduler {
     return this.serial(async () => {
       if (this.stopped) return;
       const now = this.deps.now();
+      if (this.mine().some((c) => this.dueNotRunning(c, now))) await this.askPlan();
       let fired = false;
       for (const chat of this.mine()) {
         const due = chat.paused ? null : latestDue(chat.timing, chat.since, now);
@@ -212,10 +219,34 @@ export class Scheduler {
 
   private waitingOf(chat: ScheduledChat, now: number): RunWaiting | null {
     if (chat.paused || latestDue(chat.timing, chat.since, now) === null) return null;
-    if (chat.lastRunChatId !== null && this.deps.host.isWorking(chat.lastRunChatId)) return { on: 'previous_run', chatId: chat.lastRunChatId };
+    if (this.lastRunWorking(chat)) return { on: 'previous_run', chatId: chat.lastRunChatId! };
+    if (this.planRefusedFor === this.deps.viewer()) return { on: 'plan' };
     const gate = this.gateOf(chat);
     if (gate.kind === 'wait_for_vaults') return { on: 'vaults', vaults: gate.vaults };
     return gate.kind === 'wait_for_any_vault' ? { on: 'any_vault' } : null;
+  }
+
+  /** A run time passed and its last run is not still working, so the plan decides whether it starts. */
+  private dueNotRunning(chat: ScheduledChat, now: number): boolean {
+    if (chat.paused || latestDue(chat.timing, chat.since, now) === null) return false;
+    return !this.lastRunWorking(chat);
+  }
+
+  private lastRunWorking(chat: ScheduledChat): boolean {
+    return chat.lastRunChatId !== null && this.deps.host.isWorking(chat.lastRunChatId);
+  }
+
+  /** Asks the plan and keeps the answer for the waiting rows; an answer that cannot be had refuses. */
+  private async askPlan(): Promise<boolean> {
+    const viewer = this.deps.viewer();
+    let allowed = false;
+    try {
+      allowed = await this.deps.plan.runsAllowed();
+    } catch (err) {
+      console.warn(`${LOG} the plan check failed; runs wait`, { name: err instanceof Error ? err.name : 'Error' });
+    }
+    this.planRefusedFor = allowed ? undefined : viewer;
+    return allowed;
   }
 
   private gateOf(chat: ScheduledChat): RunGate {

@@ -45,6 +45,7 @@ function fakeState() {
     viewer: () => null,
     vaults: { isOpen: () => true, anyOpen: () => true },
     changed: () => {},
+    plan: { runsAllowed: async () => true },
   });
   const vault = { isUnlocked: () => true, listEntries: () => [], getEntryMeta: () => ({ name: 'entry', config: {} }) };
   return {

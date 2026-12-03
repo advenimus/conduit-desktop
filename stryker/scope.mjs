@@ -103,6 +103,8 @@ export const securityParts = [
   'electron/services/scheduled/scheduled-run-gate.ts',
   'electron/services/scheduled/scheduled-chat.ts',
   'electron/services/scheduled/scheduler.ts',
+  'electron/services/scheduled/scheduled-plan-gate.ts',
+  'electron/services/scheduled/plan-check.ts',
   'electron/ipc-server/schedule-vaults.ts',
   'electron/ipc-server/handlers/scheduled.ts',
   'electron/ipc/trust-end-signals.ts',

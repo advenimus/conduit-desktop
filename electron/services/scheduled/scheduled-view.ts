@@ -38,7 +38,12 @@ export interface ScheduledChat extends ScheduledChatSetup {
 export type RunWaiting =
   | { readonly on: 'vaults'; readonly vaults: readonly ReachVault[] }
   | { readonly on: 'any_vault' }
-  | { readonly on: 'previous_run'; readonly chatId: string };
+  | { readonly on: 'previous_run'; readonly chatId: string }
+  /** The account's plan does not run scheduled chats (Pro and Team do); it runs again on renewal. */
+  | { readonly on: 'plan' };
+
+/** A due run that waits for a vault to be unlocked. */
+export type UnlockWaiting = Extract<RunWaiting, { on: 'vaults' | 'any_vault' }>;
 
 export interface ScheduledChatView extends ScheduledChat {
   /** The next run time; null while paused. */

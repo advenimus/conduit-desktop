@@ -39,5 +39,6 @@ describe("waitingLabel", () => {
     expect(waitingLabel({ on: "vaults", vaults: [{ id: "a", name: "Home" }, { id: "b", name: "Office" }] })).toBe("A run waits for Home, Office to open");
     expect(waitingLabel({ on: "any_vault" })).toBe("A run waits for a vault to open");
     expect(waitingLabel({ on: "previous_run", chatId: "c" })).toBe("A run waits for the last run to finish");
+    expect(waitingLabel({ on: "plan" })).toBe("Runs on Pro and Team");
   });
 });

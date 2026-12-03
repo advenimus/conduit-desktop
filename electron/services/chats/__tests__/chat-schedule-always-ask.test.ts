@@ -32,6 +32,7 @@ async function setUp(mode: ApprovalMode) {
     viewer: () => null,
     vaults: { isOpen: () => true, anyOpen: () => true },
     changed: () => {},
+    plan: { runsAllowed: async () => true },
   });
   schedulers.push(scheduler);
   const existing = await scheduler.create({ name: 'Nightly', instructions: 'x', provider: 'claude', model: null, approvalMode: 'ask', reach: { kind: 'all' }, timing: { kind: 'daily', hour: 1, minute: 0 } });

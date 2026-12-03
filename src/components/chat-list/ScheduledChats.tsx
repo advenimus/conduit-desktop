@@ -3,6 +3,7 @@ import { Button, IconButton, ListRow, Menu, MenuItem, MenuSeparator, Popover, cx
 import EngineLogo from "../ai/EngineLogo";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
+import { invoke } from "../../lib/electron";
 import { nextRunLabel, timingLabel, waitingLabel } from "../../lib/scheduleLabels";
 import { useScheduledChatsStore, type ScheduledChat, type ScheduledChatForm } from "../../stores/scheduledChatsStore";
 import ScheduledChatDialog from "./ScheduledChatDialog";
@@ -16,6 +17,25 @@ export interface ScheduledChatsProps {
   now: number;
   /** Opens a run's chat in the Chat tab. */
   openRun: (chatId: string) => void;
+}
+
+function openPricing(): void {
+  invoke("auth_open_pricing").catch((err) => {
+    console.error("[scheduled] could not open the pricing page:", err);
+    toast.error("Could not open the pricing page");
+  });
+}
+
+/** Shown while a due run waits on the plan: scheduled chats run on Pro and Team. */
+function PlanLine() {
+  return (
+    <div data-cv-scheduled-plan="" className="flex items-center gap-2 px-2 pb-1">
+      <p className="min-w-0 flex-1 text-meta text-warning">Scheduled chats run on Pro and Team. They are kept and run again when you upgrade.</p>
+      <Button size="sm" onClick={openPricing}>
+        Upgrade
+      </Button>
+    </div>
+  );
 }
 
 const stateOf = (chat: ScheduledChat, now: number) => (chat.waiting ? waitingLabel(chat.waiting) : nextRunLabel(chat.nextRunAt, now));
@@ -85,6 +105,7 @@ export default function ScheduledChats({ items, now, openRun }: ScheduledChatsPr
   return (
     <section data-cv-scheduled="" aria-label="Scheduled chats" className="pb-1.5">
       <h2 className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted">Scheduled</h2>
+      {items.some((chat) => chat.waiting?.on === "plan") && <PlanLine />}
       {items.map((chat) => (
         <div key={chat.id} data-cv-scheduled-chat={chat.id} data-cv-scheduled-paused={chat.paused ? "" : undefined}>
           <ListRow
