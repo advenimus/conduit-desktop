@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loginForWindow, NOT_A_LOGIN_MESSAGE, openingAddress, openingLogin, sessionLogin, type LoginVault } from '../session-login.js';
+import { loginForWindow, openingAddress, openingLogin, sessionLogin, type LoginVault } from '../session-login.js';
 
 function vault(): LoginVault & { asked: string[] } {
   const asked: string[] = [];
@@ -70,7 +70,7 @@ describe('the login of a session the user opens', () => {
   it('refuses a picked id that is not a stored login, reading nothing from it', () => {
     for (const id of ['host1', 'gateway', 'chip', 'article']) {
       const v = vault();
-      expect(() => sessionLogin(v, { entryId: 'web1', credentialId: id }, {})).toThrow(NOT_A_LOGIN_MESSAGE);
+      expect(() => sessionLogin(v, { entryId: 'web1', credentialId: id }, {})).toThrow('That is not a stored login. Pick one from the list.');
       expect(v.asked).toEqual([]);
     }
   });

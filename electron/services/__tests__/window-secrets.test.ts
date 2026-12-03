@@ -159,3 +159,31 @@ describe('a secret chip the window names', () => {
     }
   });
 });
+
+describe('edge shapes the main process meets', () => {
+  it('shows an entry with no config or notes', () => {
+    expect(entryForWindow({ id: 'e', password: PW })).toStrictEqual({ id: 'e', has_password: true, has_private_key: false, has_totp: false });
+  });
+
+  it('works out a one-time password with no saved settings', () => {
+    expect(totpNow({ totp_secret: SEED }, 59_000)).toStrictEqual({ code: '287082', remainingSeconds: 1, period: 30 });
+  });
+
+  it('falls back to the defaults for empty or zero settings', () => {
+    expect(totpNow({ totp_secret: SEED, config: { totp_algorithm: '', totp_digits: 0, totp_period: 0 } }, 59_000)).toStrictEqual({
+      code: '287082', remainingSeconds: 1, period: 30,
+    });
+  });
+
+  it('uses a saved SHA256 algorithm', () => {
+    // RFC 6238, SHA256 seed "12345678901234567890123456789012", 8 digits, at 59 s.
+    const seed256 = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA';
+    expect(totpNow({ totp_secret: seed256, config: { totp_algorithm: 'SHA256', totp_digits: 8 } }, 59_000)?.code).toBe('46119246');
+  });
+
+  it('keeps written document text as typed when the stored content is not text', () => {
+    expect(restoredWindowText({ notes: null, config: { content: 42 } }, { config: { content: 'new [SECRET_1]' } })).toStrictEqual({
+      config: { content: 'new [SECRET_1]' },
+    });
+  });
+});

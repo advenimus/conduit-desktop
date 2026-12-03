@@ -384,7 +384,7 @@ export default function CredentialForm({
                         {totpPreview.slice(0, Math.ceil(totpPreview.length / 2))}{" "}
                         {totpPreview.slice(Math.ceil(totpPreview.length / 2))}
                       </span>
-                      <span className="text-label text-success">{keepsSavedTotp ? "Saved" : "Preview"}</span>
+                      <span className="text-label text-success">{keepsSavedTotp ? "Current code" : "Preview"}</span>
                     </div>
                   )}
                 </>

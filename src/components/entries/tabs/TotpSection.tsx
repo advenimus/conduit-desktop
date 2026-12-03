@@ -168,7 +168,7 @@ export default function TotpSection(props: TotpSectionProps) {
               <span className="font-mono text-title text-link">
                 {preview.slice(0, Math.ceil(preview.length / 2))} {preview.slice(Math.ceil(preview.length / 2))}
               </span>
-              <span className="text-meta text-success">{keepsSaved ? "Saved" : "Preview"}</span>
+              <span className="text-meta text-success">{keepsSaved ? "Current code" : "Preview"}</span>
             </div>
           )}
         </>

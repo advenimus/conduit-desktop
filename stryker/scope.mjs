@@ -115,6 +115,7 @@ export const securityParts = [
   'electron/services/secure-store/key-store-rule.ts',
   'electron/services/secure-store/key-store.ts',
   'electron/services/vault/team-key-store.ts',
+  'electron/services/window-secrets.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

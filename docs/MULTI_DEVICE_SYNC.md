@@ -137,7 +137,7 @@ Status: final spec, 2026-09-25. It merges the synthesized design with the red-te
 - **Displacement locks the vault but keeps open connections running.** The default said "the previous device is locked". The vault is locked; terminals, RDP, VNC, web sessions and running commands continue. New vault reads are blocked. (Owner confirmation in 15.1.)
 - **Free enforcement starts on desktop before iOS 1.1 ships.** iOS 1.0.5 can never be enforced. The wording excludes iOS until 1.1.
 - **Publishing next to an old desktop's leftover `-wal`/`-shm` needs a one-time user confirmation.** There is no automatic 24-hour resume (red team #12).
-- **Desktop 1.0 of the review panel (7.2, 7.3).** Notes and documents show every version in full (line breaks kept, scrollable) instead of a side-by-side diff. [Keep both] is offered for notes and documents only; for `private_key` and `totp_secret` the panel warns that the other versions are removed and suggests revealing and copying a key first.
+- **Desktop 1.0 of the review panel (7.2, 7.3).** Notes and documents show every version in full (line breaks kept, scrollable) instead of a side-by-side diff. [Keep both] is offered for notes and documents only; for `private_key` and `totp_secret` the panel warns that the other versions are removed and suggests copying a key first.
 - **A backup restore into a synced vault that is not open is refused (5.10).** The user opens and unlocks that vault first; the restore then runs as a preview, rollback or new vault. A whole-file replace would be merged away by the working copy at the next unlock.
 - **Cached Pro may raise the offline limit for up to 7 days.** The red team asked that cached values never raise the limit. A Pro user behind a firewall that blocks Supabase would otherwise lose multi-device use. Editing `settings.json` is a client modification, which is an accepted limit (6.13).
 
@@ -983,7 +983,7 @@ If the publish failed, the changes stay in this device's working copy and publis
 **iOS:**
 - A banner in `EntryListView`'s `syncWarning` slot (`IOS/ConduitiOS/Features/Vault/EntryListView.swift:65-97`) opens `ConflictReviewView`. Inline markers in `EntryDetailView`.
 
-**The Review panel** groups by item. Per field: the label; every version with device and time ("Chris's iPhone, 2 h ago"; pseudo versions show "Older Conduit app, Sep 24"; candidate versions show the candidate's label); an "in use now" marker on the provisional value; secrets masked with a reveal button (vault unlocked); a side-by-side diff for notes and documents.
+**The Review panel** groups by item. Per field: the label; every version with device and time ("Chris's iPhone, 2 h ago"; pseudo versions show "Older Conduit app, Sep 24"; candidate versions show the candidate's label); an "in use now" marker on the provisional value; secrets masked with a copy button (vault unlocked; the desktop main process copies the value and never sends it to the window); a side-by-side diff for notes and documents.
 
 ### 7.3 Actions
 
