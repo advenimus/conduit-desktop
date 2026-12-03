@@ -1,7 +1,7 @@
-// A Claude chat on the provider stand-in that goes through Ask, Ask for changes and Full auto. Each
-// mode asks for exactly the right calls, "This asset in this chat" covers the next calls of that kind
-// on that asset, an always-ask call offers only Once or Deny in Full auto, and the first answer wins.
-// The recording calls real Conduit tools on made-up asset ids; its results are replayed.
+// A chat on the provider stand-in that goes through Ask, Ask for changes and Full auto, for Claude and
+// for Codex. Each mode asks for exactly the right calls, "This asset in this chat" covers the next
+// calls of that kind on that asset, an always-ask call offers only Once or Deny in Full auto, and the
+// first answer wins. The recordings call real Conduit tools on made-up asset ids; results are replayed.
 
 import { pendingQuestions } from './approval-flows.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
@@ -70,20 +70,48 @@ async function answerCard(ctx, device, label, replies) {
   }, { label: `reply ${replies} after "${label}"` });
 }
 
-export async function chatModes(ctx) {
-  const standIns = ctx.providerStandIns({ claude: ['chat-modes'] });
-  const device = await ctx.launchDevice('ap5', { env: standIns.env });
+/** What differs between the providers: the recording, how the chat is picked, and what the provider was told. */
+const PROVIDERS = {
+  claude: {
+    name: 'Claude',
+    device: 'ap5',
+    shotPrefix: '',
+    recordings: { claude: ['chat-modes'] },
+    answers: (standIns) => standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior),
+    allowed: 'allow',
+    denied: 'deny',
+    diverged: (standIns) => standIns.claude.state().diverged,
+  },
+  codex: {
+    name: 'Codex',
+    device: 'ap6',
+    shotPrefix: 'codex-',
+    recordings: { codex: ['codex-chat-modes'] },
+    answers: (standIns) => standIns.codex.state().log.filter((l) => l.kind === 'client' && l.method === null).map((l) => l.result?.action),
+    allowed: 'accept',
+    denied: 'decline',
+    diverged: (standIns) => standIns.codex.state().diverged,
+  },
+};
+
+export const chatModes = (ctx) => providerChatModes(ctx, PROVIDERS.claude);
+export const codexChatModes = (ctx) => providerChatModes(ctx, PROVIDERS.codex);
+
+async function providerChatModes(ctx, provider) {
+  const standIns = ctx.providerStandIns(provider.recordings);
+  const device = await ctx.launchDevice(provider.device, { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
-  await ctx.flows.createVault(device, vaultAt(ctx, 'ap5'), PASSWORD);
+  await ctx.flows.createVault(device, vaultAt(ctx, provider.device), PASSWORD);
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
-  await ctx.ui.waitForText(device, 'Chat with Claude');
+  if (provider.name !== 'Claude') await ctx.ui.clickText(device, provider.name, { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, `Chat with ${provider.name}`);
 
   const fresh = await ctx.ui.waitFor(async () => ((await chatView(device)).mode ? chatView(device) : null), { label: 'the mode of the new chat' });
   ctx.checkEqual([fresh.mode, fresh.note], ['ask_for_changes', false], 'before any chat picked a mode, a new chat starts in Ask for changes');
   await selectOption(device, MODE, 'full_auto');
   const full = await chatView(device);
   ctx.checkEqual([full.modeTone, full.note], ['full_auto', true], 'Full auto picked on a new chat shows in its own colour, with the note under it');
-  await ctx.shot(device, 'chat-modes-new-chat-full-auto');
+  await ctx.shot(device, `${provider.shotPrefix}chat-modes-new-chat-full-auto`);
   await selectOption(device, MODE, 'ask');
 
   // Ask: Look asks; "This asset" on a Look covers Looks only, so the Act on the same asset asks again.
@@ -94,7 +122,7 @@ export async function chatModes(ctx) {
   ctx.checkEqual(look.view.bar, 'Waiting for your OK', 'a bar above the message box says a question waits');
   await ctx.ui.clickSelector(device, WAITING_BAR);
   await ctx.ui.waitFor(async () => (await chatView(device)).focusInCard, { label: 'the bar jumped to the card' });
-  await ctx.shot(device, 'chat-modes-ask-card');
+  await ctx.shot(device, `${provider.shotPrefix}chat-modes-ask-card`);
   await answerCard(ctx, device, 'This asset', 1);
 
   const act = await sendAndWaitForCard(ctx, device, 'Note that web-01 is patched.');
@@ -118,26 +146,26 @@ export async function chatModes(ctx) {
   const always = await sendAndWaitForCard(ctx, device, 'Delete the old credential.');
   ctx.checkEqual([always.question?.kind, always.question?.choices], ['always_ask', ['once', 'deny']], 'in Full auto an always-ask call still asks, Once or Deny only');
   ctx.checkEqual(always.view.card.buttons, ['Once', 'Deny'], 'the always-ask card shows only Once and Deny');
-  await ctx.shot(device, 'chat-modes-full-auto-always-ask');
+  await ctx.shot(device, `${provider.shotPrefix}chat-modes-full-auto-always-ask`);
   await ctx.ui.clickText(device, 'Deny', { exact: true, selector: `${CARD} button` });
   await answerCard(ctx, device, 'Deny', 8);
   const late = await ctx.ui.invokeResult(device, 'approval_respond', { request_id: always.question.request_id, choice: 'once' });
   ctx.check(!late.ok, `a second answer to the same question is refused: ${JSON.stringify(late).slice(0, 160)}`);
   ctx.step('Full auto: a change ran; an always-ask call asked with Once or Deny; Deny answered first, a later Once was refused');
 
-  const answers = standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
-  ctx.checkEqual(answers, ['allow', 'allow', 'allow', 'allow', 'allow', 'allow', 'allow', 'deny'], 'Claude got each answer the chat gave');
-  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  const { allowed, denied } = provider;
+  ctx.checkEqual(provider.answers(standIns), [allowed, allowed, allowed, allowed, allowed, allowed, allowed, denied], `${provider.name} got each answer the chat gave`);
+  ctx.checkEqual(provider.diverged(standIns), null, 'the chat matched the recording');
 
   const saved = (await ctx.ui.invoke(device, 'chat_saved_latest')).chat?.events ?? [];
   ctx.checkEqual(saved.filter((e) => e.type === 'approval_mode').map((e) => e.mode), ['ask', 'ask_for_changes', 'full_auto'], 'the saved chat keeps its mode and each change');
   ctx.checkEqual(saved.filter((e) => e.type === 'asset_allowed').map((e) => [e.asset_id, e.tool_class]), [['entry:cm-web-01', 'look'], ['entry:cm-db-01', 'act']], 'the saved chat keeps each This asset answer');
 
   await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
-  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await ctx.ui.waitForText(device, `Chat with ${provider.name}`);
   const next = await chatView(device);
   ctx.checkEqual([next.mode, next.note], ['full_auto', true], 'the next new chat starts in the mode used last, Full auto, with its note');
   ctx.check((await ctx.ui.bodyText(device)).includes(FULL_AUTO_NOTE), 'the note reads in full');
-  await ctx.shot(device, 'chat-modes-next-chat-last-used');
+  await ctx.shot(device, `${provider.shotPrefix}chat-modes-next-chat-last-used`);
   ctx.step('a new chat started in Full auto, the mode used last, with the note under the header');
 }

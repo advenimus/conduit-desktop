@@ -19,8 +19,6 @@ export interface ChatApprover {
   end(reason: Exclude<QuestionTakenDown, 'agent_stopped'>): void;
 }
 
-const record = (v: unknown): Params | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Params) : null);
-
 export class CodexToolApproval {
   /** Conduit tool calls Codex started and has not finished, by item id. */
   private readonly running = new Map<string, RunningToolCall>();
@@ -37,7 +35,7 @@ export class CodexToolApproval {
 
   /** Follows the thread's notifications: which tool calls run, which questions Codex gave up on, when a turn ends. */
   notification(method: string, params: Params): void {
-    const item = record(params.item);
+    const item = params.item as Params | null | undefined;
     if ((method === 'item/started' || method === 'item/completed') && item?.type === 'mcpToolCall') {
       const id = String(item.id);
       if (method === 'item/started') {
@@ -45,7 +43,6 @@ export class CodexToolApproval {
         return;
       }
       this.running.delete(id);
-      this.asked.delete(id);
       this.approval.toolResult(id);
     } else if (method === 'serverRequest/resolved') {
       this.waiting.get(String(params.requestId))?.abort();

@@ -68,6 +68,25 @@ describe('a Codex tool approval in a chat', () => {
     expect(await answer).toEqual({ reply: { result: { action: 'decline', content: null, _meta: null } }, notice: null });
   });
 
+  it('declines when the chat gives no answer at all', async () => {
+    const approver: ChatApprover = { ...fakeApprover().approver, canUseTool: async () => null };
+    expect((await new CodexToolApproval(approver, 'conduit_app').answer(approvalRequest('entry_info', {}), 0)).reply).toEqual({ result: { action: 'decline', content: null, _meta: null } });
+  });
+
+  it('follows only the start and end of Conduit tool call items', async () => {
+    const { approver, asked, log } = fakeApprover();
+    const approval = new CodexToolApproval(approver, 'conduit_app');
+    approval.notification('item/mcpToolCall/progress', started('call-1', 'entry_info', { entry_id: 'e1' }));
+    approval.notification('item/started', {});
+    approval.notification('item/completed', { item: null });
+    expect(log).toEqual([]);
+    approval.notification('item/started', started('call-2', 'entry_info', { entry_id: 'e1' }));
+    approval.notification('item/completed', started('call-2', 'entry_info', { entry_id: 'e1' }));
+    void approval.answer(approvalRequest('entry_info', { entry_id: 'e1' }), 3);
+    await flush();
+    expect(asked.map((a) => a.id)).toEqual(['codex-request-3']);
+  });
+
   it('declines a request that is not about Conduit\'s server in this chat, asking nothing', async () => {
     const { approver, asked } = fakeApprover();
     const answer = await new CodexToolApproval(approver, 'conduit_app').answer(approvalRequest('entry_info', {}, 'tmux'), 0);

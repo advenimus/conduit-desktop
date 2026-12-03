@@ -38,6 +38,7 @@ describe('a tool approval Codex asks a chat', () => {
     expect(readToolApproval(request({ serverName: 'conduit_app' }), 'conduit_app_2')).toEqual({ kind: 'refused', notice: OTHER });
     expect(readToolApproval(request(), null)).toEqual({ kind: 'refused', notice: OTHER });
     expect(readToolApproval(request({ serverName: undefined }), 'conduit_app')).toEqual({ kind: 'refused', notice: OTHER });
+    expect(readToolApproval(request({ serverName: null }), null)).toEqual({ kind: 'refused', notice: OTHER });
   });
 
   it('is refused when it is not a tool approval (a server\'s own question, or a link to open)', () => {
@@ -77,6 +78,7 @@ describe('the tool call a question is about', () => {
     expect(matchToolCall(running, new Set(), 'conduit_app', 'entry_info', { entry_id: 'e2' })).toBeNull();
     expect(matchToolCall(running, new Set(), 'tmux', 'entry_info', { entry_id: 'e1' })).toBeNull();
     expect(matchToolCall(running, new Set(), 'conduit_app', 'entry_list', {})).toBeNull();
+    expect(matchToolCall(running, new Set(), 'conduit_app', 'credential_delete', { entry_id: 'e1' })).toBeNull();
     expect(matchToolCall(running, new Set(['call-1']), 'conduit_app', 'entry_info', { entry_id: 'e1' })).toBeNull();
   });
 
@@ -85,5 +87,7 @@ describe('the tool call a question is about', () => {
     expect(matchToolCall(nested, new Set(), 's', 't', { a: { b: [1, 2] } })).toBe('n1');
     expect(matchToolCall(nested, new Set(), 's', 't', { a: { b: [2, 1] } })).toBeNull();
     expect(matchToolCall(nested, new Set(), 's', 't', { a: { b: [1, 2], c: null } })).toBeNull();
+    const listed = [{ id: 'l1', server: 's', tool: 't', input: { hosts: [{ name: 'web', port: 22 }] } }];
+    expect(matchToolCall(listed, new Set(), 's', 't', { hosts: [{ port: 22, name: 'web' }] })).toBe('l1');
   });
 });

@@ -7,7 +7,7 @@ import { EXTERNAL_AGENT_NAME, connectExternalAgent } from '../lib/external-agent
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
-import { chatModes } from '../lib/chat-modes-scenario.mjs';
+import { chatModes, codexChatModes } from '../lib/chat-modes-scenario.mjs';
 
 const PASSWORD = 'verify-approvals-password-1';
 const SECRET = 'verify-approvals-secret-3318';
@@ -221,6 +221,6 @@ export default {
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'chat-modes', title: 'Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins', needsBackend: false, run: onProviderStandIns(chatModes) },
     { id: 'answer-from-needs-you', title: 'A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view', pending: 'needs the "Needs you" view' },
-    { id: 'codex-chat-approvals', title: 'The approval checks pass with a Codex chat', pending: 'needs Codex approvals' },
+    { id: 'codex-chat-approvals', title: 'Inside a Codex chat, each mode asks for exactly the right actions as in a Claude chat, and Codex gets accept or decline only', needsBackend: false, run: onProviderStandIns(codexChatModes) },
   ],
 };
