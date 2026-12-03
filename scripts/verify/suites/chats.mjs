@@ -250,7 +250,7 @@ async function waitForReply(ctx, device, replies) {
  */
 async function toolCallAsks(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['ask-allow-deny'] });
-  const device = await openChatTab(ctx, 'ch6', standIns);
+  const device = await openChatTab(ctx, 'ch7', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
 
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with hello.');
