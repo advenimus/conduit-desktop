@@ -32,6 +32,14 @@ export interface OpenVaultInput<V> {
   readonly lockReason?: LockedReason | null;
 }
 
+/**
+ * One rule for whether a vault of the registry can be used now, for in-app screens and agent
+ * tools alike: unlocked, and not soft-locked (taken over, another account's, an update needed).
+ */
+export function isUsable(open: { readonly lockReason: unknown; readonly vault: { isUnlocked(): boolean } }): boolean {
+  return open.lockReason === null && open.vault.isUnlocked();
+}
+
 export class OpenVaultRegistry<V> {
   private readonly open_ = new Map<string, OpenVault<V>>();
   private active: string | null = null;

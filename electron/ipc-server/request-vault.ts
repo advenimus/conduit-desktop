@@ -6,7 +6,7 @@
 
 import type { QuestionVault } from '../services/approval-queue.js';
 import type { RecordVault } from '../services/action-log/action-record.js';
-import type { OpenVault, OpenVaultKind } from '../services/open-vaults.js';
+import { isUsable, type OpenVault, type OpenVaultKind } from '../services/open-vaults.js';
 import { questionVaultOf, type QuestionVaultSource } from '../services/question-vault.js';
 import { openVaultOf, type OpenVaultSource, type SessionRecord, type SessionVault } from '../services/session-record.js';
 import { sameVault } from '../services/vault-lock-scope.js';
@@ -71,7 +71,7 @@ function optionOf(open: OpenVault<unknown>): VaultOption {
 }
 
 function isOpenNow(open: OpenVault<unknown>): boolean {
-  return open.lockReason === null && (open.vault as ReachedVault).isUnlocked();
+  return isUsable(open as OpenVault<ReachedVault>);
 }
 
 /** Today's behaviour: the vault in front. */
