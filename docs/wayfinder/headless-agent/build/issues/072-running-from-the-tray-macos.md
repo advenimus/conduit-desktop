@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** check 061, [findings/061-keychain-gap-and-team-vaults.md](../findings/061-keychain-gap-and-team-vaults.md) (the tray's open-vault count must include trusted team vaults that stay open; saved chats and the activity log rely on the login keychain staying unlocked while the screen is locked, assumed, owner's check step 6).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: the tray count matches waiting questions; a normal question's notification offers Once, Deny and Open chat; an always-ask notification offers only "Open to answer"; a newly opened window lists live sessions and waiting questions.
 - [ ] Live suite `trust`: chats keep running with the window closed.

@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** check 061, [findings/061-keychain-gap-and-team-vaults.md](../findings/061-keychain-gap-and-team-vaults.md) (on the integration branch window close, idle and screen lock already lock every vault, team vaults included, verified live; only the shipped 0.18.x app leaves team vaults open. Change all three paths to skip trusted vaults of either kind and keep locking untrusted ones. Holding trusted vaults in memory adds no exposure through the Keychain gap, assumed).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: window close and screen lock leave trusted vaults open and lock untrusted ones as today.
 - [ ] Live suite `trust`: close to tray keeps a trusted vault open.
