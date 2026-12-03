@@ -324,6 +324,13 @@ const TREE: Screen = {
     <button data-cv-tree-twistie data-expect="treeTwistie" data-click="twistie" aria-label="Expand" title="Expand"><svg></svg></button><span>Production</span><span>3</span></div></div>`,
 };
 
+const VAULT_SECTIONS: Screen = {
+  old: `<div data-sidebar-panel><div data-cv-vault-row><button>Work</button></div><div><span>web-01</span></div></div>`,
+  next: `<div data-sidebar-panel><button data-decoy title="Lock Current Vault">Lock</button>
+    <section data-cv-vault-section data-cv-vault-name="Work" data-expect="vaultSection"><div><button>Work</button><button data-cv-vault-lock data-expect="vaultLock" aria-label="Lock Work"><svg></svg></button></div><span>web-01</span></section>
+    <section data-cv-vault-section data-cv-vault-name="Old" data-cv-vault-state="locked" data-expect="vaultSection"><div><button>Old</button><button>Unlock</button></div></section></div>`,
+};
+
 interface HookCase {
   screen: Screen;
   mode: 'all' | 'first' | 'closest';
@@ -384,6 +391,8 @@ const CASES: Record<string, HookCase[]> = {
   cloudBackupBadge: [{ screen: BACKUP, mode: 'first', scopes: expected('cloudBackupSection') }],
   backupManager: [{ screen: BACKUP_MANAGER, mode: 'all', scopes: doc }],
   treeTwistie: [{ screen: TREE, mode: 'all', scopes: doc }],
+  vaultSection: [{ screen: VAULT_SECTIONS, mode: 'all', scopes: doc }],
+  vaultLock: [{ screen: VAULT_SECTIONS, mode: 'all', scopes: doc }],
 };
 
 function resolveCase(key: string, c: HookCase): (Element | null)[] {

@@ -5,6 +5,7 @@ import { useSessionStore } from './sessionStore';
 import { canAccessFeature, getFeatureLimit, getTrialDaysRemaining } from '../lib/tier';
 import { toast } from '../components/common/Toast';
 import type { UserProfile } from '../types/auth';
+import type { EntryMeta } from '../types/entry';
 
 /** Free, signed-out and local mode: one device at a time (spec 6.1). */
 const DEFAULT_MAX_OPEN_DEVICES = 1;
@@ -50,6 +51,18 @@ interface TierStoreState {
   recompute: () => void;
   isEntryLocked: (id: string) => boolean;
   canCreateEntry: () => boolean;
+}
+
+function connectionsOldestFirst(entries: readonly EntryMeta[]): EntryMeta[] {
+  return entries
+    .filter((e) => e.entry_type !== 'credential' && e.entry_type !== 'document')
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+/** A vault's connections past the plan's limit (-1: none), newest first to lock. */
+export function lockedConnectionIds(entries: readonly EntryMeta[], maxConnections: number): Set<string> {
+  if (maxConnections === -1) return new Set();
+  return new Set(connectionsOldestFirst(entries).slice(maxConnections).map((e) => e.id));
 }
 
 // Track previous locked set for session cleanup diffing
@@ -104,29 +117,8 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
     }
 
     const maxConnections = getFeatureLimit(profile, 'max_connections');
-
-    // Filter to non-credential entries and sort by created_at ascending (oldest first)
-    const connectionEntries = entries
-      .filter((e) => e.entry_type !== 'credential' && e.entry_type !== 'document')
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-
-    const accessibleEntryIds = new Set<string>();
-    const lockedEntryIds = new Set<string>();
-
-    if (maxConnections === -1) {
-      // Unlimited
-      for (const e of connectionEntries) {
-        accessibleEntryIds.add(e.id);
-      }
-    } else {
-      for (let i = 0; i < connectionEntries.length; i++) {
-        if (i < maxConnections) {
-          accessibleEntryIds.add(connectionEntries[i].id);
-        } else {
-          lockedEntryIds.add(connectionEntries[i].id);
-        }
-      }
-    }
+    const lockedEntryIds = lockedConnectionIds(entries, maxConnections);
+    const accessibleEntryIds = new Set(connectionsOldestFirst(entries).map((e) => e.id).filter((id) => !lockedEntryIds.has(id)));
 
     // Derive feature flags
     const cliAgentsEnabled = canAccessFeature(profile, 'cli_agents_enabled');

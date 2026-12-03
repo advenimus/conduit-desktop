@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import VaultPanel from "../../layout/VaultPanel";
+import { useAuthStore } from "../../../stores/authStore";
+import { useEntryStore } from "../../../stores/entryStore";
+import { useTeamStore } from "../../../stores/teamStore";
+import { useTierStore } from "../../../stores/tierStore";
+import { useVaultStore } from "../../../stores/vaultStore";
+import { useStartupVaultStore } from "../../../stores/startupVaultStore";
+import type { OpenVaultsReport } from "../../../stores/open-vault-list";
+
+vi.hoisted(() => {
+  Object.assign(globalThis, { electron: { invoke: async () => null, on: () => () => undefined } });
+});
+vi.mock("../../../lib/openHome", () => ({ openHome: vi.fn() }));
+vi.mock("../../../utils/contextMenu", () => ({ showContextMenu: vi.fn(async () => null) }));
+
+const REPORT: OpenVaultsReport = {
+  activeId: "lin-home",
+  vaults: [
+    { id: "lin-home", kind: "personal", name: null, teamId: null, lockReason: null, path: "/v/Home lab.conduit", displayName: "Home lab" },
+    { id: "lin-clients", kind: "personal", name: null, teamId: null, lockReason: null, path: "/v/Clients.conduit", displayName: "Clients" },
+    { id: "tv-north", kind: "team", name: "Northwind IT", teamId: "t1", lockReason: null, path: null, displayName: "Northwind IT" },
+  ],
+};
+
+const LISTS: Record<string, unknown[]> = {
+  "lin-home": [{ id: "h1", name: "nas-01", entry_type: "ssh", host: "10.0.0.5" }],
+  "lin-clients": [{ id: "c1", name: "nas-backup", entry_type: "ssh" }, { id: "c2", name: "Router admin", entry_type: "web" }],
+  "tv-north": [{ id: "n1", name: "hd-backup", entry_type: "ssh" }],
+};
+
+const calls: Array<[string, Record<string, unknown> | undefined]> = [];
+const sent = (channel: string) => calls.filter(([c]) => c === channel).map(([, a]) => a);
+
+function electronInvoke(channel: string, args?: Record<string, unknown>): unknown {
+  calls.push([channel, args]);
+  switch (channel) {
+    case "entry_list":
+      return (LISTS[args?.vaultId as string] ?? []).map((e, i) => ({ folder_id: null, parent_entry_id: null, sort_order: i, is_favorite: false, created_at: "2026-01-01", config: {}, ...(e as object) }));
+    case "folder_list":
+      return [];
+    case "open_vaults_list":
+    case "open_vaults_activate":
+      return REPORT;
+    case "vault_open":
+      return { filePath: args?.filePath, exists: true, unlocked: false };
+    case "settings_get":
+      return { recent_vaults: [] };
+    case "identity_key_exists":
+      return true;
+    default:
+      return null;
+  }
+}
+
+async function setup() {
+  calls.length = 0;
+  vi.stubGlobal("electron", { invoke: vi.fn(async (c: string, a?: Record<string, unknown>) => electronInvoke(c, a)), on: vi.fn(() => () => undefined) });
+  useAuthStore.setState({ user: null, authMode: "local", isTeamMember: true } as never);
+  useTeamStore.setState({
+    team: { id: "t1" },
+    teamVaults: [
+      { id: "tv-north", team_id: "t1", name: "Northwind IT", description: null, created_by: "u", member_count: 2, created_at: "", updated_at: "" },
+      { id: "tv-birch", team_id: "t1", name: "Birchwood Clinic", description: null, created_by: "u", member_count: 2, created_at: "", updated_at: "" },
+    ],
+    myRole: "member",
+    pendingInvitations: [],
+    checkInvitations: vi.fn(async () => undefined),
+    canCreate: () => true,
+    getEffectiveRole: () => "editor",
+    loadMyVaultRole: vi.fn(async () => undefined),
+    loadFolderPermissions: vi.fn(async () => undefined),
+  } as never);
+  useTierStore.setState({ trialEligible: false, isTrialing: false, lockedEntryIds: new Set(), maxConnections: -1 } as never);
+  useEntryStore.setState({ entries: [], hiddenEntries: [], folders: [], byVault: {}, shownVaultId: null, selectedEntryIds: new Set(), selectionVaultId: null } as never);
+  useVaultStore.setState({ openVaults: [], activeVaultId: null } as never);
+  await useVaultStore.getState().refreshOpenVaults();
+  useVaultStore.setState({ recentVaults: ["/v/Home lab.conduit", "/v/Old servers.conduit"], currentVaultPath: "/v/Home lab.conduit", loadCredentials: vi.fn(async () => undefined) } as never);
+  render(<VaultPanel placement="pane" />);
+  await waitFor(() => expect(screen.getByText("hd-backup")).toBeTruthy());
+}
+
+const sections = () => [...document.querySelectorAll<HTMLElement>("[data-cv-vault-section]")];
+const sectionOf = (name: string) => sections().find((s) => s.getAttribute("data-cv-vault-name") === name)!;
+const search = (q: string) => fireEvent.change(screen.getByPlaceholderText("Search all open vaults"), { target: { value: q } });
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("the Vaults panel with several vaults", () => {
+  it("shows one section per vault: the open ones in the order opened, then the locked ones", async () => {
+    await setup();
+    expect(sections().map((s) => [s.getAttribute("data-cv-vault-name"), s.getAttribute("data-cv-vault-state")])).toEqual([
+      ["Home lab", "open"],
+      ["Clients", "open"],
+      ["Northwind IT", "open"],
+      ["Old servers", "locked"],
+      ["Birchwood Clinic", "locked"],
+    ]);
+  });
+
+  it("gives several personal vaults each their own section with their own entries", async () => {
+    await setup();
+    expect(within(sectionOf("Home lab")).getByText("nas-01")).toBeTruthy();
+    expect(within(sectionOf("Clients")).getByText("nas-backup")).toBeTruthy();
+    expect(within(sectionOf("Clients")).queryByText("nas-01")).toBeNull();
+    expect(within(sectionOf("Northwind IT")).getByText("hd-backup")).toBeTruthy();
+  });
+
+  it("marks each vault open or locked, greys a locked vault and offers Unlock instead of Lock", async () => {
+    await setup();
+    const old = sectionOf("Old servers");
+    expect(within(old).getByTitle("Locked")).toBeTruthy();
+    expect(old.querySelector("[data-cv-vault-head]")!.className).toContain("text-ink-faint");
+    expect(within(old).getByRole("button", { name: "Unlock" })).toBeTruthy();
+    expect(within(old).queryByRole("button", { name: /^Lock / })).toBeNull();
+    expect(old.querySelector("[data-cv-vault-body]")).toBeNull();
+    expect(within(sectionOf("Clients")).getByTitle("Open")).toBeTruthy();
+    expect(within(sectionOf("Clients")).getByRole("button", { name: "Lock Clients" })).toBeTruthy();
+  });
+
+  it("marks each open personal vault that unlocks by itself on this computer, and no other", async () => {
+    useStartupVaultStore.setState({ status: { onVaultIds: ["lin-home"] } } as never);
+    await setup();
+    const marked = [...document.querySelectorAll("[data-cv-auto-unlock-indicator]")];
+    useStartupVaultStore.setState({ status: null } as never);
+    expect(marked.map((m) => m.closest("[data-cv-vault-section]")!.getAttribute("data-cv-vault-name"))).toEqual(["Home lab"]);
+    expect(marked[0].getAttribute("title")).toBe("Open. Unlocks automatically on this computer");
+  });
+
+  it("leaves the trust slot empty until trust exists", async () => {
+    await setup();
+    for (const s of sections()) expect(s.querySelector("[data-cv-vault-trust]")!.textContent).toBe("");
+    expect(document.body.textContent).not.toMatch(/Trusted|Not trusted/);
+  });
+
+  it("locks one vault from its section", async () => {
+    await setup();
+    await act(async () => {
+      fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Lock Clients" }));
+    });
+    expect(sent("vault_lock_one")).toEqual([{ vaultId: "lin-clients" }]);
+  });
+
+  it("unlocks a locked personal vault with its own unlock screen (password or Touch ID)", async () => {
+    await setup();
+    const asked = vi.fn();
+    document.addEventListener("conduit:unlock-vault", asked);
+    await act(async () => {
+      fireEvent.click(within(sectionOf("Old servers")).getByRole("button", { name: "Unlock" }));
+    });
+    document.removeEventListener("conduit:unlock-vault", asked);
+    expect(sent("vault_open")).toEqual([{ filePath: "/v/Old servers.conduit" }]);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("unlocks a locked team vault with the team unlock", async () => {
+    await setup();
+    const asked = vi.fn();
+    const listener = (e: Event) => asked((e as CustomEvent).detail);
+    document.addEventListener("conduit:team-vault-unlock", listener);
+    await act(async () => {
+      fireEvent.click(within(sectionOf("Birchwood Clinic")).getByRole("button", { name: "Unlock" }));
+    });
+    document.removeEventListener("conduit:team-vault-unlock", listener);
+    expect(asked).toHaveBeenCalledWith({ id: "tv-birch", name: "Birchwood Clinic" });
+  });
+
+  it("collapses a section and keeps it collapsed", async () => {
+    await setup();
+    fireEvent.click(sectionOf("Clients").querySelector("[data-cv-vault-toggle]")!);
+    expect(within(sectionOf("Clients")).queryByText("nas-backup")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("conduit:vault-sections-collapsed")!)).toEqual(["lin-clients"]);
+  });
+
+  it("brings a vault to front when you work in its tree", async () => {
+    await setup();
+    await act(async () => {
+      fireEvent.pointerDown(within(sectionOf("Clients")).getByText("nas-backup"));
+    });
+    expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-clients" }]);
+  });
+});
+
+describe("one search over every open vault", () => {
+  it("names the vault of each hit", async () => {
+    await setup();
+    search("nas");
+    const hits = [...document.querySelectorAll("[data-cv-hit-vault]")].map((tag) => [tag.closest("[data-selected], div")!.textContent!.replace(tag.textContent!, ""), tag.textContent]);
+    expect(hits).toEqual([
+      ["nas-01", "Home lab"],
+      ["nas-backup", "Clients"],
+    ]);
+  });
+
+  it("says how many open vaults it searched and which locked vaults it skipped", async () => {
+    await setup();
+    search("backup");
+    expect(screen.getByText("Results from 3 open vaults")).toBeTruthy();
+    expect(document.querySelector("[data-cv-vault-skipped]")!.textContent).toBe(
+      "2 locked vaults were not searched: Old servers and Birchwood Clinic.",
+    );
+  });
+
+  it("says when no open vault has a match", async () => {
+    await setup();
+    search("zzz");
+    expect(screen.getByText("No match in open vaults.")).toBeTruthy();
+  });
+});

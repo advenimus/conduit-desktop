@@ -42,8 +42,6 @@ beforeEach(() => {
 });
 
 const STORE_CALLS: [string, string, () => Promise<unknown>][] = [
-  ["lists entries", "entry_list", () => useEntryStore.getState().loadAll()],
-  ["lists folders", "folder_list", () => useEntryStore.getState().loadAll()],
   ["creates an entry", "entry_create", () => useEntryStore.getState().createEntry({ name: "New", entry_type: "ssh" } as never)],
   ["duplicates an entry", "entry_duplicate", () => useEntryStore.getState().duplicateEntry("e1")],
   ["reads an entry with its secrets", "entry_get_full", () => useEntryStore.getState().getEntry("e1")],

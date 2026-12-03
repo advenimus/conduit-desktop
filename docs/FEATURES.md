@@ -794,16 +794,21 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Title bar (macOS)**: every pane's header is part of the window's title bar, and the leftmost one makes room for the window buttons
 
 ### Vaults Panel
-- **Open sessions**: a list at the top of the panel shows every live session, its vault, and who owns it: "Manual" for sessions you opened, or the external agent that opened it with a robot mark (agents name themselves, so the name is marked self-declared). Clicking a row brings its tab forward; an agent's session that has no tab (a web session or a command an agent runs) opens no tab and says the agent keeps it. The list follows the app as sessions open and close
-- Connection tree (hierarchical folders + entries)
-- Filter by name/type
-- Favorites filter toggle with persisted state
-- Favorites-only view groups favorited entries by folder path
-- **Search results grouped by folder**: Search results display entries organized by their folder path (e.g., "Servers / Production"), making it easy to distinguish entries with the same name in different folders
+- **Open sessions**: a list at the top of the panel, above every vault section shows every live session, its vault, and who owns it: "Manual" for sessions you opened, or the external agent that opened it with a robot mark (agents name themselves, so the name is marked self-declared). Clicking a row brings its tab forward; an agent's session that has no tab (a web session or a command an agent runs) opens no tab and says the agent keeps it. The list follows the app as sessions open and close
+- **One section per vault**: every open vault (personal and team) has its own collapsible section with its own tree, in the order the vaults were opened. Each section shows the vault's name, an open or locked padlock, a "Team" tag and the team edge for team vaults, and a Lock button that locks only that vault. Collapsed sections stay collapsed across restarts
+- **Locked vaults stay listed**: the five most recent vault files and every team vault you can open, when they are not open, follow the open ones, greyed, with Unlock. Unlock asks for a personal vault's password (or Touch ID) and opens a team vault with this device's team key, as the vault menu does. A vault open on another device is listed greyed with the reason
+- **Names**: a personal vault is named by its file, exactly as the approval questions and the agent tools name it. A long name wraps to a second line and is cut short only after two, with the full name and its file shown on hover
+- **The vault in front**: working in a vault's tree brings that vault to front (no password, nothing closes), so Home, Knowledge, the entry and folder screens and the + buttons follow the vault you work in; its name shows a little stronger. Every step taken on a row (open, edit, rename, move, delete, copy, favorite, open external, open with a stored login) names that row's own vault
+- **Drag and drop** moves entries and folders within their own vault. A drop on another vault is refused with "Entries move only within their own vault." (the app has no move between vaults)
+- **One search over every open vault**: "Search all open vaults" lists the hits of each open vault, each hit tagged with its vault's name, under "Results from N open vaults". Locked vaults and vaults open on another device are not searched, and the results say which ("Old servers is locked, so it was not searched.")
+- Each vault's tree: folders and entries, its own knowledge base badges, its own plan limit locks; favorites filter (with persisted state) applies to every vault; favorites-only view groups favorited entries by folder path
 - Search field shows a clear (✕) button once text is entered; Escape also clears it
 - Context menu: open, edit, duplicate, copy host, move, delete
 - Inline folder creation
-- **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars and the AI panel header, on the same bar color; the vault's name sits on its own row below it, wraps to a second line and is cut short only after two, with the full name and its file shown on hover; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault switcher menu shares the popup menu look (24px rows, 8px-radius panel)
+- The vault menu (open a vault file, create a vault, team vaults, lock the vault in front) opens from the folder button in the header
+- A trust badge slot sits beside each vault's name, empty until trust arrives
+- When the personal vault in front unlocks by itself at start on this computer, its padlock says so on hover ("Unlocks automatically on this computer")
+- **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars and the AI panel header, on the same bar color; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault menu shares the popup menu look (24px rows, 8px-radius panel)
 
 ### Tab Bar
 - Multi-session tabs

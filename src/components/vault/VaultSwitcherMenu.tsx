@@ -11,6 +11,7 @@ import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVault
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
 import { openVaultFile } from "./open-vault-file";
+import { openTeamVault } from "./open-team-vault";
 import { Menu, MenuHeader, MenuSeparator, cx } from "../ui";
 
 interface VaultMenuRowProps extends ComponentPropsWithRef<"button"> {
@@ -46,15 +47,11 @@ const currentMark = <CheckIcon size={16} className="text-ink-secondary" />;
 
 interface VaultSwitcherMenuProps {
   onClose: () => void;
-  onNeedDeviceSetup: () => void;
-  onTeamVaultUnlock: (vault: TeamVaultSummary) => void;
+  /** Which edge of its button the menu lines up with. */
+  align?: "left" | "right";
 }
 
-export default function VaultSwitcherMenu({
-  onClose,
-  onNeedDeviceSetup,
-  onTeamVaultUnlock,
-}: VaultSwitcherMenuProps) {
+export default function VaultSwitcherMenu({ onClose, align = "left" }: VaultSwitcherMenuProps) {
   const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault, openVaults, activeVaultId } =
     useVaultStore();
   const { teamVaults, myRole, team } = useTeamStore();
@@ -77,22 +74,7 @@ export default function VaultSwitcherMenu({
 
   const handleTeamVault = async (vault: TeamVaultSummary) => {
     onClose();
-    if (openTeamIds.has(vault.id)) {
-      await useVaultStore.getState().activateVault(vault.id);
-      return;
-    }
-    // Check identity key first
-    try {
-      const exists = await invoke<boolean>("identity_key_exists");
-      if (!exists) {
-        onNeedDeviceSetup();
-        return;
-      }
-    } catch {
-      onNeedDeviceSetup();
-      return;
-    }
-    onTeamVaultUnlock(vault);
+    await openTeamVault(vault);
   };
 
   const handleNewVault = () => {
@@ -128,7 +110,10 @@ export default function VaultSwitcherMenu({
     <Menu
       data-context-menu
       autoFocus={false}
-      className="absolute top-full left-0 z-50 mt-1 w-[280px] overflow-hidden rounded-lg border border-overlay-border bg-overlay shadow-overlay"
+      className={cx(
+        "absolute top-full z-50 mt-1 w-[280px] overflow-hidden rounded-lg border border-overlay-border bg-overlay shadow-overlay",
+        align === "right" ? "right-0" : "left-0",
+      )}
     >
       <MenuHeader>Personal Vaults</MenuHeader>
 

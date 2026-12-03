@@ -158,7 +158,7 @@ async function sidebar(ctx, d, rec, env) {
   await rec.shot('vault-switcher-menu', 'Vault switcher menu open (recent vaults, automatic unlock indicator)');
   await pressKey(d, 'Escape');
   if ((await ctx.ui.bodyText(d)).includes('Lock Current Vault')) await clickSelector(d, '[data-cv-vault-switcher]');
-  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search entries..."]', 'web');
+  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search all open vaults"]', 'web');
   await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('db-01'), { timeoutMs: 10_000, label: 'search filters the tree' });
   await rec.shot('sidebar-search', 'Side bar search "web" active');
   await clickSelector(d, '[data-sidebar-panel] button[title="Clear search"]');

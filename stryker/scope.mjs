@@ -49,6 +49,10 @@ export const securityParts = [
   'electron/services/secure-store/secure-store.ts',
   'electron/services/auth/session-file.ts',
   'electron/services/vault/auto-unlock-store.ts',
+  'electron/services/vault-name.ts',
+  'src/stores/vault-entries.ts',
+  'src/components/vault-panel/panel-vaults.ts',
+  'src/components/entries/treeDrag.ts',
   'electron/ipc/personal-target.ts',
 ];
 

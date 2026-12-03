@@ -9,6 +9,7 @@ import { AppState } from '../services/state.js';
 import type { OpenVaultKind, OpenVaultRegistry } from '../services/open-vaults.js';
 import type { LockedReason } from '../services/vault-session/host.js';
 import { lockOneVault } from './vault-locks.js';
+import { vaultNameOf } from '../services/vault-name.js';
 
 export const OPEN_VAULTS_CHANGED_EVENT = 'open-vaults:changed';
 const VAULT_ID_REQUIRED_MESSAGE = 'Choose an open vault.';
@@ -22,7 +23,8 @@ export interface OpenVaultSummary {
 }
 
 export interface OpenVaultsReport {
-  readonly vaults: readonly (OpenVaultSummary & { readonly path: string | null })[];
+  /** displayName: the name approval questions and agent tools use for the vault. */
+  readonly vaults: readonly (OpenVaultSummary & { readonly path: string | null; readonly displayName: string })[];
   /** The vault in front of the user; null shows the selected personal vault's unlock screen or the hub. */
   readonly activeId: string | null;
 }
@@ -39,6 +41,7 @@ export function openVaultsReport(registry: OpenVaultRegistry<{ getFilePath(): st
     teamId,
     lockReason,
     path: kind === 'personal' ? vault.getFilePath() : null,
+    displayName: vaultNameOf({ kind, name, vault }),
   }));
   return { vaults, activeId: registry.activeId() };
 }

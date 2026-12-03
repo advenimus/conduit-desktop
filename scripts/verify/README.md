@@ -583,7 +583,7 @@ soon as it merges, before any server answer.
 `recoverIdentityKey(d, passphrase)` (a second device of the same user, with the passphrase
 `ensureIdentityKey` returned), `activeVaultType(d)` (the kind of the vault in front, from `open_vaults_list`), `openTeamVaultInUi(d, {id, name})`
 (the event the hub and the vault menu dispatch after locking the personal vault; waits for the main
-screen), `openSidebar(d)`, `lockFromVaultMenu(d, vaultName)` (sidebar vault menu > "Lock Current Vault";
+screen), `openSidebar(d)`, `lockFromVaultPanel(d, vaultName)` (the Lock button of the vault's section in the Vaults panel;
 closes a team vault), `teamVaultFile(d, id)` (`<dataDir>/team-vaults/<id>.conduit`),
 `serverTeamEntries(id)` (`vault_entries` rows) and `lineageDirs(d)` (`m-<hw>/<lineage>` folders under the
 device's syncRoot).

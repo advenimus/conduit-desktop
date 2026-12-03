@@ -29,7 +29,7 @@ function vaultAt(path: string) {
 }
 
 describe('open vaults report', () => {
-  it('names the vault in front and gives each personal vault its file', () => {
+  it('names the vault in front, gives each personal vault its file, and names each vault as agents and approval questions do', () => {
     const registry = new OpenVaultRegistry<ReturnType<typeof vaultAt>>();
     registry.open({ id: 'lineage-1', kind: 'personal', vault: vaultAt('/v/Work.conduit') });
     registry.open({ id: 'tv-1', kind: 'team', vault: vaultAt('/data/team-vaults/tv-1.conduit'), name: 'Clinic', teamId: 'org-1' });
@@ -37,8 +37,8 @@ describe('open vaults report', () => {
     expect(openVaultsReport(registry)).toEqual({
       activeId: 'lineage-1',
       vaults: [
-        { id: 'lineage-1', kind: 'personal', name: null, teamId: null, lockReason: null, path: '/v/Work.conduit' },
-        { id: 'tv-1', kind: 'team', name: 'Clinic', teamId: 'org-1', lockReason: null, path: null },
+        { id: 'lineage-1', kind: 'personal', name: null, teamId: null, lockReason: null, path: '/v/Work.conduit', displayName: 'Work' },
+        { id: 'tv-1', kind: 'team', name: 'Clinic', teamId: 'org-1', lockReason: null, path: null, displayName: 'Clinic' },
       ],
     });
   });
