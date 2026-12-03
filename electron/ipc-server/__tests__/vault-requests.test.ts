@@ -28,9 +28,44 @@ describe('which requests name a vault', () => {
   });
 
   it('every other request keeps the vault in front for now', () => {
-    for (const type of ['EntryGetDocument', 'DocumentCreate', 'KbSearch', 'ConnectionOpenEntry', 'TerminalExecute', 'ConnectionList', 'GetTierInfo']) {
+    for (const type of ['ConnectionOpenEntry', 'TerminalExecute', 'ConnectionList', 'GetTierInfo']) {
       expect([type, vaultUseOf({ type, payload: {} })]).toEqual([type, null]);
     }
+  });
+});
+
+describe('document and knowledge base requests name a vault', () => {
+  it('reading, creating or changing a document or an article acts on one vault', () => {
+    const one = [
+      'EntryGetDocument', 'DocumentCreate', 'DocumentUpdate', 'KbContext', 'KbRead', 'KbWrite', 'KbLog', 'KbVerify',
+      'KbArchive', 'KbImportNotes', 'KbDismissMigration',
+    ];
+    for (const type of one) expect([type, vaultUseOf({ type, payload: {} })]).toEqual([type, 'one']);
+  });
+
+  it('a knowledge search covers every open vault, unless it is about one asset', () => {
+    expect(vaultUseOf({ type: 'KbSearch', payload: { query: 'dns' } })).toBe('every');
+    expect(vaultUseOf({ type: 'KbSearch', payload: { query: 'dns', entry_id: '' } })).toBe('every');
+    expect(vaultUseOf({ type: 'KbSearch', payload: { query: 'dns', entry_id: 'e1' } })).toBe('one');
+  });
+
+  it('reads the document, article and asset ids each request acts on', () => {
+    expect(entryIdsOf({ type: 'EntryGetDocument', payload: { id: 'd1' } })).toEqual(['d1']);
+    expect(entryIdsOf({ type: 'DocumentUpdate', payload: { id: 'd1', content: 'x' } })).toEqual(['d1']);
+    expect(entryIdsOf({ type: 'DocumentCreate', payload: { name: 'n', folder_id: 'f1' } })).toEqual([]);
+    expect(entryIdsOf({ type: 'KbContext', payload: { entry_id: 'e1' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'KbContext', payload: { folder_id: 'f1' } })).toEqual([]);
+    expect(entryIdsOf({ type: 'KbSearch', payload: { query: 'q', entry_id: 'e1' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'KbRead', payload: { article_id: 'a1' } })).toEqual(['a1']);
+    expect(entryIdsOf({ type: 'KbWrite', payload: { article_id: 'a1', content: 'x' } })).toEqual(['a1']);
+    expect(entryIdsOf({ type: 'KbWrite', payload: { scope: 'asset', entry_id: 'e1', kind: 'facts' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'KbWrite', payload: { article_id: 'a1', entry_id: 'e1' } })).toEqual(['a1', 'e1']);
+    expect(entryIdsOf({ type: 'KbWrite', payload: { scope: 'vault', kind: 'playbook' } })).toEqual([]);
+    expect(entryIdsOf({ type: 'KbLog', payload: { entry_id: 'e1', text: 't' } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'KbVerify', payload: { article_id: 'a1' } })).toEqual(['a1']);
+    expect(entryIdsOf({ type: 'KbArchive', payload: { article_id: 'a1' } })).toEqual(['a1']);
+    expect(entryIdsOf({ type: 'KbImportNotes', payload: { entry_id: 'e1', articles: [] } })).toEqual(['e1']);
+    expect(entryIdsOf({ type: 'KbDismissMigration', payload: { entry_id: 'e1' } })).toEqual(['e1']);
   });
 });
 

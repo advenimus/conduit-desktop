@@ -70,6 +70,7 @@ const USAGE_GUIDELINES = [
   '',
   '- Several vaults, personal and team, can be open in Conduit at once. Copies of a vault can hold the same entry ids, so an id alone does not say which vault you mean.',
   '- entry_list, entry_search and credential_list cover every open vault unless you pass `vault`. Each item has a `vault` with its `id` and `name`; `skipped_vaults` lists open vaults that are locked and were not read.',
+  '- kb_search covers every open vault unless you pass `vault`, and each hit has its `vault`. The document tools (document_read, document_create, document_update) and the other kb_ tools take `vault` like the entry tools, and a kb_search about one asset (entry_id) does too.',
   '- The other entry and credential tools (entry_info, entry_update_notes, entry_edit_notes, credential_read, credential_create, credential_delete, ssh_key_generate, the secret_ tools, command_execute, and connection_open with a credential_id or a ref) take `vault`: the id or name from a list result. Prefer the id, since two open vaults can share a name.',
   '- While one vault is open you may leave `vault` out. When several vaults are open, a call without it is refused with a list of the open vaults: pick the right one and call again. Never guess.',
   '- An entry id that is not in the named vault is refused, and so is a vault that is not open or is locked: ask the user to open or unlock it.',

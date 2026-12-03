@@ -1,7 +1,7 @@
 /** What the entry and credential handlers share: the one vault a request reaches, and how results name it. */
 
 import type { ConduitVault } from '../../services/vault/vault.js';
-import type { IpcResponse } from '../ipc-response.js';
+import { errorResponse, type IpcResponse } from '../ipc-response.js';
 import type { RequestVault, VaultLabel } from '../request-vault.js';
 
 export const VAULT_LOCKED_MESSAGE = 'Vault is locked';
@@ -29,4 +29,14 @@ export function listedVaults(reached: RequestVault<ConduitVault>): IpcResponse |
   const vaults = reached.reached();
   if (vaults.length === 0) return reached.locked(VAULT_LOCKED_MESSAGE);
   return { vaults, skipped: reached.skipped() };
+}
+
+/** A folder id given to a named vault must be one of its folders; vault copies share folder ids too. */
+export function folderRefusal(vault: ConduitVault, folderId: string | null | undefined, reached: RequestVault<ConduitVault>): IpcResponse | null {
+  const label = reached.reached()[0]?.label ?? null;
+  if (!folderId || label === null || vault.listFolders().some((f) => f.id === folderId)) return null;
+  return errorResponse(
+    'NOT_FOUND',
+    `No folder with id ${folderId} in the vault "${label.name}" (id ${label.id}). List results say which vault each folder is in; name that vault.`,
+  );
 }

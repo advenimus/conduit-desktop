@@ -16,7 +16,7 @@ let answers: Record<string, unknown> = {};
 const WORK = { id: 'lin-work', name: 'Work' };
 const CLINIC = { id: 'tv-clinic', name: 'Clinic' };
 const SECRET = '0f8fad5b-d9cb-469f-a165-70867728950e';
-const DEFAULT_ANSWER = { id: 'e1', name: 'web-01', notes: 'old', vault: WORK, success: true, output: 'ok', exit_code: 0 };
+const DEFAULT_ANSWER = { id: 'e1', name: 'web-01', notes: 'old', content: 'old', vault: WORK, success: true, output: 'ok', exit_code: 0 };
 
 beforeAll(async () => {
   server = net.createServer((socket) => {
@@ -60,6 +60,18 @@ const TOOLS: Record<string, Record<string, unknown>> = {
   secret_reveal: { secret: SECRET, purpose: 'read it out' },
   command_execute: { entry_id: 'e1' },
   connection_open: { connection_type: 'ssh', host: 'h', port: 22, credential_id: 'c1' },
+  document_read: { entry_id: 'd1' },
+  document_create: { name: 'Runbook', content: 'x' },
+  document_update: { entry_id: 'd1', content: 'x' },
+  kb_context: { entry_id: 'e1' },
+  kb_search: { query: 'dns' },
+  kb_read: { article_id: 'a1' },
+  kb_write: { scope: 'vault', kind: 'playbook', title: 't', content: 'c' },
+  kb_log: { entry_id: 'e1', text: 'Rebooted' },
+  kb_verify: { article_id: 'a1', still_true: true },
+  kb_archive: { article_id: 'a1' },
+  kb_import_notes: { entry_id: 'e1', articles: [{ title: 't', kind: 'facts', content: 'c' }] },
+  kb_dismiss_migration: { entry_id: 'e1' },
 };
 
 const registry = buildToolRegistry();
@@ -70,7 +82,7 @@ async function run(tool: string, args: Record<string, unknown>): Promise<unknown
   return registry.get(tool)!.handler(client, args);
 }
 
-describe('entry and credential tools name their vault', () => {
+describe('entry, credential, document and knowledge base tools name their vault', () => {
   it.each(Object.keys(TOOLS))('%s offers a vault parameter that is never required', (tool) => {
     const schema = registry.get(tool)!.definition.inputSchema;
     expect(schema.properties.vault).toMatchObject({ type: 'string' });
@@ -88,6 +100,11 @@ describe('entry and credential tools name their vault', () => {
     await run(tool, TOOLS[tool]);
     for (const r of received) expect([tool, r.type, 'vault' in r.payload]).toEqual([tool, r.type, false]);
   });
+
+  it('kb_write with edits reads and writes the article in the vault it is given', async () => {
+    await run('kb_write', { article_id: 'a1', edits: [{ old_string: 'old', new_string: 'new' }], vault: 'Clinic' });
+    expect(received.map((r) => [r.type, r.payload.vault])).toEqual([['KbRead', 'Clinic'], ['KbWrite', 'Clinic']]);
+  });
 });
 
 describe('results say which vault', () => {
@@ -102,6 +119,17 @@ describe('results say which vault', () => {
     expect(await run('entry_search', { query: 'web' })).toEqual({ entries: [{ id: 'e2', name: 'web-01', vault: CLINIC }], skipped_vaults: skipped });
     expect(await run('credential_list', {})).toMatchObject({ credentials: [{ id: 'c1', name: 'Admin', vault: CLINIC }], skipped_vaults: skipped });
     answers = {};
+  });
+
+  it('a knowledge search keeps each hit\'s vault and the vaults it skipped', async () => {
+    const skipped = [{ id: 'lin-home', name: 'Home', reason: 'open_elsewhere' }];
+    answers = { KbSearch: { results: [{ id: 'a1', title: 'DNS fix', vault: CLINIC }], skipped_vaults: skipped } };
+    expect(await run('kb_search', { query: 'dns' })).toEqual({ results: [{ id: 'a1', title: 'DNS fix', vault: CLINIC }], skipped_vaults: skipped });
+    answers = {};
+  });
+
+  it.each(['document_read', 'document_create', 'document_update', 'kb_read', 'kb_write', 'kb_log'])('%s says which vault it read or changed', async (tool) => {
+    expect(await run(tool, { ...TOOLS[tool], vault: 'Work' })).toMatchObject({ vault: WORK });
   });
 
   it('a credential list from an app that answers with a bare array still works', async () => {

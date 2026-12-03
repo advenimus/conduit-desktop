@@ -759,10 +759,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'document_read',
-    description: 'Read the markdown content of a document entry. !!secret!! values show as [SECRET_n] tokens.',
+    description: 'Read the markdown content of a document entry. !!secret!! values show as [SECRET_n] tokens.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the document entry' },
       },
       required: ['entry_id'],
@@ -813,10 +814,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'document_create',
-    description: 'Create a new markdown document entry in the vault. IMPORTANT: Always show the user the proposed name and content, and get their approval before calling this tool.',
+    description: 'Create a new markdown document entry in the vault. IMPORTANT: Always show the user the proposed name and content, and get their approval before calling this tool.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         name: { type: 'string', description: 'Document name' },
         content: { type: 'string', description: 'Markdown content' },
         folder_id: { type: 'string', description: 'Folder UUID to create the document in (optional, defaults to vault root)' },
@@ -829,10 +831,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'document_update',
-    description: 'Update the content of an existing markdown document entry. IMPORTANT: Always show the user the proposed changes and get their approval before calling this tool.',
+    description: 'Update the content of an existing markdown document entry. IMPORTANT: Always show the user the proposed changes and get their approval before calling this tool.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the document entry to update' },
         content: { type: 'string', description: 'New markdown content (replaces existing content)' },
         name: { type: 'string', description: 'New document name (optional, keeps existing if omitted)' },
