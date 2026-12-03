@@ -76,6 +76,8 @@ describe('a context from the window', () => {
     expect(() => parseChatContext({ kind: 'asset', asset: { id: 'e-1', name: 'nas-01' }, vault: NAS.vault })).toThrow(/context/);
     expect(() => parseChatContext({ kind: 'carry_over', from: 'gemini', summary: 'x' })).toThrow(/context/);
     expect(() => parseChatContext({ kind: 'note', text: 'x' })).toThrow(/context/);
+    // Only the scheduler starts a run; the window cannot make a chat read as one.
+    expect(() => parseChatContext({ kind: 'scheduled', name: 'Backup check' })).toThrow(/context/);
   });
 
   it('refuses a summary longer than a summary can be', () => {

@@ -30,6 +30,7 @@ import { registerExportImportHandlers } from './export-import.js';
 import { registerLocalBackupHandlers } from './local-backup.js';
 import { registerEngineHandlers } from './engine.js';
 import { registerChatHandlers } from './chats.js';
+import { registerScheduledHandlers } from './scheduled.js';
 import { registerTeamCryptoHandlers } from './team-crypto.js';
 import { registerTeamHandlers } from './team.js';
 import { registerTeamVaultHandlers } from './team-vault.js';
@@ -120,6 +121,7 @@ export function registerIpcHandlers(): void {
 
   // ── Native chats ────────────────────────────────────────────────────
   registerChatHandlers();
+  registerScheduledHandlers();
 
   // ── Team crypto / identity key commands ──────────────────────────
   registerTeamCryptoHandlers();

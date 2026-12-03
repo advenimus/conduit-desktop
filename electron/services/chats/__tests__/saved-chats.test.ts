@@ -317,6 +317,18 @@ describe('the saved chats store', () => {
       await saved(store, [{ type: 'conversation', id: 'session-1', model: null }, hello, reply]);
       expect((await store.list(OWNER)).chats.map((c) => c.working)).toEqual([false]);
     });
+
+    it('names the scheduled chat a run belongs to, on disk and in memory', async () => {
+      const run: ChatEvent = { type: 'scheduled_run', schedule_id: 'f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11', due: START };
+      await saved(open(), [run, hello, reply]);
+      await saved(open(), [hello, reply], OTHER_CHAT);
+      const listed = (await open().list(OWNER)).chats.map((c) => [c.header.chatId, c.scheduleId]);
+      expect(Object.fromEntries(listed)).toEqual({ [CHAT]: 'f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11', [OTHER_CHAT]: null });
+      usable = false;
+      const memory = open();
+      await saved(memory, [run, hello]);
+      expect((await memory.list(OWNER)).chats.map((c) => c.scheduleId)).toEqual(['f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11']);
+    });
   });
 
   describe('pin, archive and name', () => {
@@ -445,7 +457,7 @@ describe('the saved chats store', () => {
       clock += 5;
       await store.append(CHAT, done);
       expect(await store.list(OWNER)).toEqual({
-        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false }],
+        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false, scheduleId: null }],
         damaged: 0,
       });
       expect(await store.list('user-2')).toEqual({ chats: [], damaged: 0 });

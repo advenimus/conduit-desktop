@@ -76,6 +76,8 @@ export type ChatEvent =
   | { type: 'switched_back'; id: string; at: number }
   /** Which open vaults the chat can reach, when it starts limited and whenever it changes. */
   | { type: 'vault_reach'; reach: VaultReach }
+  /** The chat is a run of the scheduled chat `schedule_id`, started for the run time `due` (ms). Not secret. */
+  | { type: 'scheduled_run'; schedule_id: string; due: number }
   /**
    * A vault the chat used locked: the chat stopped and waits for Continue. `closed` names its sessions
    * in that vault that closed with it (none when another device took the vault: they stay up).
@@ -274,6 +276,7 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
     case 'switched_back':
       return switchedBack(t, event);
     case 'asset_allowed':
+    case 'scheduled_run':
       return t;
     case 'paused':
       return withMessage({ ...t, running: false, ended: true }, { role: 'note', tone: 'info', text: pausedLine(event) });

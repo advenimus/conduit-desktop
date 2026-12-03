@@ -38,6 +38,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   asset_allowed: true,
   // Vault ids and names: not secret, and what a continued chat may reach.
   vault_reach: true,
+  // The scheduled chat a run belongs to, by id, and its run time: not secret.
+  scheduled_run: true,
   // The vault a lock paused the chat for, by id, name and file, and its session names: not secret.
   paused: true,
 };

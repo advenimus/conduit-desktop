@@ -1,0 +1,79 @@
+// The app's scheduler: scheduled chats kept in the data folder beside the saved chats, runs started on
+// the app's chat host with the signed-in account's open vaults. It checks again whenever something a
+// waiting run waits on changes: a vault opens, the account changes, a chat stops working, or the
+// computer wakes.
+
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { powerMonitor, safeStorage } from 'electron';
+import { AppState } from '../state.js';
+import { getDataDir } from '../env-config.js';
+import { getAutoUnlockStore } from '../vault/auto-unlock-electron.js';
+import { isUsable } from '../open-vaults.js';
+import { isVaultOpenIn } from '../chats/app-vault-lock-pause.js';
+import { vaultNameOf } from '../vault-name.js';
+import { createScheduledChatsStore } from './scheduled-chats-store.js';
+import { SCHEDULED_CHANGED_EVENT } from './scheduled-chat.js';
+import { Scheduler } from './scheduler.js';
+import type { ScheduledIpcDeps } from '../../ipc/scheduled.js';
+
+export const SCHEDULED_CHATS_DIR = path.join('chats', 'scheduled');
+const LOG = '[scheduled]';
+
+let scheduler: Scheduler | null = null;
+
+export function appScheduler(): Scheduler {
+  if (scheduler) return scheduler;
+  const state = AppState.getInstance();
+  scheduler = new Scheduler({
+    store: createScheduledChatsStore({
+      secureStore: safeStorage,
+      // The same check the saved chats use: no OS keyring (or a weak one) means nothing is saved.
+      storeUsable: async () => (await getAutoUnlockStore().status()).usable,
+      dir: () => path.join(getDataDir(), SCHEDULED_CHATS_DIR),
+    }),
+    host: state.chatHost,
+    now: () => Date.now(),
+    newId: randomUUID,
+    viewer: () => state.authService.getAuthState().user?.id ?? null,
+    vaults: {
+      isOpen: (vaultId) => isVaultOpenIn(state.openVaults, vaultId),
+      anyOpen: () => state.openVaults.list().some(isUsable),
+    },
+    changed: () => {
+      const win = state.getMainWindow();
+      if (win && !win.isDestroyed()) win.webContents.send(SCHEDULED_CHANGED_EVENT);
+    },
+  });
+  return scheduler;
+}
+
+export function appScheduledDeps(): ScheduledIpcDeps {
+  const state = AppState.getInstance();
+  return {
+    scheduler: appScheduler(),
+    openVaultName: (vaultId) => {
+      const open = state.openVaults.get(vaultId);
+      return open === null ? null : vaultNameOf(open);
+    },
+    now: () => Date.now(),
+  };
+}
+
+/** Starts the timer after app 'ready' and checks again whenever a waiting run may start. */
+export function startAppScheduler(): void {
+  const state = AppState.getInstance();
+  const s = appScheduler();
+  const check = () => {
+    s.check().catch((err) => console.error(`${LOG} the check for due runs failed`, { name: err instanceof Error ? err.name : 'Error' }));
+  };
+  state.openVaults.onChange(check);
+  state.authService.onStateChange(check);
+  state.onChatWorkChanged(check);
+  powerMonitor.on('resume', check);
+  s.start().catch((err) => console.error(`${LOG} the scheduled chats could not be read`, { name: err instanceof Error ? err.name : 'Error' }));
+}
+
+export function stopAppScheduler(): void {
+  scheduler?.stop();
+}

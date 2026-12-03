@@ -110,6 +110,8 @@ export interface ChatStartOptions {
   approvalMode?: ApprovalMode;
   /** The vaults the chat can reach; absent: every open vault, including vaults opened later. */
   reach?: VaultReach;
+  /** The chat is a run of this scheduled chat, for this run time; recorded with its first event. */
+  run?: { scheduleId: string; due: number };
 }
 
 /** A context waiting for the chat's first message, and that message as the provider got it once sent. */
@@ -276,6 +278,7 @@ export class ChatHost {
     this.options.reaches?.begin(chatId, reach);
     this.reachRecorders.set(chatId, record);
     if (reach.kind === 'chosen') record({ type: 'vault_reach', reach });
+    if (options.run) record({ type: 'scheduled_run', schedule_id: options.run.scheduleId, due: options.run.due });
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
     return chatId;
   }
