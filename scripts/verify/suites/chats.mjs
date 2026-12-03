@@ -306,6 +306,115 @@ async function savedAcrossRestart(ctx) {
   ctx.step(`after a restart the Chat tab shows ${after.user.length} messages and ${after.agent.length} replies`);
 }
 
+const LIST = '[data-cv-chat-list]';
+const ROW = (chatId) => `${LIST} [data-cv-chat-entry="${chatId}"]`;
+
+/** The chat list as shown: each group with its rows' ids, titles and what they are doing. */
+function chatList(device) {
+  return device.page.evaluate((list) => [...document.querySelectorAll(`${list} [data-cv-chat-group]`)].map((g) => ({
+    group: g.getAttribute('data-cv-chat-group'),
+    rows: [...g.querySelectorAll('[data-cv-chat-entry]')].map((r) => ({
+      id: r.getAttribute('data-cv-chat-entry'),
+      title: r.querySelector('[data-cv-chat-title]')?.innerText ?? null,
+      activity: r.getAttribute('data-cv-chat-activity'),
+      open: r.hasAttribute('data-cv-chat-open'),
+    })),
+  })), LIST);
+}
+
+async function rowOf(device, title) {
+  return (await chatList(device)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.title === title) ?? null;
+}
+
+const mainNow = (ctx, device) => ctx.ui.mainEval(device, () => Date.now(), undefined, { label: 'read the main clock' });
+
+/** Like recordChatEvents, with the time each event reached the window. */
+function recordTimedChatEvents(ctx, device) {
+  return ctx.ui.mainEval(device, (electron) => {
+    const contents = electron.BrowserWindow.getAllWindows()[0].webContents;
+    const send = contents.send.bind(contents);
+    globalThis.__cvTimedChatEvents = [];
+    contents.send = (channel, ...args) => {
+      if (channel === 'chat:event') globalThis.__cvTimedChatEvents.push({ at: Date.now(), ...args[0] });
+      return send(channel, ...args);
+    };
+  }, undefined, { label: 'record the chat events with their times' });
+}
+
+const APPLE = 'Remember the word APPLE. Reply ok.';
+const BANANA = 'Remember the word BANANA. Reply ok.';
+
+/**
+ * Two chats at once: a Codex chat keeps streaming its reply while the user opens a Claude chat from
+ * the list; switching between them keeps both, each with its own words, the Claude chat on its one
+ * process. The list groups them, pins one and finds a chat by a word in it.
+ */
+async function twoChatsAtOnce(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['stream-reply'], codexHoldReply: true });
+  const device = await openChatTab(ctx, 'ch7', standIns);
+  await recordTimedChatEvents(ctx, device);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await setTheme(ctx, device, 'dark');
+  await sendInChat(ctx, device, APPLE, 1);
+  const claude = await ctx.ui.waitFor(() => rowOf(device, APPLE), { label: 'the Claude chat in the list' });
+  ctx.checkEqual({ group: claude.group, open: claude.open }, { group: 'today', open: true }, 'the Claude chat is listed under Today, marked open');
+
+  await ctx.ui.clickText(device, 'New chat', { exact: true, selector: `${LIST} button` });
+  await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  await ctx.ui.typeInto(device, MESSAGE_BOX, CODEX_PROMPT);
+  await ctx.ui.clickSelector(device, SEND);
+  const codex = await ctx.ui.waitFor(async () => {
+    const row = await rowOf(device, CODEX_PROMPT);
+    return row?.group === 'working' ? row : null;
+  }, { label: 'the Codex chat in Working now' });
+  ctx.checkEqual(codex.activity, 'running', 'the Codex chat shows as running in Working now');
+
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[data-cv-chat-row]`);
+  await ctx.ui.waitFor(async () => (await chatState(device))?.user.includes(APPLE), { label: 'the Claude chat open again' });
+  const switchedAt = await mainNow(ctx, device);
+  await ctx.shot(device, 'two-chats-one-running-dark');
+  const whileAway = await chatState(device);
+  ctx.checkEqual({ user: whileAway.user, agent: whileAway.agent }, { user: [APPLE], agent: ['ok'] }, 'the Claude chat shows its own words while the Codex chat runs');
+  ctx.checkEqual((await rowOf(device, CODEX_PROMPT))?.activity, 'running', 'the Codex chat is still running while the Claude chat is open');
+
+  standIns.codex.release();
+  await ctx.ui.waitFor(async () => (await rowOf(device, CODEX_PROMPT))?.activity === 'idle', { label: 'the Codex reply ends while the Claude chat is open' });
+  const events = await ctx.ui.mainEval(device, () => globalThis.__cvTimedChatEvents, undefined, { label: 'read the timed chat events' });
+  const codexEvents = events.filter((e) => e.chatId === codex.id);
+  const lateDeltas = codexEvents.filter((e) => e.event.type === 'text_delta' && e.at > switchedAt);
+  ctx.check(lateDeltas.length > 0, `the Codex reply kept streaming after the Claude chat was opened (${lateDeltas.length} parts)`);
+  ctx.checkEqual(codexEvents.at(-1)?.event, { type: 'turn_ended', outcome: 'done' }, 'the Codex reply ended out of sight');
+  ctx.checkEqual((await chatState(device)).agent, ['ok'], 'nothing of the Codex reply reached the open Claude chat');
+
+  await ctx.ui.clickSelector(device, `${ROW(codex.id)} button[data-cv-chat-row]`);
+  await ctx.ui.waitFor(async () => (await chatState(device))?.provider === 'Codex', { label: 'the Codex chat open again' });
+  const codexShown = await chatState(device);
+  ctx.checkEqual({ user: codexShown.user, agent: codexShown.agent }, { user: [CODEX_PROMPT], agent: [CODEX_REPLY.trim()] }, 'the Codex chat shows the whole reply that streamed while away');
+
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[data-cv-chat-row]`);
+  await ctx.ui.waitFor(async () => (await chatState(device))?.user.includes(APPLE), { label: 'the Claude chat open a third time' });
+  await sendInChat(ctx, device, BANANA, 2);
+  ctx.checkEqual((await chatState(device)).agent, ['ok', 'ok'], 'the Claude chat takes the next message after the switches');
+  ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'one Claude process served the chat through every switch');
+
+  await ctx.ui.clickSelector(device, `${ROW(claude.id)} button[aria-label="Pin"]`);
+  await ctx.ui.waitFor(async () => (await rowOf(device, APPLE))?.group === 'pinned', { label: 'the Claude chat pinned' });
+  await ctx.ui.typeInto(device, `${LIST} input[aria-label="Search chats"]`, 'banana');
+  await ctx.ui.waitFor(async () => {
+    const rows = (await chatList(device)).flatMap((g) => g.rows.map((r) => r.id));
+    return rows.length === 1 && rows[0] === claude.id;
+  }, { label: 'search finds the chat by a word in it' });
+  await ctx.ui.typeInto(device, `${LIST} input[aria-label="Search chats"]`, '');
+  await setTheme(ctx, device, 'light');
+  await ctx.shot(device, 'two-chats-light');
+  const groups = (await chatList(device)).map((g) => [g.group, g.rows.map((r) => r.title)]);
+  ctx.checkEqual(groups, [['pinned', [APPLE]], ['today', [CODEX_PROMPT]]], 'the list shows the pinned Claude chat above the Codex chat of today');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
+  ctx.step(`two chats ran side by side; ${lateDeltas.length} Codex reply parts arrived while the Claude chat was open`);
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -357,6 +466,12 @@ export default {
       title: 'Send, quit and reopen: the chat is there, saved encrypted and read with no password',
       needsBackend: false,
       run: onProviderStandIns(savedAcrossRestart),
+    },
+    {
+      id: 'two-chats-at-once',
+      title: 'Two chats at once: one keeps running while the other is open, switching keeps both, and the list pins and finds them',
+      needsBackend: false,
+      run: onProviderStandIns(twoChatsAtOnce),
     },
     {
       id: 'refuses-device-without-stand-ins',

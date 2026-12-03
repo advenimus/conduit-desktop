@@ -27,6 +27,8 @@ export interface ClaudeStandIn extends StandIn {
 
 export interface CodexStandIn extends StandIn {
   codexHome: string;
+  /** Lets a reply held by `holdReply` go on. */
+  release(): void;
 }
 
 export interface StandInOptions {
@@ -42,6 +44,8 @@ export function createClaudeStandIn(options: StandInOptions): ClaudeStandIn;
 export interface CodexStandInOptions extends StandInOptions {
   /** The names `config/read` reports as the user's own MCP servers (default none). */
   userMcpServers?: string[];
+  /** The first reply waits before its first part until release(). */
+  holdReply?: boolean;
 }
 
 export function createCodexStandIn(options: CodexStandInOptions): CodexStandIn;

@@ -43,9 +43,11 @@ Codex: start `<executable> app-server` and talk JSON-RPC over its stdio, as Cond
 thread and turn ids the stand-in hands out. A list of recordings plays one per app-server process,
 for example `['resume-part1', 'resume-part2', 'fork-rewind']`. `config/read` may be sent at any point
 and is answered outside the recordings (see below); `userMcpServers: ['conduit', 'tmux']` makes it
-report those names as the user's own MCP servers (default none). `standIn.state().log` holds each
-client request with its `params` (every value under an `env` key shows as `<set>`) and each answer
-with its `result`.
+report those names as the user's own MCP servers (default none). `holdReply: true` holds the first
+reply before its first part until `standIn.release()`, so a scenario can act while a chat is running
+(the stand-ins otherwise replay with no delay); the log notes `{ kind: 'held' }`. `standIn.state().log`
+holds each client request with its `params` (every value under an `env` key shows as `<set>`) and each
+answer with its `result`. In a live suite, pass `codexHoldReply: true` to `ctx.providerStandIns`.
 
 The tests in `scripts/__tests__/provider-stand-in-*.test.ts` show every recording in use.
 
