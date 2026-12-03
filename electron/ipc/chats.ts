@@ -57,6 +57,8 @@ export interface ChatListItem {
   live: boolean;
   /** A reply is in flight. */
   running: boolean;
+  /** Not open here, and its record ends while it was working: Conduit closed under it. It waits for Continue. */
+  paused: boolean;
 }
 
 export interface ChatListAnswer {
@@ -217,6 +219,7 @@ async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
       archived: c.marks.archived,
       live: deps.host.isOpen(c.header.chatId),
       running: deps.host.isRunning(c.header.chatId),
+      paused: c.working && !deps.host.isOpen(c.header.chatId),
     }));
   return { status: await deps.saved.status(), damaged, chats: items };
 }
@@ -252,15 +255,19 @@ async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   deps.removeWorkFolder(chatId);
 }
 
-/** Opens a saved chat of the viewer again on its provider's conversation; what it says next is saved with it. */
+/**
+ * Opens a saved chat of the viewer again on its provider's conversation; what it says next is saved with
+ * it. A paused chat carries on with the words the user typed, when any.
+ */
 async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
+  const text = field(raw, 'text') === undefined ? null : textOf(raw);
   const saved = await deps.saved.read(chatId, deps.viewerId());
   if (!saved) throw new Error(NOT_FOUND);
   const point = resumePoint(saved.events);
   if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
   deps.saved.begin(saved.header);
-  await deps.host.resume(chatId, saved.header.provider, point, saved.events);
+  await deps.host.resume(chatId, saved.header.provider, point, saved.events, text);
 }
 
 function appDeps(): ChatIpcDeps {

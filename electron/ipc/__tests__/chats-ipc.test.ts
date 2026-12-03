@@ -286,10 +286,27 @@ describe('the chat list over IPC', () => {
       status: 'saved',
       damaged: 0,
       chats: [
-        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true },
-        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false },
+        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true, paused: false },
+        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false, paused: false },
       ],
     });
+  });
+
+  it('lists a chat that was working when Conduit closed as paused, and carries on nothing until Continue', async () => {
+    const { ipc, saved, host } = setup();
+    for (const id of [OLDER, NEWER]) {
+      saved.begin({ chatId: id, provider: 'claude', ownerId: 'user-1', createdAt: 1 });
+      await saved.append(id, { type: 'conversation', id: 'session-1', model: null });
+      await saved.append(id, { type: 'user_message', text: 'set up the VPN' });
+      await saved.append(id, { type: 'text_delta', text: 'Filling in the settings.' });
+    }
+    await savedChat(saved, FRESH, 'done');
+    const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string; paused: boolean }> };
+    expect(Object.fromEntries(chats.map((c) => [c.chatId, c.paused]))).toEqual({ [OLDER]: true, [NEWER]: false, [FRESH]: false });
+    await ipc.invoke('chat_saved_read', { chatId: OLDER });
+    await ipc.invoke('chat_saved_latest');
+    expect(host.resume).not.toHaveBeenCalled();
+    expect(host.send).not.toHaveBeenCalled();
   });
 
   it('opens any chat of the signed-in account, and none of another', async () => {
@@ -401,12 +418,18 @@ describe('continuing a saved chat over IPC', () => {
       await saved.append(chatId, { type: 'user_message', text: 'and the logs' });
     });
     await ipc.invoke('chat_continue', { chatId: OLDER });
-    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' }, [
-      { type: 'approval_mode', mode: 'full_auto' },
-      { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' },
-      { type: 'user_message', text: 'check the backups' },
-      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
-    ]);
+    expect(host.resume).toHaveBeenCalledWith(
+      OLDER,
+      'codex',
+      { conversationId: 'thread-1', model: 'gpt-6-luna' },
+      [
+        { type: 'approval_mode', mode: 'full_auto' },
+        { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' },
+        { type: 'user_message', text: 'check the backups' },
+        { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
+      ],
+      null,
+    );
     const chat = await saved.read(OLDER, 'user-1');
     expect(chat?.header.ownerId).toBe('user-1');
     expect(chat?.events.filter((e) => e.type === 'user_message')).toEqual([
@@ -424,6 +447,15 @@ describe('continuing a saved chat over IPC', () => {
     await expect(ipc.invoke('chat_continue', { chatId: NEWER })).rejects.toThrow('This chat cannot continue. Start a new chat to carry on.');
     await expect(ipc.invoke('chat_continue', { chatId: 7 })).rejects.toThrow(/chat/);
     expect(host.resume).not.toHaveBeenCalled();
+  });
+
+  it('carries the words the user typed into a paused chat along with Continue, checked like any message', async () => {
+    const { ipc, host } = await savedCodexChat();
+    await ipc.invoke('chat_continue', { chatId: OLDER, text: 'Use port 51820.' });
+    expect(host.resume.mock.calls[0][4]).toBe('Use port 51820.');
+    await expect(ipc.invoke('chat_continue', { chatId: OLDER, text: '   ' })).rejects.toThrow('The message is empty.');
+    await expect(ipc.invoke('chat_continue', { chatId: OLDER, text: 7 })).rejects.toThrow('The message is empty.');
+    expect(host.resume).toHaveBeenCalledTimes(1);
   });
 
   it('passes on why the provider would not continue', async () => {
