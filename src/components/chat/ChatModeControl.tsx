@@ -16,7 +16,7 @@ export default function ChatModeControl({ mode, disabled, onChoose }: {
     <span data-cv-chat-mode={mode} title={disabled ? ENDED : `Approval mode for this chat. ${MODE_HINTS[mode]}`}>
       <Select
         aria-label="Approval mode"
-        wrapperClassName="w-auto"
+        wrapperClassName="w-auto min-w-36 shrink-0"
         className={cx("h-6 text-label", fullAuto && "border-warning-border! bg-warning-bg! font-medium text-warning!")}
         value={mode}
         disabled={disabled}

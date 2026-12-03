@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChatEvents, newTranscript, withoutScreenshots } from '../chat-events.js';
+import { applyChatEvent, applyChatEvents, newTranscript, withoutScreenshots, type ChatEvent } from '../chat-events.js';
 
 describe('a chat transcript built from provider-neutral events', () => {
   it('shows the user message, then the reply streamed in order as one agent message', () => {
@@ -70,6 +70,16 @@ describe('a chat transcript built from provider-neutral events', () => {
       { role: 'note', id: 'm2', tone: 'error', text: 'Prompt is too long' },
       { role: 'note', id: 'm3', tone: 'error', text: 'Claude stopped.' },
     ]);
+  });
+
+  it('reaches every open vault until the chat is limited, and follows each change of reach', () => {
+    const chosen = { kind: 'chosen' as const, vaults: [{ id: 'lin-work', name: 'Work' }] };
+    expect(newTranscript('claude').reach).toEqual({ kind: 'all' });
+    const limited = applyChatEvent(newTranscript('claude'), { type: 'vault_reach', reach: chosen });
+    expect(limited.reach).toEqual(chosen);
+    expect(applyChatEvent(limited, { type: 'vault_reach', reach: { kind: 'all' } }).reach).toEqual({ kind: 'all' });
+    const damaged = { type: 'vault_reach', reach: { kind: 'chosen', vaults: 'Work' } } as unknown as ChatEvent;
+    expect(applyChatEvent(limited, damaged).reach).toEqual({ kind: 'chosen', vaults: [] });
   });
 
   it('never changes the transcript it was given', () => {

@@ -33,6 +33,7 @@ import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { chatApprovals } from './chats/chat-approvals.js';
+import { chatReaches } from './chats/chat-reach.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
@@ -233,7 +234,11 @@ export class AppState {
         claude: claudeChatFactory({
           mcpServerPath: () => this.engineManager.getMcpServerPath(),
           dataDir: () => this.getDataDir(),
-          approvals: () => ({ describe: (tool, input) => describeToolCall(tool, input, this), asksItself: callAsksItself, queue: this.approvalQueue }),
+          approvals: (chatId) => ({
+            describe: (tool, input) => describeToolCall(tool, input, this, chatReaches.of(chatId)),
+            asksItself: callAsksItself,
+            queue: this.approvalQueue,
+          }),
         }),
         codex: codexChatFactory(codexChats),
       },
@@ -250,6 +255,7 @@ export class AppState {
         now: () => Date.now(),
         // A session the user took over is theirs now, so a rewind leaves it open.
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
+        reaches: chatReaches,
       },
       chatApprovals,
     );

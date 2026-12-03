@@ -21,7 +21,7 @@ export function credentialListDefinition() {
     name: 'credential_list',
     description:
       'List stored credentials (metadata only, no secrets) in every open vault, or in one vault. ' +
-      'Each credential says which vault it is in; skipped_vaults lists open vaults that were not read because they are locked.',
+      'Each credential says which vault it is in; skipped_vaults lists open vaults that were not read because they are locked or outside the reach of this chat.',
     inputSchema: {
       type: 'object' as const,
       properties: { vault: LIST_VAULT_PARAM },

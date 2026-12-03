@@ -19,7 +19,7 @@ export function connectionListDefinition() {
     description:
       'List all connections (active and saved). Returns id (session ID for terminal/RDP/VNC/web tools) and entry_id (vault entry ID for entry_info, entry_update_notes, entry_edit_notes, document_read tools; null for a session opened from no entry, such as a local shell). ' +
       'Each item has a vault with its id and name: the vault a session was opened from, or the vault a saved connection is in (none for a session of no vault). ' +
-      'Covers every open vault unless vault names one; skipped_vaults lists open vaults that are locked. ' +
+      'Covers every open vault unless vault names one; skipped_vaults lists open vaults that are locked or outside the reach of this chat. ' +
       'Active connections can be used directly with terminal tools. ' +
       'Saved connections with status "disconnected" must first be opened with connection_open_entry (pass the entry_id and its vault; credentials are resolved server-side) before use. ' +
       'Other AI agents may be working at the same time: owner is "you" for sessions you opened or used, "other_agent" when another agent is working in it ' +

@@ -10,6 +10,8 @@ import { shownMessageIndex } from './chat-rewind.js';
 import { chatLines, type ChatLines } from './chat-lines.js';
 import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
+import { ALL_OPEN_VAULTS, reachRefusal, savedReach, type VaultReach } from './vault-reach.js';
+import type { ChatReaches } from './chat-reach.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -41,6 +43,8 @@ export interface ChatHostOptions {
   now(): number;
   /** Closes the sessions a rewind was asked to close, those still open that the user has not taken over. */
   closeSessions(sessionIds: readonly string[]): Promise<void>;
+  /** Each open chat's vault reach, read by the main process for every request the chat sends. */
+  reaches?: Pick<ChatReaches, 'begin' | 'set' | 'end'>;
 }
 
 const NO_REWIND_OPTIONS: ChatHostOptions = {
@@ -73,6 +77,8 @@ export interface ChatStartOptions {
   context?: ChatContext;
   /** The approval mode the chat starts in; absent: Ask, the mode that asks most. */
   approvalMode?: ApprovalMode;
+  /** The vaults the chat can reach; absent: every open vault, including vaults opened later. */
+  reach?: VaultReach;
 }
 
 /** A context waiting for the chat's first message, and that message as the provider got it once sent. */
@@ -96,6 +102,8 @@ export class ChatHost {
   private readonly resuming = new Map<string, { closed: boolean }>();
   /** What a provider says while a chat goes back or switches, published after the marker. */
   private readonly held = new Map<string, ChatEvent[]>();
+  /** How each chat records a change of its vault reach: with its first event while a new chat is quiet. */
+  private readonly reachRecorders = new Map<string, (event: ChatEvent) => void>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -116,7 +124,8 @@ export class ChatHost {
    * Opens a saved chat again under its own id, on the provider's saved conversation; a chat still
    * here whose provider stopped is replaced. The caller names the chat to the saved chats first.
    * The chat carries on in the approval mode and with the "This asset" answers it recorded; a chat
-   * saved before chats had modes carries on in Ask.
+   * saved before chats had modes carries on in Ask. It reaches the vaults it last recorded; a chat that
+   * never limited its reach reaches every open vault.
    */
   async resume(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[] = []): Promise<void> {
     const resumer = this.resumers[provider];
@@ -130,6 +139,8 @@ export class ChatHost {
       const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved));
       const rules = savedRules(saved);
       this.rules?.begin(chatId, rules.mode ?? 'ask', emit, rules.passes);
+      this.options.reaches?.begin(chatId, savedReach(saved));
+      this.reachRecorders.set(chatId, emit);
       const chat = await resumer(chatId, emit, { ...point, lines: chatLines(saved) });
       if (state.closed) {
         chat.close();
@@ -148,6 +159,9 @@ export class ChatHost {
   start(provider: ChatProvider, options: ChatStartOptions = {}): string {
     const factory = this.factories[provider];
     if (!factory) throw new Error(`${PROVIDER_NAMES[provider]} chats are not available in this version of Conduit.`);
+    const reach = options.reach ?? ALL_OPEN_VAULTS;
+    const refusal = reachRefusal(provider, reach);
+    if (refusal) throw new Error(refusal);
     const chatId = this.newId();
     this.onStart(chatId, provider);
     if (options.context) {
@@ -166,7 +180,11 @@ export class ChatHost {
       }
       publish(event);
     };
-    this.rules?.begin(chatId, options.approvalMode ?? 'ask', (event) => (quiet ? waiting.push(event) : publish(event)));
+    const record = (event: ChatEvent) => (quiet ? waiting.push(event) : publish(event));
+    this.rules?.begin(chatId, options.approvalMode ?? 'ask', record);
+    this.options.reaches?.begin(chatId, reach);
+    this.reachRecorders.set(chatId, record);
+    if (reach.kind === 'chosen') record({ type: 'vault_reach', reach });
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
     return chatId;
   }
@@ -175,6 +193,15 @@ export class ChatHost {
   setApprovalMode(chatId: string, mode: ApprovalMode): void {
     this.open(chatId);
     this.rules?.setMode(chatId, mode);
+  }
+
+  /** The chat's next requests reach only these vaults; a request already running keeps the vault it chose. */
+  setReach(chatId: string, reach: VaultReach): void {
+    this.open(chatId);
+    const refusal = reachRefusal(this.providerOf(chatId), reach);
+    if (refusal) throw new Error(refusal);
+    this.options.reaches?.set(chatId, reach);
+    this.reachRecorders.get(chatId)?.({ type: 'vault_reach', reach });
   }
 
   /** The chat's emit: what it shows is folded into its transcript, then published, unless held for a marker. */
@@ -320,6 +347,9 @@ export class ChatHost {
     this.contexts.delete(chatId);
     this.held.delete(chatId);
     this.rules?.end(chatId);
+    this.reachRecorders.delete(chatId);
+    // In the same turn as the chat's close, so no request of its token runs between with no reach.
+    this.options.reaches?.end(chatId);
   }
 
   closeAll(): void {

@@ -54,7 +54,7 @@ export function kbSearchDefinition() {
     description:
       'Search knowledge articles in every open vault, or in one vault, by words in the title, tags, summary and body. Use it to find how a ' +
       'problem was solved on other assets. Each hit says which vault it is in: pass that vault with the article id to other tools. ' +
-      'skipped_vaults lists open vaults that were not searched because they are locked. ' +
+      'skipped_vaults lists open vaults that were not searched because they are locked or outside the reach of this chat. ' +
       'Pass entry_id (with its vault while several are open) to search only what applies to one asset.',
     inputSchema: {
       type: 'object' as const,

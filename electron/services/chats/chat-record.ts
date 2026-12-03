@@ -36,6 +36,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   conversation: true,
   approval_mode: true,
   asset_allowed: true,
+  // Vault ids and names: not secret, and what a continued chat may reach.
+  vault_reach: true,
 };
 
 /** Longer than any provider's conversation id. */
