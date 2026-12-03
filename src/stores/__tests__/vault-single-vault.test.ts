@@ -51,19 +51,20 @@ describe("lock in the vault store", () => {
   });
 });
 
-describe("single-vault rule: the store holds one vault (changes when several vaults can be open)", () => {
-  it("opening a team vault replaces the personal vault in the store and closes the tabs, without locking it", async () => {
+describe("several vaults open (replaces: the store holds one vault)", () => {
+  it("opening a team vault puts it in front, keeps the tabs and never locks the personal vault", async () => {
     await useVaultStore.getState().openTeamVault("tv-1");
     expect(channels()[0]).toBe("team_vault_open");
     expect(channels()).not.toContain("vault_lock");
-    expect(tabIds()).not.toContain(SHELL.id);
+    expect(tabIds()).toEqual([SHELL.id]);
     expect(useVaultStore.getState()).toMatchObject({ isUnlocked: true, vaultType: "team", teamVaultId: "tv-1" });
   });
 
-  it("closing the team vault shows the personal vault as locked without asking the main process", async () => {
+  it("closing the team vault asks the main process what is still open; with nothing open, the hub shows", async () => {
     useVaultStore.setState({ vaultType: "team", teamVaultId: "tv-1" });
+    invoke.mockImplementation(async (ch) => (ch === "open_vaults_list" ? { vaults: [], activeId: null } : null));
     await useVaultStore.getState().closeTeamVault();
-    expect(channels()).toEqual(["team_vault_close"]);
+    expect(channels()).toEqual(["team_vault_close", "open_vaults_list"]);
     expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, vaultType: "personal", teamVaultId: null, showVaultHub: true });
   });
 

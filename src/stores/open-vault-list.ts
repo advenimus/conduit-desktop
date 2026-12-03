@@ -14,6 +14,19 @@ export interface ReportedOpenVault {
   readonly name: string | null;
   readonly teamId: string | null;
   readonly lockReason: VaultLockReason | null;
+  /** A personal vault's file (absent from older main processes). */
+  readonly path?: string | null;
+}
+
+/** `open_vaults_list` and the `open-vaults:changed` push: every vault main holds open, and the one in front. */
+export interface OpenVaultsReport {
+  readonly vaults: readonly ReportedOpenVault[];
+  readonly activeId: string | null;
+}
+
+export function isOpenVaultsReport(value: unknown): value is OpenVaultsReport {
+  const v = value as { vaults?: unknown; activeId?: unknown } | null;
+  return typeof v === "object" && v !== null && Array.isArray(v.vaults) && (v.activeId === null || typeof v.activeId === "string");
 }
 
 export interface OpenVaultView {
@@ -22,6 +35,8 @@ export interface OpenVaultView {
   /** A team vault's name; null for personal vaults (their name is the file name). */
   readonly name: string | null;
   readonly teamId: string | null;
+  /** A personal vault's file, once the main process reported it. */
+  readonly path?: string | null;
   /** Unlocked as the app shows it. */
   readonly unlocked: boolean;
   /** Soft lock: open on another device, owned by another account, or an update needed. */
@@ -90,38 +105,17 @@ export function closeTeam(shape: OpenVaultsShape): OpenVaultsShape {
   return { openVaults, activeVaultId: null };
 }
 
+/** Every vault the main process holds is open, unless it is soft-locked (its lock reason says why). */
 function fromReport(r: ReportedOpenVault): OpenVaultView {
-  return { id: r.id, kind: r.kind, name: r.name, teamId: r.teamId, unlocked: r.kind === "team" && r.lockReason === null, lockedReason: r.lockReason };
+  return { id: r.id, kind: r.kind, name: r.name, teamId: r.teamId, path: r.path ?? null, unlocked: r.lockReason === null, lockedReason: r.lockReason };
 }
 
 /**
- * Follows the main process's registry: its vaults are listed with their names, others are
- * dropped. The vault in front of the user keeps the state the app shows for it, and a personal
- * vault the main process has not reported (or no longer holds) gives way to the personal vault it
- * now reports.
+ * Follows the main process: every vault it holds open is listed as open (or soft-locked with its
+ * reason), nothing else is, and the vault in front is the one it says.
  */
-export function followReported(shape: OpenVaultsShape, reported: readonly ReportedOpenVault[]): OpenVaultsShape {
-  const byId = new Map(shape.openVaults.map((v) => [v.id, v]));
-  const reportedIds = new Set(reported.map((r) => r.id));
-  const active = activeVault(shape);
-  const successor =
-    active !== null && active.kind === "personal" && !reportedIds.has(active.id)
-      ? reported.find((r) => r.kind === "personal" && !byId.has(r.id)) ?? null
-      : null;
-
-  const openVaults: OpenVaultView[] = [];
-  for (const r of reported) {
-    const known = byId.get(r.id);
-    if (successor !== null && r.id === successor.id && active !== null) {
-      openVaults.push({ ...fromReport(r), unlocked: active.unlocked, lockedReason: active.lockedReason });
-    } else if (known !== undefined) {
-      openVaults.push({ ...known, name: r.name, teamId: r.teamId });
-    } else {
-      openVaults.push(fromReport(r));
-    }
-  }
-  if (active !== null && successor === null && !reportedIds.has(active.id)) openVaults.push(active);
-  return { openVaults, activeVaultId: successor?.id ?? shape.activeVaultId };
+export function followReported(report: OpenVaultsReport): OpenVaultsShape {
+  return { openVaults: report.vaults.map(fromReport), activeVaultId: report.activeId };
 }
 
 export function hasSingleVaultWrite(partial: object): boolean {

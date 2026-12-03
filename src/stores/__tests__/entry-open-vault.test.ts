@@ -29,11 +29,11 @@ function show(id: string, kind: "personal" | "team") {
   useVaultStore.setState({ openVaults: [{ id, kind, name: null, teamId: null, unlocked: true, lockedReason: null }], activeVaultId: id });
 }
 
-let reported: unknown[] = [];
+let reported: unknown = { vaults: [], activeId: null };
 
 beforeEach(() => {
   invoke.mockReset();
-  reported = [];
+  reported = { vaults: [], activeId: null };
   invoke.mockImplementation(async (cmd: string) => {
     if (cmd === "entry_resolve_credential") return { source: "inline", username: "u", password: "pw", domain: null };
     if (cmd === "rdp_connect") return { sessionId: "e-rdp", width: 1920, height: 1080, mode: "gfx" };
@@ -95,7 +95,7 @@ describe("opening an entry names the vault it is in", () => {
   it("asks the main process for the vault's id when the window does not know it yet", async () => {
     useVaultStore.setState({ openVaults: [], activeVaultId: null });
     useVaultStore.setState({ isUnlocked: true, vaultType: "personal" } as never);
-    reported = [{ id: "lin-B", kind: "personal", name: null, teamId: null, lockReason: null }];
+    reported = { vaults: [{ id: "lin-B", kind: "personal", name: null, teamId: null, lockReason: null, path: null }], activeId: "lin-B" };
 
     await useEntryStore.getState().openEntry("e-ssh");
 

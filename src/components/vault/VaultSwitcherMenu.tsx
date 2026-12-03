@@ -10,6 +10,7 @@ import {
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
+import { openVaultFile } from "./open-vault-file";
 import { Menu, MenuHeader, MenuSeparator, cx } from "../ui";
 
 interface VaultMenuRowProps extends ComponentPropsWithRef<"button"> {
@@ -54,28 +55,31 @@ export default function VaultSwitcherMenu({
   onNeedDeviceSetup,
   onTeamVaultUnlock,
 }: VaultSwitcherMenuProps) {
-  const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault } =
+  const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault, openVaults, activeVaultId } =
     useVaultStore();
   const { teamVaults, myRole, team } = useTeamStore();
   const { isTeamMember, authMode } = useAuthStore();
   const autoUnlockOn = useStartupVaultStore((s) => s.status?.currentOn ?? false);
 
-  const otherVaults = recentVaults
+  const openPaths = openVaults.flatMap((v) => (v.kind === "personal" && v.path ? [v.path] : []));
+  const openTeamIds = new Set(openVaults.filter((v) => v.kind === "team").map((v) => v.id));
+  const otherVaults = [...new Set([...openPaths, ...recentVaults])]
     .filter((p) => p !== currentVaultPath)
     .slice(0, 5);
+  const openMark = <span className="ml-auto flex-shrink-0 text-badge text-ink-faint">Open</span>;
 
+  // Opening or choosing a vault never locks or closes another one.
   const handlePersonalVault = async (vaultPath: string) => {
     onClose();
-    // If currently in a team vault, close it first
-    if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    }
-    await useVaultStore.getState().openVault(vaultPath);
-    document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
+    await openVaultFile(vaultPath);
   };
 
   const handleTeamVault = async (vault: TeamVaultSummary) => {
     onClose();
+    if (openTeamIds.has(vault.id)) {
+      await useVaultStore.getState().activateVault(vault.id);
+      return;
+    }
     // Check identity key first
     try {
       const exists = await invoke<boolean>("identity_key_exists");
@@ -87,14 +91,6 @@ export default function VaultSwitcherMenu({
       onNeedDeviceSetup();
       return;
     }
-
-    // Lock personal vault if unlocked
-    if (vaultType === "personal" && isUnlocked) {
-      await useVaultStore.getState().lockVault();
-    } else if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    }
-
     onTeamVaultUnlock(vault);
   };
 
@@ -113,13 +109,11 @@ export default function VaultSwitcherMenu({
     document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
   };
 
+  /** Locks the vault in front only; other open vaults stay open. */
   const handleLock = async () => {
     onClose();
-    if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    } else {
-      await useVaultStore.getState().lockVault();
-    }
+    if (activeVaultId === null) return;
+    await useVaultStore.getState().lockOneVault(activeVaultId);
     useEntryStore.setState({ entries: [], folders: [] });
     const { useAiStore } = await import("../../stores/aiStore");
     useAiStore.getState().resetConversationState();
@@ -156,6 +150,7 @@ export default function VaultSwitcherMenu({
           {isNetworkVault && isPersonalActive && (
             <span title="Network vault"><NetworkIcon size={12} className="text-ink-faint flex-shrink-0" /></span>
           )}
+          {!isPersonalActive && openPaths.includes(currentVaultPath) && openMark}
           {autoUnlockOn && isPersonalActive && (
             <span title={INDICATOR_TEXT} className="inline-flex">
               <LockOpenIcon size={12} className="text-ink-faint flex-shrink-0" />
@@ -177,6 +172,7 @@ export default function VaultSwitcherMenu({
             title={vaultPath}
           >
             <span className="min-w-0 truncate">{fileName}</span>
+            {openPaths.includes(vaultPath) && openMark}
           </VaultMenuRow>
         );
       })}
@@ -219,6 +215,7 @@ export default function VaultSwitcherMenu({
                       <span className={cx("min-w-0 flex-1 truncate", isActive && "font-semibold text-ink")}>
                         {vault.name}
                       </span>
+                      {openTeamIds.has(vault.id) && !isActive && <span className="flex-shrink-0 text-badge text-ink-faint">Open</span>}
                       <span className="text-badge text-ink-faint tabular-nums flex-shrink-0">
                         {vault.member_count}
                       </span>

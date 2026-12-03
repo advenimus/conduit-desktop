@@ -39,6 +39,72 @@ afterEach(() => {
 
 const menu = () => <VaultSwitcherMenu onClose={vi.fn()} onNeedDeviceSetup={vi.fn()} onTeamVaultUnlock={vi.fn()} />;
 
+const HOME = "/v/Home.conduit";
+const personalView = (id: string, path: string, unlocked = true) => ({ id, kind: "personal" as const, name: null, teamId: null, path, unlocked, lockedReason: null });
+const teamView = (id: string) => ({ id, kind: "team" as const, name: "Ops", teamId: "team", unlocked: true, lockedReason: null });
+
+describe("VaultSwitcherMenu with several vaults open", () => {
+  function setOpen() {
+    useVaultStore.setState({
+      openVaults: [personalView("L-work", WORK), personalView("L-home", HOME), teamView("t1")],
+      activeVaultId: "L-work",
+      recentVaults: [WORK, HOME],
+    });
+  }
+
+  it("marks every open vault as open", () => {
+    setOpen();
+    render(menu());
+    expect(screen.getByRole("menuitem", { name: /Home.*Open/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /Ops.*Open/ })).toBeTruthy();
+  });
+
+  it("choosing an open team vault brings it to front without locking the personal vault or asking to unlock", async () => {
+    setOpen();
+    const activateVault = vi.fn(async () => {});
+    const lockVault = vi.fn(async () => {});
+    const onTeamVaultUnlock = vi.fn();
+    useVaultStore.setState({ activateVault, lockVault });
+    invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
+    render(<VaultSwitcherMenu onClose={vi.fn()} onNeedDeviceSetup={vi.fn()} onTeamVaultUnlock={onTeamVaultUnlock} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /Ops/ }));
+    });
+    expect(activateVault).toHaveBeenCalledWith("t1");
+    expect(lockVault).not.toHaveBeenCalled();
+    expect(onTeamVaultUnlock).not.toHaveBeenCalled();
+  });
+
+  it("choosing a team vault that is not open asks to unlock it and locks nothing", async () => {
+    useVaultStore.setState({ openVaults: [personalView("L-work", WORK)], activeVaultId: "L-work" });
+    const lockVault = vi.fn(async () => {});
+    const lockOneVault = vi.fn(async () => {});
+    const onTeamVaultUnlock = vi.fn();
+    useVaultStore.setState({ lockVault, lockOneVault });
+    invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
+    render(<VaultSwitcherMenu onClose={vi.fn()} onNeedDeviceSetup={vi.fn()} onTeamVaultUnlock={onTeamVaultUnlock} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /Ops/ }));
+    });
+    expect(onTeamVaultUnlock).toHaveBeenCalledWith(OPS);
+    expect(lockVault).not.toHaveBeenCalled();
+    expect(lockOneVault).not.toHaveBeenCalled();
+  });
+
+  it("Lock Current Vault locks only the vault in front", async () => {
+    setOpen();
+    const lockOneVault = vi.fn(async () => {});
+    const lockVault = vi.fn(async () => {});
+    useVaultStore.setState({ lockOneVault, lockVault });
+    render(menu());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Lock Current Vault" }));
+    });
+    expect(lockOneVault).toHaveBeenCalledWith("L-work");
+    expect(lockVault).not.toHaveBeenCalled();
+  });
+});
+
 describe("VaultSwitcherMenu right-click (docs/AUTO_UNLOCK.md 2.6)", () => {
   it("the current vault's row has the same startup menu as the Hub", async () => {
     render(menu());

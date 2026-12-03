@@ -110,7 +110,7 @@ describe("VaultHub (spec 3.11)", () => {
   });
 
   it("opens a recent vault on click", async () => {
-    const openVault = vi.fn(async () => {});
+    const openVault = vi.fn(async () => false);
     useVaultStore.setState({ recentVaults: [ACME], openVault, vaultType: "personal" });
     const unlock = vi.fn();
     document.addEventListener("conduit:unlock-vault", unlock);
@@ -121,6 +121,23 @@ describe("VaultHub (spec 3.11)", () => {
     });
     expect(openVault).toHaveBeenCalledWith(ACME);
     expect(unlock).toHaveBeenCalledTimes(1);
+    document.removeEventListener("conduit:unlock-vault", unlock);
+  });
+
+  it("a recent vault that is already open comes to front without asking for its password or closing another vault", async () => {
+    const openVault = vi.fn(async () => true);
+    const closeTeamVault = vi.fn(async () => {});
+    useVaultStore.setState({ recentVaults: [ACME], openVault, closeTeamVault, vaultType: "team" });
+    const unlock = vi.fn();
+    document.addEventListener("conduit:unlock-vault", unlock);
+    render(<VaultHub />);
+    await nextTask();
+    await act(async () => {
+      fireEvent.click(rowButton(ACME) as HTMLButtonElement);
+    });
+    expect(openVault).toHaveBeenCalledWith(ACME);
+    expect(unlock).not.toHaveBeenCalled();
+    expect(closeTeamVault).not.toHaveBeenCalled();
     document.removeEventListener("conduit:unlock-vault", unlock);
   });
 });

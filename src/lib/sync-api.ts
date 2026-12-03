@@ -52,8 +52,9 @@ export const syncApi = {
   resolveConcurrentEpoch: (otherPassword: string, winnerEpochId: string) =>
     invoke<PasswordFlowResult>("sync_resolve_concurrent_epoch", { otherPassword, winnerEpochId }),
 
-  sessionTakeover: () => invoke<void>("vault_session_takeover"),
-  sessionLockHere: () => invoke<void>("vault_session_lock_here"),
+  /** Answers the reconnect conflict of the vault that raised it. */
+  sessionTakeover: (lineageId: string) => invoke<void>("vault_session_takeover", { lineageId }),
+  sessionLockHere: (lineageId: string) => invoke<void>("vault_session_lock_here", { lineageId }),
   sessionStopWaiting: (deviceId: string) => invoke<void>("vault_session_stop_waiting", { deviceId }),
   sessionOpenNow: () => invoke<void>("vault_session_open_now"),
 

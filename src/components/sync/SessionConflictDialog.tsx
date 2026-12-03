@@ -32,8 +32,8 @@ export default function SessionConflictDialog({ event }: { event: SessionConflic
   const answer = async (choice: "use-here" | "lock-here") => {
     setBusy(true);
     try {
-      if (choice === "use-here") await syncApi.sessionTakeover();
-      else await syncApi.sessionLockHere();
+      if (choice === "use-here") await syncApi.sessionTakeover(event.lineageId);
+      else await syncApi.sessionLockHere(event.lineageId);
       useSyncStore.getState().setSessionConflict(null);
     } catch (err) {
       toast.error("Could not answer", errorText(err, "Try again."));

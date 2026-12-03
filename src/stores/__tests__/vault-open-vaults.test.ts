@@ -1,7 +1,11 @@
-/** The vault store holds every open vault; the single-vault fields describe the one in front of the user. */
+/**
+ * The vault store holds every vault the main process holds open, as it reports them (every
+ * change is pushed); the single-vault fields describe the one in front of the user.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useVaultStore } from "../vaultStore";
+import { OPEN_VAULTS_CHANGED_EVENT, useVaultStore, watchOpenVaults } from "../vaultStore";
 import { useStartupVaultStore } from "../startupVaultStore";
+import { useSessionStore } from "../sessionStore";
 
 interface Reported {
   id: string;
@@ -9,29 +13,42 @@ interface Reported {
   name: string | null;
   teamId: string | null;
   lockReason: "open_elsewhere" | "not_owner" | "update_required" | null;
+  path: string | null;
 }
 
-const PERSONAL: Reported = { id: "lineage-1", kind: "personal", name: null, teamId: null, lockReason: null };
-const CLINIC: Reported = { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", lockReason: null };
+const WORK: Reported = { id: "lineage-1", kind: "personal", name: null, teamId: null, lockReason: null, path: "/v/Work.conduit" };
+const HOME: Reported = { id: "lineage-2", kind: "personal", name: null, teamId: null, lockReason: null, path: "/v/Home.conduit" };
+const CLINIC: Reported = { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", lockReason: null, path: null };
 
-let reported: Reported[] = [];
-let personalUnlocked = false;
+let report: { vaults: Reported[]; activeId: string | null } = { vaults: [], activeId: null };
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
+const pushed = new Map<string, (payload: unknown) => void>();
 
 const initial = useVaultStore.getState();
 
+function reportOf(vaults: Reported[], activeId: string | null): void {
+  report = { vaults, activeId };
+}
+
 beforeEach(() => {
-  reported = [];
-  personalUnlocked = false;
+  reportOf([], null);
+  pushed.clear();
   invoke.mockReset();
   invoke.mockImplementation(async (ch) => {
-    if (ch === "open_vaults_list") return reported;
-    if (ch === "vault_is_unlocked") return personalUnlocked;
+    if (ch === "open_vaults_list" || ch === "open_vaults_activate") return report;
+    if (ch === "vault_is_unlocked") return report.activeId !== null;
+    if (ch === "vault_open") return { filePath: "/v/Work.conduit", exists: true, unlocked: report.activeId !== null };
+    if (ch === "vault_create") return "/v/New.conduit";
+    if (ch === "vault_auto_unlock") return { ok: true };
     if (ch === "settings_get") return {};
     if (ch === "credential_list" || ch.startsWith("team_")) return [];
     return null;
   });
-  window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
+  const on = vi.fn((channel: string, cb: (payload: unknown) => void) => {
+    pushed.set(channel, cb);
+    return () => pushed.delete(channel);
+  });
+  window.electron = { platform: "darwin", invoke, send: vi.fn(), on, removeListener: vi.fn() };
   useVaultStore.setState(initial, true);
 });
 
@@ -42,27 +59,49 @@ const legacy = () => {
 const ids = () => useVaultStore.getState().openVaults.map((v) => [v.id, v.kind, v.unlocked]);
 
 describe("several open vaults", () => {
-  it("unlocking the personal vault and then opening a team vault holds both, and the old fields show the team vault", async () => {
-    reported = [PERSONAL];
+  it("unlocking a personal vault and then opening a team vault holds both, and the old fields show the team vault", async () => {
+    reportOf([WORK], WORK.id);
     await useVaultStore.getState().unlockVault("pw");
     expect(ids()).toEqual([["lineage-1", "personal", true]]);
     expect(legacy()).toEqual({ isUnlocked: true, vaultType: "personal", teamVaultId: null, lockedReason: null });
 
-    reported = [PERSONAL, CLINIC];
+    reportOf([WORK, CLINIC], CLINIC.id);
     await useVaultStore.getState().openTeamVault("tv-1");
     expect(ids()).toEqual([["lineage-1", "personal", true], ["tv-1", "team", true]]);
     expect(useVaultStore.getState().activeVaultId).toBe("tv-1");
     expect(useVaultStore.getState().openVaults[1].name).toBe("Birchwood Clinic");
     expect(legacy()).toEqual({ isUnlocked: true, vaultType: "team", teamVaultId: "tv-1", lockedReason: null });
   });
+
+  it("two personal vaults are listed with their files; bringing one to front makes it the vault the screens show", async () => {
+    reportOf([WORK, HOME], HOME.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    expect(ids()).toEqual([["lineage-1", "personal", true], ["lineage-2", "personal", true]]);
+    reportOf([WORK, HOME], WORK.id);
+    await useVaultStore.getState().activateVault("lineage-1");
+    expect(invoke).toHaveBeenCalledWith("open_vaults_activate", { vaultId: "lineage-1" });
+    expect(useVaultStore.getState().activeVaultId).toBe("lineage-1");
+    expect(useVaultStore.getState().currentVaultPath).toBe("/v/Work.conduit");
+    expect(legacy().isUnlocked).toBe(true);
+  });
+
+  it("choosing the file of an open vault brings it to front and reports no unlock is needed", async () => {
+    reportOf([WORK, CLINIC], WORK.id);
+    await expect(useVaultStore.getState().openVault("/v/Work.conduit")).resolves.toBe(true);
+    expect(legacy()).toEqual({ isUnlocked: true, vaultType: "personal", teamVaultId: null, lockedReason: null });
+  });
+
+  it("choosing another file keeps the open vaults listed and their tabs, and shows the new file locked", async () => {
+    useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
+    reportOf([WORK, CLINIC], null);
+    await expect(useVaultStore.getState().openVault("/v/Other.conduit")).resolves.toBe(false);
+    expect(ids()).toEqual([["lineage-1", "personal", true], ["tv-1", "team", true]]);
+    expect(legacy().isUnlocked).toBe(false);
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual(["ssh-1"]);
+  });
 });
 
-async function personalInFrontWithClinicOpen(): Promise<void> {
-  reported = [PERSONAL, CLINIC];
-  await useVaultStore.getState().unlockVault("pw");
-}
-
-describe("every way to unlock the personal vault lists it under the id the main process reports", () => {
+describe("every way to unlock a personal vault lists it under the id the main process reports", () => {
   const paths: Array<[string, () => Promise<unknown>]> = [
     ["first-time set-up", () => useVaultStore.getState().initializeVault("pw")],
     ["a new vault file", () => useVaultStore.getState().createVault("/v/New.conduit", "pw")],
@@ -73,92 +112,132 @@ describe("every way to unlock the personal vault lists it under the id the main 
   ];
 
   it.each(paths)("%s", async (_name, unlock) => {
-    reported = [PERSONAL];
-    invoke.mockImplementation(async (ch) => {
-      if (ch === "open_vaults_list") return reported;
-      if (ch === "vault_create") return "/v/New.conduit";
-      if (ch === "vault_auto_unlock") return { ok: true };
-      if (ch === "settings_get") return {};
-      if (ch === "credential_list") return [];
-      return null;
-    });
+    reportOf([WORK], WORK.id);
     await unlock();
     expect(ids()).toEqual([["lineage-1", "personal", true]]);
     expect(useVaultStore.getState().activeVaultId).toBe("lineage-1");
   });
 });
 
-describe("locking the vault in front", () => {
+describe("the main process pushes every change", () => {
+  it("a vault opened, soft-locked or closed elsewhere shows at once, and the vault in front follows", () => {
+    const stop = watchOpenVaults();
+    const push = pushed.get(OPEN_VAULTS_CHANGED_EVENT)!;
+    push({ vaults: [WORK, HOME], activeId: WORK.id });
+    expect(ids()).toEqual([["lineage-1", "personal", true], ["lineage-2", "personal", true]]);
+    push({ vaults: [WORK, { ...HOME, lockReason: "open_elsewhere" }], activeId: WORK.id });
+    expect(useVaultStore.getState().openVaults[1]).toMatchObject({ unlocked: false, lockedReason: "open_elsewhere" });
+    expect(legacy()).toEqual({ isUnlocked: true, vaultType: "personal", teamVaultId: null, lockedReason: null });
+    push({ vaults: [HOME], activeId: null });
+    expect(ids()).toEqual([["lineage-2", "personal", true]]);
+    expect(legacy().isUnlocked).toBe(false);
+    push({ nonsense: true });
+    expect(ids()).toEqual([["lineage-2", "personal", true]]);
+    stop();
+    expect(pushed.has(OPEN_VAULTS_CHANGED_EVENT)).toBe(false);
+  });
+});
+
+describe("locking", () => {
   it("a soft lock marks the vault in front with its reason; the other open vault keeps its state", async () => {
-    await personalInFrontWithClinicOpen();
+    reportOf([WORK, CLINIC], WORK.id);
+    await useVaultStore.getState().refreshOpenVaults();
     useVaultStore.getState().setSoftLocked("open_elsewhere");
     expect(useVaultStore.getState().openVaults).toEqual([
-      { id: "lineage-1", kind: "personal", name: null, teamId: null, unlocked: false, lockedReason: "open_elsewhere" },
-      { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", unlocked: true, lockedReason: null },
+      { id: "lineage-1", kind: "personal", name: null, teamId: null, path: "/v/Work.conduit", unlocked: false, lockedReason: "open_elsewhere" },
+      { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", path: null, unlocked: true, lockedReason: null },
     ]);
     expect(legacy()).toEqual({ isUnlocked: false, vaultType: "personal", teamVaultId: null, lockedReason: "open_elsewhere" });
   });
 
-  it("the Lock button locks the vault in front and clears its reason", async () => {
-    await personalInFrontWithClinicOpen();
-    useVaultStore.getState().setSoftLocked("not_owner");
+  it("the Lock button locks every vault and lists none", async () => {
+    reportOf([WORK, CLINIC], WORK.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    const stop = watchOpenVaults();
     await useVaultStore.getState().lockVault();
-    expect(ids()).toEqual([["lineage-1", "personal", false], ["tv-1", "team", true]]);
+    pushed.get(OPEN_VAULTS_CHANGED_EVENT)!({ vaults: [], activeId: null });
+    stop();
+    expect(invoke).toHaveBeenCalledWith("vault_lock", undefined);
+    expect(ids()).toEqual([]);
     expect(legacy()).toEqual({ isUnlocked: false, vaultType: "personal", teamVaultId: null, lockedReason: null });
   });
 
-  it("a system lock with the team vault in front shows it locked and keeps it in front", async () => {
-    await personalInFrontWithClinicOpen();
-    await useVaultStore.getState().openTeamVault("tv-1");
-    useVaultStore.getState().setLocked();
-    expect(ids()).toEqual([["lineage-1", "personal", true], ["tv-1", "team", false]]);
-    expect(legacy()).toEqual({ isUnlocked: false, vaultType: "team", teamVaultId: "tv-1", lockedReason: null });
+  it("locking one vault leaves the others open, and their tabs", async () => {
+    useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
+    reportOf([WORK, HOME], HOME.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    reportOf([WORK], null);
+    await useVaultStore.getState().lockOneVault("lineage-2");
+    expect(invoke).toHaveBeenCalledWith("vault_lock_one", { vaultId: "lineage-2" });
+    expect(ids()).toEqual([["lineage-1", "personal", true]]);
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual(["ssh-1"]);
+  });
+
+  it("locking the last open vault clears the tabs", async () => {
+    useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
+    reportOf([WORK], WORK.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    reportOf([], null);
+    await useVaultStore.getState().lockOneVault("lineage-1");
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).not.toContain("ssh-1");
   });
 });
 
 describe("team vault open and close", () => {
-  it("closing the team vault drops it and shows a locked personal vault; the personal vault stays listed", async () => {
-    await personalInFrontWithClinicOpen();
+  it("closing the team vault in front brings the open personal vault back to front, keeping its tabs", async () => {
+    useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
+    reportOf([WORK, CLINIC], CLINIC.id);
     await useVaultStore.getState().openTeamVault("tv-1");
+    reportOf([WORK], WORK.id);
     await useVaultStore.getState().closeTeamVault();
     expect(ids()).toEqual([["lineage-1", "personal", true]]);
-    expect(useVaultStore.getState().activeVaultId).toBeNull();
-    expect(legacy()).toEqual({ isUnlocked: false, vaultType: "personal", teamVaultId: null, lockedReason: null });
+    expect(useVaultStore.getState().activeVaultId).toBe("lineage-1");
+    expect(legacy()).toEqual({ isUnlocked: true, vaultType: "personal", teamVaultId: null, lockedReason: null });
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual(["ssh-1"]);
+  });
+
+  it("closing the only open vault shows the hub", async () => {
+    reportOf([CLINIC], CLINIC.id);
+    await useVaultStore.getState().openTeamVault("tv-1");
+    reportOf([], null);
+    await useVaultStore.getState().closeTeamVault();
+    expect(ids()).toEqual([]);
+    expect(useVaultStore.getState().showVaultHub).toBe(true);
   });
 
   it("a renamed team vault takes its new name from the main process", async () => {
-    await personalInFrontWithClinicOpen();
-    reported = [PERSONAL, { ...CLINIC, name: "Birchwood Family Clinic" }];
+    reportOf([WORK, { ...CLINIC, name: "Birchwood Family Clinic" }], WORK.id);
     await useVaultStore.getState().refreshOpenVaults();
     expect(useVaultStore.getState().openVaults.map((v) => v.name)).toEqual([null, "Birchwood Family Clinic"]);
   });
 });
 
 describe("rebuilding from the main process", () => {
-  it("after a window reload the store lists what the main process holds, with the personal vault in front", async () => {
-    reported = [PERSONAL, CLINIC];
-    personalUnlocked = true;
+  it("after a window reload the store lists what the main process holds, with its vault in front", async () => {
+    reportOf([WORK, CLINIC], WORK.id);
     await useVaultStore.getState().checkVaultStatus();
     expect(ids()).toEqual([["lineage-1", "personal", true], ["tv-1", "team", true]]);
     expect(legacy()).toEqual({ isUnlocked: true, vaultType: "personal", teamVaultId: null, lockedReason: null });
   });
 
-  it("a soft-locked personal vault is listed with its reason; the screens show it locked as before", async () => {
-    reported = [{ ...PERSONAL, lockReason: "open_elsewhere" }];
+  it("a soft-locked personal vault in front is listed with its reason and shown locked", async () => {
+    reportOf([{ ...WORK, lockReason: "open_elsewhere" }], WORK.id);
     await useVaultStore.getState().checkVaultStatus();
     expect(useVaultStore.getState().openVaults).toMatchObject([{ id: "lineage-1", unlocked: false, lockedReason: "open_elsewhere" }]);
-    expect(legacy()).toEqual({ isUnlocked: false, vaultType: "personal", teamVaultId: null, lockedReason: null });
+    expect(legacy()).toEqual({ isUnlocked: false, vaultType: "personal", teamVaultId: null, lockedReason: "open_elsewhere" });
   });
 
-  it("a vault the main process no longer holds is dropped, unless it is the one in front", async () => {
-    await personalInFrontWithClinicOpen();
-    reported = [PERSONAL];
+  it("a vault the main process no longer holds is dropped", async () => {
+    reportOf([WORK, CLINIC], WORK.id);
+    await useVaultStore.getState().refreshOpenVaults();
+    reportOf([WORK], WORK.id);
     await useVaultStore.getState().refreshOpenVaults();
     expect(ids()).toEqual([["lineage-1", "personal", true]]);
   });
 
   it("an answer the main process cannot give leaves the list as it was", async () => {
-    await personalInFrontWithClinicOpen();
+    reportOf([WORK, CLINIC], WORK.id);
+    await useVaultStore.getState().refreshOpenVaults();
     invoke.mockImplementation(async (ch) => {
       if (ch === "open_vaults_list") throw new Error("No handler registered");
       return null;
@@ -174,7 +253,7 @@ describe("older writes of the single-vault fields", () => {
     expect(legacy()).toEqual({ isUnlocked: true, vaultType: "personal", teamVaultId: null, lockedReason: null });
     expect(useVaultStore.getState().openVaults).toHaveLength(1);
 
-    reported = [PERSONAL];
+    reportOf([WORK], WORK.id);
     await useVaultStore.getState().refreshOpenVaults();
     expect(ids()).toEqual([["lineage-1", "personal", true]]);
     expect(useVaultStore.getState().activeVaultId).toBe("lineage-1");

@@ -14,11 +14,14 @@ import {
   EMPTY_OPEN_VAULTS,
   closeTeam,
   followReported,
+  isOpenVaultsReport,
   openTeam,
   updateActive,
   type OpenVaultView,
-  type ReportedOpenVault,
+  type OpenVaultsReport,
 } from "./open-vault-list";
+
+export const OPEN_VAULTS_CHANGED_EVENT = "open-vaults:changed";
 import { derivingSingleVaultFields } from "./open-vaults-middleware";
 
 export type { UnlockOptions } from "./vault-unlock-errors";
@@ -76,14 +79,31 @@ export interface TeamSyncState {
 }
 
 /** The main process's open vaults, or null when it cannot say. */
-async function readOpenVaults(): Promise<readonly ReportedOpenVault[] | null> {
+async function readOpenVaults(): Promise<OpenVaultsReport | null> {
   try {
     const listed = await invoke<unknown>("open_vaults_list");
-    return Array.isArray(listed) ? (listed as ReportedOpenVault[]) : null;
+    return isOpenVaultsReport(listed) ? listed : null;
   } catch (err) {
     console.error("Failed to list open vaults:", err);
     return null;
   }
+}
+
+/** Tabs and layout belong to sessions of open vaults; they are cleared only once no vault is open. */
+function clearSessionsIfNothingOpen(openVaults: readonly OpenVaultView[]): void {
+  if (openVaults.length > 0) return;
+  useSessionStore.getState().clearAll();
+  useLayoutStore.getState().resetLayout();
+}
+
+/**
+ * Follows every change the main process pushes: a vault opened, closed, soft-locked or renamed,
+ * or another vault brought to front. Returns the unsubscribe function.
+ */
+export function watchOpenVaults(): () => void {
+  return window.electron.on(OPEN_VAULTS_CHANGED_EVENT, (payload: unknown) => {
+    if (isOpenVaultsReport(payload)) useVaultStore.setState(followReported(payload));
+  });
 }
 
 interface VaultState {
@@ -93,6 +113,10 @@ interface VaultState {
   activeVaultId: string | null;
   /** Re-reads the open vaults from the main process. */
   refreshOpenVaults: () => Promise<void>;
+  /** Brings an open vault to front: no password, nothing closes. */
+  activateVault: (vaultId: string) => Promise<void>;
+  /** Locks one open vault; the others stay open. */
+  lockOneVault: (vaultId: string) => Promise<void>;
 
   isUnlocked: boolean;
   vaultExists: boolean;
@@ -146,7 +170,8 @@ interface VaultState {
 
   // Vault management
   createVault: (filePath: string, masterPassword: string) => Promise<void>;
-  openVault: (filePath: string) => Promise<void>;
+  /** Selects a vault file; true when it is already open and now in front (no unlock needed). */
+  openVault: (filePath: string) => Promise<boolean>;
   pickVaultFile: (mode: "open" | "save") => Promise<string | null>;
 
   // Credential actions (legacy compat)
@@ -282,7 +307,33 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
 
   refreshOpenVaults: async () => {
     const reported = await readOpenVaults();
-    if (reported !== null) set((state) => followReported(state, reported));
+    if (reported !== null) set(followReported(reported));
+  },
+
+  activateVault: async (vaultId: string) => {
+    const report = await invoke<unknown>("open_vaults_activate", { vaultId });
+    if (isOpenVaultsReport(report)) set(followReported(report));
+    useEntryStore.getState().clearSelection();
+    const front = get().openVaults.find((v) => v.id === vaultId);
+    if (front?.kind === "personal" && front.path) set({ currentVaultPath: front.path });
+    if (front?.kind === "team") {
+      await useTeamStore.getState().loadMyVaultRole(vaultId);
+      await useTeamStore.getState().loadFolderPermissions(vaultId);
+    }
+    if (get().isUnlocked) {
+      await get().loadCredentials();
+      await useEntryStore.getState().loadAll();
+    }
+  },
+
+  lockOneVault: async (vaultId: string) => {
+    await invoke("vault_lock_one", { vaultId });
+    await get().refreshOpenVaults();
+    clearSessionsIfNothingOpen(get().openVaults);
+    if (!get().isUnlocked) {
+      useEntryStore.getState().clearSelection();
+      set({ credentials: [] });
+    }
   },
 
   checkVaultStatus: async () => {
@@ -294,9 +345,8 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
         invoke<{ recent_vaults?: string[] }>("settings_get"),
         readOpenVaults(),
       ]);
-      const followed = reported === null ? get() : followReported(get(), reported);
       set({
-        ...updateActive(followed, unlocked, get().lockedReason),
+        ...(reported === null ? updateActive(get(), unlocked, get().lockedReason) : followReported(reported)),
         vaultExists: exists,
         currentVaultPath: vaultPath,
         recentVaults: settings.recent_vaults ?? [],
@@ -367,9 +417,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     try {
       const resultPath = await invoke<string>("vault_create", { filePath, masterPassword });
       unlockSucceeded(set);
-      useSessionStore.getState().clearAll();
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
       const settings = await invoke<{ recent_vaults?: string[] }>("settings_get");
       set({
         isLoading: false,
@@ -389,14 +437,20 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   openVault: async (filePath: string) => {
     set({ isLoading: true, error: null });
     try {
-      const result = await invoke<{ filePath: string; exists: boolean }>("vault_open", { filePath });
+      const result = await invoke<{ filePath: string; exists: boolean; unlocked?: boolean }>("vault_open", { filePath });
       const resultPath = result.filePath;
       const exists = result.exists;
-      // Locked in the same step as the reset, so the Home tab guard does not add Home to the old vault.
-      set({ isUnlocked: false });
-      useSessionStore.getState().clearAll();
+      // Selecting a file never closes another vault: tabs of open vaults' sessions stay.
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
+      await get().refreshOpenVaults();
+      if (result.unlocked === true) {
+        set({ isLoading: false, vaultExists: true, currentVaultPath: resultPath, showVaultHub: false });
+        await get().loadCredentials();
+        await useEntryStore.getState().loadAll();
+        await get().checkBiometric();
+        return true;
+      }
+      set({ isUnlocked: false });
       const settings = await invoke<{ recent_vaults?: string[] }>("settings_get");
       // Check if this is a network vault
       let isNetwork = false;
@@ -415,6 +469,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       });
       // Check biometric availability for newly opened vault
       await get().checkBiometric();
+      return false;
     } catch (err) {
       set({
         isLoading: false,
@@ -779,9 +834,8 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     set({ isLoading: true, error: null });
     try {
       await invoke("team_vault_open", { teamVaultId });
-      useSessionStore.getState().clearAll();
+      // Opening a team vault never closes another vault: tabs of open vaults' sessions stay.
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
       set({ ...openTeam(get(), teamVaultId), isLoading: false, isNetworkVault: false });
       await get().refreshOpenVaults();
       await get().loadCredentials();
@@ -800,16 +854,22 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   closeTeamVault: async () => {
     try {
       await invoke("team_vault_close");
-      useSessionStore.getState().clearAll();
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
       set({
         ...closeTeam(get()),
         teamSyncState: null,
         syncFailures: 0,
         credentials: [],
-        showVaultHub: true,
       });
+      await get().refreshOpenVaults();
+      clearSessionsIfNothingOpen(get().openVaults);
+      // The personal vault still open comes to front; with nothing open the hub shows.
+      if (get().isUnlocked) {
+        await get().loadCredentials();
+        await useEntryStore.getState().loadAll();
+      } else {
+        set({ showVaultHub: true });
+      }
       // Clear permission state
       useTeamStore.setState({
         myVaultRole: null,

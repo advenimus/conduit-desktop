@@ -9,6 +9,7 @@ import { AlertCircleIcon, CheckIcon, FingerprintIcon, LockOpenIcon } from "../..
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { clearRecentVaultsWithConfirm, openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
+import { openVaultFile } from "./open-vault-file";
 import { Badge, Button, IconSlot, ListRow, Spinner, type IconSource } from "../ui";
 import { errorText } from "../../lib/errorText";
 
@@ -67,30 +68,13 @@ export default function VaultHub() {
       return;
     }
 
-    // Lock personal vault if currently unlocked
-    const vaultState = useVaultStore.getState();
-    if (vaultState.vaultType === "personal" && vaultState.isUnlocked) {
-      await vaultState.lockVault();
-    } else if (vaultState.vaultType === "team") {
-      await vaultState.closeTeamVault();
-    }
-
-    // Show team vault unlock overlay
+    // Opening a team vault never closes another vault. Show team vault unlock overlay
     document.dispatchEvent(
       new CustomEvent("conduit:team-vault-unlock", { detail: vault })
     );
   };
 
-  const handlePersonalVault = async (vaultPath: string) => {
-    // Close team vault if active
-    const vaultState = useVaultStore.getState();
-    if (vaultState.vaultType === "team") {
-      await vaultState.closeTeamVault();
-    }
-
-    await vaultState.openVault(vaultPath);
-    document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
-  };
+  const handlePersonalVault = (vaultPath: string) => openVaultFile(vaultPath);
 
   const handleNewVault = () => {
     document.dispatchEvent(new CustomEvent("conduit:new-vault"));

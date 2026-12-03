@@ -29,7 +29,8 @@ import { useAppearance } from "./lib/appearance/useAppearance";
 import { useSessionStore, type SessionType } from "./stores/sessionStore";
 import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
-import { useVaultStore } from "./stores/vaultStore";
+import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
+import { openVaultFile } from "./components/vault/open-vault-file";
 import { useSidebarStore, selectIsDockedOpen, maxRightPanelWidth } from "./stores/sidebarStore";
 import { useAuthStore } from "./stores/authStore";
 import { useAiStore } from "./stores/aiStore";
@@ -598,11 +599,7 @@ function App() {
     };
     const handleOpenVault = async () => {
       const filePath = await useVaultStore.getState().pickVaultFile("open");
-      if (filePath) {
-        await useVaultStore.getState().openVault(filePath);
-        // Vault is now set but locked - trigger unlock flow
-        document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
-      }
+      if (filePath) await openVaultFile(filePath);
     };
     const handleNewVault = async () => {
       const filePath = await useVaultStore.getState().pickVaultFile("save");
@@ -823,6 +820,7 @@ function App() {
     });
 
     // Listen for system-initiated vault lock (window hidden to tray/dock)
+    const unwatchOpenVaults = watchOpenVaults();
     const unlistenSystemLock = window.electron.on("vault-locked-by-system", () => {
       useVaultStore.getState().setLocked();
       useSessionStore.getState().clearAll();
@@ -846,10 +844,8 @@ function App() {
       const fp = filePath as string;
       if (!fp?.endsWith(".conduit")) return;
       console.log("[App] File association received while running:", fp);
-      const vaultState = useVaultStore.getState();
-      await vaultState.openVault(fp);
-      vaultState.setShowVaultHub(false);
-      document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
+      useVaultStore.getState().setShowVaultHub(false);
+      await openVaultFile(fp);
     });
 
     const unlistenZoomKey = window.electron.on("zoom-key", (zoom: unknown) =>
@@ -961,6 +957,7 @@ function App() {
       unlistenEntryChanged();
       unlistenFolderChanged();
       unlistenSystemLock();
+      unwatchOpenVaults();
       unlistenStartupAgain();
       unlistenAutoUnlock();
       unwatchStartupStatus();

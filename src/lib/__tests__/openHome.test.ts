@@ -189,7 +189,7 @@ describe("installHomeTabGuard", () => {
     expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID]);
   });
 
-  it("does not put Home back during openVault, which clears the sessions of the vault it leaves", async () => {
+  it("keeps the tabs during openVault, since choosing another file closes no open vault, and adds no second Home", async () => {
     stubVaultIpc();
     uninstall = installHomeTabGuard();
     await flush();
@@ -199,11 +199,10 @@ describe("installHomeTabGuard", () => {
     await flush();
 
     expect(useVaultStore.getState().isUnlocked).toBe(false);
-    expect(sessionIds()).toEqual([]);
-    expect(firstPane().sessionIds).toEqual([]);
+    expect(sessionIds()).toEqual([HOME_SESSION_ID, SHELL.id]);
   });
 
-  it("ends createVault with Home as the only tab, from a locked or an open vault", async () => {
+  it("ends createVault with Home from a locked vault, and keeps the open vault's tabs beside one Home", async () => {
     stubVaultIpc();
     setUnlocked(false);
     uninstall = installHomeTabGuard();
@@ -215,8 +214,7 @@ describe("installHomeTabGuard", () => {
     useSessionStore.getState().addSession(SHELL);
     await useVaultStore.getState().createVault("/vaults/second.conduit", "pw");
     await flush();
-    expect(sessionIds()).toEqual([HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID]);
+    expect(sessionIds()).toEqual([HOME_SESSION_ID, SHELL.id]);
   });
 
   it("waits out a missing sessions list without throwing, then adds Home", async () => {
