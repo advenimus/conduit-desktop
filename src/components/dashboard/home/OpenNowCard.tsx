@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { CircleFilledIcon } from "../../../lib/icons";
-import { isHomeSession } from "../../../lib/dashboardSessions";
+import { isPinnedTab } from "../../../lib/dashboardSessions";
 import { focusSession } from "../../../lib/focusSession";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useSessionStore, type Session, type SessionType } from "../../../stores/sessionStore";
@@ -33,7 +33,7 @@ export function sessionStatusText(session: Session): string {
 }
 
 export function isOpenNowSession(session: Session): boolean {
-  return !isHomeSession(session.id) && session.type !== "dashboard" && session.type !== "document";
+  return !isPinnedTab(session.id) && session.type !== "dashboard" && session.type !== "document" && session.type !== "chat";
 }
 
 function StatusMeta({ session }: { session: Session }) {

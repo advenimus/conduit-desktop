@@ -1,0 +1,69 @@
+import { RobotIcon, StackIcon, TerminalIcon } from "../../../lib/icons";
+import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
+import { useVaultStore } from "../../../stores/vaultStore";
+import { getEntryColor, getEntryIcon } from "../../entries/entryIcons";
+import { focusSession } from "../../../lib/focusSession";
+import { openerLabel, sessionVaultLabel } from "../../../lib/openSessionLabels";
+import { toast } from "../../common/Toast";
+import type { EntryType } from "../../../types/entry";
+
+const ENTRY_KINDS: ReadonlySet<string> = new Set(["ssh", "rdp", "vnc", "web", "command"]);
+
+function SessionIcon({ connectionType }: { connectionType: string }) {
+  if (!ENTRY_KINDS.has(connectionType)) return <TerminalIcon size={16} className="shrink-0 text-ink-muted" />;
+  const Icon = getEntryIcon(connectionType as EntryType);
+  const color = getEntryColor(connectionType as EntryType);
+  return <Icon size={16} className={`shrink-0 ${color.className ?? ""}`} style={color.style} />;
+}
+
+// Only a tab gives the keyboard; an agent's session without one stays with the agent.
+function bringForward(session: OpenSession): void {
+  if (focusSession(session.sessionId)) return;
+  const detail = session.openedBy.kind === "external_agent"
+    ? `${openerLabel(session.openedBy)} works in it without one. The agent keeps it.`
+    : "It is still open, but no tab shows it.";
+  toast.info(`${session.name} has no tab`, detail);
+}
+
+/** Every live session and who owns it, at the top of the Vaults panel. */
+export default function OpenSessionsList() {
+  const sessions = useOpenSessionsStore((s) => s.sessions);
+  const openVaults = useVaultStore((s) => s.openVaults);
+  if (sessions.length === 0) return null;
+
+  return (
+    <section aria-label="Open sessions" data-cv-open-sessions="" className="mx-1 mb-1.5 border-b border-divider pb-1.5">
+      <div className="flex h-row items-center gap-1.5 px-1.5 text-meta font-semibold text-ink-muted">
+        <StackIcon size={12} />
+        <span className="flex-1">Open sessions</span>
+        <span data-cv-open-sessions-count="" className="tabular-nums">{sessions.length}</span>
+      </div>
+      <ul>
+        {sessions.map((session) => {
+          const vault = sessionVaultLabel(session.vault, openVaults);
+          const owner = openerLabel(session.openedBy);
+          const byAgent = session.openedBy.kind === "external_agent";
+          return (
+            <li key={session.sessionId}>
+              <button
+                type="button"
+                data-cv-open-session={session.sessionId}
+                title={`${session.name} in ${vault}. ${byAgent ? `Opened by ${owner}` : "Manual session, opened by you"}.`}
+                className="flex h-row w-full items-center gap-1.5 rounded px-1.5 text-left text-body text-ink-secondary hover:bg-hover"
+                onClick={() => bringForward(session)}
+              >
+                <SessionIcon connectionType={session.connectionType} />
+                <span className="min-w-0 truncate text-ink">{session.name}</span>
+                <span className="min-w-0 shrink truncate text-meta text-ink-muted">{vault}</span>
+                <span className="ml-auto flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-meta text-ink-muted">
+                  {byAgent && <RobotIcon size={12} className="shrink-0" />}
+                  <span className="truncate">{owner}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

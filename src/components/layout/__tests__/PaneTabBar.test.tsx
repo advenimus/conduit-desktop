@@ -10,7 +10,8 @@ import { useShellStore } from "../../../stores/shellStore";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { showContextMenu, type PopupMenuItem } from "../../../utils/contextMenu";
-import { HOME_SESSION_ID, folderViewSessionId } from "../../../lib/dashboardSessions";
+import { CHAT_SESSION_ID, HOME_SESSION_ID, folderViewSessionId } from "../../../lib/dashboardSessions";
+import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 
 // The real one caches the version per window; these tests change it between renders.
 vi.mock("../../../lib/appVersion", () => ({ getAppVersion: async () => window.electron.invoke("app_get_version") }));
@@ -377,6 +378,60 @@ describe("PaneTabBar Home tab", () => {
     expect(tab("s-term").hasAttribute("data-drop-target")).toBe(true);
     fireEvent.drop(tab(HOME_SESSION_ID), { dataTransfer });
     expect(findLeaf(useLayoutStore.getState().root, PANE)?.sessionIds).toEqual([HOME_SESSION_ID, "s-rdp", "s-term", "s-doc", "s-web"]);
+  });
+});
+
+const CHAT: Session = { id: CHAT_SESSION_ID, type: "chat", title: "Chat", status: "connected" };
+const WITH_CHAT = [CHAT, HOME, ...SESSIONS];
+
+describe("PaneTabBar chat tab", () => {
+  it("leads the strip with the chat icon and label, no dot and no close button", () => {
+    const { tab, tabs } = setup({ sessions: WITH_CHAT, active: CHAT_SESSION_ID });
+    const chat = tab(CHAT_SESSION_ID);
+    expect(tabs()[0]).toBe(chat);
+    expect(chat.getAttribute("data-cv-chat-tab")).toBe("");
+    expect([...chat.children].map((c) => c.className)).toEqual(["cv-tab-fill", "flex", "cv-tab-label"]);
+    expect(chat.querySelector(".cv-tab-label")!.textContent).toBe("Chat");
+    expect(chat.querySelector(".cv-tab-close")).toBeNull();
+    expect(tab("s-term").hasAttribute("data-cv-chat-tab")).toBe(false);
+  });
+
+  it("is not draggable and shows no menu on right-click", () => {
+    const { tab } = setup({ sessions: WITH_CHAT });
+    expect(tab(CHAT_SESSION_ID).getAttribute("draggable")).toBe("false");
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    tab(CHAT_SESSION_ID).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(menu).not.toHaveBeenCalled();
+  });
+
+  it("lands a tab dropped on the chat or Home after both", () => {
+    const { tab } = setup({ sessions: WITH_CHAT });
+    const dataTransfer = { setData: vi.fn(), getData: vi.fn(() => "s-rdp"), effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(tab("s-rdp"), { dataTransfer });
+    fireEvent.dragOver(tab(CHAT_SESSION_ID), { dataTransfer });
+    expect(tab("s-term").hasAttribute("data-drop-target")).toBe(true);
+    fireEvent.drop(tab(CHAT_SESSION_ID), { dataTransfer });
+    expect(findLeaf(useLayoutStore.getState().root, PANE)?.sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, "s-rdp", "s-term", "s-doc", "s-web"]);
+  });
+});
+
+describe("PaneTabBar agent mark", () => {
+  afterEach(() => useOpenSessionsStore.setState({ sessions: [] }));
+
+  it("marks only the tabs of sessions an external agent opened, naming the agent as self-declared", () => {
+    useOpenSessionsStore.setState({
+      sessions: [
+        { sessionId: "s-rdp", name: "DC-01", connectionType: "rdp", vault: null, entryId: "e-rdp", openedBy: { kind: "external_agent", name: "Claude Code" } },
+        { sessionId: "s-term", name: "Local Shell", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "manual" } },
+      ],
+    });
+    const { tab } = setup({ sessions: WITH_CHAT });
+    const mark = tab("s-rdp").querySelector<HTMLElement>("[data-cv-agent-mark]");
+    expect(mark).not.toBeNull();
+    expect(mark!.getAttribute("title")).toBe("Opened by Claude Code (self-declared)");
+    expect(tab("s-term").querySelector("[data-cv-agent-mark]")).toBeNull();
+    expect(tab("s-web").querySelector("[data-cv-agent-mark]")).toBeNull();
   });
 });
 

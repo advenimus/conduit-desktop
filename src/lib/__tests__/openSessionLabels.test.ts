@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { openerLabel, sessionVaultLabel } from "../openSessionLabels";
+import type { OpenVaultView } from "../../stores/open-vault-list";
+
+const WORK: OpenVaultView = { id: "lineage-1", kind: "personal", name: null, teamId: null, path: "/v/Work.conduit", unlocked: true, lockedReason: null };
+const CLINIC: OpenVaultView = { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", unlocked: true, lockedReason: null };
+
+describe("openerLabel", () => {
+  it("says Manual for the user's own sessions", () => {
+    expect(openerLabel({ kind: "manual" })).toBe("Manual");
+  });
+
+  it("marks an external agent's name as self-declared, since agents name themselves", () => {
+    expect(openerLabel({ kind: "external_agent", name: "Claude Code" })).toBe("Claude Code (self-declared)");
+  });
+
+  it("calls an agent that gave no name an unnamed agent", () => {
+    expect(openerLabel({ kind: "external_agent", name: null })).toBe("Unnamed agent");
+  });
+});
+
+describe("sessionVaultLabel", () => {
+  it("names a personal vault by its file and a team vault by its name", () => {
+    expect(sessionVaultLabel({ kind: "personal", vaultId: "lineage-1" }, [WORK, CLINIC])).toBe("Work");
+    expect(sessionVaultLabel({ kind: "team", vaultId: "tv-1" }, [WORK, CLINIC])).toBe("Birchwood Clinic");
+  });
+
+  it("says No vault for a session of none, and falls back when the vault is not listed", () => {
+    expect(sessionVaultLabel(null, [WORK])).toBe("No vault");
+    expect(sessionVaultLabel({ kind: "team", vaultId: "tv-9" }, [WORK])).toBe("Team vault");
+    expect(sessionVaultLabel({ kind: "personal", vaultId: "lineage-9" }, [WORK])).toBe("Personal vault");
+  });
+});

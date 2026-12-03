@@ -18,6 +18,17 @@ export function isHomeSession(sessionId: string | null | undefined): boolean {
   return sessionId === HOME_SESSION_ID;
 }
 
+/** The open chat's tab, always first. A placeholder until chats run in the app. */
+export const CHAT_SESSION_ID = "__chat__";
+export const CHAT_TITLE = "Chat";
+
+/** Tabs that never close or leave the first pane, in the order they lead it. */
+export const PINNED_TAB_IDS: readonly string[] = [CHAT_SESSION_ID, HOME_SESSION_ID];
+
+export function isPinnedTab(sessionId: string | null | undefined): boolean {
+  return sessionId != null && PINNED_TAB_IDS.includes(sessionId);
+}
+
 export type DashboardView =
   | { readonly kind: "home" }
   | { readonly kind: "entry"; readonly entryId: string }

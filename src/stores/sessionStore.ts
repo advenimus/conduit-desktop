@@ -2,9 +2,9 @@ import { create } from "zustand";
 import { invoke } from "../lib/electron";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { disposeCommandEntry } from "../components/sessions/CommandView";
-import { isHomeSession } from "../lib/dashboardSessions";
+import { isPinnedTab } from "../lib/dashboardSessions";
 
-export type SessionType = "local_shell" | "ssh" | "rdp" | "vnc" | "web" | "document" | "command" | "dashboard";
+export type SessionType = "local_shell" | "ssh" | "rdp" | "vnc" | "web" | "document" | "command" | "dashboard" | "chat";
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
 export interface Session {
@@ -76,8 +76,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   removeSession: (id) =>
     set((state) => {
-      // The pinned Home tab only leaves through clearAll.
-      if (isHomeSession(id)) return state;
+      // Pinned tabs only leave through clearAll.
+      if (isPinnedTab(id)) return state;
       const newSessions = state.sessions.filter((s) => s.id !== id);
       const newActiveId =
         state.activeSessionId === id
@@ -133,7 +133,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   replaceSessionId: (oldId, newId, updates) =>
     set((state) => {
-      if (isHomeSession(oldId)) return state;
+      if (isPinnedTab(oldId)) return state;
       const session = state.sessions.find((s) => s.id === oldId);
       if (!session) return state;
       return {
@@ -176,7 +176,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   closeSession: async (id) => {
-    if (isHomeSession(id)) return;
+    if (isPinnedTab(id)) return;
     const session = get().sessions.find((s) => s.id === id);
     try {
       if (session?.type === "document" || session?.type === "dashboard") {

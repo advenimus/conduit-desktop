@@ -17,6 +17,7 @@ import { registerMenuHandlers } from './menu.js';
 import { registerUpdaterHandlers } from './updater.js';
 import { registerVaultHandlers } from './vault.js';
 import { registerOpenVaultHandlers } from './open-vaults.js';
+import { registerOpenSessionHandlers } from './open-sessions.js';
 import { registerVncHandlers } from './vnc.js';
 import { registerWebHandlers } from './web.js';
 import { registerAuthHandlers } from './auth.js';
@@ -58,6 +59,7 @@ export function registerIpcHandlers(): void {
   // ── Vault + Credential commands ─────────────────────────────────────
   registerVaultHandlers();
   registerOpenVaultHandlers();
+  registerOpenSessionHandlers();
 
   // ── Approval commands ───────────────────────────────────────────────
   registerApprovalHandlers();

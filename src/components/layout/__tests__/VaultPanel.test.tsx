@@ -8,6 +8,7 @@ import { useSyncStore } from "../../../stores/syncStore";
 import { useTeamStore, type TeamVaultSummary } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 import type { SyncStateResponse, SyncStatus } from "../../../types/sync";
 import type { EntryMeta, FolderData } from "../../../types/entry";
 import { openHome } from "../../../lib/openHome";
@@ -177,6 +178,17 @@ describe("VaultPanel header", () => {
     expect(header().hasAttribute("data-cv-pane-header")).toBe(false);
     expect(screen.queryByRole("button", { name: "Hide vaults" })).toBeNull();
     expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
+  });
+
+  it("puts the Open sessions list at the top of the vault area, under the header and above the vaults", () => {
+    useOpenSessionsStore.setState({
+      sessions: [{ sessionId: "s-1", name: "nas-01", connectionType: "ssh", vault: null, entryId: null, openedBy: { kind: "manual" } }],
+    });
+    setup();
+    const list = screen.getByRole("region", { name: "Open sessions" });
+    expect(header().nextElementSibling).toBe(list);
+    expect(list.nextElementSibling).toBe(vaultRow());
+    useOpenSessionsStore.setState({ sessions: [] });
   });
 
   it("shows the vault's name on its own row, with its file on hover", () => {
