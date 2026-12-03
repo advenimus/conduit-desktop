@@ -5,6 +5,7 @@
 import { listEntries } from './flows.mjs';
 import { withPrivateCopy } from './sync-files.mjs';
 import { clickText, exists, invoke, waitFor } from './ui.mjs';
+import { storedEntry } from './stored-secrets.mjs';
 import { SELECTORS, textIn } from './selectors.mjs';
 
 const UNLOCK_INPUT = 'input[placeholder="Enter master password"]';
@@ -35,11 +36,11 @@ export function sharedGrave(file, scratchDir, rowId) {
   });
 }
 
-/** Plaintext secrets of `ids` as the entry editor loads them (entry_get_full): {id: {password, private_key, totp_secret}}. */
+/** Plaintext secrets of `ids` as the device's vault stores them, read in its main process: {id: {password, private_key, totp_secret}}. */
 export async function entrySecrets(device, ids) {
   const out = {};
   for (const id of ids) {
-    const e = await invoke(device, 'entry_get_full', { id });
+    const e = await storedEntry(device, id);
     out[id] = { password: e?.password ?? null, private_key: e?.private_key ?? null, totp_secret: e?.totp_secret ?? null };
   }
   return out;

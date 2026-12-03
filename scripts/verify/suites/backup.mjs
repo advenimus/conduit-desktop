@@ -20,6 +20,7 @@ import { waitForEntry } from '../lib/sync-flows.mjs';
 import { restoreAsNewVaultFromPreview, restorePreviewDetails, rollBackFromPreview } from '../lib/sync-panels.mjs';
 import { clickToastAction, toastMark, waitForToast } from '../lib/ui-forms.mjs';
 import { lineageIdOf } from '../lib/vault-files.mjs';
+import { storedEntry, storedHistory } from '../lib/stored-secrets.mjs';
 
 const PW = 'verify-backup-password-1';
 const ORIGINAL_SECRET = 'backup-secret-original';
@@ -126,14 +127,14 @@ async function previewAndRollBack(ctx, d, { file, keep, gone }) {
 }
 
 async function passwordOf(ctx, d, id) {
-  return (await ctx.ui.invoke(d, 'entry_get_full', { id })).password ?? null;
+  return (await storedEntry(d, id))?.password ?? null;
 }
 
 async function checkRolledBack(ctx, d, { keep, gone, info }, { changedBy }) {
   const back = await waitForEntry(d, gone.id, (e) => e !== null, { timeoutMs: CONVERGE_MS, label: `"${gone.name}" back` });
   ctx.checkEqual(row(back), row(gone), `${d.name}: "${gone.name}" is back as it was`);
   await ctx.waitFor(async () => (await passwordOf(ctx, d, keep.id)) === ORIGINAL_SECRET, { timeoutMs: CONVERGE_MS, label: `${d.name}: the backup password of "${keep.name}"` });
-  const history = await ctx.ui.invoke(d, 'password_history_list', { entry_id: keep.id });
+  const history = await storedHistory(d, keep.id);
   const byRollback = history.filter((h) => h.changed_by === 'rollback').map((h) => h.password);
   ctx.checkEqual(byRollback, [NEWER_SECRET], `${d.name}: the replaced password is in password history with changed_by "rollback"`);
   if (changedBy) ctx.check(history.some((h) => h.changed_by === changedBy && h.password === ORIGINAL_SECRET), `${d.name}: the earlier change stays in history: ${JSON.stringify(history.map((h) => h.changed_by))}`);

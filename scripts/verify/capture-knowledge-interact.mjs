@@ -10,6 +10,7 @@ import { createVault, enterLocalMode, refreshEntries, waitForScreen } from './li
 import { clickInTopDialog, setSidebar, vaultPath, withStores } from './lib/restyle-data.mjs';
 import { captureWindow } from './lib/window-capture.mjs';
 import { clickSelector, clickText, invoke, invokeResult, mainEval, sleep, typeInto, waitFor, waitForText } from './lib/ui.mjs';
+import { storedEntry } from './lib/stored-secrets.mjs';
 
 const OUT = path.resolve(process.argv[2] ?? '.verify/knowledge/interact');
 const log = (m) => console.log(`[kb] ${m}`);
@@ -60,7 +61,7 @@ async function flow(ctx, d) {
   await sleep(800);
   const saved = await invoke(d, 'entry_get', { id: web.id });
   const secretId = REF_RE.exec(saved.notes ?? '')?.[1];
-  const secret = secretId ? await invoke(d, 'entry_get_full', { id: secretId }) : null;
+  const secret = secretId ? await storedEntry(d, secretId) : null;
   check(secret?.password === 'ui-typed-secret-1' && !secret.config?.embedded?.orphaned_at, 'saving kept the secret encrypted, linked and in use');
 
   // 2. Reveal and copy the chip on the asset page.

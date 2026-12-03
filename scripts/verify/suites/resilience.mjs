@@ -15,6 +15,7 @@ import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { exportVault, importExport, previewExport } from '../lib/vault-transfer.mjs';
 import { createFolder } from '../lib/copy-flows.mjs';
 import { scratchDir, vaultAt, waitShared } from '../lib/scenario-helpers.mjs';
+import { storedEntry } from '../lib/stored-secrets.mjs';
 
 const PW = 'verify-resilience-password-1';
 const EXPORT_PASS = 'verify-export-passphrase-1';
@@ -354,7 +355,7 @@ async function exportAndImport(ctx) {
   const importedFolder = (await ui.invoke(a, 'folder_list')).find((f) => f.name === 'R5 Servers');
   ctx.check(importedFolder && byName(ssh.name).folder_id === importedFolder.id && byName(web.name).folder_id === importedFolder.id, 'imported entries sit in the imported folder');
   ctx.checkEqual(byName(ssh.name).credential_id, byName(cred.name).id, 'the credential reference points at the imported credential');
-  const full = await ui.invoke(a, 'entry_get_full', { id: byName(web.name).id });
+  const full = await storedEntry(a, byName(web.name).id);
   ctx.checkEqual([full.username, full.password], ['ops', 'r5-web-secret'], 'secrets survive export and import');
   await waitForEntryInUi(a, web.name, { folder: importedFolder.name });
 

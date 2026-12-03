@@ -149,6 +149,7 @@ export default function CredentialPickerApp() {
         {view === "detail" && selectedCredential && (
           <PickerCredentialDetail
             credential={selectedCredential}
+            vaultId={listedVault.current}
             onBack={handleBack}
           />
         )}

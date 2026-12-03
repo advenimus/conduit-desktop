@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
-import { generateTotpCode, type TotpResult } from "../../lib/totp";
+import { useEffect, useState } from "react";
+import { useEntryTotp } from "../../lib/entryTotp";
 import { useEntryStore } from "../../stores/entryStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { entryInfoSessionId } from "../../lib/dashboardSessions";
@@ -11,7 +11,7 @@ import EntryConflictInline from "../sync/EntryConflictInline";
 import NotesSecurityBanners from "../secrets/NotesSecurityBanners";
 import EntrySidePanel from "../knowledge/EntrySidePanel";
 import EntryMigrationBanner from "../knowledge/EntryMigrationBanner";
-import type { EntryFull, ResolvedCredential } from "../../types/entry";
+import type { EntryDetail, ResolvedCredential } from "../../types/entry";
 import {
   CalendarIcon, ClockIcon, GlobeIcon, KeyIcon, LockIcon, ServerIcon, ShieldLockIcon, TagIcon, UserIcon
 } from "../../lib/icons";
@@ -23,8 +23,7 @@ import ConnectionHistorySection from "./entry/ConnectionHistorySection";
 import { isCheckable } from "./reachability/reachabilityTarget";
 import { typeLabel } from "./home/entryDisplay";
 import { vaultInvoke } from "../../lib/vaultInvoke";
-import { copyEntryPassword } from "../../lib/entryLogin";
-import { loginStaysInMain } from "../../lib/loginInMain";
+import { copyEntryPassword, copyEntrySecret } from "../../lib/entryLogin";
 
 const HISTORY_TYPES: ReadonlySet<string> = new Set(["ssh", "rdp", "vnc", "web", "command"]);
 
@@ -63,11 +62,9 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
   const { entries, openEntry, updateEntry, getEntry, resolveCredential } = useEntryStore();
   const entry = entries.find((e) => e.id === entryId);
 
-  const [fullEntry, setFullEntry] = useState<EntryFull | null>(null);
+  const [fullEntry, setFullEntry] = useState<EntryDetail | null>(null);
   const [credential, setCredential] = useState<ResolvedCredential | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
   const [showPasswordHistory, setShowPasswordHistory] = useState(false);
-  const [totpResult, setTotpResult] = useState<TotpResult | null>(null);
 
   useEffect(() => {
     if (!entry) return;
@@ -81,39 +78,11 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
     }
   }, [entryId, entry, getEntry, resolveCredential]);
 
-  // TOTP code generation with 1s interval
-  const totpSecret = fullEntry?.totp_secret ?? null;
+  // The current code comes from the main process; the window never holds the seed.
+  const totpResult = useEntryTotp(fullEntry?.has_totp ? entryId : null);
   const totpConfig = fullEntry?.config as Record<string, unknown> | undefined;
-  const totpAlgorithm = (totpConfig?.totp_algorithm as string) ?? undefined;
-  const totpDigits = (totpConfig?.totp_digits as number) ?? undefined;
-  const totpPeriod = (totpConfig?.totp_period as number) ?? undefined;
   const totpIssuer = (totpConfig?.totp_issuer as string) ?? null;
   const totpLabel = (totpConfig?.totp_label as string) ?? null;
-
-  const updateTotp = useCallback(() => {
-    if (!totpSecret) {
-      setTotpResult(null);
-      return;
-    }
-    try {
-      const result = generateTotpCode({
-        secret: totpSecret,
-        algorithm: totpAlgorithm,
-        digits: totpDigits,
-        period: totpPeriod,
-      });
-      setTotpResult(result);
-    } catch {
-      setTotpResult(null);
-    }
-  }, [totpSecret, totpAlgorithm, totpDigits, totpPeriod]);
-
-  useEffect(() => {
-    updateTotp();
-    if (!totpSecret) return;
-    const interval = setInterval(updateTotp, 1000);
-    return () => clearInterval(interval);
-  }, [totpSecret, updateTotp]);
 
   if (!entry) {
     return (
@@ -168,9 +137,8 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
   // Determine displayed username/password
   const displayUsername = credential?.username ?? entry.username;
-  // An SSH or RDP password is never shown: the main process copies it.
-  const displayPassword = loginStaysInMain(entry.entry_type) ? null : (fullEntry?.password ?? credential?.password ?? null);
-  const hasPassword = !!displayPassword || !!credential?.has_password;
+  // A saved password is never shown: the main process copies it.
+  const hasPassword = !!fullEntry?.has_password || !!credential?.has_password;
 
   return (
     <>
@@ -261,21 +229,9 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
               <DetailRow
                 label="Password"
                 icon={<LockIcon size={16} />}
-                value={
-                  <span className="font-mono">
-                    {showPassword && displayPassword ? displayPassword : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
-                  </span>
-                }
+                value={<span className="font-mono">{"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}</span>}
                 actions={
                   <div className="flex items-center gap-0.5">
-                    {displayPassword && (
-                      <IconButton
-                        size="sm"
-                        icon={showPassword ? "eyeOff" : "eye"}
-                        label={showPassword ? "Hide password" : "Reveal password"}
-                        onClick={() => setShowPassword(!showPassword)}
-                      />
-                    )}
                     <IconButton size="sm" icon="copy" label="Copy password" onClick={() => void copyEntryPassword(entryId)} />
                     <IconButton
                       size="sm"
@@ -307,7 +263,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
                   </div>
                 }
                 actions={
-                  <IconButton size="sm" icon="copy" label="Copy code" onClick={() => copyToClipboard(totpResult.code, "TOTP code")} />
+                  <IconButton size="sm" icon="copy" label="Copy code" onClick={() => void copyEntrySecret(entryId, "totp")} />
                 }
               />
             )}

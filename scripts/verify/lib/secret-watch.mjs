@@ -54,3 +54,26 @@ export function secretCalls(ui, device) {
 export function secretHits(ui, device) {
   return ui.mainEval(device, () => [...(globalThis.__conduitSecretHits ?? [])], null, { label: 'read the secret watch' });
 }
+
+const PROBE = 'verify_secret_probe';
+
+/**
+ * A channel whose answer holds `secret`, for the watch's self-check: register it before the watch
+ * starts, then call it and expect a hit. Removed by removeSecretProbe.
+ */
+export function addSecretProbe(ui, device, secret) {
+  return ui.mainEval(device, ({ ipcMain }, { channel, value }) => {
+    ipcMain.handle(channel, () => ({ value }));
+  }, { channel: PROBE, value: secret }, { label: 'add the secret probe' });
+}
+
+export function removeSecretProbe(ui, device) {
+  return ui.mainEval(device, ({ ipcMain }, channel) => ipcMain.removeHandler(channel), PROBE, { label: 'remove the secret probe' });
+}
+
+/** Calls the probe from the window, as a call that receives a secret would. */
+export function callSecretProbe(ui, device) {
+  return ui.invoke(device, PROBE, {});
+}
+
+export const SECRET_PROBE_CHANNEL = PROBE;

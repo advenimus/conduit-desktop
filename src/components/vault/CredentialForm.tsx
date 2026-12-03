@@ -1,4 +1,7 @@
 import { useState, useEffect } from "react";
+import { clearSecret, hasSecret, NO_SECRET, savedSecret, secretUpdate, typeSecret, undoClear, type SecretDraft } from "../../lib/savedSecret";
+import { useEntryTotp } from "../../lib/entryTotp";
+import SavedSecretNote from "../entries/SavedSecretNote";
 import { useVaultStore } from "../../stores/vaultStore";
 import PasswordGenerateButton from "../tools/PasswordGenerateButton";
 import SshKeyGenerateButton from "../tools/SshKeyGenerateButton";
@@ -35,9 +38,10 @@ export default function CredentialForm({
 
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  // Saved secrets are write-only: the form knows only whether one is saved.
+  const [password, setPassword] = useState<SecretDraft>(NO_SECRET);
   const [domain, setDomain] = useState("");
-  const [privateKey, setPrivateKey] = useState("");
+  const [privateKey, setPrivateKey] = useState<SecretDraft>(NO_SECRET);
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -55,40 +59,45 @@ export default function CredentialForm({
   const [sshAuthMethod, setSshAuthMethod] = useState<string | null>(null);
 
   // TOTP fields
-  const [totpSecret, setTotpSecret] = useState("");
+  const [totpSecret, setTotpSecret] = useState<SecretDraft>(NO_SECRET);
   const [totpIssuer, setTotpIssuer] = useState("");
   const [totpLabel, setTotpLabel] = useState("");
   const [totpAlgorithm, setTotpAlgorithm] = useState("SHA1");
   const [totpDigits, setTotpDigits] = useState(6);
   const [totpPeriod, setTotpPeriod] = useState(30);
   const [showTotpManual, setShowTotpManual] = useState(false);
-  const [totpPreview, setTotpPreview] = useState<string | null>(null);
+  const [typedPreview, setTypedPreview] = useState<string | null>(null);
 
   const isEditing = !!editId;
 
-  // Update TOTP preview when secret is configured
+  // A saved one-time password's code comes from the main process; a typed seed is previewed here.
+  const keepsSavedTotp = totpSecret.saved && !totpSecret.cleared && totpSecret.typed === "";
+  const savedCode = useEntryTotp(keepsSavedTotp && editId ? editId : null);
+  const totpPreview = keepsSavedTotp ? savedCode?.code ?? null : typedPreview;
+  const totpActive = hasSecret(totpSecret);
   useEffect(() => {
-    if (!totpSecret) {
-      setTotpPreview(null);
+    const typed = totpSecret.typed;
+    if (!typed) {
+      setTypedPreview(null);
       return;
     }
     const update = () => {
       try {
         const result = generateTotpCode({
-          secret: totpSecret,
+          secret: typed,
           algorithm: totpAlgorithm,
           digits: totpDigits,
           period: totpPeriod,
         });
-        setTotpPreview(result.code);
+        setTypedPreview(result.code);
       } catch {
-        setTotpPreview(null);
+        setTypedPreview(null);
       }
     };
     update();
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
-  }, [totpSecret, totpAlgorithm, totpDigits, totpPeriod]);
+  }, [totpSecret.typed, totpAlgorithm, totpDigits, totpPeriod]);
 
   useEffect(() => {
     if (editId) {
@@ -97,14 +106,14 @@ export default function CredentialForm({
         .then((cred: CredentialDto) => {
           setName(cred.name);
           setUsername(cred.username || "");
-          setPassword(cred.password || "");
+          setPassword(savedSecret(cred.has_password));
           setDomain(cred.domain || "");
-          setPrivateKey(cred.private_key || "");
+          setPrivateKey(savedSecret(cred.has_private_key));
           setTags(cred.tags);
           setCredentialType(resolveCredentialType(cred.credential_type));
           setPublicKey(cred.public_key || "");
           setFingerprint(cred.fingerprint || "");
-          setTotpSecret(cred.totp_secret || "");
+          setTotpSecret(savedSecret(cred.has_totp));
           setTotpIssuer(cred.totp_issuer || "");
           setTotpLabel(cred.totp_label || "");
           setTotpAlgorithm(cred.totp_algorithm || "SHA1");
@@ -132,38 +141,38 @@ export default function CredentialForm({
         await updateCredential(editId, {
           name: name.trim(),
           username: username.trim() || null,
-          password: password || null,
+          password: secretUpdate(password),
           domain: domain.trim() || null,
-          privateKey: privateKey || null,
-          totpSecret: totpSecret || null,
+          privateKey: secretUpdate(privateKey),
+          totpSecret: secretUpdate(totpSecret),
           tags,
           credentialType: credentialType === "generic" ? undefined : credentialType,
           publicKey: publicKey || undefined,
           fingerprint: fingerprint || undefined,
-          totpIssuer: totpSecret ? (totpIssuer || null) : null,
-          totpLabel: totpSecret ? (totpLabel || null) : null,
-          totpAlgorithm: totpSecret ? totpAlgorithm : null,
-          totpDigits: totpSecret ? totpDigits : null,
-          totpPeriod: totpSecret ? totpPeriod : null,
+          totpIssuer: totpActive ? (totpIssuer || null) : null,
+          totpLabel: totpActive ? (totpLabel || null) : null,
+          totpAlgorithm: totpActive ? totpAlgorithm : null,
+          totpDigits: totpActive ? totpDigits : null,
+          totpPeriod: totpActive ? totpPeriod : null,
           sshAuthMethod: sshAuthMethod,
         });
       } else {
         await createCredential({
           name: name.trim(),
           username: username.trim() || undefined,
-          password: password || undefined,
+          password: password.typed || undefined,
           domain: domain.trim() || undefined,
-          privateKey: privateKey || undefined,
-          totpSecret: totpSecret || undefined,
+          privateKey: privateKey.typed || undefined,
+          totpSecret: totpSecret.typed || undefined,
           tags,
           credentialType: credentialType === "generic" ? undefined : credentialType,
           publicKey: publicKey || undefined,
           fingerprint: fingerprint || undefined,
-          totpIssuer: totpSecret ? (totpIssuer || null) : undefined,
-          totpLabel: totpSecret ? (totpLabel || null) : undefined,
-          totpAlgorithm: totpSecret ? totpAlgorithm : undefined,
-          totpDigits: totpSecret ? totpDigits : undefined,
-          totpPeriod: totpSecret ? totpPeriod : undefined,
+          totpIssuer: totpActive ? (totpIssuer || null) : undefined,
+          totpLabel: totpActive ? (totpLabel || null) : undefined,
+          totpAlgorithm: totpActive ? totpAlgorithm : undefined,
+          totpDigits: totpActive ? totpDigits : undefined,
+          totpPeriod: totpActive ? totpPeriod : undefined,
           sshAuthMethod: sshAuthMethod || undefined,
         });
       }
@@ -208,7 +217,7 @@ export default function CredentialForm({
         digits: number;
         period: number;
       }>("totp_decode_qr", { filePath });
-      setTotpSecret(result.secret);
+      setTotpSecret(typeSecret(totpSecret, result.secret));
       setTotpIssuer(result.issuer ?? "");
       setTotpLabel(result.label ?? "");
       setTotpAlgorithm(result.algorithm);
@@ -222,7 +231,7 @@ export default function CredentialForm({
   };
 
   const handleRemoveTotp = () => {
-    setTotpSecret("");
+    setTotpSecret(clearSecret(totpSecret));
     setTotpIssuer("");
     setTotpLabel("");
     setTotpAlgorithm("SHA1");
@@ -302,13 +311,13 @@ export default function CredentialForm({
             <div className="relative">
               <TextInput
                 type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                value={password.typed}
+                onChange={(e) => setPassword(typeSecret(password, e.target.value))}
                 placeholder=""
                 style={{ paddingRight: 56 }}
               />
               <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
-                <PasswordGenerateButton onPasswordGenerated={setPassword} />
+                <PasswordGenerateButton onPasswordGenerated={(v) => setPassword(typeSecret(password, v))} />
                 <IconButton
                   size="sm"
                   icon={showPassword ? "eyeOff" : "eye"}
@@ -317,6 +326,7 @@ export default function CredentialForm({
                 />
               </div>
             </div>
+            <SavedSecretNote draft={password} what="password" onChange={setPassword} />
           </FormField>
 
           <FormField label="Domain">
@@ -330,7 +340,7 @@ export default function CredentialForm({
                   <ShieldLockIcon size={16} className="text-ink-muted" />
                   <p className="text-meta font-semibold text-ink-muted">One-Time Password (TOTP)</p>
                 </div>
-                {totpSecret && (
+                {totpActive && (
                   <button
                     type="button"
                     onClick={handleRemoveTotp}
@@ -342,7 +352,13 @@ export default function CredentialForm({
                 )}
               </div>
 
-              {!totpSecret ? (
+              {totpSecret.cleared && (
+                <p data-cv-saved-secret="cleared" className="flex items-center gap-1 text-meta text-ink-muted">
+                  The saved one-time password will be removed when you save.
+                  <Button variant="link" size="sm" onClick={() => setTotpSecret(undoClear(totpSecret))}>Undo</Button>
+                </p>
+              )}
+              {!totpActive ? (
                 <div className="flex gap-2">
                   <Button icon="qrcode" onClick={handleImportQr} className="flex-1">
                     Import QR Code
@@ -368,18 +384,18 @@ export default function CredentialForm({
                         {totpPreview.slice(0, Math.ceil(totpPreview.length / 2))}{" "}
                         {totpPreview.slice(Math.ceil(totpPreview.length / 2))}
                       </span>
-                      <span className="text-label text-success">Preview</span>
+                      <span className="text-label text-success">{keepsSavedTotp ? "Saved" : "Preview"}</span>
                     </div>
                   )}
                 </>
               )}
 
-              {showTotpManual && !totpSecret && (
+              {showTotpManual && !totpActive && (
                 <div className="space-y-2">
                   <FormField label="Secret Key (Base32)">
                     <TextInput
-                      value={totpSecret}
-                      onChange={(e) => setTotpSecret(e.target.value.toUpperCase().replace(/\s/g, ""))}
+                      value={totpSecret.typed}
+                      onChange={(e) => setTotpSecret(typeSecret(totpSecret, e.target.value.toUpperCase().replace(/\s/g, "")))}
                       placeholder=""
                       className="font-mono"
                     />
@@ -400,18 +416,18 @@ export default function CredentialForm({
           <FormField label="Private Key">
             <div className="relative">
               <Textarea
-                value={privateKey}
-                onChange={(e) => setPrivateKey(e.target.value)}
+                value={privateKey.typed}
+                onChange={(e) => setPrivateKey(typeSecret(privateKey, e.target.value))}
                 placeholder=""
                 rows={3}
                 style={{ paddingRight: 56 }}
-                className={cx("font-mono", !showPrivateKey && privateKey && "blur-sm select-none focus:blur-none focus:select-auto")}
+                className={cx("font-mono", !showPrivateKey && privateKey.typed && "blur-sm select-none focus:blur-none focus:select-auto")}
               />
               <div className="absolute right-1 top-1 flex items-center gap-0.5">
                 <SshKeyGenerateButton
-                  onKeyGenerated={setPrivateKey}
+                  onKeyGenerated={(key) => setPrivateKey(typeSecret(privateKey, key))}
                   onFullKeyGenerated={(result) => {
-                    setPrivateKey(result.privateKey);
+                    setPrivateKey(typeSecret(privateKey, result.privateKey));
                     setPublicKey(result.publicKey);
                     setFingerprint(result.fingerprint);
                     setCredentialType("ssh_key");
@@ -425,9 +441,10 @@ export default function CredentialForm({
                 />
               </div>
             </div>
+            <SavedSecretNote draft={privateKey} what="private key" onChange={setPrivateKey} />
           </FormField>
 
-          {privateKey.trim() && password.trim() && (
+          {hasSecret(privateKey) && hasSecret(password) && (
             <Card className="space-y-3">
               <p className="text-meta font-semibold text-ink-muted">SSH Authentication</p>
               <SegmentedControl

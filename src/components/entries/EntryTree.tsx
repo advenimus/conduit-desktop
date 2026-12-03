@@ -17,9 +17,8 @@ import ConflictDot from "../sync/ConflictDot";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { isAsset, startChatAboutAsset } from "../../lib/startChatAboutAsset";
 import { newEntrySubmenu, newFolderItem, newHereSubmenu, parseCreateAction, runCreateAction } from "./createMenu";
-import { copyEntryPassword, typeEntryLogin } from "../../lib/entryLogin";
+import { copyEntryPassword, copyEntrySecret, typeEntryLogin } from "../../lib/entryLogin";
 import { toast } from "../common/Toast";
-import { generateTotpCode } from "../../lib/totp";
 import { openDashboardForEntry, openFolderView } from "../../lib/openDashboard";
 import UpgradeBanner from "../upgrade/UpgradeBanner";
 import CredentialPicker from "../vault/CredentialPicker";
@@ -28,7 +27,6 @@ import {
   ChevronDownIcon, ChevronRightIcon, LockIcon, StarFilledIcon, UsersIcon
 } from "../../lib/icons";
 import { TREE_INDENT_PX, cx } from "../ui";
-import { errorText } from "../../lib/errorText";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface TreeNode {
@@ -626,12 +624,11 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       const isCredential = node.entryType === "credential";
       const locked = isEntryLocked(node.id);
 
-      // For credential entries, fetch full entry to check for TOTP
+      // For credential entries, ask whether a one-time password is saved (never the seed)
       let hasTotp = false;
       if (isCredential && !locked) {
         try {
-          const full = await getEntry(node.id);
-          hasTotp = !!full?.totp_secret;
+          hasTotp = (await getEntry(node.id)).has_totp;
         } catch { /* ignore — just won't show OTP option */ }
       }
 
@@ -744,18 +741,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       case "copy_password":
         handleCopyPassword(node.id);
         break;
-      case "copy_otp": {
-        try {
-          const full = await getEntry(node.id);
-          if (!full?.totp_secret) { toast.error("No OTP configured"); break; }
-          const { code } = generateTotpCode({ secret: full.totp_secret });
-          await navigator.clipboard.writeText(code);
-          toast.success("OTP copied");
-        } catch (err) {
-          toast.error(errorText(err, "Failed to copy OTP"));
-        }
+      case "copy_otp":
+        await copyEntrySecret(node.id, "totp", callVault);
         break;
-      }
       case "autotype_username":
         await typeEntryLogin(node.id, "username", callVault);
         break;

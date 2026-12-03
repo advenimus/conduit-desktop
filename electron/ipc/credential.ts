@@ -3,6 +3,7 @@
 import { ipcMain } from 'electron';
 import type { AppState } from '../services/state.js';
 import { listedVault, logVaultAudit, vaultFor } from './named-vault.js';
+import { credentialForWindow } from '../services/window-secrets.js';
 
 type CredentialArgs = { vaultId?: unknown };
 
@@ -15,7 +16,7 @@ export function registerCredentialHandlers(state: AppState): void {
 
   ipcMain.handle('credential_get', async (_e, args: CredentialArgs) => {
     const { id } = args as { id: string };
-    return vaultFor(state, args).vault.getCredential(id);
+    return credentialForWindow(vaultFor(state, args).vault.getCredential(id));
   });
 
   ipcMain.handle('credential_create', async (_e, args: CredentialArgs) => {

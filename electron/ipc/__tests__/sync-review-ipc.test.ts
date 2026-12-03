@@ -3,7 +3,8 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeIpc, silenceConsole } from './sync-fakes.js';
 
-vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
+const clipboard: string[] = [];
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, clipboard: { writeText: (t: string) => void clipboard.push(t) } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
 vi.mock('../../services/sync/app-sync-review.js', () => ({
   listConflictGroups: vi.fn(() => []),
@@ -46,7 +47,7 @@ describe('sync review IPC channels', () => {
   it('registers every review channel', () => {
     expect([...setup().handlers.keys()].sort()).toEqual(
       [
-        'sync_list_conflicts', 'sync_resolve', 'sync_resolve_group', 'sync_snooze', 'sync_reveal_secret',
+        'sync_list_conflicts', 'sync_resolve', 'sync_resolve_group', 'sync_snooze', 'sync_copy_secret',
         'sync_recover_undecryptable', 'sync_candidate_list', 'sync_candidate_preview', 'sync_candidate_apply',
         'sync_candidate_discard', 'sync_candidate_add_file', 'sync_held_apply', 'sync_list_snapshots', 'sync_undo_preview',
         'sync_undo_apply', 'sync_recently_deleted', 'sync_restore_deleted', 'sync_delete_permanently',
@@ -54,10 +55,20 @@ describe('sync review IPC channels', () => {
     );
   });
 
-  it('wraps reveal and recovery results as the contract says', async () => {
+  it('copies a secret version in the main process and tells the window only whether there was one', async () => {
     const ipc = setup();
     const key = { tbl: 1, rowId: 'e1', reg: 'password' };
-    await expect(ipc.invoke('sync_reveal_secret', { lineageId: 'lineage-a', key, versionId: 'v1' })).resolves.toEqual({ plaintext: 'hunter2' });
+    clipboard.length = 0;
+    await expect(ipc.invoke('sync_copy_secret', { lineageId: 'lineage-a', key, versionId: 'v1' })).resolves.toEqual({ copied: true });
+    expect(clipboard).toEqual(['hunter2']);
+    vi.mocked(review.reveal).mockReturnValueOnce(null);
+    await expect(ipc.invoke('sync_copy_secret', { lineageId: 'lineage-a', key, versionId: 'v2' })).resolves.toEqual({ copied: false });
+    expect(clipboard).toEqual(['hunter2']);
+  });
+
+  it('wraps recovery results as the contract says', async () => {
+    const ipc = setup();
+    const key = { tbl: 1, rowId: 'e1', reg: 'password' };
     await expect(ipc.invoke('sync_recover_undecryptable', { lineageId: 'lineage-a', key, versionId: 'v1', oldPassword: 'old' })).resolves.toEqual({ ok: true });
     await expect(ipc.invoke('sync_recover_undecryptable', { lineageId: 'lineage-a', key, versionId: 'v1' })).rejects.toThrow('Invalid sync request: password');
     await expect(ipc.invoke('sync_candidate_add_file', { lineageId: 'lineage-a', path: path.resolve('/tmp/copy.conduit') })).resolves.toEqual({

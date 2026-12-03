@@ -8,17 +8,19 @@ import { toast } from "../../common/Toast";
 import PasswordHistoryDialog from "../../vault/PasswordHistoryDialog";
 import { Card, IconButton, SegmentedControl, TextInput, Textarea } from "../../ui";
 import TotpSection, { type TotpSectionProps } from "./TotpSection";
+import SavedSecretNote from "../SavedSecretNote";
+import { hasSecret, typeSecret, type SecretDraft } from "../../../lib/savedSecret";
 
 interface CredentialsTabProps extends TotpSectionProps {
   entryType: EntryType;
   username: string;
   setUsername: (v: string) => void;
-  password: string;
-  setPassword: (v: string) => void;
+  password: SecretDraft;
+  setPassword: (v: SecretDraft) => void;
   domain: string;
   setDomain: (v: string) => void;
-  privateKey: string;
-  setPrivateKey: (v: string) => void;
+  privateKey: SecretDraft;
+  setPrivateKey: (v: SecretDraft) => void;
   credentialId: string | null;
   credentialName: string | null;
   onShowCredentialPicker: () => void;
@@ -122,12 +124,12 @@ export default function CredentialsTab({
             <TextInput
               id={passwordId}
               type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              value={password.typed}
+              onChange={(e) => setPassword(typeSecret(password, e.target.value))}
               style={{ paddingRight: TRAILING_PADDING }}
             />
             <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1">
-              <PasswordGenerateButton onPasswordGenerated={setPassword} />
+              <PasswordGenerateButton onPasswordGenerated={(v) => setPassword(typeSecret(password, v))} />
               {isEditing && entryId && (
                 <IconButton size="sm" icon="history" label="Password history" onClick={() => setShowPasswordHistory(true)} />
               )}
@@ -139,6 +141,7 @@ export default function CredentialsTab({
               />
             </div>
           </div>
+          <SavedSecretNote draft={password} what="password" onChange={setPassword} />
         </Field>
       )}
 
@@ -155,17 +158,17 @@ export default function CredentialsTab({
           <div className="relative">
             <Textarea
               id={privateKeyId}
-              value={privateKey}
-              onChange={(e) => setPrivateKey(e.target.value)}
+              value={privateKey.typed}
+              onChange={(e) => setPrivateKey(typeSecret(privateKey, e.target.value))}
               rows={3}
-              className={`font-mono ${!showPrivateKey && privateKey ? "blur-sm select-none focus:blur-none focus:select-auto" : ""}`}
+              className={`font-mono ${!showPrivateKey && privateKey.typed ? "blur-sm select-none focus:blur-none focus:select-auto" : ""}`}
               style={{ resize: "none", paddingRight: TRAILING_PADDING }}
             />
             <div className="absolute right-1 top-1 flex items-center gap-1">
               <SshKeyGenerateButton
-                onKeyGenerated={setPrivateKey}
+                onKeyGenerated={(key) => setPrivateKey(typeSecret(privateKey, key))}
                 onFullKeyGenerated={(result) => {
-                  setPrivateKey(result.privateKey);
+                  setPrivateKey(typeSecret(privateKey, result.privateKey));
                   setPublicKey?.(result.publicKey);
                   setFingerprint?.(result.fingerprint);
                   onCredentialTypeChange?.("ssh_key");
@@ -179,11 +182,12 @@ export default function CredentialsTab({
               />
             </div>
           </div>
+          <SavedSecretNote draft={privateKey} what="private key" onChange={setPrivateKey} />
         </Field>
       )}
 
       {/* Shown for SSH entries when both a key and a password are present */}
-      {(entryType === "ssh" || entryType === "credential") && privateKey.trim() && password.trim() && onSshAuthMethodChange && (
+      {(entryType === "ssh" || entryType === "credential") && hasSecret(privateKey) && hasSecret(password) && onSshAuthMethodChange && (
         <Card className="space-y-3">
           <p className="text-meta font-semibold text-ink-muted">SSH Authentication</p>
           <SegmentedControl

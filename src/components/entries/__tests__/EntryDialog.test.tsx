@@ -431,3 +431,65 @@ describe("EntryDialog while loading an entry", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe("EntryDialog with saved secrets", () => {
+  const nav = () => panel().querySelector("nav")!;
+  const tab = (name: string) => fireEvent.click(within(nav()).getByRole("button", { name }));
+  const saved = () => updateEntry.mock.calls[0][1];
+  const passwordInput = () => panel().querySelector('input[type="password"]') as HTMLInputElement;
+
+  async function editWeb() {
+    getEntry.mockResolvedValue({
+      id: "w1", name: "Intranet", entry_type: "web", credential_type: null, credential_id: null,
+      username: "ana", domain: null, icon: null, color: null, tags: [], notes: null, host: "https://intra", port: null, folder_id: null,
+      config: { totp_issuer: "Intra", totp_algorithm: "SHA1", totp_digits: 6, totp_period: 30 },
+      has_password: true, has_private_key: false, has_totp: true,
+    });
+    render(<EntryDialog onClose={vi.fn()} editingEntryId="w1" />);
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit WEB Entry"));
+    tab("Credentials");
+  }
+
+  const save = async () => {
+    fireEvent.submit(panel().querySelector("form")!);
+    await vi.waitFor(() => expect(updateEntry).toHaveBeenCalledTimes(1));
+  };
+
+  it("never loads the saved password: the field is empty and says one is saved", async () => {
+    await editWeb();
+    expect(passwordInput().value).toBe("");
+    expect(panel().querySelector('[data-cv-saved-secret="kept"]')?.textContent).toContain("A password is saved");
+  });
+
+  it("keeps an unchanged password and one-time password: a save sends neither", async () => {
+    await editWeb();
+    tab("General");
+    fireEvent.change(labelWithText("Name*").querySelector("input")!, { target: { value: "Intranet 2" } });
+    await save();
+    expect(saved()).toEqual({ name: "Intranet 2" });
+  });
+
+  it("replaces the password with what the user types", async () => {
+    await editWeb();
+    fireEvent.change(passwordInput(), { target: { value: "typed-new" } });
+    await save();
+    expect(saved()).toEqual({ password: "typed-new" });
+  });
+
+  it("clears the password on request", async () => {
+    await editWeb();
+    fireEvent.click(within(panel().querySelector('[data-cv-saved-secret="kept"]') as HTMLElement).getByRole("button", { name: "Remove" }));
+    await save();
+    expect(saved()).toEqual({ password: null });
+  });
+
+  it("removes a saved one-time password and its settings on request", async () => {
+    await editWeb();
+    const totpCard = screen.getByText("One-Time Password (TOTP)").closest("div.space-y-3, [class*='space-y-3']") as HTMLElement;
+    fireEvent.click(within(totpCard).getByRole("button", { name: "Remove" }));
+    expect(panel().textContent).toContain("The saved one-time password will be removed when you save.");
+    await save();
+    expect(saved()).toMatchObject({ totp_secret: null });
+    expect((saved() as { config?: Record<string, unknown> }).config?.totp_issuer).toBeUndefined();
+  });
+});

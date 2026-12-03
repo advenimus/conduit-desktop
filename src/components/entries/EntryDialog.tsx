@@ -39,6 +39,7 @@ import {
 import EntryConflictInline from "../sync/EntryConflictInline";
 import { announceResolvedBySave, conflictFieldsBeforeSave } from "../sync/editor-conflicts";
 import { changedEditorFields } from "./entry-update-diff";
+import { hasSecret, NO_SECRET, savedSecret, secretUpdate, type SecretDraft } from "../../lib/savedSecret";
 
 interface EntryDialogProps {
   onClose: () => void;
@@ -91,9 +92,10 @@ export default function EntryDialog({
   const [port, setPort] = useState(presetType && presetType in DEFAULT_PORTS ? String(DEFAULT_PORTS[presetType]) : "");
   const [credentialId, setCredentialId] = useState<string | null>(null);
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  // Saved secrets are write-only: the editor knows only whether one is saved.
+  const [password, setPassword] = useState<SecretDraft>(NO_SECRET);
   const [domain, setDomain] = useState("");
-  const [privateKey, setPrivateKey] = useState("");
+  const [privateKey, setPrivateKey] = useState<SecretDraft>(NO_SECRET);
   const [tags, setTags] = useState("");
   const [notes, setNotes] = useState("");
   const [customIcon, setCustomIcon] = useState<string | null>(null);
@@ -123,7 +125,7 @@ export default function EntryDialog({
   const [sshAuthMethod, setSshAuthMethod] = useState<string | null>(null);
 
   // TOTP fields (for credential entries)
-  const [totpSecret, setTotpSecret] = useState("");
+  const [totpSecret, setTotpSecret] = useState<SecretDraft>(NO_SECRET);
   const [totpIssuer, setTotpIssuer] = useState("");
   const [totpLabel, setTotpLabel] = useState("");
   const [totpAlgorithm, setTotpAlgorithm] = useState("SHA1");
@@ -150,9 +152,9 @@ export default function EntryDialog({
       setPort(entry.port != null ? String(entry.port) : "");
       setCredentialId(entry.credential_id ?? null);
       setUsername(entry.username ?? "");
-      setPassword(entry.password ?? "");
+      setPassword(savedSecret(entry.has_password));
       setDomain(entry.domain ?? "");
-      setPrivateKey(entry.private_key ?? "");
+      setPrivateKey(savedSecret(entry.has_private_key));
       setCustomIcon(entry.icon ?? null);
       setCustomColor(entry.color ?? null);
       setTags(Array.isArray(entry.tags) ? entry.tags.join(", ") : "");
@@ -179,9 +181,7 @@ export default function EntryDialog({
         if (cfg.ssh_auth_method) setSshAuthMethod(cfg.ssh_auth_method as string);
       }
       // Load TOTP fields for any entry type
-      if (entry.totp_secret) {
-        setTotpSecret(entry.totp_secret);
-      }
+      setTotpSecret(savedSecret(entry.has_totp));
       if (entry.config) {
         const cfg = entry.config as Record<string, unknown>;
         if (cfg.totp_issuer) setTotpIssuer(cfg.totp_issuer as string);
@@ -230,7 +230,7 @@ export default function EntryDialog({
 
   /** Build TOTP metadata fields to merge into any config */
   const buildTotpMeta = (): Record<string, unknown> => {
-    if (!totpSecret) return {};
+    if (!hasSecret(totpSecret)) return {};
     const meta: Record<string, unknown> = {};
     if (totpIssuer) meta.totp_issuer = totpIssuer;
     if (totpLabel) meta.totp_label = totpLabel;
@@ -304,16 +304,16 @@ export default function EntryDialog({
 
   const loginFields = () =>
     isGateway
-      ? gatewayLoginColumns(gatewayLogin, { credentialId, username, password, domain })
-      : { credential_id: credentialId, username: username.trim() || null, password: password || null, domain: domain.trim() || null };
+      ? gatewayLoginColumns(gatewayLogin, { credentialId, username, password: secretUpdate(password), domain })
+      : { credential_id: credentialId, username: username.trim() || null, password: secretUpdate(password), domain: domain.trim() || null };
 
   const editorFields = () => ({
     name: name.trim(),
     host: host.trim() || null,
     port: port ? parseInt(port, 10) : null,
     ...loginFields(),
-    private_key: privateKey || null,
-    totp_secret: totpSecret || null,
+    private_key: secretUpdate(privateKey),
+    totp_secret: secretUpdate(totpSecret),
     icon: customIcon,
     color: customColor,
     config: buildConfig(),
@@ -454,6 +454,7 @@ export default function EntryDialog({
             usernameRequired={entryType === 'ssh' && !credentialId}
             totpSecret={totpSecret}
             setTotpSecret={setTotpSecret}
+            totpEntryId={editingEntryId}
             totpIssuer={totpIssuer}
             setTotpIssuer={setTotpIssuer}
             totpLabel={totpLabel}

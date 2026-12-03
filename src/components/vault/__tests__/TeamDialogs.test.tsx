@@ -338,7 +338,7 @@ describe("CredentialPicker", () => {
 describe("PasswordHistoryDialog", () => {
   it("lists changes with their actions and keeps the upgrade note before Close; close button only, no Escape, no scrim", async () => {
     replies = {
-      password_history_list: { value: [{ id: "h1", entry_id: "e1", username: "admin", password: "old-secret", changed_at: "2026-01-01T10:00:00Z", changed_by: "owner@acme.test" }] },
+      password_history_list: { value: [{ id: "h1", entry_id: "e1", username: "admin", has_password: true, changed_at: "2026-01-01T10:00:00Z", changed_by: "owner@acme.test" }] },
       vault_get_type: { value: "personal" },
     };
     const onClose = vi.fn();
@@ -346,11 +346,10 @@ describe("PasswordHistoryDialog", () => {
     expect(title()).toBe("Password History");
     expect(screen.getByText("Domain Admin")).toBeInTheDocument();
     expect(screen.getByText("Changed by owner@acme.test")).toBeInTheDocument();
-    for (const name of ["Show password", "Copy password", "Delete history entry"]) {
+    for (const name of ["Copy password", "Restore this password", "Delete history entry"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
-    expect(screen.getByText("old-secret")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show password" })).toBeNull();
     expect(screen.getByText(/Free plan shows 3 most recent changes\./)).toBeInTheDocument();
     expect(footer()).toEqual(["Upgrade for full history.", "Close"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });

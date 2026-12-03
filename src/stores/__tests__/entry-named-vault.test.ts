@@ -44,7 +44,7 @@ beforeEach(() => {
 const STORE_CALLS: [string, string, () => Promise<unknown>][] = [
   ["creates an entry", "entry_create", () => useEntryStore.getState().createEntry({ name: "New", entry_type: "ssh" } as never)],
   ["duplicates an entry", "entry_duplicate", () => useEntryStore.getState().duplicateEntry("e1")],
-  ["reads an entry with its secrets", "entry_get_full", () => useEntryStore.getState().getEntry("e1")],
+  ["reads an entry and which secrets it has saved", "entry_get", () => useEntryStore.getState().getEntry("e1")],
   ["saves an entry", "entry_update", () => useEntryStore.getState().updateEntry("e1", { name: "Renamed" })],
   ["deletes an entry", "entry_delete", () => useEntryStore.getState().deleteEntry("e1")],
   ["moves an entry", "entry_move", () => useEntryStore.getState().moveEntry("e1", "f1")],

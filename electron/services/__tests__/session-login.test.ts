@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loginForWindow, loginStaysInMain, openingAddress, openingLogin, sessionLogin, type LoginVault } from '../session-login.js';
+import { loginForWindow, NOT_A_LOGIN_MESSAGE, openingAddress, openingLogin, sessionLogin, type LoginVault } from '../session-login.js';
 
 function vault(): LoginVault & { asked: string[] } {
   const asked: string[] = [];
@@ -19,8 +19,17 @@ function vault(): LoginVault & { asked: string[] } {
       asked.push(`credential:${id}`);
       return { username: 'admin', password: 'picked-pw', domain: null, private_key: null, ssh_auth_method: 'password' };
     },
+    getEntryMeta: (id) => KINDS[id] ?? { entry_type: 'credential', credential_type: null, config: {} },
   };
 }
+
+const KINDS: Record<string, { entry_type: string; credential_type: string | null; config: Record<string, unknown> }> = {
+  host1: { entry_type: 'ssh', credential_type: null, config: {} },
+  gateway: { entry_type: 'credential', credential_type: 'rd_gateway', config: {} },
+  chip: { entry_type: 'credential', credential_type: null, config: { embedded: { owner_id: 'web1' } } },
+  article: { entry_type: 'credential', credential_type: null, config: { kb: { kind: 'note' } } },
+  sshkey: { entry_type: 'credential', credential_type: 'ssh_key', config: {} },
+};
 
 describe('the login of a session the user opens', () => {
   it("is the entry's own login, read from its vault", () => {
@@ -58,6 +67,18 @@ describe('the login of a session the user opens', () => {
     expect(sessionLogin(null, {}, {})).toStrictEqual({});
   });
 
+  it('refuses a picked id that is not a stored login, reading nothing from it', () => {
+    for (const id of ['host1', 'gateway', 'chip', 'article']) {
+      const v = vault();
+      expect(() => sessionLogin(v, { entryId: 'web1', credentialId: id }, {})).toThrow(NOT_A_LOGIN_MESSAGE);
+      expect(v.asked).toEqual([]);
+    }
+  });
+
+  it('takes a picked SSH key login', () => {
+    expect(sessionLogin(vault(), { credentialId: 'sshkey' }, {})).toMatchObject({ username: 'admin' });
+  });
+
   it('refuses a vault login with no vault to read it from', () => {
     expect(() => sessionLogin(null, { entryId: 'web1' }, {})).toThrow('Name the vault this entry is in.');
     expect(() => sessionLogin(null, { credentialId: 'cred-1' }, {})).toThrow('Name the vault this entry is in.');
@@ -67,24 +88,16 @@ describe('the login of a session the user opens', () => {
 describe('what the window sees of an entry\'s login', () => {
   const resolved = { source: 'inline', source_entry_id: 'e1', source_folder_id: null, username: 'ana', password: 'pw-1', domain: 'CORP', private_key: 'KEY-1' };
 
-  it.each(['ssh', 'rdp'])('for a %s entry: who signs in, never the password or key', (type) => {
-    expect(loginForWindow(type, resolved)).toStrictEqual({
-      source: 'inline', source_entry_id: 'e1', source_folder_id: null, username: 'ana', password: null, domain: 'CORP', private_key: null,
+  it('is who signs in and whether there is a password or key, never the values, for every entry type', () => {
+    expect(loginForWindow(resolved)).toStrictEqual({
+      source: 'inline', source_entry_id: 'e1', source_folder_id: null, username: 'ana', domain: 'CORP',
       has_password: true, has_private_key: true,
     });
   });
 
-  it.each(['web', 'vnc', 'credential', 'command'])('for a %s entry: the whole login, as before', (type) => {
-    expect(loginForWindow(type, resolved)).toStrictEqual({ ...resolved, has_password: true, has_private_key: true });
-  });
-
   it('says when there is no password or key', () => {
-    expect(loginForWindow('ssh', { ...resolved, password: '', private_key: null })).toMatchObject({ has_password: false, has_private_key: false });
-    expect(loginForWindow('ssh', null)).toBeNull();
-  });
-
-  it('keeps the login in the main process for SSH and RDP only', () => {
-    expect(['ssh', 'rdp', 'vnc', 'web', 'credential'].filter(loginStaysInMain)).toEqual(['ssh', 'rdp']);
+    expect(loginForWindow({ ...resolved, password: '', private_key: null })).toMatchObject({ has_password: false, has_private_key: false });
+    expect(loginForWindow(null)).toBeNull();
   });
 });
 
@@ -95,7 +108,7 @@ describe('where and as whom a checked session opens', () => {
   ];
   const checked = (entryId: string | null) => ({
     origin: { vault: { kind: 'personal' as const, vaultId: 'lin-A' }, entryId, openedBy: { kind: 'manual' as const } },
-    vault: { ...vault(), getEntryMeta: (id: string) => entries.find((e) => e.id === id)!, listEntries: () => entries },
+    vault: { ...vault(), getEntryMeta: (id: string) => entries.find((e) => e.id === id) ?? vault().getEntryMeta(id), listEntries: () => entries },
   });
   const quick = { origin: { vault: null, entryId: null, openedBy: { kind: 'manual' as const } }, vault: null };
   const limit = (max: number) => ({ authService: { getAuthState: () => ({ authMode: 'cloud', profile: { tier: { features: { max_connections: max } } } }) } });

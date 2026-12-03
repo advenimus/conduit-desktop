@@ -7,6 +7,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
   shell: { openExternal: vi.fn(async () => undefined), openPath: vi.fn(async () => '') },
   app: { getPath: () => '/tmp' },
+  clipboard: { writeText: () => undefined },
 }));
 
 let state: TwoOpenVaults;
@@ -15,6 +16,7 @@ vi.mock('fs', () => ({ writeFileSync: () => undefined }));
 
 const { registerEntryHandlers } = await import('../entry.js');
 const { registerEntryLoginHandlers } = await import('../entry-login.js');
+const { registerEntrySecretHandlers } = await import('../entry-secrets.js');
 const { VAULT_NOT_OPEN_MESSAGE } = await import('../manual-session.js');
 const { NO_VAULT_NAMED_MESSAGE } = await import('../named-vault.js');
 
@@ -25,12 +27,14 @@ beforeEach(() => {
   state = twoOpenVaults();
   registerEntryHandlers();
   registerEntryLoginHandlers();
+  registerEntrySecretHandlers();
 });
 
 const CALLS: [string, Record<string, unknown>][] = [
   ['entry_list', {}],
   ['entry_get', { id: 'e1' }],
-  ['entry_get_full', { id: 'e1' }],
+  ['entry_copy_field', { id: 'e1', field: 'password' }],
+  ['entry_totp_code', { id: 'e1' }],
   ['entry_create', { name: 'New', entry_type: 'ssh' }],
   ['entry_duplicate', { id: 'e1' }],
   ['entry_update', { id: 'e1', password: 'new' }],
