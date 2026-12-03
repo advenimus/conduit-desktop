@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, smoke, sync, terminals, trust; 138 scenarios, some pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, smoke, sync, terminals, trust; 139 scenarios, some pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -55,6 +55,7 @@ not fail the run (unless `--strict`).
 - `saved-across-restart`: a chat is saved encrypted as it goes and is back in the Chat tab after a quit and restart, read with no password.
 - `two-chats-at-once`: a Codex chat keeps running while a Claude chat is open from the list; switching keeps both, and the list pins and finds them.
 - `rewind-branch`: rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker, and switching back resumes the original.
+- `codex-rewind-branch`: the same in a Codex chat: the rewind forks the Codex thread at the turn before the message with the full settings, and switching back resumes the original thread.
 - Pending: a tool call asks, paused after a restart, a Codex chat across a restart, locking a vault a chat uses.
 
 **pairing** (phones paired to a host; `npm run verify:pairing`, under 30 s)

@@ -101,6 +101,10 @@ describe('where a saved chat continues', () => {
     expect(resumePoint(events)).toEqual({ conversationId: 'thread-2', model: 'gpt-6-luna' });
   });
 
+  it('takes a conversation id as long as the longest one allowed', () => {
+    expect(resumePoint([conversation('t'.repeat(200)) as ChatEvent])).toEqual({ conversationId: 't'.repeat(200), model: null });
+  });
+
   it('has none for a chat that never named one, or named one in a shape it cannot use', () => {
     expect(resumePoint([{ type: 'user_message', text: 'hi' }])).toBeNull();
     for (const bad of [conversation(''), conversation(7), conversation('t'.repeat(201)), conversation('thread-1', 5)]) {

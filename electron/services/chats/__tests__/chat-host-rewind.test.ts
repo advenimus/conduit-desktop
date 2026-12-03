@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { ChatHost, type ProviderChat } from '../chat-host.js';
+import { ChatHost, type ProviderChat, type ProviderChatResume } from '../chat-host.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 
 /** A provider chat that can rewind: each message gets an id, and a reply that opens a session when asked to. */
@@ -9,6 +9,8 @@ class RewindingChat implements ProviderChat {
   rewinds: Array<[string, string]> = [];
   switches: string[] = [];
   failRewind: Error | null = null;
+  /** What the provider says while it goes back or switches, as a Codex chat names its new conversation. */
+  saysWhileMoving: ChatEvent[] = [];
   private n = 0;
   constructor(private readonly emit: (e: ChatEvent) => void) {}
   async send(text: string) {
@@ -23,10 +25,12 @@ class RewindingChat implements ProviderChat {
   async interrupt() {}
   close() {}
   async rewind(messageId: string, part: string) {
+    for (const e of this.saysWhileMoving) this.emit(e);
     if (this.failRewind) throw this.failRewind;
     this.rewinds.push([messageId, part]);
   }
   async switchBack(part: string) {
+    for (const e of this.saysWhileMoving) this.emit(e);
     this.switches.push(part);
   }
 }
@@ -43,6 +47,7 @@ class PlainChat implements ProviderChat {
 
 function host() {
   const made: RewindingChat[] = [];
+  const resumed: Array<{ chat: RewindingChat; point: ProviderChatResume }> = [];
   const published: ChatEventEnvelope[] = [];
   const closed: string[][] = [];
   let n = 0;
@@ -58,10 +63,16 @@ function host() {
     (envelope) => published.push(envelope),
     () => `id-${++n}`,
     undefined,
-    {},
+    {
+      claude: async (_chatId, emit, point) => {
+        const c = new RewindingChat(emit);
+        resumed.push({ chat: c, point });
+        return c;
+      },
+    },
     { now: () => 42, closeSessions: async (ids) => void closed.push([...ids]) },
   );
-  return { h, made, published, closed };
+  return { h, made, resumed, published, closed };
 }
 
 async function threeMessages() {
@@ -142,4 +153,47 @@ describe('rewinding a chat', () => {
     expect(published.at(-1)).toEqual({ chatId, event: { type: 'switched_back', id: 'id-2', at: 42 } });
     expect(h.rewindPlan(chatId, 'msg-3')).toMatchObject({ text: 'open s-3' });
   });
+
+  it('publishes what the provider said while going back or switching after the marker, so a saved chat reads in order', async () => {
+    const { h, made, published, chatId } = await threeMessages();
+    made[0].saysWhileMoving = [{ type: 'conversation', id: 'fork-1', model: null }];
+    await h.rewind(chatId, 'msg-2', { closeSessions: false });
+    expect(published.slice(-2).map((p) => p.event.type)).toEqual(['rewound', 'conversation']);
+    made[0].saysWhileMoving = [{ type: 'notice', text: 'back on the first version' }];
+    await h.switchBack(chatId, 'id-2');
+    expect(published.slice(-2).map((p) => p.event.type)).toEqual(['switched_back', 'notice']);
+  });
+
+  it('still publishes what the provider said when it could not go back', async () => {
+    const { h, made, published, chatId } = await threeMessages();
+    made[0].saysWhileMoving = [{ type: 'notice', text: 'tried' }];
+    made[0].failRewind = new Error('Claude could not go back.');
+    await expect(h.rewind(chatId, 'msg-2', { closeSessions: false })).rejects.toThrow('Claude could not go back.');
+    expect(published.at(-1)?.event).toEqual({ type: 'notice', text: 'tried' });
+    await h.send(chatId, 'after');
+    expect(published.at(-1)?.event.type).toBe('turn_ended');
+  });
 });
+
+describe('rewinding a chat that continued after a restart', () => {
+  const saved: ChatEvent[] = [
+    { type: 'conversation', id: 'thread-a', model: null },
+    { type: 'user_message', id: 'old-1', text: 'one' },
+    { type: 'turn_ended', outcome: 'done' },
+    { type: 'user_message', id: 'old-2', text: 'two' },
+    { type: 'turn_ended', outcome: 'done' },
+  ];
+
+  it('hands the provider the lines of the saved chat, and rewinds a message from before the restart', async () => {
+    const { h, resumed, published } = host();
+    await h.resume('chat-1', 'claude', { conversationId: 'thread-a', model: null }, saved);
+    expect(resumed[0].point.lines?.current.messages.map((m) => m.id)).toEqual(['old-1', 'old-2']);
+    expect(h.rewindPlan('chat-1', 'old-2')).toMatchObject({ text: 'two', messages: 1 });
+    await h.rewind('chat-1', 'old-2', { closeSessions: false });
+    expect(resumed[0].chat.rewinds).toEqual([['old-2', 'id-1']]);
+    expect(published.at(-1)?.event).toEqual({ type: 'rewound', id: 'id-1', messageId: 'old-2', at: 42 });
+    await h.switchBack('chat-1', 'id-1');
+    expect(resumed[0].chat.switches).toEqual(['id-1']);
+  });
+});
+

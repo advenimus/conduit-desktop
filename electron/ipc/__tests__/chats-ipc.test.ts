@@ -35,7 +35,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
     rewind: vi.fn(async () => {}),
     switchBack: vi.fn(async () => {}),
-    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }) => {}),
+    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[]) => {}),
   };
   const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
@@ -338,7 +338,10 @@ describe('continuing a saved chat over IPC', () => {
       await saved.append(chatId, { type: 'user_message', text: 'and the logs' });
     });
     await ipc.invoke('chat_continue', { chatId: OLDER });
-    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
+    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' }, [
+      { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' },
+      { type: 'user_message', text: 'check the backups' },
+    ]);
     const chat = await saved.read(OLDER, 'user-1');
     expect(chat?.header.ownerId).toBe('user-1');
     expect(chat?.events.filter((e) => e.type === 'user_message')).toEqual([

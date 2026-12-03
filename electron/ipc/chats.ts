@@ -247,7 +247,7 @@ async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const point = resumePoint(saved.events);
   if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
   deps.saved.begin(saved.header);
-  await deps.host.resume(chatId, saved.header.provider, point);
+  await deps.host.resume(chatId, saved.header.provider, point, saved.events);
 }
 
 function appDeps(): ChatIpcDeps {

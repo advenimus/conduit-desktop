@@ -645,6 +645,54 @@ async function refusesDeviceWithoutStandIns(ctx) {
   ctx.step('devices without the stand-ins env were refused before they started');
 }
 
+/**
+ * Rewind in a Codex chat, on the same screens as a Claude chat: the next message runs on a fork of the
+ * Codex thread made at the turn before the message, the original keeps every turn, and switching back
+ * resumes the original thread as it was.
+ */
+async function codexRewindBranch(ctx) {
+  const standIns = ctx.providerStandIns({ codex: ['resume-part1', 'fork-rewind', 'resume-part2'], codexUserMcpServers: ['conduit'] });
+  const device = await openChatTab(ctx, 'ch12', standIns);
+  await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  await sendInChat(ctx, device, 'SAY first answer', 1);
+  await sendInChat(ctx, device, 'SAY second answer', 2);
+
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
+  const confirm = await textOf(device, DIALOG);
+  ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes('SAY second answer'), `the confirm step names the message: ${JSON.stringify(confirm)}`);
+  await ctx.shot(device, 'codex-rewind-confirm');
+  await ctx.ui.clickText(device, 'Rewind', { exact: true, selector: `${DIALOG} button` });
+
+  await ctx.ui.waitFor(async () => (await textOf(device, MARKER('rewound'))) !== null, { label: 'the marker of the hidden part' });
+  ctx.checkEqual(await boxText(device), 'SAY second answer', 'your old text is back in the box');
+  ctx.checkEqual((await chatState(device)).agent, ['first answer'], 'the chat went back to before the message');
+  await ctx.ui.typeInto(device, MESSAGE_BOX, '');
+  await sendInChat(ctx, device, 'SAY answer on the rewound branch', 2);
+  ctx.checkEqual((await chatState(device)).agent, ['first answer', 'answer on the rewound branch'], 'the next reply came on the fork');
+  await ctx.shot(device, 'codex-rewind-forked');
+
+  await ctx.ui.clickText(device, 'Show hidden part', { exact: true, selector: `${MARKER('rewound')} button` });
+  await ctx.ui.clickText(device, 'Switch back to this version', { exact: true, selector: `${MARKER('rewound')} button` });
+  await ctx.ui.waitFor(async () => (await textOf(device, MARKER('switched_back'))) !== null, { label: 'switched back' });
+  ctx.checkEqual((await chatState(device)).user, ['SAY first answer', 'SAY second answer'], 'switching back shows the hidden version again');
+  await sendInChat(ctx, device, 'SAY third answer after resume', 3);
+  ctx.checkEqual((await chatState(device)).agent.at(-1), 'third answer after resume', 'the reply after switching back came on the original thread');
+  await ctx.shot(device, 'codex-rewind-switched-back');
+
+  const log = standIns.codex.state().log;
+  const [fork] = log.filter((e) => e.method === 'thread/fork');
+  const [resume] = log.filter((e) => e.method === 'thread/resume');
+  ctx.check(fork?.params.lastTurnId !== undefined && fork.params.approvalsReviewer === 'user' && fork.params.sandbox === 'read-only', 'the rewind forked the thread with Conduit\'s settings sent again');
+  ctx.checkEqual(resume?.params.threadId, fork?.params.threadId, 'switching back resumed the original thread, not a fork');
+  const saved = await ctx.ui.invoke(device, 'chat_saved_latest');
+  const kinds = saved.chat?.events.filter((e) => ['rewound', 'switched_back', 'conversation'].includes(e.type)).map((e) => e.type);
+  ctx.checkEqual(kinds, ['conversation', 'rewound', 'conversation', 'switched_back'], 'the saved chat names each thread after its marker');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
+  ctx.step('a Codex chat rewound onto a fork of its thread, then switched back to the original thread');
+}
+
 const PENDING = [
   ['restart-shows-paused', 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue', 'needs restart recovery'],
   ['lock-vault-in-use', 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on', 'needs locking a vault that chats are using'],
@@ -713,6 +761,12 @@ export default {
       title: 'Settings, AI says saved screenshots are kept encrypted for 30 days and can show secrets, and offers "Delete screenshots now"',
       needsBackend: false,
       run: onProviderStandIns(screenshotsInSettings),
+    },
+    {
+      id: 'codex-rewind-branch',
+      title: 'Rewind in a Codex chat forks its thread at the turn before the message, and switching back resumes the original thread',
+      needsBackend: false,
+      run: onProviderStandIns(codexRewindBranch),
     },
     {
       id: 'refuses-device-without-stand-ins',
