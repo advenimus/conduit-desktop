@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import type { VaultPlacement } from "./AppShell";
 import { ChevronDownIcon, ClockIcon, LockOpenIcon } from "../../lib/icons";
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
@@ -9,7 +10,7 @@ import VaultContextBar from "./VaultContextBar";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
 import { useEntryStore } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
-import { useSidebarStore, selectIsDocked } from "../../stores/sidebarStore";
+import { useShellStore } from "../../stores/shellStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useTeamStore, type TeamVaultSummary } from "../../stores/teamStore";
 import { useTierStore } from "../../stores/tierStore";
@@ -19,15 +20,10 @@ import { openKnowledgeView } from "../../lib/openDashboard";
 import CloudSyncIndicator from "../vault/CloudSyncIndicator";
 import TeamSyncIndicator from "../vault/TeamSyncIndicator";
 import PersonalSyncIndicator from "../sync/PersonalSyncIndicator";
-import SidebarPanel from "./SidebarPanel";
-import SidebarWindowControls from "./SidebarWindowControls";
-import BetaPill from "../common/BetaPill";
-import { hasInsetTitleBar } from "../../lib/titleBar";
 import { showContextMenu } from "../../utils/contextMenu";
 import { blankAreaMenu, headerCreateMenu, parseCreateAction, runCreateAction } from "../entries/createMenu";
 
 const CREATE_DISABLED_REASON = "View-only access";
-const INSET_TITLE_BAR = hasInsetTitleBar();
 
 const TRIAL_TONES = {
   urgent: { box: "bg-danger-bg border-danger-border text-danger", icon: "text-danger" },
@@ -35,30 +31,22 @@ const TRIAL_TONES = {
   none: { box: "bg-info-bg border-info-border text-ink", icon: "text-info" },
 } as const;
 
-export default function Sidebar() {
+/** Today's vault tree with its header and footer, in the vault panel or in a narrow window's rail. */
+export default function VaultPanel({ placement }: { placement: VaultPlacement }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
-  const [overlayClosing, setOverlayClosing] = useState(false);
   const [showVaultMenu, setShowVaultMenu] = useState(false);
   const vaultMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const resizing = useRef(false);
-  const [resizeActive, setResizeActive] = useState(false);
   const scrollTopRef = useRef(0);
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { entries, folders, loadAll } = useEntryStore();
   const { isUnlocked, currentVaultPath } = useVaultStore();
-  const isExpanded = useSidebarStore((s) => s.isExpanded);
-  const isPinned = useSidebarStore((s) => s.isPinned);
-  const isDocked = useSidebarStore(selectIsDocked);
-  const expandedWidth = useSidebarStore((s) => s.expandedWidth);
-  const expand = useSidebarStore((s) => s.expand);
-  const collapse = useSidebarStore((s) => s.collapse);
-  const togglePin = useSidebarStore((s) => s.togglePin);
-  const setExpandedWidth = useSidebarStore((s) => s.setExpandedWidth);
-  const saveExpandedWidth = useSidebarStore((s) => s.saveExpandedWidth);
-  const setMenuOpen = useSidebarStore((s) => s.setMenuOpen);
+  const showVaults = useShellStore((s) => s.showVaults);
+  const toggleVaults = useShellStore((s) => s.toggleVaults);
+  const setMenuOpen = useShellStore((s) => s.setMenuOpen);
+  const inPane = placement === "pane";
   const { user, authMode, signOut } = useAuthStore();
   const { teamVaults, myRole } = useTeamStore();
   const canCreateEntries = useTeamStore((s) => s.canCreate);
@@ -99,10 +87,10 @@ export default function Sidebar() {
     }
   }, [isUnlocked, loadAll]);
 
-  // Homepage search delegation — expand sidebar and focus search input
+  // Homepage search delegation: bring the vaults forward and focus the search field
   useEffect(() => {
     const handleFocusSearch = () => {
-      expand();
+      showVaults();
       setTimeout(() => searchInputRef.current?.focus(), 200);
     };
 
@@ -111,7 +99,7 @@ export default function Sidebar() {
       if (detail?.query) {
         setSearchQuery(detail.query);
       }
-      expand();
+      showVaults();
       setTimeout(() => searchInputRef.current?.focus(), 200);
     };
 
@@ -122,7 +110,7 @@ export default function Sidebar() {
       document.removeEventListener("conduit:focus-sidebar-search", handleFocusSearch);
       document.removeEventListener("conduit:sidebar-search", handleSidebarSearch);
     };
-  }, [expand]);
+  }, [showVaults]);
 
   // Load persisted favorites filter state
   useEffect(() => {
@@ -199,77 +187,12 @@ export default function Sidebar() {
   const totalItems = entries.length + folders.length;
   const favoriteCount = entries.filter((e) => e.is_favorite).length;
 
-  // Drag resize handler
-  const handleResizeStart = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      resizing.current = true;
-      setResizeActive(true);
-      const startX = e.clientX;
-      const startWidth = expandedWidth;
-      let targetWidth = startWidth;
-      let frame = 0;
-
-      // One layout pass per frame: a docked resize reflows every session.
-      const onMouseMove = (ev: MouseEvent) => {
-        if (!resizing.current) return;
-        targetWidth = startWidth + ev.clientX - startX;
-        if (!frame) {
-          frame = requestAnimationFrame(() => {
-            frame = 0;
-            setExpandedWidth(targetWidth);
-          });
-        }
-      };
-
-      const onMouseUp = () => {
-        resizing.current = false;
-        setResizeActive(false);
-        document.removeEventListener("mousemove", onMouseMove);
-        document.removeEventListener("mouseup", onMouseUp);
-        document.body.style.cursor = "";
-        document.body.style.userSelect = "";
-        cancelAnimationFrame(frame);
-        setExpandedWidth(targetWidth);
-        saveExpandedWidth();
-        document.dispatchEvent(new CustomEvent("conduit:layout-changed"));
-      };
-
-      document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
-      document.addEventListener("mousemove", onMouseMove);
-      document.addEventListener("mouseup", onMouseUp);
-    },
-    [expandedWidth, setExpandedWidth, saveExpandedWidth]
-  );
-
-  // Animated collapse — plays slide-out then unmounts
-  const overlayClosingRef = useRef(false);
-  const animatedCollapse = useCallback(() => {
-    if (!isExpanded || overlayClosingRef.current) return;
-    if (isDocked) {
-      // Instant: animating a docked width would reflow every session each frame.
-      collapse();
-      return;
-    }
-    overlayClosingRef.current = true;
-    setOverlayClosing(true);
-    setTimeout(() => {
-      overlayClosingRef.current = false;
-      setOverlayClosing(false);
-      // Pinned mid-animation: keep the now-docked sidebar.
-      if (!selectIsDocked(useSidebarStore.getState())) collapse();
-    }, 200); // matches animation duration
-  }, [isExpanded, isDocked, collapse]);
-
-  // Let keyboard shortcut (Ctrl+B) trigger the animated collapse
-  useEffect(() => {
-    const handler = () => animatedCollapse();
-    document.addEventListener("conduit:animated-collapse", handler);
-    return () => document.removeEventListener("conduit:animated-collapse", handler);
-  }, [animatedCollapse]);
-
   const trialTone = TRIAL_TONES[trialUrgency === "urgent" || trialUrgency === "moderate" ? trialUrgency : "none"];
+
+  const vaultFile = isTeamVaultActive || !currentVaultPath
+    ? null
+    : isNetworkVault ? `Network vault: ${currentVaultPath}` : currentVaultPath;
+  const switcherTitle = [vaultName, vaultFile, autoUnlockOn ? INDICATOR_TEXT : null].filter(Boolean).join("\n");
 
   const vaultSwitcher = (
     <div className="relative min-w-0 flex-1" ref={vaultMenuRef}>
@@ -277,17 +200,17 @@ export default function Sidebar() {
         type="button"
         data-cv-vault-switcher
         onClick={() => setShowVaultMenu(!showVaultMenu)}
-        className="flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded px-1 text-body font-semibold text-ink hover:bg-hover"
-        title={`${isNetworkVault ? `Network vault — ${currentVaultPath}` : (currentVaultPath ?? "Open a vault")}${autoUnlockOn ? ` · ${INDICATOR_TEXT}` : ""}`}
+        className="flex min-h-6 max-w-full min-w-0 items-start gap-1.5 rounded px-1 py-0.5 text-left text-body font-semibold text-ink hover:bg-hover"
+        title={switcherTitle}
       >
-        <span className="min-w-0 truncate">{vaultName}</span>
+        <span className="min-w-0 line-clamp-2 wrap-anywhere">{vaultName}</span>
         {autoUnlockOn && (
-          <span data-cv-auto-unlock-indicator="" className="inline-flex shrink-0">
+          <span data-cv-auto-unlock-indicator="" className="mt-0.5 inline-flex shrink-0">
             <LockOpenIcon size={12} className="text-ink-faint" />
             <span className="sr-only">{INDICATOR_TEXT}</span>
           </span>
         )}
-        <ChevronDownIcon size={16} className="-ml-0.5 shrink-0 text-ink-muted" />
+        <ChevronDownIcon size={16} className="-ml-0.5 mt-px shrink-0 text-ink-muted" />
       </button>
       {showVaultMenu && (
         <VaultSwitcherMenu
@@ -299,27 +222,15 @@ export default function Sidebar() {
     </div>
   );
 
-  // ── Full sidebar content (panel) ──
-  const sidebarContent = (
-    <>
-      {/* Header */}
+  return (
+    <div data-sidebar-panel="" className="flex min-h-0 flex-1 flex-col">
       <div
         data-cv-sidebar-header
-        data-cv-titlebar=""
-        className={cx(
-          "flex h-tabstrip shrink-0 items-center gap-0.5 px-1",
-          isTeamVaultActive && "border-l-2 border-l-team-border-strong bg-team",
-        )}
+        data-cv-pane-header={inPane ? "" : undefined}
+        data-cv-titlebar={inPane ? "" : undefined}
+        className={cx("flex shrink-0 items-center gap-0.5 px-1", inPane ? "h-tabstrip" : "h-8")}
       >
-        <SidebarWindowControls
-          isPinned={isPinned}
-          isDocked={isDocked}
-          onClose={animatedCollapse}
-          onTogglePin={togglePin}
-        />
-        {!INSET_TITLE_BAR && vaultSwitcher}
-        <BetaPill className="mx-1" />
-        {INSET_TITLE_BAR && <div className="flex-1" />}
+        <span className="min-w-0 flex-1 truncate px-1.5 text-body font-semibold text-ink">Vaults</span>
         <div className="flex shrink-0 items-center gap-1">
           <IconButton
             icon={showFavoritesOnly ? "starFilled" : "star"}
@@ -345,15 +256,16 @@ export default function Sidebar() {
             disabledReason={CREATE_DISABLED_REASON}
             onClick={handleNewFolder}
           />
+          {inPane && <IconButton icon="chevronRight" label="Hide vaults" title="Hide vaults (Ctrl+B)" onClick={toggleVaults} />}
         </div>
       </div>
 
-      {/* The macOS window buttons take the header's start, so the vault name gets a row of its own. */}
-      {INSET_TITLE_BAR && (
-        <div className={cx("flex h-8 shrink-0 items-center px-1", isTeamVaultActive && "border-l-2 border-l-team-border-strong bg-team")}>
-          {vaultSwitcher}
-        </div>
-      )}
+      <div
+        data-cv-vault-row=""
+        className={cx("flex shrink-0 items-start px-1 py-1", isTeamVaultActive && "border-l-2 border-l-team-border-strong bg-team")}
+      >
+        {vaultSwitcher}
+      </div>
 
       {/* Team vault context bar */}
       <VaultContextBar />
@@ -522,21 +434,6 @@ export default function Sidebar() {
           </div>
         ) : null}
       </div>
-    </>
-  );
-
-  if (!isExpanded && !overlayClosing) return null;
-
-  return (
-    <SidebarPanel
-      docked={isDocked}
-      closing={overlayClosing}
-      width={expandedWidth}
-      resizeActive={resizeActive}
-      onBackdropClick={animatedCollapse}
-      onResizeStart={handleResizeStart}
-    >
-      {sidebarContent}
-    </SidebarPanel>
+    </div>
   );
 }

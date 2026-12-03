@@ -73,16 +73,8 @@ const shortcuts: Shortcut[] = [
     key: "b",
     ctrl: true,
     action: () =>
-      document.dispatchEvent(new CustomEvent("conduit:toggle-sidebar")),
-    description: "Toggle Sidebar",
-  },
-  {
-    key: "b",
-    ctrl: true,
-    shift: true,
-    action: () =>
-      document.dispatchEvent(new CustomEvent("conduit:toggle-sidebar-pin")),
-    description: "Pin / Unpin Sidebar",
+      document.dispatchEvent(new CustomEvent("conduit:toggle-vault-panel")),
+    description: "Show or Hide Vaults",
   },
   {
     key: "l",

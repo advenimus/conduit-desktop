@@ -1,7 +1,6 @@
 import { useVaultStore } from "../stores/vaultStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { getAllLeaves, useLayoutStore } from "../stores/layoutStore";
-import { useSidebarStore } from "../stores/sidebarStore";
 import { HOME_SESSION_ID, HOME_TITLE } from "./dashboardSessions";
 import { focusSession } from "./focusSession";
 
@@ -33,7 +32,6 @@ export function openHome(): void {
   if (!useVaultStore.getState().isUnlocked) return;
   ensureHomeTab();
   focusSession(HOME_SESSION_ID);
-  useSidebarStore.getState().autoCollapse();
 }
 
 /**

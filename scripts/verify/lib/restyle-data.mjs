@@ -141,9 +141,9 @@ export function withStores(device, fn, arg, { timeoutMs = 30_000, label = 'store
   const source = `(async () => {
     const [session, layout, entry, sidebar, vault] = await Promise.all([
       import('/src/stores/sessionStore.ts'), import('/src/stores/layoutStore.ts'),
-      import('/src/stores/entryStore.ts'), import('/src/stores/sidebarStore.ts'), import('/src/stores/vaultStore.ts'),
+      import('/src/stores/entryStore.ts'), import('/src/stores/shellStore.ts'), import('/src/stores/vaultStore.ts'),
     ]);
-    const stores = { session: session.useSessionStore, layout: layout.useLayoutStore, entry: entry.useEntryStore, sidebar: sidebar.useSidebarStore, vault: vault.useVaultStore };
+    const stores = { session: session.useSessionStore, layout: layout.useLayoutStore, entry: entry.useEntryStore, sidebar: sidebar.useShellStore, vault: vault.useVaultStore };
     return (${fn})(${JSON.stringify(arg ?? null)}, stores);
   })()`;
   return withTimeout(device.page.evaluate(source), timeoutMs, `${device.name}: ${label}`);
@@ -217,32 +217,31 @@ async function waitForWebStatus(device, sessionId) {
   });
 }
 
-/** Side bar state through its store: 'hidden', 'floating' or 'docked' (pinned and open). */
+/**
+ * The vault panel through the shell store: 'hidden', or 'docked' (shown; in the narrow window's rail it
+ * is brought forward). The panel no longer floats, so 'floating' shows it the same way as 'docked'.
+ */
 export async function setSidebar(device, mode) {
   await withStores(device, (m, s) => {
-    const sb = s.sidebar.getState();
-    if (m === 'docked') {
-      sb.setPinned(true);
-      sb.expand();
+    const shell = s.sidebar.getState();
+    if (m === 'hidden') {
+      if (shell.vaultsOpen) shell.toggleVaults();
     } else {
-      sb.setPinned(false);
-      if (m === 'floating') sb.expand();
-      else sb.collapse();
+      shell.showVaults();
     }
     return true;
-  }, mode, { label: `side bar ${mode}` });
-  const want = { hidden: 'none', floating: 'floating', docked: 'docked' }[mode];
-  await waitFor(async () => (await sidebarMode(device)) === want, { timeoutMs: 10_000, label: `${device.name}: side bar ${mode}` });
+  }, mode, { label: `vault panel ${mode}` });
+  const want = mode === 'hidden' ? 'none' : 'docked';
+  await waitFor(async () => (await sidebarMode(device)) === want, { timeoutMs: 10_000, label: `${device.name}: vault panel ${mode}` });
   await sleep(350);
 }
 
-/** 'none', 'floating' or 'docked' from the DOM. */
+/** 'none' or 'docked' (on screen) from the DOM. */
 export function sidebarMode(device) {
   return withTimeout(device.page.evaluate(() => {
     const panel = document.querySelector('[data-sidebar-panel]');
-    if (!panel || panel.getClientRects().length === 0) return 'none';
-    return panel.hasAttribute('data-docked') ? 'docked' : 'floating';
-  }), 10_000, `${device.name}: side bar mode`);
+    return panel && panel.getClientRects().length > 0 ? 'docked' : 'none';
+  }), 10_000, `${device.name}: vault panel mode`);
 }
 
 /** Closes every session and waits until no tab is left. */

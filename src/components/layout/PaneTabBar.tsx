@@ -9,12 +9,11 @@ import {
   InfoCircleIcon,
   HomeIcon,
   NotesIcon,
-  MenuIcon,
 } from "../../lib/icons";
 import { useSessionStore, type Session, type SessionType } from "../../stores/sessionStore";
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
 import { useEntryStore } from "../../stores/entryStore";
-import { useSidebarStore, selectIsDockedOpen } from "../../stores/sidebarStore";
+import { useShellStore, selectLeftPane } from "../../stores/shellStore";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { invoke } from "../../lib/electron";
@@ -150,8 +149,8 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     .filter(Boolean) as typeof sessions;
 
   const { startDrag, endDrag } = useDragContext();
-  const sidebarDockedOpen = useSidebarStore(selectIsDockedOpen);
-  const leadsWindow = edges.top && edges.left && !sidebarDockedOpen;
+  const leftPaneShown = useShellStore((s) => selectLeftPane(s) !== null);
+  const leadsWindow = edges.top && edges.left && !leftPaneShown;
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -363,8 +362,14 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       data-cv-window-lead={leadsWindow ? "" : undefined}
       className="cv-tabstrip"
     >
-      <SidebarToggle />
-      {edges.top && edges.left && <TabStripBetaPill />}
+      {leadsWindow && (
+        <>
+          <ShowChatsButton />
+          <div className="cv-tabstrip-slot">
+            <BetaPill className="mx-1" />
+          </div>
+        </>
+      )}
 
       <div
         ref={tabsRef}
@@ -447,52 +452,12 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   );
 }
 
-/** The side bar header shows the Beta pill while it is open; with it closed, the first tab strip does. */
-function TabStripBetaPill() {
-  const sidebarActive = useSidebarStore((s) => s.isExpanded);
-  if (sidebarActive) return null;
+/** With no side pane on the left, the top-left tab strip brings the chat list back. */
+function ShowChatsButton() {
+  const toggleChats = useShellStore((s) => s.toggleChats);
   return (
     <div className="cv-tabstrip-slot">
-      <BetaPill className="mx-1" />
-    </div>
-  );
-}
-
-/** The hamburger: gone while the side bar is docked open, a transparent spacer while it floats open. */
-function SidebarToggle() {
-  const sidebarActive = useSidebarStore((s) => s.isExpanded);
-  const sidebarDockedOpen = useSidebarStore(selectIsDockedOpen);
-  const expandSidebar = useSidebarStore((s) => s.expand);
-
-  if (sidebarDockedOpen) return null;
-
-  return (
-    <div className="cv-tabstrip-slot">
-      <button
-        type="button"
-        data-cv-sidebar-toggle=""
-        aria-expanded={sidebarActive}
-        onClick={() => {
-          if (sidebarActive) {
-            document.dispatchEvent(new CustomEvent("conduit:animated-collapse"));
-          } else {
-            expandSidebar();
-          }
-        }}
-        className={cx("group flex w-11 self-stretch items-center justify-center", sidebarActive && "cursor-default")}
-        title={sidebarActive ? "Close sidebar (Ctrl+B)" : "Open sidebar (Ctrl+B)"}
-      >
-        <span
-          className={cx(
-            "flex size-toolbar items-center justify-center rounded transition-[color,background-color,opacity] duration-100",
-            sidebarActive
-              ? "opacity-0"
-              : "text-ink-muted group-hover:bg-toolbar-hover group-hover:text-ink",
-          )}
-        >
-          <MenuIcon size={16} />
-        </span>
-      </button>
+      <IconButton icon="message" label="Show chats" data-cv-show-chats="" className="mx-1" onClick={toggleChats} />
     </div>
   );
 }

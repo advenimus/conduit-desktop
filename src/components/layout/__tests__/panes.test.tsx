@@ -4,7 +4,7 @@ import LayoutRenderer from "../LayoutRenderer";
 import { DragProvider } from "../DragContext";
 import { useSessionStore, type Session } from "../../../stores/sessionStore";
 import { useLayoutStore, type LayoutNode } from "../../../stores/layoutStore";
-import { useSidebarStore } from "../../../stores/sidebarStore";
+import { useShellStore } from "../../../stores/shellStore";
 import { useEntryStore } from "../../../stores/entryStore";
 
 vi.mock("../../../lib/electron", () => ({
@@ -36,7 +36,7 @@ function setup(root: LayoutNode, sessions: Session[] = [], focused = "pane-a") {
 const DOC: Session = { id: "s-doc", type: "document", title: "Runbook", status: "connected", entryId: "missing" };
 
 beforeEach(() => {
-  useSidebarStore.setState({ isExpanded: false, isPinned: false });
+  useShellStore.setState({ chatsOpen: false });
 });
 
 describe("split separators", () => {

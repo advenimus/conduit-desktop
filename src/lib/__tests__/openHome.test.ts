@@ -3,7 +3,7 @@ import { ensureHomeTab, installHomeTabGuard, openHome } from "../openHome";
 import { HOME_SESSION_ID } from "../dashboardSessions";
 import { useSessionStore, type Session } from "../../stores/sessionStore";
 import { findLeaf, getAllLeaves, useLayoutStore } from "../../stores/layoutStore";
-import { useSidebarStore } from "../../stores/sidebarStore";
+import { selectVaultsVisible, useShellStore } from "../../stores/shellStore";
 import { useVaultStore } from "../../stores/vaultStore";
 
 // Stores read settings through window.electron while these modules load.
@@ -33,16 +33,6 @@ const firstPane = () => getAllLeaves(useLayoutStore.getState().root)[0];
 
 function setUnlocked(isUnlocked: boolean) {
   useVaultStore.setState({ isUnlocked });
-}
-
-function setSidebar(mode: "floating-open" | "docked-open") {
-  useSidebarStore.setState({
-    isExpanded: true,
-    isPinned: mode === "docked-open",
-    viewportWidth: 1280,
-    expandedWidth: 250,
-    rightPanelWidth: 0,
-  });
 }
 
 beforeEach(() => {
@@ -106,24 +96,16 @@ describe("openHome", () => {
     expect(useSessionStore.getState().activeSessionId).toBe(HOME_SESSION_ID);
   });
 
-  it("closes a floating side bar", () => {
-    setSidebar("floating-open");
+  it("leaves the vault panel open", () => {
+    useShellStore.setState({ vaultsOpen: true, chatsOpen: true, viewportWidth: 1440, vaultWidth: 288, rightPanelWidth: 0 });
     openHome();
-    expect(useSidebarStore.getState().isExpanded).toBe(false);
-  });
-
-  it("leaves a docked side bar open", () => {
-    setSidebar("docked-open");
-    openHome();
-    expect(useSidebarStore.getState().isExpanded).toBe(true);
+    expect(selectVaultsVisible(useShellStore.getState())).toBe(true);
   });
 
   it("does nothing while the vault is locked", () => {
     setUnlocked(false);
-    setSidebar("floating-open");
     openHome();
     expect(sessionIds()).toEqual([]);
-    expect(useSidebarStore.getState().isExpanded).toBe(true);
   });
 });
 

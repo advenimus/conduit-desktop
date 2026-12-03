@@ -226,7 +226,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Click empty tree area to clear selection
 - Drag disabled in search/favorites flat-list mode
 - Favorite/star marking with visual star indicator in tree
-- Favorites filter toggle (star button in sidebar header and rail)
+- Favorites filter toggle (star button in the vault panel header)
 - Independent folder expand/collapse state for all vs. favorites view
 - Favorites filter persisted across app restarts
 - Sort order customization
@@ -782,16 +782,16 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Existing users see onboarding already completed (settings migration)
 - Replayable via "Getting Started" button in Help dialog
 
-### Sidebar
-- **Pin or auto-hide**: A pin button sits at the start of the sidebar header; a close button follows it only while the sidebar floats unpinned
-  - Unpinned (default): the sidebar floats over your sessions and closes itself when you open an entry or switch tabs
-  - Pinned: the sidebar docks beside your sessions, which shrink to make room, and stays open while you work
-  - Cmd+B / Ctrl+B hides and shows the sidebar in either mode; Cmd+Shift+B / Ctrl+Shift+B toggles the pin
-  - The pin, the width, and whether a pinned sidebar was hidden are remembered across restarts
-- **Room for sessions**: A docked sidebar never squeezes the session area below 480px
-  - Dragging the sidebar or AI panel wider stops at that limit
-  - If the window gets too narrow (or the AI panel opens), a pinned sidebar steps aside and floats when opened, then docks again once there is room
-  - Web sessions stay live beside a docked sidebar instead of freezing to a screenshot; RDP, VNC, and terminals resize to fit
+### Window Layout
+- **Three panes**: chats on the left, the open sessions and their tabs in the middle, vaults on the right. The chat list says "No chats yet" until chats arrive
+- **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. They unfold again when the window grows
+- **Hide and show**: Hide chats and Hide vaults sit in each pane's header, and the rail's own button hides both. Show chats then sits at the start of the first tab bar and Show vaults at the end. Cmd+B / Ctrl+B shows or hides vaults (in the rail it first switches to vaults)
+- **Vault panel width**: drag the vault panel's edge (or the rail's) wider or narrower, from 240px up to 560px, never squeezing the sessions below 480px
+  - The width, which panes are open and the rail's choice are remembered across restarts
+- **Room for sessions**: dragging the AI panel wider also stops at the 480px limit. Web sessions stay live beside the panes; RDP, VNC and terminals resize to fit
+- **Title bar (macOS)**: every pane's header is part of the window's title bar, and the leftmost one makes room for the window buttons
+
+### Vaults Panel
 - Connection tree (hierarchical folders + entries)
 - Filter by name/type
 - Favorites filter toggle with persisted state
@@ -800,7 +800,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Search field shows a clear (✕) button once text is entered; Escape also clears it
 - Context menu: open, edit, duplicate, copy host, move, delete
 - Inline folder creation
-- **Look**: the header row is 38px, level with the pane tab bars and the AI panel header, on the same bar color; on macOS the vault name sits on its own row below it, since the window buttons take the header's start; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault switcher menu shares the popup menu look (24px rows, 8px-radius panel)
+- **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars and the AI panel header, on the same bar color; the vault's name sits on its own row below it, wraps to a second line and is cut short only after two, with the full name and its file shown on hover; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault switcher menu shares the popup menu look (24px rows, 8px-radius panel)
 
 ### Tab Bar
 - Multi-session tabs
@@ -808,7 +808,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Tab navigation: next (Cmd+Tab), previous (Cmd+Shift+Tab)
 - Active tab highlighting
 - **Pill tabs**: the same look as the iPad app. The active tab is a rounded pill tinted with the accent color; inactive tabs show a rounded hover fill. The bar is 38px, tabs are 28px with 16px icons
-- **Unified title bar (macOS)**: no separate system title bar. The window buttons sit in the app's top row (the side bar header, or the top-left pane's tab bar when the side bar is hidden), and empty space in the top row moves the window. A banner shown above the bars takes the window buttons instead; full screen drops the space kept for them. Windows and Linux keep their native title bar
+- **Unified title bar (macOS)**: no separate system title bar. The window buttons sit in the app's top row (the chat list or rail header, or the top-left pane's tab bar when neither is shown), and empty space in the top row moves the window. A banner shown above the bars takes the window buttons instead; full screen drops the space kept for them. Windows and Linux keep their native title bar
 - Every tab keeps its close button visible, and its status dot (connected, connecting, error) after the title
 - Tabs shrink to fit the pane, the title truncating first, down to a 78px minimum; only then does the strip scroll
 
@@ -998,7 +998,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Beta update channel** (see `docs/BETA_CHANNEL.md`): Settings > General > Updates shows the current version, a "Get beta updates" switch that takes effect at once, and a Check for updates button
   - Beta builds carry a `-beta.N` version and are GitHub pre-releases. They use the normal production account and data
   - A beta build turns beta updates on by itself until the user changes the switch. Turning it off never downgrades: the app moves to the next regular release when it comes out
-  - Beta builds show a small Beta pill in the title bar (the side bar header when it is open, the first tab row when it is closed) and the About dialog; clicking it opens Send Feedback
+  - Beta builds show a small Beta pill in the title bar (the chat list or rail header when one is shown, the first tab row otherwise) and the About dialog; clicking it opens Send Feedback
   - What's New does not open on its own for a beta that has no release notes entry
 
 ---
