@@ -183,6 +183,9 @@ export const POLICIES: Record<string, TablePolicy> = {
   personal_vault_owners: {
     select: own('owner_id'),
   },
+  pairings: {
+    select: own('user_id'),
+  },
 };
 
 export function policyFor(table: string): TablePolicy {

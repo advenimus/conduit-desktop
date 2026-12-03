@@ -38,6 +38,7 @@
     "verify:scheduled": "node scripts/verify/run.mjs scheduled",
     "verify:data": "node scripts/verify/run.mjs backup copies lifecycle password resilience",
     "test:server": "cd appwrite && npm test",
+    "test:relay": "cd relay && npm test",
     "test:perf": "cross-env CONDUIT_PERF=1 vitest run electron/services/sync/__tests__/state-store-perf.test.ts",
     "test:mutation": "stryker run stryker/security.config.mjs",
     "test:mutation:report": "stryker run stryker/report.config.mjs",

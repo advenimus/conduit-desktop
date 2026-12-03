@@ -115,6 +115,15 @@ export const securityParts = [
   'electron/services/secure-store/key-store-rule.ts',
   'electron/services/secure-store/key-store.ts',
   'electron/services/vault/team-key-store.ts',
+  'relay/src/link-request.ts',
+  'relay/src/jwt-claims.ts',
+  'relay/src/call-limiter.ts',
+  'relay/src/token-bucket.ts',
+  'relay/src/access-cache.ts',
+  'relay/src/appwrite.ts',
+  'relay/src/admission.ts',
+  'relay/src/hub.ts',
+  'relay/src/server.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

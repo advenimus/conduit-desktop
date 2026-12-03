@@ -1,59 +1,146 @@
-// Phones paired to a host, run as remotes. Until the relay service and pairing exist, the plumbing
-// scenario proves the harness pieces the later checks build on: a stand-in relay on this computer, a
-// stand-in remote, and the host device's main process reaching the relay. The pairing checks are
-// pending until the changes that build them replace them with runs.
+// Phones paired to a host, run as remotes. Each scenario runs the real relay service against the
+// local Appwrite. Until pairing exists, pairing rows are written as the service, the remote is a
+// stand-in that sends opaque bytes, and a probe in the host device's main process plays the host. The
+// pairing checks are pending until the changes that build them replace them with runs.
 
 import crypto from 'node:crypto';
-import { connectStandInRemote } from '../lib/pairing-remote.mjs';
-import { hostFrames, hostSend, joinRelayAsHost, leaveRelay, startScenarioRelay, waitForHostFrames } from '../lib/pairing-flows.mjs';
+import { endSessions, jwtForSession, userJwt } from '../lib/backend.mjs';
+import { connectStandInRemote, relayAnswer } from '../lib/pairing-remote.mjs';
+import {
+  hostFrames,
+  hostSend,
+  joinRelayAsHost,
+  leaveRelay,
+  pairedLink,
+  relayHealth,
+  startScenarioRelay,
+  waitForHostFrames,
+} from '../lib/pairing-flows.mjs';
 
 const NOTHING_WITHIN_MS = 500;
+const SESSION_CLOSE = 4401;
 
-async function joinRemote(ctx, relay, link) {
-  const remote = await connectStandInRemote(relay.url, link);
-  ctx.onClose(`stand-in remote ${link.account}`, () => remote.close());
+async function joinRemote(ctx, relay, target) {
+  const remote = await connectStandInRemote(relay.url, target);
+  ctx.onClose('stand-in remote', () => remote.close());
   return remote;
 }
 
+const hex = (bytes) => Buffer.from(bytes).toString('hex');
+
 async function standInLink(ctx) {
   const relay = await startScenarioRelay(ctx);
+  const ann = await ctx.createUser('pro');
+  const bob = await ctx.createUser('pro');
+  const host = crypto.randomUUID();
+  const annLink = await pairedLink(ctx, ann, { host });
+  const bobLink = await pairedLink(ctx, bob, { host });
+  const { jwt: annJwt } = await userJwt(ann);
+  const { jwt: bobJwt } = await userJwt(bob);
   const device = await ctx.launchDevice('pa1');
   await ctx.flows.waitForScreen(device, 'auth');
-  const link = { account: `verify-${ctx.runId}-a`, host: 'pa1' };
 
-  await joinRelayAsHost(device, relay.url, link);
-  const remote = await joinRemote(ctx, relay, link);
-  const stranger = await joinRemote(ctx, relay, { account: `verify-${ctx.runId}-b`, host: link.host });
-  ctx.checkEqual(relay.stats().connected, 3, 'the host, its remote and a remote of another account are on the relay');
-  ctx.step('host probe, stand-in remote and a stranger joined the stand-in relay');
+  await joinRelayAsHost(device, relay.url, { jwt: annJwt, ...annLink });
+  const remote = await joinRemote(ctx, relay, { jwt: annJwt, ...annLink });
+  const stranger = await joinRemote(ctx, relay, { jwt: bobJwt, ...bobLink });
+  ctx.checkEqual((await relayHealth(relay)).sockets, 3, "the host, its remote and another user's remote on the same host id are on the relay");
+  ctx.step("host probe, the user's remote and another user's remote joined the relay with their sessions");
 
   const ask = new Uint8Array(crypto.randomBytes(48));
   remote.send(ask);
   const [got] = await waitForHostFrames(device, 1);
-  ctx.checkEqual(Buffer.from(got).toString('hex'), Buffer.from(ask).toString('hex'), "the remote's frame reaches the host's main process byte for byte");
-
+  ctx.checkEqual(hex(got), hex(ask), "the remote's frame reaches the host's main process byte for byte");
   const reply = new Uint8Array(crypto.randomBytes(32));
   await hostSend(device, reply);
-  const back = await remote.nextFrame();
-  ctx.checkEqual(Buffer.from(back).toString('hex'), Buffer.from(reply).toString('hex'), "the host's frame reaches the remote byte for byte");
+  ctx.checkEqual(hex(await remote.nextFrame()), hex(reply), "the host's frame reaches the remote byte for byte");
   ctx.step('a frame went remote to host and another host to remote, unchanged');
 
   const strangerHeard = await stranger.nextFrame({ timeoutMs: NOTHING_WITHIN_MS }).then(() => true, () => false);
-  ctx.checkEqual(strangerHeard, false, "a remote of another account hears nothing of the host's reply");
-  stranger.send(Uint8Array.from([1, 2, 3]));
-  await ctx.waitFor(() => relay.stats().dropped === 1, { timeoutMs: 5_000, label: "the relay drops the stranger's frame" });
-  ctx.checkEqual((await hostFrames(device)).length, 1, "the host never gets the other account's frame");
-  ctx.step('frames never cross accounts');
+  ctx.checkEqual(strangerHeard, false, "another user's remote hears nothing of the host's reply");
+  stranger.send(Uint8Array.from([3, 1, 2, 3]));
+  await ctx.sleep(NOTHING_WITHIN_MS);
+  ctx.checkEqual((await hostFrames(device)).length, 1, "the host never gets the other user's frame");
+  ctx.checkEqual(await relayAnswer(relay.url, { jwt: bobJwt, ...annLink }), 404, "another user cannot join this user's link");
+  ctx.step('frames never cross users, and no user joins a link that is not theirs');
 
   await leaveRelay(device);
-  await ctx.waitFor(() => relay.stats().connected === 2, { timeoutMs: 5_000, label: 'the host probe leaves the relay' });
+  await ctx.waitFor(async () => (await relayHealth(relay)).sockets === 2, { timeoutMs: 5_000, label: 'the host probe leaves the relay' });
   ctx.step('host probe left the relay');
 }
 
+async function relayNeedsASession(ctx) {
+  const relay = await startScenarioRelay(ctx);
+  const ann = await ctx.createUser('pro');
+  const freeUser = await ctx.createUser('free');
+  const bob = await ctx.createUser('pro');
+  const link = await pairedLink(ctx, ann);
+  const removed = await pairedLink(ctx, ann, { status: 'removed' });
+  const freeLink = await pairedLink(ctx, freeUser);
+  const { jwt } = await userJwt(ann);
+  const { jwt: freeJwt } = await userJwt(freeUser);
+  const { jwt: bobJwt } = await userJwt(bob);
+
+  const answers = {
+    noSession: await relayAnswer(relay.url, { ...link }),
+    notAJwt: await relayAnswer(relay.url, { jwt: 'not-a-session', ...link }),
+    forged: await relayAnswer(relay.url, { jwt: `${jwt.slice(0, -4)}AAAA`, ...link }),
+    freePlan: await relayAnswer(relay.url, { jwt: freeJwt, ...freeLink }),
+    removedLink: await relayAnswer(relay.url, { jwt, ...removed }),
+    otherUsersLink: await relayAnswer(relay.url, { jwt: bobJwt, ...link }),
+    otherHost: await relayAnswer(relay.url, { jwt, link: link.link, host: crypto.randomUUID() }),
+    valid: await relayAnswer(relay.url, { jwt, ...link }),
+  };
+  ctx.checkEqual(
+    answers,
+    { noSession: 401, notAJwt: 401, forged: 401, freePlan: 403, removedLink: 404, otherUsersLink: 404, otherHost: 404, valid: 'open' },
+    'the relay lets in only a valid session of a user with pairing on their own live link',
+  );
+  ctx.step('no session, a malformed or forged one: 401; Free plan: 403; removed, foreign or wrong-host link: 404; valid: open');
+
+  await endSessions(ann.id);
+  ctx.checkEqual(await relayAnswer(relay.url, { jwt, ...link }), 401, 'a JWT of a signed-out session no longer opens a link');
+  ctx.step('after the user signs out everywhere, the same JWT is refused');
+  const health = await relayHealth(relay);
+  ctx.checkEqual([health.status, health.sockets], ['ok', 0], 'refused links leave nothing open on the relay');
+}
+
+async function relayRechecksAnExpiredSession(ctx) {
+  const relay = await startScenarioRelay(ctx, { RELAY_RECHECK_MS: '2000', RELAY_EXPIRY_GRACE_MS: '1000' });
+  const ann = await ctx.createUser('pro');
+  const bob = await ctx.createUser('pro');
+  const stale = await pairedLink(ctx, ann);
+  const kept = await pairedLink(ctx, ann);
+  const bobs = await pairedLink(ctx, bob);
+  const annSession = await userJwt(ann, { durationSeconds: 8 });
+  const { jwt: bobJwt } = await userJwt(bob);
+
+  const unrefreshed = await joinRemote(ctx, relay, { jwt: annSession.jwt, ...stale });
+  const refreshed = await joinRemote(ctx, relay, { jwt: annSession.jwt, ...kept });
+  const bobRemote = await joinRemote(ctx, relay, { jwt: bobJwt, ...bobs });
+  ctx.step('two links of one user on an 8 s session, and a link of another user');
+
+  refreshed.refresh(await jwtForSession(annSession.sessionSecret, { durationSeconds: 120 }));
+  await ctx.waitFor(() => refreshed.controls().filter((c) => c.type === 'session').length === 2, {
+    timeoutMs: 5_000,
+    label: 'the relay accepts the fresh session',
+  });
+  ctx.step('one link sent a fresh session over the link');
+
+  const closed = await Promise.race([unrefreshed.whenClosed(), ctx.sleep(20_000).then(() => null)]);
+  ctx.checkEqual(closed?.code, SESSION_CLOSE, 'the link that sent no fresh session is closed with 4401 once its session expires');
+  ctx.checkEqual(refreshed.closedWith(), null, 'the link that sent a fresh session stays open past the old expiry');
+  ctx.step('the session expired: the link without a fresh one closed with 4401, the refreshed one stayed');
+
+  await endSessions(bob.id);
+  const revoked = await Promise.race([bobRemote.whenClosed(), ctx.sleep(10_000).then(() => null)]);
+  ctx.checkEqual(revoked?.code, SESSION_CLOSE, "a signed-out user's open link is closed with 4401 at the next re-check");
+  await ctx.sleep(2_500);
+  ctx.checkEqual(refreshed.closedWith(), null, "another user's link stays open");
+  ctx.step("signing out everywhere closed that user's open link at the re-check, and only theirs");
+}
+
 const PENDING = [
-  ['relay-needs-a-session', 'The relay refuses a link with no valid signed-in session', 'needs the relay service and its session check'],
-  ['relay-rechecks-an-expired-session', 'The relay checks an expired session again and drops the link when it is no longer valid', 'needs the relay service and its session re-check'],
-  ['host-reconnects-after-a-drop', 'The host link comes back by itself after the relay drops it', 'needs the host side of the relay link'],
+  ['host-reconnects-after-a-drop', 'The host link comes back by itself after the relay drops it', 'needs the host side of the relay link in the app'],
   ['pair-the-stand-in-remote', 'The host shows a QR code, both sides show the same short code, and confirming it on both pairs the stand-in remote with fresh link keys', 'needs pairing a remote from the host'],
   ['qr-code-expires', 'A QR code older than a few minutes no longer pairs', 'needs pairing a remote from the host'],
   ['replayed-frame-refused', 'A frame sent again on the link is refused', 'needs the pairing handshake and its sequence counter'],
@@ -81,9 +168,21 @@ export default {
   scenarios: [
     {
       id: 'stand-in-link',
-      title: "The stand-in remote and the host device's main process pass frames unchanged through the stand-in relay, and never to another account",
-      needsBackend: false,
+      title: "The stand-in remote and the host device's main process pass frames unchanged through the relay with one user's session, and never to another user",
+      needsBackend: true,
       run: standInLink,
+    },
+    {
+      id: 'relay-needs-a-session',
+      title: 'The relay refuses a link with no valid signed-in session, a plan without pairing, or a link that is not the live link of that user and host',
+      needsBackend: true,
+      run: relayNeedsASession,
+    },
+    {
+      id: 'relay-rechecks-an-expired-session',
+      title: 'The relay closes a link whose session expired without a fresh one, keeps a refreshed one, and drops a signed-out user at the next re-check',
+      needsBackend: true,
+      run: relayRechecksAnExpiredSession,
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

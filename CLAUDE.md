@@ -55,6 +55,7 @@ conduit-desktop/
 │   ├── hooks/                 # React hooks
 │   └── lib/
 ├── appwrite/                  # Backend: `api` function, schema as code, deploy + local setup scripts
+├── relay/                     # Relay service: forwards encrypted frames between a paired phone and its host
 ├── freerdp-helper/            # FreeRDP C helper (source + build scripts)
 ├── build/                     # Icons + entitlements for electron-builder
 └── docs/                      # Contributor documentation
@@ -90,6 +91,7 @@ npm run appwrite:stop
 npx vitest run
 cd mcp && npx vitest run
 npm run test:server       # backend unit tests (cd appwrite && npm test)
+cd relay && npx vitest run   # relay service tests (also run by the root vitest)
 
 # TypeScript check
 npx tsc --noEmit
@@ -145,6 +147,7 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 - `docs/KNOWLEDGE_BASE.md`: knowledge base and secret chips data contract shared with iOS (test vectors in `electron/services/knowledge/__vectors__/`)
 - `docs/APPWRITE.md`: Appwrite backend architecture, tables, deploy and secrets
 - `docs/LOCAL_APPWRITE.md`: local Appwrite stack for development
+- `docs/RELAY.md`: relay service between paired phones and their host: checks, client contract, settings
 - `docs/appwrite-migration/API_CONTRACT.md`: request and response format of the `api` function
 - `docs/ADDING_ENTRY_TYPES.md` — How to add new entry / credential types
 - `docs/BUILD_FREERDP.md` — FreeRDP helper build instructions

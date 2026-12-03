@@ -107,6 +107,7 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `upsert_vault_entry_versioned` | the 23 `p_*` entry fields | `[{ success, current_version }]` |
 | `get_team_members_with_email` | `p_team_id` | rows with `user_email`, `user_display_name` |
 | `set_team_agent_trust` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_trust_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_trust_allowed` or `agent_trust_blocked` to `vault_audit_log` |
+| `relay_access` | none | `{ pairing_allowed, links: [{ id, host_id }] }`: the caller's plan gate for pairing and the links the relay may route (active, or pending and not expired). Used by the relay service |
 | `rate_limit_hit` (service only) | `p_key`, `p_limit`, `p_window_seconds` (at most 86400) | `{ allowed, remaining, retry_after }` (seconds) |
 
 Answers keep the exact JSON shapes of the old SQL functions (see

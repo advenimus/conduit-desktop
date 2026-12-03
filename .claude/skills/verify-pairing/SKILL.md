@@ -1,12 +1,13 @@
 ---
 name: verify-pairing
-description: Run only the live pairing suite (a stand-in phone talking to the real Conduit host through a relay on this computer) against the real Conduit app. Use after changing the relay link, pairing, removing remotes, the host side of the remote chat link, approving or rewinding from the phone, host states, phone push, the pairing plan gate or scheduled chats from the phone, or when asked to verify pairing live. Fully isolated; takes under 30 seconds.
+description: Run only the live pairing suite (a stand-in phone talking to the real Conduit host through the real relay service on this computer) against the real Conduit app and a local Appwrite. Use after changing the relay service (relay/), the relay link, pairing, removing remotes, the host side of the remote chat link, approving or rewinding from the phone, host states, phone push, the pairing plan gate or scheduled chats from the phone, or when asked to verify pairing live. Fully isolated; takes under a minute plus the app build.
 ---
 
 # /verify-pairing: pairing suite
 
 Runs `npm run verify:pairing` (`node scripts/verify/run.mjs pairing`). A real Electron device is the
-host; the harness starts a stand-in relay on `127.0.0.1` and a stand-in remote that plays the phone. The
+host; each scenario starts the real relay service (`relay/`, `docs/RELAY.md`) as a Node process on
+`127.0.0.1` against the local Appwrite, and a stand-in remote plays the phone. The
 harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Every suite at once is the
 `verify` skill.
 
@@ -14,9 +15,9 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 
 | Scenario | State | In plain words |
 |---|---|---|
-| `stand-in-link` | runs | The stand-in remote and the host device's main process pass random bytes both ways through the stand-in relay, unchanged; a remote of another account hears nothing, and its frame never reaches the host. |
-| `relay-needs-a-session` | pending | The relay refuses a link with no valid signed-in session. |
-| `relay-rechecks-an-expired-session` | pending | An expired session is checked again and the link dropped if it is no longer valid. |
+| `stand-in-link` | runs | The stand-in remote and the host device's main process pass random bytes both ways through the relay with one user's session, unchanged; another user's remote on the same host id hears nothing, its frame never reaches the host, and it cannot join the first user's link. |
+| `relay-needs-a-session` | runs | The relay refuses no session, a malformed, forged or signed-out one (401), a Free plan (403), and a removed, foreign or wrong-host link (404); a valid one opens. |
+| `relay-rechecks-an-expired-session` | runs | With an 8 s session, the link that sends no fresh one closes with 4401 at expiry, the refreshed one stays; signing a user out everywhere closes their open link at the next re-check, and only theirs. |
 | `host-reconnects-after-a-drop` | pending | The host link comes back by itself after a drop. |
 | `pair-the-stand-in-remote` | pending | QR code, the same short code on both sides, fresh link keys. |
 | `qr-code-expires` | pending | An old QR code no longer pairs. |
@@ -44,24 +45,24 @@ the run.
 
 ## The stand-ins
 
-The relay, the remote and the host probe are placeholders. The relay trusts the account a client names
-and only routes opaque frames; the remote only sends and receives bytes; the host probe opens the link
-from the device's main process because the app has no host link yet. The changes that build the relay
-service, pairing and the host side of the remote link replace them or teach them the real protocol.
-Nothing leaves this computer.
+The relay is the real service. The remote and the host probe are placeholders: the remote only sends
+and receives bytes with a user's session; the host probe opens the link from the device's main process
+because the app has no host link yet; pairing rows are written as the service. The changes that build
+pairing and the host side of the remote link replace them or teach them the real protocol. Nothing
+leaves this computer.
 
 ## Prerequisites (the harness checks or fixes these itself)
 
 - macOS or Linux, Node 20+, `mcp/` dependencies installed.
-- The runnable scenario runs before sign-in (`needsBackend: false`), so Docker is not needed. Later
-  scenarios that need an account use the local stack at localhost:8085.
+- The local Appwrite stack at localhost:8085 (OrbStack); the harness starts it and deploys `appwrite/`
+  when it changed. Test users and their pairing rows are deleted at cleanup.
 - Isolation as in every suite. Devices are `pa1` and up.
 
 ## Run it
 
 ```bash
 npm run verify:pairing
-node scripts/verify/run.mjs pairing --only stand-in-link
+node scripts/verify/run.mjs pairing --only relay-needs-a-session
 node scripts/verify/run.mjs pairing --strict               # pending scenarios fail
 ```
 
@@ -69,21 +70,23 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 20 s with setup: build and Vite about 12 s, `stand-in-link` about 7 s.
+About 40 s plus the app build: `stand-in-link` about 15 s, `relay-needs-a-session` about 8 s,
+`relay-rechecks-an-expired-session` about 17 s (it waits out an 8 s session and a re-check).
 
 ## When something fails
 
 1. Read the scenario's `steps`, `error`, `logs/<device>.main.log` and `shots/`. Decide: app bug,
    harness bug or environment.
 2. Re-run only it: `node scripts/verify/run.mjs pairing --only <scenario>`.
-3. Fix the root cause and add a unit test where the code allows (`scripts/__tests__/verify-pairing-relay.test.ts`
-   covers the stand-ins).
+3. Fix the root cause and add a unit test where the code allows (`relay/src/__tests__/` covers the
+   relay, `scripts/__tests__/verify-pairing-relay.test.ts` the stand-in remote). The relay's log is
+   `logs/relay-<port>.log`.
 4. Never make it pass by weakening an assertion, skipping a scenario, marking a runnable scenario
    pending, or raising a timeout without a measured reason.
 
 ## Cleanup and safety
 
-The same as every suite: devices quit, the stand-in relay closes, `/tmp/cv-<id>/` removed. Only the
+The same as every suite: devices quit, each relay process stops, test users go, `/tmp/cv-<id>/` removed. Only the
 local stack; never production Appwrite; never the user's dev profile or running dev app.
 
 ## Report back

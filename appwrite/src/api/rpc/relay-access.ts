@@ -1,0 +1,38 @@
+import type { Ctx } from '../context.ts';
+import { tableSpec } from '../../schema/tables.ts';
+
+export const PAIRING_FEATURE = 'pairing_enabled';
+const MAX_LINKS = 200;
+
+export interface RelayAccess {
+  pairing_allowed: boolean;
+  links: { id: string; host_id: string }[];
+}
+
+async function pairingAllowed(ctx: Ctx, uid: string): Promise<boolean> {
+  const profile = await ctx.profile(uid);
+  if (profile === null) return false;
+  if (profile.is_team_member === true) return true;
+  const features = (await ctx.tierOf(uid))?.features as Record<string, unknown> | undefined;
+  return features?.[PAIRING_FEATURE] === true;
+}
+
+/**
+ * What the relay may connect for the caller: whether their plan includes pairing, and the links it
+ * may route (active pairings, and pending ones whose code has not expired). Pairings outlive a lapsed
+ * plan, so they work again on renewal.
+ */
+export async function relayAccess(ctx: Ctx): Promise<RelayAccess> {
+  const uid = ctx.requireUid();
+  const rows = await ctx.uow.list(tableSpec('pairings'), [
+    { column: 'user_id', op: 'eq', value: uid },
+    { column: 'status', op: 'in', value: ['active', 'pending'] },
+  ]);
+  const live = rows.filter(
+    (r) => r.status === 'active' || (typeof r.expires_at === 'string' && Date.parse(r.expires_at) > ctx.uow.now),
+  );
+  return {
+    pairing_allowed: await pairingAllowed(ctx, uid),
+    links: live.slice(0, MAX_LINKS).map((r) => ({ id: r.id as string, host_id: r.host_id as string })),
+  };
+}

@@ -23,6 +23,7 @@ const stamps = { created_at: now(), updated_at: now() } as const;
 
 const TEAM_ROLES = ['admin', 'member'] as const;
 const VAULT_ROLES = ['admin', 'editor', 'viewer'] as const;
+export const PAIRING_STATUSES = ['pending', 'active', 'removed'] as const;
 
 export const TABLES: readonly TableSpec[] = [
   {
@@ -553,6 +554,22 @@ export const TABLES: readonly TableSpec[] = [
     },
     indexes: [['bucket', 'owner_id'], ['bucket', 'path']],
     foreignKeys: [{ column: 'owner_id', references: 'users', onDelete: 'cascade' }],
+  },
+  {
+    // A remote paired to a host. The id is the link id the relay routes by; the keys stay on the two
+    // devices. A pending row is a pairing whose code has not been confirmed yet and lapses at expires_at.
+    name: 'pairings',
+    primaryKey: ['id'],
+    columns: {
+      id: newId(),
+      user_id: uuid(),
+      host_id: uuid(),
+      status: oneOf(PAIRING_STATUSES, 'pending'),
+      expires_at: datetime(),
+      ...stamps,
+    },
+    indexes: [['user_id', 'status'], ['host_id']],
+    foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
   },
 ];
 

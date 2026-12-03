@@ -1,42 +1,52 @@
-// Plumbing of the pairing suite on the host side. The app has no host link yet, so a PLACEHOLDER
-// probe opens the relay link from inside the device's main process (its own WebSocket, the same
-// network path the host link will use) and keeps the frames it receives. The change that builds the
-// host side of the remote link replaces the probe with the app's own link; the stand-in relay and
-// remote stay.
+// Plumbing of the pairing suite on the host side. Each scenario runs the real relay service
+// (lib/relay-service.mjs) against the local Appwrite. The app has no host link yet, so a PLACEHOLDER
+// probe opens the relay link from inside the device's main process (its own WebSocket with the
+// session header, the same network path the host link will use) and keeps the frames it receives.
+// The change that builds the host side of the remote link replaces the probe with the app's own link.
 
+import crypto from 'node:crypto';
 import { mainEval, waitFor } from './ui.mjs';
-import { startStandInRelay } from './pairing-relay.mjs';
+import { startRelayService } from './relay-service.mjs';
+import { linkUrl } from './pairing-remote.mjs';
 
-/** A stand-in relay for one scenario, closed when the scenario ends (and at run cleanup). */
-export async function startScenarioRelay(ctx) {
-  const relay = await startStandInRelay();
-  const stopAtRunEnd = ctx.run.onCleanup(`close stand-in relay :${relay.port}`, () => relay.close());
-  ctx.onClose(`stand-in relay :${relay.port}`, stopAtRunEnd);
-  ctx.step(`stand-in relay on ${relay.url}`);
+/** The real relay for one scenario, stopped when the scenario ends (and at run cleanup). */
+export async function startScenarioRelay(ctx, env = {}) {
+  const relay = await startRelayService(ctx.run, env);
+  ctx.onClose(`relay :${relay.port}`, relay.stop);
+  ctx.step(`relay on ${relay.url} (pid ${relay.pid})`);
   return relay;
 }
 
-/** Opens the probe's link from the device's main process as the host for `account` and `host`. */
-export async function joinRelayAsHost(device, relayUrl, { account, host }) {
-  const url = new URL(relayUrl);
-  url.searchParams.set('account', account);
-  url.searchParams.set('host', host);
-  url.searchParams.set('role', 'host');
+/**
+ * A pairing row for `user` as the backend keeps it: a link id the relay routes by and the host it
+ * belongs to. `status` is active unless told otherwise. Written as the service, since creating
+ * pairings belongs to the pairing change. Returns { link, host }.
+ */
+export async function pairedLink(ctx, user, { host = crypto.randomUUID(), status = 'active', expiresAt = null } = {}) {
+  const link = crypto.randomUUID();
+  await ctx.insertRows('pairings', { id: link, user_id: user.id, host_id: host, status, expires_at: expiresAt });
+  return { link, host };
+}
+
+/** Opens the probe's link from the device's main process as the host of `link`, with `jwt`. */
+export async function joinRelayAsHost(device, relayUrl, { jwt, host, link }) {
   await mainEval(
     device,
-    (_electron, href) =>
+    (_electron, { href, auth }) =>
       new Promise((resolve, reject) => {
-        const socket = new WebSocket(href);
+        const socket = new WebSocket(href, { headers: { authorization: auth } });
         socket.binaryType = 'arraybuffer';
         const probe = { socket, frames: [] };
-        socket.addEventListener('message', (e) => probe.frames.push(Buffer.from(e.data).toString('base64')));
+        socket.addEventListener('message', (e) => {
+          if (typeof e.data !== 'string') probe.frames.push(Buffer.from(e.data).toString('base64'));
+        });
         socket.addEventListener('open', () => {
           globalThis.__cvHostProbe = probe;
           resolve();
         });
-        socket.addEventListener('error', () => reject(new Error('the host probe could not reach the relay')));
+        socket.addEventListener('error', () => reject(new Error('the host probe could not join the relay')));
       }),
-    url.href,
+    { href: linkUrl(relayUrl, { host, link, role: 'host' }), auth: `Bearer ${jwt}` },
     { label: 'host probe joins the relay' },
   );
 }
@@ -70,4 +80,9 @@ export function leaveRelay(device) {
     globalThis.__cvHostProbe?.socket.close();
     delete globalThis.__cvHostProbe;
   }, undefined, { label: 'host probe leaves the relay' });
+}
+
+/** The relay's health answer: { status, sockets, links, ... }. */
+export async function relayHealth(relay) {
+  return (await fetch(`${relay.http}/health`)).json();
 }

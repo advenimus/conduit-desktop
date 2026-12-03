@@ -1,14 +1,25 @@
 // @vitest-environment node
+import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readConfig } from '../../relay/src/config.ts';
+import { silentLog } from '../../relay/src/log.ts';
+import { startRelay } from '../../relay/src/server.ts';
+import { FakeAppwrite, PROJECT } from '../../relay/src/__tests__/fake-appwrite.ts';
 
-interface Relay { url: string; close(): Promise<void> }
-interface Remote { send(bytes: Uint8Array): void; nextFrame(opts?: { timeoutMs?: number }): Promise<Uint8Array>; close(): Promise<void> }
+interface Target { jwt?: string; host: string; link: string; role?: 'remote' | 'host' }
+interface Remote {
+  send(bytes: Uint8Array): void;
+  refresh(jwt: string): void;
+  nextFrame(opts?: { timeoutMs?: number }): Promise<Uint8Array>;
+  controls(): Record<string, unknown>[];
+  closedWith(): { code: number } | null;
+  whenClosed(): Promise<{ code: number }>;
+  close(): Promise<void>;
+}
 
-const { startStandInRelay } = (await import('../verify/lib/pairing-relay.mjs' as string)) as {
-  startStandInRelay(): Promise<Relay>;
-};
-const { connectStandInRemote } = (await import('../verify/lib/pairing-remote.mjs' as string)) as {
-  connectStandInRemote(relayUrl: string, opts: { account: string; host: string; role?: 'remote' | 'host' }): Promise<Remote>;
+const { connectStandInRemote, relayAnswer } = (await import('../verify/lib/pairing-remote.mjs' as string)) as {
+  connectStandInRemote(relayUrl: string, target: Target): Promise<Remote>;
+  relayAnswer(relayUrl: string, target: Target): Promise<number | 'open'>;
 };
 
 interface Scenario { id: string; needsBackend?: boolean; pending?: string }
@@ -17,14 +28,16 @@ const { loadSuites } = (await import('../verify/run.mjs' as string)) as {
 };
 
 describe('the pairing suite', () => {
-  it('runs the stand-in link without the backend and lists every pairing check still to build as pending', async () => {
+  it("runs the relay's checks against the local backend and lists every pairing check still to build as pending", async () => {
     const suite = (await loadSuites()).find((s) => s.id === 'pairing');
     expect(suite?.optIn).toBeUndefined();
     const scenarios = suite?.scenarios ?? [];
-    expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([['stand-in-link', false]]);
+    expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
+      ['stand-in-link', true],
+      ['relay-needs-a-session', true],
+      ['relay-rechecks-an-expired-session', true],
+    ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'relay-needs-a-session',
-      'relay-rechecks-an-expired-session',
       'host-reconnects-after-a-drop',
       'pair-the-stand-in-remote',
       'qr-code-expires',
@@ -50,51 +63,61 @@ describe('the pairing suite', () => {
   });
 });
 
-const opened:Array<{ close(): Promise<void> }> = [];
+const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
-  for (const o of opened.splice(0).reverse()) await o.close();
+  for (const c of cleanups.splice(0).reverse()) await c();
 });
-async function track<T extends { close(): Promise<void> }>(p: Promise<T>): Promise<T> {
-  const v = await p;
-  opened.push(v);
-  return v;
+
+async function relayWithUser() {
+  const appwrite = await new FakeAppwrite().start();
+  cleanups.push(() => appwrite.stop());
+  const config = readConfig({ APPWRITE_ENDPOINT: appwrite.endpoint, APPWRITE_PROJECT_ID: PROJECT, RELAY_PORT: '0', RELAY_HOST: '127.0.0.1' });
+  const relay = await startRelay(config, { log: silentLog });
+  cleanups.push(() => relay.stop({ spreadMs: 0 }));
+  const user = randomUUID();
+  const host = randomUUID();
+  const link = randomUUID();
+  const jwt = appwrite.user(user, { links: [{ id: link, host_id: host }] });
+  return { appwrite, user, url: `ws://127.0.0.1:${relay.port}/v1/relay`, target: { jwt, host, link } };
 }
 
-describe('the stand-in relay', () => {
-  it('passes a frame unchanged from a remote to the host of the same account and link, and back', async () => {
-    const relay = await track(startStandInRelay());
-    const host = await track(connectStandInRemote(relay.url, { account: 'acct-1', host: 'host-1', role: 'host' }));
-    const remote = await track(connectStandInRemote(relay.url, { account: 'acct-1', host: 'host-1' }));
-    const out = Uint8Array.from([0, 255, 1, 128, 7]);
-    remote.send(out);
-    expect(Array.from(await host.nextFrame())).toEqual([0, 255, 1, 128, 7]);
-    host.send(Uint8Array.from([9, 8]));
-    expect(Array.from(await remote.nextFrame())).toEqual([9, 8]);
+async function track(p: Promise<Remote>): Promise<Remote> {
+  const r = await p;
+  cleanups.push(() => r.close());
+  return r;
+}
+
+describe('the stand-in remote on the relay', () => {
+  it('passes frames unchanged between the host and the remote of one link', async () => {
+    const { url, target } = await relayWithUser();
+    const host = await track(connectStandInRemote(url, { ...target, role: 'host' }));
+    const remote = await track(connectStandInRemote(url, target));
+    remote.send(Uint8Array.from([3, 255, 1, 128, 7]));
+    expect(Array.from(await host.nextFrame())).toEqual([3, 255, 1, 128, 7]);
+    host.send(Uint8Array.from([3, 8]));
+    expect(Array.from(await remote.nextFrame())).toEqual([3, 8]);
+    expect(remote.controls().map((c) => c.type)).toContain('peer');
+    await expect(host.nextFrame({ timeoutMs: 100 })).rejects.toThrow('no frame within 100 ms');
   });
 
-  it('never passes a frame to another account, another host of the same account, or another remote', async () => {
-    const relay = await track(startStandInRelay());
-    const host = await track(connectStandInRemote(relay.url, { account: 'acct-1', host: 'host-1', role: 'host' }));
-    const otherHost = await track(connectStandInRemote(relay.url, { account: 'acct-1', host: 'host-2', role: 'host' }));
-    const stranger = await track(connectStandInRemote(relay.url, { account: 'acct-2', host: 'host-1' }));
-    const remote = await track(connectStandInRemote(relay.url, { account: 'acct-1', host: 'host-1' }));
-    const secondRemote = await track(connectStandInRemote(relay.url, { account: 'acct-1', host: 'host-1' }));
-    stranger.send(Uint8Array.from([1]));
-    remote.send(Uint8Array.from([2]));
-    expect(Array.from(await host.nextFrame())).toEqual([2]);
-    host.send(Uint8Array.from([3]));
-    expect(Array.from(await remote.nextFrame())).toEqual([3]);
-    expect(Array.from(await secondRemote.nextFrame())).toEqual([3]);
-    await expect(stranger.nextFrame({ timeoutMs: 200 })).rejects.toThrow('no frame within 200 ms');
-    await expect(otherHost.nextFrame({ timeoutMs: 200 })).rejects.toThrow('no frame within 200 ms');
-    await expect(host.nextFrame({ timeoutMs: 200 })).rejects.toThrow('no frame within 200 ms');
+  it("reports the relay's refusal status, and 'open' when it lets the link in", async () => {
+    const { url, target } = await relayWithUser();
+    expect(await relayAnswer(url, { host: target.host, link: target.link })).toBe(401);
+    expect(await relayAnswer(url, { ...target, link: randomUUID() })).toBe(404);
+    expect(await relayAnswer(url, target)).toBe('open');
   });
 
-  it('refuses a link that does not name its account, host and role', async () => {
-    const relay = await track(startStandInRelay());
-    await expect(connectStandInRemote(relay.url, { account: '', host: 'host-1' })).rejects.toThrow('the relay refused the link (Unexpected server response: 400)');
-    await expect(
-      connectStandInRemote(relay.url, { account: 'acct-1', host: 'host-1', role: 'admin' as 'host' }),
-    ).rejects.toThrow('the relay refused the link (Unexpected server response: 400)');
+  it('sends a fresh session over the link and reports how the relay closed it', async () => {
+    const { appwrite, user, url, target } = await relayWithUser();
+    const remote = await track(connectStandInRemote(url, target));
+    remote.refresh(appwrite.jwtFor(user, 120));
+    await new Promise<void>((resolve) => {
+      const tick = () => (remote.controls().filter((c) => c.type === 'session').length === 2 ? resolve() : setTimeout(tick, 10));
+      tick();
+    });
+    expect(remote.closedWith()).toBeNull();
+    remote.refresh('not.a.session');
+    expect((await remote.whenClosed()).code).toBe(4401);
+    expect(remote.closedWith()?.code).toBe(4401);
   });
 });

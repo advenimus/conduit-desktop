@@ -575,6 +575,7 @@ bring their own agent subscription.
 - `vault_max_open_devices`: how many devices can have a personal vault open at once (Free = 1, Pro/Team = -1 unlimited). Team members get -1 server-side
 - `personal_sync`: `on` or `paused`. Server kill switch for the personal sync engine; `paused` stops merging and publishing and keeps every edit on the device
 - `shared_vaults`: multi-user shared vaults (Team only)
+- `pairing_enabled`: phones paired to a desktop reach it through the relay (Pro + Team; team members always). The relay checks it on every connect and again while a link is open; pairings are kept when a plan lapses and work again on renewal
 - `is_team_member`: team membership flag (UI/team vault logic only)
 - Cached tier capabilities for offline mode
 

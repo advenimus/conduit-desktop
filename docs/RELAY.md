@@ -1,0 +1,138 @@
+# Relay service
+
+The relay (`relay/`) carries the live link between a phone paired to a desktop (the remote) and that
+desktop (the host). Both sides connect out to it over a WebSocket; it forwards their frames to each
+other. The frames are end-to-end encrypted by the two devices, so the relay cannot read them: it
+never parses, logs or keeps a frame body, and it holds no key of its own.
+
+It is one small Node process (Node 22.18 or later, `ws` as its only dependency) that runs as one more
+container beside the backend, behind the same proxy. It keeps who is connected in memory only.
+
+## What the relay checks
+
+| When | Check | Answer if it fails |
+|---|---|---|
+| Upgrade | The `Authorization: Bearer <jwt>` header carries an Appwrite JWT that has not expired and that `GET /account` accepts for the same user it names | `401` |
+| Upgrade | The user has fewer than `RELAY_MAX_SOCKETS_PER_USER` sockets open | `429` with `Retry-After` |
+| Upgrade | The user's plan includes pairing (`relay_access`, `pairing_enabled` on the tier or a team member) | `403` |
+| Upgrade | The link id is one of the user's live pairings (active, or pending and not expired) and belongs to the host id given | `404` |
+| Upgrade | The backend answered in time and the queue of backend calls is not full; the relay is not stopping; fewer than `RELAY_MAX_SOCKETS` sockets are open | `503` with `Retry-After` |
+| Open link | No fresh JWT arrived before the current one expired (plus a short grace) | close `4401` |
+| Open link, every `RELAY_RECHECK_MS` (spread) | The JWT is still accepted (sign-out and session removal end it), the plan still includes pairing, the link is still live | close `4401`, `4403`, `4404` |
+
+Links are keyed by the user the session proves, the host id and the link id. A frame goes only to the
+other side of that same key, so it can never reach another user, another host or another link. Each
+side of a link has one socket; a newer one replaces the older with close `4409`.
+
+The backend calls (`GET /account` and the `relay_access` RPC through the `api` function) use the
+caller's own JWT. At most `RELAY_APPWRITE_CONCURRENCY` run at once; the rest wait in a queue of
+`RELAY_APPWRITE_QUEUE`, and past that the relay answers `503`. This is what stops a reconnect storm
+(every link coming back after a relay restart) from overloading the backend. One user's plan and
+links answer is reused for `RELAY_ACCESS_CACHE_MS`, and concurrent lookups for one user share one
+call. A link id the cached answer does not know asks again, at most once per
+`RELAY_ACCESS_MISS_REFRESH_MS`, so a link paired a moment ago connects at once.
+
+## Client contract
+
+Connect to `<relay>/link?host=<host id>&link=<link id>&role=host|remote` (ids are lowercase UUIDs) with
+`Authorization: Bearer <jwt>`. In production `<relay>` is the backend address with `/v1/relay`.
+
+Binary messages are frames: forwarded unchanged to the other side, at most 65,544 bytes (a larger one
+closes the link with `1009`). A frame with nobody on the other side is dropped; the relay keeps
+nothing. A frame whose first byte is `1` (a handshake start) is limited per link to
+`RELAY_HANDSHAKE_BURST`, then one per `RELAY_HANDSHAKE_REFILL_MS`; extra ones are dropped.
+
+Text messages are control messages, JSON:
+
+| From | Message | Meaning |
+|---|---|---|
+| Relay | `{"type":"session","expiresAt":<ms>}` | Sent on open and after each accepted refresh: when the current session runs out |
+| Relay | `{"type":"peer","state":"up"\|"down"}` | The other side of the link joined or left |
+| Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh could not be checked now; send it again later |
+| Client | `{"type":"refresh","jwt":"<jwt>"}` | A fresh JWT for the same user; must arrive before the current one expires |
+
+Any other text message closes the link with `1008`.
+
+Close codes: `4401` session expired or refused, `4403` plan without pairing, `4404` link removed,
+`4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
+control message, `1009` frame too big.
+
+Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference):
+
+- Reconnect after any drop with full-jitter backoff: a random wait up to a ceiling that doubles from
+  0.5 s to 30 s. Wait out `Retry-After` first. Never retry at a fixed interval.
+- After a `401` or `4401`, mint a fresh JWT; never retry with the refused one.
+- Send a fresh JWT a couple of minutes before `expiresAt`.
+- Stop on `404`, `4404` and `4409`. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,
+  so a renewed plan brings the link back.
+- The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
+  ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
+
+## Back-pressure
+
+When the reader's send buffer passes `RELAY_BACKPRESSURE_BYTES` (1 MiB) the relay stops reading from
+the sender until the reader drains, so one phone on a stalled network cannot grow the relay's memory.
+A reader still behind after `RELAY_STUCK_READER_MS` is taken off the link and closed with `1013`, and
+the sender goes on.
+
+## Health and stopping
+
+`GET /v1/relay/health` answers `200` with `{status, sockets, links, backendCallsActive,
+backendCallsWaiting, rssMiB, eventLoopP99Ms}`, and `503` while stopping or when the event loop lags
+past `RELAY_UNHEALTHY_LAG_MS`. It never asks the backend: a backend blip must not mark the relay
+unhealthy and restart it, which would start a reconnect storm.
+
+On `SIGTERM` or `SIGINT` the relay stops accepting links, then closes the open ones with `1012`
+spread over `RELAY_SHUTDOWN_SPREAD_MS` so clients do not all come back in the same second.
+
+Logs are JSON lines with event names, counts and close codes only: never a frame, a JWT, a session or
+a user id.
+
+## Settings
+
+Everything comes from the environment; nothing about a real server is in this repo.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APPWRITE_ENDPOINT` | required | Backend API base, for example the internal address on the Docker network |
+| `APPWRITE_PROJECT_ID` | required | Backend project |
+| `APPWRITE_API_FUNCTION_ID` | `api` | The api function |
+| `RELAY_HOST`, `RELAY_PORT` | `0.0.0.0`, `8080` | Where it listens |
+| `RELAY_BASE_PATH` | `/v1/relay` | Path prefix the proxy routes to it |
+| `RELAY_APPWRITE_CONCURRENCY` | `8` | Backend calls at once (1 to 64) |
+| `RELAY_APPWRITE_QUEUE` | `512` | Backend calls waiting before `503` |
+| `RELAY_APPWRITE_TIMEOUT_MS` | `5000` | One backend call |
+| `RELAY_ACCESS_CACHE_MS` | `60000` | How long a user's plan and links answer is reused |
+| `RELAY_ACCESS_MISS_REFRESH_MS` | `5000` | Least time between asks for an unknown link id |
+| `RELAY_RECHECK_MS` | `300000` | Re-check of each open link (spread 75 to 125 percent) |
+| `RELAY_EXPIRY_GRACE_MS` | `30000` | Grace after a JWT's expiry |
+| `RELAY_PING_MS` | `30000` | Heartbeat |
+| `RELAY_MAX_SOCKETS` | `4000` | Sockets in total |
+| `RELAY_MAX_SOCKETS_PER_USER` | `40` | Sockets per user |
+| `RELAY_BACKPRESSURE_BYTES` | `1048576` | Reader buffer that pauses the sender |
+| `RELAY_STUCK_READER_MS` | `30000` | How long a reader may stay behind |
+| `RELAY_HANDSHAKE_BURST`, `RELAY_HANDSHAKE_REFILL_MS` | `5`, `10000` | Handshake starts per link |
+| `RELAY_RETRY_AFTER_SECONDS` | `5` | `Retry-After` on `429` and `503` |
+| `RELAY_SHUTDOWN_SPREAD_MS` | `5000` | Spread of the closes on stop |
+| `RELAY_UNHEALTHY_LAG_MS` | `1000` | Event-loop delay (p99) that makes health answer `503` |
+
+Sizing (measured locally): half a CPU core and 256 MB hold about 1,000 busy links. The proxy in front
+costs about 120 KB per socket, so budget it too on a shared server.
+
+## Running it
+
+```bash
+cd relay && npx vitest run        # tests (the root `npx vitest run` runs them too)
+cd relay && npx tsc --noEmit      # type check
+APPWRITE_ENDPOINT=http://localhost:8085/v1 APPWRITE_PROJECT_ID=conduit-dev RELAY_PORT=8090 node relay/src/main.ts
+docker build -t conduit-relay relay/
+```
+
+The live `pairing` suite starts the relay as a Node process against the local Appwrite for each
+scenario (`scripts/verify/lib/relay-service.mjs`). Behind the local stack's proxy the container works
+with the labels `traefik.enable=true`, `traefik.constraint-label-stack=appwrite`,
+`traefik.docker.network=appwrite`, a router on entrypoint `appwrite_web` with rule
+``PathPrefix(`/v1/relay`)``, and service port `8080`, on the `appwrite` network with
+`APPWRITE_ENDPOINT=http://appwrite/v1`.
+
+Production deployment, its address, proxy and monitoring configuration live outside this repo.

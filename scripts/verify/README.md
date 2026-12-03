@@ -41,7 +41,7 @@ in all); each suite alone adds about 8 s of setup.
 | `lifecycle` | 7 | 175 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, signing out locks the vault and refuses an outside agent, Sync tab |
 | `mcp` | 14 | about 2 min | `verify-mcp` | MCP tools, no daily quota, MCP writes that sync, conflicts, lock errors, two agents side by side, Take over and Hand back of an agent's shell (the user only watches until Take over, then the agent is refused with SESSION_TAKEN_OVER until Hand back), a session the server drops, notes secrets, knowledge, the agent activity log, two vaults open on one device (each named by its vault; a missing or wrong vault refused; an SSH session opened from each, listed with its vault, typing its own vault's login with no question and asking before a login of the other vault) |
 | `ownership` | 9 | 164 s | `verify-ownership` | Vault owner and grace, Make my own copy, release, owner tag signed out and offline, device cap, minimum version, cloud backup plan gate (`docs/PLAN_ENFORCEMENT.md` 7.3) |
-| `pairing` | 23 (1 run, 22 pending) | about 7 s | `verify-pairing` | Phones paired to a host, run as remotes. Runs today: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and frames never reach another account. Pending: the relay's session checks and reconnect, pairing with a QR code and short code, replay refusal, no device slot, removing remotes, reading and sending chats, starting chats, no hand takeover, approving and rewinding from the remote, host states, push texts, the paid gate, scheduled chats from the remote |
+| `pairing` | 23 (3 run, 20 pending) | about 40 s | `verify-pairing` | Phones paired to a host, run as remotes, through the real relay service. Runs today: a stand-in remote and the host device's main process pass frames unchanged with one user's session and never to another user; the relay refuses a missing, forged or signed-out session, a plan without pairing and a link that is not the user's; it closes a link whose session expired unless refreshed, and a signed-out user's link at its re-check. Pending: the host link's reconnect in the app, pairing with a QR code and short code, replay refusal, no device slot, removing remotes, reading and sending chats, starting chats, no hand takeover, approving and rewinding from the remote, host states, push texts, the paid gate, scheduled chats from the remote |
 | `password` | 4 | 50 s | `verify-data` | Master-password change on a synced vault |
 | `resilience` | 5 | 148 s | `verify-data` | Offline open and reconnect, cached tier, team vaults, export and import |
 | `scheduled` | 13 (13 run) | about 2 min | `verify-scheduled` | Scheduled chats, always on the provider stand-ins and with the movable clock. Runs today: a stand-in chat device launched a day ahead reads the moved time in its main process, a chat replies and the chat list dates it a day ahead, and after an 8 hour sleep gap (suspend, then resume) the same chat replies again; a scheduled chat scenario cannot start a device without the stand-ins env; a daily scheduled chat made in the app starts one run once the clock passes its time, as a normal chat marked as a scheduled run; a run that needs the user pauses with "needs you" (Needs you, Working now, a notification), still waits a day later while the next run waits for it, and once answered the waiting run starts once; in a Full auto run Looks and changes run and an always-ask action waits a day for the user; with the window closed to the tray a run starts and the tray shows it needs the user; the user creates, changes and pauses a scheduled chat with no question; a sleep or the app being off through three run times gives exactly one run, late, with a "Ran late" note in the run and its chat list row; a run whose trusted vault was skipped at start waits, one desktop notification says it waits for an unlock, and once unlocked it runs once, late; in Full auto a terminal chat lists scheduled chats with no question, but creating, pausing, resuming, changing and deleting one each ask with Allow once or Deny only; on Free a due run does not start (the server refuses it, the Scheduled group says Pro and Team with Upgrade, Run now is refused) while a Team account's run starts; when a Pro plan ends runs stop and the scheduled chat is kept, and on renewal it runs once, late. Scenarios whose runs start sign in to a Pro test user on the local Appwrite (local mode counts as Free) |
@@ -322,25 +322,34 @@ returns, so sampling it after the launch is a race. Launch with `env: { CV_HOLD_
 release with `ctx.ui.mainEval(d, () => globalThis.__cvReleaseIpc('<channel>'))`. `team-startup` holds
 `team_vault_open` this way.
 
-### Pairing plumbing (`lib/pairing-relay.mjs`, `lib/pairing-remote.mjs`, `lib/pairing-flows.mjs`)
+### Pairing plumbing (`lib/relay-service.mjs`, `lib/pairing-remote.mjs`, `lib/pairing-flows.mjs`)
 
-Import them directly in a suite (they are not on `ctx`). `suites/pairing.mjs` uses them. All three are
-placeholders until the relay service, pairing and the host side of the remote link exist; the changes
-that build those replace them or teach them the real protocol.
+Import them directly in a suite (they are not on `ctx`). `suites/pairing.mjs` uses them. The relay is
+the real service (`relay/`, `docs/RELAY.md`); the remote and the host probe are placeholders until
+pairing and the host side of the remote link exist, and the changes that build those replace them or
+teach them the real protocol.
 
-- Relay: `startScenarioRelay(ctx)` starts the stand-in relay on `127.0.0.1` (a free port) for one
-  scenario and closes it when the scenario ends and again at run cleanup. Clients join
-  `<relay.url>?account=<id>&host=<host id>&role=host|remote`; a link without all three is refused at the
-  handshake (HTTP 400). Each frame passes byte for byte to the other role of the same account and host
-  id, never to another account, another host or a second remote. The relay never reads a frame.
-  `relay.stats()` is `{connected, forwarded, dropped}` (`dropped` counts frames with nobody to receive
-  them). It trusts the account the client names; the real relay checks the signed-in session.
-- Remote: `connectStandInRemote(relay.url, {account, host})` (`lib/pairing-remote.mjs`) stands in for a
-  paired phone: `send(bytes)`, `nextFrame({timeoutMs})` (rejects with `no frame within <n> ms`),
-  `close()`. Close it with `ctx.onClose`.
-- Host: the app has no host link yet, so `joinRelayAsHost(device, relay.url, {account, host})` opens the
-  link from inside the device's main process (its own `WebSocket`) as a probe. `hostFrames(device)`,
-  `waitForHostFrames(device, n)`, `hostSend(device, bytes)` and `leaveRelay(device)` use it.
+- Relay: `startScenarioRelay(ctx, env)` starts the relay as a Node process on a free `127.0.0.1` port
+  against the local Appwrite (`lib/relay-service.mjs`), and stops it when the scenario ends and again
+  at run cleanup. `env` sets relay settings for that scenario, such as
+  `{ RELAY_RECHECK_MS: '2000' }`. Its log is `logs/relay-<port>.log` (events and close codes only).
+  `relayHealth(relay)` returns the health answer (`sockets`, `links`, ...).
+- Pairings: `pairedLink(ctx, user, {host, status, expiresAt})` writes a `pairings` row as the
+  service and returns `{link, host}` (ids the relay routes by). Writing pairings as a user belongs to
+  the pairing change.
+- Sessions: `userJwt(user, {durationSeconds})` (`lib/backend.mjs`) signs the user in and mints a JWT,
+  returning `{jwt, sessionSecret, userId}`; `jwtForSession(sessionSecret)` mints another from the same
+  session. `endSessions(userId)` signs the user out everywhere.
+- Remote: `connectStandInRemote(relay.url, {jwt, host, link, role})` (`lib/pairing-remote.mjs`) stands
+  in for a paired phone: `send(bytes)`, `nextFrame({timeoutMs})` (rejects with
+  `no frame within <n> ms`), `refresh(jwt)` (a fresh session over the link), `controls()`,
+  `closedWith()`, `whenClosed()`, `close()`. A refused upgrade rejects with `RelayRefused` (its
+  `status`); `relayAnswer(relay.url, target)` returns that status, or `'open'`. Close remotes with
+  `ctx.onClose`.
+- Host: the app has no host link yet, so `joinRelayAsHost(device, relay.url, {jwt, host, link})` opens
+  the link from inside the device's main process (its own `WebSocket` with the session header) as a
+  probe. `hostFrames(device)`, `waitForHostFrames(device, n)`, `hostSend(device, bytes)` and
+  `leaveRelay(device)` use it.
 
 Devices are `pa1` and up; new scenarios keep the `pa` prefix.
 

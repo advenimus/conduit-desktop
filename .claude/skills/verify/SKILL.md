@@ -59,9 +59,11 @@ not fail the run (unless `--strict`).
 - `codex-rewind-branch`: the same in a Codex chat: the rewind forks the Codex thread at the turn before the message with the full settings, and switching back resumes the original thread.
 - Pending: a tool call asks, paused after a restart, a Codex chat across a restart, locking a vault a chat uses.
 
-**pairing** (phones paired to a host; `npm run verify:pairing`, under 30 s)
-- `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through a stand-in relay on this computer, and never to another account.
-- Pending: the relay's session checks, pairing, removing remotes, the remote chat link, approving and rewinding from the remote, host states, push, the paid gate, scheduled chats from the remote.
+**pairing** (phones paired to a host, through the real relay service; `npm run verify:pairing`, under a minute)
+- `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through the relay with one user's session, and never to another user.
+- `relay-needs-a-session`: the relay refuses no session, a malformed, forged or signed-out one (401), a plan without pairing (403), and a removed, foreign or wrong-host link (404).
+- `relay-rechecks-an-expired-session`: a link whose session expired without a fresh one closes with 4401, a refreshed one stays, and signing out everywhere closes that user's open link at the next re-check.
+- Pending: the host link's reconnect in the app, pairing, removing remotes, the remote chat link, approving and rewinding from the remote, host states, push, the paid gate, scheduled chats from the remote.
 
 **scheduled** (scheduled chats on the provider stand-ins, with the movable clock; `npm run verify:scheduled`, under 20 s)
 - `moved-clock-chat-replies`: a stand-in chat device launched a day ahead reads the moved time, a chat replies and is dated a day ahead, and after an 8 hour sleep (suspend, then resume) it replies again.

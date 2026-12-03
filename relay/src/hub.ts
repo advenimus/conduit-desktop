@@ -1,0 +1,169 @@
+import type { Role } from './link-request.ts';
+import { type TokenBucket, tokenBucket } from './token-bucket.ts';
+
+/** One socket as the hub sees it. */
+export interface Port {
+  send(data: Buffer | string): void;
+  /** Bytes queued for this socket and not yet written. */
+  readonly buffered: number;
+  pause(): void;
+  resume(): void;
+  /** Calls `cb` once when the socket's write queue has drained. */
+  onDrain(cb: () => void): void;
+  close(code: number, reason: string): void;
+}
+
+export interface Member {
+  userId: string;
+  hostId: string;
+  linkId: string;
+  role: Role;
+  port: Port;
+}
+
+export const CLOSE_REPLACED = 4409;
+export const CLOSE_SLOW_READER = 1013;
+export const HANDSHAKE_START = 1;
+
+export type Forwarded = 'sent' | 'no-peer' | 'limited';
+
+export interface HubOptions {
+  backpressureBytes: number;
+  stuckReaderMs: number;
+  handshakeBurst: number;
+  handshakeRefillMs: number;
+  now: () => number;
+  setTimer: (fn: () => void, ms: number) => { cancel(): void };
+}
+
+interface Link {
+  host?: Member;
+  remote?: Member;
+  handshakes: TokenBucket;
+}
+
+const control = (msg: Record<string, unknown>) => JSON.stringify(msg);
+const peerOf = (role: Role): Role => (role === 'host' ? 'remote' : 'host');
+
+/**
+ * Links keyed by user, host and link id, each with at most one host and one remote socket. Frames go
+ * to the other side of the same link unchanged, or nowhere: a link is never reachable from another
+ * user's key. Nothing is kept: a frame with no one to take it is dropped.
+ */
+export class Hub {
+  private links = new Map<string, Link>();
+  private perUser = new Map<string, number>();
+  private sockets = 0;
+  private waitingOn = new Map<Member, { sender: Member; timer: { cancel(): void } }>();
+
+  private readonly opts: HubOptions;
+
+  constructor(opts: HubOptions) {
+    this.opts = opts;
+  }
+
+  get socketCount(): number {
+    return this.sockets;
+  }
+
+  get linkCount(): number {
+    return this.links.size;
+  }
+
+  socketsOf(userId: string): number {
+    return this.perUser.get(userId) ?? 0;
+  }
+
+  private key(m: Pick<Member, 'userId' | 'hostId' | 'linkId'>): string {
+    return JSON.stringify([m.userId, m.hostId, m.linkId]);
+  }
+
+  join(member: Member): void {
+    const key = this.key(member);
+    let link = this.links.get(key);
+    if (!link) {
+      link = { handshakes: tokenBucket(this.opts.handshakeBurst, this.opts.handshakeRefillMs, this.opts.now) };
+      this.links.set(key, link);
+    }
+    const old = link[member.role];
+    if (old) {
+      this.detach(old, link);
+      old.port.close(CLOSE_REPLACED, 'replaced by a newer connection');
+    }
+    link[member.role] = member;
+    this.sockets += 1;
+    this.perUser.set(member.userId, this.socketsOf(member.userId) + 1);
+    const peer = link[peerOf(member.role)];
+    if (peer) {
+      peer.port.send(control({ type: 'peer', state: 'up' }));
+      member.port.send(control({ type: 'peer', state: 'up' }));
+    }
+  }
+
+  /** Takes a socket out of its link; the peer hears it went down. A replaced socket is a no-op. */
+  leave(member: Member): void {
+    const key = this.key(member);
+    const link = this.links.get(key);
+    if (!link || link[member.role] !== member) return;
+    this.detach(member, link);
+    const peer = link[peerOf(member.role)];
+    if (peer) peer.port.send(control({ type: 'peer', state: 'down' }));
+    else this.links.delete(key);
+  }
+
+  private detach(member: Member, link: Link): void {
+    link[member.role] = undefined;
+    this.sockets -= 1;
+    const left = this.socketsOf(member.userId) - 1;
+    if (left > 0) this.perUser.set(member.userId, left);
+    else this.perUser.delete(member.userId);
+    this.stopWaiting(member);
+    for (const [reader, wait] of this.waitingOn) {
+      if (wait.sender === member) {
+        wait.timer.cancel();
+        this.waitingOn.delete(reader);
+      }
+    }
+  }
+
+  /** Ends a wait on `reader`: its sender reads again. */
+  private stopWaiting(reader: Member): void {
+    const wait = this.waitingOn.get(reader);
+    if (!wait) return;
+    wait.timer.cancel();
+    this.waitingOn.delete(reader);
+    wait.sender.port.resume();
+  }
+
+  forward(from: Member, frame: Buffer): Forwarded {
+    const link = this.links.get(this.key(from));
+    if (!link || link[from.role] !== from) return 'no-peer';
+    if (frame[0] === HANDSHAKE_START && !link.handshakes.take()) return 'limited';
+    const peer = link[peerOf(from.role)];
+    if (!peer) return 'no-peer';
+    peer.port.send(frame);
+    if (peer.port.buffered > this.opts.backpressureBytes && !this.waitingOn.has(peer)) this.holdSender(from, peer);
+    return 'sent';
+  }
+
+  /** Stops reading from `sender` until `reader` drains; a reader stuck past the limit is closed. */
+  private holdSender(sender: Member, reader: Member): void {
+    sender.port.pause();
+    const timer = this.opts.setTimer(() => {
+      this.leave(reader);
+      reader.port.close(CLOSE_SLOW_READER, 'reader too slow');
+    }, this.opts.stuckReaderMs);
+    this.waitingOn.set(reader, { sender, timer });
+    reader.port.onDrain(() => {
+      if (this.waitingOn.get(reader)?.sender === sender) this.stopWaiting(reader);
+    });
+  }
+
+  /** Every member, for heartbeats and shutdown. */
+  *members(): Iterable<Member> {
+    for (const link of this.links.values()) {
+      if (link.host) yield link.host;
+      if (link.remote) yield link.remote;
+    }
+  }
+}

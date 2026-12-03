@@ -103,6 +103,27 @@ export async function passwordSession(user) {
   return { userId: session.userId, sessionSecret: session.secret };
 }
 
+/**
+ * A JWT for a fresh password session of `user`, as the apps mint one for the relay. `durationSeconds`
+ * is 1 to 3600 (Appwrite's default is 900). Returns { jwt, userId, sessionSecret }.
+ */
+export async function userJwt(user, { durationSeconds } = {}) {
+  const { userId, sessionSecret } = await passwordSession(user);
+  return { userId, sessionSecret, jwt: await jwtForSession(sessionSecret, { durationSeconds }) };
+}
+
+/** Another JWT from an existing session secret. */
+export async function jwtForSession(sessionSecret, { durationSeconds } = {}) {
+  const env = stackEnv();
+  const res = await fetch(`${env.APPWRITE_ENDPOINT}/account/jwts`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-appwrite-project': env.APPWRITE_PROJECT_ID, 'x-appwrite-session': sessionSecret },
+    body: JSON.stringify(durationSeconds === undefined ? {} : { duration: durationSeconds }),
+  });
+  if (!res.ok) throw new Error(`Could not mint a JWT (HTTP ${res.status})`);
+  return (await res.json()).jwt;
+}
+
 /** Ends every session of a user on the server, as "sign out everywhere" or an admin would. */
 export async function endSessions(userId) {
   await new Users(adminClient()).deleteSessions({ userId });
