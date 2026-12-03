@@ -5,6 +5,9 @@ import {
 } from "../../lib/icons";
 import { Button, Callout, Dialog, FormField, IconButton, TextInput } from "../ui";
 import { ResultSummary, WorkingState } from "./TransferStates";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import ImportTargetField from "../import/ImportTargetField";
+import { useImportTarget } from "../import/importTarget";
 
 interface FolderTreeItem {
   id: string;
@@ -45,6 +48,8 @@ export default function VaultImportDialog({ onClose }: Props) {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const target = useImportTarget();
+  const targetChosen = target.vaultId !== null;
 
   const canClose = step !== "importing";
 
@@ -87,10 +92,7 @@ export default function VaultImportDialog({ onClose }: Props) {
     setError(null);
 
     try {
-      const importResult = await invoke<ImportResult>("import_execute_export", {
-        filePath,
-        passphrase,
-      });
+      const importResult = await vaultInvoke<ImportResult>("import_execute_export", { filePath, passphrase }, target.vaultId);
       setResult(importResult);
       setPassphrase("");
       setStep("results");
@@ -98,7 +100,7 @@ export default function VaultImportDialog({ onClose }: Props) {
       setError(err instanceof Error ? err.message : String(err));
       setStep("preview");
     }
-  }, [filePath, passphrase]);
+  }, [filePath, passphrase, target.vaultId]);
 
   // Determine import placement description
   const placementNote = preview
@@ -111,7 +113,7 @@ export default function VaultImportDialog({ onClose }: Props) {
     step === "file" ? (
       <>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={handleDecrypt} disabled={!filePath || !passphrase} loading={loading} loadingLabel="Decrypting...">
+        <Button variant="primary" onClick={handleDecrypt} disabled={!filePath || !passphrase || !targetChosen} loading={loading} loadingLabel="Decrypting...">
           Continue
         </Button>
       </>
@@ -150,6 +152,7 @@ export default function VaultImportDialog({ onClose }: Props) {
     >
       {step === "file" && (
         <div className="space-y-4">
+          <ImportTargetField target={target} />
           <div>
             <label className="block text-label font-semibold text-ink-secondary mb-1">Export File</label>
             <button
@@ -178,7 +181,7 @@ export default function VaultImportDialog({ onClose }: Props) {
               onChange={(e) => setPassphrase(e.target.value)}
               placeholder="Enter the passphrase used during export"
               onKeyDown={(e) => {
-                if (e.key === "Enter" && filePath && passphrase) handleDecrypt();
+                if (e.key === "Enter" && filePath && passphrase && targetChosen) handleDecrypt();
               }}
               trailing={
                 <IconButton

@@ -1,7 +1,7 @@
 // Vault lifecycle, live (docs/MULTI_DEVICE_SYNC.md 4.7, 5.9, 3.2 and the Settings Sync tab):
 // Recently deleted and "Delete permanently", renaming a shared vault and the other device's
-// automatic rebind, making a separate vault, a damaged working copy, the idle auto-lock, and the
-// plan line and devices list on Settings > Sync. Each scenario uses its own folder in the cloud dir.
+// automatic rebind, making a separate vault, a damaged working copy, the idle auto-lock, signing
+// out locking the vault, and the plan line and devices list on Settings > Sync. Each scenario uses its own folder in the cloud dir.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +14,7 @@ import { banners, clickToastAction, toastMark, waitForToast } from '../lib/ui-fo
 import { corruptWorkingCopy, lineageIdOf, makeUserCopy, parkedWorkingCopies, workingCopyPath } from '../lib/vault-files.mjs';
 import { readDeviceSettings, waitForSetting } from '../lib/settings-file.mjs';
 import { bytesContaining, entryStorage, fileSha256, historyPasswordCiphers, storedPasswordCipher, vaultIdentity } from '../lib/vault-inspect.mjs';
+import { connectExternalAgent } from '../lib/external-agents.mjs';
 import { emitLockScreen, idleChecks, renameVaultFromMenu, stubSystemIdle, unlockShownDialog, waitRecentlyDeleted } from '../lib/lifecycle-flows.mjs';
 
 const PW = 'verify-lifecycle-password-1';
@@ -327,6 +328,36 @@ async function idleAutoLock(ctx) {
   await waitLease(ctx, user.email, uuid, 'active', RELEASE_MS);
 }
 
+// ---------- L7: signing out locks the vault ----------
+
+async function signOutLocks(ctx) {
+  const { flows } = ctx;
+  const user = await ctx.createUser('pro');
+  const [a] = await signedIn(ctx, user, ['l7a']);
+  await flows.createVault(a, vaultIn(ctx, 'l7'), PW);
+  const entry = await flows.addEntry(a, { name: 'l7 web server', host: '10.70.7.1' });
+  const uuid = deviceUuid(a);
+  await waitLease(ctx, user.email, uuid, 'active', RELEASE_MS);
+  const agent = await connectExternalAgent(ctx, a);
+  const before = await agent.callToolRaw('entry_list', {});
+  ctx.check(!before.isError && before.text.includes(entry.name), 'signed in: the outside agent lists the entries');
+
+  await flows.signOut(a);
+  ctx.check(!(await ctx.ui.invoke(a, 'vault_is_unlocked')), 'signed out: the vault is locked');
+  ctx.checkEqual((await ctx.ui.invoke(a, 'open_vaults_list'))?.vaults, [], 'signed out: no vault is listed open');
+  const after = await agent.callToolRaw('entry_list', {});
+  ctx.check(after.isError && after.data?.code === 'VAULT_LOCKED', `signed out: the outside agent is refused: ${after.text.slice(0, 200)}`);
+  ctx.check(!after.text.includes(entry.name), 'the refusal carries no vault data');
+  await waitLease(ctx, user.email, uuid, 'released', RELEASE_MS);
+  ctx.step('sign-out locked the vault, released its lease and refused the outside agent');
+
+  await flows.enterLocalMode(a);
+  ctx.checkEqual(await flows.currentScreen(a), 'hub', 'continuing without an account shows the hub, not the vault');
+  ctx.check(!(await ctx.ui.invoke(a, 'vault_is_unlocked')), 'the vault is still locked in local mode');
+  await ctx.shot(a, 'signed-out-locked');
+  await agent.close();
+}
+
 // ---------- L6: Settings > Sync ----------
 
 async function syncTab(ctx) {
@@ -375,6 +406,7 @@ export default {
     { id: 'make-separate-vault', title: 'A same-device copy becomes a separate vault with a new lineage; the original file stays byte-for-byte the same', run: makeSeparateVault },
     { id: 'damaged-working-copy', title: 'A corrupt working copy is parked and rebuilt from the shared file at unlock', run: damagedWorkingCopy },
     { id: 'idle-auto-lock', title: 'The idle auto-lock setting persists; idle time and the screen lock lock the vault and release the lease', run: idleAutoLock },
+    { id: 'sign-out-locks', title: 'Signing out locks the vault: an outside agent is refused and the window shows it locked', run: signOutLocks },
     { id: 'settings-sync-tab', title: 'Settings > Sync shows the plan line, device limit and devices for Free and Pro', run: syncTab },
   ],
 };

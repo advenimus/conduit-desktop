@@ -47,7 +47,7 @@ export const ENTRY_NOT_FOUND_MESSAGE = 'Entry not found';
 const GENERIC_MESSAGE = 'Could not load that. Try again.';
 const PASS_THROUGH: ReadonlySet<string> = new Set([VAULT_LOCKED_MESSAGE, ENTRY_NOT_FOUND_MESSAGE]);
 
-/** The unlocked active vault as the dashboard channels see it. */
+/** An unlocked open vault as the dashboard channels see it. */
 export interface DashboardVault {
   /** Scopes connection history to this vault (never sent by the renderer). */
   readonly key: string;
@@ -57,8 +57,11 @@ export interface DashboardVault {
 }
 
 export interface DashboardDeps {
-  /** null when no vault is unlocked. */
-  activeVault(): DashboardVault | null;
+  /**
+   * The open vault a call names; null (the locked answers) when it is not open and unlocked. An
+   * older caller that names none (undefined) gets the vault in front.
+   */
+  vault(vaultId: unknown): DashboardVault | null;
   /** Opens the store on first use. */
   historyStore(): ConnectionHistoryStore;
   /** The store when this process already opened it, else null. */
@@ -88,6 +91,9 @@ export interface DashboardVaultSource {
 /** The part of AppState the default deps read (tests pass a fake). */
 export interface DashboardAppState {
   readonly vault: DashboardVaultSource;
+  readonly openVaults: {
+    get(id: string): { kind: 'personal' | 'team'; vault: DashboardVaultSource; lockReason: unknown } | null;
+  };
   readonly teamVaultManager: {
     getActiveVault(): DashboardVaultSource | null;
     getActiveVaultId(): string | null;
@@ -118,21 +124,31 @@ export function wrapVault(vault: Pick<DashboardVaultSource, 'listPasswordAges' |
 }
 
 /** A sync-blocked (soft-locked) personal vault reads as locked: peekVaultId throws VaultLockedError. */
+function dashboardVault(vault: DashboardVaultSource, teamVaultId: string | null): DashboardVault | null {
+  if (!vault.isUnlocked()) return null;
+  try {
+    const vaultId = teamVaultId ? null : vault.peekVaultId();
+    return wrapVault(vault, historyVaultKey({ teamVaultId, vaultId, vaultPath: vault.getFilePath() }));
+  } catch (err) {
+    if (err instanceof VaultLockedError) return null;
+    throw err;
+  }
+}
+
+function namedDashboardVault(state: DashboardAppState, vaultId: unknown): DashboardVault | null {
+  if (typeof vaultId !== 'string') return null;
+  const open = state.openVaults.get(vaultId);
+  if (open === null || open.lockReason !== null) return null;
+  return dashboardVault(open.vault, open.kind === 'team' ? vaultId : null);
+}
+
 export function defaultDeps(state: DashboardAppState = AppState.getInstance()): DashboardDeps {
   let store: ConnectionHistoryStore | null = null;
   return {
-    activeVault: () => {
+    vault: (vaultId) => {
+      if (vaultId !== undefined) return namedDashboardVault(state, vaultId);
       const team = state.teamVaultManager.getActiveVault();
-      const vault = team ?? state.vault;
-      if (!vault.isUnlocked()) return null;
-      try {
-        const teamVaultId = team ? state.teamVaultManager.getActiveVaultId() : null;
-        const vaultId = teamVaultId ? null : vault.peekVaultId();
-        return wrapVault(vault, historyVaultKey({ teamVaultId, vaultId, vaultPath: vault.getFilePath() }));
-      } catch (err) {
-        if (err instanceof VaultLockedError) return null;
-        throw err;
-      }
+      return dashboardVault(team ?? state.vault, team ? state.teamVaultManager.getActiveVaultId() : null);
     },
     historyStore: () => {
       store ??= ConnectionHistoryStore.open(path.join(getDataDir(), HISTORY_FILE_NAME));
@@ -172,7 +188,7 @@ export function registerDashboardHandlers(deps: DashboardDeps = defaultDeps(), i
 
   on(DASHBOARD_CHANNELS.historyStart, (a): HistoryStartResponse => {
     const { entryId, protocol } = parseHistoryStart(a);
-    const vault = deps.activeVault();
+    const vault = deps.vault(a.vaultId);
     if (vault === null) return null;
     return { id: deps.historyStore().start(vault.key, entryId, protocol) };
   });
@@ -184,18 +200,18 @@ export function registerDashboardHandlers(deps: DashboardDeps = defaultDeps(), i
 
   on(DASHBOARD_CHANNELS.historyRecent, (a): RecentConnection[] => {
     const limit = clampLimit(a.limit, HISTORY_RECENT_DEFAULT, HISTORY_RECENT_MAX);
-    const vault = deps.activeVault();
+    const vault = deps.vault(a.vaultId);
     return vault === null ? [] : deps.historyStore().recent(vault.key, limit);
   });
 
   on(DASHBOARD_CHANNELS.historyForEntry, (a): ConnectionHistoryEvent[] => {
     const { entryId, limit } = parseHistoryForEntry(a, HISTORY_ENTRY_DEFAULT, HISTORY_ENTRY_MAX);
-    const vault = deps.activeVault();
+    const vault = deps.vault(a.vaultId);
     return vault === null ? [] : deps.historyStore().forEntry(vault.key, entryId, limit);
   });
 
-  on(DASHBOARD_CHANNELS.historyClear, (): HistoryClearResponse => {
-    const vault = deps.activeVault();
+  on(DASHBOARD_CHANNELS.historyClear, (a): HistoryClearResponse => {
+    const vault = deps.vault(a.vaultId);
     return { deleted: vault === null ? 0 : deps.historyStore().clear(vault.key) };
   });
 
@@ -203,17 +219,17 @@ export function registerDashboardHandlers(deps: DashboardDeps = defaultDeps(), i
     interrupted: deps.historyStore().interruptOpenRows(),
   }));
 
-  on(DASHBOARD_CHANNELS.passwordAges, (): PasswordAgeItem[] => deps.activeVault()?.listPasswordAges() ?? []);
+  on(DASHBOARD_CHANNELS.passwordAges, (a): PasswordAgeItem[] => deps.vault(a.vaultId)?.listPasswordAges() ?? []);
 
   on(DASHBOARD_CHANNELS.aiActivity, async (a): Promise<AiActivityResponse> => {
     const limit = clampLimit(a.limit, AI_ACTIVITY_DEFAULT, AI_ACTIVITY_MAX);
-    if (deps.activeVault() === null) return { items: [], logFound: false };
+    if (deps.vault(a.vaultId) === null) return { items: [], logFound: false };
     return deps.aiActivity(limit);
   });
 
   on(DASHBOARD_CHANNELS.reachabilityCheck, (a): Promise<ReachabilityResult> => {
     const { entryId } = parseReachability(a);
-    const vault = deps.activeVault();
+    const vault = deps.vault(a.vaultId);
     if (vault === null) throw new Error(VAULT_LOCKED_MESSAGE);
     return deps.reachability.check(vault.entryForCheck(entryId));
   });

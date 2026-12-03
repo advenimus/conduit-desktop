@@ -36,6 +36,9 @@ export const securityParts = [
   'electron/services/personal-open-vault.ts',
   'electron/services/vault/vault-backup-set.ts',
   'electron/services/vault/restore-target.ts',
+  'electron/ipc/named-vault.ts',
+  'electron/ipc/sign-out-lock.ts',
+  'electron/ipc/sign-out-flow.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

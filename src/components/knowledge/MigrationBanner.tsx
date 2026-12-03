@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { invoke } from "../../lib/electron";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 import { errorText } from "../../lib/errorText";
 import { migrationSuggestion } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
@@ -20,7 +20,7 @@ export default function MigrationBanner({ entry, ownArticles }: { entry: EntryMe
   const run = async (command: string, args: Record<string, unknown>, done?: (n: number) => string) => {
     setBusy(true);
     try {
-      const n = await invoke<number>(command, args);
+      const n = await vaultInvoke<number>(command, args);
       await loadAll();
       if (done) toast.success(done(n));
     } catch (err) {

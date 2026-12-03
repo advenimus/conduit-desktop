@@ -8,6 +8,7 @@ vi.mock("../../../lib/electron", () => ({
 
 const { useEntryStore } = await import("../../../stores/entryStore");
 const { useSessionStore } = await import("../../../stores/sessionStore");
+const { useVaultStore } = await import("../../../stores/vaultStore");
 const { useArticleTabsStore } = await import("../../../stores/articleTabsStore");
 const { invoke } = await import("../../../lib/electron");
 const { default: KnowledgePanel } = await import("../KnowledgePanel");
@@ -52,6 +53,7 @@ beforeEach(() => {
       loadAll: vi.fn(async () => undefined),
     });
     useSessionStore.setState({ sessions: [] } as never);
+    useVaultStore.setState({ openVaults: [{ id: "lin-A", kind: "personal", name: null, teamId: null, unlocked: true, lockedReason: null }], activeVaultId: "lin-A" });
   });
 });
 
@@ -131,7 +133,7 @@ describe("ReviewChangesDialog", () => {
     expect(screen.getByText("restart nginx")).toBeInTheDocument();
     expect(screen.getByText("reload nginx")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("kb_undo", { id: "k2" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("kb_undo", { id: "k2", vaultId: "lin-A" }));
     expect(onClose).toHaveBeenCalled();
   });
 

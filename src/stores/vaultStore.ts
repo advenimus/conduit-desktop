@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
+import { vaultInvoke } from "../lib/vaultInvoke";
 import type { CredentialMeta, CredentialDto } from "../types/credential";
 import { useTeamStore } from "./teamStore";
 import { useEntryStore } from "./entryStore";
@@ -491,7 +492,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
 
   loadCredentials: async () => {
     try {
-      const credentials = await invoke<CredentialMeta[]>("credential_list");
+      const credentials = await vaultInvoke<CredentialMeta[]>("credential_list");
       set({ credentials });
     } catch (err) {
       console.error("Failed to load credentials:", err);
@@ -499,13 +500,13 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   },
 
   getCredential: async (id: string) => {
-    return await invoke<CredentialDto>("credential_get", { id });
+    return await vaultInvoke<CredentialDto>("credential_get", { id });
   },
 
   createCredential: async (params) => {
     set({ error: null });
     try {
-      const credential = await invoke<CredentialMeta>("credential_create", {
+      const credential = await vaultInvoke<CredentialMeta>("credential_create", {
         name: params.name,
         username: params.username || null,
         password: params.password || null,
@@ -538,7 +539,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   updateCredential: async (id, params) => {
     set({ error: null });
     try {
-      const credential = await invoke<CredentialMeta>("credential_update", {
+      const credential = await vaultInvoke<CredentialMeta>("credential_update", {
         id,
         name: params.name,
         username: params.username !== undefined ? params.username : undefined,
@@ -578,7 +579,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   deleteCredential: async (id: string) => {
     set({ error: null });
     try {
-      await invoke("credential_delete", { id });
+      await vaultInvoke("credential_delete", { id });
       await get().loadCredentials();
     } catch (err) {
       const msg =
