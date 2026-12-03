@@ -87,7 +87,7 @@ function fakeState() {
     rdpManager: {
       create: () => {
         connects.push('rdp');
-        return { setWindow: () => undefined, connect: async () => undefined, getDimensions: () => ({ width: 1, height: 1 }) };
+        return { connect: async () => undefined, getDimensions: () => ({ width: 1, height: 1 }) };
       },
     },
     vncManager: {

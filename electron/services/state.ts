@@ -212,7 +212,7 @@ export class AppState {
     this.chatStore = new ChatStore(path.join(this.getDataDir(), 'conduit-chat.db'));
     this.terminalManager = new TerminalManager(getMainWindow);
     this.webManager = new WebSessionManager(getMainWindow);
-    this.rdpManager = new RdpSessionManager();
+    this.rdpManager = new RdpSessionManager(getMainWindow);
     this.vncManager = new VncSessionManager();
     this.engineManager = new EngineManager();
     this.approvalQueue = new ApprovalQueue();
