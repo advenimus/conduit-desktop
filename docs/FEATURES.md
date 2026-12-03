@@ -258,6 +258,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Settings > Security tab with Quick Unlock toggle (macOS only)
 - Auto-updates stored password on vault password change
 - Stored per vault identity (lineage), with the old per-path key as a fallback, so a synced vault keeps Quick Unlock after a rename or move
+- With several vaults open, Touch ID opens only the vault the unlock screen shows, with that vault's own stored password; turning Quick Unlock on stores the password of the vault in front only
 - A stored password made stale by a password change on another device is removed, and the user is asked for the new password
 - Cleans up biometric data when removing vaults from recents (both the vault-identity key and the old per-path key); "Clear All" removes every stored entry
 - Team vaults excluded (VEK-based, no master password)
@@ -266,20 +267,23 @@ A structured memory that agents and the user build up about every asset. Data co
 
 ### Startup Vault and Automatic Unlock
 - **Open at startup** (Settings > General): show the Vault Hub, one personal vault or one team vault when Conduit starts. "Last team vault used" (team members) keeps the old rule: reconnect to the last team vault used
+- **Several vaults at start**: "Open at Startup" in a vault's right-click menu (Vault Hub or vault menu) adds it beside the others; "Stop Opening at Startup" removes only that vault. Settings > General then shows how many open and which; picking one vault there replaces the list
+- At start, every vault with a saved unlock opens by itself, one after another, then team vaults, then each vault without one shows its own unlock prompt, one at a time (Touch ID starts by itself when Quick Unlock is on for that vault). The first vault that opened comes to front. A missing file is named in a toast and the others still open
 - A personal startup vault goes straight to its unlock prompt; Touch ID starts by itself when Quick Unlock is on
-- **Unlock automatically at startup** (checkbox in the unlock dialog, or Settings > Security): the startup vault opens with no password
+- **Unlock automatically at startup** (checkbox in the unlock dialog, or Settings > Security): that vault opens at start with no password, and joins the startup vaults if it was not one
   - Turning it on needs the master password or Touch ID at that moment and shows a warning first
   - The master password is sealed with the operating system's secret store (macOS Keychain, Windows DPAPI, GNOME Keyring or KWallet on Linux), keyed by vault identity (lineage) and tied to the Conduit account that turned it on; never in settings.json. The folder is `{dataDir}/auto-unlock/` on macOS and Linux (excluded from Time Machine) and under `%LOCALAPPDATA%` on Windows (never roams)
   - Not offered, and never re-saved, when the secret store is missing, or on Linux without a real keyring (`basic_text`)
-  - At most one vault per computer: choosing another startup vault turns it off for the old one
-  - Runs once per start, and when the window opens again after being closed while an automatically opened vault was open; after Lock, the idle lock or the screen lock, the password or Touch ID is needed until Conduit starts again
+  - Per vault: each startup vault keeps its own saved unlock. Turning it on for one vault leaves the others; turning it off, a stale password, Stop Opening at Startup, Remove from Recents, release or Make my own copy forget only that vault's. Choosing a single startup vault in Settings forgets the saved unlocks of the vaults that stop opening
+  - A setting from before several vaults could open (one startup vault, or the Vault Hub) keeps its form on disk and opens exactly as before
+  - Runs once per start, and when the window opens again after being closed while an automatically opened vault was open (only the vaults that opened by themselves and were not locked since open again); after Lock, the idle lock or the screen lock, the password or Touch ID is needed until Conduit starts again
   - Never takes over: every device limit, ownership, sign-in and update check shows its normal dialog; Cancel there goes to the Vault Hub
   - A saved password that no longer works (changed on another device) is deleted at once; the normal prompt shows with a note and a checkbox to save the new one
   - Re-saved after a password change on this device or learned through sync; follows renames and moves
-  - Turned off by Remove from Recents, Clear All, Sign Out, any change of signed-in account, releasing the vault and Make my own copy (the copy becomes the startup vault)
+  - Turned off by Remove from Recents, Clear All, Sign Out, any change of signed-in account (these two forget every vault's), releasing the vault and Make my own copy (the copy takes the vault's place among the startup vaults)
   - After an automatic unlock, external agents can use the vault at once if "Allow external agents" is on, under the external agent approval mode; with it off they stay refused
   - A small open-lock icon beside the vault name while it is on, a short toast after each automatic open, and a "Startup" badge with the same icon in the Vault Hub
-  - Hold Shift (or Option on a Mac) as Conduit starts, click "Go to Vault Hub" on the opening screen, or start with `--no-startup-vault` to skip it once
+  - Hold Shift (or Option on a Mac) as Conduit starts, click "Go to Vault Hub" on the opening screen, or start with `--no-startup-vault` to skip it once (every startup vault still to open is skipped)
   - All plans; desktop only (iOS already reopens with Face ID). Uninstalling Conduit leaves the data folder, and the sealed entry, in place
 - Packaged builds turn off the Electron debugger and `NODE_OPTIONS` fuses and require an integrity-checked `app.asar`, so another program cannot run Conduit's signed binary to read the secret store
 

@@ -223,7 +223,7 @@ describe('choosing the startup vaults one by one', () => {
     fakeState.currentMasterPassword = 'work-typed';
     fakeState.backupVault = { other: true };
     try {
-      await expect(call('auto_unlock_enable', { proof: { kind: 'password', password: 'work-typed' } })).rejects.toThrow('Unlock a personal vault first.');
+      await expect(call('auto_unlock_enable', { proof: { kind: 'password', password: 'work-typed' } })).rejects.toThrow('Unlock the vault again to turn this on.');
     } finally {
       fakeState.backupVault = fakeState.vault;
     }

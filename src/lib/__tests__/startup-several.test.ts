@@ -110,6 +110,19 @@ describe("several vaults set to open at start", () => {
     await run;
   });
 
+  it("a team vault that cannot open (offline, or team access removed) says so, and the other vaults still open", async () => {
+    replies.vault_startup_plan = () => ({ kind: "several", steps: [auto(WORK, "Work", "L1"), { kind: "team", teamVaultId: "t1" }, prompt(HOME, "Home", "L2")], missing: [] });
+    useAuthStore.setState({ isTeamMember: true, authMode: "cached" });
+    const run = runStartupVault();
+    await tick();
+    expect(useVaultStore.getState().autoConnectError).toMatch(/offline/);
+    expect(unlockRequests).toEqual([HOME]);
+    startupPromptClosed();
+    await run;
+    expect(log.filter((l) => l.startsWith("auto:"))).toEqual(["auto:L1"]);
+    expect(useVaultStore.getState().showVaultHub).toBe(false);
+  });
+
   it("a missing vault is named; the others still open", async () => {
     replies.vault_startup_plan = () => ({ kind: "several", steps: [auto(HOME, "Home", "L2")], missing: [{ fileName: "Work.conduit", path: WORK }] });
     await runStartupVault();

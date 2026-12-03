@@ -34,6 +34,10 @@ describe('the startup vaults setting', () => {
     expect(parseStartupVaults([HOME, { ...WORK, lineageId: 'L2' }])).toEqual([HOME]);
     expect(parseStartupVaults([{ kind: 'hub' }, { kind: 'personal', path: 'rel.conduit' }, 'x', WORK])).toEqual([WORK]);
     expect(parseStartupVaults([])).toEqual([]);
+    const otherTeam = { kind: 'team' as const, teamVaultId: 't2' };
+    const unsaved = { kind: 'personal' as const, path: '/v/A.conduit', lineageId: null };
+    const alsoUnsaved = { kind: 'personal' as const, path: '/v/B.conduit', lineageId: null };
+    expect(parseStartupVaults([TEAM, WORK, otherTeam, unsaved, alsoUnsaved])).toEqual([TEAM, WORK, otherTeam, unsaved, alsoUnsaved]);
   });
 
   it('writes the one-vault forms for none or one vault, so a setting from before reads back the same', () => {
@@ -155,7 +159,7 @@ describe('the start plan with several vaults', () => {
       plan: { kind: 'personal', path: WORK.path, name: 'Work', auto: true },
       autoVaultIds: ['L1'],
     });
-    expect(plan({ startup: [WORK, TEAM], facts: { [WORK.path]: { alreadyOpen: true } }, openTeams: ['t1'] }).plan).toEqual({ kind: 'hub' });
+    expect(plan({ startup: [WORK, TEAM], facts: { [WORK.path]: { alreadyOpen: true } }, openTeams: ['t1'] })).toEqual({ plan: { kind: 'hub' }, autoVaultIds: [] });
   });
 
   it('the escape hatch skips them all', () => {

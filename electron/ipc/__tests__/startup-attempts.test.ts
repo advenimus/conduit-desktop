@@ -14,6 +14,7 @@ function begun(ids: string[]) {
 describe('the start and its automatic tries, per vault', () => {
   it('plans once per start', () => {
     const a = new StartupAttempts(now);
+    expect([a.plannedId(null), a.attemptFor(null)]).toEqual([null, null]);
     expect(a.consume()).toEqual({ rearmed: null });
     expect(a.consume()).toBeNull();
   });
@@ -44,6 +45,11 @@ describe('the start and its automatic tries, per vault', () => {
     expect(['A', 'B', 'C', 'D'].map((id) => a.attemptFor(id)?.attemptKind())).toEqual([null, null, null, 'retry']);
     a.finish();
     expect(a.attemptFor('D')?.attemptKind()).toBeNull();
+    expect(() => {
+      a.finish('Z');
+      a.userUnlocked('Z');
+      a.locked(true, ['Z']);
+    }).not.toThrow();
   });
 });
 

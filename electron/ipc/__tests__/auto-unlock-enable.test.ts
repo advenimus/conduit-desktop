@@ -86,6 +86,12 @@ describe('several vaults with a saved unlock', () => {
     expect(w.keeps).toEqual([['L2', 'L3']]);
     expect(w.startup).toEqual({ kind: 'personal', path: '/v/Work.conduit', lineageId: 'L1' });
   });
+
+  it('the vault in front is open but the password held is another vault\'s: asks to unlock it again and seals nothing', async () => {
+    const d = { ...deps(), masterPassword: () => null };
+    await expect(enableAutoUnlock(d, { kind: 'password', password: 'held-pw' })).rejects.toThrow(PROOF_EXPIRED_MESSAGE);
+    expect(w.sealed).toEqual([]);
+  });
 });
 
 describe('auto_unlock_enable proofs (spec 5.4)', () => {

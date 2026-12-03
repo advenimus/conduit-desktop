@@ -99,7 +99,7 @@ describe('Touch ID per vault', () => {
     expect(stored.get('lineage:L2')).toBe('home-pw');
     stored.delete('lineage:L2');
     fakeState.backupVault = { another: 'vault' };
-    await expect(call('biometric_enable')).rejects.toThrow('Vault must be unlocked');
+    await expect(call('biometric_enable')).rejects.toThrow('Unlock this vault again');
     expect(stored.has('lineage:L2')).toBe(false);
   });
 });
