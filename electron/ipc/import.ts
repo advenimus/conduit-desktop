@@ -34,7 +34,7 @@ export function registerImportHandlers(): void {
       _e,
       args: { filePath: string; vaultId?: unknown },
     ): Promise<ImportPreviewEntry[]> => {
-      const vault = vaultFor(state, args, 'import_parse_rdm').vault;
+      const vault = vaultFor(state, args).vault;
       const rawEntries = parseRdmFile(args.filePath);
       const entries = mapToPreviewEntries(rawEntries);
 
@@ -59,7 +59,7 @@ export function registerImportHandlers(): void {
         vaultId?: unknown;
       },
     ): Promise<ImportResult> => {
-      const vault = vaultFor(state, args, 'import_execute_rdm').vault;
+      const vault = vaultFor(state, args).vault;
       if (!vault.isUnlocked()) {
         throw new Error('Vault must be unlocked to import');
       }

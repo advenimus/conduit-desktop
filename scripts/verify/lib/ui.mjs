@@ -21,18 +21,29 @@ function evaluate(device, fn, arg, { timeoutMs = DEFAULT_TIMEOUT_MS, label = 'pa
   return withTimeout(device.page.evaluate(fn, arg), timeoutMs, `${device.name}: ${label}`);
 }
 
-/** Calls an IPC channel like the renderer does. Resolves {ok, value} or {ok: false, error}. */
+/** Channels that act on one vault's data and name it by `vaultId`, as the renderer's vaultInvoke sends them. */
+const VAULT_CHANNEL = /^(entry|folder|credential|secret|kb|password_history|export|import|connection_history|password_age|reachability)_/;
+
+/**
+ * Calls an IPC channel like the renderer does: a vault-data channel names the vault on screen when
+ * the caller names none. Resolves {ok, value} or {ok: false, error}.
+ */
 export function invokeResult(device, channel, args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   return evaluate(
     device,
-    async ({ channel, args }) => {
+    async ({ channel, args, namesVault }) => {
       try {
-        return { ok: true, value: await window.electron.invoke(channel, args) };
+        let sent = args;
+        if (namesVault && !(args && Object.hasOwn(args, 'vaultId'))) {
+          const report = await window.electron.invoke('open_vaults_list');
+          sent = { ...(args ?? {}), vaultId: report?.activeId ?? null };
+        }
+        return { ok: true, value: await window.electron.invoke(channel, sent) };
       } catch (err) {
         return { ok: false, error: String(err?.message ?? err) };
       }
     },
-    { channel, args },
+    { channel, args, namesVault: VAULT_CHANNEL.test(channel) },
     { timeoutMs, label: `invoke ${channel}` },
   );
 }

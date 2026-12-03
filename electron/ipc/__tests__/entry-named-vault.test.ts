@@ -113,12 +113,10 @@ describe('the connection limit counts the named vault', () => {
   });
 });
 
-describe('an older caller that names no vault', () => {
-  it('still reaches the vault in front', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+describe('a caller that names no vault', () => {
+  it('is refused and reaches no vault, not even the one in front', async () => {
+    await expect(invoke('entry_get', { id: 'e1' })).rejects.toThrow(NO_VAULT_NAMED_MESSAGE);
 
-    await invoke('entry_get', { id: 'e1' });
-
-    expect(touched(state.log)).toEqual(['T']);
+    expect(touched(state.log)).toEqual([]);
   });
 });

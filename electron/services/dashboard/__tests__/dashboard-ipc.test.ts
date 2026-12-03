@@ -227,13 +227,14 @@ describe('defaultDeps and wrapVault', () => {
     };
   }
 
-  function appState(personal: FakeVault, team: FakeVault | null = null, teamId: string | null = null) {
+  function appState(personal: FakeVault | null = null) {
     const openVaults = new OpenVaultRegistry<FakeVault>();
-    return { vault: personal, openVaults, teamVaultManager: { getActiveVault: () => team, getActiveVaultId: () => teamId } };
+    if (personal !== null) openVaults.open({ id: 'lin-A', kind: 'personal', vault: personal });
+    return { openVaults };
   }
 
   it('keys a named personal vault by its own vault id, though a team vault is in front', () => {
-    const state = appState(vault(), vault({ peekVaultId: () => 'team-file-id' }), 'tv-9');
+    const state = appState();
     state.openVaults.open({ id: 'lin-B', kind: 'personal', vault: vault({ peekVaultId: () => 'vid-B' }) });
     state.openVaults.open({ id: 'tv-9', kind: 'team', vault: vault(), teamId: 't-1' });
     expect(defaultDeps(state).vault('lin-B')?.key).toBe('vault:vid-B');
@@ -260,27 +261,32 @@ describe('defaultDeps and wrapVault', () => {
     expect(defaultDeps(state).vault('lin-C')).toBeNull();
   });
 
+  it('gives null (the locked answers) for a caller that names no vault, though one is open and in front', () => {
+    expect(defaultDeps(appState(vault())).vault(undefined)).toBeNull();
+  });
+
   it('keys a personal vault by its vault id, else by its path', () => {
-    expect(defaultDeps(appState(vault())).vault(undefined)?.key).toBe('vault:vid-1');
-    const byPath = defaultDeps(appState(vault({ peekVaultId: () => null }))).vault(undefined)?.key;
+    expect(defaultDeps(appState(vault())).vault('lin-A')?.key).toBe('vault:vid-1');
+    const byPath = defaultDeps(appState(vault({ peekVaultId: () => null }))).vault('lin-A')?.key;
     expect(byPath).toMatch(/^path:[0-9a-f]{32}$/);
   });
 
-  it('keys the active team vault by its team vault id and never peeks its vault id', () => {
+  it('keys a team vault by its team vault id and never peeks its vault id', () => {
     const peek = vi.fn(() => 'should-not-read');
-    const deps = defaultDeps(appState(vault(), vault({ peekVaultId: peek }), 'tv-9'));
-    expect(deps.vault(undefined)?.key).toBe('team:tv-9');
+    const state = appState();
+    state.openVaults.open({ id: 'tv-9', kind: 'team', vault: vault({ peekVaultId: peek }), teamId: 't-1' });
+    expect(defaultDeps(state).vault('tv-9')?.key).toBe('team:tv-9');
     expect(peek).not.toHaveBeenCalled();
   });
 
   it('gives null for a locked vault and for a sync-blocked one', () => {
-    expect(defaultDeps(appState(vault({ isUnlocked: () => false }))).vault(undefined)).toBeNull();
+    expect(defaultDeps(appState(vault({ isUnlocked: () => false }))).vault('lin-A')).toBeNull();
     const blocked = vault({
       peekVaultId: () => {
         throw new VaultLockedError();
       },
     });
-    expect(defaultDeps(appState(blocked)).vault(undefined)).toBeNull();
+    expect(defaultDeps(appState(blocked)).vault('lin-A')).toBeNull();
   });
 
   it('rethrows other errors from reading the vault id', () => {
@@ -289,7 +295,7 @@ describe('defaultDeps and wrapVault', () => {
         throw new Error('disk');
       },
     });
-    expect(() => defaultDeps(appState(broken)).vault(undefined)).toThrow('disk');
+    expect(() => defaultDeps(appState(broken)).vault('lin-A')).toThrow('disk');
   });
 
   it('maps entry lookups: locked gives Vault is locked, anything else Entry not found', () => {

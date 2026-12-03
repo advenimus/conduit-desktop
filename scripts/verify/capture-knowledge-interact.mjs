@@ -9,7 +9,7 @@ import { launchInMode } from './lib/restyle-flows.mjs';
 import { createVault, enterLocalMode, refreshEntries, waitForScreen } from './lib/flows.mjs';
 import { clickInTopDialog, setSidebar, vaultPath, withStores } from './lib/restyle-data.mjs';
 import { captureWindow } from './lib/window-capture.mjs';
-import { clickSelector, clickText, invoke, mainEval, sleep, typeInto, waitFor, waitForText } from './lib/ui.mjs';
+import { clickSelector, clickText, invoke, invokeResult, mainEval, sleep, typeInto, waitFor, waitForText } from './lib/ui.mjs';
 
 const OUT = path.resolve(process.argv[2] ?? '.verify/knowledge/interact');
 const log = (m) => console.log(`[kb] ${m}`);
@@ -98,7 +98,7 @@ async function flow(ctx, d) {
   await shot(d, 'unused-secret-banner');
   await waitFor(() => clickVisible(d, '[role=status] button', 'Clean up'), { timeoutMs: 10_000, label: 'Clean up' });
   await clickInTopDialog(d, 'Delete');
-  const gone = await waitFor(() => d.page.evaluate((id) => window.electron.invoke('entry_get', { id }).then(() => false, () => true), secretId), { timeoutMs: 10_000, label: 'secret deleted' }).catch(() => false);
+  const gone = await waitFor(() => invokeResult(d, 'entry_get', { id: secretId }).then((r) => !r.ok), { timeoutMs: 10_000, label: 'secret deleted' }).catch(() => false);
   check(gone, 'Clean up deleted the unused secret');
 
   // 5. An agent edit, reviewed and undone in the article view.

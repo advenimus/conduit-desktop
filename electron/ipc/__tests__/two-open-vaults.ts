@@ -65,8 +65,6 @@ export function twoOpenVaults() {
     team,
     recordAuditEvent,
     openVaults,
-    vault: personal,
-    getActiveVault: () => team,
     getMainWindow: () => null,
     teamVaultManager: { getActiveVaultId: () => TEAM_ID, getActiveTeamId: () => TEAM },
     teamService: { recordAuditEvent },

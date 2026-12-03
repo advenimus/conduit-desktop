@@ -13,12 +13,12 @@ export function registerFolderHandlers(): void {
 
   // ── folder_list ──────────────────────────────────────────────
   ipcMain.handle('folder_list', async (_e, args?: Named<object>) => {
-    return listedVault(state, args, 'folder_list')?.listFolders() ?? [];
+    return listedVault(state, args)?.listFolders() ?? [];
   });
 
   // ── folder_create ────────────────────────────────────────────
   ipcMain.handle('folder_create', async (_e, args: Named<{ name: string; parent_id?: string | null; icon?: string | null; color?: string | null }>) => {
-    const target = vaultFor(state, args, 'folder_create');
+    const target = vaultFor(state, args);
     const folder = target.vault.createFolder({
       name: args.name,
       parent_id: args.parent_id,
@@ -44,7 +44,7 @@ export function registerFolderHandlers(): void {
     icon?: string | null;
     color?: string | null;
   }>) => {
-    const target = vaultFor(state, args, 'folder_update');
+    const target = vaultFor(state, args);
     const { id, vaultId: _vaultId, ...input } = args;
 
     let previousName: string | undefined;
@@ -66,7 +66,7 @@ export function registerFolderHandlers(): void {
 
   // ── folder_delete ────────────────────────────────────────────
   ipcMain.handle('folder_delete', async (_e, args: Named<{ id: string }>) => {
-    const target = vaultFor(state, args, 'folder_delete');
+    const target = vaultFor(state, args);
     let folderName: string | undefined;
     try { folderName = target.vault.listFolders().find(f => f.id === args.id)?.name; } catch {}
 
@@ -80,7 +80,7 @@ export function registerFolderHandlers(): void {
 
   // ── folder_move ──────────────────────────────────────────────
   ipcMain.handle('folder_move', async (_e, args: Named<{ id: string; parent_id: string | null }>) => {
-    const target = vaultFor(state, args, 'folder_move');
+    const target = vaultFor(state, args);
     let folderMeta: { name?: string; parent_id?: string | null } = {};
     try {
       const f = target.vault.listFolders().find(f => f.id === args.id);
