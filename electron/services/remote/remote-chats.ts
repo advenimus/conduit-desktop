@@ -5,6 +5,7 @@
  * whole, no pictures.
  */
 
+import type { Answer, AnswerResult } from '../approval-queue.js';
 import type { ChatEvent, ChatProvider } from '../chats/chat-events.js';
 import type { RemoteChatStart } from './remote-request.js';
 
@@ -26,7 +27,7 @@ export interface RemoteChatRow {
   readonly ranLate: boolean;
 }
 
-/** A question waiting on the user, as the phone shows it in Needs you. Answering it is not part of this link yet. */
+/** A question waiting on the user, as the phone shows it in Needs you. */
 export interface RemoteQuestion {
   readonly requestId: string;
   readonly kind: 'normal' | 'always_ask';
@@ -37,6 +38,8 @@ export interface RemoteQuestion {
   readonly chat: { readonly id: string; readonly name: string } | null;
   readonly mode: string | null;
   readonly detail: unknown;
+  /** A tag of the exact call asked about, keyed on this computer; an answer from the phone carries it back. */
+  readonly call: string;
 }
 
 export interface RemoteChatList {
@@ -91,4 +94,11 @@ export interface RemoteChats {
   send(chatId: string, text: string): Promise<void>;
   start(start: RemoteChatStart, text: string): Promise<{ chatId: string }>;
   watch(chatId: string): Promise<RemoteChatWatch>;
+  /** One question still waiting on this account; null once it is answered, or when the account cannot see it. */
+  question(requestId: string): Promise<RemoteQuestion | null>;
+  /**
+   * Answers a question through the desktop's own answer path, if the question still waiting under
+   * that id is the exact call `call` names: 'call_changed' when it is not.
+   */
+  answer(requestId: string, call: string, answer: Answer): Promise<AnswerResult | 'call_changed'>;
 }

@@ -20,6 +20,7 @@ import {
 import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, replayedFrameRefused } from '../lib/pairing-scenarios.mjs';
 import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
+import { approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
 
 const NOTHING_WITHIN_MS = 500;
 const SESSION_CLOSE = 4401;
@@ -144,9 +145,6 @@ async function relayRechecksAnExpiredSession(ctx) {
 }
 
 const PENDING = [
-  ['approve-from-the-remote', "The remote approves a question bound to its id, the exact call and an expiry, and the host re-checks all three", 'needs approving from the phone'],
-  ['first-answer-wins', 'An answer from the remote and one at the host: the first wins and the other is told', 'needs approving from the phone'],
-  ['reveal-goes-to-the-agent', 'A reveal approved from the remote goes to the agent, and no password ever reaches the remote', 'needs approving from the phone'],
   ['rewind-from-the-remote', 'A rewind from the remote is applied like one at the host', 'needs rewind from the phone'],
   ['host-needs-unlock-after-restart', 'After a restart the host reports it needs an unlock until someone unlocks it there', 'needs the host states on the remote link'],
   ['host-off-shows-last-seen', 'With the host off the remote gets only its name and when it was last seen, and no chat history', 'needs the host states on the remote link'],
@@ -237,6 +235,24 @@ export default {
       title: 'Removing a phone from another signed-in device cuts its access at once',
       needsBackend: true,
       run: removeFromAnotherDevice,
+    },
+    {
+      id: 'approve-from-the-remote',
+      title: 'The remote approves a question bound to its id, the exact call and an expiry, and the host re-checks all three',
+      needsBackend: true,
+      run: approveFromTheRemote,
+    },
+    {
+      id: 'first-answer-wins',
+      title: 'An answer from the remote and one at the host: the first wins and the other is told',
+      needsBackend: true,
+      run: firstAnswerWins,
+    },
+    {
+      id: 'reveal-goes-to-the-agent',
+      title: 'A reveal approved from the remote needs Face ID or the passcode, goes to the agent, and no password ever reaches the remote',
+      needsBackend: true,
+      run: revealGoesToTheAgent,
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

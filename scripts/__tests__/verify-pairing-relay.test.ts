@@ -66,11 +66,11 @@ describe('the pairing suite', () => {
       ['no-hand-takeover', true],
       ['remove-from-the-host', true],
       ['remove-from-another-device', true],
+      ['approve-from-the-remote', true],
+      ['first-answer-wins', true],
+      ['reveal-goes-to-the-agent', true],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'approve-from-the-remote',
-      'first-answer-wins',
-      'reveal-goes-to-the-agent',
       'rewind-from-the-remote',
       'host-needs-unlock-after-restart',
       'host-off-shows-last-seen',

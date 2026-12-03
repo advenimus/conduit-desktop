@@ -16,6 +16,8 @@ function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeo
     send: vi.fn(async () => {}),
     start: vi.fn(async () => ({ chatId: 'new-chat' })),
     watch: vi.fn(),
+    question: vi.fn(async () => null),
+    answer: vi.fn(async () => 'accepted'),
   } as never;
 }
 
@@ -91,7 +93,7 @@ describe("the host's side of a paired phone's chat link", () => {
     await w.ask('chat.start', { provider: 'claude', text: 'go' });
     w.chats.read.mockRejectedValueOnce(new RemoteChatNotFound());
     await w.ask('chat.read', { chatId: 'gone' });
-    expect(w.logged).toEqual([
+    expect(w.logged).toStrictEqual([
       { remoteName: "Sam's iPhone", request: 'chats.list', chatId: null, result: 'ran', errorCode: null, at: 1005, durationMs: 5 },
       { remoteName: "Sam's iPhone", request: 'chat.send', chatId: 'c1', result: 'ran', errorCode: null, at: 1015, durationMs: 5 },
       { remoteName: "Sam's iPhone", request: 'chat.start', chatId: 'new-chat', result: 'ran', errorCode: null, at: 1025, durationMs: 5 },
@@ -339,5 +341,145 @@ describe('watching a chat from the phone', () => {
     release();
     await pending;
     expect(late.watch.stop).toHaveBeenCalled();
+  });
+});
+
+const QUESTION = {
+  requestId: 'q-1',
+  kind: 'normal' as const,
+  choices: ['once', 'asset_in_chat', 'deny'],
+  vault: { id: 'v1', name: 'Work' },
+  agentName: 'Claude',
+  selfDeclared: false,
+  chat: { id: 'c1', name: 'Fix it' },
+  mode: 'ask_for_changes',
+  detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-1', summary: 'uptime' },
+  call: 'tag-1',
+};
+const ALWAYS = { ...QUESTION, requestId: 'q-2', kind: 'always_ask' as const, choices: ['once', 'deny'], call: 'tag-2', chat: null };
+
+describe('answering a question from the paired phone', () => {
+  async function asked(questions: (typeof QUESTION | typeof ALWAYS)[] = [QUESTION, ALWAYS]) {
+    const w = world();
+    w.chats.list.mockResolvedValue({ chats: [], needsYou: questions });
+    await w.connect();
+    const [reply] = await w.ask('chats.list');
+    const listed = (reply as { result: { needsYou: { requestId: string; offer: { id: string; expiresInMs: number } }[] } }).result.needsYou;
+    const offerOf = (requestId: string) => listed.find((q) => q.requestId === requestId)!.offer.id;
+    return { ...w, listed, offerOf };
+  }
+
+  const reply = (offer: string, over: Record<string, unknown> = {}) => ({ requestId: 'q-1', call: 'tag-1', offer, choice: 'once', ...over });
+
+  it('lists each waiting question with an offer to answer it: ten minutes, or two for an always-ask question', async () => {
+    const w = await asked();
+    expect(w.listed.map((q) => [q.requestId, q.offer.expiresInMs])).toEqual([['q-1', 600_000], ['q-2', 120_000]]);
+    expect(w.listed[0]).toEqual({ ...QUESTION, offer: { id: expect.any(String), expiresInMs: 600_000 } });
+    expect(new Set(w.listed.map((q) => q.offer.id)).size).toBe(2);
+  });
+
+  it('takes one tap on a normal question and answers it through the chats, naming the phone and the choice in the log', async () => {
+    const w = await asked();
+    expect(await w.ask('question.answer', reply(w.offerOf('q-1')), 'a')).toEqual([{ v: 1, re: 'a', ok: true, result: {} }]);
+    expect(w.chats.answer).toHaveBeenCalledWith('q-1', 'tag-1', { choice: 'once' });
+    expect(w.logged.at(-1)).toMatchObject({ remoteName: "Sam's iPhone", request: 'question.answer', chatId: 'c1', result: 'ran', errorCode: null, answer: 'once' });
+  });
+
+  it('refuses an answer naming another question, another call, or an offer it never made, and answers nothing', async () => {
+    const w = await asked();
+    const offer = w.offerOf('q-1');
+    const refused = { code: 'refused', message: 'That answer is not for this question.' };
+    expect(await w.ask('question.answer', reply(offer, { requestId: 'q-2' }), 'x')).toEqual([{ v: 1, re: 'x', ok: false, error: refused }]);
+    expect(await w.ask('question.answer', reply(offer, { call: 'tag-9' }), 'y')).toEqual([{ v: 1, re: 'y', ok: false, error: refused }]);
+    const [stale] = await w.ask('question.answer', reply('made-up'), 'z');
+    expect(stale).toMatchObject({ ok: false, error: { code: 'expired' } });
+    expect(w.chats.answer).not.toHaveBeenCalled();
+    expect(w.logged.slice(-3).map((e) => [e.result, e.errorCode, e.answer])).toEqual([['refused', 'REFUSED', undefined], ['refused', 'REFUSED', undefined], ['refused', 'EXPIRED', undefined]]);
+  });
+
+  it('refuses an answer past its offer’s expiry', async () => {
+    let clock = 0;
+    const w = world();
+    const chats = w.chats;
+    chats.list.mockResolvedValue({ chats: [], needsYou: [QUESTION] });
+    const host = new HostLink(w.link, { chats, send: (f) => w.sent.push(...f), log: () => {}, signedIn: () => true, now: () => clock });
+    await host.receive(w.phone.hello());
+    w.phone.answer(w.take()[0]);
+    const send = async (t: string, args?: Record<string, unknown>) => {
+      for (const f of w.phone.request(t, args).frames) await host.receive(f);
+      return w.phone.read(w.take())[0] as { ok: boolean; result: { needsYou: { offer: { id: string } }[] }; error: { code: string } };
+    };
+    const offer = (await send('chats.list')).result.needsYou[0].offer.id;
+    clock = 599_999;
+    w.chats.answer.mockResolvedValueOnce('not_waiting');
+    expect((await send('question.answer', reply(offer))).error.code).toBe('already_answered');
+    chats.answer.mockClear();
+    clock = 600_000;
+    expect((await send('question.answer', reply(offer))).error.code).toBe('expired');
+    expect(chats.answer).not.toHaveBeenCalled();
+  });
+
+  it('allows an always-ask question only when the phone says the user confirmed it, and takes a Deny without', async () => {
+    const w = await asked();
+    const offer = w.offerOf('q-2');
+    const bound = { requestId: 'q-2', call: 'tag-2', offer };
+    expect(await w.ask('question.answer', { ...bound, choice: 'once' }, 'a')).toEqual([
+      { v: 1, re: 'a', ok: false, error: { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' } },
+    ]);
+    expect(w.chats.answer).not.toHaveBeenCalled();
+    expect(await w.ask('question.answer', { ...bound, choice: 'once', verified: 'biometry' }, 'b')).toMatchObject([{ ok: true }]);
+    expect(await w.ask('question.answer', { ...bound, choice: 'deny', note: 'no' }, 'c')).toMatchObject([{ ok: true }]);
+    expect(w.chats.answer.mock.calls).toEqual([['q-2', 'tag-2', { choice: 'once' }], ['q-2', 'tag-2', { choice: 'deny', note: 'no' }]]);
+    expect(w.logged.at(-1)).toMatchObject({ chatId: null, answer: 'deny' });
+  });
+
+  it('says "Already answered" when the question was answered elsewhere, and names a choice not offered or a changed call', async () => {
+    const w = await asked();
+    const offer = w.offerOf('q-1');
+    w.chats.answer.mockResolvedValueOnce('not_waiting').mockResolvedValueOnce('not_offered').mockResolvedValueOnce('call_changed');
+    expect(await w.ask('question.answer', reply(offer), 'a')).toEqual([{ v: 1, re: 'a', ok: false, error: { code: 'already_answered', message: 'Already answered.' } }]);
+    expect(await w.ask('question.answer', reply(offer), 'b')).toEqual([{ v: 1, re: 'b', ok: false, error: { code: 'bad_request', message: 'That choice is not offered for this question.' } }]);
+    expect(await w.ask('question.answer', reply(offer), 'c')).toEqual([{ v: 1, re: 'c', ok: false, error: { code: 'refused', message: 'That answer is not for this question.' } }]);
+    expect(w.logged.slice(-3).map((e) => [e.result, e.errorCode, e.answer])).toEqual([['refused', 'ALREADY_ANSWERED', undefined], ['refused', 'BAD_REQUEST', undefined], ['refused', 'REFUSED', undefined]]);
+  });
+
+  it('answers once under one id, even after a reconnect, and repeats the first answer', async () => {
+    const w = await asked();
+    const first = await w.ask('question.answer', reply(w.offerOf('q-1')), 'same');
+    await w.connect();
+    expect(await w.ask('question.answer', reply(w.offerOf('q-1')), 'same')).toEqual(first);
+    expect(w.chats.answer).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the offers of one link to that link: another phone’s link cannot use them', async () => {
+    const w = await asked();
+    const offer = w.offerOf('q-1');
+    const other = world();
+    await other.connect();
+    expect(await other.ask('question.answer', reply(offer), 'a')).toMatchObject([{ ok: false, error: { code: 'expired' } }]);
+    expect(other.chats.answer).not.toHaveBeenCalled();
+  });
+
+  it('fetches one question with a fresh offer, or says it was already answered', async () => {
+    const w = await asked();
+    w.chats.question.mockResolvedValueOnce(ALWAYS);
+    const [got] = (await w.ask('question.get', { requestId: 'q-2' }, 'g')) as { result: { offer: { id: string; expiresInMs: number } } }[];
+    expect(got).toEqual({ v: 1, re: 'g', ok: true, result: { ...ALWAYS, offer: { id: expect.any(String), expiresInMs: 120_000 } } });
+    expect(got.result.offer.id).not.toBe(w.offerOf('q-2'));
+    expect(w.chats.question).toHaveBeenCalledWith('q-2');
+    expect(await w.ask('question.answer', { requestId: 'q-2', call: 'tag-2', offer: got.result.offer.id, choice: 'once', verified: 'passcode' })).toMatchObject([{ ok: true }]);
+    w.chats.question.mockResolvedValueOnce(QUESTION);
+    await w.ask('question.get', { requestId: 'q-1' });
+    expect(w.logged.at(-1)).toMatchObject({ request: 'question.get', chatId: 'c1', result: 'ran' });
+    expect(await w.ask('question.get', { requestId: 'q-gone' }, 'h')).toEqual([{ v: 1, re: 'h', ok: false, error: { code: 'already_answered', message: 'Already answered.' } }]);
+  });
+
+  it('answers no question while this computer is signed out', async () => {
+    const w = await asked();
+    w.state.signedIn = false;
+    expect(await w.ask('question.answer', reply(w.offerOf('q-1')))).toMatchObject([{ ok: false, error: { code: 'refused' } }]);
+    expect(await w.ask('question.get', { requestId: 'q-1' })).toMatchObject([{ ok: false, error: { code: 'refused' } }]);
+    expect(w.chats.answer).not.toHaveBeenCalled();
+    expect(w.chats.question).not.toHaveBeenCalled();
   });
 });

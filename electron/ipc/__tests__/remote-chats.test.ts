@@ -16,6 +16,10 @@ const { fakeSecureStore } = await import('../../services/secure-store/__tests__/
 const { createChatSearch } = await import('../../services/chats/chat-search.js');
 const { savedEventTap } = await import('../../services/chats/saved-event-tap.js');
 const { RemoteChatNotFound } = await import('../../services/remote/remote-chats.js');
+const { ApprovalQueue } = await import('../../services/approval-queue.js');
+const { callTagOf } = await import('../../services/remote/remote-approvals.js');
+
+const CALL_KEY = Buffer.alloc(32, 3);
 
 const MINE = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
 const RUNNING = '7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10';
@@ -38,7 +42,7 @@ function question(over: Partial<Question> = {}): Question {
   };
 }
 
-function setup() {
+function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
   const host = {
     start: vi.fn((_provider: string, _options: unknown) => 'new-chat'),
     send: vi.fn(async (_chatId: string, _text: string) => {}),
@@ -68,6 +72,7 @@ function setup() {
   };
   const lastMode = { value: 'full_auto' as unknown };
   const pending: Question[] = [];
+  const answered: [string, unknown][] = [];
   const scrub = { fn: ((text: string) => text.replaceAll('hunter2', '[secret]')) as ((text: string) => string) | null };
   const chat = {
     host,
@@ -86,12 +91,17 @@ function setup() {
   };
   const remote = createRemoteChats({
     chat,
-    questions: () => pending,
+    questions: () => (opts.queue ? opts.queue.listPending() : pending),
+    answer: (requestId, answer) => {
+      answered.push([requestId, answer]);
+      return opts.queue ? opts.queue.answer(requestId, answer) : 'accepted';
+    },
+    callKey: CALL_KEY,
     hostName: () => 'Desk',
     openVaults: () => Object.entries(OPEN_VAULTS).map(([id, name]) => ({ id, name })),
     onSaved,
   });
-  return { host, saved: tap.store, remote, lastMode, pending, scrub, listening };
+  return { host, saved: tap.store, remote, lastMode, pending, answered, scrub, listening };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, events: ChatEvent[], ownerId = 'user-1') {
@@ -133,6 +143,7 @@ describe('the chats a paired phone reaches', () => {
       chat: { id: ASKING, name: 'Fix the web server' },
       mode: 'ask_for_changes',
       detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-1', summary: 'echo [secret]' },
+      call: callTagOf(CALL_KEY, question()),
     });
     s.scrub.fn = () => {
       throw new Error('vault gone');
@@ -267,5 +278,79 @@ describe('the chats a paired phone reaches', () => {
     expect(s.listening.count).toBe(0);
     await s.saved.append(MINE, said('e'));
     expect(got).toHaveLength(3);
+  });
+
+  it('fetches one waiting question as the list shows it, and nothing for one answered or of a chat the account cannot see', async () => {
+    const s = setup();
+    await savedChat(s.saved, ASKING, [said('asking chat')]);
+    s.pending.push(question(), question({ request_id: 'q-3', chat: { id: THEIRS, name: 'not yours' } }), question({ request_id: 'q-4', chat: null }));
+    const listed = (await s.remote.list()).needsYou[0];
+    expect(await s.remote.question('q-1')).toEqual(listed);
+    expect(JSON.stringify(await s.remote.question('q-1'))).not.toContain('hunter2');
+    expect((await s.remote.question('q-4'))?.requestId).toBe('q-4');
+    expect(await s.remote.question('q-3')).toBeNull();
+    expect(await s.remote.question('q-gone')).toBeNull();
+  });
+});
+
+describe('answering a question from a paired phone', () => {
+  const vault = { id: 'lin-work', name: 'Work' };
+  const toolCall = { type: 'tool_call' as const, tool: 'terminal_execute', tool_class: 'act' as const, target: 'web-1', summary: 'uptime' };
+
+  async function asking() {
+    const queue = new ApprovalQueue();
+    const s = setup({ queue });
+    await savedChat(s.saved, ASKING, [said('asking chat')]);
+    const asked = queue.ask({ kind: 'normal', vault, agent_name: 'Claude', detail: toolCall, chat: { id: ASKING, name: 'Fix it' } });
+    const [q] = queue.listPending();
+    return { s, queue, asked, q, call: callTagOf(CALL_KEY, q) };
+  }
+
+  it('answers through the same queue as the desktop, and the asking agent gets the answer', async () => {
+    const { s, asked, q, call } = await asking();
+    expect(await s.remote.answer(q.request_id, call, { choice: 'once' })).toBe('accepted');
+    await expect(asked).resolves.toEqual({ choice: 'once' });
+    expect(s.answered).toEqual([[q.request_id, { choice: 'once' }]]);
+  });
+
+  it('lets the first answer win: once answered at the desktop the phone is told, and the other way round', async () => {
+    const first = await asking();
+    expect(first.queue.answer(first.q.request_id, { choice: 'deny', note: null })).toBe('accepted');
+    expect(await first.s.remote.answer(first.q.request_id, first.call, { choice: 'once' })).toBe('not_waiting');
+    await expect(first.asked).resolves.toEqual({ choice: 'deny', note: null });
+
+    const second = await asking();
+    expect(await second.s.remote.answer(second.q.request_id, second.call, { choice: 'deny', note: 'not now' })).toBe('accepted');
+    expect(second.queue.answer(second.q.request_id, { choice: 'once' })).toBe('not_waiting');
+    expect(await second.s.remote.answer(second.q.request_id, second.call, { choice: 'once' })).toBe('not_waiting');
+    await expect(second.asked).resolves.toEqual({ choice: 'deny', note: 'not now' });
+  });
+
+  it('refuses an answer bound to another call than the one waiting under that id, and leaves the question waiting', async () => {
+    const { s, queue, q } = await asking();
+    const other = callTagOf(CALL_KEY, { ...q, detail: { ...toolCall, summary: 'reboot' } });
+    expect(await s.remote.answer(q.request_id, other, { choice: 'once' })).toBe('call_changed');
+    expect(s.answered).toEqual([]);
+    expect(queue.listPending().map((p) => p.request_id)).toEqual([q.request_id]);
+  });
+
+  it('refuses a choice the question does not offer, as the desktop does', async () => {
+    const queue = new ApprovalQueue();
+    const s = setup({ queue });
+    void queue.ask({ kind: 'always_ask', vault, agent_name: null, detail: toolCall, chat: null });
+    const [q] = queue.listPending();
+    expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'asset_in_chat' })).toBe('not_offered');
+    expect(queue.listPending()).toHaveLength(1);
+  });
+
+  it('does not answer a question of a chat the account cannot see', async () => {
+    const queue = new ApprovalQueue();
+    const s = setup({ queue });
+    await savedChat(s.saved, THEIRS, [said('another account')], 'user-2');
+    void queue.ask({ kind: 'normal', vault, agent_name: 'Claude', detail: toolCall, chat: { id: THEIRS, name: 'theirs' } });
+    const [q] = queue.listPending();
+    expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'once' })).toBe('not_waiting');
+    expect(s.answered).toEqual([]);
+    expect(queue.listPending()).toHaveLength(1);
   });
 });

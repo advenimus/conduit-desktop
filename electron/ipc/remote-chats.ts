@@ -3,7 +3,8 @@
  * checks the provider, approval mode and vault reach the same way and remembers the mode; a message
  * goes to an open chat, or continues a saved one, as it would from the window. Only the signed-in
  * account's chats are seen. Events are those saved: scrubbed of secrets, reply text whole, no pictures.
- * A question waiting on the user is shown with its text scrubbed too; it is answered at the host.
+ * A question waiting on the user is shown with its text scrubbed too, and an answer from the phone
+ * goes through the desktop's own answer path once it names the exact call still waiting.
  */
 
 import type { ChatEvent } from '../services/chats/chat-events.js';
@@ -11,7 +12,8 @@ import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { withoutPictures } from '../services/chats/chat-screenshots.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
-import type { Question } from '../services/approval-queue.js';
+import type { Answer, AnswerResult, Question } from '../services/approval-queue.js';
+import { callTagOf } from '../services/remote/remote-approvals.js';
 import {
   RemoteChatNotFound,
   type RemoteChatActivity,
@@ -26,6 +28,10 @@ export interface RemoteChatsDeps {
   chat: ChatIpcDeps;
   /** Every question waiting on the user now. */
   questions(): readonly Question[];
+  /** The desktop's answer path: the approval queue, where the first answer wins. */
+  answer(requestId: string, answer: Answer): AnswerResult;
+  /** The key the call tags are made with; it never leaves this computer. */
+  callKey: Buffer;
   hostName(): string;
   /** The vaults open now that a chat may be given. */
   openVaults(): ReadonlyArray<{ id: string; name: string }>;
@@ -42,7 +48,7 @@ function mapStrings(value: unknown, change: (text: string) => string): unknown {
   return value;
 }
 
-function remoteQuestion(q: Question, scrub: ((text: string) => string) | null): RemoteQuestion {
+function remoteQuestion(q: Question, scrub: ((text: string) => string) | null, call: string): RemoteQuestion {
   const clean = (text: string) => (scrub ? scrub(maskSecrets(text)) : maskSecrets(text));
   let texts: Pick<RemoteQuestion, 'agentName' | 'detail'> & { chatName: string | null };
   try {
@@ -60,6 +66,7 @@ function remoteQuestion(q: Question, scrub: ((text: string) => string) | null): 
     chat: q.chat ? { id: q.chat.id, name: texts.chatName as string } : null,
     mode: q.mode ?? null,
     detail: texts.detail,
+    call,
   };
 }
 
@@ -71,6 +78,18 @@ function activityOf(item: ChatListItem, questions: number): RemoteChatActivity {
 
 export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
   const { chat } = deps;
+
+  const shown = (q: Question, scrub: ((text: string) => string) | null) => remoteQuestion(q, scrub, callTagOf(deps.callKey, q));
+
+  /** The question waiting under this id, if the account sees it: one of an external agent, or of one of its chats. */
+  async function waiting(requestId: string): Promise<Question | null> {
+    const q = deps.questions().find((p) => p.request_id === requestId);
+    if (!q) return null;
+    if (q.chat === null) return q;
+    const { id } = q.chat;
+    const { chats } = await listChats(chat);
+    return chats.some((c) => c.chatId === id) ? q : null;
+  }
 
   async function visible(chatId: string) {
     const saved = await chat.saved.read(chatId, chat.viewerId(), { pictures: false });
@@ -109,7 +128,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
             ranLate: c.ranLate,
           };
         }),
-        needsYou: pending.filter((q) => q.chat === null || seen.has(q.chat.id)).map((q) => remoteQuestion(q, scrub)),
+        needsYou: pending.filter((q) => q.chat === null || seen.has(q.chat.id)).map((q) => shown(q, scrub)),
       };
     },
 
@@ -144,6 +163,18 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
         throw err;
       }
       return { chatId };
+    },
+
+    async question(requestId) {
+      const q = await waiting(requestId);
+      return q ? shown(q, chat.scrub()) : null;
+    },
+
+    async answer(requestId, call, answer) {
+      const q = await waiting(requestId);
+      if (!q) return 'not_waiting';
+      if (callTagOf(deps.callKey, q) !== call) return 'call_changed';
+      return deps.answer(requestId, answer);
     },
 
     async watch(chatId): Promise<RemoteChatWatch> {

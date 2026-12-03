@@ -1,17 +1,33 @@
 /**
  * What a paired phone may ask of this computer over its chat link, read from one message. The list is
- * closed: anything else is refused by name, so a phone can never take over a session, answer a
- * question or change a schedule here through this link. What a request asks for is then checked by
- * the same code the desktop's own screens go through (ipc/remote-chats.ts).
+ * closed: anything else is refused by name, so a phone can never take over a session or change a
+ * schedule here through this link. What a request asks for is then checked by the same code the
+ * desktop's own screens go through (ipc/remote-chats.ts); an answer to a question is read as the
+ * desktop reads one, and what binds it to its question is checked by remote-approvals.ts.
  */
+
+import { parseAnswer } from '../approval-queue.js';
+import type { RemoteAnswer, Verified } from './remote-approvals.js';
 
 export const REMOTE_PROTOCOL = 1;
 export const READ_LIMIT_DEFAULT = 50;
 export const READ_LIMIT_MAX = 200;
 const ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 const CHAT_ID_MAX = 100;
+const REQUEST_ID_MAX = 100;
+const BINDING_MAX = 128;
+const VERIFIED: readonly Verified[] = ['biometry', 'passcode'];
 
-export type RemoteErrorCode = 'bad_request' | 'unknown_request' | 'unsupported_version' | 'not_found' | 'refused' | 'failed';
+export type RemoteErrorCode =
+  | 'bad_request'
+  | 'unknown_request'
+  | 'unsupported_version'
+  | 'not_found'
+  | 'refused'
+  | 'failed'
+  | 'already_answered'
+  | 'expired'
+  | 'not_verified';
 
 export interface RemoteError {
   readonly code: RemoteErrorCode;
@@ -32,7 +48,9 @@ export type RemoteRequest =
   | { readonly id: string; readonly t: 'chat.watch'; readonly chatId: string; readonly from: number }
   | { readonly id: string; readonly t: 'chat.unwatch'; readonly chatId: string }
   | { readonly id: string; readonly t: 'chat.send'; readonly chatId: string; readonly text: string }
-  | { readonly id: string; readonly t: 'chat.start'; readonly start: RemoteChatStart; readonly text: string };
+  | { readonly id: string; readonly t: 'chat.start'; readonly start: RemoteChatStart; readonly text: string }
+  | { readonly id: string; readonly t: 'question.get'; readonly requestId: string }
+  | { readonly id: string; readonly t: 'question.answer'; readonly reply: RemoteAnswer };
 
 export type RemoteRequestType = RemoteRequest['t'];
 
@@ -67,6 +85,28 @@ function limitOf(args: Args): number {
   return limit;
 }
 
+function requestIdOf(args: Args): string {
+  const requestId = args.requestId;
+  if (typeof requestId !== 'string' || requestId === '' || requestId.length > REQUEST_ID_MAX) throw new BadRequest('No question was named.');
+  return requestId;
+}
+
+function bindingOf(args: Args, name: 'call' | 'offer'): string {
+  const value = args[name];
+  if (typeof value !== 'string' || value === '' || value.length > BINDING_MAX) throw new BadRequest('The answer does not say which question it is for.');
+  return value;
+}
+
+function replyOf(args: Args): RemoteAnswer {
+  const requestId = requestIdOf(args);
+  const call = bindingOf(args, 'call');
+  const offer = bindingOf(args, 'offer');
+  const answer = parseAnswer({ choice: args.choice, note: args.note });
+  if (!answer) throw new BadRequest('That is not an answer to the question.');
+  if (args.verified !== undefined && !VERIFIED.includes(args.verified as Verified)) throw new BadRequest('Say how the answer was confirmed.');
+  return { requestId, call, offer, answer, verified: (args.verified as Verified | undefined) ?? null };
+}
+
 function startOf(args: Args): RemoteChatStart {
   return {
     provider: args.provider,
@@ -89,6 +129,8 @@ const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteReque
   'chat.unwatch': (id, a) => ({ id, t: 'chat.unwatch', chatId: chatIdOf(a) }),
   'chat.send': (id, a) => ({ id, t: 'chat.send', chatId: chatIdOf(a), text: textOf(a) }),
   'chat.start': (id, a) => ({ id, t: 'chat.start', start: startOf(a), text: textOf(a) }),
+  'question.get': (id, a) => ({ id, t: 'question.get', requestId: requestIdOf(a) }),
+  'question.answer': (id, a) => ({ id, t: 'question.answer', reply: replyOf(a) }),
 };
 
 const refuse = (id: string | null, code: RemoteErrorCode, message: string): ParsedRequest => ({ ok: false, id, error: { code, message } });

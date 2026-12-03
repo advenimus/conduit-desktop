@@ -37,4 +37,14 @@ describe("a paired phone's request in the action log", () => {
     expect(remoteActionRecord({ ...entry, remoteName: long }, { id: 'r', userId: 'u' }).agent.name).toHaveLength(64);
     expect(parseActionRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
   });
+
+  it('records a question answered from the phone with the choice it was answered with, as the desktop shows choices', () => {
+    const answered = (answer: 'once' | 'asset_in_chat' | 'deny') =>
+      remoteActionRecord({ ...entry, request: 'question.answer', answer }, { id: 'r', userId: 'u' });
+    expect(answered('once').approval).toBe('once');
+    expect(answered('asset_in_chat').approval).toBe('asset_in_chat');
+    expect(answered('deny').approval).toBe('denied');
+    expect([answered('once').tool, answered('once').result]).toEqual(['question.answer', 'ran']);
+    expect(parseActionRecord(JSON.parse(JSON.stringify(answered('deny'))))).toEqual(answered('deny'));
+  });
 });

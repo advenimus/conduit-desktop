@@ -10,9 +10,11 @@
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: the host refuses an approval with a wrong id, a different call, or past its expiry; the first answer wins across devices.
-- [ ] iOS package tests: always-ask needs Face ID or passcode; a reveal shows nothing on the phone.
-- [ ] Live suite `pairing`: approve from the stand-in remote.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (remote approval binding and the Face ID gate) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+**Host side built on 2026-12-03 (branch `build/094-host-approvals`); the iOS part is still open and waits for 093.** The host contract the phone follows is `docs/REMOTE_LINK.md`, "Answering a question": `question.get` and `question.answer`, each question carrying a `call` tag and an expiring `offer`, `verified` (`biometry` or `passcode`) required to allow an always-ask question, and a plain list of what the host enforces and what it trusts the phone's app for (that Face ID or the passcode was really asked). The iOS screens, the Face ID gate before sending `verified`, and the iOS tests below are for the phone build after 093.
+
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green. (Host side.)
+- [x] Unit: the host refuses an approval with a wrong id, a different call, or past its expiry; the first answer wins across devices. (`remote-approvals.test.ts`, `host-link.test.ts`, `ipc/__tests__/remote-chats.test.ts`.)
+- [ ] iOS package tests: always-ask needs Face ID or passcode; a reveal shows nothing on the phone. (Open: iOS part, after 093.)
+- [x] Live suite `pairing`: approve from the stand-in remote. (`approve-from-the-remote`, `first-answer-wins`, `reveal-goes-to-the-agent`.)
+- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (remote approval binding and the Face ID gate) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason. (Host side met, see `docs/MUTATION_TESTING.md`; the Face ID gate is iOS, open.)
 - [ ] Merged to the private integration branch, tests green, type check and build pass.

@@ -9,7 +9,7 @@ import { closePairDialog, launchHost, relayHealth, startScenarioRelay } from './
 import { confirmBoth, scanAndCompare } from './pairing-scenarios.mjs';
 import { cancelSettings } from './settings-flows.mjs';
 
-const PHONE = 'Stand-in iPhone';
+export const PHONE = 'Stand-in iPhone';
 const NOTHING_WITHIN_MS = 1_500;
 const HOST_BACK_MS = 45_000;
 const REPLY_MS = 30_000;
@@ -26,7 +26,7 @@ export async function pairPhone(ctx, relay, user, device) {
   return keptLink(phone, linked);
 }
 
-async function openSession(ctx, relay, user, kept) {
+export async function openSession(ctx, relay, user, kept) {
   const { jwt } = await userJwt(user);
   const session = await openLinkSession(relay.url, { jwt, kept, peerTimeoutMs: HOST_BACK_MS });
   ctx.onClose('stand-in phone session', () => session.close());
@@ -49,7 +49,7 @@ async function savedEvents(ctx, device, chatId) {
 
 const replyText = (events) => events.filter((e) => e.type === 'text_delta').map((e) => e.text).join('').trim();
 
-async function phoneRecords(ctx, device) {
+export async function phoneRecords(ctx, device) {
   const { page } = await agentActivity(device);
   return page.items.filter((r) => r.agent.caller === 'remote');
 }
