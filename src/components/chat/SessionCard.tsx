@@ -12,7 +12,7 @@ import type { AgentBlock } from "../../lib/chatEvents";
 import { openedSessionId } from "../../lib/chatSessions";
 import SessionPreview from "./SessionPreview";
 
-const KIND_LABELS: Readonly<Record<string, string>> = { ssh: "SSH", rdp: "RDP", vnc: "VNC", web: "Web", local_shell: "Local shell" };
+const KIND_LABELS: Readonly<Record<string, string>> = { ssh: "SSH", rdp: "RDP", vnc: "VNC", web: "Web" };
 const ENTRY_KINDS: ReadonlySet<string> = new Set(["ssh", "rdp", "vnc", "web"]);
 
 function railColor(connectionType: string): string {
@@ -84,9 +84,9 @@ export default function SessionCard({ sessionId }: { sessionId: string }) {
         <div className="flex h-8 items-center gap-2 border-b border-divider px-2.5 text-label">
           <KindIcon connectionType={kind} />
           <span className="truncate font-semibold text-ink">{shown?.name ?? "Session"}</span>
-          {shown && (
+          {shown && ENTRY_KINDS.has(kind) && (
             <span className="truncate text-meta text-ink-faint">
-              {KIND_LABELS[kind] ?? kind}{shown.vault ? ` in ${sessionVaultLabel(shown.vault, openVaults)}` : ""}
+              {KIND_LABELS[kind]}{shown.vault ? ` in ${sessionVaultLabel(shown.vault, openVaults)}` : ""}
             </span>
           )}
           <span className={cx("ml-auto flex shrink-0 items-center gap-1.5 text-meta", state === "user" ? "text-warning" : "text-ink-muted")}>
