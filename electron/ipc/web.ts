@@ -8,7 +8,8 @@
 
 import { ipcMain, dialog, shell } from 'electron';
 import { AppState } from '../services/state.js';
-import { MANUAL, originOf, webSessionRecord } from '../services/session-record.js';
+import { webSessionRecord } from '../services/session-record.js';
+import { openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
 
 export function registerWebHandlers(): void {
@@ -17,8 +18,12 @@ export function registerWebHandlers(): void {
   // ── Auto-autofill on page load ───────────────────────────────
   state.webManager.onPageLoaded = async (sessionId: string, entryId: string, tabId: string) => {
     try {
-      // Resolve credentials for the entry
-      const cred = state.getActiveVault().resolveCredential(entryId);
+      const vault = vaultOfSession(state, sessionId);
+      if (!vault) {
+        console.log(`[autofill] auto-autofill skipped for session ${sessionId.slice(0, 8)} — its vault is not open`);
+        return;
+      }
+      const cred = vault.resolveCredential(entryId);
       if (!cred || (!cred.username && !cred.password)) {
         console.log(`[autofill] auto-autofill skipped for session ${sessionId.slice(0, 8)} — no credentials`);
         return;
@@ -30,7 +35,7 @@ export function registerWebHandlers(): void {
       let autofillConfig: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } = {};
       let site: string | null = null;
       try {
-        const entry = state.getActiveVault().getEntry(entryId);
+        const entry = vault.getEntry(entryId);
         site = entry.host ?? null;
         const config = (entry.config ?? {}) as { autofill?: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } };
         if (config.autofill) {
@@ -64,10 +69,11 @@ export function registerWebHandlers(): void {
   };
 
   ipcMain.handle('web_session_create', async (_e, args) => {
-    const { url, userAgent, ignoreCertErrors, entryId, engine } = args ?? {};
+    const { url, userAgent, ignoreCertErrors, vaultId, entryId, engine } = args ?? {};
+    const opening = openingManualSession(state, { vaultId, entryId });
     const sessionId = state.webManager.createSession(url, userAgent, ignoreCertErrors, entryId, engine);
 
-    state.mcpConnections.register(webSessionRecord(sessionId, url, originOf(state, entryId ?? null, MANUAL)));
+    state.mcpConnections.register(webSessionRecord(sessionId, url, opening.origin));
 
     return sessionId;
   });
@@ -151,10 +157,11 @@ export function registerWebHandlers(): void {
     const { sessionId, entryId } = args ?? {};
     console.log(`[autofill] IPC web_session_autofill: sessionId=${sessionId?.slice(0, 8)} entryId=${entryId?.slice(0, 8)}`);
 
-    // Get entry to read config and resolve credentials
+    const vault = vaultOfSession(state, sessionId);
     let entry;
     try {
-      entry = state.getActiveVault().getEntry(entryId);
+      if (!vault) throw new Error('the vault this session was opened from is not open');
+      entry = vault.getEntry(entryId);
     } catch (err) {
       console.error(`[autofill] entry lookup failed: ${err instanceof Error ? err.message : String(err)}`);
       return { success: false, phase: 'config', fieldsFilled: [], error: 'Entry not found or vault locked' };
@@ -181,8 +188,7 @@ export function registerWebHandlers(): void {
       }
     }
 
-    // Resolve credentials
-    const cred = state.getActiveVault().resolveCredential(entryId);
+    const cred = vault.resolveCredential(entryId);
     if (!cred || (!cred.username && !cred.password)) {
       console.error(`[autofill] no credentials resolved for entry ${entryId?.slice(0, 8)}`);
       return { success: false, phase: 'credentials', fieldsFilled: [], error: 'No credentials configured for this entry' };

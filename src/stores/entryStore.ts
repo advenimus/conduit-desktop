@@ -13,6 +13,7 @@ import { toast } from "../components/common/Toast";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { errorText } from "../lib/errorText";
 import { isHiddenEntry } from "../lib/kb";
+import { entriesVaultId } from "./entryVault";
 
 /**
  * Map UI quality setting to RDP performance mode.
@@ -222,10 +223,12 @@ async function connectEntry(
     return;
   }
 
+  const vaultId = await entriesVaultId();
+
   if (entry.entry_type === "command") {
     sessionStore.addSession({
       id: entry.id, type: "command", title: entry.name,
-      status: "connecting", entryId: entry.id,
+      status: "connecting", entryId: entry.id, vaultId,
     });
     return;
   }
@@ -265,6 +268,7 @@ async function connectEntry(
       deviceScaleFactor,
       enableClipboard: rdpCfg.clipboard,
       gatewayId,
+      vaultId,
       entryId: entry.id,
     }).then((result) => {
       useSessionStore.getState().addSession({
@@ -294,6 +298,7 @@ async function connectEntry(
       port: entry.port ?? 5900,
       password: cred?.password ?? "",
       username: cred?.username ?? undefined,
+      vaultId,
       entryId: entry.id,
     });
     sessionStore.updateSessionStatus(entry.id, "connected");
@@ -314,6 +319,7 @@ async function connectEntry(
       password: cred?.password ?? null,
       privateKey: cred?.private_key ?? null,
       sshAuthMethod: (entryConfig?.ssh_auth_method as string) ?? null,
+      vaultId,
       entryId: entry.id,
     });
     sessionStore.replaceSessionId(entry.id, realSessionId, { status: "connected" });
@@ -331,6 +337,7 @@ async function connectEntry(
     const realSessionId = await invoke<string>("web_session_create", {
       url,
       ignoreCertErrors: resolvedWeb.ignoreCertErrors,
+      vaultId,
       entryId: entry.id,
       engine: resolvedWeb.engine,
     });

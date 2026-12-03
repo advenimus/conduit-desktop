@@ -58,6 +58,7 @@ function setup() {
     getActiveVault: () => vault,
     vault: { isUnlocked: (): boolean => true },
     currentVaultPath: '/data/Work.conduit',
+    openVaults: { list: (kind?: string): { id: string }[] => (kind === 'team' ? [] : [{ id: 'lin-work' }]) },
     teamVaultManager: { getActiveVaultId: (): string | null => null, getActiveVaultName: (): string | null => null },
     mcpConnections: sessions,
     webManager: {
@@ -73,7 +74,7 @@ function setup() {
     sessionId: string,
     entryId: string | null,
     type = 'ssh',
-    vault: SessionVault | null = { kind: 'personal', path: '/data/Work.conduit' },
+    vault: SessionVault | null = { kind: 'personal', vaultId: 'lin-work' },
   ): SessionRecord => {
     const record: SessionRecord = {
       session_id: sessionId, name: `${sessionId} name`, connection_type: type, host: '10.0.0.9', port: 22, status: 'connected', created_at: 0,
@@ -190,7 +191,7 @@ describe('secret typing rule in the guard', () => {
 
   it('asks for a session of an asset in another vault, even with the same entry id', async () => {
     const { state, approvals, open } = setup();
-    open('s-elsewhere', ASSET, 'ssh', { kind: 'personal', path: '/data/Home.conduit' });
+    open('s-elsewhere', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-home' });
     const next = vi.fn();
     const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-elsewhere', command: `{{secret:${SECRET}}}` } }, state, next);
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
@@ -448,7 +449,28 @@ describe('secret typing rule in the guard', () => {
       const s = setup();
       s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
       s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
-      s.open('s', ASSET, 'ssh', { kind: 'personal', path: '/data/Work.conduit' });
+      s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
+      expect(await typeIntoS(s)).toBe('asked');
+    });
+
+    it('types into a session of the asset after its personal vault file moved, which is still the same vault', async () => {
+      const s = setup();
+      s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
+      s.state.currentVaultPath = '/data/Moved/Work.conduit';
+      expect(await typeIntoS(s)).toBe('typed');
+    });
+
+    it('asks when another personal vault is open now, even at the same file path', async () => {
+      const s = setup();
+      s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
+      s.state.openVaults.list = (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-home' }]);
+      expect(await typeIntoS(s)).toBe('asked');
+    });
+
+    it('asks while the personal vault is unlocked but not yet held as open', async () => {
+      const s = setup();
+      s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
+      s.state.openVaults.list = () => [];
       expect(await typeIntoS(s)).toBe('asked');
     });
 

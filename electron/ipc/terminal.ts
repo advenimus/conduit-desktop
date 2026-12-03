@@ -23,7 +23,7 @@ import {
 } from '../services/ai/cli-harnesses.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
 import type { EngineType } from '../services/ai/engines/engine.js';
-import { registerManualSession } from './manual-session.js';
+import { openingManualSession, registerManualSession } from './manual-session.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
 
 export function registerTerminalHandlers(): void {
@@ -38,12 +38,11 @@ export function registerTerminalHandlers(): void {
         args?.cwd,
       );
 
-      registerManualSession(state, {
+      registerManualSession(state, openingManualSession(state, {}), {
         sessionId,
         connectionType: 'local_shell',
         host: null,
         port: null,
-        entryId: null,
         fallbackName: 'Local Shell',
       });
 
@@ -126,16 +125,18 @@ export function registerTerminalHandlers(): void {
       password?: string | null;
       privateKey?: string | null;
       sshAuthMethod?: string | null;
+      /** The open vault the entry or stored login is in; absent when neither is used. */
+      vaultId?: string | null;
       /** The entry the user opened; absent for a quick connect. */
       entryId?: string | null;
     }) => {
-      const { host, port, credentialId, username, password, privateKey, sshAuthMethod, entryId } = args;
+      const { host, port, credentialId, username, password, privateKey, sshAuthMethod, vaultId, entryId } = args;
+      const opening = openingManualSession(state, { vaultId, entryId, uses: [credentialId] });
 
       let auth: SshAuth;
 
-      if (credentialId) {
-        // Resolve credential from vault
-        const cred = state.getActiveVault().getCredential(credentialId);
+      if (credentialId && opening.vault) {
+        const cred = opening.vault.getCredential(credentialId);
         if (!cred) {
           throw new Error(`Credential not found: ${credentialId}`);
         }
@@ -157,12 +158,11 @@ export function registerTerminalHandlers(): void {
         auth,
       });
 
-      registerManualSession(state, {
+      registerManualSession(state, opening, {
         sessionId,
         connectionType: 'ssh',
         host,
         port: sshPort,
-        entryId: entryId ?? null,
         fallbackName: `SSH ${host}`,
       });
 

@@ -14,7 +14,14 @@ export interface Session {
   status: ConnectionStatus;
   error?: string | null;
   entryId?: string;
+  /** The open vault the entry is in, by the main process's id. */
+  vaultId?: string | null;
   metadata?: Record<string, unknown>;
+}
+
+/** The vault a tab's entry is in; null for a tab of no entry. */
+export function vaultOfTab(id: string): string | null {
+  return useSessionStore.getState().sessions.find((s) => s.id === id)?.vaultId ?? null;
 }
 
 interface SessionState {

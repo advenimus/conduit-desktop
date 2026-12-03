@@ -41,7 +41,7 @@ const sessions = new SessionRegistry();
 for (const [id, type] of [['s', 'ssh'], ['c', 'rdp']]) {
   sessions.register({
     session_id: id, name: id, connection_type: type, host: null, port: null, status: 'connected', created_at: 0,
-    origin: { vault: { kind: 'personal', path: '/data/Work.conduit' }, entryId: OWNER, openedBy: MANUAL },
+    origin: { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId: OWNER, openedBy: MANUAL },
   });
 }
 const state = {
@@ -50,6 +50,7 @@ const state = {
   getActiveVault: () => vault,
   vault: { isUnlocked: () => true },
   currentVaultPath: '/data/Work.conduit',
+  openVaults: { list: () => [{ id: 'lin-mine' }] },
   teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
   approvalQueue: new ApprovalQueue(),
 };

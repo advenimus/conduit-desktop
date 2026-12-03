@@ -56,7 +56,7 @@ const as = (s: ReturnType<typeof fakeState>) => s as unknown as AppStateType;
 describe('closing sessions', () => {
   it('closes every kind of session and forgets every session record', async () => {
     const s = fakeState();
-    s.mcpConnections.register(record('ssh-1', { vault: { kind: 'personal', path: '/vaults/mine.conduit' }, entryId: 'e1', openedBy: MANUAL }));
+    s.mcpConnections.register(record('ssh-1', { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId: 'e1', openedBy: MANUAL }));
 
     await AppState.prototype.closeAllSessions.call(as(s));
 
@@ -81,7 +81,7 @@ describe('single-vault rule: one active vault (changes when several vaults can b
 
   it('closing sessions is global: it drops sessions of every vault, and of no vault', async () => {
     const s = fakeState();
-    s.mcpConnections.register(record('p', { vault: { kind: 'personal', path: '/vaults/mine.conduit' }, entryId: null, openedBy: MANUAL }));
+    s.mcpConnections.register(record('p', { vault: { kind: 'personal', vaultId: 'lin-mine' }, entryId: null, openedBy: MANUAL }));
     s.mcpConnections.register(record('t', { vault: { kind: 'team', vaultId: 'tv-1' }, entryId: null, openedBy: externalAgent(null) }));
     s.mcpConnections.register(record('n', { vault: null, entryId: null, openedBy: MANUAL }));
 

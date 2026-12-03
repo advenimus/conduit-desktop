@@ -1,6 +1,6 @@
 /**
  * Which open sessions a lock closes. A session closes with the vault it was recorded against,
- * and with any lock once that vault is no longer open (a file moved or renamed since). Sessions
+ * and with any lock once that vault is no longer open. Sessions
  * of no vault (a local shell, a server typed in by hand) close when no vault is left open.
  */
 
@@ -19,20 +19,15 @@ export interface LockScope {
 export interface HeldVault {
   readonly id: string;
   readonly kind: 'personal' | 'team';
-  readonly vault: { getFilePath(): string };
 }
 
-/** Personal sessions record the vault file; team sessions the team vault id. */
+/** Exact: the same kind and id. A session or vault of none matches nothing. */
+export function sameVault(a: SessionVault | null, b: SessionVault | null): boolean {
+  return a !== null && b !== null && a.kind === b.kind && a.vaultId === b.vaultId;
+}
+
 export function vaultRefOf(open: HeldVault): SessionVault {
-  return open.kind === 'team' ? { kind: 'team', vaultId: open.id } : { kind: 'personal', path: open.vault.getFilePath() };
-}
-
-function keyOf(v: SessionVault): string {
-  return v.kind === 'personal' ? `personal:${v.path}` : `team:${v.vaultId}`;
-}
-
-export function sameVault(a: SessionVault, b: SessionVault): boolean {
-  return keyOf(a) === keyOf(b);
+  return { kind: open.kind, vaultId: open.id };
 }
 
 export function sessionsClosedByLock(

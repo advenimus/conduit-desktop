@@ -4,6 +4,7 @@ import { KeyIcon } from "../../lib/icons";
 import { useSessionStore, SessionType } from "../../stores/sessionStore";
 import PasswordGenerateButton from "../tools/PasswordGenerateButton";
 import { useVaultStore } from "../../stores/vaultStore";
+import { entriesVaultId } from "../../stores/entryVault";
 import { loginCredentials } from "../../types/credential";
 import { Button, Callout, Dialog, FormField, IconButton, SegmentedControl, Select, TextInput, type SegmentOption } from "../ui";
 import { FULL_WIDTH_SEGMENTS } from "../tools/segments";
@@ -68,6 +69,7 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
           sessionId = await invoke<string>("ssh_session_create", {
             host,
             port: resolvedPort,
+            vaultId: selectedCredentialId ? await entriesVaultId() : null,
             credentialId: selectedCredentialId || null,
             username: !selectedCredentialId ? username || null : null,
             password: !selectedCredentialId ? password || null : null,

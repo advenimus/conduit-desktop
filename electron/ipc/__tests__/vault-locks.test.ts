@@ -20,6 +20,7 @@ function fakeState(opts: { personal?: boolean; team?: boolean; publishFails?: bo
       setOnMutation: () => undefined,
       getFilePath: () => '/vaults/mine.conduit',
     },
+    openVaults: { list: () => (personal ? [{ id: 'lin-1', kind: 'personal' as const }] : []) },
     chatStore: { lock: () => undefined },
     cloudSync: { disable: () => undefined },
     localBackup: { disable: () => undefined },
@@ -45,7 +46,7 @@ function fakeState(opts: { personal?: boolean; team?: boolean; publishFails?: bo
   return s;
 }
 
-const PERSONAL = 'sessions:[{"kind":"personal","path":"/vaults/mine.conduit"}]';
+const PERSONAL = 'sessions:[{"kind":"personal","vaultId":"lin-1"}]';
 const TEAM = 'sessions:[{"kind":"team","vaultId":"tv-1"}]';
 
 describe('locking every open vault', () => {

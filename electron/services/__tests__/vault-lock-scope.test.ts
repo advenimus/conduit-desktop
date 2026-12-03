@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { sessionsClosedByLock, vaultRefOf } from '../vault-lock-scope.js';
+import { sameVault, sessionsClosedByLock, vaultRefOf } from '../vault-lock-scope.js';
 import type { SessionVault } from '../session-record.js';
 
-const MINE: SessionVault = { kind: 'personal', path: '/vaults/mine.conduit' };
-const OTHER: SessionVault = { kind: 'personal', path: '/vaults/other.conduit' };
+const MINE: SessionVault = { kind: 'personal', vaultId: 'lin-mine' };
+const OTHER: SessionVault = { kind: 'personal', vaultId: 'lin-other' };
 const CLINIC: SessionVault = { kind: 'team', vaultId: 'tv-clinic' };
 const OFFICE: SessionVault = { kind: 'team', vaultId: 'tv-office' };
 
@@ -31,9 +31,9 @@ describe('which sessions a lock closes', () => {
     expect(scope).toEqual({ sessionIds: ['clinic-rdp'], closeEverything: false });
   });
 
-  it('a personal path and a team id never match each other', () => {
-    const lookalike = [session('a', { kind: 'personal', path: 'tv-clinic' }), session('b', { kind: 'team', vaultId: '/vaults/mine.conduit' })];
-    expect(sessionsClosedByLock(lookalike, [CLINIC, MINE], [{ kind: 'personal', path: 'tv-clinic' }, { kind: 'team', vaultId: '/vaults/mine.conduit' }]).sessionIds).toEqual([]);
+  it('a personal vault and a team vault with the same id never match each other', () => {
+    const lookalike = [session('a', { kind: 'personal', vaultId: 'tv-clinic' }), session('b', { kind: 'team', vaultId: 'lin-mine' })];
+    expect(sessionsClosedByLock(lookalike, [CLINIC, MINE], [{ kind: 'personal', vaultId: 'tv-clinic' }, { kind: 'team', vaultId: 'lin-mine' }]).sessionIds).toEqual([]);
   });
 
   it('when the last open vault locks, every session closes, including those of no vault', () => {
@@ -63,9 +63,23 @@ describe('which sessions a lock closes', () => {
 });
 
 describe('the vault an open vault records on its sessions', () => {
-  it('a personal vault is known by its file, a team vault by its id', () => {
-    const file = { getFilePath: () => '/vaults/mine.conduit' };
-    expect(vaultRefOf({ id: 'lineage-1', kind: 'personal', vault: file })).toEqual(MINE);
-    expect(vaultRefOf({ id: 'tv-clinic', kind: 'team', vault: file })).toEqual(CLINIC);
+  it('is the vault id the registry holds it under, with its kind', () => {
+    expect(vaultRefOf({ id: 'lin-mine', kind: 'personal' })).toEqual(MINE);
+    expect(vaultRefOf({ id: 'tv-clinic', kind: 'team' })).toEqual(CLINIC);
+  });
+});
+
+describe('two vaults are the same vault', () => {
+  it('only with the same kind and the same id', () => {
+    expect(sameVault(MINE, { kind: 'personal', vaultId: 'lin-mine' })).toBe(true);
+    expect(sameVault(MINE, OTHER)).toBe(false);
+    expect(sameVault(CLINIC, OFFICE)).toBe(false);
+    expect(sameVault({ kind: 'personal', vaultId: 'x' }, { kind: 'team', vaultId: 'x' })).toBe(false);
+  });
+
+  it('never when either is none', () => {
+    expect(sameVault(null, MINE)).toBe(false);
+    expect(sameVault(MINE, null)).toBe(false);
+    expect(sameVault(null, null)).toBe(false);
   });
 });

@@ -15,7 +15,13 @@ import { isFreeRdpAvailable, ensureFreeRdpReady } from '../services/rdp/engines/
 import { GatewayConfigError } from '../services/rdp/gateway-config.js';
 import { connectGateway, describeGateway, parseGatewayIdArg } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
-import { registerManualSession } from './manual-session.js';
+import { openingManualSession, registerManualSession, VAULT_NOT_NAMED_MESSAGE } from './manual-session.js';
+
+function gatewayErrorForUser(e: unknown): unknown {
+  rdpLog(`[RDP] Gateway setup failed: ${e instanceof Error ? e.message : String(e)}`);
+  // A plain Error so the renderer shows the message without the class-name prefix.
+  return e instanceof GatewayConfigError ? new Error(e.message) : e;
+}
 
 export function registerRdpHandlers(): void {
   const rdpManager = AppState.getInstance().rdpManager;
@@ -48,24 +54,28 @@ export function registerRdpHandlers(): void {
     deviceScaleFactor?: number;
     enableClipboard?: boolean;
     gatewayId?: string | null;
+    /** The open vault the entry and its gateway are in; absent for a quick connect. */
+    vaultId?: string | null;
     /** The entry the user opened; absent for a quick connect. */
     entryId?: string | null;
   }) => {
-    // Only the gateway's id crosses IPC; its address and login are read from the vault here.
+    const state = AppState.getInstance();
+    // Only the gateway's id crosses IPC; its address and login are read from the named vault here.
     let gatewayId: string | undefined;
-    let gateway: RdpEngineConfig['gateway'];
     try {
       gatewayId = parseGatewayIdArg(args.gatewayId);
-      gateway = connectGateway(
-        gatewayId,
-        { username: args.username, password: args.password, domain: args.domain },
-        AppState.getInstance().getActiveVault(),
-      );
     } catch (e) {
-      rdpLog(`[RDP] Gateway setup failed: ${e instanceof Error ? e.message : String(e)}`);
-      // A plain Error so the renderer shows the message without the class-name prefix.
-      if (e instanceof GatewayConfigError) throw new Error(e.message);
-      throw e;
+      throw gatewayErrorForUser(e);
+    }
+    const opening = openingManualSession(state, { vaultId: args.vaultId, entryId: args.entryId });
+    if (gatewayId && !opening.vault) throw new Error(VAULT_NOT_NAMED_MESSAGE);
+    let gateway: RdpEngineConfig['gateway'];
+    try {
+      gateway = gatewayId && opening.vault
+        ? connectGateway(gatewayId, { username: args.username, password: args.password, domain: args.domain }, opening.vault)
+        : undefined;
+    } catch (e) {
+      throw gatewayErrorForUser(e);
     }
 
     const config: RdpEngineConfig = {
@@ -107,12 +117,11 @@ export function registerRdpHandlers(): void {
 
     await session.connect();
 
-    registerManualSession(AppState.getInstance(), {
+    registerManualSession(state, opening, {
       sessionId: args.sessionId,
       connectionType: 'rdp',
       host: args.host,
       port: args.port ?? 3389,
-      entryId: args.entryId ?? null,
       fallbackName: `RDP ${args.host}`,
       gatewayId,
     });
