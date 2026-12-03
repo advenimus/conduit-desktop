@@ -9,6 +9,7 @@
 
 import type { AppState } from '../state.js';
 import { KB_AND_SECRET_TOOLS } from './tool-registry-kb.js';
+import { SCHEDULED_TOOLS } from './tool-registry-scheduled.js';
 import { EVERY_VAULT_NOTE, LIST_VAULT_PARAM, ONE_VAULT_NOTE, TYPING_VAULT_NOTE, TYPING_VAULT_PARAM, VAULT_PARAM } from './tool-registry-vault.js';
 
 // ── Registry types ──────────────────────────────────────────────────────────
@@ -1031,4 +1032,5 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     ipcType: 'VncGetDimensions',
   },
   ...KB_AND_SECRET_TOOLS,
+  ...SCHEDULED_TOOLS,
 ];

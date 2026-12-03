@@ -101,6 +101,12 @@ export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = Object.freeze({
   kb_archive: 'look',
   kb_import_notes: 'act',
   kb_dismiss_migration: 'look',
+
+  // Scheduled chats: the user sets them up in the app; an agent's change always asks
+  scheduled_chat_list: 'look',
+  scheduled_chat_create: 'always-ask',
+  scheduled_chat_update: 'always-ask',
+  scheduled_chat_delete: 'always-ask',
 });
 
 /** What only the caller knows about a call. */

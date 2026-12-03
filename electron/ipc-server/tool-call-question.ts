@@ -7,7 +7,8 @@
 import type { DescribedCall } from '../services/chats/chat-tool-approval.js';
 import { toolCallClass } from '../services/ai/tool-classes.js';
 import { handlerAsksItself, toolRequest } from './request-classes.js';
-import { describeRequest, requestTarget } from './request-detail.js';
+import { describeRequest, requestTargetId } from './request-detail.js';
+import { previewScheduledRequest, scheduledDeps, withSchedule, type ScheduledRequestDeps } from './handlers/scheduled.js';
 import { requestAsset } from './request-asset.js';
 import type { RequestVault, RequestVaultState } from './request-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
@@ -50,8 +51,8 @@ function entryName(reached: RequestVault<unknown>, entryId: string): string | nu
   }
 }
 
-/** What a chat's question reads: the open vaults and sessions, and which sessions the user took over. */
-export type ToolCallState = RequestVaultState & TakenOverLookup;
+/** What a chat's question reads: the open vaults and sessions, which sessions the user took over, and the scheduled chats. */
+export type ToolCallState = RequestVaultState & TakenOverLookup & { readonly scheduledChats?: ScheduledRequestDeps['scheduler'] };
 
 /** `reach`: the vaults the asking chat can reach; null: every open vault. */
 export function describeToolCall(tool: string, input: Payload, state: ToolCallState, reach: VaultReach | null = null): DescribedCall {
@@ -63,6 +64,8 @@ export function describeToolCall(tool: string, input: Payload, state: ToolCallSt
   const resolution = chooseVaultInReach(request, state, reach);
   if (resolution.kind === 'refused') return { kind: 'refused', message: String((resolution.response.payload as { message?: unknown }).message) };
   const reached = resolution.vault;
+  const schedule = previewScheduledRequest(request, scheduledDeps(state, reach));
+  if ('refused' in schedule) return { kind: 'refused', message: String((schedule.refused.payload as { message?: unknown }).message) };
   const detail = describeRequest(request, toolClass, {
     sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
     entryName: (id) => entryName(reached, id),
@@ -71,8 +74,8 @@ export function describeToolCall(tool: string, input: Payload, state: ToolCallSt
     kind: 'ask',
     toolClass,
     vault: reached.question(),
-    targetId: requestTarget(request.type, request.payload)?.id ?? null,
+    targetId: requestTargetId(request.type, request.payload),
     assetId: requestAsset(request.type, request.payload, state.mcpConnections),
-    detail: { ...detail, tool },
+    detail: withSchedule({ ...detail, tool }, schedule.ok),
   };
 }

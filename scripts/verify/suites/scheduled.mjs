@@ -6,6 +6,7 @@
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatReplies, launchScheduledDevice, sendAndWait } from '../lib/scheduled-flows.mjs';
+import { agentChangeAlwaysAsks } from '../lib/scheduled-agent-scenario.mjs';
 import { alwaysAskInRunWaits, runFiresOnTime, runPausesOnNeedsYou, runsWithWindowClosed, userCreatesWithoutQuestion } from '../lib/scheduled-run-scenarios.mjs';
 import { catchUpOnceAfterRestart, catchUpOnceAfterSleep, waitsOnUnlock } from '../lib/scheduled-catch-up-scenarios.mjs';
 import { clockOffset, mainNow, sleepGap } from '../lib/trust-flows.mjs';
@@ -60,7 +61,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 
 const MOVE = 'move the clock, then make the scheduler check';
 const PENDING = [
-  ['agent-change-always-asks', 'An agent creating or changing a scheduled chat asks with Once or Deny only, in every approval mode', 'needs creating or changing a schedule from a chat as an always-ask action'],
   ['free-plan-no-runs', 'On Free scheduled runs are refused; on Pro and Team they run', 'needs the paid plan gate for scheduled chats'],
   ['plan-ends-runs-stop-kept', 'When the paid plan ends runs stop and the scheduled chats are kept; on renewal they run again', 'needs the paid plan gate for scheduled chats'],
 ];
@@ -128,6 +128,12 @@ export default {
       title: 'A run whose trusted vault was not unlocked at start tells the user it waits on an unlock, then runs once, late, after the unlock',
       needsBackend: false,
       run: onProviderStandIns(waitsOnUnlock),
+    },
+    {
+      id: 'agent-change-always-asks',
+      title: 'An agent creating, changing, pausing, resuming or deleting a scheduled chat asks with Once or Deny only, even in Full auto, showing the scheduled chat',
+      needsBackend: false,
+      run: onProviderStandIns(agentChangeAlwaysAsks),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

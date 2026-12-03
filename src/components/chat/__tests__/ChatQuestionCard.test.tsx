@@ -104,6 +104,22 @@ describe("a question from the chat's agent", () => {
     expect(shown.getByText(/Always asks, in every approval mode/)).toBeInTheDocument();
   });
 
+  it("shows a scheduled chat the agent would set up: what it does, when, its vaults and its mode, with Once or Deny only", () => {
+    render(<ChatView />);
+    const schedule = {
+      action: "create", current_name: null, name: "Backup check", instructions: "Check the backups.", provider: "claude", model: null,
+      approval_mode: "full_auto", vaults: { kind: "all" }, timing: { kind: "hours", every: 6 }, paused: false, changes: [],
+    };
+    ask({ ...RUN, kind: "always_ask", choices: ["once", "deny"], detail: { type: "tool_call", tool: "scheduled_chat_create", tool_class: "always-ask", target: null, summary: "Backup check", schedule } });
+    const shown = within(screen.getByRole("group", { name: "Approval request, always asks" }));
+    expect(shown.getByRole("heading", { name: 'Set up the scheduled chat "Backup check"?' })).toBeInTheDocument();
+    for (const text of ["Check the backups.", "Every 6 hours", "Every open vault", "Full auto: its runs act without asking", "Northwind IT"]) {
+      expect(shown.getByText(text)).toBeInTheDocument();
+    }
+    expect(shown.queryByText("Action")).not.toBeInTheDocument();
+    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Once", "Deny"]);
+  });
+
   it('offers "This asset" with the full meaning on hover, and sends it', async () => {
     render(<ChatView />);
     ask({ ...RUN, choices: ["once", "asset_in_chat", "deny"], mode: "ask_for_changes" });

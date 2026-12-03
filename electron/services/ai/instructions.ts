@@ -89,6 +89,7 @@ const USAGE_GUIDELINES = [
   '- Never paste a plain password into a command, note or article. Never put refs in website_execute_js (it is refused).',
   '- To make a new password, use secret_create with `generate` so the value is created in Conduit and never passes through you. To change one, use secret_rotate, apply `{{secret:<id>.pending}}` on the system, then secret_commit.',
   '- credential_read with `reveal: true` (or secret_reveal) asks the user to Allow or Deny showing a plain value. Use it only when the value itself must be shown to the user, and give a clear purpose.',
+  '- scheduled_chat_create, scheduled_chat_update and scheduled_chat_delete always ask the user first, in every approval mode. Name the vaults a scheduled chat may use; a chat limited to some vaults can only give it those.',
   '',
   '## Vault Write Tools (entry_edit_notes, entry_update_notes, document_create, document_update)',
   '',
@@ -130,6 +131,7 @@ const GROUP_PREFIXES: [string, string][] = [
   ['website_', 'Web Session'],
   ['rdp_', 'RDP'],
   ['vnc_', 'VNC'],
+  ['scheduled_chat_', 'Scheduled Chats'],
 ];
 
 function categorize(name: string): string {

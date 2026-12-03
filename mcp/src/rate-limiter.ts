@@ -118,6 +118,12 @@ export function defaultRateLimits(): Map<string, ToolRateLimit> {
   limits.set('ssh_key_generate', { requestsPerMinute: 6, burst: 2 });
   limits.set('command_execute', { requestsPerMinute: 30, burst: 5 });
 
+  // Scheduled chats: every change asks the user first
+  limits.set('scheduled_chat_list', { requestsPerMinute: 60, burst: 10 });
+  limits.set('scheduled_chat_create', { requestsPerMinute: 30, burst: 5 });
+  limits.set('scheduled_chat_update', { requestsPerMinute: 30, burst: 5 });
+  limits.set('scheduled_chat_delete', { requestsPerMinute: 30, burst: 5 });
+
   return limits;
 }
 

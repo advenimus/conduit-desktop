@@ -106,6 +106,12 @@ const REQUEST_TOOLS: Readonly<Record<string, string>> = Object.freeze({
   KbArchive: 'kb_archive',
   KbImportNotes: 'kb_import_notes',
   KbDismissMigration: 'kb_dismiss_migration',
+
+  // Scheduled chats
+  ScheduledChatList: 'scheduled_chat_list',
+  ScheduledChatCreate: 'scheduled_chat_create',
+  ScheduledChatUpdate: 'scheduled_chat_update',
+  ScheduledChatDelete: 'scheduled_chat_delete',
 });
 
 /** The session a closing request ends, by its payload field. */

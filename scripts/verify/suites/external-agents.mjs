@@ -9,18 +9,9 @@ import { askAndAnswer, pendingQuestions } from '../lib/approval-flows.mjs';
 import { readDeviceSettings } from '../lib/settings-file.mjs';
 import { activityFilesHold, agentActivity, agentActivityRows } from '../lib/agent-activity.mjs';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
-import { invoke } from '../lib/ui.mjs';
+import { callFromTerminal, processGone, terminalSession, TERMINAL_CHAT, terminalStarts } from '../lib/terminal-chat-flows.mjs';
 
 const PASSWORD = 'verify-external-password-1';
-
-function processGone(pid) {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (err) {
-    return err.code === 'ESRCH';
-  }
-}
 
 async function outsideProgramConnects(ctx) {
   const { flows } = ctx;
@@ -179,28 +170,7 @@ async function oneModeForAll(ctx) {
   ctx.step('quit and reopened: the mode stayed Ask');
 }
 
-const TERMINAL_CHAT = '[data-cv-terminal-chat]';
 const STRAY_KEY = 'verify-stray-key-not-real';
-
-/** The terminal chat's pane id, once its program runs. */
-function terminalSession(device) {
-  return device.page.evaluate((css) => document.querySelector(`${css} [data-agent-session]`)?.getAttribute('data-agent-session') ?? null, TERMINAL_CHAT);
-}
-
-/** Types `line` and Enter into the terminal chat, as the user would at its prompt. */
-function typeInTerminal(device, sessionId, line) {
-  return invoke(device, 'terminal_write', { sessionId, data: [...Buffer.from(`${line}\r`)] });
-}
-
-const terminalStarts = (standIns) => standIns.claude.state().log.filter((e) => e.kind === 'terminal');
-const toolCalls = (standIns) => standIns.claude.state().log.filter((e) => e.kind === 'tool-call');
-
-/** Types `call <tool> <args>` into the terminal chat and waits for the stand-in to log the answer. */
-async function callFromTerminal(ctx, device, standIns, sessionId, tool, args = {}) {
-  const before = toolCalls(standIns).length;
-  await typeInTerminal(device, sessionId, `call ${tool} ${JSON.stringify(args)}`);
-  return ctx.waitFor(() => toolCalls(standIns)[before] ?? null, { timeoutMs: 60_000, label: `the terminal chat's ${tool} call ends` });
-}
 
 /**
  * A terminal chat runs the provider's own program (a stand-in) in a terminal pane in the Chat tab. With

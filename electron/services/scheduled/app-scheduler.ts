@@ -47,6 +47,7 @@ export function appScheduler(): Scheduler {
     },
     unlockWaits: outsideWindowUnlockWaits,
   });
+  state.scheduledChats = scheduler;
   return scheduler;
 }
 

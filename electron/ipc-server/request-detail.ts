@@ -46,6 +46,11 @@ export function requestTarget(type: string, payload: Payload): RequestTarget | n
   return entryId === null ? null : { kind: 'entry', id: entryId };
 }
 
+/** The id of what a request acts on, as a pass names it: its session or entry, or the scheduled chat it changes. */
+export function requestTargetId(type: string, payload: Payload): string | null {
+  return requestTarget(type, payload)?.id ?? str(payload.scheduled_chat_id);
+}
+
 function targetOf(type: string, payload: Payload, names: DetailLookups): string | null {
   const target = requestTarget(type, payload);
   if (target === null) return null;
