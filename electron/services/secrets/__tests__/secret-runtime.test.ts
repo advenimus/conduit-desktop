@@ -86,6 +86,23 @@ describe('SecretScrubber', () => {
     const scrubber = new SecretScrubber();
     expect(scrubber.scrub({ ...vault, isUnlocked: () => false }, 'hunter2-long')).toBe('hunter2-long');
   });
+
+  it('scrubs each open vault with its own values, even a copy with the same entries and change time', () => {
+    const scrubber = new SecretScrubber();
+    const copy: ScrubVault = { ...vault, getEntry: (id) => ({ password: id === C1 ? 'copy-only-value' : creds[id].password, private_key: null }) };
+    expect(scrubber.scrub(vault, 'Sup3r-Secret!')).toBe('[credential: Domain admin]');
+    expect(scrubber.scrub(copy, 'copy-only-value')).toBe('[credential: Domain admin]');
+    expect(scrubber.scrub(vault, 'Sup3r-Secret! copy-only-value')).toBe('[credential: Domain admin] copy-only-value');
+  });
+
+  it('forgets a locked vault\'s values', () => {
+    const scrubber = new SecretScrubber();
+    let unlocked = true;
+    const changing: ScrubVault = { ...vault, isUnlocked: () => unlocked };
+    expect(scrubber.scrub(changing, 'Sup3r-Secret!')).toBe('[credential: Domain admin]');
+    unlocked = false;
+    expect(scrubber.scrub(changing, 'Sup3r-Secret!')).toBe('Sup3r-Secret!');
+  });
 });
 
 describe('generateSecret', () => {

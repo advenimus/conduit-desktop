@@ -25,24 +25,29 @@ function replacementFor(entry: { id: string; name: string; entry_type: string; c
   return entry.entry_type === 'credential' ? `[credential: ${entry.name}]` : `[password: ${entry.name}]`;
 }
 
+/** Each vault's values, kept until its entries change: copies of a vault can share every entry and change time. */
+interface Cached {
+  readonly signature: string;
+  readonly needles: Needle[];
+}
+
 export class SecretScrubber {
-  private signature: string | null = null;
-  private needles: Needle[] = [];
+  private cache = new WeakMap<ScrubVault, Cached>();
 
   /** Drops every cached value; call on lock. */
   clear(): void {
-    this.signature = null;
-    this.needles = [];
+    this.cache = new WeakMap();
   }
 
-  private refresh(vault: ScrubVault): void {
+  private needlesOf(vault: ScrubVault): Needle[] {
     if (!vault.isUnlocked()) {
-      this.clear();
-      return;
+      this.cache.delete(vault);
+      return [];
     }
     const entries = vault.listEntries();
     const signature = `${entries.length}:${entries.reduce((max, e) => (e.updated_at > max ? e.updated_at : max), '')}`;
-    if (signature === this.signature) return;
+    const cached = this.cache.get(vault);
+    if (cached?.signature === signature) return cached.needles;
 
     const needles: Needle[] = [];
     for (const entry of entries) {
@@ -59,14 +64,14 @@ export class SecretScrubber {
     }
     // Longest first, so a secret that contains another is replaced whole.
     needles.sort((a, b) => b.value.length - a.value.length);
-    this.needles = needles;
-    this.signature = signature;
+    this.cache.set(vault, { signature, needles });
+    return needles;
   }
 
   scrub(vault: ScrubVault, text: string, extra: ReadonlyArray<{ value: string; replacement: string }> = []): string {
-    this.refresh(vault);
+    const own = this.needlesOf(vault);
     let out = text;
-    const needles = extra.length ? [...extra, ...this.needles].sort((a, b) => b.value.length - a.value.length) : this.needles;
+    const needles = extra.length ? [...extra, ...own].sort((a, b) => b.value.length - a.value.length) : own;
     for (const { value, replacement } of needles) {
       if (value && out.includes(value)) out = out.split(value).join(replacement);
     }
