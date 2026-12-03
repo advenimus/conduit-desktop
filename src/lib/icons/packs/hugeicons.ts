@@ -71,6 +71,7 @@ import Note01Icon from "@hugeicons/core-free-icons/Note01Icon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
 import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import PinIcon from "@hugeicons/core-free-icons/PinIcon";
+import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import Plug01Icon from "@hugeicons/core-free-icons/Plug01Icon";
 import QrCodeIcon from "@hugeicons/core-free-icons/QrCodeIcon";
@@ -205,6 +206,7 @@ export const mapping: IconMapping = {
   starFilled: wrapHugeicon(StarIcon, "StarIcon", filled),
   pin: wrapHugeicon(PinIcon, "PinIcon"),
   pinFilled: wrapHugeicon(PinIcon, "PinIcon", filled),
+  archive: wrapHugeicon(Archive02Icon, "Archive02Icon"),
 
   // ── Data ──
   database: wrapHugeicon(Database01Icon, "Database01Icon"),

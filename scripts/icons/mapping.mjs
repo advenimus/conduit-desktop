@@ -87,6 +87,7 @@ export const ICON_MAPPING = Object.freeze([
   row("starFilled", "star-rounded", true),
   row("pin", "keep-outline-rounded"),
   row("pinFilled", "keep-rounded", true),
+  row("archive", "archive-outline-rounded"),
 
   // Data
   row("database", "database-outline-rounded"),
