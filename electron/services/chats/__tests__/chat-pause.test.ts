@@ -128,3 +128,59 @@ describe('what a paused chat says', () => {
     expect(paused?.sessions).toEqual([{ id: 'sess-1', name: 'Router admin' }, { id: 'sess-3', name: null }]);
   });
 });
+
+describe('a chat paused because a vault it used locked', () => {
+  const WORK = { id: 'lin-work', name: 'Work', kind: 'personal' as const, path: '/vaults/Work.conduit' };
+  const paused = (over: Partial<Extract<ChatEvent, { type: 'paused' }>> = {}): ChatEvent => ({
+    type: 'paused',
+    reason: 'vault_locked',
+    vault: WORK,
+    cause: 'locked',
+    closed: [{ id: 's1', name: 'hd-dc01' }],
+    ...over,
+  });
+
+  it('waits for Continue whatever the provider said after the pause, until the user sends again', () => {
+    expect(workingAtEnd([said('hi'), ended, paused()])).toBe(true);
+    expect(workingAtEnd([said('hi'), call('t1'), asked('t1'), paused(), { type: 'question_taken_down', id: 't1', reason: 'chat_closed' }, { type: 'ended' }])).toBe(true);
+    expect(workingAtEnd([said('hi'), ended, paused(), said('Continue'), ended])).toBe(false);
+  });
+
+  it('says which vault locked, how, and which of its sessions closed; nothing is asked again', () => {
+    const events = [said('hi'), call('t1'), asked('t1'), paused(), { type: 'question_taken_down', id: 't1', reason: 'chat_closed' } as ChatEvent];
+    expect(pausedChat(events)).toEqual({ questions: [], sessions: [{ id: 's1', name: 'hd-dc01' }], lock: { vault: WORK, cause: 'locked' } });
+  });
+
+  it('another device taking the vault pauses with its sessions kept', () => {
+    expect(pausedChat([said('hi'), paused({ cause: 'open_elsewhere', closed: [] })])).toEqual({
+      questions: [],
+      sessions: [],
+      lock: { vault: WORK, cause: 'open_elsewhere' },
+    });
+  });
+
+  it('keeps each reason a vault locked here because of something elsewhere', () => {
+    for (const cause of ['open_elsewhere', 'not_owner', 'update_required'] as const) {
+      expect(pausedChat([paused({ cause, closed: [] })])?.lock?.cause).toBe(cause);
+    }
+  });
+
+  it('a later pause counts over an earlier one', () => {
+    const team = { id: 'tv-clinic', name: 'Clinic', kind: 'team' as const, path: null };
+    expect(pausedChat([paused(), said('Continue'), paused({ vault: team, closed: [] })])?.lock?.vault).toEqual(team);
+  });
+
+  it('reads a damaged pause as safely as it can: an unknown cause is a lock here, damaged sessions are left out', () => {
+    const damaged = { ...paused(), cause: 'gone', closed: [{ id: 's1', name: 'ok' }, { id: 7, name: 'n' }, { id: 's2' }, null, 'x'] } as unknown as ChatEvent;
+    expect(pausedChat([damaged])).toEqual({ questions: [], sessions: [{ id: 's1', name: 'ok' }], lock: { vault: WORK, cause: 'locked' } });
+    const noList = { ...paused(), closed: 'x' } as unknown as ChatEvent;
+    expect(pausedChat([noList])?.sessions).toEqual([]);
+  });
+
+  it('a pause that names no usable vault does not pause the chat', () => {
+    for (const vault of [null, { ...WORK, id: '' }, { ...WORK, name: 7 }, { ...WORK, kind: 'other' }, { ...WORK, path: 7 }]) {
+      const event = { ...paused(), vault } as unknown as ChatEvent;
+      expect([vault, pausedChat([said('hi'), ended, event])]).toEqual([vault, null]);
+    }
+  });
+});

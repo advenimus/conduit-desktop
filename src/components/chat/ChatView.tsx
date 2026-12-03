@@ -18,8 +18,15 @@ import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
 import ChatReachChips from "./ChatReachChips";
 import ChatReachPicker from "./ChatReachPicker";
-import type { VaultReach } from "../../lib/chatEvents";
+import type { PausedVault, VaultReach } from "../../lib/chatEvents";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { unlockSection } from "../vault-panel/useVaultSections";
+
+/** A personal vault asks for its password or Touch ID, a team vault for the device's team key. */
+function unlockPausedVault(vault: PausedVault): Promise<void> {
+  return unlockSection({ kind: vault.kind, name: vault.name, path: vault.path, teamVaultId: vault.kind === "team" ? vault.id : null });
+}
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
@@ -123,6 +130,8 @@ export default function ChatView() {
   const continueIn = useChatStore((s) => s.continueIn);
   const continueChat = useChatStore((s) => s.continueChat);
   const paused = useChatStore((s) => s.paused);
+  const lockedVaultId = paused?.lock?.vault.id ?? null;
+  const lockedVaultOpen = useVaultStore((s) => lockedVaultId !== null && s.openVaults.some((v) => v.id === lockedVaultId && v.unlocked));
   const [continuing, setContinuing] = useState(false);
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
@@ -225,7 +234,15 @@ export default function ChatView() {
           </Button>
         </div>
       )}
-      {paused && <ChatPausedBanner paused={paused} busy={continuing} onContinue={() => void carryOn()} />}
+      {paused && (
+        <ChatPausedBanner
+          paused={paused}
+          busy={continuing}
+          onContinue={() => void carryOn()}
+          vaultOpen={lockedVaultOpen}
+          onUnlock={() => paused.lock && void unlockPausedVault(paused.lock.vault)}
+        />
+      )}
       <ChatWaitingBar questions={questions} />
       <ChatComposer
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}

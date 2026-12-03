@@ -57,6 +57,7 @@ import { openEntrySession } from './handlers/open-entry.js';
 import { namesVault } from './session-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
 import { chatReaches } from '../services/chats/chat-reach.js';
+import { chatVaultActs } from '../services/chats/chat-vault-acts.js';
 import { agentDisplayName } from './agent-names.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
@@ -191,7 +192,11 @@ async function answerRequest(
 
   const agent = parseAgentIdentity(request.agent);
   const gate = { caller, agentName: conduitNameOf(request, externalAgents) ?? agentDisplayName(agent), connection: { stopped: signal, waiting } };
-  const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => dispatchRequest(r, state, agent, reached);
+  const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => {
+    // A chat that acts in a vault uses it: a lock of that vault warns about the chat and pauses it.
+    chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
+    return dispatchRequest(r, state, agent, reached);
+  };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.
   const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
   if (notOwner) return notOwner;

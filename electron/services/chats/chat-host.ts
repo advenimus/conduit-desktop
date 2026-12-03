@@ -17,6 +17,7 @@ import type { AskedAgain } from './restart-question.js';
 import type { ChatRef } from '../request-caller.js';
 import { ALL_OPEN_VAULTS, savedReach, type VaultReach } from './vault-reach.js';
 import type { ChatReaches } from './chat-reach.js';
+import { VAULT_PAUSE_LABEL, vaultPauseNote } from './vault-pause-note.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -60,7 +61,14 @@ export interface ChatHostOptions {
   askAgain?(chat: ChatRef, provider: ChatProvider, question: PausedQuestion, emit: (event: ChatEvent) => void, stopped: AbortSignal): Promise<AskedAgain | null>;
   /** Each open chat's vault reach, read by the main process for every request the chat sends. */
   reaches?: Pick<ChatReaches, 'begin' | 'set' | 'end'>;
+  /** Whether a vault is open now (by its open-vault id), told to a chat a vault lock paused as it continues. */
+  isVaultOpen?(vaultId: string): boolean;
+  /** Told when a chat closes here, so what it did while open is forgotten. */
+  ended?(chatId: string): void;
 }
+
+/** Why a vault lock pauses a chat, as its 'paused' event records it. */
+export type VaultLockPause = Omit<Extract<ChatEvent, { type: 'paused' }>, 'type' | 'reason'>;
 
 /** How long a chat waits with no reply running before its provider process stops. */
 export const CHAT_IDLE_STOP_MS = 10 * 60_000;
@@ -207,9 +215,12 @@ export class ChatHost {
         if (again === null || stop.signal.aborted) return;
         asked.push(again);
       }
-      const asSent = restartNote(asked, ownWords);
+      const lock = paused.lock;
+      const asSent = lock
+        ? vaultPauseNote(lock, paused.sessions, this.options.isVaultOpen?.(lock.vault.id) ?? false, ownWords)
+        : restartNote(asked, ownWords);
       const text = ownWords ?? CONTINUED;
-      this.told.set(chatId, { asSent, text, context: RESTART_LABEL });
+      this.told.set(chatId, { asSent, text, context: lock ? VAULT_PAUSE_LABEL : RESTART_LABEL });
       this.carrying.delete(chatId);
       await this.open(chatId).send(asSent, text);
     } catch (err) {
@@ -327,6 +338,28 @@ export class ChatHost {
     return this.chats.get(chatId)?.running ?? false;
   }
 
+  /** A reply is in flight, or the chat is asking again what waited before a restart. */
+  isWorking(chatId: string): boolean {
+    return this.isRunning(chatId) || this.carrying.has(chatId);
+  }
+
+  /** The chats open here. */
+  openChats(): string[] {
+    return [...this.chats.keys()];
+  }
+
+  /**
+   * A vault the chat uses locked: the chat records why, then stops like a chat Conduit closed under,
+   * its questions taken down. Continue opens it again. False when the chat is not open here.
+   */
+  pause(chatId: string, why: VaultLockPause): boolean {
+    const emit = this.emitters.get(chatId);
+    if (!this.chats.has(chatId) || !emit) return false;
+    emit({ type: 'paused', reason: 'vault_locked', ...why });
+    this.close(chatId);
+    return true;
+  }
+
   /** The provider a chat started on; it never changes. */
   providerOf(chatId: string): ChatProvider {
     this.open(chatId);
@@ -441,6 +474,7 @@ export class ChatHost {
     this.reachRecorders.delete(chatId);
     // In the same turn as the chat's close, so no request of its token runs between with no reach.
     this.options.reaches?.end(chatId);
+    this.options.ended?.(chatId);
   }
 
   closeAll(): void {

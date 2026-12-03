@@ -75,7 +75,7 @@ interface ChatState {
   pending: string | null;
   /** Why the last message could not be sent, for example no Claude Code installed. */
   sendError: string | null;
-  /** The shown chat was working when Conduit closed: it waits for Continue. */
+  /** The shown chat was working when Conduit closed, or a vault lock paused it: it waits for Continue. */
   paused: PausedChat | null;
   /** How chats are saved on this computer, once known, and how many saved chats are damaged. */
   saving: { status: SavedChatsStatus; damaged: number } | null;
@@ -142,7 +142,7 @@ function startArgs(provider: ChatProvider, model: string | null, context: ChatCo
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Events after which the chat list may have changed. */
-const LIST_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set(["user_message", "turn_ended", "ended"]);
+const LIST_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set(["user_message", "turn_ended", "ended", "paused"]);
 
 /** The parked chats with the shown one added, unless it is a new chat or ended (its saved file has it). */
 function parkShown(s: ChatState): Record<string, ChatSlot> {
@@ -388,18 +388,22 @@ export const useChatStore = create<ChatState>((set, get) => ({
   receive: ({ chatId, event }) => {
     const activity = LIST_EVENTS.has(event.type) ? { activity: get().activity + 1 } : {};
     const took = event.type === "user_message";
+    // A vault lock stopped the chat: it waits for Continue, like a chat Conduit closed under.
+    const lockPaused = event.type === "paused";
     if (chatId === get().chatId) {
       set((s) => ({
         ...activity,
         transcript: applyChatEvent(s.transcript, event),
         pending: took ? null : s.pending,
         context: took ? null : s.context,
+        ...(lockPaused ? { paused: pausedChat([event]) } : {}),
       }));
       return;
     }
     const slot = get().parked[chatId];
-    if (!slot) {
-      set(activity);
+    if (!slot || lockPaused) {
+      // A paused chat no longer runs here; opened again, it is read from its saved file.
+      set((s) => ({ ...activity, ...(slot ? { parked: without(s.parked, chatId) } : {}) }));
       return;
     }
     const next: ChatSlot = { ...slot, transcript: applyChatEvent(slot.transcript, event), pending: took ? null : slot.pending };

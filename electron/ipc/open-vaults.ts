@@ -9,6 +9,7 @@ import { AppState } from '../services/state.js';
 import type { OpenVaultKind, OpenVaultRegistry } from '../services/open-vaults.js';
 import type { LockedReason } from '../services/vault-session/host.js';
 import { lockOneVault } from './vault-locks.js';
+import { vaultLockWarning } from '../services/chats/app-vault-lock-pause.js';
 import { vaultNameOf } from '../services/vault-name.js';
 
 export const OPEN_VAULTS_CHANGED_EVENT = 'open-vaults:changed';
@@ -68,4 +69,6 @@ export function registerOpenVaultHandlers(): void {
     return openVaultsReport(state.openVaults);
   });
   ipcMain.handle('vault_lock_one', (_e, args) => lockOneVault(state, requireVaultId(args)));
+  // Asked before a lock the user starts, so the window can warn about the chats it would pause.
+  ipcMain.handle('vault_lock_chats_in_use', (_e, args) => vaultLockWarning(state, requireVaultId(args)));
 }

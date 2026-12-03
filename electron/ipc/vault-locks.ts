@@ -5,7 +5,7 @@
 
 import type { AppState } from '../services/state.js';
 import { lockPersonalVaultOf, lockPersonalVaults, type LockFlowState } from './vault-lock-flow.js';
-import type { LockCause } from './vault-events.js';
+import { emitVaultsLocking, type LockCause } from './vault-events.js';
 
 export type TeamLockState = Pick<AppState, 'teamVaultManager' | 'closeSessionsOf'>;
 export type LockAllState = LockFlowState & TeamLockState;
@@ -18,8 +18,10 @@ function errName(err: unknown): string {
 /** Closes one open team vault and its sessions. True when it was open. */
 export async function lockTeamVault(state: TeamLockState, vaultId: string): Promise<boolean> {
   if (!state.teamVaultManager.openVaultIds().includes(vaultId)) return false;
+  const vaults = [{ kind: 'team' as const, vaultId }];
+  emitVaultsLocking({ vaults, cause: 'locked' });
   try {
-    await state.closeSessionsOf([{ kind: 'team', vaultId }]);
+    await state.closeSessionsOf(vaults);
   } catch (err) {
     // The vault still closes: a session that fails to close must not keep the vault key in memory.
     console.error('[team-vault] closing sessions before close failed', { name: errName(err) });
