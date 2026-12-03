@@ -8,6 +8,8 @@ const PAIRINGS = tableSpec('pairings');
 /** How long a host's QR code stays good. */
 export const PAIRING_LIFETIME_SECONDS = 5 * 60;
 const NAME_MAX = 100;
+/** Codes showing at once across all of a user's hosts; it keeps the relay's list of a user's links short. */
+const MAX_PENDING = 5;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 type Json = Record<string, unknown>;
@@ -49,6 +51,11 @@ export async function pairingStart(ctx: Ctx, engine: Engine, args: Json): Promis
     { column: 'status', op: 'eq', value: 'pending' },
   ]);
   for (const row of earlier) await engine.updateRow(PAIRINGS, row, { status: 'removed', updated_at: ctx.uow.nowIso() });
+  const showing = (await ctx.uow.list(PAIRINGS, [
+    { column: 'user_id', op: 'eq', value: uid },
+    { column: 'status', op: 'eq', value: 'pending' },
+  ])).filter((r) => r.host_id !== hostId && typeof r.expires_at === 'string' && Date.parse(r.expires_at) > ctx.uow.now);
+  if (showing.length >= MAX_PENDING) throw new ApiError('54000', 'too many pairing codes are showing; wait a few minutes');
   const row = await engine.insertRow(PAIRINGS, {
     user_id: uid,
     host_id: hostId,

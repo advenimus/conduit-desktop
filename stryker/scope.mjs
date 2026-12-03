@@ -125,6 +125,14 @@ export const securityParts = [
   'relay/src/admission.ts',
   'relay/src/hub.ts',
   'relay/src/link-policy.ts',
+  'electron/services/pairing/noise.ts',
+  'electron/services/pairing/link-frame.ts',
+  'electron/services/pairing/pairing-protocol.ts',
+  'electron/services/pairing/host-pairing.ts',
+  'electron/services/pairing/link-handshake.ts',
+  'electron/services/pairing/link-store.ts',
+  'electron/services/pairing/pairing-service.ts',
+  'electron/services/pairing/relay-address.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

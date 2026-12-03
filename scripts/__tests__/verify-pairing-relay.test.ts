@@ -5,6 +5,7 @@ import { readConfig } from '../../relay/src/config.ts';
 import { silentLog } from '../../relay/src/log.ts';
 import { startRelay } from '../../relay/src/server.ts';
 import { FakeAppwrite, PROJECT } from '../../relay/src/__tests__/fake-appwrite.ts';
+import { HostPairing } from '../../electron/services/pairing/host-pairing.ts';
 
 interface Target { jwt?: string; host: string; link: string; role?: 'remote' | 'host' }
 interface Remote {
@@ -17,9 +18,18 @@ interface Remote {
   close(): Promise<void>;
 }
 
-const { connectStandInRemote, relayAnswer } = (await import('../verify/lib/pairing-remote.mjs' as string)) as {
+interface StandInPhone {
+  hostName: string | null;
+  remote: Remote;
+  hello(): Promise<string>;
+  confirm(): void;
+  nextMessage(): Promise<{ t: string; linkId?: string; linkSecret?: Buffer } | null>;
+  close(): Promise<void>;
+}
+const { connectStandInRemote, relayAnswer, scanAndJoin } = (await import('../verify/lib/pairing-remote.mjs' as string)) as {
   connectStandInRemote(relayUrl: string, target: Target): Promise<Remote>;
   relayAnswer(relayUrl: string, target: Target): Promise<number | 'open'>;
+  scanAndJoin(relayUrl: string, opts: { jwt: string; qr: string; name?: string }): Promise<StandInPhone>;
 };
 
 interface Scenario { id: string; needsBackend?: boolean; pending?: string }
@@ -36,13 +46,13 @@ describe('the pairing suite', () => {
       ['stand-in-link', true],
       ['relay-needs-a-session', true],
       ['relay-rechecks-an-expired-session', true],
+      ['pair-the-stand-in-remote', true],
+      ['qr-code-expires', true],
+      ['replayed-frame-refused', true],
+      ['paired-phone-takes-no-device-slot', true],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'host-reconnects-after-a-drop',
-      'pair-the-stand-in-remote',
-      'qr-code-expires',
-      'replayed-frame-refused',
-      'paired-phone-takes-no-device-slot',
       'remove-from-the-host',
       'remove-from-another-device',
       'read-a-chat-and-send',
@@ -119,5 +129,28 @@ describe('the stand-in remote on the relay', () => {
     remote.refresh('not.a.session');
     expect((await remote.whenClosed()).code).toBe(4401);
     expect(remote.closedWith()?.code).toBe(4401);
+  });
+});
+
+describe('the stand-in phone pairing through the relay', () => {
+  it("speaks the app's pairing handshake: both sides show the same code and the phone gets its link", async () => {
+    const { url, target } = await relayWithUser();
+    const machine = new HostPairing({ pairingId: target.link, hostId: target.host, hostName: 'Studio Mac', expiresAt: Date.now() + 300_000, now: Date.now });
+    const host = await track(connectStandInRemote(url, { ...target, role: 'host' }));
+    const phone = await scanAndJoin(url, { jwt: target.jwt, qr: machine.qr });
+    cleanups.push(() => phone.close());
+    const hello = phone.hello();
+    for (const frame of machine.receive(await host.nextFrame())) host.send(frame);
+    const code = await hello;
+    const view = machine.view;
+    expect(view.phase === 'comparing' && view.code).toBe(code);
+    expect(phone.hostName).toBe('Studio Mac');
+    phone.confirm();
+    machine.receive(await host.nextFrame());
+    machine.confirmOnHost(true);
+    host.send(machine.finishLink());
+    const linked = await phone.nextMessage();
+    expect(linked?.t).toBe('linked');
+    expect(linked?.linkId).toBe(target.link);
   });
 });

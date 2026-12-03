@@ -58,6 +58,16 @@ describe('starting a pairing at a host', () => {
     expect((await w.row('pairings', { id: again.id }))?.status).toBe('pending');
   });
 
+  it('refuses more than a few codes showing at once across hosts, and counts lapsed ones out', async () => {
+    const w = await World.create();
+    await w.mkUser('ann', 'pro');
+    for (let i = 0; i < 5; i++) await w.ok('ann', start(u(`host:${i}`)));
+    expect(await w.err('ann', start(u('host:5')))).toMatch(/^54000/);
+    expect(await w.ok('ann', start(u('host:0')))).toMatchObject({ host_id: u('host:0') });
+    w.clock += LIFETIME_MS;
+    expect(await w.ok('ann', start(u('host:5')))).toMatchObject({ host_id: u('host:5') });
+  });
+
   it('refuses a plan without pairing, a caller not signed in, and a bad host id or name', async () => {
     const w = await World.create();
     await w.mkUser('free', 'free');
