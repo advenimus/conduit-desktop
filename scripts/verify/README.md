@@ -32,7 +32,7 @@ in all); each suite alone adds about 8 s of setup.
 | `backup` | 5 | 113 s | `verify-data` | Local backup, rollback, restore as a new vault, cloud backup plan gate and downgrade |
 | `copies` | 5 | 105 to 145 s | `verify-data` | Conflict copies, user copies, side files, mass-change undo, two copies |
 | `external-agents` | 4 | 30 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running; with "Allow external agents" off (the app's default) it is refused with the message, turned on in Settings > AI it connects and stays on after a restart, turned off again it is refused; one approval mode covers two external agents, starts at Ask for changes, changes to Full auto and Ask in Settings > AI and stays after a restart; an outside program's call shows in Settings > Agent activity under its self-declared name, and a refused call is logged too |
-| `lifecycle` | 6 | 160 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, Sync tab |
+| `lifecycle` | 7 | 175 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, signing out locks the vault and refuses an outside agent, Sync tab |
 | `mcp` | 7 | 44 s | `verify-mcp` | MCP tools, no daily quota, MCP writes that sync, conflicts, lock errors, two agents side by side, the agent activity log |
 | `ownership` | 9 | 164 s | `verify-ownership` | Vault owner and grace, Make my own copy, release, owner tag signed out and offline, device cap, minimum version, cloud backup plan gate (`docs/PLAN_ENFORCEMENT.md` 7.3) |
 | `password` | 4 | 50 s | `verify-data` | Master-password change on a synced vault |
