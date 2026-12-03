@@ -6,6 +6,7 @@ import VaultList from "../vault-panel/VaultList";
 import { bringToFront } from "../vault-panel/useVaultSections";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
 import VaultContextBar from "./VaultContextBar";
+import OpenSessionsList from "./shell/OpenSessionsList";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
 import { useEntryStore } from "../../stores/entryStore";
 import type { VaultEntriesShape } from "../../stores/vault-entries";
@@ -230,6 +231,11 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         </div>
       </div>
 
+      {/* Open sessions sit above every vault, outside any one vault's section. */}
+      <div data-cv-open-sessions-slot="" className="contents">
+        <OpenSessionsList />
+      </div>
+
       {/* Team vault context bar */}
       <VaultContextBar />
 
@@ -261,9 +267,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
 
       {/* Team invitation banner */}
       <TeamInvitationBanner />
-
-      {/* The "Open sessions" list goes here, above the vaults. */}
-      <div data-cv-open-sessions-slot="" />
 
       {/* Search */}
       <div data-cv-sidebar-search className="px-2 pb-2">

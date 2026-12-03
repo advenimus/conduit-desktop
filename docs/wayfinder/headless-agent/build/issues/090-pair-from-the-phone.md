@@ -10,6 +10,8 @@
 
 **Type:** HITL (iOS device with a camera)
 
+**Findings:** [findings/085-handshake-library.md](../findings/085-handshake-library.md), test vectors in [findings/085-vectors/](../findings/085-vectors/). Short answer: the same protocol on CryptoKit only (a spike version already matched the desktop byte for byte), run against the same vector files; one Keychain item per link, `AfterFirstUnlockThisDeviceOnly`, not synchronizable, no biometric access control, in an access group the notification extension can share; Keychain tests need a signed test host.
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] iOS package tests: the phone side of the handshake; keys stored this-device-only; a wrong code fails the pairing.
 - [ ] The app gains camera and QR scanning.

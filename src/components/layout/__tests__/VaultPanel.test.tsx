@@ -8,6 +8,7 @@ import { useSyncStore } from "../../../stores/syncStore";
 import { useTeamStore, type TeamVaultSummary } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 import type { SyncStateResponse, SyncStatus } from "../../../types/sync";
 import type { EntryMeta, FolderData } from "../../../types/entry";
 import { openHome } from "../../../lib/openHome";
@@ -181,6 +182,19 @@ describe("VaultPanel header", () => {
     expect(header().hasAttribute("data-cv-pane-header")).toBe(false);
     expect(screen.queryByRole("button", { name: "Hide vaults" })).toBeNull();
     expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
+  });
+
+  it("puts the Open sessions list at the top of the vault area, under the header, above every vault section and in none", () => {
+    useOpenSessionsStore.setState({
+      sessions: [{ sessionId: "s-1", name: "nas-01", connectionType: "ssh", vault: null, entryId: null, openedBy: { kind: "manual" } }],
+    });
+    setup();
+    const list = screen.getByRole("region", { name: "Open sessions" });
+    expect(header().nextElementSibling).toBe(list.parentElement);
+    expect(list.parentElement!.hasAttribute("data-cv-open-sessions-slot")).toBe(true);
+    expect(list.compareDocumentPosition(section()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section().contains(list)).toBe(false);
+    useOpenSessionsStore.setState({ sessions: [] });
   });
 
   it("gives the open vault its own section, named by its file, with the file on hover", () => {
@@ -481,7 +495,7 @@ describe("VaultPanel team vault", () => {
     expect(within(section()).getByText("Team")).toBeTruthy();
     expect(sectionToggle().title).toBe("Acme Team Vault");
 
-    const bar = header().nextElementSibling as HTMLElement;
+    const bar = header().nextElementSibling!.nextElementSibling as HTMLElement;
     expect(bar.className).toContain("h-section");
     expect(bar.className).toContain("bg-team");
     expect(within(bar).getByTitle("Synced").tagName).toBe("SPAN");

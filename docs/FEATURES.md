@@ -793,6 +793,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Title bar (macOS)**: every pane's header is part of the window's title bar, and the leftmost one makes room for the window buttons
 
 ### Vaults Panel
+- **Open sessions**: a list at the top of the panel, above every vault section shows every live session, its vault, and who owns it: "Manual" for sessions you opened, or the external agent that opened it with a robot mark (agents name themselves, so the name is marked self-declared). Clicking a row brings its tab forward; an agent's session that has no tab (a web session or a command an agent runs) opens no tab and says the agent keeps it. The list follows the app as sessions open and close
 - **One section per vault**: every open vault (personal and team) has its own collapsible section with its own tree, in the order the vaults were opened. Each section shows the vault's name, an open or locked padlock, a "Team" tag and the team edge for team vaults, and a Lock button that locks only that vault. Collapsed sections stay collapsed across restarts
 - **Locked vaults stay listed**: the five most recent vault files and every team vault you can open, when they are not open, follow the open ones, greyed, with Unlock. Unlock asks for a personal vault's password (or Touch ID) and opens a team vault with this device's team key, as the vault menu does. A vault open on another device is listed greyed with the reason
 - **Names**: a personal vault is named by its file, exactly as the approval questions and the agent tools name it. A long name wraps to a second line and is cut short only after two, with the full name and its file shown on hover
@@ -809,6 +810,8 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Tab Bar
 - Multi-session tabs
+- **Chat tab**: the open chat's tab is always first in the first pane, before Home and the session tabs. It cannot be closed or dragged away. Until chats run in the app it shows a placeholder. Split a session tab to the right to keep the chat beside it
+- **Agent mark**: a session tab an external agent opened shows a small robot mark; hover it for the agent's self-declared name
 - Close tab (Cmd+W)
 - Tab navigation: next (Cmd+Tab), previous (Cmd+Shift+Tab)
 - Active tab highlighting

@@ -16,6 +16,7 @@ import EntryDashboard from "../dashboard/EntryDashboard";
 import FolderDashboard from "../dashboard/FolderDashboard";
 import DashboardOverview from "../dashboard/DashboardOverview";
 import { Spinner } from "../ui";
+import ChatTabPlaceholder from "./shell/ChatTabPlaceholder";
 import { dashboardViewOf } from "../../lib/dashboardSessions";
 
 interface PaneContentProps {
@@ -130,6 +131,8 @@ export default function PaneContent({ paneId, isFocused }: PaneContentProps) {
         return (
           <CommandView sessionId={session.id} entryId={session.entryId!} isActive={isActive} />
         );
+      case "chat":
+        return <ChatTabPlaceholder />;
       case "dashboard": {
         const view = dashboardViewOf(session);
         const withArticles = (homeLabel: string, body: ReactNode) => (

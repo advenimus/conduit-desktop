@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render } from "@testing-library/react";
+import OpenSessionsList from "../OpenSessionsList";
+import { useOpenSessionsStore, type OpenSession } from "../../../../stores/openSessionsStore";
+import { useSessionStore } from "../../../../stores/sessionStore";
+import { findLeaf, useLayoutStore } from "../../../../stores/layoutStore";
+import { useVaultStore } from "../../../../stores/vaultStore";
+import { toast } from "../../../common/Toast";
+
+vi.mock("../../../common/Toast", () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
+
+const NAS: OpenSession = {
+  sessionId: "s-nas", name: "nas-01", connectionType: "ssh",
+  vault: { kind: "personal", vaultId: "lineage-1" }, entryId: "e-1", openedBy: { kind: "manual" },
+};
+const DC: OpenSession = {
+  sessionId: "s-dc", name: "hd-dc01", connectionType: "rdp",
+  vault: { kind: "team", vaultId: "tv-1" }, entryId: "e-2", openedBy: { kind: "external_agent", name: "Claude Code" },
+};
+const PORTAL: OpenSession = {
+  sessionId: "s-web", name: "Web portal.example", connectionType: "web",
+  vault: null, entryId: null, openedBy: { kind: "external_agent", name: null },
+};
+
+function setup(sessions: OpenSession[]) {
+  useOpenSessionsStore.setState({ sessions });
+  const view = render(<OpenSessionsList />);
+  const rows = () => [...view.container.querySelectorAll<HTMLElement>("[data-cv-open-session]")];
+  const row = (id: string) => view.container.querySelector<HTMLElement>(`[data-cv-open-session="${id}"]`)!;
+  return { ...view, rows, row };
+}
+
+beforeEach(() => {
+  vi.mocked(toast.info).mockReset();
+  useVaultStore.setState({
+    openVaults: [
+      { id: "lineage-1", kind: "personal", name: null, teamId: null, path: "/v/Work.conduit", unlocked: true, lockedReason: null },
+      { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", unlocked: true, lockedReason: null },
+    ],
+  });
+  useSessionStore.setState({
+    sessions: [
+      { id: "__chat__", type: "chat", title: "Chat", status: "connected" },
+      { id: "s-nas", type: "ssh", title: "nas-01", status: "connected" },
+      { id: "s-dc", type: "rdp", title: "hd-dc01", status: "connected" },
+    ],
+  });
+  useLayoutStore.setState({
+    root: {
+      type: "branch", id: "br", direction: "horizontal", sizes: [50, 50],
+      children: [
+        { type: "leaf", id: "pane-a", sessionIds: ["__chat__", "s-nas"], activeSessionId: "__chat__" },
+        { type: "leaf", id: "pane-b", sessionIds: ["s-dc"], activeSessionId: "s-dc" },
+      ],
+    },
+    focusedPaneId: "pane-b",
+  });
+});
+
+describe("Open sessions list", () => {
+  it("lists every live session with its vault and its owner", () => {
+    const { rows, getByRole } = setup([NAS, DC, PORTAL]);
+    expect(getByRole("region", { name: "Open sessions" })).toBeTruthy();
+    expect(rows().map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/nas-01.*Work.*Manual/),
+      expect.stringMatching(/hd-dc01.*Birchwood Clinic.*Claude Code \(self-declared\)/),
+      expect.stringMatching(/Web portal\.example.*No vault.*Unnamed agent/),
+    ]);
+  });
+
+  it("shows how many sessions are open, and nothing at all when none is", () => {
+    const { container, rerender } = setup([NAS, DC]);
+    expect(container.querySelector("[data-cv-open-sessions-count]")?.textContent).toBe("2");
+    useOpenSessionsStore.setState({ sessions: [] });
+    rerender(<OpenSessionsList />);
+    expect(container.querySelector("[data-cv-open-sessions]")).toBeNull();
+  });
+
+  it("brings a session's tab forward in the pane that holds it", () => {
+    const { row } = setup([NAS, DC]);
+    fireEvent.click(row("s-nas"));
+    const pane = findLeaf(useLayoutStore.getState().root, "pane-a");
+    expect(pane?.activeSessionId).toBe("s-nas");
+    expect(useLayoutStore.getState().focusedPaneId).toBe("pane-a");
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it("opens no tab for an agent's session that has none, and says the agent keeps it", () => {
+    const { row } = setup([PORTAL]);
+    const before = useLayoutStore.getState().root;
+    fireEvent.click(row("s-web"));
+    expect(useLayoutStore.getState().root).toBe(before);
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).not.toContain("s-web");
+    expect(toast.info).toHaveBeenCalledWith("Web portal.example has no tab", expect.stringContaining("agent"));
+  });
+});

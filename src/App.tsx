@@ -32,6 +32,7 @@ import { useSessionStore, type SessionType } from "./stores/sessionStore";
 import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
 import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
+import { useOpenSessionsStore, watchOpenSessions } from "./stores/openSessionsStore";
 import { openVaultFile } from "./components/vault/open-vault-file";
 import { useShellStore, maxRightPanelWidth } from "./stores/shellStore";
 import { useAuthStore } from "./stores/authStore";
@@ -66,9 +67,9 @@ import { useStartupVaultStore } from "./stores/startupVaultStore";
 import { goToVaultHubFromStartup, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
 import { handleAutoUnlockEvent, watchVaultForStartupStatus } from "./lib/startup-vault-events";
 import StartupConfirmHost from "./components/vault/StartupConfirmHost";
-import { installHomeTabGuard, openHome } from "./lib/openHome";
+import { installPinnedTabGuard, openHome } from "./lib/openHome";
 import { preloadHomeSettings } from "./components/dashboard/home/useHomeSettings";
-import { isHomeSession } from "./lib/dashboardSessions";
+import { isPinnedTab } from "./lib/dashboardSessions";
 import { routeZoomKey } from "./lib/zoomKeys";
 
 /**
@@ -194,7 +195,7 @@ function App() {
     }
   }, []);
 
-  useEffect(() => installHomeTabGuard(), []);
+  useEffect(() => installPinnedTabGuard(), []);
   useEffect(preloadHomeSettings, []);
 
   // Initialize auth on mount
@@ -557,7 +558,7 @@ function App() {
     const handleCloseTab = () => {
       const layoutState = useLayoutStore.getState();
       const pane = findLeaf(layoutState.root, layoutState.focusedPaneId);
-      if (pane?.activeSessionId && !isHomeSession(pane.activeSessionId)) {
+      if (pane?.activeSessionId && !isPinnedTab(pane.activeSessionId)) {
         useSessionStore.getState().closeSession(pane.activeSessionId);
       }
     };
@@ -815,6 +816,8 @@ function App() {
 
     // Listen for system-initiated vault lock (window hidden to tray/dock)
     const unwatchOpenVaults = watchOpenVaults();
+    const unwatchOpenSessions = watchOpenSessions();
+    void useOpenSessionsStore.getState().refresh();
     const unlistenSystemLock = window.electron.on("vault-locked-by-system", () => {
       useVaultStore.getState().setLocked();
       useSessionStore.getState().clearAll();
@@ -952,6 +955,7 @@ function App() {
       unlistenFolderChanged();
       unlistenSystemLock();
       unwatchOpenVaults();
+      unwatchOpenSessions();
       unlistenStartupAgain();
       unlistenAutoUnlock();
       unwatchStartupStatus();

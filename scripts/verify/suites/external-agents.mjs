@@ -85,8 +85,9 @@ async function switchOffRefuses(ctx) {
   }, { timeoutMs: 30_000, label: 'the reopened app answers the outside program' });
   ctx.check(afterRestart.outcome !== 'refused', `after quit and reopen the switch is still on (${afterRestart.outcome})`);
   ctx.step(`quit and reopened: still allowed (${afterRestart.outcome.slice(0, 60)})`);
-  // A relaunched local-mode device shows the sign-in screen first; Settings opens from an open vault.
-  await flows.enterLocalMode(reopened);
+  // Local mode is remembered for this version, so the relaunch opens on the Vault Hub; Settings
+  // opens from an open vault.
+  await flows.waitForScreen(reopened, 'hub');
   await flows.openVault(reopened, vaultAt(ctx, 'xa2'), PASSWORD, { expect: 'unlocked' });
 
   ctx.checkEqual(await setAllowExternalAgents(reopened, false), true, 'the AI tab showed the switch on after the restart');
@@ -169,7 +170,7 @@ async function oneModeForAll(ctx) {
 
   await ctx.quitDevice(device);
   const reopened = await ctx.launchDevice('xa3');
-  await flows.enterLocalMode(reopened);
+  await flows.waitForScreen(reopened, 'hub');
   await flows.openVault(reopened, vaultAt(ctx, 'xa3'), PASSWORD, { expect: 'unlocked' });
   ctx.checkEqual(await externalAgentModeShown(reopened), 'ask', 'after quit and reopen Settings still shows Ask');
   await cancelSettings(reopened);
