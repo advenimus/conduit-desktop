@@ -42,6 +42,7 @@ import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
 import { lockWhenAccountEnds } from '../ipc/sign-out-lock.js';
+import { MainWindowRef } from './main-window.js';
 
 const VAULT_NOT_OPEN_MESSAGE = 'This vault is not open.';
 
@@ -177,18 +178,15 @@ export class AppState {
   }
 
   private static instance: AppState | null = null;
-  private _mainWindow: BrowserWindow | null = null;
+  readonly mainWindow = new MainWindowRef<BrowserWindow>();
 
-  /** Set the main window reference. Must be called after window creation. */
   setMainWindow(win: BrowserWindow): void {
-    this._mainWindow = win;
-    win.on('closed', () => { this._mainWindow = null; });
+    this.mainWindow.set(win);
   }
 
-  /** Get the main window (not the overlay or picker windows). */
+  /** The main window (never the overlay, picker or any other window). */
   getMainWindow(): BrowserWindow | null {
-    if (this._mainWindow && !this._mainWindow.isDestroyed()) return this._mainWindow;
-    return null;
+    return this.mainWindow.get();
   }
 
   private constructor() {

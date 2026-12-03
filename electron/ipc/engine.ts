@@ -6,7 +6,7 @@
  * the SDK engines (Claude Code, Codex).
  */
 
-import { ipcMain, app, BrowserWindow, shell } from 'electron';
+import { ipcMain, app, shell } from 'electron';
 import path from 'node:path';
 import type { AppState } from '../services/state.js';
 import type { EngineType, ChatEngineEvent, EngineModelInfo } from '../services/ai/engines/engine.js';
@@ -43,11 +43,6 @@ function writeAgentMcpConfig(agentDir: string, engineType: EngineType, mcpPath: 
   }
 }
 
-function getMainWindow(): BrowserWindow | null {
-  const windows = BrowserWindow.getAllWindows();
-  return windows.length > 0 ? windows[0] : null;
-}
-
 /** Active abort controllers for engine turns, keyed by sessionId. */
 const activeAbortControllers = new Map<string, AbortController>();
 
@@ -55,6 +50,7 @@ const activeAbortControllers = new Map<string, AbortController>();
 
 export function registerEngineHandlers(state: AppState): void {
   const em = state.engineManager;
+  const sendToMainWindow = (channel: string, payload: unknown) => state.getMainWindow()?.webContents.send(channel, payload);
 
   // Set the MCP server path so SDK engines can spawn it
   const mcpPath = app.isPackaged
@@ -107,7 +103,7 @@ export function registerEngineHandlers(state: AppState): void {
         } catch { /* non-critical */ }
 
         // Push fresh models to frontend so the UI updates without re-opening the picker
-        const win = getMainWindow();
+        const win = state.getMainWindow();
         if (win) {
           win.webContents.send('engine:models-refreshed', updated);
         }
@@ -239,7 +235,6 @@ export function registerEngineHandlers(state: AppState): void {
       message: string;
     };
 
-    const mainWindow = getMainWindow();
     const abortController = new AbortController();
     activeAbortControllers.set(sessionId, abortController);
 
@@ -252,7 +247,7 @@ export function registerEngineHandlers(state: AppState): void {
         message,
         (event: ChatEngineEvent) => {
           // Forward every engine event to the renderer
-          mainWindow?.webContents.send('ai:engine-stream', {
+          sendToMainWindow('ai:engine-stream', {
             sessionId,
             engineType,
             event,
@@ -264,12 +259,12 @@ export function registerEngineHandlers(state: AppState): void {
       const errorMsg = err instanceof Error ? err.message : String(err);
       console.error(`[engine:ipc] send_message failed: ${errorMsg}`);
 
-      mainWindow?.webContents.send('ai:engine-stream', {
+      sendToMainWindow('ai:engine-stream', {
         sessionId,
         engineType,
         event: { type: 'error', message: errorMsg } as ChatEngineEvent,
       });
-      mainWindow?.webContents.send('ai:engine-stream', {
+      sendToMainWindow('ai:engine-stream', {
         sessionId,
         engineType,
         event: { type: 'done' } as ChatEngineEvent,
@@ -289,7 +284,6 @@ export function registerEngineHandlers(state: AppState): void {
       newMessage: string;
     };
 
-    const mainWindow = getMainWindow();
     const abortController = new AbortController();
     activeAbortControllers.set(sessionId, abortController);
 
@@ -308,7 +302,7 @@ export function registerEngineHandlers(state: AppState): void {
         sessionId,
         newMessage,
         (event: ChatEngineEvent) => {
-          mainWindow?.webContents.send('ai:engine-stream', {
+          sendToMainWindow('ai:engine-stream', {
             sessionId,
             engineType,
             event,
@@ -320,12 +314,12 @@ export function registerEngineHandlers(state: AppState): void {
       const errorMsg = err instanceof Error ? err.message : String(err);
       console.error(`[engine:ipc] edit_message failed: ${errorMsg}`);
 
-      mainWindow?.webContents.send('ai:engine-stream', {
+      sendToMainWindow('ai:engine-stream', {
         sessionId,
         engineType,
         event: { type: 'error', message: errorMsg } as ChatEngineEvent,
       });
-      mainWindow?.webContents.send('ai:engine-stream', {
+      sendToMainWindow('ai:engine-stream', {
         sessionId,
         engineType,
         event: { type: 'done' } as ChatEngineEvent,
@@ -342,7 +336,6 @@ export function registerEngineHandlers(state: AppState): void {
       userMessage: string;
     };
 
-    const mainWindow = getMainWindow();
     const abortController = new AbortController();
     activeAbortControllers.set(sessionId, abortController);
 
@@ -361,7 +354,7 @@ export function registerEngineHandlers(state: AppState): void {
         sessionId,
         userMessage,
         (event: ChatEngineEvent) => {
-          mainWindow?.webContents.send('ai:engine-stream', {
+          sendToMainWindow('ai:engine-stream', {
             sessionId,
             engineType,
             event,
@@ -373,12 +366,12 @@ export function registerEngineHandlers(state: AppState): void {
       const errorMsg = err instanceof Error ? err.message : String(err);
       console.error(`[engine:ipc] retry_message failed: ${errorMsg}`);
 
-      mainWindow?.webContents.send('ai:engine-stream', {
+      sendToMainWindow('ai:engine-stream', {
         sessionId,
         engineType,
         event: { type: 'error', message: errorMsg } as ChatEngineEvent,
       });
-      mainWindow?.webContents.send('ai:engine-stream', {
+      sendToMainWindow('ai:engine-stream', {
         sessionId,
         engineType,
         event: { type: 'done' } as ChatEngineEvent,
