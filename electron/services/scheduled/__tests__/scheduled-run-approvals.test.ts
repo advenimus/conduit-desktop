@@ -42,6 +42,7 @@ async function firstRun(approvalMode: ApprovalMode) {
     viewer: () => null,
     vaults: { isOpen: () => true, anyOpen: () => true },
     changed: () => {},
+    plan: { runsAllowed: async () => true },
   });
   await scheduler.start();
   await scheduler.create({

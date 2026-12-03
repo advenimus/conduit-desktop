@@ -2,12 +2,14 @@
 // scenario is wrapped in onProviderStandIns and never runs the owner's real Claude Code or Codex. The
 // runnable scenarios prove the plumbing: a stand-in chat device whose main clock the harness moves.
 // Runs are driven by moving the clock past a run time and waking the computer, which makes the
-// scheduler check. The checks still pending wait for the changes that build them.
+// scheduler check. Scheduled chats run on Pro and Team, so a device that runs them signs in to a Pro
+// test user on the local Appwrite. The checks still pending wait for the changes that build them.
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatReplies, launchScheduledDevice, sendAndWait } from '../lib/scheduled-flows.mjs';
 import { alwaysAskInRunWaits, runFiresOnTime, runPausesOnNeedsYou, runsWithWindowClosed, userCreatesWithoutQuestion } from '../lib/scheduled-run-scenarios.mjs';
 import { catchUpOnceAfterRestart, catchUpOnceAfterSleep, waitsOnUnlock } from '../lib/scheduled-catch-up-scenarios.mjs';
+import { freePlanNoRuns, planEndsRunsStopKept } from '../lib/scheduled-plan-scenarios.mjs';
 import { clockOffset, mainNow, sleepGap } from '../lib/trust-flows.mjs';
 
 const PASSWORD = 'verify-scheduled-password-1';
@@ -25,7 +27,7 @@ const aheadBy = (value) => value - Date.now();
  */
 async function movedClockChatReplies(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
-  const device = await launchScheduledDevice(ctx, 'sc1', standIns, { password: PASSWORD, clockOffsetMs: DAY });
+  const device = await launchScheduledDevice(ctx, 'sc1', standIns, { password: PASSWORD, clockOffsetMs: DAY, local: true });
   ctx.checkEqual(await clockOffset(device), DAY, 'the device starts a day ahead');
   ctx.check(Math.abs(aheadBy(await mainNow(device)) - DAY) < STEP_SLACK_MS, 'the main process reads the moved time');
   await ctx.ui.waitForText(device, 'Chat with Claude');
@@ -61,8 +63,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
 const MOVE = 'move the clock, then make the scheduler check';
 const PENDING = [
   ['agent-change-always-asks', 'An agent creating or changing a scheduled chat asks with Once or Deny only, in every approval mode', 'needs creating or changing a schedule from a chat as an always-ask action'],
-  ['free-plan-no-runs', 'On Free scheduled runs are refused; on Pro and Team they run', 'needs the paid plan gate for scheduled chats'],
-  ['plan-ends-runs-stop-kept', 'When the paid plan ends runs stop and the scheduled chats are kept; on renewal they run again', 'needs the paid plan gate for scheduled chats'],
 ];
 
 export default {
@@ -84,50 +84,62 @@ export default {
     {
       id: 'run-fires-on-time',
       title: 'A daily scheduled chat starts one run once its time passes, and the run shows as a normal chat marked as a scheduled run',
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(runFiresOnTime),
     },
     {
       id: 'run-pauses-on-needs-you',
       title: 'A run that needs the user pauses with "needs you", tells the desktop, and still waits a day later; nothing times out and the next run waits for it',
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(runPausesOnNeedsYou),
     },
     {
       id: 'always-ask-in-run-waits',
       title: "An always-ask action in a run waits even when the scheduled chat's own approval mode lets its other actions run",
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(alwaysAskInRunWaits),
     },
     {
       id: 'runs-with-window-closed',
       title: 'A run starts with the window closed to the tray, and the tray shows when it needs you',
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(runsWithWindowClosed),
     },
     {
       id: 'user-creates-without-question',
       title: 'The user creates and changes scheduled chats in the app with no question',
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(userCreatesWithoutQuestion),
     },
     {
       id: 'catch-up-once-after-sleep',
       title: 'After a sleep that missed several run times, exactly one late run starts, with a note that it ran late in the run and the chat list',
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(catchUpOnceAfterSleep),
     },
     {
       id: 'catch-up-once-after-restart',
       title: 'After the app was off past several run times, exactly one late run starts once it runs again',
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(catchUpOnceAfterRestart),
     },
     {
       id: 'waits-on-unlock',
       title: 'A run whose trusted vault was not unlocked at start tells the user it waits on an unlock, then runs once, late, after the unlock',
-      needsBackend: false,
+      needsBackend: true,
       run: onProviderStandIns(waitsOnUnlock),
+    },
+    {
+      id: 'free-plan-no-runs',
+      title: 'On Free scheduled runs are refused; on Pro and Team they run',
+      needsBackend: true,
+      run: onProviderStandIns(freePlanNoRuns),
+    },
+    {
+      id: 'plan-ends-runs-stop-kept',
+      title: 'When the paid plan ends runs stop and the scheduled chats are kept; on renewal they run again',
+      needsBackend: true,
+      run: onProviderStandIns(planEndsRunsStopKept),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

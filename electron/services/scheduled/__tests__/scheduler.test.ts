@@ -50,6 +50,7 @@ function world() {
   let viewer: string | null = 'user-1';
   const changed = vi.fn();
   const unlock: string[] = [];
+  const plan = { paid: true, asked: 0 };
   const deps: SchedulerDeps = {
     store: {
       load: async () => structuredClone(saved),
@@ -73,6 +74,12 @@ function world() {
     viewer: () => viewer,
     vaults: { isOpen: (id) => open.has(id), anyOpen: () => open.size > 0 },
     changed,
+    plan: {
+      runsAllowed: async () => {
+        plan.asked++;
+        return plan.paid;
+      },
+    },
     unlockWaits: {
       waits: ({ scheduleId, name, waiting }) => unlock.push(`waits ${scheduleId.slice(0, 8)} ${name} ${JSON.stringify(waiting)}`),
       done: (scheduleId) => unlock.push(`done ${scheduleId.slice(0, 8)}`),
@@ -80,6 +87,7 @@ function world() {
   };
   return {
     deps,
+    plan,
     unlock,
     started,
     working,
@@ -568,6 +576,114 @@ describe('run now', () => {
     await scheduler.update(id, setup({ reach: { kind: 'all' } }));
     await expect(scheduler.runNow(id)).rejects.toThrow('Open a vault first.');
     expect(w.started).toEqual([]);
+    scheduler.stop();
+  });
+});
+
+describe('the paid plan', () => {
+  it('does not start runs while the plan is not paid; the scheduled chat is kept and runs once, late, on renewal', async () => {
+    const w = world();
+    w.plan.paid = false;
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    await pass(3 * DAY);
+    expect(w.started).toEqual([]);
+    expect(scheduler.list().map((c) => [c.id, c.waiting])).toEqual([[id, { on: 'plan' }]]);
+    w.plan.paid = true;
+    await pass(MINUTE);
+    expect(w.started.map((s) => s.options.run)).toEqual([{ scheduleId: id, due: at(2026, 12, 5, 9), late: true }]);
+    expect(scheduler.list()[0].waiting).toBeNull();
+    scheduler.stop();
+  });
+
+  it('a run the plan refuses never says it waits for an unlock, even with its vault closed', async () => {
+    const w = world();
+    w.plan.paid = false;
+    w.open.clear();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    await pass(2 * HOUR);
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'plan' });
+    expect(w.unlock).toEqual([]);
+    w.plan.paid = true;
+    await pass(MINUTE);
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'vaults', vaults: [HOME] });
+    expect(w.unlock).toEqual([`waits ${id.slice(0, 8)} Backup check {"on":"vaults","vaults":[{"id":"v-home","name":"Home"}]}`]);
+    scheduler.stop();
+  });
+
+  it('stops runs when the plan ends, and the next renewal runs it again', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(HOUR);
+    expect(w.started).toHaveLength(1);
+    w.plan.paid = false;
+    await pass(2 * DAY);
+    expect(w.started).toHaveLength(1);
+    expect(scheduler.list()).toHaveLength(1);
+    w.plan.paid = true;
+    await pass(MINUTE);
+    expect(w.started).toHaveLength(2);
+    scheduler.stop();
+  });
+
+  it('Run now is refused on a plan that does not run scheduled chats', async () => {
+    const w = world();
+    w.plan.paid = false;
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    await expect(scheduler.runNow(id)).rejects.toThrow('Scheduled chats run on the Pro and Team plans. Upgrade to run this one.');
+    expect(w.started).toEqual([]);
+    scheduler.stop();
+  });
+
+  it('a plan check that fails refuses, and the run waits for the next check', async () => {
+    const w = world();
+    let failing = true;
+    w.deps.plan.runsAllowed = async () => {
+      if (failing) throw new Error('offline');
+      return true;
+    };
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    await expect(scheduler.runNow(id)).rejects.toThrow('Pro and Team');
+    await pass(HOUR);
+    expect(w.started).toEqual([]);
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'plan' });
+    failing = false;
+    await pass(MINUTE);
+    expect(w.started).toHaveLength(1);
+    scheduler.stop();
+  });
+
+  it('asks the plan only when a run is due, and not while the last run still works', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(59 * MINUTE);
+    expect(w.plan.asked).toBe(0);
+    await pass(MINUTE);
+    expect(w.plan.asked).toBe(1);
+    w.working.add(w.started[0].chatId);
+    await pass(DAY);
+    expect(w.plan.asked).toBe(1);
+    expect(scheduler.list()[0].waiting?.on).toBe('previous_run');
+    scheduler.stop();
+  });
+
+  it("a refusal for one account does not show on another account's scheduled chats", async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    w.signIn('user-2');
+    await scheduler.create(setup({ name: 'Other' }));
+    w.plan.paid = false;
+    w.open.clear();
+    await pass(2 * HOUR);
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'plan' });
+    w.signIn('user-1');
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'vaults', vaults: [HOME] });
     scheduler.stop();
   });
 });

@@ -23,6 +23,7 @@ function setup() {
     viewer: () => 'user-1',
     vaults: { isOpen: (id) => id in open, anyOpen: () => Object.keys(open).length > 0 },
     changed: () => {},
+    plan: { runsAllowed: async () => true },
   });
   const ipc = new FakeIpc();
   registerScheduledHandlers({ scheduler, openVaultName: (id) => open[id] ?? null, now: () => NOW }, ipc);

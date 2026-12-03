@@ -37,5 +37,6 @@ export function nextRunLabel(nextRunAt: number | null, now: number): string {
 export function waitingLabel(waiting: RunWaiting): string {
   if (waiting.on === "vaults") return `A run waits for ${waiting.vaults.map((v) => v.name).join(", ")} to open`;
   if (waiting.on === "any_vault") return "A run waits for a vault to open";
+  if (waiting.on === "plan") return "Runs on Pro and Team";
   return "A run waits for the last run to finish";
 }

@@ -365,7 +365,7 @@ describe('the chats suite', () => {
 });
 
 describe('the scheduled suite', () => {
-  it('runs its moved clock checks on the stand-ins without the backend and lists every scheduled chat check still to build as pending', async () => {
+  it('runs its moved clock checks on the stand-ins, signed in to the backend wherever a run starts, and lists every scheduled chat check still to build as pending', async () => {
     const real = await runner.loadSuites();
     const suite = real.find((s) => s.id === 'scheduled');
     expect(suite?.optIn).toBeUndefined();
@@ -373,19 +373,19 @@ describe('the scheduled suite', () => {
     expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
       ['moved-clock-chat-replies', false],
       ['refuses-device-without-stand-ins', false],
-      ['run-fires-on-time', false],
-      ['run-pauses-on-needs-you', false],
-      ['always-ask-in-run-waits', false],
-      ['runs-with-window-closed', false],
-      ['user-creates-without-question', false],
-      ['catch-up-once-after-sleep', false],
-      ['catch-up-once-after-restart', false],
-      ['waits-on-unlock', false],
+      ['run-fires-on-time', true],
+      ['run-pauses-on-needs-you', true],
+      ['always-ask-in-run-waits', true],
+      ['runs-with-window-closed', true],
+      ['user-creates-without-question', true],
+      ['catch-up-once-after-sleep', true],
+      ['catch-up-once-after-restart', true],
+      ['waits-on-unlock', true],
+      ['free-plan-no-runs', true],
+      ['plan-ends-runs-stop-kept', true],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'agent-change-always-asks',
-      'free-plan-no-runs',
-      'plan-ends-runs-stop-kept',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
   });
@@ -399,6 +399,7 @@ describe('the scheduled suite', () => {
       const launched: string[] = [];
       const ctx = {
         providerStandIns: () => ({ env: { CV_PROVIDER_STAND_INS: '/run/provider-stand-ins-1/bin' } }),
+        createUser: async (role: string) => ({ id: `user-${role}`, email: `${role}@verify.test`, role }),
         launchDevice: async (name: string) => {
           launched.push(name);
           return { name, page: { url: () => '' } };
