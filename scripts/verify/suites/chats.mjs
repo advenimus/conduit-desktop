@@ -284,7 +284,7 @@ async function savedAcrossRestart(ctx) {
   const before = await chatState(device);
 
   const files = savedFiles(device);
-  ctx.checkEqual(files.map((f) => f.name.replace(/^[0-9a-f-]{36}/, '<chat>')), ['<chat>.chat', 'chats.key'], 'one chat file and its sealed key in the data folder');
+  ctx.checkEqual(files.map((f) => f.name.replace(/^[0-9a-f-]{36}/, '<chat>')).sort(), ['<chat>.chat', 'chats.key'], 'one chat file and its sealed key in the data folder');
   ctx.check(files.every((f) => !/APPLE|BANANA|user_message|Remember/.test(f.text)), 'no word of the chat is on disk in the clear');
 
   const restarted = await restartDevice(ctx, device, { env: standIns.env });
