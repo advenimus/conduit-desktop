@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 059, [findings/059-vnc-in-the-main-process.md](../findings/059-vnc-in-the-main-process.md) (run the owner's macOS and Windows check list before this merges, since removing noVNC cannot fall back; keep scaling to the pane, as x11vnc refuses remote resize; remove `@novnc/novnc`, its patch file and the WebSocket bridge).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: the VNC tab shows frames from the main process; input from the tab reaches the session; the renderer never receives the password.
 - [ ] The features doc and the contributor guide say VNC uses the new library, which is now true.
