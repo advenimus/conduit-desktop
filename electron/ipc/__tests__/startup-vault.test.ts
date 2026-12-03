@@ -123,6 +123,7 @@ const serverState = {
   currentVaultPath: WORK,
   teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
   getActiveVault: () => serverVault,
+  openVaults: { list: () => [], get: () => null },
   terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
   rdpManager: { get: () => undefined },
   vncManager: { get: () => undefined },

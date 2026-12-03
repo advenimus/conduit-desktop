@@ -28,9 +28,13 @@ describe('which requests name a vault', () => {
   });
 
   it('every other request keeps the vault in front for now', () => {
-    for (const type of ['EntryGetDocument', 'DocumentCreate', 'KbSearch', 'TerminalExecute', 'ConnectionList', 'GetTierInfo']) {
+    for (const type of ['EntryGetDocument', 'DocumentCreate', 'KbSearch', 'TerminalExecute', 'GetTierInfo']) {
       expect([type, vaultUseOf({ type, payload: {} })]).toEqual([type, null]);
     }
+  });
+
+  it('the open-session list covers every open vault', () => {
+    expect(vaultUseOf({ type: 'ConnectionList', payload: {} })).toBe('every');
   });
 
   it('opening an asset\'s session names the vault the asset is in', () => {

@@ -51,7 +51,7 @@ import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/know
 import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
 import { openEntrySession } from './handlers/open-entry.js';
-import { chooseVaultOf } from './session-vault.js';
+import { chooseVaultOf, namesVault } from './session-vault.js';
 import { updateArticle, type KbVault } from '../services/knowledge/kb-store.js';
 import { isKbArticle } from '../services/knowledge/kb-model.js';
 import { agentDisplayName } from './agent-names.js';
@@ -283,7 +283,7 @@ async function dispatchRequest(
 
       case 'ConnectionList': {
         try {
-          return successResponse(listConnections(state, agent));
+          return successResponse(listConnections(state, agent, reached, namesVault(request.payload?.vault)));
         } catch (e) {
           return errorResponse('CONNECTION_ERROR', String(e));
         }

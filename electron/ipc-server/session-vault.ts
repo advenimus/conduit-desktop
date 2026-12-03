@@ -46,7 +46,8 @@ export function sessionVaultField(state: LabelState, ref: SessionVault | null): 
   return open === null ? {} : { vault: { id: open.id, name: vaultNameOf(open) } };
 }
 
-function named(value: unknown): boolean {
+/** The caller named a vault (an empty name names none). */
+export function namesVault(value: unknown): boolean {
   return value !== undefined && value !== null && !(typeof value === 'string' && value.trim() === '');
 }
 
@@ -73,7 +74,7 @@ function chooseSessionVault<V>(request: SessionRequest, state: RequestVaultState
     };
   }
   const mine = chooseOpenVault(optionOf(open));
-  if (mine.kind === 'refused' || !named(requested)) return resolveChoice(mine, state);
+  if (mine.kind === 'refused' || !namesVault(requested)) return resolveChoice(mine, state);
 
   const choice = chooseVault(requested, 'one', state.openVaults.list().map(optionOf));
   if (choice.kind !== 'named' || choice.id === open.id || typesSecrets) return resolveChoice(choice, state);

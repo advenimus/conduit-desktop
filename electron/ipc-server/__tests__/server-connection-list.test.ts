@@ -55,8 +55,9 @@ function fakeState() {
 type State = Parameters<typeof handleRequest>[1];
 let state: ReturnType<typeof fakeState>;
 
+// The list comes with the open vaults it skipped, as entry and credential lists do.
 const list = async () =>
-  (await handleRequest({ type: 'ConnectionList', payload: {} }, state as unknown as State)).payload as Array<Record<string, unknown>>;
+  ((await handleRequest({ type: 'ConnectionList', payload: {} }, state as unknown as State)).payload as { connections: Array<Record<string, unknown>> }).connections;
 
 beforeEach(() => {
   resetSessionClaimsForTest();

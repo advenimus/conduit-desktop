@@ -10,6 +10,8 @@ interface VaultRequest {
 }
 
 const EVERY = new Set(['EntryList', 'EntrySearch', 'CredentialList']);
+/** The open-session list: every open vault's sessions and saved assets. */
+const SESSION_LIST = 'ConnectionList';
 
 /** Each request that acts on one vault, and the payload field naming the entry it acts on (null: it makes a new one). */
 const ENTRY_FIELD: Readonly<Record<string, string | null>> = {
@@ -52,7 +54,7 @@ function opensWithVaultSecret(payload: Record<string, unknown>): boolean {
 
 /** null: the request does not take a vault yet, and acts on the vault in front as before. */
 export function vaultUseOf(request: VaultRequest): VaultUse | null {
-  if (EVERY.has(request.type)) return 'every';
+  if (EVERY.has(request.type) || request.type === SESSION_LIST) return 'every';
   if (request.type === 'ConnectionOpen') return opensWithVaultSecret(request.payload ?? {}) ? 'one' : 'optional';
   return entryFieldOf(request.type) === undefined ? null : 'one';
 }

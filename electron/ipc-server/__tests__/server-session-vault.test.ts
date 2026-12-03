@@ -86,6 +86,7 @@ function makeState() {
   const typed: { session: string; text: string }[] = [];
   const sshLogins: { host: string; username: string | undefined }[] = [];
   const screens = new Map<string, string>();
+  const pages = new Map<string, string>();
   const terminals = new Set<string>();
   let next = 0;
   return {
@@ -122,11 +123,31 @@ function makeState() {
       readScreen: async (id: string) => ({ lines: [screens.get(id) ?? ''], totalLines: 1, alternateScreen: false }),
       close: (id: string) => terminals.delete(id),
     },
-    rdpManager: { get: (id: string) => (id === 'rdp-work' ? { getDimensions: () => ({ width: 1280, height: 800 }), isConnected: () => true } : undefined) },
-    vncManager: { get: () => undefined },
+    rdpManager: {
+      get: (id: string) => (id.startsWith('rdp-')
+        ? { getDimensions: () => ({ width: 1280, height: 800 }), isConnected: () => true, typeText: async (text: string) => { typed.push({ session: id, text }); } }
+        : undefined),
+    },
+    vncManager: {
+      get: (id: string) => (id.startsWith('vnc-') ? { isConnected: true } : undefined),
+      sendMcpRequest: async (id: string, _kind: string, args: { text: string }) => { typed.push({ session: id, text: args.text }); },
+    },
+    pages,
     webManager: {
-      listSessions: () => [] as { id: string; state: string; url: string; title: string }[],
-      getUrl: () => '',
+      listSessions: () => [...pages.keys()].map((id) => ({ id, state: 'connected', url: pages.get(id) as string, title: '' })),
+      getUrl: (id: string) => {
+        const page = pages.get(id);
+        if (page === undefined) throw new Error('not a web session');
+        return page;
+      },
+      typeText: async (id: string, text: string) => { typed.push({ session: id, text }); },
+      fillInput: async (id: string, _selector: string, value: string) => { typed.push({ session: id, text: value }); return true; },
+    },
+    openSession(id: string, type: string, vault: SessionVault | null, entryId: string | null) {
+      state.mcpConnections.register({
+        session_id: id, name: id, connection_type: type, host: null, port: null, status: 'connected', created_at: 0,
+        origin: { vault, entryId, openedBy: MANUAL },
+      });
     },
     openTerminal(id: string, vault: SessionVault | null, entryId: string | null, by: 'manual' | typeof AGENT = 'manual') {
       terminals.add(id);
@@ -211,6 +232,49 @@ describe('typing tools type secrets from the session\'s own vault', () => {
   });
 });
 
+describe('every typing tool types from the session\'s own vault', () => {
+  it('types into a web asset\'s page on its saved site, from the vault the session came from', async () => {
+    state.openSession('web-clinic', 'web', CLINIC_REF, WEB);
+    state.pages.set('web-clinic', 'https://clinic.example.test/login');
+    registry.activate(WORK.id);
+    await ok('WebSessionFillInput', { session_id: 'web-clinic', selector: '#pw', value: PASSWORD });
+    await ok('WebSessionType', { session_id: 'web-clinic', text: PASSWORD });
+    expect(questions).toEqual([]);
+    expect(state.typed).toEqual([{ session: 'web-clinic', text: 'clinic-pass-value' }, { session: 'web-clinic', text: 'clinic-pass-value' }]);
+  });
+
+  it('asks before typing into a web asset\'s page off its saved site', async () => {
+    state.openSession('web-clinic', 'web', CLINIC_REF, WEB);
+    state.pages.set('web-clinic', 'https://elsewhere.example.test/');
+    answer = 'deny';
+    expect(await refused('WebSessionFillInput', { session_id: 'web-clinic', selector: '#pw', value: PASSWORD })).toMatchObject({ code: 'APPROVAL_DENIED' });
+    expect(questions.map((q) => q.vault)).toEqual([{ id: CLINIC.id, name: 'Clinic' }]);
+  });
+
+  it('types into an RDP and a VNC session of the asset from the vault they came from', async () => {
+    state.openSession('rdp-clinic', 'rdp', CLINIC_REF, DESKTOP);
+    state.openSession('vnc-work', 'vnc', WORK_REF, ASSET);
+    registry.activate(WORK.id);
+    await ok('RdpType', { connection_id: 'rdp-clinic', text: PASSWORD, delay_ms: 0 });
+    registry.activate(CLINIC.id);
+    await ok('VncType', { connection_id: 'vnc-work', text: PASSWORD });
+    expect(questions).toEqual([]);
+    expect(state.typed).toEqual([{ session: 'rdp-clinic', text: 'clinic-pass-value' }, { session: 'vnc-work', text: 'work-pass-value' }]);
+  });
+
+  it('terminal keystrokes type a secret from the session\'s own vault', async () => {
+    state.openTerminal('s-clinic', CLINIC_REF, ASSET);
+    registry.activate(WORK.id);
+    state.terminalManager.sendKeys = async (id: string, data: Uint8Array) => {
+      state.typed.push({ session: id, text: new TextDecoder().decode(data) });
+      return { screen: '' };
+    };
+    await ok('TerminalSendKeys', { session_id: 's-clinic', data: Array.from(new TextEncoder().encode(`${PASSWORD}\r`)) });
+    expect(questions).toEqual([]);
+    expect(state.typed).toEqual([{ session: 's-clinic', text: 'clinic-pass-value\r' }]);
+  });
+});
+
 describe('a secret from another vault is always asked', () => {
   it('a secret of another vault typed into an asset\'s session asks, naming the vault it comes from', async () => {
     state.openTerminal('s-work', WORK_REF, ASSET);
@@ -283,5 +347,54 @@ describe('session requests act in the session\'s own vault', () => {
     registry.activate(CLINIC.id);
     await ok('ConnectionClose', { id: 's-work' });
     expect(questions.map((q) => [q.vault, (q.detail as { tool?: string }).tool])).toEqual([[{ id: work.getFilePath(), name: 'Work' }, 'connection_close']]);
+  });
+});
+
+describe('the open-session list says which vault each session and saved asset is in', () => {
+  type Listed = { id: string; entry_id: string | null; status: string; vault?: unknown };
+  const row = (c: Listed) => [c.id, c.entry_id, c.status, c.vault ?? null];
+
+  it('names each open session\'s vault, gives a session with no entry no entry, and lists every open vault\'s saved assets', async () => {
+    state.openTerminal('s-clinic', CLINIC_REF, ASSET);
+    state.openTerminal('shell', null, null);
+    state.openTerminal('typed', WORK_REF, null);
+    const { connections, skipped_vaults } = await ok('ConnectionList');
+    expect((connections as Listed[]).map(row)).toEqual([
+      ['s-clinic', ASSET, 'connected', CLINIC],
+      ['shell', null, 'connected', null],
+      ['typed', null, 'connected', WORK],
+      [DESKTOP, DESKTOP, 'disconnected', WORK],
+      [WEB, WEB, 'disconnected', WORK],
+      [WORK_ONLY, WORK_ONLY, 'disconnected', WORK],
+      [ASSET, ASSET, 'disconnected', WORK],
+      [DESKTOP, DESKTOP, 'disconnected', CLINIC],
+      [WEB, WEB, 'disconnected', CLINIC],
+    ]);
+    expect(skipped_vaults).toEqual([]);
+  });
+
+  it('skips a locked vault\'s saved assets and says so, and still lists its sessions', async () => {
+    state.openTerminal('s-work', WORK_REF, ASSET);
+    registry.setLockReason(WORK.id, 'open_elsewhere');
+    const { connections, skipped_vaults } = await ok('ConnectionList');
+    expect((connections as Listed[]).map(row)).toEqual([
+      ['s-work', null, 'connected', WORK],
+      [DESKTOP, DESKTOP, 'disconnected', CLINIC],
+      [WEB, WEB, 'disconnected', CLINIC],
+      [ASSET, ASSET, 'disconnected', CLINIC],
+    ]);
+    expect(skipped_vaults).toEqual([{ id: WORK.id, name: 'Work', reason: 'open_elsewhere' }]);
+  });
+
+  it('a list that names a vault lists only that vault\'s sessions and saved assets', async () => {
+    state.openTerminal('s-work', WORK_REF, ASSET);
+    state.openTerminal('s-clinic', CLINIC_REF, ASSET);
+    state.openTerminal('shell', null, null);
+    const { connections } = await ok('ConnectionList', { vault: 'Clinic' });
+    expect((connections as Listed[]).map(row)).toEqual([
+      ['s-clinic', ASSET, 'connected', CLINIC],
+      [DESKTOP, DESKTOP, 'disconnected', CLINIC],
+      [WEB, WEB, 'disconnected', CLINIC],
+    ]);
   });
 });

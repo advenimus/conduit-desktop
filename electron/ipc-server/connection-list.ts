@@ -1,16 +1,22 @@
 /**
- * The open-session list behind connection_list: live sessions from the session record, then the
- * vault's saved entries that are not open.
+ * The open-session list behind connection_list: live sessions from the session record, each with
+ * the vault it was opened from, then the saved assets of every open vault the list reaches that
+ * are not open.
  */
 
 import type { AppState } from '../services/state.js';
 import type { SessionRecord } from '../services/session-record.js';
 import { isHiddenEntry } from '../services/knowledge/kb-model.js';
+import { sameVault } from '../services/vault-lock-scope.js';
+import type { ConduitVault } from '../services/vault/vault.js';
 import type { AgentIdentity, SessionOwner } from './session-claims.js';
 import { ownerOf, pruneClosedSessions } from './agent-sessions.js';
+import type { RequestVault, VaultLabel } from './request-vault.js';
+import { sessionVaultField } from './session-vault.js';
 
 export interface ListedConnection {
   id: string;
+  /** The entry the session was opened from, while its vault holds it; null for a session of no entry. */
   entry_id: string | null;
   name: string;
   connection_type: string;
@@ -18,6 +24,13 @@ export interface ListedConnection {
   port: number | null;
   status: string;
   owner?: SessionOwner;
+  vault?: VaultLabel;
+}
+
+export interface ConnectionListing {
+  connections: ListedConnection[];
+  /** Open vaults whose saved assets were not read because they are locked. */
+  skipped_vaults: { id: string; name: string; reason: string }[];
 }
 
 /** Web sessions are listed from the web manager; command runs are not listed. */
@@ -46,22 +59,51 @@ function portOf(url: string): number | null {
   }
 }
 
-export function listConnections(state: AppState, agent: AgentIdentity | null): ListedConnection[] {
+type Entry = ReturnType<ConduitVault['listEntries']>[number];
+
+/** One vault the list read: its saved entries, and how sessions of it are recognised. */
+interface ReadVault {
+  readonly label: VaultLabel | null;
+  readonly entries: readonly Entry[];
+  readonly ids: ReadonlySet<string>;
+}
+
+/** The saved entries of every vault the list reaches. The vault in front (no registry yet) has no label. */
+function readVaults(reached: RequestVault<ConduitVault>): ReadVault[] {
+  return reached.reached().map(({ vault, label }) => {
+    const entries = vault.listEntries();
+    return { label, entries, ids: new Set(entries.map((e) => e.id)) };
+  });
+}
+
+/** The vault a session's entry is read from: the one it was opened from, or the vault in front before the registry. */
+function vaultOfRecord(vaults: readonly ReadVault[], c: SessionRecord): ReadVault | null {
+  const opened = c.origin.vault;
+  return vaults.find((v) => (v.label === null ? true : opened !== null && sameVault(opened, { kind: opened.kind, vaultId: v.label.id }))) ?? null;
+}
+
+export function listConnections(
+  state: AppState,
+  agent: AgentIdentity | null,
+  reached: RequestVault<ConduitVault>,
+  onlyNamed: boolean,
+): ConnectionListing {
   pruneClosedSessions(state);
-  const vaultEntries = state.getActiveVault().isUnlocked() ? state.getActiveVault().listEntries() : [];
-  const entryIds = new Set(vaultEntries.map((e) => e.id));
-  // An entry of another vault, or one deleted since, is not an entry of the open vault.
+  const vaults = readVaults(reached);
+  // An entry deleted since, or one of a vault the list did not read, is not an entry it can name.
   const entryOf = (c: SessionRecord | undefined): string | null => {
     const id = c?.origin.entryId ?? null;
-    return id && entryIds.has(id) ? id : null;
+    return id !== null && c !== undefined && vaultOfRecord(vaults, c)?.ids.has(id) ? id : null;
   };
+  const named = reached.ref();
+  const listed = (c: SessionRecord | undefined): boolean => !onlyNamed || (c !== undefined && sameVault(c.origin.vault, named));
 
   for (const c of [...state.mcpConnections.values()]) {
     if (!isLive(state, c)) state.mcpConnections.delete(c.session_id);
   }
 
   const connections: ListedConnection[] = [...state.mcpConnections.values()]
-    .filter((c) => !LISTED_SEPARATELY.has(c.connection_type))
+    .filter((c) => !LISTED_SEPARATELY.has(c.connection_type) && listed(c))
     .map((c) => ({
       id: c.session_id,
       entry_id: entryOf(c),
@@ -71,35 +113,41 @@ export function listConnections(state: AppState, agent: AgentIdentity | null): L
       port: c.port,
       status: c.status,
       owner: ownerOf(state, c.session_id, agent),
+      ...sessionVaultField(state, c.origin.vault),
     }));
 
   for (const ws of state.webManager.listSessions()) {
-    if (ws.state !== 'connected') continue;
+    const c = state.mcpConnections.get(ws.id);
+    if (ws.state !== 'connected' || !listed(c)) continue;
     connections.push({
       id: ws.id,
-      entry_id: entryOf(state.mcpConnections.get(ws.id)),
+      entry_id: entryOf(c),
       name: ws.title || ws.url,
       connection_type: 'web',
       host: hostOf(ws.url),
       port: portOf(ws.url),
       status: 'connected',
       owner: ownerOf(state, ws.id, agent),
+      ...(c ? sessionVaultField(state, c.origin.vault) : {}),
     });
   }
 
-  const openEntries = new Set(connections.map((c) => c.entry_id).filter((id): id is string => id !== null));
-  for (const e of vaultEntries) {
-    if (e.entry_type === 'credential' || isHiddenEntry(e) || openEntries.has(e.id)) continue;
-    connections.push({
-      id: e.id,
-      entry_id: e.id,
-      name: e.name,
-      connection_type: e.entry_type,
-      host: e.host ?? null,
-      port: e.port ?? null,
-      status: 'disconnected',
-    });
+  const open = connections.filter((c) => c.entry_id !== null).map((c) => `${c.vault?.id ?? ''}\n${c.entry_id}`);
+  for (const { label, entries } of vaults) {
+    for (const e of entries) {
+      if (e.entry_type === 'credential' || isHiddenEntry(e) || open.includes(`${label?.id ?? ''}\n${e.id}`)) continue;
+      connections.push({
+        id: e.id,
+        entry_id: e.id,
+        name: e.name,
+        connection_type: e.entry_type,
+        host: e.host ?? null,
+        port: e.port ?? null,
+        status: 'disconnected',
+        ...(label ? { vault: label } : {}),
+      });
+    }
   }
 
-  return connections;
+  return { connections, skipped_vaults: reached.skipped() };
 }

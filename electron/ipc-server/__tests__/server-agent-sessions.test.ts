@@ -91,11 +91,11 @@ describe('ConnectionList owner', () => {
     const forA = await call('ConnectionList', {}, A);
     const forB = await call('ConnectionList', {}, B);
     const forOld = await call('ConnectionList', {}, undefined);
-    const owner = (res: { payload: unknown }) => (res.payload as Array<{ id: string; owner?: string }>).find((c) => c.id === 'ssh-1')?.owner;
+    const owner = (res: { payload: unknown }) => (res.payload as { connections: Array<{ id: string; owner?: string }> }).connections.find((c) => c.id === 'ssh-1')?.owner;
     expect(owner(forA)).toBe('you');
     expect(owner(forB)).toBe('other_agent');
     expect(owner(forOld)).toBe('other_agent');
-    const saved = (forA.payload as Array<{ id: string; owner?: string; status: string }>).find((c) => c.id === 'e-rdp');
+    const saved = (forA.payload as { connections: Array<{ id: string; owner?: string; status: string }> }).connections.find((c) => c.id === 'e-rdp');
     expect(saved).toMatchObject({ status: 'disconnected' });
     expect(saved?.owner).toBeUndefined();
   });
@@ -104,7 +104,7 @@ describe('ConnectionList owner', () => {
 describe('ConnectionList knowledge articles', () => {
   it('leaves knowledge articles out of the saved connections', async () => {
     const res = await call('ConnectionList', {}, A);
-    expect((res.payload as Array<{ id: string }>).map((c) => c.id)).not.toContain('e-article');
+    expect((res.payload as { connections: Array<{ id: string }> }).connections.map((c) => c.id)).not.toContain('e-article');
   });
 });
 
