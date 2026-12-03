@@ -11,7 +11,6 @@ import ChatMessages from "./ChatMessages";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
-import TerminalChatView from "./TerminalChatView";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -103,7 +102,8 @@ export default function ChatView() {
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
 
-  const terminalChat = useTerminalChatStore();
+  const shownTerminal = useTerminalChatStore((s) => s.openId);
+  const startTerminal = useTerminalChatStore((s) => s.start);
 
   useEffect(() => listenForChatEvents(), []);
   const questions = useChatQuestions(chatId);
@@ -111,20 +111,7 @@ export default function ChatView() {
     void loadSaved();
   }, [loadSaved, userId]);
 
-  if (terminalChat.provider !== null) {
-    const provider = terminalChat.provider;
-    return (
-      <TerminalChatView
-        provider={provider}
-        epoch={terminalChat.epoch}
-        onOpenAsNormalChat={() => {
-          terminalChat.close();
-          chooseProvider(provider);
-        }}
-      />
-    );
-  }
-  const startInTerminal = () => terminalChat.start(transcript.provider);
+  const startInTerminal = () => startTerminal(transcript.provider);
 
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0 && questions.length === 0;
@@ -132,7 +119,7 @@ export default function ChatView() {
   const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
 
   return (
-    <div data-cv-chat="" className="flex h-full w-full min-w-0 flex-col bg-editor">
+    <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
         transcript={transcript}
         open={chatId !== null}

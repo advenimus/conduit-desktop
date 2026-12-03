@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useState } from "react";
+import { Button, EmptyState, IconSlot, SearchInput, cx } from "../ui";
+import { toast } from "../common/Toast";
+import { useAuthStore } from "../../stores/authStore";
+import { useChatListStore } from "../../stores/chatListStore";
+import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
+import { useTerminalChatStore } from "../../stores/terminalChatStore";
+import { groupChats, type ChatGroup, type ChatListEntry } from "../../lib/chatGroups";
+import { chatListEntries } from "../../lib/chatListEntries";
+import { CHAT_SESSION_ID } from "../../lib/dashboardSessions";
+import { ensurePinnedTabs } from "../../lib/openHome";
+import { focusSession } from "../../lib/focusSession";
+import ChatRow, { type ChatRowActions } from "./ChatRow";
+import { DeleteChatDialog, RenameChatDialog } from "./ChatDialogs";
+
+/** Waits for a pause in typing before searching, and for a burst of chat events to pass before listing. */
+const SEARCH_DELAY_MS = 200;
+const REFRESH_DELAY_MS = 250;
+
+function showChatTab(): void {
+  ensurePinnedTabs();
+  focusSession(CHAT_SESSION_ID);
+}
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+function useActions(setRenaming: (e: ChatListEntry) => void, setDeleting: (e: ChatListEntry) => void): ChatRowActions {
+  return useMemo(() => {
+    const mark = useChatListStore.getState().mark;
+    const failed = (what: string) => (err: unknown) => toast.error(`Could not ${what} the chat`, errorText(err));
+    return {
+      open: (entry) => {
+        if (entry.kind === "terminal") useTerminalChatStore.getState().show(entry.id);
+        else void useChatStore.getState().openChat(entry.id);
+        showChatTab();
+      },
+      pin: (entry, pinned) => void mark(entry.id, { pinned }).catch(failed(pinned ? "pin" : "unpin")),
+      archive: (entry, archived) =>
+        void mark(entry.id, { archived })
+          .then(() => {
+            if (!archived) return;
+            toast.success("Chat archived", {
+              message: entry.activity === "idle" ? undefined : "It stopped working.",
+              actions: [{ label: "Undo", variant: "default", onClick: () => void mark(entry.id, { archived: false }).catch(failed("unarchive")) }],
+            });
+          })
+          .catch(failed(archived ? "archive" : "unarchive")),
+      rename: setRenaming,
+      remove: setDeleting,
+      endTerminal: (entry) => useTerminalChatStore.getState().close(entry.id),
+    };
+  }, [setRenaming, setDeleting]);
+}
+
+function Group({ group, openId, now, actions }: { group: ChatGroup; openId: string | null; now: number; actions: ChatRowActions }) {
+  return (
+    <section data-cv-chat-group={group.id} aria-label={group.label} className="pb-1.5">
+      <h2 className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted">{group.label}</h2>
+      {group.chats.map((entry) => (
+        <ChatRow key={entry.id} entry={entry} open={entry.id === openId} now={now} actions={actions} />
+      ))}
+    </section>
+  );
+}
+
+/** Keeps the list in step: on start, when the account changes, and after chats take messages or finish replies. */
+function useListRefresh(): void {
+  const refresh = useChatListStore((s) => s.refresh);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const activity = useChatStore((s) => s.activity);
+  useEffect(() => {
+    void refresh();
+  }, [refresh, userId]);
+  useEffect(() => {
+    if (activity === 0) return;
+    const timer = setTimeout(() => void refresh(), REFRESH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [refresh, activity]);
+}
+
+function useSearchBox(): [string, (q: string) => void] {
+  const [text, setText] = useState(useChatListStore.getState().query);
+  const search = useChatListStore((s) => s.search);
+  useEffect(() => {
+    const timer = setTimeout(() => void search(text), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search, text]);
+  return [text, setText];
+}
+
+/** The chats pane: New chat, search, and the chats grouped Working now, Pinned, Today, Yesterday and Earlier, archived ones put away. */
+export default function ChatList() {
+  useListRefresh();
+  const [text, setText] = useSearchBox();
+  const items = useChatListStore((s) => s.items);
+  const matches = useChatListStore((s) => s.matches);
+  const query = useChatListStore((s) => s.query);
+  const runningHere = useChatStore(selectRunningHere);
+  const openChatId = useChatStore((s) => s.chatId);
+  const terminals = useTerminalChatStore((s) => s.chats);
+  const shownTerminal = useTerminalChatStore((s) => s.openId);
+  const [showArchived, setShowArchived] = useState(false);
+  const [renaming, setRenaming] = useState<ChatListEntry | null>(null);
+  const [deleting, setDeleting] = useState<ChatListEntry | null>(null);
+  const actions = useActions(setRenaming, setDeleting);
+
+  const searching = matches !== null && text.trim() !== "";
+  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches } : null);
+  const now = Date.now();
+  const groups = groupChats(entries, now);
+  const archivedCount = items.filter((i) => i.archived).length;
+  const shownGroups = searching || showArchived ? groups : groups.filter((g) => g.id !== "archived");
+  const openId = shownTerminal ?? openChatId;
+
+  const rename = async (entry: ChatListEntry, name: string) => {
+    setRenaming(null);
+    if (name === entry.title) return;
+    try {
+      await useChatListStore.getState().mark(entry.id, { name });
+    } catch (err) {
+      toast.error("Could not rename the chat", errorText(err));
+    }
+  };
+
+  const remove = async (entry: ChatListEntry) => {
+    setDeleting(null);
+    try {
+      await useChatListStore.getState().remove(entry.id);
+      useChatStore.getState().forget(entry.id);
+      toast.success("Chat deleted");
+    } catch (err) {
+      toast.error("Could not delete the chat", errorText(err));
+    }
+  };
+
+  return (
+    <div data-cv-chat-list="" className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-col gap-1.5 px-2 pb-2">
+        <Button
+          variant="primary"
+          icon="plus"
+          className="w-full justify-center"
+          onClick={() => {
+            void useChatStore.getState().newChat();
+            showChatTab();
+          }}
+        >
+          New chat
+        </Button>
+        <SearchInput aria-label="Search chats" placeholder="Search chats" value={text} onChange={setText} />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-1">
+        {shownGroups.map((group) => (
+          <Group key={group.id} group={group} openId={openId} now={now} actions={actions} />
+        ))}
+        {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-label text-ink-muted">No chats match</p>}
+        {!searching && entries.length === 0 && (
+          <EmptyState icon="message" title="No chats yet" description="Chats with an agent show up here." className="justify-center px-6" />
+        )}
+      </div>
+      {!searching && archivedCount > 0 && (
+        <div className="shrink-0 border-t border-divider p-1">
+          <button
+            type="button"
+            aria-expanded={showArchived}
+            data-cv-chat-archived-toggle=""
+            onClick={() => setShowArchived((v) => !v)}
+            className={cx("flex h-row w-full items-center gap-1.5 rounded px-2 text-body text-ink-secondary hover:bg-hover", showArchived && "text-ink")}
+          >
+            <IconSlot icon="archive" size={16} className="text-ink-muted" />
+            <span className="flex-1 text-left">Archived</span>
+            <span className="tabular-nums text-meta text-ink-faint">{archivedCount}</span>
+            <IconSlot icon={showArchived ? "chevronDown" : "chevronRight"} size={12} className="text-ink-faint" />
+          </button>
+        </div>
+      )}
+      {renaming && <RenameChatDialog entry={renaming} onRename={(name) => void rename(renaming, name)} onCancel={() => setRenaming(null)} />}
+      {deleting && <DeleteChatDialog entry={deleting} onDelete={() => void remove(deleting)} onCancel={() => setDeleting(null)} />}
+    </div>
+  );
+}

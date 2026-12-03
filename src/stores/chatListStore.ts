@@ -1,0 +1,87 @@
+import { create } from "zustand";
+import { invoke } from "../lib/electron";
+import type { ChatProvider } from "../lib/chatEvents";
+
+/** One saved chat as chat_list answers it. */
+export interface ChatListItem {
+  chatId: string;
+  provider: ChatProvider;
+  /** The user's name for it, else its first message; null before the first message. */
+  title: string | null;
+  createdAt: number;
+  updatedAt: number;
+  pinned: boolean;
+  archived: boolean;
+  /** Still open in this app. */
+  live: boolean;
+  /** A reply is in flight. */
+  running: boolean;
+}
+
+interface ChatListAnswer {
+  chats: ChatListItem[];
+}
+
+/**
+ * The signed-in account's saved chats as the chat list shows them, and the chats a search found. The
+ * main process holds the chats; this keeps the last list it gave.
+ */
+interface ChatListState {
+  items: ChatListItem[];
+  /** The query searched last; "" when not searching. */
+  query: string;
+  /** The ids of the saved chats that hold every word of the query; null while not searching. */
+  matches: string[] | null;
+  refresh: () => Promise<void>;
+  search: (query: string) => Promise<void>;
+  /** Pins or unpins, archives or unarchives, or renames ("" goes back to the first message). */
+  mark: (chatId: string, change: { pinned?: boolean; archived?: boolean; name?: string }) => Promise<void>;
+  remove: (chatId: string) => Promise<void>;
+}
+
+let refreshes = 0;
+let searches = 0;
+
+export const useChatListStore = create<ChatListState>((set, get) => ({
+  items: [],
+  query: "",
+  matches: null,
+
+  refresh: async () => {
+    const asked = ++refreshes;
+    try {
+      const answer = await invoke<ChatListAnswer | null>("chat_list");
+      if (asked !== refreshes || !Array.isArray(answer?.chats)) return;
+      set({ items: answer.chats });
+    } catch (err) {
+      console.warn("[chat list] could not list the chats", err);
+      return;
+    }
+    if (get().query !== "") await get().search(get().query);
+  },
+
+  search: async (query) => {
+    const asked = ++searches;
+    if (query.trim() === "") {
+      set({ query: "", matches: null });
+      return;
+    }
+    set({ query });
+    try {
+      const { chatIds } = await invoke<{ chatIds: string[] }>("chat_search", { query });
+      if (asked === searches) set({ matches: chatIds });
+    } catch (err) {
+      console.warn("[chat list] could not search the chats", err);
+    }
+  },
+
+  mark: async (chatId, change) => {
+    await invoke("chat_mark", { chatId, ...change });
+    await get().refresh();
+  },
+
+  remove: async (chatId) => {
+    await invoke("chat_delete", { chatId });
+    await get().refresh();
+  },
+}));

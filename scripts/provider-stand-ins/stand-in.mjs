@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { loadClaudeTape } from './claude/tape.mjs';
 import { loadCodexTape } from './codex/tape.mjs';
 import { StandInError } from './errors.mjs';
+import { writeStateFile } from './state-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = path.join(HERE, 'claude', 'fake-claude.mjs');
@@ -73,16 +74,18 @@ export function createClaudeStandIn({ tapes, dir, name = 'claude' }) {
 /**
  * A fake `codex` whose `app-server` subcommand replays `tapes` (names in codex/tapes, or paths) in
  * order, one recording per app-server process. CODEX_HOME is set to a folder inside the stand-in.
- * `userMcpServers` are the names `config/read` reports as the user's own MCP servers.
+ * `userMcpServers` are the names `config/read` reports as the user's own MCP servers. With `holdReply`
+ * the first reply waits before its first part until `release()`, so a scenario can act while it runs.
  */
-export function createCodexStandIn({ tapes, dir, name = 'codex', userMcpServers = [] }) {
+export function createCodexStandIn({ tapes, dir, name = 'codex', userMcpServers = [], holdReply = false }) {
   checkTapes(tapes, (t) => loadCodexTape(t));
   const root = standInDir(dir);
   const codexHome = path.join(root, `${name}-home`);
   const stateFile = path.join(root, `${name}-state.json`);
   const executable = path.join(root, 'bin', name);
   fs.mkdirSync(codexHome, { recursive: true });
-  fs.writeFileSync(stateFile, JSON.stringify({ tapes, userMcpServers, position: { tape: 0 }, diverged: null, log: [] }, null, 2));
+  fs.writeFileSync(stateFile, JSON.stringify({ tapes, userMcpServers, hold: holdReply ? 'reply' : null, position: { tape: 0 }, diverged: null, log: [] }, null, 2));
   writeExecutable(executable, { CODEX_HOME: codexHome }, FAKE_CODEX, stateFile);
-  return handle({ dir: root, ownsDir: !dir, executable, stateFile, extra: { codexHome } });
+  const release = () => writeStateFile(stateFile, { ...JSON.parse(fs.readFileSync(stateFile, 'utf8')), hold: null });
+  return handle({ dir: root, ownsDir: !dir, executable, stateFile, extra: { codexHome, release } });
 }

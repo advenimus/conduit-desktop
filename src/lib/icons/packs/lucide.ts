@@ -73,6 +73,7 @@ import {
   Palette,
   Pencil,
   Pin,
+  Archive,
   Play,
   Plug,
   Plus,
@@ -205,6 +206,7 @@ export const mapping: IconMapping = {
   starFilled: wrapLucide(Star, filled),
   pin: wrapLucide(Pin),
   pinFilled: wrapLucide(Pin, filled),
+  archive: wrapLucide(Archive),
 
   // ── Data ──
   database: wrapLucide(Database),

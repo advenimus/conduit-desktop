@@ -76,6 +76,11 @@ export class ChatHost {
     return this.chats.has(chatId);
   }
 
+  /** A reply is in flight in this chat. */
+  isRunning(chatId: string): boolean {
+    return this.chats.get(chatId)?.running ?? false;
+  }
+
   /** The provider a chat started on; it never changes. */
   providerOf(chatId: string): ChatProvider {
     this.open(chatId);

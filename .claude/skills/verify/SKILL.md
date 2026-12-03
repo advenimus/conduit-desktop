@@ -53,6 +53,7 @@ not fail the run (unless `--strict`).
 - `refuses-device-without-stand-ins`: a chat scenario cannot start a device without the stand-ins env; nothing starts.
 - `model-per-chat`: a Claude chat changes model mid-chat; switching to Codex starts a new chat on a chosen model that carries a summary.
 - `saved-across-restart`: a chat is saved encrypted as it goes and is back in the Chat tab after a quit and restart, read with no password.
+- `two-chats-at-once`: a Codex chat keeps running while a Claude chat is open from the list; switching keeps both, and the list pins and finds them.
 - Pending: a tool call asks, paused after a restart, a Codex chat across a restart, rewind, locking a vault a chat uses.
 
 **pairing** (phones paired to a host; `npm run verify:pairing`, under 30 s)

@@ -252,6 +252,32 @@ describe('the saved chats store', () => {
       ]);
     });
 
+    it('reads again only the chat files that changed since the last list', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await saved(store, [reply], OTHER_CHAT);
+      await store.list(OWNER);
+      const opened = vi.spyOn(fs, 'openSync');
+      await store.list(OWNER);
+      expect(opened).not.toHaveBeenCalled();
+      clock += 1;
+      await store.append(OTHER_CHAT, { type: 'user_message', text: 'Later' });
+      opened.mockClear();
+      expect((await store.list(OWNER)).chats.map((c) => c.title).sort()).toEqual(['Later', 'Restart the web server on prod-web-1']);
+      expect(opened.mock.calls.map(([file]) => path.basename(String(file)))).toEqual([`${OTHER_CHAT}.chat`]);
+    });
+
+    it('reads a chat again when it grew, even if the clock left its change time as it was', async () => {
+      const store = open();
+      await saved(store, [reply]);
+      const fixed = new Date(START);
+      fs.utimesSync(chatFile(), fixed, fixed);
+      await store.list(OWNER);
+      await store.append(CHAT, hello);
+      fs.utimesSync(chatFile(), fixed, fixed);
+      expect((await store.list(OWNER)).chats[0].title).toBe('Restart the web server on prod-web-1');
+    });
+
     it('names a chat with no message yet by nothing', async () => {
       const store = open();
       await saved(store, [{ type: 'notice', text: 'Version note' }]);
@@ -262,6 +288,120 @@ describe('the saved chats store', () => {
       const store = open();
       await saved(store, [{ type: 'user_message', text: 'y'.repeat(80) }]);
       expect((await store.list(OWNER)).chats.map((c) => c.title)).toEqual(['y'.repeat(80)]);
+    });
+  });
+
+  describe('pin, archive and name', () => {
+    const marksFile = (chatId = CHAT) => path.join(dir, `${chatId}.marks`);
+    const summary = async (store: ReturnType<typeof open>, viewer: string | null = OWNER) => (await store.list(viewer)).chats.map((c) => [c.title, c.marks]);
+
+    it('starts every chat unpinned, not archived and named by its first message', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      expect(await summary(store)).toEqual([['Restart the web server on prod-web-1', { pinned: false, archived: false, name: null }]]);
+      expect(fs.existsSync(marksFile())).toBe(false);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    it('keeps a pin, an archive and a new name across a restart, encrypted beside the chat', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.mark(CHAT, OWNER, { pinned: true })).toEqual({ pinned: true, archived: false, name: null });
+      expect(await store.mark(CHAT, OWNER, { archived: true, name: 'Web server restart' })).toEqual({ pinned: true, archived: true, name: 'Web server restart' });
+      expect(await summary(open())).toEqual([['Web server restart', { pinned: true, archived: true, name: 'Web server restart' }]]);
+      const onDisk = fs.readFileSync(marksFile(), 'utf8');
+      expect(onDisk).not.toMatch(/Web server|pinned|archived/);
+      expect(fs.statSync(marksFile()).mode & 0o777).toBe(0o600);
+    });
+
+    it('does not move the chat in time: marking is not activity', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      const before = (await store.list(OWNER)).chats[0].updatedAt;
+      clock += 60_000;
+      await store.mark(CHAT, OWNER, { pinned: true });
+      expect((await store.list(OWNER)).chats[0].updatedAt).toBe(before);
+    });
+
+    it("lets only the chat's owner mark it", async () => {
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.mark(CHAT, 'user-2', { pinned: true })).toBeNull();
+      expect(await store.mark(CHAT, null, { name: 'Taken' })).toBeNull();
+      expect(await store.mark(OTHER_CHAT, OWNER, { pinned: true })).toBeNull();
+      expect(await store.mark(`../${CHAT}`, OWNER, { pinned: true })).toBeNull();
+      expect(await summary(store)).toEqual([['Restart the web server on prod-web-1', { pinned: false, archived: false, name: null }]]);
+      expect(fs.readdirSync(dir).filter((f) => f.endsWith('.marks'))).toEqual([]);
+    });
+
+    it('goes back to the first message when the name is cleared', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await store.mark(CHAT, OWNER, { name: 'Renamed' });
+      await store.mark(CHAT, OWNER, { name: null });
+      expect((await store.list(OWNER)).chats[0].title).toBe('Restart the web server on prod-web-1');
+    });
+
+    it('reads damaged or swapped marks as none', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await saved(store, [reply], OTHER_CHAT);
+      await store.mark(OTHER_CHAT, OWNER, { pinned: true });
+      fs.copyFileSync(marksFile(OTHER_CHAT), marksFile());
+      fs.writeFileSync(marksFile(OTHER_CHAT), 'not sealed\n');
+      expect((await open().list(OWNER)).chats.map((c) => c.marks.pinned)).toEqual([false, false]);
+    });
+
+    it('deletes the marks with the chat', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await store.mark(CHAT, OWNER, { pinned: true });
+      expect(await store.remove(CHAT, OWNER)).toBe(true);
+      expect(fs.existsSync(marksFile())).toBe(false);
+      await saved(store, [hello]);
+      expect((await store.list(OWNER)).chats[0].marks.pinned).toBe(false);
+    });
+
+    it('keeps the marks in memory, and says so, when they cannot be written', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      fs.mkdirSync(marksFile());
+      expect(await store.mark(CHAT, OWNER, { pinned: true })).toEqual({ pinned: true, archived: false, name: null });
+      expect((await store.list(OWNER)).chats[0].marks.pinned).toBe(true);
+      expect(console.warn).toHaveBeenCalledWith('[chats] how a chat is marked could not be read; it is listed unmarked', { name: 'Error' });
+      expect(console.warn).toHaveBeenCalledWith('[chats] could not save how a chat is marked; it is kept until the app quits', { name: 'Error' });
+      expect((await open().list(OWNER)).chats[0].marks.pinned).toBe(false);
+    });
+
+    it('writes no marks file for a chat kept only in memory after its first write failed', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      fs.chmodSync(dir, 0o500);
+      await saved(store, [reply], OTHER_CHAT);
+      fs.chmodSync(dir, 0o700);
+      expect(await store.mark(OTHER_CHAT, OWNER, { pinned: true })).toEqual({ pinned: true, archived: false, name: null });
+      expect(fs.existsSync(marksFile(OTHER_CHAT))).toBe(false);
+    });
+
+    it('saves the marks of chats kept in memory when it starts over', async () => {
+      await saved(open(), [hello]);
+      secureStore.decryptFails = true;
+      const store = open();
+      await saved(store, [reply], OTHER_CHAT);
+      await store.mark(OTHER_CHAT, OWNER, { pinned: true, name: 'Kept' });
+      secureStore.decryptFails = false;
+      await store.startOver();
+      expect((await open().list(OWNER)).chats.map((c) => [c.title, c.marks.pinned])).toEqual([['Kept', true]]);
+      expect(fs.readdirSync(dir).filter((f) => f.endsWith('.marks'))).toEqual([`${OTHER_CHAT}.marks`]);
+    });
+
+    it('keeps marks in memory while chats cannot be saved', async () => {
+      usable = false;
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.mark(CHAT, OWNER, { archived: true })).toEqual({ pinned: false, archived: true, name: null });
+      expect((await store.list(OWNER)).chats[0].marks.archived).toBe(true);
+      expect(fs.existsSync(dir)).toBe(false);
     });
   });
 
@@ -276,7 +416,10 @@ describe('the saved chats store', () => {
       const begun = header();
       clock += 5;
       await store.append(CHAT, done);
-      expect(await store.list(OWNER)).toEqual({ chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5 }], damaged: 0 });
+      expect(await store.list(OWNER)).toEqual({
+        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null } }],
+        damaged: 0,
+      });
       expect(await store.list('user-2')).toEqual({ chats: [], damaged: 0 });
     });
 
@@ -352,11 +495,13 @@ describe('the saved chats store', () => {
       expect(fs.existsSync(chatFile())).toBe(false);
       await store.append(OTHER_CHAT, done);
       expect(await store.read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });
-      expect(await open().read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });
+      expect(await open().read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });      expect(console.warn).not.toHaveBeenCalledWith('[chats] could not save how a chat is marked; it is kept until the app quits', expect.anything());
     });
 
-    it('starts over when the key file is gone', async () => {
-      await saved(open(), [hello]);
+    it('starts over when the key file is gone, marks and all', async () => {
+      const first = open();
+      await saved(first, [hello]);
+      await first.mark(CHAT, OWNER, { pinned: true });
       fs.rmSync(path.join(dir, KEY_FILE));
       const store = open();
       await store.startOver();

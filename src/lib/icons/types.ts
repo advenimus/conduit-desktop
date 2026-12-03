@@ -84,6 +84,7 @@ export const SEMANTIC_ICON_NAMES = [
   "starFilled",
   "pin",
   "pinFilled",
+  "archive",
 
   // ── Data ──
   "database",

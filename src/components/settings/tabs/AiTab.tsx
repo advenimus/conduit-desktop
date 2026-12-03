@@ -26,6 +26,17 @@ const ALLOW_EXTERNAL_AGENTS_HELP =
   "While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode. " +
   "Terminal chats work with this off, because Conduit starts them itself. Their actions still follow the external agent approval mode.";
 
+const AUTO_DELETE_CHOICES: ReadonlyArray<{ days: number; label: string }> = [
+  { days: 0, label: "Never" },
+  { days: 30, label: "After 30 days" },
+  { days: 90, label: "After 90 days" },
+  { days: 180, label: "After 6 months" },
+  { days: 365, label: "After 1 year" },
+];
+
+const AUTO_DELETE_HELP =
+  "Deletes chats saved on this computer that have had no activity for this long. Pinned chats and chats running now are kept.";
+
 export default function AiTab({ settings, setSettings }: TabProps) {
   const engineAvailability = useAiStore((s) => s.engineAvailability);
   const checkEngineAvailability = useAiStore((s) => s.checkEngineAvailability);
@@ -122,6 +133,20 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           {EXTERNAL_AGENT_MODES.map((mode) => (
             <option key={mode.value} value={mode.value}>
               {mode.label}
+            </option>
+          ))}
+        </Select>
+      </SettingsRow>
+
+      <SettingsRow title="Delete old chats" description={AUTO_DELETE_HELP} className="border-0 py-0">
+        <Select
+          aria-label="Delete old chats"
+          value={String(settings.chat_auto_delete_days ?? 0)}
+          onChange={(e) => setSettings({ ...settings, chat_auto_delete_days: Number(e.target.value) })}
+        >
+          {AUTO_DELETE_CHOICES.map((choice) => (
+            <option key={choice.days} value={String(choice.days)}>
+              {choice.label}
             </option>
           ))}
         </Select>

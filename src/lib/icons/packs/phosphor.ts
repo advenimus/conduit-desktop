@@ -65,6 +65,7 @@ import {
   PlugsConnected,
   Star,
   PushPin,
+  Archive,
   Database,
   ClockClockwise,
   Calendar,
@@ -220,6 +221,7 @@ export const mapping: IconMapping = {
   starFilled: wrap(Star, "fill"),
   pin: wrap(PushPin),
   pinFilled: wrap(PushPin, "fill"),
+  archive: wrap(Archive),
 
   // ── Data ──
   database: wrap(Database),

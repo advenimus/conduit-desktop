@@ -64,6 +64,7 @@ import {
   StarRegular,
   StarFilled,
   PinRegular,
+  ArchiveRegular,
   PinFilled,
   DatabaseRegular,
   CalendarRegular,
@@ -218,6 +219,7 @@ export const mapping: IconMapping = {
   starFilled: wrap(StarFilled),
   pin: wrap(PinRegular),
   pinFilled: wrap(PinFilled),
+  archive: wrap(ArchiveRegular),
 
   // ── Data ──
   database: wrap(DatabaseRegular),
