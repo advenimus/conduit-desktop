@@ -112,6 +112,7 @@ HITL:
 | [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | ready-for-agent | 016 |
 | [029](issues/029-remove-the-six-other-terminal-agents.md) | Remove the six other terminal agents | 3 | AFK | ready-for-agent | None |
 | [030](issues/030-prefactor-move-every-stored-secret-caller-to-the-async-os-se.md) | Prefactor: move every stored-secret caller to the async OS secure-store API | 3 | AFK | ready-for-agent | None |
+| [030a](issues/030a-saved-unlock-store-meets-the-mutation-mark.md) | The saved unlock store meets the mutation mark | 3 | AFK | ready-for-agent | 030 |
 | [031](issues/031-spike-claude-provider-checks.md) | Spike: Claude provider checks | 3 | HITL | ready-for-agent | None |
 | [032](issues/032-spike-codex-provider-checks.md) | Spike: Codex provider checks | 3 | HITL | ready-for-agent | None |
 | [033](issues/033-provider-stand-ins.md) | Provider stand-ins | 3 | HITL | ready-for-agent | 031, 032 |
