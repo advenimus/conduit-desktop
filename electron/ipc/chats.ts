@@ -1,5 +1,5 @@
 /**
- * IPC for native chats: start a chat on a provider, send it the user's messages, close it, and list,
+ * IPC for native chats: start a chat on a provider, send it the user's messages, rewind it, close it, and list,
  * open, search, pin, archive, name and delete the signed-in account's saved chats. What the chat does
  * comes back as ChatEventEnvelopes on CHAT_EVENT_CHANNEL (published by the chat host).
  */
@@ -22,7 +22,7 @@ import { readSettings } from './settings.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
@@ -140,6 +140,23 @@ function queryOf(raw: unknown): string {
 }
 
 const NOT_FOUND = 'This chat was not found.';
+/** Longer than any id Conduit gives a message or a hidden part. */
+const ID_LIMIT = 100;
+
+function idOf(raw: unknown, name: 'messageId' | 'part', missing: string): string {
+  const id = field(raw, name);
+  if (typeof id !== 'string' || id === '' || id.length > ID_LIMIT) throw new Error(missing);
+  return id;
+}
+
+const messageIdOf = (raw: unknown) => idOf(raw, 'messageId', 'No message was named.');
+
+function closeSessionsOf(raw: unknown): boolean {
+  const value = field(raw, 'closeSessions');
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw new Error('Say whether to close the sessions.');
+  return value;
+}
 
 function textOf(raw: unknown): string {
   const text = field(raw, 'text');
@@ -233,6 +250,19 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
   ipc.handle('chat_send', async (_e, raw) => {
     const chatId = chatIdOf(raw);
     await deps.host.send(chatId, textOf(raw));
+  });
+  ipc.handle('chat_rewind_plan', async (_e, raw) => {
+    const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
+    if (!plan) throw new Error('That message is not in the chat any more.');
+    return plan;
+  });
+  ipc.handle('chat_rewind', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    await deps.host.rewind(chatId, messageIdOf(raw), { closeSessions: closeSessionsOf(raw) });
+  });
+  ipc.handle('chat_switch_back', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    await deps.host.switchBack(chatId, idOf(raw, 'part', 'No hidden part was named.'));
   });
   ipc.handle('chat_close', async (_e, raw) => {
     deps.host.close(chatIdOf(raw));

@@ -26,6 +26,7 @@ function chatWith(fake: FakeQuery, over: Partial<ClaudeChatDeps> = {}) {
       },
     },
     workDir: '/data/chats/c1',
+    sessions: { fork: async () => ({ sessionId: 'unused' }), messages: async () => [] },
     instructions: 'You are an agent inside Conduit.',
     chatId: 'chat-1',
     toolApproval: (token, chat) =>

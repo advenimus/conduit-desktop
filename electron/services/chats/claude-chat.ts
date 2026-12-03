@@ -2,7 +2,8 @@
 // whole chat, with Conduit's MCP server as its only tools. Its messages become provider-neutral
 // ChatEvents; every tool call asks the user through the chat's tool approval.
 
-import type { McpStdioServerConfig, Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { randomUUID } from 'node:crypto';
+import type { ForkSessionOptions, ForkSessionResult, McpStdioServerConfig, Options, Query, SDKMessage, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AGENT_TOKEN_ENV, type AgentLaunchToken } from '../agent-session-tokens.js';
 import type { ChatRef } from '../request-caller.js';
 import { CONDUIT_SERVER, type ChatToolApproval } from './chat-tool-approval.js';
@@ -24,6 +25,11 @@ export interface ClaudeChatDeps {
   tokens: { forNewAgent(): AgentLaunchToken };
   /** The chat's own empty working folder. */
   workDir: string;
+  /** The Agent SDK's readers of Claude Code's saved sessions, for a rewind. */
+  sessions: {
+    fork(sessionId: string, options: ForkSessionOptions): Promise<ForkSessionResult>;
+    messages(sessionId: string): Promise<SessionMessage[]>;
+  };
   instructions: string;
   chatId: string;
   /** The tool approval of the chat's Claude process, keyed by its session token. */
@@ -37,6 +43,18 @@ const STOPPED = 'Claude stopped. Start a new chat to go on.';
 const ENDED = 'This chat has ended. Start a new chat to go on.';
 const NOT_STARTED = 'The model can change once the chat has started.';
 const NOT_OFFERED = 'Claude does not offer that model in this chat.';
+const BUSY = 'Wait for the reply to finish, then rewind.';
+const NOT_REWOUND = 'Claude could not go back to that message. The chat is as it was.';
+const NO_PART = 'That hidden part can no longer be switched back to.';
+
+/**
+ * One line of the conversation as Claude Code keeps it: its session, and the id Claude Code gives each
+ * of the user's messages, by Conduit's id. A rewind forks the session, so the ids differ per line.
+ */
+interface Line {
+  sessionId: string | null;
+  ids: Map<string, string>;
+}
 
 interface Running {
   input: InputQueue<SDKUserMessage>;
@@ -54,6 +72,10 @@ export class ClaudeChat implements ProviderChat {
   private model: string | null;
   /** The models the chat's own Claude Code listed when it started. */
   private choices: ModelChoice[] = [];
+  /** The line the agent remembers now; the next process resumes it. */
+  private line: Line = { sessionId: null, ids: new Map() };
+  /** The lines of the chat's hidden parts, to switch back to. */
+  private readonly hidden = new Map<string, Line>();
 
   constructor(
     private readonly deps: ClaudeChatDeps,
@@ -73,8 +95,69 @@ export class ClaudeChat implements ProviderChat {
     const running = this.process ?? (await this.start());
     this.turnRunning = true;
     this.firstMessage ??= ownWords;
-    running.input.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null } as SDKUserMessage);
-    this.emit({ type: 'user_message', text });
+    // Claude Code keeps the id given here for the message, so a rewind can find it.
+    const id = randomUUID();
+    this.line.ids.set(id, id);
+    running.input.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, uuid: id } as SDKUserMessage);
+    this.emit({ type: 'user_message', text, id });
+  }
+
+  /**
+   * Forks Claude Code's session up to the message before `messageId`, so the agent remembers only what
+   * came before it; the next message starts a process on the fork. The session as it was is kept as
+   * the hidden part `part`. Nothing the agent did is undone.
+   */
+  async rewind(messageId: string, part: string): Promise<void> {
+    this.ready();
+    const { sessionId, ids } = this.line;
+    const own = ids.get(messageId);
+    if (!sessionId || !own) throw new Error(NOT_REWOUND);
+    const kept = await this.deps.sessions.messages(sessionId);
+    const at = kept.findIndex((m) => m.uuid === own);
+    if (at === -1) throw new Error(NOT_REWOUND);
+    const next = at === 0 ? { sessionId: null, ids: new Map<string, string>() } : await this.fork(sessionId, kept.slice(0, at));
+    this.hidden.set(part, this.line);
+    this.line = next;
+    this.stopProcess();
+  }
+
+  /** The agent remembers the hidden part `part` again; the line it remembered so far becomes that part. */
+  async switchBack(part: string): Promise<void> {
+    this.ready();
+    const line = this.hidden.get(part);
+    if (!line) throw new Error(NO_PART);
+    this.hidden.set(part, this.line);
+    this.line = line;
+    this.stopProcess();
+  }
+
+  private ready(): void {
+    if (this.ended) throw new Error(ENDED);
+    if (this.turnRunning) throw new Error(BUSY);
+  }
+
+  /** A fork of the session ending with `kept`; its messages have new ids, matched to Conduit's by position. */
+  private async fork(sessionId: string, kept: SessionMessage[]): Promise<Line> {
+    const { sessionId: forked } = await this.deps.sessions.fork(sessionId, { upToMessageId: kept[kept.length - 1].uuid });
+    const copy = await this.deps.sessions.messages(forked);
+    if (copy.length !== kept.length) throw new Error(NOT_REWOUND);
+    const conduitIds = new Map([...this.line.ids].map(([conduit, own]) => [own, conduit]));
+    const ids = new Map<string, string>();
+    kept.forEach((m, i) => {
+      const conduit = conduitIds.get(m.uuid);
+      if (conduit) ids.set(conduit, copy[i].uuid);
+    });
+    return { sessionId: forked, ids };
+  }
+
+  /** Ends the chat's Claude process without ending the chat; the next message starts one on the current line. */
+  private stopProcess(): void {
+    const running = this.process;
+    this.process = null;
+    if (!running) return;
+    running.approval.end('process_ended');
+    running.input.close();
+    running.query.close();
   }
 
   /** Changes the model for the next replies, to one the chat's Claude Code listed. */
@@ -146,6 +229,7 @@ export class ClaudeChat implements ProviderChat {
       includePartialMessages: true,
       systemPrompt: this.deps.instructions,
       ...(this.model !== null ? { model: this.model } : {}),
+      ...(this.line.sessionId !== null ? { resume: this.line.sessionId } : {}),
     };
   }
 
@@ -167,6 +251,8 @@ export class ClaudeChat implements ProviderChat {
     let lastTurnFailed = false;
     try {
       for await (const msg of running.query as AsyncIterable<SDKMessage>) {
+        if (running !== this.process) continue;
+        if (typeof msg.session_id === 'string') this.line.sessionId = msg.session_id;
         showSignIn(signIn.observe(msg as unknown as { type: string }));
         for (const event of stream.events(msg)) {
           if (event.type === 'tool_result') running.approval.toolResult(event.id);
@@ -178,10 +264,10 @@ export class ClaudeChat implements ProviderChat {
           this.emit(event);
         }
       }
-      this.finish(this.closing ? undefined : STOPPED);
+      if (running === this.process) this.finish(this.closing ? undefined : STOPPED);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      this.finish(this.closing ? undefined : lastTurnFailed ? STOPPED : `Claude stopped: ${reason}`);
+      if (running === this.process) this.finish(this.closing ? undefined : lastTurnFailed ? STOPPED : `Claude stopped: ${reason}`);
     } finally {
       running.approval.end(this.closing ? 'chat_closed' : 'process_ended');
       running.input.close();

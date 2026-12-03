@@ -32,6 +32,9 @@ function setup(opts: { usable?: boolean } = {}) {
     setModel: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
+    rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
+    rewind: vi.fn(async () => {}),
+    switchBack: vi.fn(async () => {}),
   };
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
@@ -69,6 +72,26 @@ describe('chat IPC', () => {
     const { host, ipc } = setup();
     expect(await ipc.invoke('chat_start', { provider: 'claude' })).toEqual({ chatId: 'chat-1' });
     expect(host.start).toHaveBeenCalledWith('claude', {});
+  });
+
+  it('says what a rewind changes, rewinds with the sessions kept open unless asked, and switches back', async () => {
+    const { host, ipc } = setup();
+    expect(await ipc.invoke('chat_rewind_plan', { chatId: 'chat-1', messageId: 'msg-2' })).toEqual({ text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] });
+    await expect(ipc.invoke('chat_rewind_plan', { chatId: 'chat-1', messageId: 'msg-9' })).rejects.toThrow('That message is not in the chat any more.');
+    await ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2' });
+    await ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2', closeSessions: true });
+    expect(host.rewind.mock.calls).toEqual([['chat-1', 'msg-2', { closeSessions: false }], ['chat-1', 'msg-2', { closeSessions: true }]]);
+    await ipc.invoke('chat_switch_back', { chatId: 'chat-1', part: 'part-1' });
+    expect(host.switchBack).toHaveBeenCalledWith('chat-1', 'part-1');
+  });
+
+  it('refuses a rewind that names no message or part, or says yes or no to closing sessions in another way', async () => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_rewind', { chatId: 'chat-1' })).rejects.toThrow('No message was named.');
+    await expect(ipc.invoke('chat_rewind', { chatId: 'chat-1', messageId: 'msg-2', closeSessions: 'yes' })).rejects.toThrow('Say whether to close the sessions.');
+    await expect(ipc.invoke('chat_switch_back', { chatId: 'chat-1', part: '' })).rejects.toThrow('No hidden part was named.');
+    expect(host.rewind).not.toHaveBeenCalled();
+    expect(host.switchBack).not.toHaveBeenCalled();
   });
 
   it('sends a message to a chat and closes it', async () => {

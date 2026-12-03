@@ -232,6 +232,11 @@ export class AppState {
       },
       randomUUID,
       recorder.started,
+      {
+        now: () => Date.now(),
+        // A session the user took over is theirs now, so a rewind leaves it open.
+        closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
+      },
     );
 
     // Wire MCP gatekeeper to auth state changes

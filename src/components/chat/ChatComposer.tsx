@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconButton } from "../ui";
 
 interface Props {
@@ -9,10 +9,21 @@ interface Props {
   error: string | null;
   /** Sends the text; resolves false when it failed, so the text stays in the box. */
   onSend: (text: string) => Promise<boolean>;
+  /** Text put back in the box, for example after a rewind; each new `key` replaces what is there. */
+  refill?: { text: string; key: number } | null;
 }
 
-export default function ChatComposer({ placeholder, busy, ended, error, onSend }: Props) {
+export default function ChatComposer({ placeholder, busy, ended, error, onSend, refill }: Props) {
   const [text, setText] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  // Only a new key puts text back, so the same refill never overwrites what the user typed since.
+  const applied = useRef(refill?.key);
+  useEffect(() => {
+    if (!refill || refill.key === applied.current) return;
+    applied.current = refill.key;
+    setText(refill.text);
+    input.current?.focus();
+  }, [refill]);
   const canSend = text.trim() !== "" && !busy && !ended;
 
   const send = async () => {
@@ -32,6 +43,7 @@ export default function ChatComposer({ placeholder, busy, ended, error, onSend }
         )}
         <div className="rounded-lg border border-input-border bg-input focus-within:border-accent">
           <textarea
+            ref={input}
             aria-label="Message"
             rows={2}
             value={text}
