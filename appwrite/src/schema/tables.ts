@@ -99,6 +99,8 @@ export const TABLES: readonly TableSpec[] = [
       stripe_customer_id: varchar(64),
       max_seats: int(false, 5),
       ...stamps,
+      // Nullable: teams made before the column read null, which means not allowed.
+      agent_trust_allowed: bool(false, true),
     },
     unique: [['slug']],
     indexes: [['owner_id'], ['stripe_subscription_id'], ['stripe_customer_id']],
@@ -327,7 +329,7 @@ export const TABLES: readonly TableSpec[] = [
         'entry_create', 'entry_update', 'entry_delete', 'entry_view', 'folder_create', 'folder_update',
         'folder_delete', 'member_add', 'member_remove', 'member_role_change', 'vault_create', 'vault_delete',
         'vault_access', 'permission_grant', 'permission_revoke', 'invitation_sent', 'invitation_accepted',
-        'invitation_declined',
+        'invitation_declined', 'agent_trust_allowed', 'agent_trust_blocked', 'vault_trust_granted', 'vault_trust_removed',
       ]),
       target_type: varchar(64),
       target_id: varchar(255),

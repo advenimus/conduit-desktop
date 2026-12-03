@@ -59,6 +59,7 @@ Where the old rules live now:
 | Triggers (column guards, seat limits, membership sync, cleanup) | `triggers.ts` |
 | Session RPCs and owner rules | `rpc/sessions.ts` |
 | `upsert_vault_entry_versioned`, `get_team_members_with_email` | `rpc/team.ts` |
+| `set_team_agent_trust` | `rpc/team-agent-trust.ts` |
 | Minimum app version helpers (`app_version_ok` and friends) | `rpc/versions.ts` |
 | `storage.objects` policies | `storage.ts` |
 | conduit-backend `POST /api/fingerprint` | `rpc/fingerprint.ts` (`submit_fingerprint` RPC) |
@@ -298,7 +299,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 **Column guard.** Users may update their own row, but `triggers.ts` rejects any user change to plan,
 billing, trial and abuse columns with `42501 protected column`. Users may still change `display_name`
 and `primary_team_id`, and may set `stripe_customer_id` only while it is null. Service calls (Stripe
-webhook, team routes) are unaffected. `teams` has the same guard for its owner, seat and billing columns.
+webhook, team routes) are unaffected. `teams` has the same guard for its owner, seat and billing columns and `agent_trust_allowed`.
 
 `user_profiles` has no `email` column. Email lives on the Appwrite user. For member emails use the
 `get_team_members_with_email` RPC.
@@ -372,6 +373,7 @@ holds JSON text), or update it through the function as the service:
 | `stripe_subscription_id`, `stripe_customer_id` | text | Nullable |
 | `max_seats` | integer | Default 5 |
 | `created_at`, `updated_at` | datetime | |
+| `agent_trust_allowed` | boolean | Whether members may make the team's vaults trusted vaults for agents. Default false; null (teams made before the column) means false. Changed only through `set_team_agent_trust` |
 
 #### `team_members`
 | Column | Type | Notes |
@@ -547,7 +549,7 @@ grants in a vault, every member has their vault role everywhere.
 | `team_vault_id` | UUID | Points to `team_vaults.id` (set null on delete), nullable |
 | `actor_id` | UUID | Must be the caller |
 | `actor_email` | text | Actor's email at the time |
-| `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined` |
+| `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined`, `agent_trust_allowed`, `agent_trust_blocked`, `vault_trust_granted`, `vault_trust_removed` |
 | `target_type`, `target_id`, `target_name` | text | Nullable |
 | `details` | json | Default `{}` |
 | `created_at` | datetime | |
@@ -575,6 +577,7 @@ delete an expired lock.
 | `vault_owner_release` | Release a personal vault's ownership (`docs/PLAN_ENFORCEMENT.md`) |
 | `upsert_vault_entry_versioned(...)` | Version-checked insert or update of a team vault entry |
 | `get_team_members_with_email(p_team_id)` | Team members with email and display name |
+| `set_team_agent_trust(p_team_id, p_allowed)` | A team admin allows or blocks agent trust for the team's vaults; each change goes to the team audit log |
 | `submit_fingerprint` | Device fingerprint and abuse check after sign-in |
 
 Arguments and answers are in the API contract. Answers keep the exact JSON shapes of the old SQL functions.
