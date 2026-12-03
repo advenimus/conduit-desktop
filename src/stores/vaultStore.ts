@@ -314,7 +314,8 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   activateVault: async (vaultId: string) => {
     const report = await invoke<unknown>("open_vaults_activate", { vaultId });
     if (isOpenVaultsReport(report)) set(followReported(report));
-    useEntryStore.getState().clearSelection();
+    // A selection made in the vault now in front stays; one made in another vault ends.
+    if (useEntryStore.getState().selectionVaultId !== vaultId) useEntryStore.getState().clearSelection();
     const front = get().openVaults.find((v) => v.id === vaultId);
     if (front?.kind === "personal" && front.path) set({ currentVaultPath: front.path });
     if (front?.kind === "team") {
@@ -336,6 +337,8 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       set({ credentials: [] });
     }
     if (get().openVaults.length === 0) set({ showVaultHub: true });
+    // The locked vault's lists go; the vault now in front (if any) shows its own.
+    await useEntryStore.getState().loadAll();
   },
 
   checkVaultStatus: async () => {

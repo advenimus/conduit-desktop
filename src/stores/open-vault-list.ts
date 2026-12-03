@@ -16,6 +16,8 @@ export interface ReportedOpenVault {
   readonly lockReason: VaultLockReason | null;
   /** A personal vault's file (absent from older main processes). */
   readonly path?: string | null;
+  /** The name the approval questions and agent tools use (absent from older main processes). */
+  readonly displayName?: string | null;
 }
 
 /** `open_vaults_list` and the `open-vaults:changed` push: every vault main holds open, and the one in front. */
@@ -37,6 +39,8 @@ export interface OpenVaultView {
   readonly teamId: string | null;
   /** A personal vault's file, once the main process reported it. */
   readonly path?: string | null;
+  /** The main process's name for it, once reported. */
+  readonly displayName?: string | null;
   /** Unlocked as the app shows it. */
   readonly unlocked: boolean;
   /** Soft lock: open on another device, owned by another account, or an update needed. */
@@ -107,7 +111,7 @@ export function closeTeam(shape: OpenVaultsShape): OpenVaultsShape {
 
 /** Every vault the main process holds is open, unless it is soft-locked (its lock reason says why). */
 function fromReport(r: ReportedOpenVault): OpenVaultView {
-  return { id: r.id, kind: r.kind, name: r.name, teamId: r.teamId, path: r.path ?? null, unlocked: r.lockReason === null, lockedReason: r.lockReason };
+  return { id: r.id, kind: r.kind, name: r.name, teamId: r.teamId, path: r.path ?? null, displayName: r.displayName ?? null, unlocked: r.lockReason === null, lockedReason: r.lockReason };
 }
 
 /**

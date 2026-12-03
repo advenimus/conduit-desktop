@@ -14,6 +14,7 @@ import { errorResponse, type IpcResponse } from './ipc-response.js';
 import { chooseVault, listedVaults, type VaultChoice, type VaultOption, type VaultUse } from './vault-choice.js';
 import { hasConflict, lockedMessageOf, lockedResponse, vaultFailure, VAULT_LOCKED_CODE, type LockedReasonCode, type VaultGuardState } from './vault-guard.js';
 import { entryIdsOf, vaultUseOf } from './vault-requests.js';
+import { vaultNameOf } from '../services/vault-name.js';
 
 /** The slice of a vault every request vault reads. */
 export interface ReachedVault {
@@ -56,15 +57,7 @@ export type RequestVaultState = Omit<FrontVaultState, 'openVaults' | 'appSync'> 
   readonly mcpConnections: { get(sessionId: string): SessionRecord | undefined };
 };
 
-const TEAM_VAULT_NAME = 'Team vault';
-const PERSONAL_VAULT_NAME = 'Vault';
-
-/** The vault's name as the user sees it: a team vault's name, a personal vault's file name. */
-export function vaultNameOf(open: Pick<OpenVault<unknown>, 'kind' | 'name' | 'vault'>): string {
-  if (open.kind === 'team') return open.name || TEAM_VAULT_NAME;
-  const file = (open.vault as ReachedVault).getFilePath().replace(/.*[/\\]/, '');
-  return file.replace(/\.conduit$/, '') || PERSONAL_VAULT_NAME;
-}
+export { vaultNameOf };
 
 export function optionOf(open: OpenVault<unknown>): VaultOption {
   return { id: open.id, name: vaultNameOf(open), lockReason: open.lockReason as LockedReasonCode | null, unlocked: (open.vault as ReachedVault).isUnlocked() };

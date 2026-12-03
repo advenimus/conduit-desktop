@@ -126,13 +126,13 @@ async function sidebarBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '09-zoom-sidebar-footer', { crop: async () => ({ ...(await regions(d)).footer, zoom: 2 }) });
   await inv(rs, d, mode, 'main-sidebar-local-mode', dirs);
   await rs.check(d, mode, 'sidebar-docked', { webSession: true });
-  await clickSelector(d, `[data-sidebar-panel] button[title="${vaultPath(d, ACME)}"]`);
+  await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
   await waitForText(d, 'Lock Current Vault');
   await rs.shot(d, mode, '21-vault-switcher-menu');
   await inv(rs, d, mode, 'vault-switcher-menu-open', dirs);
   await rs.check(d, mode, 'vault-switcher-menu', { webSession: true });
   await closeVaultMenu(ctx, d);
-  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search entries..."]', 'web');
+  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search all open vaults"]', 'web');
   await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('db-01'), { timeoutMs: 10_000, label: 'search filters the tree' });
   await rs.shot(d, mode, '38-sidebar-search-active');
   await inv(rs, d, mode, 'sidebar-search-active', dirs);
@@ -148,7 +148,7 @@ async function sidebarBody(ctx, d, mode, rs) {
 async function closeVaultMenu(ctx, d) {
   const open = async () => (await ctx.ui.bodyText(d)).includes('Lock Current Vault');
   await ctx.ui.pressKey(d, 'Escape');
-  if (await open()) await clickSelector(d, `[data-sidebar-panel] button[title="${vaultPath(d, ACME)}"]`);
+  if (await open()) await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
   await waitFor(async () => !(await open()), { timeoutMs: 10_000, label: `${d.name}: vault menu closed` });
 }
 

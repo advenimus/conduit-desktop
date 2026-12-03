@@ -165,7 +165,7 @@ describe("EntryTree rows", () => {
     expect(input.className).toContain("flex-1");
     fireEvent.change(input, { target: { value: "Runbook 2" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(useEntryStore.getState().updateEntry).toHaveBeenCalledWith("e3", { name: "Runbook 2" });
+    expect(useEntryStore.getState().updateEntry).toHaveBeenCalledWith("e3", { name: "Runbook 2" }, undefined);
   });
 });
 

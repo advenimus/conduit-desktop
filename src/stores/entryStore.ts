@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
 import type { EntryMeta, EntryFull, FolderData, ResolvedCredential, EntryType, RdpEntryConfig, WebEntryConfig } from "../types/entry";
+import type { CredentialDto } from "../types/credential";
 import { useSessionStore } from "./sessionStore";
 import { useSettingsStore } from "./settingsStore";
 import { useVaultStore } from "./vaultStore";
 import { useAuthStore } from "./authStore";
-import { useTierStore } from "./tierStore";
+import { lockedConnectionIds, useTierStore } from "./tierStore";
 import { resolveRdpConfig, resolveWebConfig } from "../lib/resolveConfig";
 import { describeGatewayAddress, gatewayIdOf, isRdGateway } from "../lib/rdpGateway";
 import { toast } from "../components/common/Toast";
@@ -14,6 +15,10 @@ import { errorText } from "../lib/errorText";
 import { isHiddenEntry } from "../lib/kb";
 import { entriesVaultId } from "./entryVault";
 import { vaultInvoke } from "../lib/vaultInvoke";
+import { isUnreportedId } from "./open-vault-list";
+import { NO_ENTRIES, ownsTopLevel, patchVaultEntries, vaultEntriesOf, type VaultEntries, type VaultEntriesShape } from "./vault-entries";
+
+export { vaultEntriesOf, type VaultEntries } from "./vault-entries";
 
 /**
  * Map UI quality setting to RDP performance mode.
@@ -124,16 +129,22 @@ function announceConverted(count: number | undefined): void {
   if (count) toast.success(count === 1 ? "1 secret encrypted" : `${count} secrets encrypted`);
 }
 
-interface EntryState {
+interface EntryState extends VaultEntriesShape {
   /** Entries shown in lists. Knowledge articles and embedded secrets are in hiddenEntries. */
   entries: EntryMeta[];
   hiddenEntries: EntryMeta[];
   folders: FolderData[];
+  /** Every other open vault's lists, by the main process's vault id. */
+  byVault: Record<string, VaultEntries>;
+  shownVaultId: string | null;
   selectedEntryIds: Set<string>;
+  /** The vault the selected items are in; null for the vault in front. */
+  selectionVaultId: string | null;
   /** Derived: returns the single ID when exactly 1 item selected, else null */
   selectedEntryId: string | null;
 
-  // Actions
+  // Actions: a trailing vaultId names the entry's own vault; without one the vault in front.
+  /** Reloads the lists of every open vault. */
   loadAll: () => Promise<void>;
   createEntry: (params: {
     name: string;
@@ -155,22 +166,22 @@ interface EntryState {
     credential_type?: string | null;
     totp_secret?: string | null;
   }) => Promise<EntryMeta | null>;
-  getEntry: (id: string) => Promise<EntryFull>;
-  updateEntry: (id: string, updates: Partial<EntryMeta> & { password?: string | null; private_key?: string | null; totp_secret?: string | null }) => Promise<EntryMeta | null>;
-  deleteEntry: (id: string) => Promise<void>;
-  duplicateEntry: (id: string) => Promise<EntryMeta | null>;
+  getEntry: (id: string, vaultId?: string | null) => Promise<EntryFull>;
+  updateEntry: (id: string, updates: Partial<EntryMeta> & { password?: string | null; private_key?: string | null; totp_secret?: string | null }, vaultId?: string | null) => Promise<EntryMeta | null>;
+  deleteEntry: (id: string, vaultId?: string | null) => Promise<void>;
+  duplicateEntry: (id: string, vaultId?: string | null) => Promise<EntryMeta | null>;
   moveEntry: (id: string, folderId: string | null) => Promise<void>;
   /** Nest entry `id` under `parentEntryId`. Clears any folder parent. */
   nestEntryUnder: (id: string, parentEntryId: string) => Promise<void>;
-  resolveCredential: (id: string) => Promise<ResolvedCredential | null>;
+  resolveCredential: (id: string, vaultId?: string | null) => Promise<ResolvedCredential | null>;
 
   createFolder: (name: string, parentId?: string | null, icon?: string | null, color?: string | null) => Promise<FolderData | null>;
-  updateFolder: (id: string, updates: { name?: string; parent_id?: string | null; sort_order?: number; icon?: string | null; color?: string | null }) => Promise<FolderData | null>;
-  deleteFolder: (id: string) => Promise<void>;
+  updateFolder: (id: string, updates: { name?: string; parent_id?: string | null; sort_order?: number; icon?: string | null; color?: string | null }, vaultId?: string | null) => Promise<FolderData | null>;
+  deleteFolder: (id: string, vaultId?: string | null) => Promise<void>;
   moveFolder: (id: string, parentId: string | null) => Promise<void>;
 
-  setSelectedEntry: (id: string | null) => void;
-  toggleSelectedEntry: (id: string) => void;
+  setSelectedEntry: (id: string | null, vaultId?: string | null) => void;
+  toggleSelectedEntry: (id: string, vaultId?: string | null) => void;
   clearSelection: () => void;
   /**
    * Bulk-move entries. Pass either `folder_id` (move into a folder, or null for root)
@@ -180,10 +191,11 @@ interface EntryState {
   moveEntries: (
     ids: string[],
     target: { folder_id?: string | null; parent_entry_id?: string | null },
+    vaultId?: string | null,
   ) => Promise<{ moved: number; failed: number }>;
-  moveFolders: (ids: string[], parentId: string | null) => Promise<{ moved: number; failed: number }>;
-  openEntry: (id: string) => Promise<void>;
-  openEntryWithCredential: (id: string, credentialId: string) => Promise<void>;
+  moveFolders: (ids: string[], parentId: string | null, vaultId?: string | null) => Promise<{ moved: number; failed: number }>;
+  openEntry: (id: string, vaultId?: string | null) => Promise<void>;
+  openEntryWithCredential: (id: string, credentialId: string, vaultId?: string | null) => Promise<void>;
   reconnectSession: (sessionId: string) => Promise<void>;
   reconnectRdpSession: (entryId: string) => Promise<void>;
 }
@@ -191,14 +203,50 @@ interface EntryState {
 // Tracks entries with an in-flight open to prevent duplicate sessions from double-clicks
 const openingEntries = new Set<string>();
 
+/** The vault in front, once the main process has reported it. */
+function frontVaultId(): string | null {
+  const id = useVaultStore.getState().activeVaultId;
+  return id !== null && !isUnreportedId(id) ? id : null;
+}
+
+/** The vault a call names: the one given, else the vault in front. */
+function targetVault(vaultId: string | null | undefined): Promise<string | null> {
+  return vaultId !== undefined ? Promise.resolve(vaultId) : entriesVaultId();
+}
+
+function listsOf(vaultId: string | null | undefined): VaultEntries {
+  return vaultEntriesOf(useEntryStore.getState(), vaultId ?? null, frontVaultId());
+}
+
+/** Plan limits lock connections per vault; the tier store holds the lock of the lists on screen. */
+function isLockedIn(vaultId: string | null | undefined, id: string): boolean {
+  const tier = useTierStore.getState();
+  if (ownsTopLevel(useEntryStore.getState(), vaultId ?? null, frontVaultId())) return tier.isEntryLocked(id);
+  return lockedConnectionIds(listsOf(vaultId).entries, tier.maxConnections).has(id);
+}
+
+/** One vault's entry and folder lists, or null when the main process refused them. */
+async function readVault(vaultId: string | null): Promise<VaultEntries | null> {
+  try {
+    const [entries, folders] = await Promise.all([
+      vaultInvoke<EntryMeta[]>("entry_list", {}, vaultId),
+      vaultInvoke<FolderData[]>("folder_list", {}, vaultId),
+    ]);
+    return { ...splitHidden(entries), folders };
+  } catch (err) {
+    console.error("Failed to load entries/folders:", err);
+    return null;
+  }
+}
+
 /** Derive selectedEntryId from a set: single item → its ID, otherwise null */
 function deriveSingleId(ids: Set<string>): string | null {
   return ids.size === 1 ? ids.values().next().value! : null;
 }
 
 /** What the RDP connecting and error screens show about the entry's gateway. */
-function rdpGatewayMetadata(gatewayId: string | undefined) {
-  const gateway = gatewayId ? useEntryStore.getState().entries.find((e) => e.id === gatewayId && isRdGateway(e)) : undefined;
+function rdpGatewayMetadata(gatewayId: string | undefined, entries: EntryMeta[]) {
+  const gateway = gatewayId ? entries.find((e) => e.id === gatewayId && isRdGateway(e)) : undefined;
   return {
     gatewayId: gatewayId ?? null,
     gatewayName: gateway?.name ?? null,
@@ -214,6 +262,7 @@ async function connectEntry(
   entry: EntryMeta,
   cred: ResolvedCredential | null,
   sessionStore: ReturnType<typeof useSessionStore.getState>,
+  vaultId: string | null,
 ): Promise<void> {
   if (entry.entry_type === "document") {
     sessionStore.addSession({
@@ -222,8 +271,6 @@ async function connectEntry(
     });
     return;
   }
-
-  const vaultId = await entriesVaultId();
 
   if (entry.entry_type === "command") {
     sessionStore.addSession({
@@ -236,14 +283,14 @@ async function connectEntry(
   if (entry.entry_type === "rdp") {
     sessionStore.addSession({
       id: entry.id, type: "rdp", title: entry.name,
-      status: "connecting", entryId: entry.id,
+      status: "connecting", entryId: entry.id, vaultId,
     });
 
     const globalRdpDefaults = useSettingsStore.getState().sessionDefaultsRdp;
     const rdpCfg: RdpEntryConfig = resolveRdpConfig(entry.config as Partial<RdpEntryConfig>, globalRdpDefaults);
     // Only the id goes to the main process; it loads the gateway and its login from the vault.
     const gatewayId = gatewayIdOf(entry.config);
-    const gatewayMeta = rdpGatewayMetadata(gatewayId);
+    const gatewayMeta = rdpGatewayMetadata(gatewayId, listsOf(vaultId).entries);
     sessionStore.updateSessionMetadata(entry.id, gatewayMeta);
     const contentEl = document.querySelector('[data-content-area]');
     const { width: w, height: h, desktopScaleFactor, deviceScaleFactor, effectiveHighDpi } = computeRdpDimensions(rdpCfg, contentEl);
@@ -273,7 +320,7 @@ async function connectEntry(
     }).then((result) => {
       useSessionStore.getState().addSession({
         id: entry.id, type: "rdp", title: entry.name,
-        status: "connected", entryId: entry.id,
+        status: "connected", entryId: entry.id, vaultId,
         metadata: {
           rdpWidth: result.width, rdpHeight: result.height,
           rdpMode: result.mode, enableHighDpi: effectiveHighDpi,
@@ -290,7 +337,7 @@ async function connectEntry(
   if (entry.entry_type === "vnc") {
     sessionStore.addSession({
       id: entry.id, type: "vnc", title: entry.name,
-      status: "connecting", entryId: entry.id,
+      status: "connecting", entryId: entry.id, vaultId,
     });
     await invoke("vnc_connect", {
       sessionId: entry.id,
@@ -308,7 +355,7 @@ async function connectEntry(
   if (entry.entry_type === "ssh") {
     sessionStore.addSession({
       id: entry.id, type: "ssh", title: entry.name,
-      status: "connecting", entryId: entry.id,
+      status: "connecting", entryId: entry.id, vaultId,
     });
     const entryConfig = entry.config as Record<string, unknown> | undefined;
     const realSessionId = await invoke<string>("ssh_session_create", {
@@ -329,7 +376,7 @@ async function connectEntry(
   if (entry.entry_type === "web") {
     sessionStore.addSession({
       id: entry.id, type: "web", title: entry.name,
-      status: "connecting", entryId: entry.id,
+      status: "connecting", entryId: entry.id, vaultId,
     });
     const url = entry.host || entry.name;
     const globalWebDefaults = useSettingsStore.getState().sessionDefaultsWeb;
@@ -350,25 +397,28 @@ export const useEntryStore = create<EntryState>((set, get) => ({
   entries: [],
   hiddenEntries: [],
   folders: [],
+  byVault: {},
+  shownVaultId: null,
   selectedEntryIds: new Set<string>(),
   selectedEntryId: null,
+  selectionVaultId: null,
 
   loadAll: async () => {
-    // Guard: don't call IPC if the vault isn't unlocked
-    if (!useVaultStore.getState().isUnlocked) {
-      set({ entries: [], hiddenEntries: [], folders: [] });
-      return;
-    }
-    try {
-      const vaultId = await entriesVaultId();
-      const [entries, folders] = await Promise.all([
-        vaultInvoke<EntryMeta[]>("entry_list", {}, vaultId),
-        vaultInvoke<FolderData[]>("folder_list", {}, vaultId),
-      ]);
-      set({ ...splitHidden(entries), folders });
-    } catch (err) {
-      console.error("Failed to load entries/folders:", err);
-    }
+    const vaults = useVaultStore.getState();
+    // A locked vault in front lists nothing; other open vaults still do.
+    const frontOpen = vaults.isUnlocked;
+    const front = frontOpen ? await entriesVaultId() : null;
+    const others = vaults.openVaults
+      .filter((v) => v.unlocked && !isUnreportedId(v.id) && v.id !== front)
+      .map((v) => v.id);
+    const [shown, ...rest] = await Promise.all([frontOpen ? readVault(front) : Promise.resolve(NO_ENTRIES), ...others.map(readVault)]);
+    set((state) => {
+      const byVault: Record<string, VaultEntries> = {};
+      others.forEach((id, i) => {
+        byVault[id] = rest[i] ?? vaultEntriesOf(state, id, front);
+      });
+      return { ...(shown ?? vaultEntriesOf(state, front, front)), byVault, shownVaultId: front };
+    });
   },
 
   createEntry: async (params) => {
@@ -382,8 +432,9 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         }
       }
 
-      const { secrets_converted, ...entry } = await vaultInvoke<SavedEntry>("entry_create", { ...params });
-      set((state) => ({ entries: [...state.entries, entry] }));
+      const vaultId = await entriesVaultId();
+      const { secrets_converted, ...entry } = await vaultInvoke<SavedEntry>("entry_create", { ...params }, vaultId);
+      patchLists(vaultId, (l) => ({ entries: [...l.entries, entry] }));
       if (secrets_converted) {
         announceConverted(secrets_converted);
         void get().loadAll();
@@ -399,9 +450,10 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     }
   },
 
-  duplicateEntry: async (id) => {
+  duplicateEntry: async (id, vaultIdArg) => {
     try {
-      const entry = get().entries.find((e) => e.id === id);
+      const vaultId = await targetVault(vaultIdArg);
+      const entry = listsOf(vaultId).entries.find((e) => e.id === id);
       if (!entry) return null;
 
       const { authMode } = useAuthStore.getState();
@@ -412,8 +464,8 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         }
       }
 
-      const newEntry = await vaultInvoke<EntryMeta>("entry_duplicate", { id });
-      set((state) => ({ entries: [...state.entries, newEntry] }));
+      const newEntry = await vaultInvoke<EntryMeta>("entry_duplicate", { id }, vaultId);
+      patchLists(vaultId, (l) => ({ entries: [...l.entries, newEntry] }));
       if (newEntry.entry_type === "credential") {
         useVaultStore.getState().loadCredentials();
       }
@@ -430,16 +482,17 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     }
   },
 
-  getEntry: async (id) => {
-    return await vaultInvoke<EntryFull>("entry_get_full", { id });
+  getEntry: async (id, vaultId) => {
+    return await vaultInvoke<EntryFull>("entry_get_full", { id }, vaultId);
   },
 
-  updateEntry: async (id, updates) => {
+  updateEntry: async (id, updates, vaultIdArg) => {
     try {
-      const { secrets_converted, ...entry } = await vaultInvoke<SavedEntry>("entry_update", { id, ...updates });
-      set((state) => ({
-        entries: state.entries.map((e) => (e.id === id ? entry : e)),
-        hiddenEntries: state.hiddenEntries.map((e) => (e.id === id ? entry : e)),
+      const vaultId = await targetVault(vaultIdArg);
+      const { secrets_converted, ...entry } = await vaultInvoke<SavedEntry>("entry_update", { id, ...updates }, vaultId);
+      patchLists(vaultId, (l) => ({
+        entries: l.entries.map((e) => (e.id === id ? entry : e)),
+        hiddenEntries: l.hiddenEntries.map((e) => (e.id === id ? entry : e)),
       }));
       announceConverted(secrets_converted);
       // Saving text can create secrets or change which ones are in use; both live in hiddenEntries.
@@ -455,20 +508,19 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     }
   },
 
-  deleteEntry: async (id) => {
+  deleteEntry: async (id, vaultIdArg) => {
     try {
-      await vaultInvoke("entry_delete", { id });
-      set((state) => {
-        const deleted = state.entries.find((e) => e.id === id);
-        const nextIds = new Set(state.selectedEntryIds);
-        nextIds.delete(id);
+      const vaultId = await targetVault(vaultIdArg);
+      await vaultInvoke("entry_delete", { id }, vaultId);
+      patchLists(vaultId, (l) => {
+        const deleted = l.entries.find((e) => e.id === id);
 
         // Promote direct children to the deleted entry's container so the local
         // tree mirrors the server-side reparent (vault.deleteEntry).
         const promotedFolderId = deleted?.parent_entry_id ? null : (deleted?.folder_id ?? null);
         const promotedParentEntryId = deleted?.parent_entry_id ?? null;
 
-        const updatedEntries = state.entries
+        const updatedEntries = l.entries
           .filter((e) => e.id !== id)
           .map((e) =>
             e.parent_entry_id === id
@@ -479,10 +531,13 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         return {
           entries: updatedEntries,
           // The server deletes an entry's articles and secrets with it, at any depth.
-          hiddenEntries: withoutHiddenDescendants(state.hiddenEntries, id),
-          selectedEntryIds: nextIds,
-          selectedEntryId: deriveSingleId(nextIds),
+          hiddenEntries: withoutHiddenDescendants(l.hiddenEntries, id),
         };
+      });
+      set((state) => {
+        const nextIds = new Set(state.selectedEntryIds);
+        nextIds.delete(id);
+        return { selectedEntryIds: nextIds, selectedEntryId: deriveSingleId(nextIds) };
       });
       useVaultStore.getState().loadCredentials();
     } catch (err) {
@@ -492,10 +547,9 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   moveEntry: async (id, folderId) => {
     try {
-      const entry = await vaultInvoke<EntryMeta>("entry_move", { id, folder_id: folderId });
-      set((state) => ({
-        entries: state.entries.map((e) => (e.id === id ? entry : e)),
-      }));
+      const vaultId = await entriesVaultId();
+      const entry = await vaultInvoke<EntryMeta>("entry_move", { id, folder_id: folderId }, vaultId);
+      patchLists(vaultId, (l) => ({ entries: l.entries.map((e) => (e.id === id ? entry : e)) }));
     } catch (err) {
       console.error("Failed to move entry:", err);
     }
@@ -503,18 +557,17 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   nestEntryUnder: async (id, parentEntryId) => {
     try {
-      const entry = await vaultInvoke<EntryMeta>("entry_move", { id, parent_entry_id: parentEntryId });
-      set((state) => ({
-        entries: state.entries.map((e) => (e.id === id ? entry : e)),
-      }));
+      const vaultId = await entriesVaultId();
+      const entry = await vaultInvoke<EntryMeta>("entry_move", { id, parent_entry_id: parentEntryId }, vaultId);
+      patchLists(vaultId, (l) => ({ entries: l.entries.map((e) => (e.id === id ? entry : e)) }));
     } catch (err) {
       console.error("Failed to nest entry:", err);
     }
   },
 
-  resolveCredential: async (id) => {
+  resolveCredential: async (id, vaultId) => {
     try {
-      return await vaultInvoke<ResolvedCredential | null>("entry_resolve_credential", { id });
+      return await vaultInvoke<ResolvedCredential | null>("entry_resolve_credential", { id }, vaultId);
     } catch (err) {
       console.error("Failed to resolve credential:", err);
       return null;
@@ -523,8 +576,9 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   createFolder: async (name, parentId, icon, color) => {
     try {
-      const folder = await vaultInvoke<FolderData>("folder_create", { name, parent_id: parentId ?? null, icon: icon ?? null, color: color ?? null });
-      set((state) => ({ folders: [...state.folders, folder] }));
+      const vaultId = await entriesVaultId();
+      const folder = await vaultInvoke<FolderData>("folder_create", { name, parent_id: parentId ?? null, icon: icon ?? null, color: color ?? null }, vaultId);
+      patchLists(vaultId, (l) => ({ folders: [...l.folders, folder] }));
       return folder;
     } catch (err) {
       console.error("Failed to create folder:", err);
@@ -533,12 +587,11 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     }
   },
 
-  updateFolder: async (id, updates) => {
+  updateFolder: async (id, updates, vaultIdArg) => {
     try {
-      const folder = await vaultInvoke<FolderData>("folder_update", { id, ...updates });
-      set((state) => ({
-        folders: state.folders.map((f) => (f.id === id ? folder : f)),
-      }));
+      const vaultId = await targetVault(vaultIdArg);
+      const folder = await vaultInvoke<FolderData>("folder_update", { id, ...updates }, vaultId);
+      patchLists(vaultId, (l) => ({ folders: l.folders.map((f) => (f.id === id ? folder : f)) }));
       return folder;
     } catch (err) {
       console.error("Failed to update folder:", err);
@@ -547,15 +600,17 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     }
   },
 
-  deleteFolder: async (id) => {
+  deleteFolder: async (id, vaultIdArg) => {
     try {
-      await vaultInvoke("folder_delete", { id });
+      const vaultId = await targetVault(vaultIdArg);
+      await vaultInvoke("folder_delete", { id }, vaultId);
+      const lists = listsOf(vaultId);
       set((state) => {
         // Collect all descendant folder IDs recursively
         const descendantFolderIds = new Set<string>();
         const collectDescendants = (parentId: string) => {
           descendantFolderIds.add(parentId);
-          for (const f of state.folders) {
+          for (const f of lists.folders) {
             if (f.parent_id === parentId && !descendantFolderIds.has(f.id)) {
               collectDescendants(f.id);
             }
@@ -567,7 +622,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         // of the deleted folders. Walks parent_entry_id chains so nested children
         // of entries-in-deleted-folders are also pruned.
         const removedEntryIds = new Set<string>();
-        for (const entry of state.entries) {
+        for (const entry of lists.entries) {
           if (entry.folder_id && descendantFolderIds.has(entry.folder_id)) {
             removedEntryIds.add(entry.id);
           }
@@ -575,7 +630,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         let added = true;
         while (added) {
           added = false;
-          for (const entry of state.entries) {
+          for (const entry of lists.entries) {
             if (
               entry.parent_entry_id &&
               removedEntryIds.has(entry.parent_entry_id) &&
@@ -592,8 +647,10 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         for (const eid of removedEntryIds) nextIds.delete(eid);
 
         return {
-          folders: state.folders.filter((f) => !descendantFolderIds.has(f.id)),
-          entries: state.entries.filter((e) => !removedEntryIds.has(e.id)),
+          ...patchVaultEntries(state, vaultId, frontVaultId(), (l) => ({
+            folders: l.folders.filter((f) => !descendantFolderIds.has(f.id)),
+            entries: l.entries.filter((e) => !removedEntryIds.has(e.id)),
+          })),
           selectedEntryIds: nextIds,
           selectedEntryId: deriveSingleId(nextIds),
         };
@@ -605,47 +662,47 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
   moveFolder: async (id, parentId) => {
     try {
-      const folder = await vaultInvoke<FolderData>("folder_move", { id, parent_id: parentId });
-      set((state) => ({
-        folders: state.folders.map((f) => (f.id === id ? folder : f)),
-      }));
+      const vaultId = await entriesVaultId();
+      const folder = await vaultInvoke<FolderData>("folder_move", { id, parent_id: parentId }, vaultId);
+      patchLists(vaultId, (l) => ({ folders: l.folders.map((f) => (f.id === id ? folder : f)) }));
     } catch (err) {
       console.error("Failed to move folder:", err);
     }
   },
 
-  setSelectedEntry: (id) => {
+  setSelectedEntry: (id, vaultId = null) => {
     const nextIds = id ? new Set([id]) : new Set<string>();
-    set({ selectedEntryIds: nextIds, selectedEntryId: id });
+    set({ selectedEntryIds: nextIds, selectedEntryId: id, selectionVaultId: vaultId });
   },
 
-  toggleSelectedEntry: (id) => {
+  toggleSelectedEntry: (id, vaultId = null) => {
     set((state) => {
-      const nextIds = new Set(state.selectedEntryIds);
+      // A selection holds items of one vault: an item of another vault starts a new one.
+      const sameVault = state.selectedEntryIds.size === 0 || (state.selectionVaultId ?? frontVaultId()) === (vaultId ?? frontVaultId());
+      const nextIds = new Set(sameVault ? state.selectedEntryIds : []);
       if (nextIds.has(id)) {
         nextIds.delete(id);
       } else {
         nextIds.add(id);
       }
-      return { selectedEntryIds: nextIds, selectedEntryId: deriveSingleId(nextIds) };
+      return { selectedEntryIds: nextIds, selectedEntryId: deriveSingleId(nextIds), selectionVaultId: vaultId };
     });
   },
 
   clearSelection: () => {
-    set({ selectedEntryIds: new Set<string>(), selectedEntryId: null });
+    set({ selectedEntryIds: new Set<string>(), selectedEntryId: null, selectionVaultId: null });
   },
 
-  moveEntries: async (ids, target) => {
+  moveEntries: async (ids, target, vaultIdArg) => {
     let moved = 0, failed = 0;
+    const vaultId = await targetVault(vaultIdArg);
     const payloadBase = target.parent_entry_id !== undefined && target.parent_entry_id !== null
       ? { parent_entry_id: target.parent_entry_id }
       : { folder_id: target.folder_id ?? null };
     for (const id of ids) {
       try {
-        const entry = await vaultInvoke<EntryMeta>("entry_move", { id, ...payloadBase });
-        set((state) => ({
-          entries: state.entries.map((e) => (e.id === id ? entry : e)),
-        }));
+        const entry = await vaultInvoke<EntryMeta>("entry_move", { id, ...payloadBase }, vaultId);
+        patchLists(vaultId, (l) => ({ entries: l.entries.map((e) => (e.id === id ? entry : e)) }));
         moved++;
       } catch {
         failed++;
@@ -654,14 +711,13 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     return { moved, failed };
   },
 
-  moveFolders: async (ids, parentId) => {
+  moveFolders: async (ids, parentId, vaultIdArg) => {
     let moved = 0, failed = 0;
+    const vaultId = await targetVault(vaultIdArg);
     for (const id of ids) {
       try {
-        const folder = await vaultInvoke<FolderData>("folder_move", { id, parent_id: parentId });
-        set((state) => ({
-          folders: state.folders.map((f) => (f.id === id ? folder : f)),
-        }));
+        const folder = await vaultInvoke<FolderData>("folder_move", { id, parent_id: parentId }, vaultId);
+        patchLists(vaultId, (l) => ({ folders: l.folders.map((f) => (f.id === id ? folder : f)) }));
         moved++;
       } catch {
         failed++;
@@ -670,12 +726,12 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     return { moved, failed };
   },
 
-  openEntry: async (id) => {
-    const entry = get().entries.find((e) => e.id === id);
+  openEntry: async (id, vaultIdArg) => {
+    const entry = (vaultIdArg === undefined ? get().entries : listsOf(vaultIdArg).entries).find((e) => e.id === id);
     if (!entry || entry.entry_type === "credential") return;
 
     // Tier enforcement: prevent opening locked entries
-    if (useTierStore.getState().isEntryLocked(id)) {
+    if (isLockedIn(vaultIdArg, id)) {
       toast.error("This entry is locked — upgrade your plan to access it");
       return;
     }
@@ -687,8 +743,9 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     const sessionStore = useSessionStore.getState();
 
     try {
-      const cred = await get().resolveCredential(id);
-      await connectEntry(entry, cred, sessionStore);
+      const vaultId = await targetVault(vaultIdArg);
+      const cred = await get().resolveCredential(id, vaultId);
+      await connectEntry(entry, cred, sessionStore, vaultId);
     } catch (err) {
       const msg = errorText(err, "Connection failed");
       sessionStore.updateSessionStatus(entry.id, "disconnected", msg);
@@ -698,11 +755,11 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     }
   },
 
-  openEntryWithCredential: async (id, credentialId) => {
-    const entry = get().entries.find((e) => e.id === id);
+  openEntryWithCredential: async (id, credentialId, vaultIdArg) => {
+    const entry = (vaultIdArg === undefined ? get().entries : listsOf(vaultIdArg).entries).find((e) => e.id === id);
     if (!entry || entry.entry_type === "credential") return;
 
-    if (useTierStore.getState().isEntryLocked(id)) {
+    if (isLockedIn(vaultIdArg, id)) {
       toast.error("This entry is locked — upgrade your plan to access it");
       return;
     }
@@ -713,7 +770,8 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     const sessionStore = useSessionStore.getState();
 
     try {
-      const credDto = await useVaultStore.getState().getCredential(credentialId);
+      const vaultId = await targetVault(vaultIdArg);
+      const credDto = await vaultInvoke<CredentialDto>("credential_get", { id: credentialId }, vaultId);
       const cred: ResolvedCredential = {
         source: 'explicit',
         source_entry_id: credentialId,
@@ -723,7 +781,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
         domain: credDto.domain,
         private_key: credDto.private_key,
       };
-      await connectEntry(entry, cred, sessionStore);
+      await connectEntry(entry, cred, sessionStore, vaultId);
     } catch (err) {
       const msg = errorText(err, "Connection failed");
       sessionStore.updateSessionStatus(entry.id, "disconnected", msg);
@@ -741,6 +799,8 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     const entryId = session.entryId;
     const sessionType = session.type;
+    // A session of no named vault reconnects from the vault in front, as before.
+    const sessionVault = session.vaultId ?? undefined;
 
     // 1. Mark as reconnecting immediately (tab stays, shows spinner)
     sessionStore.updateSessionStatus(sessionId, "connecting");
@@ -780,7 +840,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     // 6. Reconnect via openEntry (addSession deduplicates by ID, so session updates in-place)
     try {
-      await get().openEntry(entryId);
+      await get().openEntry(entryId, sessionVault);
     } catch (err) {
       const msg = errorText(err, "Reconnection failed");
       useSessionStore.getState().updateSessionStatus(trackingId, "disconnected", msg);
@@ -800,3 +860,8 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     if (session) await get().reconnectSession(session.id);
   },
 }));
+
+/** Changes one vault's lists: the top-level ones when it is the shown vault, else its own. */
+function patchLists(vaultId: string | null, change: (lists: VaultEntries) => Partial<VaultEntries>): void {
+  useEntryStore.setState((state) => patchVaultEntries(state, vaultId, frontVaultId(), change));
+}

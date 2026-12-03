@@ -144,8 +144,8 @@ describe("locking", () => {
     await useVaultStore.getState().refreshOpenVaults();
     useVaultStore.getState().setSoftLocked("open_elsewhere");
     expect(useVaultStore.getState().openVaults).toEqual([
-      { id: "lineage-1", kind: "personal", name: null, teamId: null, path: "/v/Work.conduit", unlocked: false, lockedReason: "open_elsewhere" },
-      { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", path: null, unlocked: true, lockedReason: null },
+      { id: "lineage-1", kind: "personal", name: null, teamId: null, path: "/v/Work.conduit", displayName: null, unlocked: false, lockedReason: "open_elsewhere" },
+      { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", path: null, displayName: null, unlocked: true, lockedReason: null },
     ]);
     expect(legacy()).toEqual({ isUnlocked: false, vaultType: "personal", teamVaultId: null, lockedReason: "open_elsewhere" });
   });

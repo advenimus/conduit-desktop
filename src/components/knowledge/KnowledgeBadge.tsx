@@ -1,16 +1,15 @@
 import { useMemo } from "react";
 import { hasUnseenAgentEdit, readKb } from "../../lib/kb";
 import { NotesIcon } from "../../lib/icons";
-import { useEntryStore } from "../../stores/entryStore";
+import type { EntryMeta } from "../../types/entry";
 
 export interface KnowledgeCount {
   count: number;
   unseen: boolean;
 }
 
-/** Articles per asset (by parent) and per folder (folder articles), for the sidebar badges. */
-export function useKnowledgeCounts(): Map<string, KnowledgeCount> {
-  const hiddenEntries = useEntryStore((s) => s.hiddenEntries);
+/** Articles per asset (by parent) and per folder (folder articles) of one vault, for its tree's badges. */
+export function useKnowledgeCounts(hiddenEntries: readonly EntryMeta[]): Map<string, KnowledgeCount> {
   return useMemo(() => {
     const counts = new Map<string, KnowledgeCount>();
     for (const e of hiddenEntries) {
