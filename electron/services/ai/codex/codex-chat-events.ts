@@ -3,6 +3,7 @@
 
 import { providerHelp } from '../providers/provider-help.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
+import { withImages } from '../../chats/chat-images.js';
 
 type Params = Record<string, unknown>;
 
@@ -23,7 +24,7 @@ function itemEvents(method: string, item: Params | null): ChatEvent[] {
   if (item.type !== 'mcpToolCall') return [];
   const id = text(item.id);
   if (method === 'item/started') return [{ type: 'tool_call', id, name: text(item.tool), input: item.arguments ?? null }];
-  return [{ type: 'tool_result', id, output: toolOutput(item), isError: item.status === 'failed' }];
+  return [withImages({ type: 'tool_result', id, output: toolOutput(item), isError: item.status === 'failed' }, record(item.result)?.content)];
 }
 
 function turnEnded(turn: Params | null): ChatEvent {

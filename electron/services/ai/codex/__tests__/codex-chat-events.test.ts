@@ -30,6 +30,13 @@ describe('what a Codex chat shows for each thing Codex sends', () => {
     ).toEqual([{ type: 'tool_result', id: 'exec-1', output: 'saved: hello\nsecond', isError: false }]);
   });
 
+  it('a tool call that returned a screenshot shows it with the result', () => {
+    const content = [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }, { type: 'text', text: '{"width":800}' }];
+    expect(chatEventsFor('item/completed', { ...T, item: toolItem({ status: 'completed', result: { content } }) })).toEqual([
+      { type: 'tool_result', id: 'exec-1', output: '{"width":800}', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data: 'AAAA' }] },
+    ]);
+  });
+
   it('a refused or failed tool call shows its error', () => {
     expect(chatEventsFor('item/completed', { ...T, item: toolItem({ status: 'failed', error: { message: 'user rejected MCP tool call' } }) })).toEqual([
       { type: 'tool_result', id: 'exec-1', output: 'user rejected MCP tool call', isError: true },

@@ -13,6 +13,14 @@ export interface ModelChoice {
   description?: string;
 }
 
+export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+
+/**
+ * A picture a tool returned, for example a screenshot, as base64. A saved one is dropped after 30
+ * days (expired) or can be gone sooner: deleted by the user, or no longer readable.
+ */
+export type ChatImage = { kind: 'image'; mediaType: ImageMediaType; data: string } | { kind: 'removed'; reason: 'expired' | 'gone' };
+
 export type ChatEvent =
   /** The user's message reached the provider; a turn starts. `context` labels what Conduit told the chat ahead of it. */
   | { type: 'user_message'; text: string; context?: string }
@@ -21,7 +29,7 @@ export type ChatEvent =
   /** The agent started thinking. Providers do not always share the text, so none is carried. */
   | { type: 'thinking' }
   | { type: 'tool_call'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean; images?: ChatImage[] }
   | { type: 'turn_ended'; outcome: 'done' }
   | { type: 'turn_ended'; outcome: 'error'; message: string }
   /** How the provider is signed in, for example "Claude subscription". */
@@ -41,7 +49,7 @@ export interface ChatEventEnvelope {
 export type AgentBlock =
   | { kind: 'text'; text: string }
   | { kind: 'thinking' }
-  | { kind: 'tool'; id: string; name: string; input: unknown; status: 'running' | 'done' | 'error'; output?: string };
+  | { kind: 'tool'; id: string; name: string; input: unknown; status: 'running' | 'done' | 'error'; output?: string; images?: ChatImage[] };
 
 export type ChatMessage =
   | { role: 'user'; id: string; text: string; context?: string }
@@ -89,8 +97,9 @@ function appendText(blocks: AgentBlock[], text: string): AgentBlock[] {
   return [...blocks, { kind: 'text', text }];
 }
 
-function finishTool(blocks: AgentBlock[], id: string, output: string, isError: boolean): AgentBlock[] {
-  return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output } : b));
+function finishTool(blocks: AgentBlock[], { id, output, isError, images }: Extract<ChatEvent, { type: 'tool_result' }>): AgentBlock[] {
+  const pictures = images && images.length > 0 ? { images } : {};
+  return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output, ...pictures } : b));
 }
 
 export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
@@ -104,7 +113,7 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
     case 'tool_call':
       return withAgentBlocks(t, (blocks) => [...blocks, { kind: 'tool', id: event.id, name: event.name, input: event.input, status: 'running' }]);
     case 'tool_result':
-      return withAgentBlocks(t, (blocks) => finishTool(blocks, event.id, event.output, event.isError));
+      return withAgentBlocks(t, (blocks) => finishTool(blocks, event));
     case 'turn_ended': {
       const ended = { ...t, running: false };
       return event.outcome === 'error' ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
@@ -120,6 +129,15 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       return event.message ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
     }
   }
+}
+
+/** The transcript with every picture shown as no longer kept, after the user deleted them. */
+export function withoutScreenshots(t: ChatTranscript): ChatTranscript {
+  const gone = (images: ChatImage[]): ChatImage[] => images.map((image) => (image.kind === 'image' ? { kind: 'removed', reason: 'gone' } : image));
+  const messages = t.messages.map((m) =>
+    m.role === 'agent' ? { ...m, blocks: m.blocks.map((b) => (b.kind === 'tool' && b.images ? { ...b, images: gone(b.images) } : b)) } : m,
+  );
+  return { ...t, messages };
 }
 
 export function applyChatEvents(t: ChatTranscript, events: readonly ChatEvent[]): ChatTranscript {

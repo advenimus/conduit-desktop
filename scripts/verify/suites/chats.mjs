@@ -306,6 +306,30 @@ async function savedAcrossRestart(ctx) {
   ctx.step(`after a restart the Chat tab shows ${after.user.length} messages and ${after.agent.length} replies`);
 }
 
+/**
+ * Settings, AI tells the user plainly that saved chat screenshots are kept encrypted on this computer
+ * for 30 days and can show secrets, counts them, and offers "Delete screenshots now".
+ */
+async function screenshotsInSettings(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
+  const device = await ctx.launchDevice('ch7', { env: standIns.env });
+  await ctx.flows.enterLocalMode(device);
+  await ctx.flows.createVault(device, vaultAt(ctx, 'ch7'), PASSWORD);
+  ctx.checkEqual(await ctx.ui.invoke(device, 'chat_screenshots_count'), { count: 0 }, 'no screenshots are saved yet');
+
+  await openSettings(device, 'ai/agent');
+  const row = '[data-cv-settings] [data-cv-chat-screenshots-setting]';
+  await ctx.ui.waitFor(async () => (await device.page.evaluate((css) => document.querySelector(css)?.innerText ?? '', row)).includes('No screenshots saved'), { label: 'the screenshots row in Settings, AI' });
+  const text = await device.page.evaluate(() => document.querySelector('[data-cv-settings]')?.innerText ?? '');
+  ctx.check(text.includes('Screenshots are kept encrypted on this computer for 30 days. They can show anything that was on screen, including secrets.'), 'Settings says what saved screenshots are and can show');
+  const disabled = await device.page.evaluate((css) => [...document.querySelectorAll(`${css} button`)].find((b) => b.textContent?.includes('Delete screenshots now'))?.disabled ?? null, row);
+  ctx.checkEqual(disabled, true, '"Delete screenshots now" waits until there is a screenshot');
+  await ctx.shot(device, 'settings-ai-screenshots');
+  await cancelSettings(device);
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
+  ctx.step('Settings, AI shows the screenshots note, none saved, and the delete control');
+}
+
 async function refusesDeviceWithoutStandIns(ctx) {
   const refused = (opts) => ctx.launchDevice('ch2', opts).then(() => null, (err) => err.message);
   const bare = await refused(undefined);
@@ -357,6 +381,12 @@ export default {
       title: 'Send, quit and reopen: the chat is there, saved encrypted and read with no password',
       needsBackend: false,
       run: onProviderStandIns(savedAcrossRestart),
+    },
+    {
+      id: 'screenshots-in-settings',
+      title: 'Settings, AI says saved screenshots are kept encrypted for 30 days and can show secrets, and offers "Delete screenshots now"',
+      needsBackend: false,
+      run: onProviderStandIns(screenshotsInSettings),
     },
     {
       id: 'refuses-device-without-stand-ins',

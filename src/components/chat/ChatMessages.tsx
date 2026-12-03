@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { Spinner, IconSlot, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
+import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -23,7 +24,7 @@ function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
   );
 }
 
-function AgentMessage({ blocks, working }: { blocks: AgentBlock[]; working: boolean }) {
+function AgentMessage({ blocks, working, noticeTool }: { blocks: AgentBlock[]; working: boolean; noticeTool: string | null }) {
   return (
     <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
       {blocks.map((block, i) => {
@@ -32,6 +33,7 @@ function AgentMessage({ blocks, working }: { blocks: AgentBlock[]; working: bool
           return (
             <Fragment key={i}>
               <ToolRow block={block} />
+              <ChatScreenshots block={block} withNotice={block.id === noticeTool} />
               <OpenedSessionCard block={block} />
             </Fragment>
           );
@@ -85,13 +87,14 @@ export default function ChatMessages({ transcript, pending }: { transcript: Chat
   }, [transcript, pending]);
   const last = transcript.messages[transcript.messages.length - 1];
   const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
+  const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
 
   return (
     <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
       {transcript.messages.map((message) => {
         if (message.role === "user") return <UserMessage key={message.id} text={message.text} context={message.context} />;
         if (message.role === "note") return <Note key={message.id} message={message} />;
-        return <AgentMessage key={message.id} blocks={message.blocks} working={transcript.running && message === last} />;
+        return <AgentMessage key={message.id} blocks={message.blocks} working={transcript.running && message === last} noticeTool={noticeTool} />;
       })}
       {pending !== null && <UserMessage text={pending} />}
       {waitingForText && (

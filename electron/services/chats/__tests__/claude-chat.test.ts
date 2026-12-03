@@ -116,6 +116,17 @@ describe('the reply as chat events', () => {
     ]);
   });
 
+  it('shows the screenshot a tool returned with its result', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('look');
+    fake.emit(assistant('msg_4', [{ type: 'tool_use', id: 'toolu_2', name: 'mcp__conduit__rdp_screenshot', input: {} }]));
+    const image = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } };
+    fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_2', content: [image, { type: 'text', text: '{"width":1024}' }] }] }, session_id: 's-1', parent_tool_use_id: null });
+    await settle();
+    expect(events.at(-1)).toEqual({ type: 'tool_result', id: 'toolu_2', output: '{"width":1024}', isError: false, images: [{ kind: 'image', mediaType: 'image/jpeg', data: 'AAAA' }] });
+  });
+
   it('ends a turn that failed with the reason', async () => {
     const fake = fakeQuery();
     const { chat, events } = chatWith(fake);

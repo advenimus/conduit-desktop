@@ -78,4 +78,17 @@ describe('a chat transcript built from provider-neutral events', () => {
     expect(before.messages).toEqual([]);
     expect(after.provider).toBe('codex');
   });
+
+  it('shows the pictures a tool returned with its result, and a removed one as removed', () => {
+    const shot = { kind: 'image' as const, mediaType: 'image/png' as const, data: 'iVBORw0KGgo=' };
+    const t = applyChatEvents(newTranscript('claude'), [
+      { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__rdp_screenshot', input: {} },
+      { type: 'tool_result', id: 'toolu_1', output: '{"width":1024}', isError: false, images: [shot, { kind: 'removed', reason: 'expired' }] },
+    ]);
+    const agent = t.messages[0];
+    expect(agent.role === 'agent' && agent.blocks[0]).toEqual({
+      kind: 'tool', id: 'toolu_1', name: 'mcp__conduit__rdp_screenshot', input: {}, status: 'done', output: '{"width":1024}',
+      images: [shot, { kind: 'removed', reason: 'expired' }],
+    });
+  });
 });

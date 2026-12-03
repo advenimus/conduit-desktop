@@ -15,7 +15,7 @@ import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
   host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen'>;
-  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'startOver'>;
+  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'startOver' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
 }
@@ -113,4 +113,6 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
   ipc.handle('chat_saved_start_over', async () => {
     await deps.saved.startOver();
   });
+  ipc.handle('chat_screenshots_count', async () => ({ count: await deps.saved.screenshotCount(deps.viewerId()) }));
+  ipc.handle('chat_screenshots_delete', async () => ({ deleted: await deps.saved.deleteScreenshots(deps.viewerId()) }));
 }

@@ -4,6 +4,7 @@
 
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatEvent } from './chat-events.js';
+import { withImages } from './chat-images.js';
 
 type Block = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; is_error?: boolean; content?: unknown };
 
@@ -75,6 +76,6 @@ export class ClaudeStream {
     if (!Array.isArray(message.content)) return [];
     return (message.content as Block[])
       .filter((b) => b.type === 'tool_result' && typeof b.tool_use_id === 'string')
-      .map((b) => ({ type: 'tool_result', id: b.tool_use_id!, output: toolOutput(b.content), isError: b.is_error === true }));
+      .map((b) => withImages({ type: 'tool_result', id: b.tool_use_id!, output: toolOutput(b.content), isError: b.is_error === true }, b.content));
   }
 }

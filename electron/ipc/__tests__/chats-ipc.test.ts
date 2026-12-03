@@ -134,4 +134,18 @@ describe('chat IPC', () => {
     expect(host.start).not.toHaveBeenCalled();
     expect(host.setModel).not.toHaveBeenCalled();
   });
+
+  it('counts and deletes the signed-in account\'s saved screenshots', async () => {
+    const { ipc, saved, viewer } = setup();
+    const shot = { type: 'tool_result' as const, id: 't1', output: '', isError: false, images: [{ kind: 'image' as const, mediaType: 'image/png' as const, data: 'AAAA' }] };
+    await savedChat(saved, OLDER, 'mine');
+    await saved.append(OLDER, shot);
+    await savedChat(saved, NEWER, 'theirs', 'user-2');
+    await saved.append(NEWER, shot);
+    expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 1 });
+    expect(await ipc.invoke('chat_screenshots_delete')).toEqual({ deleted: 1 });
+    expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 0 });
+    viewer.id = 'user-2';
+    expect(await ipc.invoke('chat_screenshots_count')).toEqual({ count: 1 });
+  });
 });

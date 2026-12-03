@@ -68,6 +68,8 @@ export const securityParts = [
   'electron/services/chats/chat-record.ts',
   'electron/services/chats/chat-redaction.ts',
   'electron/services/chats/chat-recorder.ts',
+  'electron/services/chats/chat-images.ts',
+  'electron/services/chats/chat-screenshots.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

@@ -4,6 +4,7 @@ import { useAiStore } from "../../../stores/aiStore";
 import McpSetupDialog from "../../ai/McpSetupDialog";
 import EngineLogo from "../../ai/EngineLogo";
 import ProviderStatusList from "../ProviderStatusList";
+import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { AI_HARNESSES } from "../../../lib/ai-harnesses";
@@ -126,6 +127,8 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           ))}
         </Select>
       </SettingsRow>
+
+      <ChatScreenshotsSetting />
 
       <div className="flex items-center justify-between gap-4">
         <div>
