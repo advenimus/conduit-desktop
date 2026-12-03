@@ -1065,6 +1065,7 @@ app.on('before-quit', (event) => {
   try {
     const state = AppState.getInstance();
     state.webManager.destroyAll();
+    state.chatRecorder.flushAll();
     state.chatHost.closeAll();
     state.mcpGatekeeper.shutdown();
     state.vaultLock.cleanup();

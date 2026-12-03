@@ -1,0 +1,387 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createSavedChats, type SavedChatsDeps } from '../saved-chats.js';
+import type { ChatEvent } from '../chat-events.js';
+import { fakeSecureStore, type FakeSecureStore } from '../../secure-store/__tests__/fake-secure-store.js';
+
+const START = Date.UTC(2026, 11, 3);
+const KEY_FILE = 'chats.key';
+const OWNER = 'user-1';
+const CHAT = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
+const OTHER_CHAT = '7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10';
+
+const hello: ChatEvent = { type: 'user_message', text: 'Restart the web server on prod-web-1' };
+const reply: ChatEvent = { type: 'text_delta', text: 'Restarting it now.' };
+const done: ChatEvent = { type: 'turn_ended', outcome: 'done' };
+
+let dir: string;
+let clock: number;
+let secureStore: FakeSecureStore;
+let usable: boolean;
+
+function deps(): SavedChatsDeps {
+  return { secureStore, storeUsable: async () => usable, dir: () => dir, now: () => clock };
+}
+
+const open = () => createSavedChats(deps());
+const header = (chatId = CHAT, ownerId: string | null = OWNER) => ({ chatId, provider: 'claude' as const, ownerId, createdAt: clock });
+const chatFile = (chatId = CHAT) => path.join(dir, `${chatId}.chat`);
+
+async function saved(store: ReturnType<typeof open>, events: ChatEvent[], chatId = CHAT, ownerId: string | null = OWNER) {
+  store.begin(header(chatId, ownerId));
+  for (const event of events) await store.append(chatId, event);
+}
+
+beforeEach(() => {
+  dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-')), 'saved');
+  clock = START;
+  secureStore = fakeSecureStore();
+  usable = true;
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('the saved chats store', () => {
+  it('keeps a chat across a restart, its events in the order they came', async () => {
+    await saved(open(), [hello, reply, done]);
+    const chat = await open().read(CHAT, OWNER);
+    expect(chat).toEqual({ header: header(), events: [hello, reply, done], skipped: 0 });
+  });
+
+  it('saves the chat encrypted, under a key sealed by the OS secure store, in files only the user can open', async () => {
+    await saved(open(), [hello, reply]);
+    const onDisk = fs.readFileSync(chatFile(), 'utf8');
+    expect(onDisk).not.toContain('prod-web-1');
+    expect(onDisk).not.toContain('Restarting');
+    expect(onDisk).not.toContain('user_message');
+    expect(onDisk).not.toContain(OWNER);
+    expect(onDisk.trim().split('\n')).toHaveLength(3);
+    expect(fs.readFileSync(path.join(dir, KEY_FILE), 'latin1')).toMatch(/^k1:/);
+    expect(secureStore.seals).toBe(1);
+    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(chatFile()).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(path.join(dir, KEY_FILE)).mode & 0o777).toBe(0o600);
+  });
+
+  it('opens saved chats with the sealed key, asking for no password', async () => {
+    await saved(open(), [hello]);
+    const opensBefore = secureStore.opens;
+    expect((await open().read(CHAT, OWNER))?.events).toEqual([hello]);
+    expect(secureStore.opens).toBe(opensBefore + 1);
+  });
+
+  it('writes no file for a chat until its first event', async () => {
+    const store = open();
+    store.begin(header());
+    expect(await store.list(OWNER)).toEqual({ chats: [], damaged: 0 });
+    expect(fs.existsSync(chatFile())).toBe(false);
+  });
+
+  it('does not save an event for a chat that was never begun', async () => {
+    const store = open();
+    await store.append(CHAT, hello);
+    expect(fs.existsSync(chatFile())).toBe(false);
+    expect(await store.read(CHAT, OWNER)).toBeNull();
+    expect(await store.status()).toBe('saved');
+    expect(console.warn).toHaveBeenCalledWith('[chats] an event came for a chat that was never begun; it is not saved');
+  });
+
+  it('adds to a saved chat after a clean restart with no blank line in between', async () => {
+    await saved(open(), [hello]);
+    const after = open();
+    after.begin(header());
+    await after.append(CHAT, reply);
+    await after.append(CHAT, done);
+    const lines = fs.readFileSync(chatFile(), 'utf8').split('\n');
+    expect(lines.slice(0, -1).every((l) => l !== '')).toBe(true);
+    expect(lines.at(-1)).toBe('');
+    expect((await open().read(CHAT, OWNER))?.events).toEqual([hello, reply, done]);
+  });
+
+  it('adds to a chat file a crash left empty', async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    await saved(open(), [hello], OTHER_CHAT);
+    fs.writeFileSync(chatFile(), '');
+    const store = open();
+    store.begin(header());
+    await store.append(CHAT, reply);
+    expect(await store.status()).toBe('saved');
+    expect(await open().read(CHAT, OWNER)).toBeNull();
+    expect(fs.readFileSync(chatFile(), 'utf8').trim().split('\n')).toHaveLength(1);
+  });
+
+  it('skips a header line that comes again', async () => {
+    await saved(open(), [hello]);
+    const first = fs.readFileSync(chatFile(), 'utf8').split('\n')[0];
+    fs.appendFileSync(chatFile(), `${first}\n`);
+    expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello], skipped: 1 });
+  });
+
+  it('lists only chat files, leaving out anything else in its folder', async () => {
+    await saved(open(), [hello]);
+    fs.writeFileSync(path.join(dir, 'notes.chat'), 'x');
+    fs.writeFileSync(path.join(dir, `${CHAT}.chat.tmp`), 'x');
+    expect(await open().list(OWNER)).toMatchObject({ chats: [{ header: header() }], damaged: 0 });
+  });
+
+  it('opens nothing for a chat id it refuses', async () => {
+    await saved(open(), [hello]);
+    const store = open();
+    const opens = secureStore.opens;
+    expect(await store.read('not-a-chat', OWNER)).toBeNull();
+    expect(secureStore.opens).toBe(opens);
+  });
+
+  it('saves nothing more for a chat once it is deleted', async () => {
+    const store = open();
+    await saved(store, [hello]);
+    await store.remove(CHAT, OWNER);
+    await store.append(CHAT, reply);
+    expect(fs.existsSync(chatFile())).toBe(false);
+    expect(await store.read(CHAT, OWNER)).toBeNull();
+  });
+
+  it('writes events in the order they came, even while its key is still being opened', async () => {
+    await saved(open(), [hello]);
+    const store = open();
+    store.begin(header());
+    void store.append(CHAT, reply);
+    void store.append(CHAT, done);
+    expect((await store.read(CHAT, OWNER))?.events).toEqual([hello, reply, done]);
+  });
+
+  it('keeps every event saved before a crash cut the last line short, and adds new ones after it', async () => {
+    await saved(open(), [hello, reply]);
+    const whole = fs.readFileSync(chatFile(), 'utf8');
+    const lastLine = whole.trim().split('\n').at(-1) as string;
+    fs.appendFileSync(chatFile(), lastLine.slice(0, 20));
+
+    const after = open();
+    after.begin(header());
+    await after.append(CHAT, done);
+    expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, reply, done], skipped: 1 });
+  });
+
+  it('skips a damaged line and keeps the rest of the chat', async () => {
+    await saved(open(), [hello, reply, done]);
+    const lines = fs.readFileSync(chatFile(), 'utf8').split('\n');
+    lines[2] = `${lines[2].slice(0, 10)}AAAA${lines[2].slice(14)}`;
+    fs.writeFileSync(chatFile(), lines.join('\n'));
+    expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, done], skipped: 1 });
+  });
+
+  it('does not open a line copied in from another chat', async () => {
+    const store = open();
+    await saved(store, [hello]);
+    await saved(store, [reply], OTHER_CHAT);
+    const foreign = fs.readFileSync(chatFile(OTHER_CHAT), 'utf8').trim().split('\n')[1];
+    fs.appendFileSync(chatFile(), `${foreign}\n`);
+    expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello], skipped: 1 });
+  });
+
+  it('shows nobody a chat whose header is damaged, and counts it in the list', async () => {
+    await saved(open(), [hello]);
+    const lines = fs.readFileSync(chatFile(), 'utf8').split('\n');
+    fs.writeFileSync(chatFile(), ['damaged', ...lines.slice(1)].join('\n'));
+    const store = open();
+    expect(await store.read(CHAT, OWNER)).toBeNull();
+    expect(await store.list(OWNER)).toEqual({ chats: [], damaged: 1 });
+  });
+
+  it('re-seals its key when the OS store moved to a new key', async () => {
+    await saved(open(), [hello]);
+    secureStore.rotate();
+    expect((await open().read(CHAT, OWNER))?.events).toEqual([hello]);
+    expect(fs.readFileSync(path.join(dir, KEY_FILE), 'latin1')).toMatch(/^k2:/);
+  });
+
+  it('refuses a chat id that is not one the chat host makes', async () => {
+    const store = open();
+    await saved(store, [hello]);
+    expect(await store.read(`../saved/${CHAT}`, OWNER)).toBeNull();
+    expect(await store.read(CHAT.toUpperCase(), OWNER)).toBeNull();
+    expect(await store.remove(`../saved/${CHAT}`, OWNER)).toBe(false);
+    expect(fs.existsSync(chatFile())).toBe(true);
+  });
+
+  describe('accounts', () => {
+    it('shows a chat only to the account that started it', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.read(CHAT, 'user-2')).toBeNull();
+      expect(await store.read(CHAT, null)).toBeNull();
+      expect((await store.list('user-2')).chats).toEqual([]);
+      expect((await store.list(null)).chats).toEqual([]);
+    });
+
+    it('keeps local-mode chats for local mode', async () => {
+      const store = open();
+      await saved(store, [hello], CHAT, null);
+      expect((await store.read(CHAT, null))?.events).toEqual([hello]);
+      expect(await store.read(CHAT, OWNER)).toBeNull();
+    });
+
+    it('lets only the owner delete a chat', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.remove(CHAT, 'user-2')).toBe(false);
+      expect(fs.existsSync(chatFile())).toBe(true);
+      expect(await store.remove(CHAT, OWNER)).toBe(true);
+      expect(fs.existsSync(chatFile())).toBe(false);
+      expect(await store.read(CHAT, OWNER)).toBeNull();
+      expect(await store.remove(CHAT, OWNER)).toBe(false);
+    });
+  });
+
+  describe('the list', () => {
+    it('lists chats newest first, named by their first message', async () => {
+      const store = open();
+      await saved(store, [{ type: 'notice', text: 'Version note' }, hello, { type: 'user_message', text: 'Second' }]);
+      await saved(store, [{ type: 'user_message', text: `  ${'x'.repeat(100)}\nmore` }], OTHER_CHAT);
+      fs.utimesSync(chatFile(), new Date(START), new Date(START + 2000));
+      fs.utimesSync(chatFile(OTHER_CHAT), new Date(START), new Date(START + 1000));
+      const { chats, damaged } = await open().list(OWNER);
+      expect(damaged).toBe(0);
+      expect(chats.map((c) => [c.header.chatId, c.title, c.updatedAt])).toEqual([
+        [CHAT, 'Restart the web server on prod-web-1', START + 2000],
+        [OTHER_CHAT, `${'x'.repeat(80)}…`, START + 1000],
+      ]);
+    });
+
+    it('names a chat with no message yet by nothing', async () => {
+      const store = open();
+      await saved(store, [{ type: 'notice', text: 'Version note' }]);
+      expect((await store.list(OWNER)).chats.map((c) => c.title)).toEqual([null]);
+    });
+
+    it('keeps a first message of exactly the title length whole', async () => {
+      const store = open();
+      await saved(store, [{ type: 'user_message', text: 'y'.repeat(80) }]);
+      expect((await store.list(OWNER)).chats.map((c) => c.title)).toEqual(['y'.repeat(80)]);
+    });
+  });
+
+  describe('when the OS secure store cannot be used', () => {
+    it('keeps chats in memory until the app quits and writes nothing', async () => {
+      usable = false;
+      const store = open();
+      await saved(store, [hello, reply]);
+      expect(await store.status()).toBe('not_saved');
+      expect(fs.existsSync(dir)).toBe(false);
+      expect(await store.read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, reply], skipped: 0 });
+      const begun = header();
+      clock += 5;
+      await store.append(CHAT, done);
+      expect(await store.list(OWNER)).toEqual({ chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5 }], damaged: 0 });
+      expect(await store.list('user-2')).toEqual({ chats: [], damaged: 0 });
+    });
+
+    it('deletes a chat kept in memory', async () => {
+      usable = false;
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.remove(CHAT, OWNER)).toBe(true);
+      expect(await store.read(CHAT, OWNER)).toBeNull();
+      expect((await store.list(OWNER)).chats).toEqual([]);
+    });
+
+    it('keeps chats in memory when the OS store cannot even be asked', async () => {
+      const store = createSavedChats({ ...deps(), storeUsable: async () => { throw new Error('keyring gone'); } });
+      await saved(store, [hello]);
+      expect(await store.status()).toBe('not_saved');
+      expect((await store.read(CHAT, OWNER))?.events).toEqual([hello]);
+      expect(console.warn).toHaveBeenCalledWith('[chats] saved chats could not be opened; chats are kept until the app quits', { name: 'Error' });
+    });
+
+    it('treats a secure store that says it is not available the same way', async () => {
+      secureStore.available = false;
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.status()).toBe('not_saved');
+      expect(fs.existsSync(dir)).toBe(false);
+      expect(secureStore.seals).toBe(0);
+    });
+
+    it('keeps the chat in memory when a write fails, after what was saved before', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      fs.chmodSync(chatFile(), 0o400);
+      await store.append(CHAT, reply);
+      expect(await store.status()).toBe('not_saved');
+      expect((await store.read(CHAT, OWNER))?.events).toEqual([hello, reply]);
+      expect((await store.list(OWNER)).chats.map((c) => c.updatedAt)).toEqual([fs.statSync(chatFile()).mtimeMs]);
+      expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; chats are kept until the app quits', { name: 'Error' });
+    });
+  });
+
+  describe('when the saved chats key cannot be opened', () => {
+    it('keeps the saved chats as they are and new chats in memory', async () => {
+      await saved(open(), [hello]);
+      const before = fs.readFileSync(chatFile());
+      secureStore.decryptFails = true;
+      const store = open();
+      expect(await store.status()).toBe('unreadable');
+      expect(await store.read(CHAT, OWNER)).toBeNull();
+      await saved(store, [reply], OTHER_CHAT);
+      expect((await store.read(OTHER_CHAT, OWNER))?.events).toEqual([reply]);
+      expect(await store.list(OWNER)).toMatchObject({ chats: [{ header: header(OTHER_CHAT) }], damaged: 0 });
+      expect(fs.readFileSync(chatFile())).toEqual(before);
+      expect(fs.existsSync(chatFile(OTHER_CHAT))).toBe(false);
+      expect(console.warn).toHaveBeenCalledWith('[chats] the saved chats key could not be opened; the chats are kept', { name: 'Error' });
+    });
+
+    it('treats saved chats whose key file is gone as unreadable', async () => {
+      await saved(open(), [hello]);
+      fs.rmSync(path.join(dir, KEY_FILE));
+      expect(await open().status()).toBe('unreadable');
+      expect(fs.existsSync(chatFile())).toBe(true);
+    });
+
+    it('starts over on request: removes what no key opens and saves the chats in memory under a new key', async () => {
+      await saved(open(), [hello]);
+      secureStore.decryptFails = true;
+      const store = open();
+      await saved(store, [hello, reply], OTHER_CHAT);
+      secureStore.decryptFails = false;
+      await store.startOver();
+      expect(await store.status()).toBe('saved');
+      expect(fs.existsSync(chatFile())).toBe(false);
+      await store.append(OTHER_CHAT, done);
+      expect(await store.read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });
+      expect(await open().read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply, done], skipped: 0 });
+    });
+
+    it('starts over when the key file is gone', async () => {
+      await saved(open(), [hello]);
+      fs.rmSync(path.join(dir, KEY_FILE));
+      const store = open();
+      await store.startOver();
+      expect(await store.status()).toBe('saved');
+      expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    it('keeps the chats in memory when starting over cannot save them', async () => {
+      await saved(open(), [hello]);
+      secureStore.decryptFails = true;
+      const store = open();
+      await saved(store, [reply], OTHER_CHAT);
+      secureStore.decryptFails = false;
+      secureStore.encryptFails = true;
+      await store.startOver();
+      expect(await store.status()).toBe('not_saved');
+      expect((await store.read(OTHER_CHAT, OWNER))?.events).toEqual([reply]);
+      expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; chats are kept until the app quits', { name: 'Error' });
+    });
+
+    it('does not start over while the saved chats can be read', async () => {
+      await saved(open(), [hello]);
+      const store = open();
+      await store.startOver();
+      expect((await store.read(CHAT, OWNER))?.events).toEqual([hello]);
+    });
+  });
+});

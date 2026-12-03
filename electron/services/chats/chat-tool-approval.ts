@@ -14,6 +14,7 @@ import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../ap
 import type { ChatRef } from '../request-caller.js';
 import { deniedMessage } from '../../ipc-server/external-agent-gate.js';
 import type { PassBook } from './tool-call-passes.js';
+import type { ChatEvent, QuestionTakenDown } from './chat-events.js';
 
 /** The MCP server name Claude sees; its tools read mcp__conduit__<tool>. */
 export const CONDUIT_SERVER = 'conduit';
@@ -42,6 +43,8 @@ export interface ChatToolApprovalDeps {
     denyForChat(chatId: string, note: string | null): void;
   };
   readonly passes: PassBook;
+  /** Records the chat's questions in its events, so a saved chat can ask them again after a restart. */
+  readonly emit?: (event: ChatEvent) => void;
 }
 
 const NO_VAULT = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
@@ -57,6 +60,7 @@ function conduitTool(toolName: string, server: { name: string } | undefined): st
 
 export class ChatToolApproval {
   private readonly stop = new AbortController();
+  private endedBy: QuestionTakenDown = 'chat_closed';
 
   constructor(private readonly deps: ChatToolApprovalDeps) {}
 
@@ -72,10 +76,13 @@ export class ChatToolApproval {
     if (vault === null) return deny(NO_VAULT);
     // In Ask with no earlier answer to cover it, every call asks: normal, or always-ask.
     const outcome = decideToolCall({ mode: 'ask', toolClass: call.toolClass, vaultOpen: true, covered: false });
+    const kind = outcome === 'ask_always' ? 'always_ask' : 'normal';
+    const id = options.toolUseID;
+    this.deps.emit?.({ type: 'question', id, tool, input, kind, vault, detail: call.detail });
 
     const answer = await this.deps.queue.ask(
       {
-        kind: outcome === 'ask_always' ? 'always_ask' : 'normal',
+        kind,
         vault,
         agent_name: this.deps.agentName,
         detail: call.detail,
@@ -84,9 +91,17 @@ export class ChatToolApproval {
       },
       AbortSignal.any([options.signal, this.stop.signal]),
     );
+    if (this.stop.signal.aborted) {
+      this.deps.emit?.({ type: 'question_taken_down', id, reason: this.endedBy });
+      return deny(CHAT_ENDED);
+    }
+    if (answer.choice === 'deny' && options.signal.aborted) {
+      this.deps.emit?.({ type: 'question_taken_down', id, reason: 'agent_stopped' });
+      return deny(deniedMessage(tool, answer.note));
+    }
+    this.deps.emit?.({ type: 'question_answered', id, choice: answer.choice === 'deny' ? 'deny' : 'once', note: answer.choice === 'deny' ? answer.note : null });
     if (answer.choice === 'deny') return deny(deniedMessage(tool, answer.note));
-    if (this.stop.signal.aborted) return deny(CHAT_ENDED);
-    this.deps.passes.open({ toolUseId: options.toolUseID, tool, vaultId: vault.id, targetId: call.targetId });
+    this.deps.passes.open({ toolUseId: id, tool, vaultId: vault.id, targetId: call.targetId });
     return { behavior: 'allow', updatedInput: input };
   };
 
@@ -99,9 +114,10 @@ export class ChatToolApproval {
     this.deps.passes.closeAll();
   }
 
-  /** The chat closed or its Claude process died: its questions go away and nothing more runs. */
-  end(): void {
+  /** The chat closed or its Claude process ended: its questions go away and nothing more runs. */
+  end(reason: Exclude<QuestionTakenDown, 'agent_stopped'>): void {
     if (this.stop.signal.aborted) return;
+    this.endedBy = reason;
     this.stop.abort();
     this.deps.passes.release();
     this.deps.queue.denyForChat(this.deps.chat().id, CHAT_ENDED);

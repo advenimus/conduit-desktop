@@ -335,10 +335,10 @@ describe('the chats suite', () => {
       ['codex-reply', false],
       ['tool-call-asks', false],
       ['model-per-chat', false],
+      ['saved-across-restart', false],
       ['refuses-device-without-stand-ins', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'saved-across-restart',
       'restart-shows-paused',
       'codex-saved-across-restart',
       'rewind-branch',

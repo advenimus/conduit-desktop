@@ -76,7 +76,7 @@ function startChat(tapes: string[]) {
       workDir,
       instructions: 'You are an agent inside Conduit.',
       chatId: 'chat-1',
-      toolApproval: (token, chatRef) =>
+      toolApproval: (token, chatRef, record) =>
         new ChatToolApproval({
           chat: chatRef,
           agentName: 'Claude',
@@ -90,6 +90,7 @@ function startChat(tapes: string[]) {
           asksItself: () => false,
           queue,
           passes: passes.register(token, chatRef),
+          emit: record,
         }),
     },
     (e) => {
@@ -175,6 +176,10 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     const denied = events.slice(ended).find((e) => e.type === 'tool_result');
     expect(denied).toMatchObject({ isError: true, output: expect.stringContaining('Their note: do not echo that.') });
     expect(standIn.state().log.filter((l) => l.kind === 'canUseTool').map((l) => (l as { behavior?: string }).behavior)).toEqual(['allow', 'deny']);
+    const questions = events.filter((e) => e.type.startsWith('question'));
+    expect(questions.map((e) => [e.type, 'choice' in e ? e.choice : 'tool' in e ? e.tool : null])).toEqual([
+      ['question', 'echo'], ['question_answered', 'once'], ['question', 'echo'], ['question_answered', 'deny'],
+    ]);
     expect(fs.existsSync(path.join(workDir, '.claude', 'settings.local.json'))).toBe(false);
     expect(standIn.state().diverged).toBeNull();
   });
@@ -210,6 +215,8 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     });
     expect(queue.listPending()).toEqual([]);
     expect(answered).toEqual(asked.map((id) => [id, 'deny']));
+    const recorded = events.filter((e) => e.type.startsWith('question')).map((e) => e.type);
+    expect(recorded).toEqual(asked.length === 0 ? [] : ['question', 'question_taken_down']);
     expect(events.some((e) => e.type === 'tool_result')).toBe(false);
     expect(events.at(-1)).toMatchObject({ type: 'ended', message: expect.stringContaining('Claude stopped') });
     expect(standIn.state().log.filter((l) => l.kind === 'canUseTool')).toEqual([{ kind: 'canUseTool', toolName: 'mcp__conduit__echo', behavior: null }]);

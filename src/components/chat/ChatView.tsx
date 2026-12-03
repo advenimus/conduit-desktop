@@ -4,9 +4,11 @@ import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
+import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages from "./ChatMessages";
+import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
 import TerminalChatView from "./TerminalChatView";
@@ -93,6 +95,9 @@ export default function ChatView() {
   const send = useChatStore((s) => s.send);
   const newChat = useChatStore((s) => s.newChat);
   const chooseProvider = useChatStore((s) => s.chooseProvider);
+  const loadSaved = useChatStore((s) => s.loadSaved);
+  // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
+  const userId = useAuthStore((s) => s.user?.id ?? null);
   const chooseModel = useChatStore((s) => s.chooseModel);
   const continueIn = useChatStore((s) => s.continueIn);
   const context = useChatStore((s) => s.context);
@@ -102,6 +107,9 @@ export default function ChatView() {
 
   useEffect(() => listenForChatEvents(), []);
   const questions = useChatQuestions(chatId);
+  useEffect(() => {
+    void loadSaved();
+  }, [loadSaved, userId]);
 
   if (terminalChat.provider !== null) {
     const provider = terminalChat.provider;
@@ -134,6 +142,7 @@ export default function ChatView() {
         onChooseModel={(model) => void chooseModel(model)}
         onContinueIn={(provider) => void continueIn(provider)}
       />
+      <SavedChatsNotice />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
           <EmptyState

@@ -101,6 +101,21 @@ describe('the chats the host runs', () => {
     const h = new ChatHost({}, () => {});
     expect(() => h.start('codex')).toThrow(/Codex/);
   });
+
+  it('names each new chat before its provider chat can publish anything, and says which chats are open', () => {
+    const seen: string[] = [];
+    const h = new ChatHost(
+      { claude: (chatId, emit) => { emit({ type: 'notice', text: 'at once' }); return new FakeChat(chatId, emit); } },
+      ({ chatId, event }) => seen.push(`${chatId} ${event.type}`),
+      () => 'chat-1',
+      (chatId, provider) => seen.push(`${chatId} started on ${provider}`),
+    );
+    h.start('claude');
+    expect(seen).toEqual(['chat-1 started on claude', 'chat-1 notice']);
+    expect(h.isOpen('chat-1')).toBe(true);
+    h.close('chat-1');
+    expect(h.isOpen('chat-1')).toBe(false);
+  });
 });
 
 const NAS: ChatContext = { kind: 'asset', asset: { id: 'e-1', name: 'nas-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } };

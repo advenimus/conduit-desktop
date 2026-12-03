@@ -6,6 +6,7 @@ import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval, type ChatToolApprovalDeps, type DescribedCall } from '../chat-tool-approval.js';
 import { ToolCallPasses } from '../tool-call-passes.js';
+import type { ChatEvent } from '../chat-events.js';
 
 const CHAT = { id: 'chat-1', name: 'Patch the web servers' };
 const VAULT = { id: 'vault-a', name: 'Northwind IT' };
@@ -159,7 +160,7 @@ describe('when the chat or its Claude process ends while a question waits', () =
     const answer = ask();
     await vi.advanceTimersByTimeAsync(0);
     const [{ request_id }] = queue.listPending();
-    approval.end();
+    approval.end('chat_closed');
     expect(queue.listPending()).toEqual([]);
     expect((await answer).behavior).toBe('deny');
     expect(queue.answer(request_id, { choice: 'once' })).toBe('not_waiting');
@@ -171,7 +172,7 @@ describe('when the chat or its Claude process ends while a question waits', () =
     const answer = ask();
     await vi.advanceTimersByTimeAsync(0);
     queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
-    approval.end();
+    approval.end('chat_closed');
     expect(await answer).toEqual({ behavior: 'deny', message: 'This chat has ended.' });
     expect(covered()).toBe(false);
   });
@@ -189,11 +190,74 @@ describe('when the chat or its Claude process ends while a question waits', () =
   it("denies the chat's other waiting questions and asks nothing more", async () => {
     const { queue, ask, approval, described } = setUp();
     const other = queue.ask({ kind: 'always_ask', vault: VAULT, agent_name: 'Claude', detail: RUN_DF.kind === 'ask' ? RUN_DF.detail : (null as never), chat: CHAT });
-    approval.end();
+    approval.end('chat_closed');
     expect(await other).toEqual({ choice: 'deny', note: 'This chat has ended.' });
     expect(await ask()).toEqual({ behavior: 'deny', message: 'This chat has ended.' });
     expect(described).toEqual([]);
     expect(queue.listPending()).toEqual([]);
+  });
+});
+
+describe('what the chat records of its questions', () => {
+  function recording(over: Partial<ChatToolApprovalDeps> = {}) {
+    const events: ChatEvent[] = [];
+    return { events, ...setUp({ emit: (e) => events.push(e), ...over }) };
+  }
+  const ASKED = {
+    type: 'question',
+    id: 'toolu_1',
+    tool: 'terminal_execute',
+    input: { connection_id: 'session-1', command: 'df -h' },
+    kind: 'normal',
+    vault: VAULT,
+    detail: RUN_DF.kind === 'ask' ? RUN_DF.detail : null,
+  };
+
+  it('records the question with what a restart needs to ask it again, then Once', async () => {
+    const { events, queue, ask } = recording();
+    const answer = ask();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events).toEqual([ASKED]);
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    await answer;
+    expect(events).toEqual([ASKED, { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null }]);
+  });
+
+  it('records Deny with its note', async () => {
+    const { events, queue, ask } = recording();
+    const answer = ask();
+    await vi.advanceTimersByTimeAsync(0);
+    queue.answer(queue.listPending()[0].request_id, { choice: 'deny', note: 'not on prod' });
+    await answer;
+    expect(events.at(-1)).toEqual({ type: 'question_answered', id: 'toolu_1', choice: 'deny', note: 'not on prod' });
+  });
+
+  it('records a question taken down when the chat closes, when its Claude process ends, or when Claude stops waiting', async () => {
+    for (const [reason, stopIt] of [
+      ['chat_closed', (a: ChatToolApproval) => a.end('chat_closed')],
+      ['process_ended', (a: ChatToolApproval) => a.end('process_ended')],
+    ] as const) {
+      const { events, approval, ask } = recording();
+      const answer = ask();
+      await vi.advanceTimersByTimeAsync(0);
+      stopIt(approval);
+      await answer;
+      expect([reason, events.at(-1)]).toEqual([reason, { type: 'question_taken_down', id: 'toolu_1', reason }]);
+    }
+    const { events, ask } = recording();
+    const stop = new AbortController();
+    const answer = ask(undefined, undefined, stop.signal);
+    await vi.advanceTimersByTimeAsync(0);
+    stop.abort();
+    await answer;
+    expect(events.at(-1)).toEqual({ type: 'question_taken_down', id: 'toolu_1', reason: 'agent_stopped' });
+  });
+
+  it('records nothing for a call refused without a question', async () => {
+    const { events, ask } = recording({ describe: () => ({ kind: 'refused', message: 'no' }) });
+    await ask();
+    await ask('Bash');
+    expect(events).toEqual([]);
   });
 });
 
@@ -223,7 +287,7 @@ describe('how long a pass lasts', () => {
 
   it('ends with the chat', async () => {
     const { approval, covered } = await allowed();
-    approval.end();
+    approval.end('chat_closed');
     expect(covered()).toBe(false);
   });
 });

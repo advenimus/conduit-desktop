@@ -19,7 +19,8 @@ is the `verify` skill.
 | `refuses-device-without-stand-ins` | runs | A chat scenario cannot start a device without the stand-ins env, or with a hand-made one; nothing starts. |
 | `send-and-reply` | runs | Two messages in the Chat tab (the first tab) each get their reply, in order, from one Claude process started with only Conduit's tools; the chat shows the sign-in method. |
 | `tool-call-asks` | pending | A Claude chat's tool call asks the user, and the answer is applied. |
-| `saved-across-restart` | pending | Send, quit and reopen: the chat is there. |
+| `model-per-chat` | runs | A Claude chat changes model mid-chat in the same process; "Continue in Codex" starts a new Codex chat on a chosen model that carries a summary. |
+| `saved-across-restart` | runs | Send, quit and reopen: the chat is back in the Chat tab with every message in order, read with no password; on disk it is one encrypted chat file and its sealed key, with no word of the chat in the clear. |
 | `restart-shows-paused` | pending | After a restart a running chat shows as paused with a note; nothing resumes until Continue. |
 | `codex-reply` | runs | A Codex chat started in the Chat tab replies in parts into the same pane as a Claude reply, on one app-server with Conduit's settings and tools and the user's own `conduit` server off. |
 | `codex-saved-across-restart` | pending | A Codex chat survives quit and reopen on the same conversation. |

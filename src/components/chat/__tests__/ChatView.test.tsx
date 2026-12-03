@@ -14,9 +14,12 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 import ChatView from "../ChatView";
-import { useChatStore } from "../../../stores/chatStore";
+import { startChatAbout, useChatStore } from "../../../stores/chatStore";
+import { useAuthStore } from "../../../stores/authStore";
+import type { AuthUser } from "../../../types/auth";
 
 const initial = useChatStore.getState();
+const NOTHING_SAVED = { status: "saved", damaged: 0, chat: null };
 
 function emit(chatId: string, event: ChatEvent) {
   act(() => listeners.get("chat:event")!({ payload: { chatId, event } }));
@@ -35,7 +38,10 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   listeners.clear();
   invoke.mockReset();
-  invoke.mockImplementation(async (channel: string) => (channel === "chat_start" ? { chatId: "chat-1" } : undefined));
+  invoke.mockImplementation(async (channel: string) => {
+    if (channel === "chat_saved_latest") return NOTHING_SAVED;
+    return channel === "chat_start" ? { chatId: "chat-1" } : undefined;
+  });
   useChatStore.setState(initial, true);
 });
 
@@ -63,6 +69,7 @@ describe("the chat in the Chat tab", () => {
   it("shows the message while Claude Code starts, once", async () => {
     let sent!: () => void;
     invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_latest") return NOTHING_SAVED;
       if (channel === "chat_start") return { chatId: "chat-1" };
       if (channel === "chat_send") await new Promise<void>((resolve) => (sent = resolve));
       return undefined;
@@ -105,6 +112,7 @@ describe("the chat in the Chat tab", () => {
 
   it("shows why a chat could not start and gives the text back", async () => {
     invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_latest") return NOTHING_SAVED;
       if (channel === "chat_start") return { chatId: "chat-1" };
       if (channel === "chat_send") throw new Error("Claude Code is not installed on this computer.");
       return undefined;
@@ -132,5 +140,147 @@ describe("the chat in the Chat tab", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_close", { chatId: "chat-1" }));
     expect(screen.queryByText("hi")).not.toBeInTheDocument();
     expect(screen.getByText("Chat with Claude")).toBeInTheDocument();
+  });
+});
+
+const SAVED_ID = "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10";
+const savedEvents: ChatEvent[] = [
+  { type: "user_message", text: "Remember APPLE" },
+  { type: "text_delta", text: "Noted." },
+  { type: "turn_ended", outcome: "done" },
+  { type: "user_message", text: "And BANANA" },
+  { type: "text_delta", text: "Working on" },
+];
+
+function savedLatest(latest: unknown) {
+  invoke.mockImplementation(async (channel: string) => {
+    if (channel === "chat_saved_latest") return latest;
+    if (channel === "chat_start") return { chatId: "chat-1" };
+    return undefined;
+  });
+}
+
+const status = () => document.querySelector("[data-cv-chat-status]")?.getAttribute("data-cv-chat-status");
+
+describe("saved chats in the Chat tab", () => {
+  it("shows the newest saved chat after a restart, ended, with a turn cut short shown as stopped", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "codex", events: savedEvents, skipped: 0, live: false } });
+    render(<ChatView />);
+    expect(await screen.findByText("Remember APPLE")).toBeInTheDocument();
+    expect(screen.getByText("Noted.")).toBeInTheDocument();
+    expect(screen.getByText("Working on")).toBeInTheDocument();
+    expect(status()).toBe("ended");
+    expect(document.querySelector("[data-cv-chat-provider]")?.textContent).toContain("Codex");
+    expect(box()).toBeDisabled();
+    expect(invoke).toHaveBeenCalledWith("chat_saved_latest");
+  });
+
+  it("shows the card of a session a saved chat opened as closed after a restart", async () => {
+    const opened: ChatEvent[] = [
+      { type: "user_message", text: "Open nas-01" },
+      { type: "tool_call", id: "toolu_1", name: "mcp__conduit__connection_open_entry", input: { entry_id: "e-1" } },
+      { type: "tool_result", id: "toolu_1", output: JSON.stringify({ id: "8f3e2a10-0000-4000-8000-000000000001" }), isError: false },
+      { type: "turn_ended", outcome: "done" },
+    ];
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: opened, skipped: 0, live: false } });
+    render(<ChatView />);
+    expect(await screen.findByText("This session is closed.")).toBeInTheDocument();
+    expect(document.querySelector("[data-cv-session-card]")?.getAttribute("data-cv-session-card")).toBe("closed");
+    expect(screen.queryByRole("button", { name: "Take over" })).not.toBeInTheDocument();
+  });
+
+  it("goes on with a saved chat that is still running in the app", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents.slice(0, 3), skipped: 0, live: true } });
+    render(<ChatView />);
+    expect(await screen.findByText("Noted.")).toBeInTheDocument();
+    expect(status()).toBe("ready");
+    typeAndSend("next");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: SAVED_ID, text: "next" }));
+    expect(invoke).not.toHaveBeenCalledWith("chat_start", expect.anything());
+    emit(SAVED_ID, { type: "user_message", text: "next" });
+    expect(screen.getByText("next")).toBeInTheDocument();
+  });
+
+  it("says when part of a saved chat could not be read", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents.slice(0, 3), skipped: 2, live: false } });
+    render(<ChatView />);
+    expect(await screen.findByText("Part of this chat could not be read.")).toBeInTheDocument();
+  });
+
+  it("says when saved chats are damaged", async () => {
+    savedLatest({ status: "saved", damaged: 2, chat: null });
+    render(<ChatView />);
+    expect(await screen.findByText(/2 saved chats are damaged/)).toBeInTheDocument();
+  });
+
+  it("leaves the pane as it is when the saved chat answer is not one", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    savedLatest(undefined);
+    render(<ChatView />);
+    await waitFor(() => expect(warn).toHaveBeenCalledWith("[chat] could not load the saved chat", expect.any(Error)));
+    expect(screen.getByText("Chat with Claude")).toBeInTheDocument();
+    expect(useChatStore.getState().saving).toBeNull();
+    warn.mockRestore();
+  });
+
+  it("stays on the empty chat when nothing is saved", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: null });
+    render(<ChatView />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_saved_latest"));
+    expect(screen.getByText("Chat with Claude")).toBeInTheDocument();
+    expect(document.querySelector("[data-cv-chat-saving]")).toBeNull();
+  });
+
+  it("keeps a new chat about an asset when the Chat tab opens, leaving the saved chat saved", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents.slice(0, 3), skipped: 0, live: false } });
+    await act(() => startChatAbout({ asset: { id: "e-1", name: "nas-01", type: "ssh" }, vault: { id: "v-1", name: "Personal" } }));
+    render(<ChatView />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_saved_latest"));
+    await act(async () => {});
+    expect(document.querySelector("[data-cv-chat-context]")?.textContent).toContain("About nas-01 in Personal");
+    expect(screen.queryByText("Noted.")).not.toBeInTheDocument();
+    typeAndSend("check it");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_start", expect.objectContaining({ context: expect.objectContaining({ kind: "asset" }) })));
+  });
+
+  it("does not replace a chat the user started while the saved one was loading", async () => {
+    let answer!: (v: unknown) => void;
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_latest") return new Promise((resolve) => (answer = resolve));
+      if (channel === "chat_start") return { chatId: "chat-1" };
+      return undefined;
+    });
+    render(<ChatView />);
+    typeAndSend("fresh");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "fresh" }));
+    emit("chat-1", { type: "user_message", text: "fresh" });
+    await act(async () => answer({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents, skipped: 0, live: false } }));
+    expect(screen.getByText("fresh")).toBeInTheDocument();
+    expect(screen.queryByText("Remember APPLE")).not.toBeInTheDocument();
+  });
+
+  it("shows the chats of the account that signs in, not those of the one before", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents.slice(0, 3), skipped: 0, live: true } });
+    render(<ChatView />);
+    expect(await screen.findByText("Noted.")).toBeInTheDocument();
+    savedLatest({ status: "saved", damaged: 0, chat: null });
+    act(() => useAuthStore.setState({ user: { id: "user-2" } as AuthUser }));
+    await waitFor(() => expect(screen.queryByText("Noted.")).not.toBeInTheDocument());
+    expect(screen.getByText("Chat with Claude")).toBeInTheDocument();
+    act(() => useAuthStore.setState({ user: null }));
+  });
+
+  it("tells the user when chats cannot be saved on this computer", async () => {
+    savedLatest({ status: "not_saved", damaged: 0, chat: null });
+    render(<ChatView />);
+    expect(await screen.findByText(/Chats can't be saved on this computer/)).toBeInTheDocument();
+  });
+
+  it("offers to start over when saved chats cannot be read", async () => {
+    savedLatest({ status: "unreadable", damaged: 0, chat: null });
+    render(<ChatView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete saved chats and start over" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_saved_start_over"));
   });
 });

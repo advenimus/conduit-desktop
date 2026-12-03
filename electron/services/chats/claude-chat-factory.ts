@@ -60,9 +60,8 @@ export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatF
         workDir: chatFolder(opts.dataDir(), chatId),
         instructions: getChatInstructions(),
         chatId,
-        toolApproval: (token, chat) => {
-          return new ChatToolApproval({ ...opts.approvals(), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat) });
-        },
+        toolApproval: (token, chat, record) =>
+          new ChatToolApproval({ ...opts.approvals(), chat, agentName: 'Claude', passes: toolCallPasses.register(token, chat), emit: record }),
         model,
       },
       emit,

@@ -31,7 +31,29 @@ export type ChatEvent =
   /** A note for the user, for example that the provider version is newer than tested. */
   | { type: 'notice'; text: string }
   /** The provider process is gone; the chat takes no more messages. */
-  | { type: 'ended'; message?: string };
+  | { type: 'ended'; message?: string }
+  /**
+   * A tool call waits for the user's answer. `id` is the tool call's id; the tool, its input and the
+   * vault are kept so the question can be asked again after a restart. The card itself comes from
+   * the approval queue.
+   */
+  | { type: 'question'; id: string; tool: string; input: unknown; kind: QuestionKind; vault: { id: string; name: string }; detail: QuestionToolDetail }
+  | { type: 'question_answered'; id: string; choice: 'once' | 'deny'; note: string | null }
+  /** The question went away unanswered and nothing ran. */
+  | { type: 'question_taken_down'; id: string; reason: QuestionTakenDown };
+
+export type QuestionKind = 'normal' | 'always_ask';
+
+export type QuestionTakenDown = 'chat_closed' | 'process_ended' | 'agent_stopped';
+
+/** What a question says about a tool call: the tool, its class, the asset by name and the action in the agent's words. */
+export interface QuestionToolDetail {
+  type: 'tool_call';
+  tool: string;
+  tool_class: 'look' | 'act' | 'always-ask';
+  target: string | null;
+  summary: string | null;
+}
 
 export interface ChatEventEnvelope {
   chatId: string;
@@ -119,6 +141,11 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       const ended = { ...t, running: false, ended: true };
       return event.message ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
     }
+    // The waiting card comes from the approval queue; the tool call's result shows what the answer did.
+    case 'question':
+    case 'question_answered':
+    case 'question_taken_down':
+      return t;
   }
 }
 

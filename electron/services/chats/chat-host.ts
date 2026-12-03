@@ -56,17 +56,24 @@ export class ChatHost {
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
     private readonly publish: (envelope: ChatEventEnvelope) => void,
     private readonly newId: () => string = randomUUID,
+    /** Told of each new chat before its provider chat exists, so nothing it publishes comes first. */
+    private readonly onStart: (chatId: string, provider: ChatProvider) => void = () => {},
   ) {}
 
   start(provider: ChatProvider, options: ChatStartOptions = {}): string {
     const factory = this.factories[provider];
     if (!factory) throw new Error(`${PROVIDER_NAMES[provider]} chats are not available in this version of Conduit.`);
     const chatId = this.newId();
+    this.onStart(chatId, provider);
     if (options.context) this.firstMessages.set(chatId, { context: options.context, sent: null });
     this.providers.set(chatId, provider);
     const emit = (event: ChatEvent) => this.publish({ chatId, event: this.shown(chatId, event) });
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
     return chatId;
+  }
+
+  isOpen(chatId: string): boolean {
+    return this.chats.has(chatId);
   }
 
   /** The provider a chat started on; it never changes. */

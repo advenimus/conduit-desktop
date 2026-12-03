@@ -5,11 +5,11 @@
  * when the app quit mid-write is removed the next time the log opens.
  */
 
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseActionRecord, type ActionRecord } from './action-record.js';
-import { openSecret, sealSecret, secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
+import { secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
+import { createLocalKey, FILE_MODE, openLine, openLocalKey, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
 
 export const KEEP_DAYS = 90;
 export const MEMORY_MAX = 5_000;
@@ -17,13 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PRUNE_EVERY_MS = 60 * 60 * 1000;
 const KEY_FILE = 'agent-activity.key';
 const LOG_FILE = 'agent-activity.log';
-const KEY_VERSION = 1;
-const KEY_BYTES = 32;
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
 const AAD = Buffer.from('conduit-agent-activity-v1');
-const DIR_MODE = 0o700;
-const FILE_MODE = 0o600;
 const LOG = '[action-log]';
 
 /** saved: on disk, encrypted. not_saved: the OS secret store is not usable here. unreadable: the saved log's key cannot be opened. */
@@ -58,49 +52,17 @@ function errName(err: unknown): string {
 }
 
 function seal(key: Buffer, record: ActionRecord): string {
-  const iv = crypto.randomBytes(IV_BYTES);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(AAD);
-  const body = Buffer.concat([cipher.update(JSON.stringify(record), 'utf8'), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
+  return sealLine(key, AAD, JSON.stringify(record));
 }
 
 function open(key: Buffer, line: string): ActionRecord | null {
+  const text = openLine(key, AAD, line);
+  if (text === null) return null;
   try {
-    const raw = Buffer.from(line, 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, raw.subarray(0, IV_BYTES));
-    decipher.setAAD(AAD);
-    decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
-    const text = Buffer.concat([decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]).toString('utf8');
     return parseActionRecord(JSON.parse(text));
   } catch {
     return null;
   }
-}
-
-function parseKey(text: string): Buffer | null {
-  try {
-    const raw: unknown = JSON.parse(text);
-    const { v, key } = (raw ?? {}) as { v?: unknown; key?: unknown };
-    if (v !== KEY_VERSION || typeof key !== 'string') return null;
-    const bytes = Buffer.from(key, 'base64');
-    return bytes.length === KEY_BYTES ? bytes : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeAtomic(file: string, data: string | Buffer): void {
-  const tmp = `${file}.tmp`;
-  const fd = fs.openSync(tmp, 'w', FILE_MODE);
-  try {
-    fs.writeSync(fd, Buffer.from(data));
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  fs.chmodSync(tmp, FILE_MODE);
-  fs.renameSync(tmp, file);
 }
 
 export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
@@ -118,21 +80,11 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
   const oldest = () => deps.now() - KEEP_DAYS * DAY_MS;
   const exists = (file: string) => fs.existsSync(file);
 
-  const createKey = async (): Promise<Buffer> => {
-    fs.mkdirSync(deps.dir(), { recursive: true, mode: DIR_MODE });
-    fs.chmodSync(deps.dir(), DIR_MODE);
-    const fresh = crypto.randomBytes(KEY_BYTES);
-    writeAtomic(keyFile(), await sealSecret(deps.secureStore, JSON.stringify({ v: KEY_VERSION, key: fresh.toString('base64') })));
-    return fresh;
-  };
+  const createKey = (): Promise<Buffer> => createLocalKey(deps.secureStore, keyFile());
 
   const openKey = async (): Promise<ActionLogStatus> => {
     if (exists(keyFile())) {
-      try {
-        key = parseKey(await openSecret(deps.secureStore, fs.readFileSync(keyFile()), (sealed) => writeAtomic(keyFile(), sealed)));
-      } catch (err) {
-        console.warn(`${LOG} the activity log key could not be opened; the log is kept`, { name: errName(err) });
-      }
+      key = await openLocalKey(deps.secureStore, keyFile(), `${LOG} the activity log key could not be opened; the log is kept`);
       return key ? 'saved' : 'unreadable';
     }
     // A log whose key is gone can never be read again; it is kept until the user starts over.

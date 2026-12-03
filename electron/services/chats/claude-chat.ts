@@ -27,7 +27,7 @@ export interface ClaudeChatDeps {
   instructions: string;
   chatId: string;
   /** The tool approval of the chat's Claude process, keyed by its session token. */
-  toolApproval(token: string, chat: () => ChatRef): ChatToolApproval;
+  toolApproval(token: string, chat: () => ChatRef, emit: (event: ChatEvent) => void): ChatToolApproval;
   /** The model to start on; absent or null leaves the choice to Claude Code. */
   model?: string | null;
 }
@@ -99,7 +99,7 @@ export class ClaudeChat implements ProviderChat {
       this.finish(undefined);
       return;
     }
-    running.approval.end();
+    running.approval.end('chat_closed');
     running.input.close();
     running.query.close();
   }
@@ -117,7 +117,7 @@ export class ClaudeChat implements ProviderChat {
     try {
       const server = this.deps.conduitServer(launch.env);
       if (!server) throw new Error(NO_TOOLS);
-      approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat());
+      approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), this.emit);
       const input = new InputQueue<SDKUserMessage>();
       const query = this.deps.query({ prompt: input, options: this.options(install, server, approval) });
       const running = { input, query, launch, approval };
@@ -125,7 +125,7 @@ export class ClaudeChat implements ProviderChat {
       void this.consume(running);
       return running;
     } catch (err) {
-      approval?.end();
+      approval?.end('process_ended');
       launch.release();
       throw err;
     }
@@ -183,7 +183,7 @@ export class ClaudeChat implements ProviderChat {
       const reason = err instanceof Error ? err.message : String(err);
       this.finish(this.closing ? undefined : lastTurnFailed ? STOPPED : `Claude stopped: ${reason}`);
     } finally {
-      running.approval.end();
+      running.approval.end(this.closing ? 'chat_closed' : 'process_ended');
       running.input.close();
       running.launch.release();
     }
