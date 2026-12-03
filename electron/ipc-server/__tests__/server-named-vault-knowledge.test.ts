@@ -181,6 +181,15 @@ describe('documents are read and changed in the vault the call names', () => {
     expect(() => work.getEntryMeta(created.id)).toThrow();
   });
 
+  it('creates a document in a folder only when the folder is in the named vault', async () => {
+    const created = await ok('DocumentCreate', { name: 'Filed', content: 'x', folder_id: clinicFolder, tags: [], vault: 'Clinic' });
+    expect(clinic.getEntryMeta(created.id).folder_id).toBe(clinicFolder);
+    expect(await refused('DocumentCreate', { name: 'Filed', content: 'x', folder_id: clinicFolder, tags: [], vault: 'Work' })).toEqual({
+      code: 'NOT_FOUND',
+      message: `No folder with id ${clinicFolder} in the vault "Work" (id lin-work). List results say which vault each folder is in; name that vault.`,
+    });
+  });
+
   it('updates the named vault\'s copy only, restoring tokens from that vault, and says which vault', async () => {
     const saved = await ok('DocumentUpdate', { id: DOC, content: 'Restart work. Key: [SECRET_1] (monthly)', name: null, vault: 'Work' });
     expect(saved).toMatchObject({ id: DOC, vault: WORK, secrets_removed: 0 });

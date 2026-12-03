@@ -11,7 +11,7 @@ import { errorResponse, successResponse, type IpcResponse } from '../ipc-respons
 import type { RequestVault } from '../request-vault.js';
 import type { AgentIdentity } from '../session-claims.js';
 import { vaultFailure } from '../vault-guard.js';
-import { isResponse, oneVault, vaultField } from './vault-reach.js';
+import { folderRefusal, isResponse, oneVault, vaultField } from './vault-reach.js';
 
 export const DOCUMENT_REQUEST_TYPES = new Set(['EntryGetDocument', 'DocumentCreate', 'DocumentUpdate']);
 
@@ -47,6 +47,8 @@ function create(payload: Payload, reached: Reached): IpcResponse {
   const vault = oneVault(reached);
   if (isResponse(vault)) return vault;
   try {
+    const refusal = folderRefusal(vault, folder_id, reached);
+    if (refusal) return refusal;
     const { entry, converted } = vault.runNonInteractive(() => createWithSecrets(vault, {
       name,
       entry_type: 'document',

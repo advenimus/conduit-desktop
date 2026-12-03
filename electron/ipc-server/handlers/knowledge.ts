@@ -16,7 +16,7 @@ import { errorResponse, successResponse, type IpcResponse } from '../ipc-respons
 import type { RequestVault, VaultLabel } from '../request-vault.js';
 import type { AgentIdentity } from '../session-claims.js';
 import { vaultFailure } from '../vault-guard.js';
-import { isResponse, listedVaults, oneVault, vaultField } from './vault-reach.js';
+import { folderRefusal, isResponse, listedVaults, oneVault, vaultField } from './vault-reach.js';
 
 export const KNOWLEDGE_REQUEST_TYPES = new Set([
   'KbContext', 'KbSearch', 'KbRead', 'KbWrite', 'KbLog', 'KbVerify', 'KbArchive', 'KbImportNotes', 'KbDismissMigration',
@@ -50,15 +50,6 @@ function searchEveryVault(reached: Reached, query: string, kind: string | undefi
   const hits = listed.vaults.flatMap(({ vault, label }) =>
     searchKnowledge(vault as unknown as KbVault, query, { kind }).map((hit) => (label === null ? hit : { ...hit, vault: label })));
   return successResponse({ results: hits.sort((a, b) => b.score - a.score).slice(0, MAX_HITS), skipped_vaults: listed.skipped });
-}
-
-/** A folder id names a folder of the vault the request names; vault copies share folder ids too. */
-function folderRefusal(vault: ConduitVault, folderId: string, label: VaultLabel | undefined): IpcResponse | null {
-  if (label === undefined || vault.listFolders().some((f) => f.id === folderId)) return null;
-  return errorResponse(
-    'NOT_FOUND',
-    `No folder with id ${folderId} in the vault "${label.name}" (id ${label.id}). List results say which vault each folder is in; name that vault.`,
-  );
 }
 
 function changesFrom(p: Record<string, unknown>): ArticleChanges {
@@ -102,7 +93,7 @@ export async function handleKnowledgeRequest(
     switch (request.type) {
       case 'KbContext': {
         const folderId = str(p.folder_id);
-        const refusal = folderId ? folderRefusal(vault, folderId, named.vault) : null;
+        const refusal = folderRefusal(vault, folderId, reached);
         if (refusal) return refusal;
         return successResponse({ articles: knowledgeContext(kv, folderId ? { folder_id: folderId } : { entry_id: entryId() }), ...named });
       }
