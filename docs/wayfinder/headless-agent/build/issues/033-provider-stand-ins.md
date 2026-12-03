@@ -11,6 +11,7 @@
 **Type:** HITL (provider sign-in to record the streams)
 
 **Findings:** spike 032, [findings/032-codex-provider-checks.md](../findings/032-codex-provider-checks.md) (Codex recordings in [findings/032-streams/](../findings/032-streams/) with a version header; how they were made with a local stand-in model and how to re-record; only `signed-out` comes from the real provider).
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md); streams to replay in [findings/031-streams/](../findings/031-streams/) (format, what was scrubbed, and how to re-record are in the findings).
 
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: the fake program replays a recorded Claude stream and a recorded Codex stream; a changed shape or a version stamp mismatch fails loudly.

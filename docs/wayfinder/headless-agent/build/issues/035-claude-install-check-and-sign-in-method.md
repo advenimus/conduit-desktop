@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md) (show the sign-in method from `accountInfo()` and `credential_expires_at`, not `apiKeySource` alone; never show the email or organisation `accountInfo()` returns).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: finds Claude in the known install paths even when the app was launched without the shell's path; a version outside the supported range is shown as unsupported; none found shows install help; a stray API key in the parent environment does not reach the agent's environment.
 - [ ] Integration (provider stand-ins): the active sign-in method from the start-up message is shown.

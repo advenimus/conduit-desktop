@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md) (stream uuids match the saved session; the provider transcript drops a call whose process died, so save pending questions in Conduit's own record).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Unit: the saved chat on disk is encrypted; the key lives in the OS secure store through the async API; known secret values never reach the saved file; messages saved before a crash survive it.
 - [ ] Live suite `chats`: send, quit, reopen: the chat is there.

@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md) (`settingSources: []` and `tools: []` still let the user's claude.ai connectors load; also pass `strictMcpConfig: true` and `settings: { disableClaudeAiConnectors: true }`).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): a sent message gets a streamed reply in order; the agent's tool list holds only Conduit's tools, with no built-in tools and no user settings loaded.
 - [ ] Live suite `chats`: send a message and see the reply.

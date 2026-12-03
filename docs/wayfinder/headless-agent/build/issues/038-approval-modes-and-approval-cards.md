@@ -10,6 +10,8 @@
 
 **Type:** AFK
 
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md) (with `permissionMode: 'default'` every MCP call reaches `canUseTool`, read-only hints included, so all three modes can be decided in the callback; no `bypassPermissions`).
+
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): per mode, exactly the right classes ask; always-ask asks in every mode with Once or Deny only.
 - [ ] Unit: a new chat starts in the last used mode, including Full auto; "This asset in this chat" allows that kind of action on that asset in that vault only, and only in that chat.

@@ -11,6 +11,7 @@
 **Type:** AFK
 
 **Findings:** spike 032, [findings/032-codex-provider-checks.md](../findings/032-codex-provider-checks.md) (Codex does not re-ask after its process dies: the open turn reads `interrupted`; a new turn on Continue asks afresh).
+**Findings:** spike 031, [findings/031-claude-provider-checks.md](../findings/031-claude-provider-checks.md) (a killed process is not re-asked by the CLI; re-ask from Conduit's record and resume with a message; do not rely on `defer`).
 
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [ ] Integration (provider stand-ins): a provider process dying mid-approval: after restart the question is asked again.
