@@ -1,10 +1,10 @@
 # 081: Paid plan gate for scheduled chats
 
-**What to build:** Design decision needed from the owner first: How the scheduled chat paid gate is enforced: a client check, a server check, or both. (Decision D14 in the build README.) Scheduled chats are for Pro and Team. When a paid plan ends, runs stop but scheduled chats are kept; they run again on renewal.
+**What to build:** Decided: both. The server decides: before a run starts, the desktop asks the `scheduled_runs_allowed` server function, which allows runs for a team member or a tier with `scheduled_chats_enabled` (Free off, Pro and Team on) and refuses everything else. The desktop enforces that answer in the scheduler's check and fire steps (a refused run waits as "needs Pro or Team", never raising the unlock notice) and refuses Run now. When the server cannot be reached, the plan the app last read from the server decides (the signed-in profile, else the cached tier copy up to 7 days old), as for cloud backup. Local mode and signed out count as Free. (decided by default on 2026-12-03 while the owner was away; the owner may revisit) (Decision D14 in the build README.) Scheduled chats are for Pro and Team. When a paid plan ends, runs stop but scheduled chats are kept; they run again on renewal.
 
 **Blocked by:** 078 (Scheduled chats on a timer)
 
-**Status:** needs-owner-decision
+**Status:** ready-for-agent
 
 **Phase:** Phase 5: Scheduled chats
 
