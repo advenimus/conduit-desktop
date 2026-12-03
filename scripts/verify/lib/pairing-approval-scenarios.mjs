@@ -91,7 +91,6 @@ export async function approveFromTheRemote(ctx) {
   const rows = await agentActivityRows(device);
   const row = rows.find((r) => r.includes('question.answer') && r.includes('Allowed once')) ?? null;
   ctx.checkEqual(row?.includes(`${PHONE} (paired phone)`) ?? rows, true, 'Settings, Agent activity shows the answer under the paired phone');
-  await ctx.shot(device, 'answer-from-the-phone-in-agent-activity');
   ctx.step('the action log names the phone for each answer and the agent call says it was allowed once');
 }
 
