@@ -103,6 +103,11 @@ export async function passwordSession(user) {
   return { userId: session.userId, sessionSecret: session.secret };
 }
 
+/** Ends every session of a user on the server, as "sign out everywhere" or an admin would. */
+export async function endSessions(userId) {
+  await new Users(adminClient()).deleteSessions({ userId });
+}
+
 /** The api function as `user` (row rules on), for checks of what the server refuses. */
 export async function userDb(user) {
   const { sessionSecret } = await passwordSession(user);
