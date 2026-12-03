@@ -1,7 +1,6 @@
 import type { ChatProvider } from "./chatEvents";
 import type { ChatListEntry } from "./chatGroups";
 import type { ChatListItem } from "../stores/chatListStore";
-import type { ChatSlot } from "../stores/chatStore";
 import type { TerminalChat } from "../stores/terminalChatStore";
 
 const TERMINAL_TITLES: Record<ChatProvider, string> = { claude: "Claude Code in a terminal", codex: "Codex in a terminal" };
@@ -11,10 +10,9 @@ export function terminalChatTitle(provider: ChatProvider): string {
   return TERMINAL_TITLES[provider];
 }
 
-/** Running when a reply is in flight or a message is on its way; what this window holds is newer than the last list. */
-function activityOf(item: ChatListItem, slot: ChatSlot | null): ChatListEntry["activity"] {
-  const running = slot ? slot.pending !== null || slot.transcript.running : item.running;
-  return running ? "running" : "idle";
+/** What this window holds of a chat is newer than the last list: running there wins over the list's word. */
+function activityOf(item: ChatListItem, runningHere: ReadonlyMap<string, boolean>): ChatListEntry["activity"] {
+  return (runningHere.get(item.chatId) ?? item.running) ? "running" : "idle";
 }
 
 export interface ChatSearchState {
@@ -26,7 +24,8 @@ export interface ChatSearchState {
 /** The rows of the chat list: the saved chats and the terminal chats, only those a search found while searching. */
 export function chatListEntries(
   items: readonly ChatListItem[],
-  slotFor: (chatId: string) => ChatSlot | null,
+  /** The chats this window holds, shown or out of sight, and whether each is running. */
+  runningHere: ReadonlyMap<string, boolean>,
   terminals: readonly TerminalChat[],
   search: ChatSearchState | null,
 ): ChatListEntry[] {
@@ -40,7 +39,7 @@ export function chatListEntries(
       updatedAt: item.updatedAt,
       pinned: item.pinned,
       archived: item.archived,
-      activity: activityOf(item, slotFor(item.chatId)),
+      activity: activityOf(item, runningHere),
     }));
   const words = search ? search.query.toLowerCase().split(/\s+/).filter(Boolean) : [];
   const running = terminals

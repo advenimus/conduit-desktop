@@ -283,10 +283,20 @@ function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
   });
 }
 
-/** A chat's slot as the pane holds it now: shown or parked; null for any other chat. */
-export function slotOf(state: Pick<ChatState, "chatId" | "transcript" | "pending" | "sendError" | "parked">, chatId: string): ChatSlot | null {
-  if (state.chatId === chatId) return { transcript: state.transcript, pending: state.pending, sendError: state.sendError };
-  return state.parked[chatId] ?? null;
+const isRunning = (slot: Pick<ChatSlot, "transcript" | "pending">) => slot.pending !== null || slot.transcript.running;
+
+/**
+ * The chats this window holds and whether each is running (a reply in flight or a message on its
+ * way), as one string, so a subscriber re-renders only when that changes and not on every streamed part.
+ */
+export function selectRunningHere(state: Pick<ChatState, "chatId" | "transcript" | "pending" | "parked">): string {
+  const held = Object.entries(state.parked).map(([id, slot]) => `${id}=${isRunning(slot) ? 1 : 0}`);
+  if (state.chatId !== null) held.push(`${state.chatId}=${isRunning(state) ? 1 : 0}`);
+  return held.sort().join(",");
+}
+
+export function parseRunningHere(key: string): Map<string, boolean> {
+  return new Map(key === "" ? [] : key.split(",").map((part) => [part.slice(0, part.lastIndexOf("=")), part.endsWith("=1")]));
 }
 
 /**

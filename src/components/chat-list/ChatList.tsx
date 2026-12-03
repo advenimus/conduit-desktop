@@ -3,7 +3,7 @@ import { Button, EmptyState, IconSlot, SearchInput, cx } from "../ui";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
 import { useChatListStore } from "../../stores/chatListStore";
-import { slotOf, useChatStore } from "../../stores/chatStore";
+import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { groupChats, type ChatGroup, type ChatListEntry } from "../../lib/chatGroups";
 import { chatListEntries } from "../../lib/chatListEntries";
@@ -95,7 +95,8 @@ export default function ChatList() {
   const items = useChatListStore((s) => s.items);
   const matches = useChatListStore((s) => s.matches);
   const query = useChatListStore((s) => s.query);
-  const chat = useChatStore();
+  const runningHere = useChatStore(selectRunningHere);
+  const openChatId = useChatStore((s) => s.chatId);
   const terminals = useTerminalChatStore((s) => s.chats);
   const shownTerminal = useTerminalChatStore((s) => s.openId);
   const [showArchived, setShowArchived] = useState(false);
@@ -104,12 +105,12 @@ export default function ChatList() {
   const actions = useActions(setRenaming, setDeleting);
 
   const searching = matches !== null && text.trim() !== "";
-  const entries = chatListEntries(items, (id) => slotOf(chat, id), terminals, searching ? { query, matches } : null);
+  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches } : null);
   const now = Date.now();
   const groups = groupChats(entries, now);
   const archivedCount = items.filter((i) => i.archived).length;
   const shownGroups = searching || showArchived ? groups : groups.filter((g) => g.id !== "archived");
-  const openId = shownTerminal ?? chat.chatId;
+  const openId = shownTerminal ?? openChatId;
 
   const rename = async (entry: ChatListEntry, name: string) => {
     setRenaming(null);
