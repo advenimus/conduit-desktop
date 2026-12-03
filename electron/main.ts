@@ -22,6 +22,7 @@ import { readSettings } from './ipc/settings.js';
 import { windowBackground } from './services/appearance-palette.js';
 import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
+import { runFromTray } from './ipc/tray.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
 import { devServerUrl } from './services/env-config.js';
@@ -368,30 +369,16 @@ function createTray() {
   tray = new Tray(getTrayIcon());
   tray.setToolTip('Conduit');
 
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: 'Show Conduit',
-      click: () => {
-        if (isMac) app.dock?.show().catch(() => {});
-        showMainWindow();
-      },
-    },
-    {
-      label: 'Credential Picker',
-      accelerator: 'CmdOrCtrl+Shift+Space',
-      click: () => createPickerWindow(),
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit',
-      click: () => app.quit(),
-    },
-  ]);
-
   if (isMac) {
-    // macOS: context menu on click is the standard tray behavior
-    tray.setContextMenu(contextMenu);
+    // macOS: context menu on click is the standard tray behavior; it shows what runs now.
+    runFromTray({ tray, showMainWindow, picker: createPickerWindow });
   } else {
+    const contextMenu = Menu.buildFromTemplate([
+      { label: 'Show Conduit', click: () => showMainWindow() },
+      { label: 'Credential Picker', accelerator: 'CmdOrCtrl+Shift+Space', click: () => createPickerWindow() },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]);
     // Windows/Linux: left-click shows the window, right-click shows context menu.
     // Using setContextMenu on Windows makes left-click open the menu instead of
     // showing the window, so we handle right-click manually.

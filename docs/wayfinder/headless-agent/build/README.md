@@ -157,7 +157,7 @@ HITL:
 | [069](issues/069-vnc-connects-and-logs-in-from-the-main-process.md) | VNC connects and logs in from the main process | 4 | AFK | ready-for-agent | 059 |
 | [070](issues/070-agent-vnc-tools-work-with-no-view.md) | Agent VNC tools work with no view | 4 | AFK | ready-for-agent | 069 |
 | [071](issues/071-vnc-view-as-a-frame-viewer.md) | VNC view as a frame viewer | 4 | AFK | ready-for-agent | 069 |
-| [072](issues/072-running-from-the-tray-macos.md) | Running from the tray (macOS) | 4 | AFK | needs-owner-decision | 039, 066 |
+| [072](issues/072-running-from-the-tray-macos.md) | Running from the tray (macOS) | 4 | AFK | ready-for-agent | 039, 066 |
 | [073](issues/073-team-admin-control-of-agent-trust.md) | Team admin control of agent trust | 4 | AFK | needs-owner-decision | 063 |
 | [074](issues/074-windows-hello-start-unlock.md) | Windows Hello start unlock | 4 | HITL | needs-owner-decision | 060, 064 |
 | [075](issues/075-windows-and-linux-running-without-a-window.md) | Windows and Linux running without a window | 4 | HITL | needs-owner-decision | 007, 057, 058, 067, 072 |

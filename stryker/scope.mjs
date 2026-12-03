@@ -96,6 +96,8 @@ export const securityParts = [
   'electron/ipc/vault-trust-rules.ts',
   'electron/ipc/start-unlock-rules.ts',
   'electron/ipc/trusted-stay-open.ts',
+  'electron/services/tray/question-notices.ts',
+  'electron/services/tray/question-text.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

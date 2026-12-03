@@ -9,6 +9,7 @@ import { parseAnswer, type ApprovalQueue, type QuestionNotifier } from '../servi
 import { clearSecretScrubber } from '../ipc-server/secret-guard.js';
 import { onPersonalLocked } from './vault-events.js';
 import type { IpcRegistrar } from './sync-errors.js';
+import { outsideWindowNotices } from './tray.js';
 
 export const QUESTION_ASKED_EVENT = 'mcp:approval_request';
 export const QUESTION_ANSWERED_EVENT = 'mcp:approval_resolved';
@@ -39,6 +40,7 @@ function defaultDeps(): ApprovalDeps {
     onLocked: (listener) => { onPersonalLocked((e) => listener(e.paths)); },
     onTeamVaultClosed: (listener) => { state.teamVaultManager.onClosed(listener); },
     clearScrubber: clearSecretScrubber,
+    outsideWindow: outsideWindowNotices,
   };
 }
 
