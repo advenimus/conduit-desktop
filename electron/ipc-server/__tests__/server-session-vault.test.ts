@@ -121,6 +121,10 @@ function makeState() {
         return { output: screens.get(id) ?? '', exit_code: 0 };
       },
       readScreen: async (id: string) => ({ lines: [screens.get(id) ?? ''], totalLines: 1, alternateScreen: false }),
+      sendKeys: async (id: string, data: Uint8Array) => {
+        typed.push({ session: id, text: new TextDecoder().decode(data) });
+        return { screen: '' };
+      },
       close: (id: string) => terminals.delete(id),
     },
     rdpManager: {
@@ -265,10 +269,6 @@ describe('every typing tool types from the session\'s own vault', () => {
   it('terminal keystrokes type a secret from the session\'s own vault', async () => {
     state.openTerminal('s-clinic', CLINIC_REF, ASSET);
     registry.activate(WORK.id);
-    state.terminalManager.sendKeys = async (id: string, data: Uint8Array) => {
-      state.typed.push({ session: id, text: new TextDecoder().decode(data) });
-      return { screen: '' };
-    };
     await ok('TerminalSendKeys', { session_id: 's-clinic', data: Array.from(new TextEncoder().encode(`${PASSWORD}\r`)) });
     expect(questions).toEqual([]);
     expect(state.typed).toEqual([{ session: 's-clinic', text: 'clinic-pass-value\r' }]);
