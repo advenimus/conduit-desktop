@@ -7,7 +7,7 @@
  */
 
 import type { ApprovalQueue, QuestionVault, SecretInQuestion, SecretPart } from '../services/approval-queue.js';
-import { questionVaultOf, type QuestionVaultSource } from '../services/question-vault.js';
+import type { QuestionVaultSource } from '../services/question-vault.js';
 import { hasRefs, parseRefs, type ParsedRef } from '../services/secrets/secret-refs.js';
 import { SecretRefError, resolveRef, substituteRefs, type ResolverVault } from '../services/secrets/secret-resolver.js';
 import { SecretScrubber, type ScrubVault } from '../services/secrets/secret-scrubber.js';
@@ -25,10 +25,13 @@ import {
 import type { AgentIdentity } from './session-claims.js';
 import { VAULT_LOCKED_CODE, vaultFailure } from './vault-guard.js';
 import { VAULT_LOCKED_MESSAGE } from '../services/vault/vault-sync-bridge.js';
+import { frontVault, type FrontVaultState, type RequestVault } from './request-vault.js';
 
 type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked(): boolean };
 
-export type GuardState = DestinationState & QuestionVaultSource & { readonly approvalQueue: ApprovalQueue };
+export type GuardState = DestinationState & QuestionVaultSource & FrontVaultState & { readonly approvalQueue: ApprovalQueue };
+
+type Reached = RequestVault<GuardVault>;
 
 /** Who sent the request, and a signal that fires when its connection closes. */
 export interface GuardCaller {
@@ -86,19 +89,14 @@ export function clearSecretScrubber(): void {
   scrubber.clear();
 }
 
-/** Scrubs text with the open vault's secret values; null when no vault is open to scrub with. */
-export function vaultScrubber(state: Pick<GuardState, 'getActiveVault'>): ((text: string) => string) | null {
-  const vault = unlockedVault(state as GuardState);
-  return vault ? (text) => scrubber.scrub(vault, text) : null;
+/** Scrubs text with the secret values of every vault given; null when there is none to scrub with. */
+export function scrubberFor(vaults: readonly unknown[]): ((text: string) => string) | null {
+  if (vaults.length === 0) return null;
+  return (text) => vaults.reduce<string>((out, vault) => scrubber.scrub(vault as GuardVault, out), text);
 }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
-
-function unlockedVault(state: GuardState): GuardVault | null {
-  const vault = state.getActiveVault() as GuardVault | undefined;
-  return vault && vault.isUnlocked() ? vault : null;
-}
 
 /** What in a request would put a stored secret somewhere. */
 interface SecretUse {
@@ -194,6 +192,7 @@ const NOT_TYPED = 'Nothing was typed.';
 async function askThenRun(
   request: GuardRequest,
   state: GuardState,
+  reached: Reached,
   caller: GuardCaller,
   next: Next,
   vault: GuardVault,
@@ -215,10 +214,10 @@ async function askThenRun(
   if (caller.signal?.aborted) {
     return errorResponse('CALLER_GONE', `The request's connection closed before the user answered. ${NOT_TYPED}`);
   }
-  if (unlockedVault(state) !== vault || questionVaultOf(state)?.id !== questionVault.id) {
+  if (reached.unlocked() !== vault || reached.question()?.id !== questionVault.id) {
     return errorResponse('VAULT_LOCKED', `The vault locked or changed while waiting for the user. ${NOT_TYPED}`);
   }
-  if (destinationOf(state, request).key !== before.key) {
+  if (destinationOf(state, request, reached).key !== before.key) {
     return errorResponse('DESTINATION_CHANGED', `Where this would be typed changed while waiting for the user. ${NOT_TYPED}`);
   }
   return runSubstituted(request, vault, use, next);
@@ -236,11 +235,11 @@ function runSubstituted(request: GuardRequest, vault: GuardVault, use: SecretUse
 }
 
 /** Runs the request with its refs typed only where the rule allows, asking the user where it doesn't. */
-function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: GuardCaller, next: Next): Promise<IpcResponse> {
+function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: GuardCaller, next: Next, reached: Reached): Promise<IpcResponse> {
   const use = secretUseOf(request);
   if (!use) return next(request);
 
-  const vault = unlockedVault(state);
+  const vault = reached.unlocked();
   if (!vault) {
     return Promise.resolve(errorResponse('VAULT_LOCKED', 'The vault is locked, so secret refs cannot be used. Ask the user to unlock Conduit.'));
   }
@@ -253,17 +252,17 @@ function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: Guar
     throw e;
   }
   if (uses.length === 0) return next(request);
-  const before = destinationOf(state, request);
+  const before = destinationOf(state, request, reached);
   const verdicts = uses.map((u) => typingVerdict(u.ownership, before.destination));
   const verdict = combinedVerdict(verdicts);
   if (verdict === 'refuse' || before.label === null) {
     return Promise.resolve(errorResponse('SECRET_REF_ERROR', `Secret refs can only be typed into an open session. ${NOT_TYPED}`));
   }
   if (verdict === 'type') return runSubstituted(request, vault, use, next);
-  const questionVault = questionVaultOf(state);
+  const questionVault = reached.question();
   if (!questionVault) return Promise.resolve(errorResponse('VAULT_LOCKED', 'The vault is locked. Ask the user to unlock Conduit.'));
   const asked = uses.filter((_, i) => verdicts[i] === 'ask');
-  return askThenRun(request, state, caller, next, vault, use, asked, questionVault, { ...before, label: before.label });
+  return askThenRun(request, state, reached, caller, next, vault, use, asked, questionVault, { ...before, label: before.label });
 }
 
 export async function guardSecrets(
@@ -271,6 +270,7 @@ export async function guardSecrets(
   state: GuardState,
   next: Next,
   caller: GuardCaller = { agent: null },
+  reached: Reached = frontVault(state),
 ): Promise<IpcResponse> {
   const noRefField = NO_REFS[request.type];
   const noRefValue = noRefField ? request.payload?.[noRefField] : undefined;
@@ -278,11 +278,10 @@ export async function guardSecrets(
     return errorResponse('SECRET_REF_ERROR', 'Secret refs cannot be used in page scripts. Use website_fill_input or website_type instead.');
   }
 
-  const response = await typeWhereAllowed(request, state, caller, next);
+  const response = await typeWhereAllowed(request, state, caller, next, reached);
   // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).
   if (response.type === 'Success' && !SCRUBBED.has(request.type)) return response;
-  const vault = unlockedVault(state);
-  return vault ? scrubbed(vault, response) : response;
+  return reached.reached().reduce((out, { vault }) => scrubbed(vault, out), response);
 }
 
 /**

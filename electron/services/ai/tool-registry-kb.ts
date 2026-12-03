@@ -1,6 +1,7 @@
 /** Registry entries for the knowledge base, secret and command tools (the MCP server holds the full schemas). */
 
 import type { ToolRegistryEntry } from './tool-registry.js';
+import { ONE_VAULT_NOTE, VAULT_PARAM } from './tool-registry-vault.js';
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required });
 const s = (description: string) => ({ type: 'string', description });
@@ -8,8 +9,8 @@ const s = (description: string) => ({ type: 'string', description });
 export const KB_AND_SECRET_TOOLS: ToolRegistryEntry[] = [
   {
     name: 'command_execute',
-    description: 'Run a saved command entry (its command, shell and run-as credential come from the vault) and return its output.',
-    parameters: obj({ entry_id: s('Command entry id'), timeout_ms: { type: 'number' } }, ['entry_id']),
+    description: 'Run a saved command entry (its command, shell and run-as credential come from the vault) and return its output.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, entry_id: s('Command entry id'), timeout_ms: { type: 'number' } }, ['entry_id']),
     ipcType: 'CommandExecute',
   },
   {
@@ -78,38 +79,38 @@ export const KB_AND_SECRET_TOOLS: ToolRegistryEntry[] = [
   },
   {
     name: 'secret_create',
-    description: 'Store a new encrypted secret on an entry and get a ref. Prefer generate so the value never passes through you.',
-    parameters: obj({ owner_id: s('Entry the secret belongs to'), label: s('Chip label'), generate: { type: 'object' }, value: s('Value, if you already have it') }, ['owner_id', 'label']),
+    description: 'Store a new encrypted secret on an entry and get a ref. Prefer generate so the value never passes through you.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, owner_id: s('Entry the secret belongs to'), label: s('Chip label'), generate: { type: 'object' }, value: s('Value, if you already have it') }, ['owner_id', 'label']),
     ipcType: 'SecretCreate',
   },
   {
     name: 'secret_rotate',
-    description: 'Stage a new value for a secret; type {{secret:<id>.pending}} where the new password goes, then secret_commit.',
-    parameters: obj({ secret: s('Secret id or ref'), generate: { type: 'object' }, value: s('New value, if you already have it') }, ['secret']),
+    description: 'Stage a new value for a secret; type {{secret:<id>.pending}} where the new password goes, then secret_commit.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, secret: s('Secret id or ref'), generate: { type: 'object' }, value: s('New value, if you already have it') }, ['secret']),
     ipcType: 'SecretRotate',
   },
   {
     name: 'secret_commit',
-    description: 'Make the staged rotation value current; the old one goes to password history.',
-    parameters: obj({ secret: s('Secret id or ref') }, ['secret']),
+    description: 'Make the staged rotation value current; the old one goes to password history.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, secret: s('Secret id or ref') }, ['secret']),
     ipcType: 'SecretCommit',
   },
   {
     name: 'secret_discard',
-    description: 'Drop a staged rotation value.',
-    parameters: obj({ secret: s('Secret id or ref') }, ['secret']),
+    description: 'Drop a staged rotation value.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, secret: s('Secret id or ref') }, ['secret']),
     ipcType: 'SecretDiscard',
   },
   {
     name: 'secret_capture',
-    description: 'Save a value shown in a terminal (pattern) or web page (selector) straight into a new secret, without seeing it.',
-    parameters: obj({ connection_id: s('Session id'), owner_id: s('Owner entry'), label: s('Chip label'), pattern: s('Terminal regex'), selector: s('Web CSS selector') }, ['connection_id', 'owner_id', 'label']),
+    description: 'Save a value shown in a terminal (pattern) or web page (selector) straight into a new secret, without seeing it.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, connection_id: s('Session id'), owner_id: s('Owner entry'), label: s('Chip label'), pattern: s('Terminal regex'), selector: s('Web CSS selector') }, ['connection_id', 'owner_id', 'label']),
     ipcType: 'SecretCapture',
   },
   {
     name: 'secret_reveal',
-    description: 'Ask the user to show a secret\'s plain value (they approve in a dialog). Only when the value itself must be shown.',
-    parameters: obj({ secret: s('Secret id or ref'), purpose: s('Why it is needed') }, ['secret', 'purpose']),
+    description: 'Ask the user to show a secret\'s plain value (they approve in a dialog). Only when the value itself must be shown.' + ONE_VAULT_NOTE,
+    parameters: obj({ vault: VAULT_PARAM, secret: s('Secret id or ref'), purpose: s('Why it is needed') }, ['secret', 'purpose']),
     ipcType: 'CredentialGet',
   },
 ];

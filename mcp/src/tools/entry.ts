@@ -7,6 +7,7 @@
 
 import type { ConduitClient } from '../ipc-client.js';
 import { applyTextEdits, MAX_TEXT_EDITS, parseTextEdits } from '../text-edits.js';
+import { LIST_VAULT_PARAM, VAULT_PARAM } from './vault-param.js';
 
 const SECRET_TOKENS_HELP =
   'Encrypted secrets show as {{secret:<id>|Label}} refs: keep or copy a ref as is, and put it in a typing tool to use the secret. ' +
@@ -32,10 +33,12 @@ export function entryInfoDefinition() {
       'the values shown are the provisional ones. ' +
       'gateway names the RD Gateway an RDP entry connects through (missing is true when it was deleted). ' +
       'gateway_settings shows an RD Gateway entry\'s address, port and whose login it uses ' +
-      '(gateway, saved_credential with its credential_id, or rdp_entry).',
+      '(gateway, saved_credential with its credential_id, or rdp_entry). ' +
+      'vault says which vault the entry is in.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the entry' },
         include_notes: {
           type: 'boolean',
@@ -49,9 +52,9 @@ export function entryInfoDefinition() {
 
 export async function entryInfo(
   client: ConduitClient,
-  args: { entry_id: string; include_notes?: boolean },
+  args: { entry_id: string; include_notes?: boolean; vault?: unknown },
 ): Promise<unknown> {
-  const entry = await client.entryGetInfo(args.entry_id, args.include_notes);
+  const entry = await client.entryGetInfo(args.entry_id, args.include_notes, args.vault);
 
   const result: Record<string, unknown> = {
     id: entry.id,
@@ -77,6 +80,7 @@ export async function entryInfo(
   if (entry.gateway) result.gateway = entry.gateway;
   if (entry.gateway_settings) result.gateway_settings = entry.gateway_settings;
   if (entry.knowledge) result.knowledge = entry.knowledge;
+  if (entry.vault !== undefined) result.vault = entry.vault;
 
   return result;
 }
@@ -122,10 +126,12 @@ export function entryUpdateNotesDefinition() {
     description:
       'Replace all of the markdown notes on any vault entry. To change only part of the notes, use entry_edit_notes instead. ' +
       SECRET_TOKENS_HELP + ' ' +
+      'The result says which vault was changed. ' +
       'IMPORTANT: Always show the user what you plan to write and get their approval before calling this tool.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the entry to update' },
         notes: { type: 'string', description: 'New markdown notes content (replaces existing notes)' },
       },
@@ -136,10 +142,10 @@ export function entryUpdateNotesDefinition() {
 
 export async function entryUpdateNotes(
   client: ConduitClient,
-  args: { entry_id: string; notes: string },
+  args: { entry_id: string; notes: string; vault?: unknown },
 ): Promise<unknown> {
   if (typeof args.notes !== 'string') throw new Error('notes must be a string.');
-  return client.entryUpdateNotes(args.entry_id, args.notes);
+  return client.entryUpdateNotes(args.entry_id, args.notes, args.vault);
 }
 
 // ---------- entry_edit_notes ----------
@@ -153,10 +159,12 @@ export function entryEditNotesDefinition() {
       'spaces and line breaks included, and match only once unless replace_all is true. ' +
       'Edits apply in order; if any edit fails, nothing is saved. ' +
       SECRET_TOKENS_HELP + ' ' +
+      'The result says which vault was changed. ' +
       'IMPORTANT: Always show the user each change and get their approval before calling this tool.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the entry to update' },
         edits: {
           type: 'array',
@@ -184,12 +192,12 @@ export function entryEditNotesDefinition() {
 
 export async function entryEditNotes(
   client: ConduitClient,
-  args: { entry_id: string; edits: unknown },
+  args: { entry_id: string; edits: unknown; vault?: unknown },
 ): Promise<unknown> {
   const edits = parseTextEdits(args.edits);
-  const current = await client.entryGetInfo(args.entry_id, true);
+  const current = await client.entryGetInfo(args.entry_id, true, args.vault);
   const edited = applyTextEdits(textField(current.notes), edits);
-  const result = await client.entryUpdateNotes(args.entry_id, edited.text);
+  const result = await client.entryUpdateNotes(args.entry_id, edited.text, args.vault);
   return { ...result, replacements: edited.replacements };
 }
 
@@ -266,11 +274,13 @@ export function entryListDefinition() {
   return {
     name: 'entry_list',
     description:
-      'List vault entries, optionally filtered by entry_type, folder_id, or tags. ' +
-      'Returns metadata only (no notes or secrets). Use entry_info to read notes for a specific entry.',
+      'List entries in every open vault, or in one vault, optionally filtered by entry_type, folder_id, or tags. ' +
+      'Returns metadata only (no notes or secrets). Each entry says which vault it is in: pass that vault with the entry id to other tools. ' +
+      'skipped_vaults lists open vaults that were not read because they are locked. Use entry_info to read notes for a specific entry.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: LIST_VAULT_PARAM,
         entry_type: {
           type: 'string',
           description: 'Filter by entry type: "ssh", "rdp", "vnc", "web", "credential", "document", "command"',
@@ -296,16 +306,16 @@ export function entryListDefinition() {
 
 export async function entryList(
   client: ConduitClient,
-  args: { entry_type?: string; folder_id?: string; tags?: string[]; limit?: number },
+  args: { entry_type?: string; folder_id?: string; tags?: string[]; limit?: number; vault?: unknown },
 ): Promise<unknown> {
   const folderId = args.folder_id === undefined ? null : (args.folder_id || null);
-  const entries = await client.entryList(
+  return client.entryList(
     args.entry_type ?? null,
     folderId,
     args.tags ?? null,
     args.limit ?? null,
+    args.vault,
   );
-  return { entries };
 }
 
 // ---------- entry_search ----------
@@ -314,11 +324,13 @@ export function entrySearchDefinition() {
   return {
     name: 'entry_search',
     description:
-      'Search vault entries by name or host (case-insensitive substring match). ' +
-      'Returns metadata only (no notes or secrets).',
+      'Search entries by name or host (case-insensitive substring match) in every open vault, or in one vault. ' +
+      'Returns metadata only (no notes or secrets). Each hit says which vault it is in: pass that vault with the entry id to other tools. ' +
+      'skipped_vaults lists open vaults that were not searched because they are locked.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: LIST_VAULT_PARAM,
         query: { type: 'string', description: 'Search query (matches name and host substrings)' },
         entry_type: {
           type: 'string',
@@ -336,10 +348,9 @@ export function entrySearchDefinition() {
 
 export async function entrySearch(
   client: ConduitClient,
-  args: { query: string; entry_type?: string; limit?: number },
+  args: { query: string; entry_type?: string; limit?: number; vault?: unknown },
 ): Promise<unknown> {
-  const entries = await client.entrySearch(args.query, args.entry_type ?? null, args.limit ?? null);
-  return { entries };
+  return client.entrySearch(args.query, args.entry_type ?? null, args.limit ?? null, args.vault);
 }
 
 // ---------- ssh_key_generate ----------
@@ -351,10 +362,11 @@ export function sshKeyGenerateDefinition() {
       'Generate a new SSH key pair and store it as an SSH-key credential in the vault. ' +
       'Returns the new credential_id, fingerprint, and public key. The private key is stored ' +
       'encrypted in the vault and is NOT returned by this tool — use credential_read (with approval) ' +
-      'to retrieve it.',
+      'to retrieve it. The result says which vault the key was saved in.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         name: { type: 'string', description: 'Credential name (shown in the vault)' },
         type: {
           type: 'string',
@@ -392,6 +404,7 @@ export async function sshKeyGenerate(
     curve?: string;
     comment?: string;
     tags?: string[];
+    vault?: unknown;
   },
 ): Promise<unknown> {
   return client.sshKeyGenerate(
@@ -401,5 +414,6 @@ export async function sshKeyGenerate(
     args.curve ?? null,
     args.comment ?? null,
     args.tags ?? [],
+    args.vault,
   );
 }

@@ -33,6 +33,7 @@ function fakeVault(name: string, entries: ReturnType<typeof entry>[]) {
     unlocked: true,
     blocked: null as string | null,
     isUnlocked: () => v.unlocked,
+    getFilePath: () => `/vaults/${name}.conduit`,
     read<T>(value: () => T): T {
       if (v.blocked !== null) throw Object.assign(new Error('Vault is locked'), { name: 'VaultLockedError', reason: v.blocked });
       return value();
@@ -69,6 +70,16 @@ function fakeState() {
     },
     // AppState.getActiveVault: the open team vault, else the personal vault.
     getActiveVault: () => (s.teamOpen ? team : personal),
+    // The registry holds the personal vault while it is open or soft-locked, and the team vault while it is open.
+    openVaults: {
+      list: () => [
+        ...(personal.unlocked || s.personalLockReason
+          ? [{ id: 'lin-mine', kind: 'personal', vault: personal, name: null, teamId: null, lockReason: s.personalLockReason }]
+          : []),
+        ...(s.teamOpen ? [{ id: 'tv-1', kind: 'team', vault: team, name: 'Clinic', teamId: 'team-1', lockReason: null }] : []),
+      ],
+      get: (id: string) => s.openVaults.list().find((o) => o.id === id) ?? null,
+    },
     appSync: { hasConflictForEntry: () => false },
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
     rdpManager: { get: () => undefined },
@@ -162,24 +173,29 @@ describe('single-vault rule: tools act on the one open vault (changes when sever
     expect((res.payload as { entries: { id: string }[] }).entries.map((e) => e.id)).toEqual(['p1']);
   });
 
-  it('an open team vault hides the personal vault from every tool, even while the personal vault is unlocked', async () => {
+  it('changed: an open team vault no longer hides the personal vault; a list covers both and a read names its vault', async () => {
     state.teamOpen = true;
     const listed = await outside('EntryList', LIST);
-    expect((listed.payload as { entries: { id: string }[] }).entries.map((e) => e.id)).toEqual(['t1']);
-    expect((await outside('EntryGetInfo', { id: 'p1' })).payload).toMatchObject({ code: 'ENTRY_ERROR' });
+    expect((listed.payload as { entries: { id: string }[] }).entries.map((e) => e.id)).toEqual(['p1', 't1']);
+    expect((await outside('EntryGetInfo', { id: 'p1' })).payload).toMatchObject({ code: 'VAULT_REQUIRED' });
+    expect((await outside('EntryGetInfo', { id: 'p1', vault: 'lin-mine' })).payload).toMatchObject({ id: 'p1', vault: { id: 'lin-mine', name: 'personal' } });
   });
 
-  it('a soft-lock reason left from the personal vault does not show while a team vault is open', async () => {
+  it('changed: a soft-lock reason shows for the vault it belongs to, while a team vault is open too', async () => {
     state.teamOpen = true;
     state.team.unlocked = false;
     state.personalLockReason = 'open_elsewhere';
-    expect((await own('EntryList', LIST)).payload).toEqual({ code: 'VAULT_LOCKED', message: 'Vault is locked' });
+    expect((await own('EntryList', LIST)).payload).toEqual({
+      code: 'VAULT_LOCKED',
+      message: 'Every open vault is locked: "personal", "Clinic". Ask the user to unlock one in Conduit.',
+    });
+    expect((await own('EntryGetInfo', { id: 'p1', vault: 'personal' })).payload).toEqual({ code: 'VAULT_LOCKED', message: OPEN_ELSEWHERE_MESSAGE, reason: 'open_elsewhere' });
   });
 
   it('has_conflict is always false in a team vault, even when the personal sync engine reports one', async () => {
     state.appSync.hasConflictForEntry = () => true;
     expect((await outside('EntryGetInfo', { id: 'p1' })).payload).toMatchObject({ has_conflict: true });
     state.teamOpen = true;
-    expect((await outside('EntryGetInfo', { id: 't1' })).payload).toMatchObject({ has_conflict: false });
+    expect((await outside('EntryGetInfo', { id: 't1', vault: 'Clinic' })).payload).toMatchObject({ has_conflict: false });
   });
 });

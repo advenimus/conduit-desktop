@@ -74,6 +74,7 @@ function fakeState(entries: FakeEntry[]) {
     mcpConnections: new Map(),
     getActiveVault: () => vault,
     currentVaultPath: '/vaults/work.conduit',
+    openVaults: { list: () => [], get: () => null },
     teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
     rdpManager: { get: () => undefined },

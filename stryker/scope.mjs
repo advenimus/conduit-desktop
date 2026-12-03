@@ -41,6 +41,9 @@ export const securityParts = [
   'electron/ipc/sign-out-flow.ts',
   'electron/ipc/startup-plan.ts',
   'electron/ipc/startup-attempts.ts',
+  'electron/ipc-server/vault-choice.ts',
+  'electron/ipc-server/vault-requests.ts',
+  'electron/ipc-server/request-vault.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

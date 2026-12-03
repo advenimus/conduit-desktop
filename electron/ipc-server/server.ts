@@ -19,7 +19,6 @@ import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import { GatewayConfigError, gatewayIdOf } from '../services/rdp/gateway-config.js';
 import { describeGateway } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
-import { gatewayInfo } from './gateway-info.js';
 import type { ImageFormat } from '../services/rdp/framebuffer.js';
 import { getSocketPath, isNamedPipe } from '../services/env-config.js';
 import {
@@ -34,13 +33,12 @@ import {
   parseReadScreenRequest,
   parseSendKeysRequest,
 } from './terminal-requests.js';
-import { hasConflict, lockedResponse, vaultFailure } from './vault-guard.js';
+import { lockedResponse, vaultFailure } from './vault-guard.js';
 import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
 import { handlerAsksItself, requestClass } from './request-classes.js';
 import { describeRequest } from './request-detail.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
-import { questionVaultOf } from '../services/question-vault.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
 import { runAsCaller } from '../services/request-caller.js';
 import { readSettings } from '../ipc/settings.js';
@@ -54,12 +52,14 @@ import { listConnections } from './connection-list.js';
 import { notifyRendererEntryChanged, resolveEntryId } from './entry-helpers.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
 import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/knowledge.js';
-import { knowledgeBlock } from '../services/knowledge/kb-query.js';
+import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
+import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
 import { updateArticle, type KbVault } from '../services/knowledge/kb-store.js';
-import { isHiddenEntry, isKbArticle } from '../services/knowledge/kb-model.js';
+import { isKbArticle } from '../services/knowledge/kb-model.js';
 import { agentDisplayName } from './agent-names.js';
-import { credentialGetResponse } from './credential-reveal.js';
 import { createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
+import type { ConduitVault } from '../services/vault/vault.js';
+import { chooseRequestVault, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
 import {
   openSessionsForEntry,
@@ -95,23 +95,25 @@ function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentit
   return !!agent && openedBy?.kind === 'external_agent' && openedBy.agent?.id === agent.id;
 }
 
-function entryName(state: AppState, entryId: string): string | null {
+function entryName(reached: Reached, entryId: string): string | null {
   try {
-    return (state.getActiveVault() as unknown as { getEntryMeta(id: string): { name: string } }).getEntryMeta(entryId).name || null;
+    return reached.unlocked()?.getEntryMeta(entryId).name || null;
   } catch {
     return null;
   }
 }
 
-function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null): ExternalAgentGateDeps {
+type Reached = RequestVault<ConduitVault>;
+
+function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached): ExternalAgentGateDeps {
   return {
     mode: () => savedExternalAgentMode(readSettings().external_agent_mode),
-    openVault: () => questionVaultOf(state),
-    lockedResponse: () => lockedResponse(state, NO_VAULT_FOR_EXTERNAL_AGENTS),
+    openVault: () => reached.question(),
+    lockedResponse: () => reached.locked(NO_VAULT_FOR_EXTERNAL_AGENTS),
     classOf: (request) => requestClass(request, { isOwnSession: (id) => sessionOpenedBy(state, id, agent) }),
     describe: (request, toolClass) => describeRequest(request, toolClass, {
       sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
-      entryName: (id) => entryName(state, id),
+      entryName: (id) => entryName(reached, id),
     }),
     asksItself: handlerAsksItself,
     queue: state.approvalQueue,
@@ -126,12 +128,16 @@ export async function handleRequest(
   /** Tells the caller its call waits for the user's answer. */
   waiting?: () => void,
 ): Promise<IpcResponse> {
-  return logRequest(request, actionLoggingFor(state, externalAgents), () => answerRequest(request, state, signal, waiting));
+  // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
+  const resolution = chooseRequestVault<ConduitVault>(request, state);
+  const reached = resolution.kind === 'reached' ? resolution.vault : null;
+  return logRequest(request, actionLoggingFor(state, externalAgents, reached), () => answerRequest(request, state, resolution, signal, waiting));
 }
 
 async function answerRequest(
   request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
   state: AppState,
+  resolution: VaultResolution<ConduitVault>,
   signal?: AbortSignal,
   waiting?: () => void,
 ): Promise<IpcResponse> {
@@ -160,12 +166,18 @@ async function answerRequest(
     return errorResponse('TIER_RESTRICTED', 'MCP access is not available on your plan');
   }
 
+  if (resolution.kind === 'refused') return resolution.response;
+  const reached = resolution.vault;
+  const mismatch = pairingRefusal(request, state, reached);
+  if (mismatch) return mismatch;
+
   const agent = parseAgentIdentity(request.agent);
   const gate = { caller, agentName: agentDisplayName(agent), connection: { stopped: signal, waiting } };
+  const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => dispatchRequest(r, state, agent, reached);
   return runAsCaller(caller, () =>
     runWithAgentClaims(request, state, agent, () =>
-      gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent), () =>
-        guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, (r) => dispatchRequest(r, state, agent)), { agent, signal }),
+      gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent, reached), () =>
+        guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, dispatch, reached), { agent, signal }, reached),
       ),
     ),
   );
@@ -175,8 +187,11 @@ async function dispatchRequest(
   request: { type: string; payload?: Record<string, unknown> },
   state: AppState,
   agent: AgentIdentity | null,
+  reached: Reached,
 ): Promise<IpcResponse> {
-  if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent);
+  if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
+  if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
+  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
   if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent);
   try {
     switch (request.type) {
@@ -271,109 +286,6 @@ async function dispatchRequest(
         }
       }
 
-      // ---- Credential operations ----
-
-      case 'CredentialList': {
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        try {
-          const credentials = state.getActiveVault().listCredentials();
-          const list = credentials.map((c) => ({
-            id: c.id,
-            name: c.name,
-            username: c.username,
-            has_password: true,
-            has_private_key: false,
-            domain: c.domain,
-            tags: c.tags,
-            credential_type: c.credential_type ?? null,
-            created_at: c.created_at,
-            updated_at: c.created_at,
-          }));
-          return successResponse(list);
-        } catch (e) {
-          return vaultFailure('VAULT_ERROR', e);
-        }
-      }
-
-      case 'CredentialGet': {
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        return credentialGetResponse(request.payload ?? {}, state, agent);
-      }
-
-      case 'CredentialCreate': {
-        const { name, username, password, domain, private_key, totp_secret, tags, credential_type, public_key, fingerprint, totp_issuer, totp_label, totp_algorithm, totp_digits, totp_period, ssh_auth_method } = request.payload as {
-          name: string;
-          username: string | null;
-          password: string | null;
-          domain: string | null;
-          private_key: string | null;
-          totp_secret?: string | null;
-          tags: string[];
-          credential_type?: string | null;
-          public_key?: string | null;
-          fingerprint?: string | null;
-          totp_issuer?: string | null;
-          totp_label?: string | null;
-          totp_algorithm?: string | null;
-          totp_digits?: number | null;
-          totp_period?: number | null;
-          ssh_auth_method?: string | null;
-        };
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        try {
-          const config: Record<string, unknown> = {};
-          if (public_key) config.public_key = public_key;
-          if (fingerprint) config.fingerprint = fingerprint;
-          if (totp_issuer) config.totp_issuer = totp_issuer;
-          if (totp_label) config.totp_label = totp_label;
-          if (totp_algorithm) config.totp_algorithm = totp_algorithm;
-          if (totp_digits) config.totp_digits = totp_digits;
-          if (totp_period) config.totp_period = totp_period;
-          if (ssh_auth_method) config.ssh_auth_method = ssh_auth_method;
-
-          const vault = state.getActiveVault();
-          const cred = vault.runNonInteractive(() => vault.createCredential({
-            name,
-            username,
-            password,
-            domain,
-            private_key,
-            totp_secret,
-            tags,
-            credential_type: credential_type ?? null,
-            config: Object.keys(config).length > 0 ? config : undefined,
-          }));
-          return successResponse({
-            id: cred.id,
-            name: cred.name,
-            credential_type: cred.credential_type ?? null,
-            created_at: cred.created_at,
-          });
-        } catch (e) {
-          return vaultFailure('VAULT_ERROR', e);
-        }
-      }
-
-      case 'CredentialDelete': {
-        const { id } = request.payload as { id: string };
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        try {
-          const vault = state.getActiveVault();
-          vault.runNonInteractive(() => vault.deleteCredential(id));
-          return successResponse({ success: true });
-        } catch (e) {
-          return vaultFailure('VAULT_ERROR', e);
-        }
-      }
-
       // ---- Connection operations ----
 
       case 'ConnectionList': {
@@ -402,10 +314,9 @@ async function dispatchRequest(
 
             if (credential_id) {
               // Resolve credential from vault
-              if (!state.getActiveVault().isUnlocked()) {
-                return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-              }
-              const cred = state.getActiveVault().getCredential(credential_id);
+              const credVault = reached.unlocked();
+              if (!credVault) return reached.locked('Vault is locked. Unlock it in the Conduit app first.');
+              const cred = credVault.getCredential(credential_id);
               if (!cred) {
                 return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${credential_id}`);
               }
@@ -425,7 +336,7 @@ async function dispatchRequest(
               port: port ?? 22,
               auth,
               name: `SSH ${host}`,
-              origin: originOf(state, null, externalAgent(agent)),
+              origin: { vault: reached.ref(), entryId: null, openedBy: externalAgent(agent) },
             });
             return successResponse(result);
           } catch (e) {
@@ -440,10 +351,9 @@ async function dispatchRequest(
             let rdpDomain: string | undefined;
 
             if (credential_id) {
-              if (!state.getActiveVault().isUnlocked()) {
-                return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-              }
-              const cred = state.getActiveVault().getCredential(credential_id);
+              const credVault = reached.unlocked();
+              if (!credVault) return reached.locked('Vault is locked. Unlock it in the Conduit app first.');
+              const cred = credVault.getCredential(credential_id);
               if (!cred) {
                 return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${credential_id}`);
               }
@@ -467,7 +377,7 @@ async function dispatchRequest(
               skipCertVerification: true,
             };
 
-            const result = await openRdpSession(state, { config, name: `RDP ${host}`, origin: originOf(state, null, externalAgent(agent)) });
+            const result = await openRdpSession(state, { config, name: `RDP ${host}`, origin: { vault: reached.ref(), entryId: null, openedBy: externalAgent(agent) } });
             return successResponse(result);
           } catch (e) {
             return errorResponse('RDP_ERROR', String(e));
@@ -480,10 +390,9 @@ async function dispatchRequest(
             let vncUsername: string | undefined;
 
             if (credential_id) {
-              if (!state.getActiveVault().isUnlocked()) {
-                return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-              }
-              const cred = state.getActiveVault().getCredential(credential_id);
+              const credVault = reached.unlocked();
+              if (!credVault) return reached.locked('Vault is locked. Unlock it in the Conduit app first.');
+              const cred = credVault.getCredential(credential_id);
               if (!cred) {
                 return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${credential_id}`);
               }
@@ -503,7 +412,7 @@ async function dispatchRequest(
               password: vncPassword,
               username: vncUsername,
               name: `VNC ${host}`,
-              origin: originOf(state, null, externalAgent(agent)),
+              origin: { vault: reached.ref(), entryId: null, openedBy: externalAgent(agent) },
             });
             return successResponse(result);
           } catch (e) {
@@ -1392,10 +1301,8 @@ async function dispatchRequest(
 
       case 'CommandExecute': {
         const { entry_id, timeout_ms } = request.payload as { entry_id: string; timeout_ms: number };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
+        const vault = reached.unlocked();
+        if (!vault) return reached.locked('Vault is locked');
 
         try {
           const entry = vault.getEntry(entry_id);
@@ -1435,7 +1342,7 @@ async function dispatchRequest(
           }
 
           const sessionId = `mcp-cmd-${randomUUID()}`;
-          state.mcpConnections.register(commandSessionRecord(sessionId, entry.name, originOf(state, entry_id, externalAgent(agent))));
+          state.mcpConnections.register(commandSessionRecord(sessionId, entry.name, { vault: reached.ref(), entryId: entry_id, openedBy: externalAgent(agent) }));
           try {
             const session = state.commandExecutor.execute(sessionId, config, credential);
 
@@ -1489,43 +1396,6 @@ async function dispatchRequest(
 
       // ---- Entry operations ----
 
-      case 'EntryGetInfo': {
-        const { id, include_notes } = request.payload as { id: string; include_notes?: boolean };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const entry = vault.getEntryMeta(resolvedId);
-          const result: Record<string, unknown> = {
-            id: entry.id,
-            name: entry.name,
-            entry_type: entry.entry_type,
-            host: entry.host ?? null,
-            port: entry.port ?? null,
-            tags: entry.tags ?? [],
-            folder_id: entry.folder_id ?? null,
-            is_favorite: entry.is_favorite ?? false,
-            credential_id: entry.credential_id ?? null,
-            username: entry.username ?? null,
-            domain: entry.domain ?? null,
-            created_at: entry.created_at,
-            updated_at: entry.updated_at,
-            has_conflict: hasConflict(state, entry.id),
-            ...gatewayInfo(vault, entry),
-          };
-          if (include_notes) {
-            result.notes = entry.notes ?? '';
-          }
-          if (!isHiddenEntry(entry)) result.knowledge = knowledgeBlock(vault as unknown as KbVault, entry);
-          return successResponse(result);
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
       case 'EntryGetDocument': {
         const { id } = request.payload as { id: string };
         const vault = state.getActiveVault();
@@ -1548,28 +1418,6 @@ async function dispatchRequest(
             tags: entry.tags ?? [],
             created_at: entry.created_at,
             updated_at: entry.updated_at,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'EntryUpdateNotes': {
-        const { id, notes } = request.payload as { id: string; notes: string };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const { entry: updated, converted } = vault.runNonInteractive(() => updateWithSecrets(vault, resolvedId, { notes }));
-          notifyRendererEntryChanged();
-          return successResponse({
-            id: updated.id,
-            name: updated.name,
-            updated_at: updated.updated_at,
-            secrets_encrypted: converted,
           });
         } catch (e) {
           return vaultFailure('ENTRY_ERROR', e);
@@ -1654,166 +1502,6 @@ async function dispatchRequest(
           });
         } catch (e) {
           return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'EntryList': {
-        const { entry_type, folder_id, tags, limit } = request.payload as {
-          entry_type: string | null;
-          folder_id: string | null;
-          tags: string[] | null;
-          limit: number | null;
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          // Knowledge articles and embedded secrets have their own tools.
-          let entries = vault.listEntries().filter((e) => !isHiddenEntry(e));
-          if (entry_type) {
-            entries = entries.filter((e) => e.entry_type === entry_type);
-          }
-          if (folder_id !== null && folder_id !== undefined) {
-            entries = entries.filter((e) => (e.folder_id ?? null) === folder_id);
-          }
-          if (tags && tags.length > 0) {
-            entries = entries.filter((e) => {
-              const entryTags = e.tags ?? [];
-              return tags.every((t) => entryTags.includes(t));
-            });
-          }
-          if (limit && limit > 0) {
-            entries = entries.slice(0, limit);
-          }
-
-          return successResponse({
-            entries: entries.map((e) => ({
-              id: e.id,
-              name: e.name,
-              entry_type: e.entry_type,
-              host: e.host ?? null,
-              port: e.port ?? null,
-              folder_id: e.folder_id ?? null,
-              tags: e.tags ?? [],
-              is_favorite: e.is_favorite ?? false,
-              created_at: e.created_at,
-              updated_at: e.updated_at,
-            })),
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'EntrySearch': {
-        const { query, entry_type, limit } = request.payload as {
-          query: string;
-          entry_type: string | null;
-          limit: number | null;
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const needle = (query ?? '').toLowerCase().trim();
-          if (!needle) {
-            return successResponse({ entries: [] });
-          }
-
-          // Knowledge articles and embedded secrets have their own tools.
-          let entries = vault.listEntries().filter((e) => !isHiddenEntry(e));
-          if (entry_type) {
-            entries = entries.filter((e) => e.entry_type === entry_type);
-          }
-
-          const matches = entries.filter((e) => {
-            const name = (e.name ?? '').toLowerCase();
-            const host = (e.host ?? '').toLowerCase();
-            return name.includes(needle) || host.includes(needle);
-          });
-
-          const capped = limit && limit > 0 ? matches.slice(0, limit) : matches.slice(0, 50);
-
-          return successResponse({
-            entries: capped.map((e) => ({
-              id: e.id,
-              name: e.name,
-              entry_type: e.entry_type,
-              host: e.host ?? null,
-              port: e.port ?? null,
-              folder_id: e.folder_id ?? null,
-              tags: e.tags ?? [],
-            })),
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'SshKeyGenerate': {
-        const { name, type, bits, curve, comment, tags } = request.payload as {
-          name: string;
-          type: 'ed25519' | 'rsa' | 'ecdsa';
-          bits: number | null;
-          curve: string | null;
-          comment: string | null;
-          tags: string[];
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const ssh2 = await import('ssh2');
-          const opts: Record<string, unknown> = {};
-          if (comment) opts.comment = comment;
-          if (type === 'rsa') {
-            opts.bits = bits === 2048 ? 2048 : 4096;
-          } else if (type === 'ecdsa') {
-            const c = curve ?? 'P-256';
-            opts.bits = c === 'P-521' ? 521 : c === 'P-384' ? 384 : 256;
-          }
-          const keyPair = ssh2.utils.generateKeyPairSync(type, opts);
-
-          // Compute SHA-256 fingerprint
-          const parts = keyPair.public.trim().split(/\s+/);
-          let fingerprint = '';
-          if (parts.length >= 2) {
-            const keyData = Buffer.from(parts[1], 'base64');
-            const hash = (await import('node:crypto')).createHash('sha256').update(keyData).digest('base64');
-            fingerprint = `SHA256:${hash.replace(/=+$/, '')}`;
-          }
-
-          // Store as a credential. private_key is passed at top level so the
-          // vault encrypts it at rest; public_key + fingerprint go in config (clear).
-          const credential = vault.runNonInteractive(() => vault.createEntry({
-            name,
-            entry_type: 'credential',
-            credential_type: 'ssh_key',
-            private_key: keyPair.private,
-            config: {
-              public_key: keyPair.public,
-              fingerprint,
-            },
-            tags: tags ?? [],
-          }));
-          notifyRendererEntryChanged();
-
-          return successResponse({
-            credential_id: credential.id,
-            name: credential.name,
-            type,
-            fingerprint,
-            public_key: keyPair.public,
-            // Private key intentionally omitted — fetch via credential_read with approval.
-          });
-        } catch (e) {
-          return errorResponse('SSH_KEYGEN_ERROR', String(e));
         }
       }
 

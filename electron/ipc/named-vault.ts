@@ -5,7 +5,7 @@
  */
 
 import { logAudit, type AuditEvent } from '../services/audit.js';
-import type { OpenVaultKind } from '../services/open-vaults.js';
+import { isUsable, type OpenVaultKind } from '../services/open-vaults.js';
 import type { AppState } from '../services/state.js';
 import { VAULT_NOT_OPEN_MESSAGE } from './manual-session.js';
 
@@ -41,7 +41,7 @@ export interface VaultForState<V> extends NamedVaultState<V> {
 
 function openAndUnlocked<V extends { isUnlocked(): boolean }>(state: NamedVaultState<V>, vaultId: string): Registered<V> | null {
   const open = state.openVaults.get(vaultId);
-  return open !== null && open.lockReason === null && open.vault.isUnlocked() ? open : null;
+  return open !== null && isUsable(open) ? open : null;
 }
 
 export function namedVault<V extends { isUnlocked(): boolean }>(state: NamedVaultState<V>, vaultId: unknown): NamedVault<V> {

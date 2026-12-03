@@ -13,6 +13,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mayAskBeforeTyping } from './secret-typing-wait.js';
+import { vaultArg } from './tools/vault-param.js';
 
 // ---------- IPC Protocol Types ----------
 
@@ -23,14 +24,14 @@ export type IpcRequest =
   | { type: 'TerminalSendKeys'; payload: { session_id: string; data: number[]; wait_ms: number; idle_ms?: number } }
   | { type: 'TerminalReadScreen'; payload: { session_id: string; lines: number } }
   | { type: 'LocalShellCreate'; payload: { shell_type: string | null; working_directory: string | null } }
-  | { type: 'CredentialList'; payload: Record<string, never> }
-  | { type: 'CredentialGet'; payload: { id: string; reveal?: boolean; purpose?: string } }
-  | { type: 'CredentialCreate'; payload: { name: string; username: string | null; password: string | null; domain: string | null; private_key: string | null; tags: string[]; credential_type?: string | null; public_key?: string | null; fingerprint?: string | null; totp_secret?: string | null; totp_issuer?: string | null; totp_label?: string | null } }
-  | { type: 'CredentialDelete'; payload: { id: string } }
+  | { type: 'CredentialList'; payload: VaultField }
+  | { type: 'CredentialGet'; payload: { id: string; reveal?: boolean; purpose?: string } & VaultField }
+  | { type: 'CredentialCreate'; payload: { name: string; username: string | null; password: string | null; domain: string | null; private_key: string | null; tags: string[]; credential_type?: string | null; public_key?: string | null; fingerprint?: string | null; totp_secret?: string | null; totp_issuer?: string | null; totp_label?: string | null } & VaultField }
+  | { type: 'CredentialDelete'; payload: { id: string } & VaultField }
   | { type: SecretRequestType; payload: Record<string, unknown> }
   | { type: KbRequestType; payload: Record<string, unknown> }
   | { type: 'ConnectionList'; payload: Record<string, never> }
-  | { type: 'ConnectionOpen'; payload: { connection_type: string; host: string; port: number; credential_id: string | null; username: string | null; password: string | null; ssh_auth_method?: string | null } }
+  | { type: 'ConnectionOpen'; payload: { connection_type: string; host: string; port: number; credential_id: string | null; username: string | null; password: string | null; ssh_auth_method?: string | null } & VaultField }
   | { type: 'ConnectionOpenEntry'; payload: { entry_id: string; ssh_auth_method: string | null } }
   | { type: 'ConnectionClose'; payload: { id: string } }
   | { type: 'RdpScreenshot'; payload: { connection_id: string; format: string; quality: number; region: [number, number, number, number] | null; max_width: number | null } }
@@ -75,16 +76,25 @@ export type IpcRequest =
   | { type: 'WebSessionGoBack'; payload: { session_id: string } }
   | { type: 'WebSessionGoForward'; payload: { session_id: string } }
   | { type: 'WebSessionReload'; payload: { session_id: string } }
-  | { type: 'CommandExecute'; payload: { entry_id: string; timeout_ms: number } }
-  | { type: 'EntryGetInfo'; payload: { id: string; include_notes: boolean } }
+  | { type: 'CommandExecute'; payload: { entry_id: string; timeout_ms: number } & VaultField }
+  | { type: 'EntryGetInfo'; payload: { id: string; include_notes: boolean } & VaultField }
   | { type: 'EntryGetDocument'; payload: { id: string } }
-  | { type: 'EntryUpdateNotes'; payload: { id: string; notes: string } }
+  | { type: 'EntryUpdateNotes'; payload: { id: string; notes: string } & VaultField }
   | { type: 'DocumentCreate'; payload: { name: string; content: string; folder_id: string | null; tags: string[] } }
   | { type: 'DocumentUpdate'; payload: { id: string; content: string; name: string | null } }
-  | { type: 'EntryList'; payload: { entry_type: string | null; folder_id: string | null; tags: string[] | null; limit: number | null } }
-  | { type: 'EntrySearch'; payload: { query: string; entry_type: string | null; limit: number | null } }
-  | { type: 'SshKeyGenerate'; payload: { name: string; type: 'ed25519' | 'rsa' | 'ecdsa'; bits: number | null; curve: string | null; comment: string | null; tags: string[] } }
+  | { type: 'EntryList'; payload: { entry_type: string | null; folder_id: string | null; tags: string[] | null; limit: number | null } & VaultField }
+  | { type: 'EntrySearch'; payload: { query: string; entry_type: string | null; limit: number | null } & VaultField }
+  | { type: 'SshKeyGenerate'; payload: { name: string; type: 'ed25519' | 'rsa' | 'ecdsa'; bits: number | null; curve: string | null; comment: string | null; tags: string[] } & VaultField }
   | { type: 'GetTierInfo'; payload: Record<string, never> };
+
+/** The open vault a request acts in, by id or name, when the agent named one. */
+type VaultField = { vault?: unknown };
+
+/** Entries of a list or search, and the open vaults it skipped because they are locked. */
+export interface ListedEntries {
+  entries: Record<string, unknown>[];
+  skipped_vaults: unknown[];
+}
 
 /**
  * Sent with every request so the app can tell agents apart: each CLI agent runs its own MCP
@@ -337,13 +347,17 @@ export class ConduitClient {
 
   // ---------- Credential operations ----------
 
-  async credentialList(): Promise<Record<string, unknown>[]> {
+  /** Older apps answer with the bare array; newer ones add the open vaults they skipped. */
+  async credentialList(vault?: unknown): Promise<{ credentials: Record<string, unknown>[]; skipped_vaults: unknown[] }> {
     const response = await this.sendRequest({
       type: 'CredentialList',
-      payload: {},
+      payload: vaultArg({ vault }),
     });
-    // Response is the array directly
-    return response as unknown as Record<string, unknown>[];
+    if (Array.isArray(response)) return { credentials: response as Record<string, unknown>[], skipped_vaults: [] };
+    return {
+      credentials: (response.credentials as Record<string, unknown>[]) ?? [],
+      skipped_vaults: (response.skipped_vaults as unknown[]) ?? [],
+    };
   }
 
   async kbRequest(type: KbRequestType, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -356,9 +370,9 @@ export class ConduitClient {
   }
 
   /** With reveal, the app asks the user and answers only once they do, however long that takes. */
-  async credentialGet(id: string, reveal?: { purpose: string }): Promise<Record<string, unknown>> {
-    if (!reveal) return this.sendRequest({ type: 'CredentialGet', payload: { id } });
-    return this.sendRequestWithTimeout({ type: 'CredentialGet', payload: { id, reveal: true, purpose: reveal.purpose } }, null);
+  async credentialGet(id: string, reveal?: { purpose: string }, vault?: unknown): Promise<Record<string, unknown>> {
+    if (!reveal) return this.sendRequest({ type: 'CredentialGet', payload: { id, ...vaultArg({ vault }) } });
+    return this.sendRequestWithTimeout({ type: 'CredentialGet', payload: { id, reveal: true, purpose: reveal.purpose, ...vaultArg({ vault }) } }, null);
   }
 
   async credentialCreate(
@@ -374,6 +388,7 @@ export class ConduitClient {
     totpSecret: string | null = null,
     totpIssuer: string | null = null,
     totpLabel: string | null = null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'CredentialCreate',
@@ -390,14 +405,15 @@ export class ConduitClient {
         totp_secret: totpSecret,
         totp_issuer: totpIssuer,
         totp_label: totpLabel,
+        ...vaultArg({ vault }),
       },
     });
   }
 
-  async credentialDelete(id: string): Promise<void> {
-    await this.sendRequest({
+  async credentialDelete(id: string, vault?: unknown): Promise<Record<string, unknown>> {
+    return this.sendRequest({
       type: 'CredentialDelete',
-      payload: { id },
+      payload: { id, ...vaultArg({ vault }) },
     });
   }
 
@@ -433,10 +449,11 @@ export class ConduitClient {
     username: string | null = null,
     password: string | null = null,
     sshAuthMethod: string | null = null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'ConnectionOpen',
-      payload: { connection_type: connectionType, host, port, credential_id: credentialId, username, password, ssh_auth_method: sshAuthMethod },
+      payload: { connection_type: connectionType, host, port, credential_id: credentialId, username, password, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) },
     });
   }
 
@@ -880,19 +897,19 @@ export class ConduitClient {
 
   // ---------- Command operations ----------
 
-  async commandExecute(entryId: string, timeoutMs: number): Promise<Record<string, unknown>> {
+  async commandExecute(entryId: string, timeoutMs: number, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'CommandExecute',
-      payload: { entry_id: entryId, timeout_ms: timeoutMs },
+      payload: { entry_id: entryId, timeout_ms: timeoutMs, ...vaultArg({ vault }) },
     });
   }
 
   // ---------- Entry operations ----------
 
-  async entryGetInfo(id: string, includeNotes?: boolean): Promise<Record<string, unknown>> {
+  async entryGetInfo(id: string, includeNotes?: boolean, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'EntryGetInfo',
-      payload: { id, include_notes: includeNotes ?? false },
+      payload: { id, include_notes: includeNotes ?? false, ...vaultArg({ vault }) },
     });
   }
 
@@ -903,10 +920,10 @@ export class ConduitClient {
     });
   }
 
-  async entryUpdateNotes(id: string, notes: string): Promise<Record<string, unknown>> {
+  async entryUpdateNotes(id: string, notes: string, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'EntryUpdateNotes',
-      payload: { id, notes },
+      payload: { id, notes, ...vaultArg({ vault }) },
     });
   }
 
@@ -938,24 +955,26 @@ export class ConduitClient {
     folderId: string | null = null,
     tags: string[] | null = null,
     limit: number | null = null,
-  ): Promise<Record<string, unknown>[]> {
+    vault?: unknown,
+  ): Promise<ListedEntries> {
     const response = await this.sendRequest({
       type: 'EntryList',
-      payload: { entry_type: entryType, folder_id: folderId, tags, limit },
+      payload: { entry_type: entryType, folder_id: folderId, tags, limit, ...vaultArg({ vault }) },
     });
-    return (response.entries as Record<string, unknown>[]) ?? [];
+    return listedEntries(response);
   }
 
   async entrySearch(
     query: string,
     entryType: string | null = null,
     limit: number | null = null,
-  ): Promise<Record<string, unknown>[]> {
+    vault?: unknown,
+  ): Promise<ListedEntries> {
     const response = await this.sendRequest({
       type: 'EntrySearch',
-      payload: { query, entry_type: entryType, limit },
+      payload: { query, entry_type: entryType, limit, ...vaultArg({ vault }) },
     });
-    return (response.entries as Record<string, unknown>[]) ?? [];
+    return listedEntries(response);
   }
 
   async sshKeyGenerate(
@@ -965,10 +984,18 @@ export class ConduitClient {
     curve: string | null = null,
     comment: string | null = null,
     tags: string[] = [],
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'SshKeyGenerate',
-      payload: { name, type, bits, curve, comment, tags },
+      payload: { name, type, bits, curve, comment, tags, ...vaultArg({ vault }) },
     });
   }
+}
+
+function listedEntries(response: Record<string, unknown>): ListedEntries {
+  return {
+    entries: (response.entries as Record<string, unknown>[]) ?? [],
+    skipped_vaults: (response.skipped_vaults as unknown[]) ?? [],
+  };
 }

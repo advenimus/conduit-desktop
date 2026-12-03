@@ -33,7 +33,7 @@ describe('entry_edit_notes', () => {
       entry_id: 'e1',
       edits: [{ old_string: 'port: 22', new_string: 'port: 2222' }],
     })) as Record<string, unknown>;
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: [SECRET_1]\nport: 2222\n');
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: [SECRET_1]\nport: 2222\n', undefined);
     expect(out).toMatchObject({ id: 'e1', replacements: 1 });
   });
 
@@ -43,7 +43,7 @@ describe('entry_edit_notes', () => {
       entry_id: 'e1',
       edits: [{ old_string: 'root: [SECRET_1]', new_string: 'root (sudo): [SECRET_1]' }],
     });
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot (sudo): [SECRET_1]\nport: 22\n');
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot (sudo): [SECRET_1]\nport: 22\n', undefined);
   });
 
   it('writes nothing when an edit fails', async () => {
@@ -57,7 +57,7 @@ describe('entry_edit_notes', () => {
   it('works on an entry with no notes yet', async () => {
     const { client, entryUpdateNotesFn } = makeClient(null);
     await entryEditNotes(client, { entry_id: 'e1', edits: [{ old_string: '', new_string: '# Server' }] });
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '# Server');
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '# Server', undefined);
   });
 
   it('rejects a missing or malformed edits list', async () => {
@@ -73,7 +73,7 @@ describe('entry_update_notes', () => {
   it('sends the notes with their tokens for the app to restore', async () => {
     const { client, entryUpdateNotesFn } = makeClient(NOTES);
     await entryUpdateNotes(client, { entry_id: 'e1', notes: '## Access\nroot: [SECRET_1]\n' });
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: [SECRET_1]\n');
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: [SECRET_1]\n', undefined);
   });
 
   it('refuses notes that are not a string', async () => {

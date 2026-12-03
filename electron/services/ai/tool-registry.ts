@@ -9,6 +9,7 @@
 
 import type { AppState } from '../state.js';
 import { KB_AND_SECRET_TOOLS } from './tool-registry-kb.js';
+import { EVERY_VAULT_NOTE, LIST_VAULT_PARAM, ONE_VAULT_NOTE, VAULT_PARAM } from './tool-registry-vault.js';
 
 // ── Registry types ──────────────────────────────────────────────────────────
 
@@ -124,10 +125,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     description:
       'Open a new connection (SSH, RDP, or VNC) by specifying host/port/credentials manually. ' +
       'To open a saved vault connection, prefer connection_open_entry, which resolves host, port, ' +
-      'and credentials from the entry by its entry_id.',
+      'and credentials from the entry by its entry_id.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         connection_type: { type: 'string', description: 'Connection type: ssh, rdp, vnc' },
         host: { type: 'string', description: 'Host to connect to' },
         port: { type: 'number', description: 'Port (default depends on type: SSH=22, RDP=3389, VNC=5900)' },
@@ -177,16 +179,17 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'credential_list',
-    description: 'List all stored credentials (metadata only, no secrets)',
-    parameters: { type: 'object', properties: {}, required: [] },
+    description: 'List all stored credentials (metadata only, no secrets).' + EVERY_VAULT_NOTE,
+    parameters: { type: 'object', properties: { vault: LIST_VAULT_PARAM }, required: [] },
     ipcType: 'CredentialList',
   },
   {
     name: 'credential_create',
-    description: 'Store a new credential',
+    description: 'Store a new credential.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         name: { type: 'string', description: 'Credential name' },
         username: { type: 'string', description: 'Username' },
         password: { type: 'string', description: 'Password (encrypted at rest)' },
@@ -203,10 +206,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     name: 'credential_read',
     description:
       'Read a credential without its secret values. Returns password_ref (and totp_ref): put the ref in a typing tool and Conduit types the value. ' +
-      'reveal: true asks the user to Allow or Deny showing the plain value.',
+      'reveal: true asks the user to Allow or Deny showing the plain value.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         credential_id: { type: 'string', description: 'UUID of the credential' },
         reveal: { type: 'boolean', description: 'Ask the user to show the plain password and private key (default false)' },
         purpose: { type: 'string', description: 'Why you need the plain value. Required with reveal.' },
@@ -218,10 +222,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'credential_delete',
-    description: 'Delete a credential',
+    description: 'Delete a credential.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         credential_id: { type: 'string', description: 'UUID of the credential to delete' },
       },
       required: ['credential_id'],
@@ -739,10 +744,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
 
   {
     name: 'entry_info',
-    description: 'Get metadata for any vault entry (connection, document, command). Optionally include notes, with !!secret!! values shown as [SECRET_n] tokens.',
+    description: 'Get metadata for any vault entry (connection, document, command). Optionally include notes, with !!secret!! values shown as [SECRET_n] tokens.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the entry' },
         include_notes: { type: 'boolean', description: 'Include the entry notes field (secrets shown as [SECRET_n] tokens). Default: false' },
       },
@@ -766,10 +772,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'entry_update_notes',
-    description: 'Replace all of the markdown notes on any vault entry. To change only part of the notes, use entry_edit_notes. Keep [SECRET_n] tokens to keep those secrets. IMPORTANT: Always show the user what you plan to write and get their approval before calling this tool.',
+    description: 'Replace all of the markdown notes on any vault entry. To change only part of the notes, use entry_edit_notes. Keep [SECRET_n] tokens to keep those secrets. IMPORTANT: Always show the user what you plan to write and get their approval before calling this tool.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the entry to update' },
         notes: { type: 'string', description: 'New markdown notes content (replaces existing notes)' },
       },
@@ -781,10 +788,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   {
     // Runs inside the MCP process (find-and-replace plus secret tokens), so no ipcType.
     name: 'entry_edit_notes',
-    description: 'Change part of the markdown notes on any vault entry without rewriting the rest. Each edit swaps an exact old_string (must match once unless replace_all) for new_string; edits apply in order and all succeed or none are saved. Keep or copy [SECRET_n] tokens to keep those secrets. IMPORTANT: Always show the user each change and get their approval before calling this tool.',
+    description: 'Change part of the markdown notes on any vault entry without rewriting the rest. Each edit swaps an exact old_string (must match once unless replace_all) for new_string; edits apply in order and all succeed or none are saved. Keep or copy [SECRET_n] tokens to keep those secrets. IMPORTANT: Always show the user each change and get their approval before calling this tool.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         entry_id: { type: 'string', description: 'UUID of the entry to update' },
         edits: {
           type: 'array',
@@ -836,10 +844,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'entry_list',
-    description: 'List vault entries, optionally filtered by entry_type, folder_id, or tags. Returns metadata only.',
+    description: 'List vault entries, optionally filtered by entry_type, folder_id, or tags. Returns metadata only.' + EVERY_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: LIST_VAULT_PARAM,
         entry_type: { type: 'string', description: 'Filter by entry type: "ssh", "rdp", "vnc", "web", "credential", "document", "command"' },
         folder_id: { type: 'string', description: 'Filter to entries inside this folder UUID' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Filter to entries that have ALL of these tags' },
@@ -852,10 +861,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'entry_search',
-    description: 'Search vault entries by name or host (case-insensitive substring match). Returns metadata only.',
+    description: 'Search vault entries by name or host (case-insensitive substring match). Returns metadata only.' + EVERY_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: LIST_VAULT_PARAM,
         query: { type: 'string', description: 'Search query (matches name and host substrings)' },
         entry_type: { type: 'string', description: 'Optional filter by entry type' },
         limit: { type: 'number', description: 'Maximum number of results (default: 50)' },
@@ -867,10 +877,11 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   },
   {
     name: 'ssh_key_generate',
-    description: 'Generate a new SSH key pair and store it as a credential in the vault. Returns the credential_id, fingerprint, and public key. The private key stays encrypted in the vault and is NOT returned by this tool.',
+    description: 'Generate a new SSH key pair and store it as a credential in the vault. Returns the credential_id, fingerprint, and public key. The private key stays encrypted in the vault and is NOT returned by this tool.' + ONE_VAULT_NOTE,
     parameters: {
       type: 'object',
       properties: {
+        vault: VAULT_PARAM,
         name: { type: 'string', description: 'Credential name shown in the vault' },
         type: { type: 'string', description: 'Key type: "ed25519" (recommended), "rsa", or "ecdsa"' },
         bits: { type: 'number', description: 'For RSA: 2048 or 4096 (default 4096)' },

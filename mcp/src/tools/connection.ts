@@ -5,6 +5,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { VAULT_PARAM } from './vault-param.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
 import { invalidateRdpScale } from './rdp.js';
 import { invalidateVncScale } from './vnc.js';
@@ -76,6 +77,10 @@ export function connectionOpenDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: {
+          ...VAULT_PARAM,
+          description: `The vault the credential_id or a ref in username or password comes from. ${VAULT_PARAM.description}`,
+        },
         connection_type: {
           type: 'string',
           description: 'Connection type: ssh, rdp, vnc',
@@ -125,6 +130,7 @@ export async function connectionOpen(
     password?: string;
     name?: string;
     ssh_auth_method?: string;
+    vault?: unknown;
   },
 ): Promise<unknown> {
   // Determine default port based on connection type
@@ -151,6 +157,7 @@ export async function connectionOpen(
     args.username ?? null,
     args.password ?? null,
     args.ssh_auth_method ?? null,
+    args.vault,
   );
 
   return {

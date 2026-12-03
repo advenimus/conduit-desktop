@@ -786,6 +786,55 @@ async function knowledgeTeam(ctx) {
   ctx.step('k2b opened the team vault: the article sits under its asset and the chip decrypts');
 }
 
+/** The error code of a refused tool call, or null when it ran. */
+function errorCode(res) {
+  return res.isError ? res.data?.code ?? res.text : null;
+}
+
+/** Two personal vaults open on one device: an agent names each, and a missing or wrong vault is refused. */
+async function twoVaults(ctx) {
+  const { flows, ui } = ctx;
+  const user = await ctx.createUser('free');
+  const [device] = await signedInDevices(ctx, user, ['v2']);
+  const firstPath = await createSharedVault(ctx, device, 'McpFirst.conduit');
+  const first = await flows.addEntry(device, { name: 'first-web-01', host: '10.91.0.1' });
+  const secondPath = path.join(ctx.cloudDir, 'McpSecond.conduit');
+  await ui.invoke(device, 'vault_create', { filePath: secondPath, masterPassword: PASSWORD });
+  const second = await flows.addEntry(device, { name: 'second-web-01', host: '10.91.0.2' });
+  const report = await ui.invoke(device, 'open_vaults_list');
+  const idOf = (p) => report.vaults.find((v) => v.path === p)?.id;
+  const [firstId, secondId] = [idOf(firstPath), idOf(secondPath)];
+  ctx.check(!!firstId && !!secondId && firstId !== secondId, `the device holds both vaults open: ${JSON.stringify(report.vaults.map((v) => v.path))}`);
+  const FIRST = { id: firstId, name: 'McpFirst' };
+  const SECOND = { id: secondId, name: 'McpSecond' };
+  const mcp = await trackedMcp(ctx, device);
+
+  const found = await mcp.call('entry_search', { query: 'web-01' });
+  ctx.checkEqual(found.entries.map((e) => [e.name, e.vault]).sort(), [['first-web-01', FIRST], ['second-web-01', SECOND]], 'a search with no vault covers both vaults, each hit naming its vault');
+  ctx.checkEqual(found.skipped_vaults, [], 'no open vault was skipped');
+
+  ctx.checkEqual((await mcp.call('entry_info', { entry_id: first.id, vault: firstId })).vault, FIRST, 'entry_info names the vault by id');
+  ctx.checkEqual((await mcp.call('entry_info', { entry_id: second.id, vault: 'McpSecond' })).name, 'second-web-01', 'entry_info names the vault by name');
+  ctx.step('the agent read an entry of each vault by naming it');
+
+  const missing = await mcp.callRaw('entry_info', { entry_id: first.id });
+  ctx.checkEqual(errorCode(missing), 'VAULT_REQUIRED', 'leaving out vault with two vaults open is refused');
+  ctx.check(missing.text.includes(firstId) && missing.text.includes(secondId), `the refusal lists both open vaults: ${missing.text.slice(0, 300)}`);
+  ctx.checkEqual(errorCode(await mcp.callRaw('entry_info', { entry_id: first.id, vault: secondId })), 'NOT_FOUND', 'an entry of the other vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('entry_info', { entry_id: first.id, vault: 'No such vault' })), 'VAULT_NOT_OPEN', 'a vault that is not open is refused');
+  ctx.step('a missing vault, a wrong vault and a vault that is not open were each refused');
+
+  const saved = await mcp.call('entry_update_notes', { entry_id: first.id, vault: firstId, notes: 'Written by an agent in the first vault' });
+  ctx.checkEqual(saved.vault, FIRST, 'a notes write says which vault it changed');
+  const created = await mcp.call('credential_create', { name: 'v2-login', username: 'ops', password: 'pw-v2', vault: 'McpFirst' });
+  ctx.checkEqual(created.vault, FIRST, 'credential_create says which vault it saved to');
+  const creds = await mcp.call('credential_list', {});
+  ctx.checkEqual(creds.credentials.filter((c) => c.name === 'v2-login').map((c) => c.vault), [FIRST], 'the new credential is listed in the first vault only');
+  const notes = await mcp.call('entry_info', { entry_id: first.id, vault: firstId, include_notes: true });
+  ctx.checkEqual(notes.notes, 'Written by an agent in the first vault', 'the write landed in the first vault while the second is in front');
+  ctx.step('writes named the vault they changed');
+}
+
 export default {
   id: 'mcp',
   title: 'MCP tools on real devices',
@@ -800,6 +849,7 @@ export default {
     { id: 'knowledge', title: 'Free user: an agent imports notes, writes, logs, verifies and searches knowledge; articles stay out of lists', run: knowledgeBase },
     { id: 'knowledge-sync', title: 'Pro user: an article and its secret reach a second device; concurrent edits resolve to one article', run: knowledgeSync },
     { id: 'knowledge-team', title: 'Team vault: articles and chips upload encrypted and a second member gets them', run: knowledgeTeam },
-    { id: 'audit', title: "MCP calls are in the app's encrypted agent activity log with their results; a locked vault's activity is hidden; no secret reaches it", run: auditLog },
+    { id: 'two-vaults', title: 'Two vaults open on one device: an agent names each vault, and a missing or wrong vault is refused', run: twoVaults },
+    { id: 'audit', title:"MCP calls are in the app's encrypted agent activity log with their results; a locked vault's activity is hidden; no secret reaches it", run: auditLog },
   ],
 };

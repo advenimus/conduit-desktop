@@ -40,6 +40,10 @@ export interface VaultGuardState {
   readonly appSync?: { hasConflictForEntry(entryId: string): boolean };
 }
 
+export function lockedMessageOf(reason: LockedReasonCode): string {
+  return LOCKED_MESSAGES[reason];
+}
+
 function isLockedReason(v: unknown): v is LockedReasonCode {
   return typeof v === 'string' && Object.hasOwn(LOCKED_MESSAGES, v);
 }

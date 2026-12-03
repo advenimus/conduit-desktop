@@ -106,6 +106,7 @@ function fakeState() {
     mcpConnections: sessions,
     vault: { isUnlocked: () => true },
     currentVaultPath: '/v/Work.conduit',
+    openVaults: { list: () => [], get: () => null },
     teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null, getActiveTeamId: () => null },
     getActiveVault: () => vault,
     getMainWindow: () => null,

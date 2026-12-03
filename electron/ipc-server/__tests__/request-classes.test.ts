@@ -7,6 +7,8 @@ import { handlerAsksItself, requestClass, requestTool } from '../request-classes
 import { TOOL_CLASSES } from '../../services/ai/tool-classes.js';
 import { SECRET_REQUEST_TYPES } from '../handlers/secrets.js';
 import { KNOWLEDGE_REQUEST_TYPES } from '../handlers/knowledge.js';
+import { ENTRY_REQUEST_TYPES } from '../handlers/entries.js';
+import { CREDENTIAL_REQUEST_TYPES } from '../handlers/credentials.js';
 import { actingSessionId } from '../agent-requests.js';
 
 const notOwn = { isOwnSession: () => false };
@@ -16,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 function handledRequestTypes(): string[] {
   const source = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf-8');
   const cases = [...source.matchAll(/^\s*case '([A-Za-z]+)':/gm)].map((m) => m[1]);
-  return [...new Set([...cases, ...SECRET_REQUEST_TYPES, ...KNOWLEDGE_REQUEST_TYPES])].sort();
+  return [...new Set([...cases, ...SECRET_REQUEST_TYPES, ...KNOWLEDGE_REQUEST_TYPES, ...ENTRY_REQUEST_TYPES, ...CREDENTIAL_REQUEST_TYPES])].sort();
 }
 
 describe('which tool each request belongs to', () => {

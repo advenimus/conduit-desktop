@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { OpenVaultRegistry } from '../open-vaults.js';
+import { isUsable, OpenVaultRegistry } from '../open-vaults.js';
 
 type Vault = { readonly name: string };
 const v = (name: string): Vault => ({ name });
@@ -143,5 +143,15 @@ describe('OpenVaultRegistry', () => {
     ]);
     expect(logged.mock.calls[0]).toEqual(['[vault] an open-vault listener failed', { name: 'TypeError' }]);
     logged.mockRestore();
+  });
+});
+
+describe('isUsable', () => {
+  const vault = (unlocked: boolean) => ({ isUnlocked: () => unlocked });
+
+  it('is true only for an unlocked vault that is not soft-locked', () => {
+    expect(isUsable({ lockReason: null, vault: vault(true) })).toBe(true);
+    expect(isUsable({ lockReason: null, vault: vault(false) })).toBe(false);
+    expect(isUsable({ lockReason: 'open_elsewhere', vault: vault(true) })).toBe(false);
   });
 });

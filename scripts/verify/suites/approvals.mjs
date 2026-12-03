@@ -173,12 +173,14 @@ async function agentTabLogin(ctx) {
   const { flows, ui } = ctx;
   const device = await ctx.launchDevice('ap4');
   await flows.enterLocalMode(device);
-  await flows.createVault(device, vaultAt(ctx, 'ap4'), PASSWORD);
+  const vaultPath = vaultAt(ctx, 'ap4');
+  await flows.createVault(device, vaultPath, PASSWORD);
   const saved = await loginPageServer(ctx, 'saved site');
   const other = await loginPageServer(ctx, 'other site');
   const site = await flows.addEntry(device, { name: 'ap4 admin site', entry_type: 'web', host: saved.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
 
-  const [vault] = await ui.invoke(device, 'open_vaults_list');
+  const vault = (await ui.invoke(device, 'open_vaults_list')).vaults.find((v) => v.path === vaultPath);
+  ctx.check(!!vault, 'the vault just created is listed open');
   const sessionId = await ui.invoke(device, 'web_session_create', { url: `${saved.url}/login`, vaultId: vault.id, entryId: site.id });
   await ui.invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
   ctx.step(`the user opened ${site.name} (${saved.url})`);

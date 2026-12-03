@@ -26,6 +26,7 @@ beforeAll(async () => {
     approvalQueue: queue,
     vault,
     currentVaultPath: '/vaults/work.conduit',
+    openVaults: { list: () => [], get: () => null },
     teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     getActiveVault: () => vault,
     mcpConnections: new Map(),

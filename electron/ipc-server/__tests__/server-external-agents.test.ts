@@ -26,6 +26,7 @@ function fakeState() {
     // An open vault, which the external agent approval mode needs before it lets a call through.
     vault: { isUnlocked: () => true },
     currentVaultPath: '/vaults/work.conduit',
+    openVaults: { list: () => [], get: () => null },
     teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     getActiveVault: () => {
       touched.push('vault');
@@ -98,7 +99,8 @@ describe('"Allow external agents" switch', () => {
     const vault = { isUnlocked: () => true, listEntries: () => [], getCredential: () => credential, getEntryMeta: () => ({ name: 'Admin login', config: {} }) };
     const revealState = {
       ...state, vault, currentVaultPath: '/vaults/work.conduit', getActiveVault: () => vault, approvalQueue: queue,
-      teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
+      openVaults: { list: () => [], get: () => null },
+    teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null },
     };
     const reveal = (extra: Record<string, unknown>) =>
       handleRequest({ type: 'CredentialGet', payload: { id: 'c1', reveal: true, purpose: 'log in' }, ...extra }, revealState as unknown as State);
