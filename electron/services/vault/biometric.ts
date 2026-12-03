@@ -2,7 +2,7 @@
  * Biometric vault unlock service.
  *
  * Stores the master password encrypted behind a platform biometric gate:
- * - macOS: LAContext authentication (Touch ID / Apple Watch / passcode) + Keychain (`safeStorage`)
+ * - macOS: LAContext authentication (Touch ID / Apple Watch / passcode) + Keychain (the OS secure store)
  * - Windows: Stub (Windows Hello support planned for a follow-up)
  *
  * NOTE: We do NOT use Electron's `systemPreferences.promptTouchID()` because it
@@ -22,6 +22,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { safeStorage } from 'electron';
 import { getDataDir } from '../env-config.js';
+import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store/secure-store.js';
 import { biometricFilePath, moveKeyFile, removeAllKeyFiles } from './biometric-keys.js';
 
 export { vaultLineageToKey } from './biometric-keys.js';
@@ -192,7 +193,7 @@ async function runAuthHelper(...args: string[]): Promise<string> {
 class MacOSBiometricService implements BiometricService {
   async isAvailable(): Promise<boolean> {
     try {
-      if (!safeStorage.isEncryptionAvailable()) return false;
+      if (!(await secureStoreAvailable(safeStorage))) return false;
       const result = await runAuthHelper('check');
       return result === 'available';
     } catch {
@@ -209,13 +210,12 @@ class MacOSBiometricService implements BiometricService {
   }
 
   async storePassword(vaultKey: string, masterPassword: string): Promise<void> {
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!(await secureStoreAvailable(safeStorage))) {
       throw new Error('Encryption is not available on this system');
     }
 
+    const encrypted = await sealSecret(safeStorage, masterPassword);
     ensureBiometricDir();
-
-    const encrypted = safeStorage.encryptString(masterPassword);
     fs.writeFileSync(getEncFilePath(vaultKey), encrypted);
   }
 
@@ -238,7 +238,7 @@ class MacOSBiometricService implements BiometricService {
     // Auth succeeded — decrypt the stored password
     try {
       const encrypted = fs.readFileSync(filePath);
-      return safeStorage.decryptString(encrypted);
+      return await openSecret(safeStorage, encrypted, (sealed) => fs.writeFileSync(filePath, sealed));
     } catch {
       // Corrupted file — clean it up so the user isn't stuck
       this.removePassword(vaultKey);

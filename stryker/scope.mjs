@@ -47,6 +47,8 @@ export const securityParts = [
   'electron/services/auth/ended-login.ts',
   'electron/ipc-server/session-vault.ts',
   'electron/ipc-server/typed-secrets.ts',
+  'electron/services/secure-store/secure-store.ts',
+  'electron/services/auth/session-file.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

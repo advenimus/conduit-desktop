@@ -4,38 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { silenceConsole } from '../../../ipc/__tests__/sync-fakes.js';
-import { AUTO_UNLOCK_SUFFIX, createAutoUnlockStore, type AutoUnlockStoreDeps, type SafeStorageLike } from '../auto-unlock-store.js';
+import { AUTO_UNLOCK_SUFFIX, createAutoUnlockStore, type AutoUnlockStoreDeps } from '../auto-unlock-store.js';
+import { fakeSecureStore, type FakeSecureStore } from '../../secure-store/__tests__/fake-secure-store.js';
 import { vaultLineageToKey } from '../biometric-keys.js';
 
-interface FakeSafeStorage extends SafeStorageLike {
-  available: boolean;
-  backend: string;
-  failDecrypt: boolean;
-}
-
-function fakeSafeStorage(): FakeSafeStorage {
-  const s: FakeSafeStorage = {
-    available: true,
-    backend: 'gnome_libsecret',
-    failDecrypt: false,
-    isEncryptionAvailable: () => s.available,
-    encryptString: (plain) => Buffer.from(`enc:${Buffer.from(plain).toString('base64')}`),
-    decryptString: (buf) => {
-      if (s.failDecrypt) throw new Error('decrypt failed');
-      return Buffer.from(buf.toString().slice(4), 'base64').toString();
-    },
-    getSelectedStorageBackend: () => s.backend,
-  };
-  return s;
-}
-
 let root: string;
-let safe: FakeSafeStorage;
+let safe: FakeSecureStore;
 let excluded: string[];
 
 function deps(over: Partial<AutoUnlockStoreDeps> = {}): AutoUnlockStoreDeps {
   return {
-    safeStorage: safe,
+    secureStore: safe,
     platform: 'darwin',
     env: {},
     dataDir: () => path.join(root, 'conduit', 'conduit-dev'),
@@ -54,7 +33,7 @@ function entryFile(lineageId: string): string {
 beforeEach(() => {
   silenceConsole();
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'auto-unlock-'));
-  safe = fakeSafeStorage();
+  safe = fakeSecureStore();
   excluded = [];
 });
 
@@ -63,36 +42,36 @@ afterEach(() => {
 });
 
 describe('secret store status (spec 3.2)', () => {
-  it('macOS and Windows follow isEncryptionAvailable', () => {
-    expect(createAutoUnlockStore(deps()).status()).toMatchObject({ usable: true, backend: 'keychain', storeName: 'system keychain' });
+  it('macOS and Windows follow whether the OS store can encrypt', async () => {
+    expect(await createAutoUnlockStore(deps()).status()).toMatchObject({ usable: true, backend: 'keychain', storeName: 'system keychain' });
     const win = createAutoUnlockStore(deps({ platform: 'win32', env: { LOCALAPPDATA: root } }));
-    expect(win.status()).toMatchObject({ usable: true, backend: 'dpapi', storeName: 'Windows credential store' });
+    expect(await win.status()).toMatchObject({ usable: true, backend: 'dpapi', storeName: 'Windows credential store' });
     safe.available = false;
-    expect(win.status()).toMatchObject({ usable: false, reason: 'unavailable' });
+    expect(await win.status()).toMatchObject({ usable: false, reason: 'unavailable' });
   });
 
-  it('Linux refuses basic_text and unknown and accepts the four keyrings', () => {
+  it('Linux refuses basic_text and unknown and accepts the four keyrings', async () => {
     const store = createAutoUnlockStore(deps({ platform: 'linux' }));
     for (const backend of ['basic_text', 'unknown']) {
       safe.backend = backend;
-      expect(store.status()).toMatchObject({ usable: false, reason: 'weak', storeName: 'system keyring' });
+      expect(await store.status()).toMatchObject({ usable: false, reason: 'weak', storeName: 'system keyring' });
     }
     for (const backend of ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']) {
       safe.backend = backend;
-      expect(store.status().usable).toBe(true);
+      expect((await store.status()).usable).toBe(true);
     }
   });
 
-  it('is read on every call, never cached', () => {
-    const spy = vi.spyOn(safe, 'isEncryptionAvailable');
+  it('is read on every call, never cached', async () => {
+    const spy = vi.spyOn(safe, 'isAsyncEncryptionAvailable');
     const store = createAutoUnlockStore(deps());
-    store.status();
-    store.status();
+    await store.status();
+    await store.status();
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
-  it('Windows without LOCALAPPDATA is not usable', () => {
-    expect(createAutoUnlockStore(deps({ platform: 'win32', env: {} })).status().usable).toBe(false);
+  it('Windows without LOCALAPPDATA is not usable', async () => {
+    expect((await createAutoUnlockStore(deps({ platform: 'win32', env: {} })).status()).usable).toBe(false);
   });
 });
 
@@ -100,9 +79,9 @@ describe('seal and read (spec 3.3)', () => {
   it('round-trips and binds the user id', async () => {
     const store = createAutoUnlockStore(deps());
     expect(await store.sealPassword('L1', 'user-a', 'pw-1')).toEqual({ ok: true });
-    expect(store.readPassword('L1')).toEqual({ kind: 'ok', password: 'pw-1', userId: 'user-a' });
+    expect(await store.readPassword('L1')).toEqual({ kind: 'ok', password: 'pw-1', userId: 'user-a' });
     expect(store.hasEntry('L1')).toBe(true);
-    expect(store.readPassword('L2')).toEqual({ kind: 'missing' });
+    expect(await store.readPassword('L2')).toEqual({ kind: 'missing' });
   });
 
   it('writes the file 0600 in a 0700 folder and excludes the folder from Time Machine once', async () => {
@@ -125,7 +104,7 @@ describe('seal and read (spec 3.3)', () => {
     const failing = { ...fs, renameSync: () => { throw new Error('rename'); } } as unknown as typeof fs;
     const broken = createAutoUnlockStore(deps({ fs: failing }));
     expect(await broken.sealPassword('L1', null, 'new')).toEqual({ ok: false, reason: 'write-failed' });
-    expect(store.readPassword('L1')).toMatchObject({ kind: 'ok', password: 'old' });
+    expect(await store.readPassword('L1')).toMatchObject({ kind: 'ok', password: 'old' });
     expect(fs.existsSync(`${entryFile('L1')}.tmp`)).toBe(false);
   });
 
@@ -147,7 +126,7 @@ describe('seal and read (spec 3.3)', () => {
     await store.sealPassword('A', null, 'a');
     await store.sealPassword('B', null, 'b', ['A']);
     await store.sealPassword('C', null, 'c', ['A', 'B']);
-    expect(['A', 'B', 'C'].map((l) => store.readPassword(l))).toMatchObject([{ password: 'a' }, { password: 'b' }, { password: 'c' }]);
+    expect((await Promise.all(['A', 'B', 'C'].map((l) => store.readPassword(l))))).toMatchObject([{ password: 'a' }, { password: 'b' }, { password: 'c' }]);
     expect(store.removeAllExcept(['A', 'C'])).toBe(1);
     expect(['A', 'B', 'C'].map((l) => store.hasEntry(l))).toEqual([true, false, true]);
     await store.sealPassword('B', null, 'b', ['C']);
@@ -156,23 +135,48 @@ describe('seal and read (spec 3.3)', () => {
 
   it('reads an unknown version, another lineage or another backend as unreadable and keeps the file', async () => {
     const store = createAutoUnlockStore(deps());
-    const write = (envelope: object) => fs.writeFileSync(entryFile('L1'), safe.encryptString(JSON.stringify(envelope)));
+    const write = async (envelope: object) => fs.writeFileSync(entryFile('L1'), await safe.encryptStringAsync(JSON.stringify(envelope)));
     await store.sealPassword('L1', null, 'pw');
-    write({ v: 2, lineageId: 'L1', userId: null, backend: 'keychain', password: 'pw' });
-    expect(store.readPassword('L1')).toEqual({ kind: 'unreadable' });
-    write({ v: 1, lineageId: 'L9', userId: null, backend: 'keychain', password: 'pw' });
-    expect(store.readPassword('L1')).toEqual({ kind: 'unreadable' });
-    write({ v: 1, lineageId: 'L1', userId: null, backend: 'basic_text', password: 'pw' });
-    expect(store.readPassword('L1')).toEqual({ kind: 'unreadable' });
+    await write({ v: 2, lineageId: 'L1', userId: null, backend: 'keychain', password: 'pw' });
+    expect(await store.readPassword('L1')).toEqual({ kind: 'unreadable' });
+    await write({ v: 1, lineageId: 'L9', userId: null, backend: 'keychain', password: 'pw' });
+    expect(await store.readPassword('L1')).toEqual({ kind: 'unreadable' });
+    await write({ v: 1, lineageId: 'L1', userId: null, backend: 'basic_text', password: 'pw' });
+    expect(await store.readPassword('L1')).toEqual({ kind: 'unreadable' });
     expect(fs.existsSync(entryFile('L1'))).toBe(true);
   });
 
   it('a decrypt failure is unreadable and keeps the file', async () => {
     const store = createAutoUnlockStore(deps());
     await store.sealPassword('L1', null, 'pw');
-    safe.failDecrypt = true;
-    expect(store.readPassword('L1')).toEqual({ kind: 'unreadable' });
+    safe.decryptFails = true;
+    expect(await store.readPassword('L1')).toEqual({ kind: 'unreadable' });
     expect(store.hasEntry('L1')).toBe(true);
+  });
+
+  it('reads an entry sealed by an earlier version of the app and leaves the file as it was', async () => {
+    const store = createAutoUnlockStore(deps());
+    await store.sealPassword('L1', 'user-a', 'pw-1');
+    const before = fs.readFileSync(entryFile('L1'));
+    expect(await createAutoUnlockStore(deps()).readPassword('L1')).toEqual({ kind: 'ok', password: 'pw-1', userId: 'user-a' });
+    expect(fs.readFileSync(entryFile('L1'))).toEqual(before);
+  });
+
+  it('seals an entry again when the OS store moves to a new key', async () => {
+    const store = createAutoUnlockStore(deps());
+    await store.sealPassword('L1', 'user-a', 'pw-1');
+    safe.rotate();
+    expect(await store.readPassword('L1')).toEqual({ kind: 'ok', password: 'pw-1', userId: 'user-a' });
+    expect(fs.readFileSync(entryFile('L1'), 'latin1').startsWith('k2:')).toBe(true);
+    expect(fs.statSync(entryFile('L1')).mode & 0o777).toBe(0o600);
+    expect(await store.readPassword('L1')).toMatchObject({ kind: 'ok', password: 'pw-1' });
+  });
+
+  it('refuses to seal when the OS store cannot encrypt, and writes nothing', async () => {
+    const store = createAutoUnlockStore(deps());
+    safe.encryptFails = true;
+    expect(await store.sealPassword('L1', null, 'pw')).toEqual({ ok: false, reason: 'write-failed' });
+    expect(store.hasEntry('L1')).toBe(false);
   });
 
   it('a re-seal under basic_text writes nothing and removes the old entry', async () => {

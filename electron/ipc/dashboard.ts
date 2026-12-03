@@ -156,7 +156,7 @@ export function defaultDeps(state: DashboardAppState = AppState.getInstance()): 
     },
     openedHistoryStore: () => store,
     aiActivity: async (limit) => {
-      const { page } = readAgentActivity(AppState.getInstance(), { vaultId: null, agent: null, offset: 0, limit });
+      const { page } = await readAgentActivity(AppState.getInstance(), { vaultId: null, agent: null, offset: 0, limit });
       return aiActivityFrom(page.items);
     },
     reachability: new ReachabilityChecker(),
