@@ -51,7 +51,7 @@ the harness writes under `/tmp/cv-<id>/`, so it can never be in a packaged build
   rights scenarios sign in and use the local stack at localhost:8085; `--only` the others to run
   without Docker.
 - Isolation as in every suite: own Vite, own HOME, app data and MCP socket per device,
-  `--use-mock-keychain`. Devices are `tr1` to `tr11`; new scenarios keep the `tr` prefix and name
+  `--use-mock-keychain`. Devices are `tr1` and up; new scenarios keep the `tr` prefix and name
   their cloud folders the same way.
 
 ## Run it

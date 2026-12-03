@@ -41,9 +41,9 @@ function waitStored(ctx, device, ids, label) {
 /** Signing out ends trust for every vault on this computer; each record named the account that granted it. */
 export async function endsOnSignOut(ctx) {
   const { flows } = ctx;
-  const { user, devices: [device] } = await signedIn(ctx, 'pro', ['tr6']);
-  const home = vaultAt(ctx, 'tr6', 'home');
-  const work = vaultAt(ctx, 'tr6', 'work');
+  const { user, devices: [device] } = await signedIn(ctx, 'pro', ['tr20']);
+  const home = vaultAt(ctx, 'tr20', 'home');
+  const work = vaultAt(ctx, 'tr20', 'work');
   const ids = [];
   for (const file of [home, work]) {
     // The hub creates a vault only while none is open; trust outlives the lock in between.
@@ -66,10 +66,10 @@ export async function endsOnSignOut(ctx) {
 /** A change on this computer ends that vault's trust at once; another computer ends it as soon as it learns of the change. */
 export async function endsOnPasswordChange(ctx) {
   const { flows } = ctx;
-  const { devices: [a, b] } = await signedIn(ctx, 'pro', ['tr7a', 'tr7b']);
-  const vault = vaultAt(ctx, 'tr7');
+  const { devices: [a, b] } = await signedIn(ctx, 'pro', ['tr21a', 'tr21b']);
+  const vault = vaultAt(ctx, 'tr21');
   await flows.createVault(a, vault, PASSWORD);
-  const entry = await flows.addEntry(a, { name: 'tr7 server', host: '10.82.0.1' });
+  const entry = await flows.addEntry(a, { name: 'tr21 server', host: '10.82.0.1' });
   await flows.openVault(b, vault, PASSWORD, { expect: 'unlocked' });
   await waitForEntry(b, entry.id, (x) => x !== null, { timeoutMs: CONVERGE_MS, label: entry.name });
   const id = await lineageOf(ctx, a);
@@ -92,8 +92,8 @@ export async function endsOnPasswordChange(ctx) {
 /** Releasing a vault, or another account's vault whose grace ended, ends trust. */
 export async function endsOnLostRights(ctx) {
   const { flows } = ctx;
-  const { devices: [owner] } = await signedIn(ctx, 'pro', ['tr8']);
-  const released = vaultAt(ctx, 'tr8');
+  const { devices: [owner] } = await signedIn(ctx, 'pro', ['tr22']);
+  const released = vaultAt(ctx, 'tr22');
   await flows.createVault(owner, released, PASSWORD);
   const id = await lineageOf(ctx, owner);
   await grant(ctx, owner, id, PASSWORD);
@@ -102,7 +102,7 @@ export async function endsOnLostRights(ctx) {
   await waitStored(ctx, owner, [], 'releasing the vault ended its trust');
   ctx.step('the owner released the vault: its trust ended');
 
-  const { ua, ub, b, lineage } = await ownerAndGuest(ctx, 'tr9');
+  const { ua, ub, b, lineage } = await ownerAndGuest(ctx, 'tr23');
   await grant(ctx, b, lineage, OWNER_PASSWORD);
   ctx.step("B trusts another account's vault during grace");
   await endGrace(ctx, lineage, ua, ub);
@@ -115,11 +115,11 @@ export async function endsOnLostRights(ctx) {
 /** 29 days unused keep trust; an agent's use starts the 30 days again; 30 days unused end it. */
 export async function endsAfter30DaysUnused(ctx) {
   const { flows } = ctx;
-  const device = await launchTrustDevice(ctx, 'tr10');
+  const device = await launchTrustDevice(ctx, 'tr24');
   await flows.enterLocalMode(device);
-  const file = vaultAt(ctx, 'tr10');
+  const file = vaultAt(ctx, 'tr24');
   await flows.createVault(device, file, PASSWORD);
-  await flows.addEntry(device, { name: 'tr10 server', host: '10.85.0.1' });
+  await flows.addEntry(device, { name: 'tr24 server', host: '10.85.0.1' });
   const id = await vaultIdAt(ctx, device, file);
   await grant(ctx, device, id, PASSWORD);
   const agent = await connectExternalAgent(ctx, device);
@@ -143,9 +143,9 @@ export async function endsAfter30DaysUnused(ctx) {
 /** A sleep counts toward the 30 days: waking after a long sleep ends trust with no one asking; a short one keeps it. */
 export async function sleepGapCounted(ctx) {
   const { flows } = ctx;
-  const device = await launchTrustDevice(ctx, 'tr11');
+  const device = await launchTrustDevice(ctx, 'tr25');
   await flows.enterLocalMode(device);
-  const file = vaultAt(ctx, 'tr11');
+  const file = vaultAt(ctx, 'tr25');
   await flows.createVault(device, file, PASSWORD);
   const id = await vaultIdAt(ctx, device, file);
   await grant(ctx, device, id, PASSWORD);
