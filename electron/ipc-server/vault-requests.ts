@@ -28,6 +28,16 @@ const ENTRY_FIELD: Readonly<Record<string, string | null>> = {
   ConnectionOpen: 'credential_id',
 };
 
+/** Requests that open a session of an asset, and the payload field naming that asset. */
+const ASSET_SESSION_FIELD: Readonly<Record<string, string>> = {
+  ConnectionOpenEntry: 'entry_id',
+};
+
+function entryFieldOf(type: string): string | null | undefined {
+  if (Object.hasOwn(ASSET_SESSION_FIELD, type)) return ASSET_SESSION_FIELD[type];
+  return Object.hasOwn(ENTRY_FIELD, type) ? ENTRY_FIELD[type] : undefined;
+}
+
 const SECRET_FIELD = 'secret';
 
 function text(payload: Record<string, unknown>, field: string): string | null {
@@ -44,12 +54,12 @@ function opensWithVaultSecret(payload: Record<string, unknown>): boolean {
 export function vaultUseOf(request: VaultRequest): VaultUse | null {
   if (EVERY.has(request.type)) return 'every';
   if (request.type === 'ConnectionOpen') return opensWithVaultSecret(request.payload ?? {}) ? 'one' : 'optional';
-  return Object.hasOwn(ENTRY_FIELD, request.type) ? 'one' : null;
+  return entryFieldOf(request.type) === undefined ? null : 'one';
 }
 
 /** The entry ids (or session ids) a request names; a missing or malformed one is left for the request to report. */
 export function entryIdsOf(request: VaultRequest): string[] {
-  const field = Object.hasOwn(ENTRY_FIELD, request.type) ? ENTRY_FIELD[request.type] : null;
+  const field = entryFieldOf(request.type) ?? null;
   const id = field === null ? null : text(request.payload ?? {}, field);
   if (id === null) return [];
   if (field !== SECRET_FIELD) return [id];

@@ -4,16 +4,22 @@
  * on the entry. Anywhere else counts as revealing it and is an always-ask action.
  */
 
+import type { SessionVault } from '../session-record.js';
+import { sameVault } from '../vault-lock-scope.js';
+
 /** The entry a ref names: a credential, an embedded secret, or an asset's own login. */
 export interface SecretOwnership {
   readonly id: string;
+  /** The vault the secret was read from; null when it is not known as an open vault. */
+  readonly vault: SessionVault | null;
   /** For an embedded secret, the entry whose notes hold it. */
   readonly ownerId: string | null;
 }
 
-/** The asset a session was opened from, read from the vault the secret comes from. */
+/** The asset a session was opened from, read from the vault the session was opened from. */
 export interface AssetFacts {
   readonly id: string;
+  readonly vault: SessionVault;
   readonly entryType: string;
   /** The credential entry the asset logs in with (its own login, a linked or an inherited credential). */
   readonly credentialId: string | null;
@@ -28,7 +34,7 @@ export type Destination =
   | { readonly kind: 'new_connection' }
   | {
       readonly kind: 'session';
-      /** null for a local shell, a server typed in by hand, or an asset of another vault. */
+      /** null for a local shell, a server typed in by hand, or an asset whose vault is not open. */
       readonly asset: AssetFacts | null;
       /** For a web session, the address of the page in view; null for every other session. */
       readonly page: string | null;
@@ -37,7 +43,9 @@ export type Destination =
 
 export type Verdict = 'type' | 'ask' | 'refuse';
 
+/** Copies of a vault share entry ids, so a secret belongs to an asset only in the asset's own vault. */
 export function belongsTo(secret: SecretOwnership, asset: AssetFacts): boolean {
+  if (!sameVault(secret.vault, asset.vault)) return false;
   return secret.id === asset.id || secret.ownerId === asset.id || secret.id === asset.credentialId;
 }
 

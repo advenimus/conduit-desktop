@@ -8,7 +8,7 @@
 
 import type { ApprovalQueue, QuestionVault, SecretInQuestion, SecretPart } from '../services/approval-queue.js';
 import type { QuestionVaultSource } from '../services/question-vault.js';
-import { hasRefs, parseRefs, type ParsedRef } from '../services/secrets/secret-refs.js';
+import { hasRefs, type ParsedRef } from '../services/secrets/secret-refs.js';
 import { SecretRefError, resolveRef, substituteRefs, type ResolverVault } from '../services/secrets/secret-resolver.js';
 import { SecretScrubber, type ScrubVault } from '../services/secrets/secret-scrubber.js';
 import { combinedVerdict, typingVerdict, type SecretOwnership } from '../services/secrets/secret-typing-rule.js';
@@ -26,10 +26,16 @@ import type { AgentIdentity } from './session-claims.js';
 import { VAULT_LOCKED_CODE, vaultFailure } from './vault-guard.js';
 import { VAULT_LOCKED_MESSAGE } from '../services/vault/vault-sync-bridge.js';
 import { frontVault, type FrontVaultState, type RequestVault } from './request-vault.js';
+import { secretUseOf, TYPED_BYTES, type SecretUse } from './typed-secrets.js';
+import { isUsable } from '../services/open-vaults.js';
+import type { SessionVault } from '../services/session-record.js';
 
 type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked(): boolean };
 
-export type GuardState = DestinationState & QuestionVaultSource & FrontVaultState & { readonly approvalQueue: ApprovalQueue };
+export type GuardState = DestinationState & QuestionVaultSource & FrontVaultState & {
+  readonly approvalQueue: ApprovalQueue;
+  readonly openVaults: { list(): readonly { readonly vault: unknown; readonly lockReason?: unknown }[] };
+};
 
 type Reached = RequestVault<GuardVault>;
 
@@ -46,25 +52,7 @@ interface GuardRequest {
 
 type Next = (request: GuardRequest) => Promise<IpcResponse>;
 
-/** Text fields that are typed into a session or connection. */
-const TYPED_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  TerminalExecute: ['command'],
-  RdpType: ['text'],
-  VncType: ['text'],
-  WebSessionType: ['text'],
-  WebSessionFillInput: ['value'],
-  ConnectionOpen: ['username', 'password'],
-};
-
-/** Byte-array fields (terminal keystrokes) that may hold refs. */
-const TYPED_BYTES: Readonly<Record<string, string>> = {
-  TerminalSendKeys: 'data',
-};
-
-/** Requests that sign in with a stored credential named by id. */
-const CREDENTIAL_ID_FIELD: Readonly<Record<string, string>> = {
-  ConnectionOpen: 'credential_id',
-};
+const encoder = new TextEncoder();
 
 const NO_REFS: Readonly<Record<string, string>> = {
   WebSessionExecuteJs: 'code',
@@ -95,39 +83,6 @@ export function scrubberFor(vaults: readonly unknown[]): ((text: string) => stri
   return (text) => vaults.reduce<string>((out, vault) => scrubber.scrub(vault as GuardVault, out), text);
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: true });
-const encoder = new TextEncoder();
-
-/** What in a request would put a stored secret somewhere. */
-interface SecretUse {
-  readonly textFields: readonly string[];
-  /** Keystroke bytes decoded to text, when they hold refs. */
-  readonly decoded: string | null;
-  readonly refs: readonly ParsedRef[];
-  readonly credentialId: string | null;
-}
-
-function secretUseOf(request: GuardRequest): SecretUse | null {
-  const payload = request.payload ?? {};
-  const textFields = (TYPED_FIELDS[request.type] ?? []).filter((f) => typeof payload[f] === 'string' && hasRefs(payload[f] as string));
-  const bytesField = TYPED_BYTES[request.type];
-  let decoded: string | null = null;
-  if (bytesField && Array.isArray(payload[bytesField])) {
-    try {
-      const text = utf8.decode(Uint8Array.from(payload[bytesField] as number[]));
-      if (hasRefs(text)) decoded = text;
-    } catch {
-      // Not valid UTF-8 (raw control bytes): refs can't be in it.
-    }
-  }
-  const credField = CREDENTIAL_ID_FIELD[request.type];
-  const credentialId = credField && typeof payload[credField] === 'string' && payload[credField] ? (payload[credField] as string) : null;
-  const texts = [...textFields.map((f) => payload[f] as string), ...(decoded !== null ? [decoded] : [])];
-  const refs = texts.flatMap((t) => parseRefs(t));
-  if (refs.length === 0 && credentialId === null) return null;
-  return { textFields, decoded, refs, credentialId };
-}
-
 function partOf(ref: ParsedRef): SecretPart {
   return ref.kind === 'secret' ? 'value' : (ref.field ?? 'password');
 }
@@ -138,17 +93,17 @@ interface Use {
 }
 
 /** Every stored secret the request would use. Throws SecretRefError for a ref that can't be typed. */
-function usesOf(vault: GuardVault, use: SecretUse): Use[] {
+function usesOf(vault: GuardVault, use: SecretUse, from: SessionVault | null): Use[] {
   const out: Use[] = [];
   for (const ref of use.refs) {
     resolveRef(vault, ref);
-    const ownership = ownershipOf(vault, ref.id);
+    const ownership = ownershipOf(vault, ref.id, from);
     if (!ownership) throw new SecretRefError(`No secret or credential with id ${ref.id} in this vault. Read the entry again for current refs.`);
     out.push({ ownership, part: partOf(ref) });
   }
   if (use.credentialId !== null) {
     // A credential id the vault doesn't have signs in with nothing; the request reports it as not found.
-    const ownership = ownershipOf(vault, use.credentialId);
+    const ownership = ownershipOf(vault, use.credentialId, from);
     if (ownership) out.push({ ownership, part: 'login' });
   }
   return out;
@@ -246,7 +201,7 @@ function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: Guar
 
   let uses: Use[];
   try {
-    uses = usesOf(vault, use);
+    uses = usesOf(vault, use, reached.ref());
   } catch (e) {
     if (e instanceof SecretRefError) return Promise.resolve(errorResponse(e.code, e.message));
     throw e;
@@ -281,7 +236,21 @@ export async function guardSecrets(
   const response = await typeWhereAllowed(request, state, caller, next, reached);
   // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).
   if (response.type === 'Success' && !SCRUBBED.has(request.type)) return response;
-  return reached.reached().reduce((out, { vault }) => scrubbed(vault, out), response);
+  return scrubVaults(state, reached).reduce((out, vault) => scrubbed(vault, out), response);
+}
+
+/**
+ * The vault the request reached first, so its own values become refs it can type back, then every
+ * other usable open vault: a session can show another vault's secret (one typed there after the
+ * user allowed it), whichever vault is in front.
+ */
+function scrubVaults(state: GuardState, reached: Reached): GuardVault[] {
+  const first = reached.reached().map(({ vault }) => vault);
+  const others = (state.openVaults.list() as readonly { vault: unknown; lockReason?: unknown }[])
+    .filter((o) => isUsable({ lockReason: o.lockReason, vault: o.vault as GuardVault }))
+    .map((o) => o.vault as GuardVault)
+    .filter((v) => !first.includes(v));
+  return [...first, ...others];
 }
 
 /**

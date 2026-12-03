@@ -28,9 +28,14 @@ describe('which requests name a vault', () => {
   });
 
   it('every other request keeps the vault in front for now', () => {
-    for (const type of ['EntryGetDocument', 'DocumentCreate', 'KbSearch', 'ConnectionOpenEntry', 'TerminalExecute', 'ConnectionList', 'GetTierInfo']) {
+    for (const type of ['EntryGetDocument', 'DocumentCreate', 'KbSearch', 'TerminalExecute', 'ConnectionList', 'GetTierInfo']) {
       expect([type, vaultUseOf({ type, payload: {} })]).toEqual([type, null]);
     }
+  });
+
+  it('opening an asset\'s session names the vault the asset is in', () => {
+    expect(vaultUseOf({ type: 'ConnectionOpenEntry', payload: { entry_id: 'e1' } })).toBe('one');
+    expect(entryIdsOf({ type: 'ConnectionOpenEntry', payload: { entry_id: 'e1' } })).toEqual(['e1']);
   });
 });
 

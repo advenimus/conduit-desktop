@@ -41,7 +41,7 @@ export function chooseVault(requested: unknown, use: VaultUse, open: readonly Va
   const value = requested?.trim() ?? '';
   if (value !== '') return chooseNamed(value, open);
   if (use === 'optional' || open.length === 0) return FRONT;
-  if (open.length === 1) return named(open[0]);
+  if (open.length === 1) return chooseOpenVault(open[0]);
   if (use === 'every') return { kind: 'every' };
   return refused('VAULT_REQUIRED', `Several vaults are open, so say which one with vault (its id or name). Open vaults: ${listedVaults(open)}.`);
 }
@@ -55,10 +55,11 @@ function chooseNamed(requested: string, open: readonly VaultOption[]): VaultChoi
   if (matches.length > 1) {
     return refused('VAULT_AMBIGUOUS', `More than one open vault is called "${requested}", so name it by its id: ${listedVaults(matches)}.`);
   }
-  return named(matches[0]);
+  return chooseOpenVault(matches[0]);
 }
 
-function named(vault: VaultOption): VaultChoice {
+/** The one open vault given, refused while it is locked or soft-locked. */
+export function chooseOpenVault(vault: VaultOption): VaultChoice {
   if (vault.lockReason !== null) return { kind: 'refused', code: VAULT_LOCKED_CODE, message: lockedMessageOf(vault.lockReason), reason: vault.lockReason };
   if (!vault.unlocked) return refused(VAULT_LOCKED_CODE, `The vault "${vault.name}" is locked. Ask the user to unlock it in Conduit.`);
   return { kind: 'named', id: vault.id };

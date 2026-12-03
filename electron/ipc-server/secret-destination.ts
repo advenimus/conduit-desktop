@@ -54,9 +54,10 @@ export interface DestinationView {
   readonly key: string;
 }
 
+/** The session's asset, read only when the secrets come from the vault the session was opened from. */
 function assetOf(record: SessionRecord, secrets: SecretVaultScope): AssetFacts | null {
-  const { entryId } = record.origin;
-  if (!entryId || !sameVault(record.origin.vault, secrets.ref())) return null;
+  const { entryId, vault: opened } = record.origin;
+  if (!entryId || opened === null || !sameVault(opened, secrets.ref())) return null;
   const vault = secrets.unlocked() as DestinationVault | null;
   if (vault === null) return null;
   try {
@@ -64,6 +65,7 @@ function assetOf(record: SessionRecord, secrets: SecretVaultScope): AssetFacts |
     const login = vault.resolveCredential(entryId);
     return {
       id: entryId,
+      vault: opened,
       entryType: meta.entry_type,
       credentialId: login?.source_entry_id ?? null,
       site: meta.host,
@@ -116,8 +118,8 @@ export function destinationOf(
   );
 }
 
-/** Which entry a ref's secret belongs to; null when the vault has no such entry. */
-export function ownershipOf(vault: DestinationVault, id: string): SecretOwnership | null {
+/** Which entry a ref's secret belongs to, in the vault it was read from; null when that vault has no such entry. */
+export function ownershipOf(vault: DestinationVault, id: string, from: SessionVault | null): SecretOwnership | null {
   let config: unknown;
   try {
     config = vault.getEntryMeta(id).config;
@@ -125,5 +127,5 @@ export function ownershipOf(vault: DestinationVault, id: string): SecretOwnershi
     return null;
   }
   const owner = readEmbedded(config)?.owner_id;
-  return { id, ownerId: typeof owner === 'string' && owner ? owner : null };
+  return { id, vault: from, ownerId: typeof owner === 'string' && owner ? owner : null };
 }

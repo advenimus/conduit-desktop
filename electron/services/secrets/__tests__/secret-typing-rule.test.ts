@@ -12,17 +12,19 @@ import {
 
 const ASSET = 'asset-1';
 const CRED = 'cred-1';
+const WORK = { kind: 'personal', vaultId: 'lin-work' } as const;
+const CLINIC = { kind: 'team', vaultId: 'tv-clinic' } as const;
 
-const ssh: AssetFacts = { id: ASSET, entryType: 'ssh', credentialId: CRED, site: null };
-const web: AssetFacts = { id: ASSET, entryType: 'web', credentialId: CRED, site: 'https://portal.example.com/login' };
+const ssh: AssetFacts = { id: ASSET, vault: WORK, entryType: 'ssh', credentialId: CRED, site: null };
+const web: AssetFacts = { id: ASSET, vault: WORK, entryType: 'web', credentialId: CRED, site: 'https://portal.example.com/login' };
 
 const inSession = (asset: AssetFacts | null, page: string | null = null, isWeb = false): Destination => ({ kind: 'session', asset, page, web: isWeb });
 
-const embedded: SecretOwnership = { id: 'secret-1', ownerId: ASSET };
-const linkedCred: SecretOwnership = { id: CRED, ownerId: null };
-const ownLogin: SecretOwnership = { id: ASSET, ownerId: null };
-const elsewhere: SecretOwnership = { id: 'secret-2', ownerId: 'asset-2' };
-const otherCred: SecretOwnership = { id: 'cred-2', ownerId: null };
+const embedded: SecretOwnership = { id: 'secret-1', vault: WORK, ownerId: ASSET };
+const linkedCred: SecretOwnership = { id: CRED, vault: WORK, ownerId: null };
+const ownLogin: SecretOwnership = { id: ASSET, vault: WORK, ownerId: null };
+const elsewhere: SecretOwnership = { id: 'secret-2', vault: WORK, ownerId: 'asset-2' };
+const otherCred: SecretOwnership = { id: 'cred-2', vault: WORK, ownerId: null };
 
 describe('belongsTo', () => {
   it('holds for the asset itself, a secret in its notes, and the credential it signs in with', () => {
@@ -35,7 +37,15 @@ describe('belongsTo', () => {
 
   it('does not treat a missing credential as a match for a secret owned by nobody', () => {
     const noLogin: AssetFacts = { ...ssh, credentialId: null };
-    expect(belongsTo({ id: 'x', ownerId: null }, noLogin)).toBe(false);
+    expect(belongsTo({ id: 'x', vault: WORK, ownerId: null }, noLogin)).toBe(false);
+  });
+
+  it('holds only for a secret read from the vault the asset is in: copies of a vault share ids', () => {
+    for (const secret of [ownLogin, embedded, linkedCred]) {
+      expect(belongsTo({ ...secret, vault: CLINIC }, ssh)).toBe(false);
+      expect(belongsTo({ ...secret, vault: { kind: 'team', vaultId: WORK.vaultId } }, ssh)).toBe(false);
+      expect(belongsTo({ ...secret, vault: null }, ssh)).toBe(false);
+    }
   });
 });
 
@@ -46,6 +56,11 @@ describe('typingVerdict: sessions of an asset', () => {
 
   it('asks before typing into a session of another asset', () => {
     expect([elsewhere, otherCred].map((s) => typingVerdict(s, inSession(ssh)))).toEqual(['ask', 'ask']);
+  });
+
+  it('asks before typing a secret from another vault into an asset\'s session, even under the same ids', () => {
+    expect([ownLogin, embedded, linkedCred].map((s) => typingVerdict({ ...s, vault: CLINIC }, inSession(ssh)))).toEqual(['ask', 'ask', 'ask']);
+    expect(typingVerdict({ ...linkedCred, vault: CLINIC }, inSession(web, 'https://portal.example.com/', true))).toBe('ask');
   });
 
   it('asks before typing into a session with no asset (a local shell, a server typed in, another vault)', () => {

@@ -16,16 +16,12 @@ import { commandSessionRecord, externalAgent, originOf, webSessionRecord } from 
 import type { SshAuth } from '../services/ssh/client.js';
 import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-auth.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
-import { GatewayConfigError, gatewayIdOf } from '../services/rdp/gateway-config.js';
-import { describeGateway } from '../services/rdp/gateway-connect.js';
-import { rdpLog } from '../services/rdp/rdp-log.js';
 import type { ImageFormat } from '../services/rdp/framebuffer.js';
 import { getSocketPath, isNamedPipe } from '../services/env-config.js';
 import {
   openSshSession,
   openRdpSession,
   openVncSession,
-  buildRdpEngineConfigFromEntry,
 } from './open-session.js';
 import { TerminalError } from '../services/terminal/errors.js';
 import {
@@ -54,19 +50,16 @@ import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js
 import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/knowledge.js';
 import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
+import { openEntrySession } from './handlers/open-entry.js';
+import { chooseVaultOf } from './session-vault.js';
 import { updateArticle, type KbVault } from '../services/knowledge/kb-store.js';
 import { isKbArticle } from '../services/knowledge/kb-model.js';
 import { agentDisplayName } from './agent-names.js';
 import { createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
 import type { ConduitVault } from '../services/vault/vault.js';
-import { chooseRequestVault, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
+import { pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
-import {
-  openSessionsForEntry,
-  runWithAgentClaims,
-  sessionClaims,
-  sessionInUseResponse,
-} from './agent-sessions.js';
+import { runWithAgentClaims } from './agent-sessions.js';
 
 // ---------- IPC Protocol Types ----------
 
@@ -129,7 +122,7 @@ export async function handleRequest(
   waiting?: () => void,
 ): Promise<IpcResponse> {
   // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
-  const resolution = chooseRequestVault<ConduitVault>(request, state);
+  const resolution = chooseVaultOf<ConduitVault>(request, state);
   const reached = resolution.kind === 'reached' ? resolution.vault : null;
   return logRequest(request, actionLoggingFor(state, externalAgents, reached), () => answerRequest(request, state, resolution, signal, waiting));
 }
@@ -426,164 +419,8 @@ async function dispatchRequest(
         );
       }
 
-      case 'ConnectionOpenEntry': {
-        const { entry_id, ssh_auth_method } = request.payload as {
-          entry_id: string;
-          ssh_auth_method?: string | null;
-        };
-
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-        }
-
-        // Look up the saved entry. getEntry throws when the id is unknown.
-        let entry;
-        try {
-          entry = vault.getEntry(entry_id);
-        } catch {
-          return errorResponse('NOT_FOUND', `Entry not found: ${entry_id}`);
-        }
-
-        if (entry.entry_type !== 'ssh' && entry.entry_type !== 'rdp' && entry.entry_type !== 'vnc') {
-          return errorResponse(
-            'INVALID_TYPE',
-            `Entry "${entry.name}" is a ${entry.entry_type} entry. connection_open_entry only opens ssh, rdp, or vnc connections.`,
-          );
-        }
-
-        if (!entry.host) {
-          return errorResponse('INVALID_ENTRY', `Entry "${entry.name}" has no host configured.`);
-        }
-
-        const host = entry.host;
-        const entryConfig = entry.config ?? {};
-
-        // A second RDP or VNC login to the same machine shares or takes over the screen, so an agent
-        // gets the entry's open session when it is free (or its own) instead of a new one.
-        if (agent && (entry.entry_type === 'rdp' || entry.entry_type === 'vnc')) {
-          const existing = openSessionsForEntry(state, entry);
-          const claims = sessionClaims(state);
-          const holder = existing.map((id) => claims.holder(id)).find((h) => h && h.id !== agent.id);
-          if (holder) return sessionInUseResponse(holder, entry.entry_type);
-          const reuse = existing[0];
-          if (reuse) {
-            const dims = entry.entry_type === 'rdp'
-              ? state.rdpManager.get(reuse)?.getDimensions()
-              : state.vncManager.get(reuse)?.getDimensions();
-            const registered = state.mcpConnections.get(reuse);
-            return successResponse({
-              session_id: reuse,
-              connection_type: entry.entry_type,
-              host: registered?.host ?? host,
-              port: registered?.port ?? entry.port ?? (entry.entry_type === 'rdp' ? 3389 : 5900),
-              status: 'connected',
-              ...(dims ? { width: dims.width, height: dims.height } : {}),
-              entry_id,
-              name: entry.name,
-              reused: true,
-            });
-          }
-        }
-        // Per-entry auth-method override: explicit MCP arg wins, then the SSH
-        // entry's stored config, then the credential's own preference (applied
-        // inside resolveSshAuth).
-        const overrideAuthMethod =
-          ssh_auth_method ?? (entryConfig.ssh_auth_method as string | undefined) ?? null;
-
-        if (entry.entry_type === 'ssh') {
-          try {
-            let auth: SshAuth;
-            if (entry.credential_id) {
-              // Explicit credential reference — use the full credential so its
-              // ssh_auth_method preference is honored. getCredential throws if
-              // the referenced credential no longer exists.
-              let cred: ReturnType<typeof vault.getCredential>;
-              try {
-                cred = vault.getCredential(entry.credential_id);
-              } catch {
-                return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${entry.credential_id}`);
-              }
-              auth = resolveSshAuth(cred, overrideAuthMethod);
-            } else {
-              // Inline credentials on the entry, or inherited from a parent
-              // entry / folder.
-              const resolved = vault.resolveCredential(entry_id);
-              if (resolved && (resolved.username || resolved.password || resolved.private_key)) {
-                auth = resolveSshAuth(
-                  {
-                    username: resolved.username,
-                    password: resolved.password,
-                    private_key: resolved.private_key,
-                  },
-                  overrideAuthMethod,
-                );
-              } else {
-                auth = resolveSshAuthSystem();
-              }
-            }
-
-            const result = await openSshSession(state, {
-              host,
-              port: entry.port ?? 22,
-              auth,
-              name: entry.name,
-              origin: originOf(state, entry_id, externalAgent(agent)),
-            });
-            return successResponse({ ...result, entry_id, name: entry.name });
-          } catch (e) {
-            return errorResponse('SSH_ERROR', String(e));
-          }
-        }
-
-        if (entry.entry_type === 'rdp') {
-          try {
-            // Mirror the renderer's open-from-entry semantics (entryStore.ts):
-            // use ?? so an explicitly-empty stored value is preserved rather
-            // than skipped, and fall back through credential → entry → default.
-            const resolved = vault.resolveCredential(entry_id);
-            const rdpUsername = resolved?.username ?? entry.username ?? '';
-            const rdpPassword = resolved?.password ?? '';
-            const rdpDomain = resolved?.domain ?? entry.domain ?? undefined;
-
-            const config = buildRdpEngineConfigFromEntry({
-              host,
-              port: entry.port ?? 3389,
-              username: rdpUsername,
-              password: rdpPassword,
-              domain: rdpDomain,
-              entryConfig,
-              gatewayVault: vault,
-            });
-            rdpLog(`[RDP] connection_open_entry ${config.gateway ? describeGateway(config.gateway) : 'gateway=none'}`);
-
-            const result = await openRdpSession(state, { config, name: entry.name, origin: originOf(state, entry_id, externalAgent(agent)), gatewayId: gatewayIdOf(entryConfig) });
-            return successResponse({ ...result, entry_id, name: entry.name });
-          } catch (e) {
-            if (e instanceof GatewayConfigError) {
-              rdpLog(`[RDP] Gateway setup failed: ${e.message}`);
-              return errorResponse('RDP_ERROR', e.message);
-            }
-            return errorResponse('RDP_ERROR', String(e));
-          }
-        }
-
-        // vnc
-        try {
-          const resolved = vault.resolveCredential(entry_id);
-          const result = await openVncSession(state, {
-            host,
-            port: entry.port ?? 5900,
-            password: resolved?.password ?? undefined,
-            username: resolved?.username ?? undefined,
-            name: entry.name,
-            origin: originOf(state, entry_id, externalAgent(agent)),
-          });
-          return successResponse({ ...result, entry_id, name: entry.name });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
+      case 'ConnectionOpenEntry':
+        return openEntrySession(request.payload ?? {}, state, agent, reached);
 
       case 'ConnectionClose': {
         const { id } = request.payload as { id: string };

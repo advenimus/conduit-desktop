@@ -79,6 +79,7 @@ function fakeVault() {
   } as Record<string, { name: string; entry_type: string; password: string | null; config: Record<string, unknown> }>;
   return failing({
     isUnlocked: () => true,
+    getFilePath: () => '/v/Work.conduit',
     runNonInteractive: <T>(fn: () => T) => fn(),
     listEntries: () => Object.entries(rows).map(([id, r]) => ({ id, ...r, updated_at: '2026-01-01T00:00:00.000Z' })),
     getEntry: (id: string) => ({ ...rows[id], id, private_key: null, notes: null }),
@@ -101,12 +102,14 @@ function fakeState() {
     origin: { vault: { kind: 'personal', vaultId: 'lineage-work' }, entryId: ENTRY, openedBy: MANUAL },
   });
   const vault = fakeVault();
+  // The session's vault is the one open vault.
+  const held = { id: 'lineage-work', kind: 'personal', vault, name: null, teamId: null, lockReason: null };
   return failing({
     approvalQueue: queue,
     mcpConnections: sessions,
     vault: { isUnlocked: () => true },
     currentVaultPath: '/v/Work.conduit',
-    openVaults: { list: () => [], get: () => null },
+    openVaults: { list: () => [held], get: (id: string) => (id === held.id ? held : null) },
     teamVaultManager: { getActiveVaultId: () => null, getActiveVaultName: () => null, getActiveTeamId: () => null },
     getActiveVault: () => vault,
     getMainWindow: () => null,

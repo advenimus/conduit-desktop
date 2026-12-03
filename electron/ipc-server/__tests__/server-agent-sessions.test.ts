@@ -18,8 +18,6 @@ const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest, sessionClaims } = await import('../agent-sessions.js');
 const { openRdpSession, openSshSession } = await import('../open-session.js');
 
-/** The selected personal vault: its registry entry is the vault the tools act on. */
-const SELECTED = { isUnlocked: (): boolean => true };
 
 const A = { id: 'agent-a', pid: 101, client: 'claude-code' };
 const B = { id: 'agent-b', pid: 202, client: 'codex-mcp-client' };
@@ -29,6 +27,23 @@ const ENTRIES = [
   { id: 'e-rdp', name: 'Windows box', entry_type: 'rdp', host: 'win', port: null, credential_id: null, config: {} },
   { id: 'e-article', name: 'Overview', entry_type: 'document', host: null, port: null, credential_id: null, parent_entry_id: 'e-ssh', config: { kb: { scope: 'asset', kind: 'overview' } } },
 ];
+
+const getEntry = (id: string) => {
+  const e = ENTRIES.find((x) => x.id === id);
+  if (!e) throw new Error('not found');
+  return e;
+};
+
+/** The one open personal vault, which the tools act on. */
+const SELECTED = {
+  isUnlocked: (): boolean => true,
+  getFilePath: () => '/vaults/mine.conduit',
+  listEntries: () => ENTRIES,
+  getEntry,
+  getEntryMeta: getEntry,
+  resolveCredential: () => null,
+};
+const HELD = { id: 'lin-mine', kind: 'personal', vault: SELECTED, name: null, teamId: null, lockReason: null };
 
 function fakeState() {
   const terminals = new Set(['ssh-1']);
@@ -41,19 +56,10 @@ function fakeState() {
     rdp,
     mcpConnections,
     currentVaultPath: '/vaults/mine.conduit',
-    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-mine', vault: SELECTED }]) },
+    openVaults: { list: (kind?: string) => (kind === 'team' ? [] : [HELD]), get: (id: string) => (id === HELD.id ? HELD : null) },
     vault: SELECTED,
     teamVaultManager: { getActiveVaultId: () => null },
-    getActiveVault: () => ({
-      isUnlocked: () => true,
-      listEntries: () => ENTRIES,
-      getEntry: (id: string) => {
-        const e = ENTRIES.find((x) => x.id === id);
-        if (!e) throw new Error('not found');
-        return e;
-      },
-      resolveCredential: () => null,
-    }),
+    getActiveVault: () => SELECTED,
     terminalManager: {
       listSessions: () => [...terminals],
       isAgentTerminal: () => false,

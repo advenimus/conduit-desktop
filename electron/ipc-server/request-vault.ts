@@ -11,7 +11,7 @@ import { questionVaultOf, type QuestionVaultSource } from '../services/question-
 import { openVaultOf, type OpenVaultSource, type SessionRecord, type SessionVault } from '../services/session-record.js';
 import { sameVault } from '../services/vault-lock-scope.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
-import { chooseVault, listedVaults, type VaultChoice, type VaultOption } from './vault-choice.js';
+import { chooseVault, listedVaults, type VaultChoice, type VaultOption, type VaultUse } from './vault-choice.js';
 import { hasConflict, lockedMessageOf, lockedResponse, vaultFailure, VAULT_LOCKED_CODE, type LockedReasonCode, type VaultGuardState } from './vault-guard.js';
 import { entryIdsOf, vaultUseOf } from './vault-requests.js';
 
@@ -66,7 +66,7 @@ export function vaultNameOf(open: Pick<OpenVault<unknown>, 'kind' | 'name' | 'va
   return file.replace(/\.conduit$/, '') || PERSONAL_VAULT_NAME;
 }
 
-function optionOf(open: OpenVault<unknown>): VaultOption {
+export function optionOf(open: OpenVault<unknown>): VaultOption {
   return { id: open.id, name: vaultNameOf(open), lockReason: open.lockReason as LockedReasonCode | null, unlocked: (open.vault as ReachedVault).isUnlocked() };
 }
 
@@ -192,9 +192,16 @@ function refusalOf({ kind: _kind, ...payload }: Extract<VaultChoice, { kind: 're
 
 /** Which vault the request reaches, from the registry alone: nothing is read from any vault. */
 export function chooseRequestVault<V>(request: VaultRequest, state: RequestVaultState): VaultResolution<V> {
-  const use = vaultUseOf(request);
+  return resolveVault(request.payload?.vault, vaultUseOf(request), state);
+}
+
+/** The vault a request reaches from the `vault` it names and what it needs; null: the vault in front, as before. */
+export function resolveVault<V>(requested: unknown, use: VaultUse | null, state: RequestVaultState): VaultResolution<V> {
   if (use === null) return { kind: 'reached', vault: frontVault(state) };
-  const choice = chooseVault(request.payload?.vault, use, state.openVaults.list().map(optionOf));
+  return resolveChoice(chooseVault(requested, use, state.openVaults.list().map(optionOf)), state);
+}
+
+export function resolveChoice<V>(choice: VaultChoice, state: RequestVaultState): VaultResolution<V> {
   switch (choice.kind) {
     case 'refused': return { kind: 'refused', response: refusalOf(choice) };
     case 'named': return { kind: 'reached', vault: namedVault(state, state.openVaults.get(choice.id) as OpenVault<unknown>) };
@@ -206,6 +213,11 @@ export function chooseRequestVault<V>(request: VaultRequest, state: RequestVault
 function labelOfVault(state: RequestVaultState, ref: SessionVault): string {
   const open = state.openVaults.get(ref.vaultId);
   return open === null ? 'a vault that is not open' : `the vault ${listedVaults([optionOf(open)])}`;
+}
+
+/** A session id named with a vault other than the one the session was opened from. */
+export function wrongVaultResponse(state: RequestVaultState, sessionId: string, opened: SessionVault, named: string): IpcResponse {
+  return errorResponse('WRONG_VAULT', `Session ${sessionId} was opened from ${labelOfVault(state, opened)}, not from "${named}". Name the vault the session came from.`);
 }
 
 /**
@@ -222,9 +234,7 @@ export function pairingRefusal(request: VaultRequest, state: RequestVaultState, 
   const ref = reached.ref() as SessionVault;
   for (const id of entryIdsOf(request)) {
     const session = state.mcpConnections.get(id);
-    if (session?.origin.vault && !sameVault(session.origin.vault, ref)) {
-      return errorResponse('WRONG_VAULT', `Session ${id} was opened from ${labelOfVault(state, session.origin.vault)}, not from "${label.name}". Name the vault the session came from.`);
-    }
+    if (session?.origin.vault && !sameVault(session.origin.vault, ref)) return wrongVaultResponse(state, id, session.origin.vault, label.name);
     const entryId = session?.origin.entryId ?? id;
     try {
       vault.getEntryMeta(entryId);
