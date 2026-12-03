@@ -2,6 +2,10 @@
 // pane folds those events into. The main process sends ChatEventEnvelopes on CHAT_EVENT_CHANNEL; the
 // renderer applies them with applyChatEvent. Pure: no Node or DOM imports, so both sides share it.
 
+import type { ApprovalMode } from '../ai/approval-mode.js';
+
+export type { ApprovalMode };
+
 export type ChatProvider = 'claude' | 'codex';
 
 export const CHAT_EVENT_CHANNEL = 'chat:event';
@@ -38,7 +42,11 @@ export type ChatEvent =
    * the approval queue.
    */
   | { type: 'question'; id: string; tool: string; input: unknown; kind: QuestionKind; vault: { id: string; name: string }; detail: QuestionToolDetail }
-  | { type: 'question_answered'; id: string; choice: 'once' | 'deny'; note: string | null }
+  | { type: 'question_answered'; id: string; choice: 'once' | 'asset_in_chat' | 'deny'; note: string | null }
+  /** The chat's approval mode, when it starts and whenever it changes. */
+  | { type: 'approval_mode'; mode: ApprovalMode }
+  /** "This asset in this chat": that kind of action on that asset, in that vault, runs for the rest of the chat. */
+  | { type: 'asset_allowed'; vault_id: string; asset_id: string; tool_class: 'look' | 'act' }
   /** The question went away unanswered and nothing ran. */
   | { type: 'question_taken_down'; id: string; reason: QuestionTakenDown };
 
@@ -82,10 +90,12 @@ export interface ChatTranscript {
   model: string | null;
   /** The models it can change to; empty while the provider has not listed any. */
   modelChoices: ModelChoice[];
+  /** The chat's approval mode; null for a chat saved before chats had one. */
+  approvalMode: ApprovalMode | null;
 }
 
-export function newTranscript(provider: ChatProvider, model: string | null = null): ChatTranscript {
-  return { provider, messages: [], running: false, ended: false, signIn: null, model, modelChoices: [] };
+export function newTranscript(provider: ChatProvider, model: string | null = null, approvalMode: ApprovalMode | null = null): ChatTranscript {
+  return { provider, messages: [], running: false, ended: false, signIn: null, model, modelChoices: [], approvalMode };
 }
 
 const nextId = (t: ChatTranscript): string => `m${t.messages.length}`;
@@ -135,6 +145,8 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       return { ...t, signIn: event.label };
     case 'model':
       return { ...t, model: event.current, modelChoices: event.choices };
+    case 'approval_mode':
+      return { ...t, approvalMode: event.mode };
     case 'notice':
       return withMessage(t, { role: 'note', tone: 'info', text: event.text });
     case 'ended': {
@@ -145,6 +157,7 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
     case 'question':
     case 'question_answered':
     case 'question_taken_down':
+    case 'asset_allowed':
       return t;
   }
 }

@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import type { ChatEvent, ChatEventEnvelope, ChatProvider } from './chat-events.js';
 import { contextLabel, withContext, type ChatContext } from './chat-context.js';
 import { keepsModel } from './chat-models.js';
+import type { ApprovalMode } from '../ai/approval-mode.js';
+import type { ChatApprovals } from './chat-approvals.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -37,6 +39,8 @@ export interface ChatStartOptions {
   model?: string | null;
   /** Told to the chat ahead of the user's first message. */
   context?: ChatContext;
+  /** The approval mode the chat starts in; absent: Ask, the mode that asks most. */
+  approvalMode?: ApprovalMode;
 }
 
 /** A context waiting for the chat's first message, and that message as the provider got it once sent. */
@@ -58,6 +62,8 @@ export class ChatHost {
     private readonly newId: () => string = randomUUID,
     /** Told of each new chat before its provider chat exists, so nothing it publishes comes first. */
     private readonly onStart: (chatId: string, provider: ChatProvider) => void = () => {},
+    /** Each chat's approval mode and answers, read by its tool approval and by the main process's check. */
+    private readonly rules?: Pick<ChatApprovals, 'begin' | 'setMode' | 'end'>,
   ) {}
 
   start(provider: ChatProvider, options: ChatStartOptions = {}): string {
@@ -67,9 +73,26 @@ export class ChatHost {
     this.onStart(chatId, provider);
     if (options.context) this.firstMessages.set(chatId, { context: options.context, sent: null });
     this.providers.set(chatId, provider);
-    const emit = (event: ChatEvent) => this.publish({ chatId, event: this.shown(chatId, event) });
+    const publish = (event: ChatEvent) => this.publish({ chatId, event: this.shown(chatId, event) });
+    // The starting mode is recorded with the chat's first event, so a chat that never says anything is never saved.
+    const held: ChatEvent[] = [];
+    let quiet = true;
+    const emit = (event: ChatEvent) => {
+      if (quiet) {
+        quiet = false;
+        held.splice(0).forEach(publish);
+      }
+      publish(event);
+    };
+    this.rules?.begin(chatId, options.approvalMode ?? 'ask', (event) => (quiet ? held.push(event) : publish(event)));
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
     return chatId;
+  }
+
+  /** Waiting questions stay waiting; the new mode decides the calls after it. */
+  setApprovalMode(chatId: string, mode: ApprovalMode): void {
+    this.open(chatId);
+    this.rules?.setMode(chatId, mode);
   }
 
   isOpen(chatId: string): boolean {
@@ -130,6 +153,7 @@ export class ChatHost {
     this.firstMessages.delete(chatId);
     this.providers.delete(chatId);
     chat?.close();
+    this.rules?.end(chatId);
   }
 
   closeAll(): void {

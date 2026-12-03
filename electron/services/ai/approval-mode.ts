@@ -23,10 +23,15 @@ const MODES: readonly ApprovalMode[] = ['ask', 'ask_for_changes', 'full_auto'];
 /** The external agent mode before the user ever picks one: on a fresh install and after the update. */
 export const EXTERNAL_AGENT_MODE_START: ApprovalMode = 'ask_for_changes';
 
-/** The saved external agent mode. A value this build does not know falls back to the mode that asks most. */
-export function savedExternalAgentMode(raw: unknown): ApprovalMode {
-  if (raw === undefined) return EXTERNAL_AGENT_MODE_START;
+/** A saved mode, or `start` when none was ever saved. A value this build does not know falls back to the mode that asks most. */
+export function savedMode(raw: unknown, start: ApprovalMode): ApprovalMode {
+  if (raw === undefined) return start;
   return MODES.find((mode) => mode === raw) ?? 'ask';
+}
+
+/** The saved external agent mode. */
+export function savedExternalAgentMode(raw: unknown): ApprovalMode {
+  return savedMode(raw, EXTERNAL_AGENT_MODE_START);
 }
 
 export function decideToolCall(facts: ToolCallFacts): ToolCallOutcome {

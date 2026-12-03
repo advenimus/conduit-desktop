@@ -35,6 +35,8 @@ import { handlerAsksItself, requestClass } from './request-classes.js';
 import { describeRequest, requestTarget } from './request-detail.js';
 import { gateChatCall, type ChatGateDeps } from './chat-call-gate.js';
 import { toolCallPasses } from '../services/chats/tool-call-passes.js';
+import { chatApprovals } from '../services/chats/chat-approvals.js';
+import { requestAsset } from './request-asset.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
 import { runAsCaller } from '../services/request-caller.js';
@@ -110,6 +112,8 @@ function chatGateDeps(state: AppState, agent: AgentIdentity | null, reached: Rea
     classOf: external.classOf,
     questionVault: () => reached.question(),
     target: (request) => requestTarget(request.type, request.payload ?? {})?.id ?? null,
+    asset: (request) => requestAsset(request.type, request.payload ?? {}, state.mcpConnections),
+    rules: chatApprovals,
     describe: external.describe,
     asksItself: handlerAsksItself,
     lockedResponse: () => reached.locked(NO_VAULT_FOR_CHATS),

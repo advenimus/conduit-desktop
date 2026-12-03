@@ -8,6 +8,7 @@ import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
 import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval } from '../chat-tool-approval.js';
 import { ToolCallPasses } from '../tool-call-passes.js';
+import { ChatApprovals } from '../chat-approvals.js';
 
 const USER_INSTALL = { path: '/Users/sam/.local/bin/claude', env: { HOME: '/Users/sam', PATH: '/usr/bin:/bin' }, chatStart: { allowed: true as const } };
 
@@ -36,6 +37,7 @@ function chatWith(fake: FakeQuery, over: Partial<ClaudeChatDeps> = {}) {
         asksItself: () => false,
         queue: new ApprovalQueue(),
         passes: new ToolCallPasses().register(token, chat),
+        rules: new ChatApprovals(),
       }),
     ...over,
   };
@@ -253,10 +255,11 @@ describe("the chat's tool calls ask the user", () => {
         new ChatToolApproval({
           chat,
           agentName: 'Claude',
-          describe: (tool) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: null } }),
+          describe: (tool) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, assetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: null } }),
           asksItself: () => false,
           queue,
           passes: passes.register(token, chat),
+          rules: new ChatApprovals(),
         }),
     });
     return { ...made, queue, passes };

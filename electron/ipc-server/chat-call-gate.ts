@@ -1,16 +1,17 @@
 /**
  * The approval check for requests from Conduit's own chats, in the main process where no provider
- * program can skip it. A request sent with a chat's session token runs only under a pass the user's
- * answer in that chat opened for this call; anything else from that token (a provider that did not
- * ask, another program holding the token) asks the user in the chat before it runs. The secret
- * typing rule and a handler's own question still apply after this check. Requests from the token of
- * a chat that ended are refused.
+ * program can skip it. A request sent with a chat's session token runs under a pass the chat opened
+ * for this call, or when the chat's approval mode or a "This asset in this chat" answer lets it;
+ * anything else from that token (a provider that did not ask, another program holding the token)
+ * asks the user in the chat before it runs. The secret typing rule and a handler's own question
+ * still apply after this check. Requests from the token of a chat that ended are refused.
  */
 
 import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../services/approval-queue.js';
 import { runInChat, type ChatRef } from '../services/request-caller.js';
 import type { PassedRequest } from '../services/chats/tool-call-passes.js';
+import type { ChatApprovals, ChatCall } from '../services/chats/chat-approvals.js';
 import { deniedResponse, type GateConnection, type GateRequest } from './external-agent-gate.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
 import { requestTool } from './request-classes.js';
@@ -27,6 +28,10 @@ export interface ChatGateDeps {
   readonly questionVault: () => QuestionVault | null;
   /** The session or entry the request acts on, by id. */
   readonly target: (request: GateRequest) => string | null;
+  /** The asset the request acts on, as assetKey names it; null when it names none. */
+  readonly asset: (request: GateRequest) => string | null;
+  /** Each chat's approval mode and its "This asset in this chat" answers. */
+  readonly rules: Pick<ChatApprovals, 'decide' | 'coveredByAsset' | 'offersAsset' | 'allowAsset' | 'modeOf'>;
   readonly describe: (request: GateRequest, toolClass: ToolClass) => ToolCallDetail;
   readonly asksItself: (request: GateRequest) => boolean;
   readonly lockedResponse: () => IpcResponse;
@@ -68,15 +73,26 @@ async function gateInChat(
     noteApproval({ kind: 'answer', choice: 'once' });
     return next();
   }
+  const call: ChatCall = { toolClass, vaultId: vault.id, assetId: deps.asset(request) };
+  const outcome = deps.rules.decide(chat.id, call);
+  if (outcome === 'run') {
+    noteApproval(deps.rules.coveredByAsset(chat.id, call) ? { kind: 'answer', choice: 'asset_in_chat' } : { kind: 'mode', mode: deps.rules.modeOf(chat.id) });
+    return next();
+  }
 
   const detail = deps.describe(request, toolClass);
   ctx.connection.waiting?.();
+  const kind = outcome === 'ask_always' ? 'always_ask' : 'normal';
+  const chatScope = kind === 'normal' && deps.rules.offersAsset(call);
   const answer = await deps.queue.ask(
-    { kind: toolClass === 'always-ask' ? 'always_ask' : 'normal', vault, agent_name: ctx.agentName, detail, chat_scope: false, chat },
+    { kind, vault, agent_name: ctx.agentName, detail, chat_scope: chatScope, chat, mode: deps.rules.modeOf(chat.id) },
     ctx.connection.stopped,
   );
   if (answer.choice === 'deny') return deniedResponse(detail.tool, answer.note);
   // The user allowed it for the vault the question named; another vault may be open by now.
   if (deps.questionVault()?.id !== vault.id) return deps.lockedResponse();
+  if (answer.choice === 'asset_in_chat' && call.assetId !== null && call.toolClass !== 'always-ask') {
+    deps.rules.allowAsset(chat.id, { vaultId: vault.id, assetId: call.assetId, toolClass: call.toolClass });
+  }
   return next();
 }

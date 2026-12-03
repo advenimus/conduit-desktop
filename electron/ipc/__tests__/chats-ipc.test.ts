@@ -30,6 +30,7 @@ function setup(opts: { usable?: boolean } = {}) {
     send: vi.fn(async () => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
+    setApprovalMode: vi.fn(),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
   };
@@ -41,6 +42,7 @@ function setup(opts: { usable?: boolean } = {}) {
   const settings = { autoDeleteDays: 0 };
   const scrub = { fn: null as ((text: string) => string) | null };
   const removeWorkFolder = vi.fn();
+  const lastMode = { value: undefined as unknown };
   const ipc = new FakeIpc();
   registerChatHandlers(
     {
@@ -52,10 +54,14 @@ function setup(opts: { usable?: boolean } = {}) {
       scrub: () => scrub.fn,
       removeWorkFolder,
       now: () => NOW,
+      lastApprovalMode: () => lastMode.value,
+      rememberApprovalMode: (mode) => {
+        lastMode.value = mode;
+      },
     },
     ipc,
   );
-  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder };
+  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, lastMode };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, text: string, ownerId: string | null = 'user-1') {
@@ -68,7 +74,7 @@ describe('chat IPC', () => {
   it('starts a chat on the chosen provider and returns its id', async () => {
     const { host, ipc } = setup();
     expect(await ipc.invoke('chat_start', { provider: 'claude' })).toEqual({ chatId: 'chat-1' });
-    expect(host.start).toHaveBeenCalledWith('claude', {});
+    expect(host.start).toHaveBeenCalledWith('claude', { approvalMode: 'ask_for_changes' });
   });
 
   it('sends a message to a chat and closes it', async () => {
@@ -132,7 +138,7 @@ describe('chat IPC', () => {
     const ipc = new FakeIpc();
     const restarted = createSavedChats({ secureStore, storeUsable: async () => true, dir: () => dir, now: () => 5 });
     registerChatHandlers(
-      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW },
+      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
       ipc,
     );
     expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ status: 'unreadable', chat: null });
@@ -149,6 +155,7 @@ describe('chat IPC', () => {
     expect(host.start).toHaveBeenCalledWith('codex', {
       model: 'gpt-6-luna',
       context: { kind: 'asset', asset: { id: 'e-1', name: 'nas-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } },
+      approvalMode: 'ask_for_changes',
     });
   });
 
@@ -166,6 +173,60 @@ describe('chat IPC', () => {
     await expect(ipc.invoke('chat_set_model', { chatId: 'chat-1', model: '' })).rejects.toThrow(/model/);
     expect(host.start).not.toHaveBeenCalled();
     expect(host.setModel).not.toHaveBeenCalled();
+  });
+});
+
+describe('the approval mode of chats over IPC', () => {
+  it('starts a new chat in Ask for changes before any chat picked a mode', async () => {
+    const { ipc } = setup();
+    expect(await ipc.invoke('chat_approval_mode_last')).toEqual({ mode: 'ask_for_changes' });
+  });
+
+  it('starts a chat in the mode picked, which becomes the mode used last, Full auto included', async () => {
+    const { host, ipc, lastMode } = setup();
+    await ipc.invoke('chat_start', { provider: 'claude', approvalMode: 'full_auto' });
+    expect(host.start).toHaveBeenCalledWith('claude', { approvalMode: 'full_auto' });
+    expect(lastMode.value).toBe('full_auto');
+    expect(await ipc.invoke('chat_approval_mode_last')).toEqual({ mode: 'full_auto' });
+  });
+
+  it('starts a chat with no mode named in the mode used last', async () => {
+    const { host, ipc, lastMode } = setup();
+    lastMode.value = 'ask';
+    await ipc.invoke('chat_start', { provider: 'codex' });
+    expect(host.start).toHaveBeenCalledWith('codex', { approvalMode: 'ask' });
+  });
+
+  it('starts in Ask when the mode used last is not one this build knows', async () => {
+    const { host, ipc, lastMode } = setup();
+    lastMode.value = 'yolo';
+    await ipc.invoke('chat_start', { provider: 'claude' });
+    expect(host.start).toHaveBeenCalledWith('claude', { approvalMode: 'ask' });
+  });
+
+  it("changes an open chat's mode, which becomes the mode used last", async () => {
+    const { host, ipc, lastMode } = setup();
+    await ipc.invoke('chat_set_approval_mode', { chatId: 'chat-1', mode: 'ask' });
+    expect(host.setApprovalMode).toHaveBeenCalledWith('chat-1', 'ask');
+    expect(lastMode.value).toBe('ask');
+  });
+
+  it('keeps the mode used last when the change is refused', async () => {
+    const { host, ipc, lastMode } = setup();
+    host.setApprovalMode.mockImplementation(() => {
+      throw new Error('This chat is not open.');
+    });
+    await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-9', mode: 'full_auto' })).rejects.toThrow('This chat is not open.');
+    expect(lastMode.value).toBeUndefined();
+  });
+
+  it('refuses a mode that is not one', async () => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_start', { provider: 'claude', approvalMode: 'yolo' })).rejects.toThrow(/approval mode/);
+    await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-1', mode: 'yolo' })).rejects.toThrow(/approval mode/);
+    await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-1' })).rejects.toThrow(/approval mode/);
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.setApprovalMode).not.toHaveBeenCalled();
   });
 });
 

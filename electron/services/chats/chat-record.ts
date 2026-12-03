@@ -29,6 +29,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   question: true,
   question_answered: true,
   question_taken_down: true,
+  approval_mode: true,
+  asset_allowed: true,
 };
 
 const PROVIDERS: Record<ChatProvider, true> = { claude: true, codex: true };

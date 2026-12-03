@@ -18,11 +18,13 @@ import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
-import { readSettings } from './settings.js';
+import { readSettings, writeSettings } from './settings.js';
+import { savedChatMode } from '../services/chats/chat-approvals.js';
+import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setApprovalMode' | 'isOpen' | 'isRunning'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
@@ -34,6 +36,9 @@ export interface ChatIpcDeps {
   /** Removes the chat's own working folder, which a deleted chat no longer needs. */
   removeWorkFolder(chatId: string): void;
   now(): number;
+  /** The approval mode used last, as saved; undefined before any chat picked one. */
+  lastApprovalMode(): unknown;
+  rememberApprovalMode(mode: ApprovalMode): void;
 }
 
 /** One row of the chat list, as the renderer shows it. */
@@ -98,8 +103,16 @@ function modelOf(raw: unknown): string {
   return model;
 }
 
-function startOptionsOf(raw: unknown): ChatStartOptions {
+function approvalModeOf(raw: unknown, name: string): ApprovalMode {
+  const mode = field(raw, name);
+  // savedMode reads anything it does not know as Ask; a request must name a mode exactly.
+  if (typeof mode !== 'string' || savedMode(mode, 'ask') !== mode) throw new Error('That is not an approval mode.');
+  return mode as ApprovalMode;
+}
+
+function startOptionsOf(raw: unknown, deps: ChatIpcDeps): ChatStartOptions {
   const options: ChatStartOptions = {};
+  options.approvalMode = field(raw, 'approvalMode') === undefined ? savedChatMode(deps.lastApprovalMode()) : approvalModeOf(raw, 'approvalMode');
   if (field(raw, 'model') !== undefined && field(raw, 'model') !== null) options.model = modelOf(raw);
   if (field(raw, 'context') !== undefined && field(raw, 'context') !== null) options.context = parseChatContext(field(raw, 'context'));
   return options;
@@ -218,14 +231,26 @@ function appDeps(): ChatIpcDeps {
     scrub: () => openVaultsScrub(state.openVaults),
     removeWorkFolder: (chatId) => removeChatWorkFolder(getDataDir(), chatId),
     now: () => Date.now(),
+    lastApprovalMode: () => readSettings().chat_approval_mode,
+    rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
   };
 }
 
 export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegistrar = ipcMain): void {
   ipc.handle('chat_start', async (_e, raw) => {
     const provider = providerOf(raw);
-    return { chatId: deps.host.start(provider, startOptionsOf(raw)) };
+    const options = startOptionsOf(raw, deps);
+    const chatId = deps.host.start(provider, options);
+    if (options.approvalMode) deps.rememberApprovalMode(options.approvalMode);
+    return { chatId };
   });
+  ipc.handle('chat_set_approval_mode', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    const mode = approvalModeOf(raw, 'mode');
+    deps.host.setApprovalMode(chatId, mode);
+    deps.rememberApprovalMode(mode);
+  });
+  ipc.handle('chat_approval_mode_last', async () => ({ mode: savedChatMode(deps.lastApprovalMode()) }));
   ipc.handle('chat_set_model', async (_e, raw) => {
     const chatId = chatIdOf(raw);
     await deps.host.setModel(chatId, modelOf(raw));

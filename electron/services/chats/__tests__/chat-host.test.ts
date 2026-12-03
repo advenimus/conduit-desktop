@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ChatHost, type ProviderChat } from '../chat-host.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 import { withContext, type ChatContext } from '../chat-context.js';
+import { ChatApprovals } from '../chat-approvals.js';
 
 class FakeChat implements ProviderChat {
   sent: string[] = [];
@@ -194,5 +195,56 @@ describe('the provider and model of a chat', () => {
     const { h } = host();
     const id = h.start('codex');
     await expect(h.setModel(id, 'gpt-6.1-sol')).rejects.toThrow('A Codex chat keeps the model it started with. Start a new chat to use another model.');
+  });
+});
+
+describe('the approval mode of a chat', () => {
+  function withRules() {
+    const rules = new ChatApprovals();
+    const published: ChatEventEnvelope[] = [];
+    let n = 0;
+    const h = new ChatHost(
+      { claude: (chatId, emit) => new FakeChat(chatId, emit) },
+      (envelope) => published.push(envelope),
+      () => `chat-${++n}`,
+      undefined,
+      rules,
+    );
+    return { h, rules, published };
+  }
+
+  it('starts the chat in the mode given, and records it with the first thing the chat says', async () => {
+    const { h, rules, published } = withRules();
+    const id = h.start('claude', { approvalMode: 'full_auto' });
+    expect(rules.modeOf(id)).toBe('full_auto');
+    expect(published).toEqual([]);
+    await h.send(id, 'hello');
+    expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'full_auto' }, { type: 'user_message', text: 'hello' }]);
+  });
+
+  it('starts in Ask when no mode was given', () => {
+    const { h, rules } = withRules();
+    expect(rules.modeOf(h.start('claude'))).toBe('ask');
+  });
+
+  it('changes the mode of an open chat and records the change', async () => {
+    const { h, rules, published } = withRules();
+    const id = h.start('claude', { approvalMode: 'ask' });
+    await h.send(id, 'hello');
+    h.setApprovalMode(id, 'ask_for_changes');
+    expect(rules.modeOf(id)).toBe('ask_for_changes');
+    expect(published.at(-1)).toEqual({ chatId: id, event: { type: 'approval_mode', mode: 'ask_for_changes' } });
+  });
+
+  it('cannot change the mode of a chat that is not open', () => {
+    const { h } = withRules();
+    expect(() => h.setApprovalMode('chat-9', 'full_auto')).toThrow('This chat is not open.');
+  });
+
+  it('forgets the rules of a chat that closed', () => {
+    const { h, rules } = withRules();
+    const id = h.start('claude', { approvalMode: 'full_auto' });
+    h.close(id);
+    expect(rules.modeOf(id)).toBe('ask');
   });
 });

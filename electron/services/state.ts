@@ -32,6 +32,7 @@ import { EngineManager } from './ai/engines/engine-manager.js';
 import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
 import { codexChatFactory } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
+import { chatApprovals } from './chats/chat-approvals.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
@@ -232,6 +233,7 @@ export class AppState {
       },
       randomUUID,
       recorder.started,
+      chatApprovals,
     );
 
     // Wire MCP gatekeeper to auth state changes
