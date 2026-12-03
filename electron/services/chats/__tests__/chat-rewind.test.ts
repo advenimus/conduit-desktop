@@ -119,7 +119,7 @@ describe('what a rewind changes', () => {
       { id: 't9', tool: 'terminal_send_keys', target: null, summary: null, outcome: 'done' },
       { id: 't10', tool: 'some_new_tool', target: null, summary: null, outcome: 'done' },
       { id: 't11', tool: 'local_shell_create', target: null, summary: null, outcome: 'done' },
-      { id: 't12', tool: 'terminal_execute', target: null, summary: null, outcome: 'running' },
+      { id: 't12', tool: 'terminal_execute', target: null, summary: null, outcome: 'cut_off' },
     ]);
   });
 

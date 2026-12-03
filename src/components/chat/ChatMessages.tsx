@@ -8,15 +8,21 @@ import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEven
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 
+const TOOL_ICONS = { running: "loader", done: "check", error: "circleX", cut_off: "playerStop" } as const;
+
 function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
-  const icon = block.status === "running" ? "loader" : block.status === "error" ? "circleX" : "check";
   return (
-    <details data-cv-chat-tool="" className="group rounded border border-card-border bg-well text-label">
+    <details data-cv-chat-tool={block.status} className="group rounded border border-card-border bg-well text-label">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
         <IconSlot icon="chevronRight" size={12} className="text-ink-faint transition-transform group-open:rotate-90" />
         <IconSlot icon="tool" size={12} className="text-ink-faint" />
         <span className="min-w-0 flex-1 truncate font-mono">{block.name}</span>
-        <IconSlot icon={icon} size={12} className={cx(block.status === "error" ? "text-danger" : "text-ink-faint", block.status === "running" && "animate-spin")} />
+        {block.status === "cut_off" && <span className="shrink-0 text-ink-faint">Did not finish</span>}
+        <IconSlot
+          icon={TOOL_ICONS[block.status]}
+          size={12}
+          className={cx(block.status === "error" ? "text-danger" : "text-ink-faint", block.status === "running" && "animate-spin")}
+        />
       </summary>
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
         {block.output ?? JSON.stringify(block.input, null, 2)}

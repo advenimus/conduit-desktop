@@ -18,7 +18,7 @@ export interface StaysDone {
   readonly target: string | null;
   /** The action in the agent's words, when the question about the call gave it. */
   readonly summary: string | null;
-  /** running: the call had not finished when the reply stopped, so it may have run. */
+  /** cut_off (running, while a reply still runs): the call had not finished, so it may have run. */
   readonly outcome: ToolBlock['status'];
 }
 

@@ -5,6 +5,7 @@ import {
   applyChatEvents,
   CHAT_EVENT_CHANNEL,
   newTranscript,
+  type AgentBlock,
   type ApprovalMode,
   type ChatEvent,
   type ChatEventEnvelope,
@@ -25,7 +26,7 @@ export type AssetTarget = Omit<Extract<ChatContext, { kind: "asset" }>, "kind">;
 export interface RewindPlan {
   text: string;
   messages: number;
-  staysDone: Array<{ id: string; tool: string; target: string | null; summary: string | null; outcome: "running" | "done" | "error" }>;
+  staysDone: Array<{ id: string; tool: string; target: string | null; summary: string | null; outcome: Extract<AgentBlock, { kind: "tool" }>["status"] }>;
   sessions: string[];
 }
 
@@ -45,7 +46,7 @@ export const UNREAD_PART = "Part of this chat could not be read.";
 export function savedTranscript(chat: NonNullable<LatestSavedChat["chat"]>): ChatTranscript {
   const folded = applyChatEvents(newTranscript(chat.provider), chat.events);
   const noted = chat.skipped > 0 ? applyChatEvent(folded, { type: "notice", text: UNREAD_PART }) : folded;
-  return chat.live ? noted : { ...noted, running: false, ended: true };
+  return chat.live ? noted : applyChatEvent(noted, { type: "ended" });
 }
 
 /** What a saved chat that Conduit closed while it was working says, when it can carry on; null otherwise. */
