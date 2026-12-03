@@ -49,4 +49,26 @@ describe('agent session tokens', () => {
     launch.release();
     expect(tokens.isValid(launch.env.CONDUIT_AGENT_TOKEN)).toBe(false);
   });
+
+  it('tells a native chat from a terminal chat, and names the terminal chat', () => {
+    const tokens = new AgentSessionTokens();
+    const chat = tokens.forNewAgent();
+    const terminal = tokens.forTerminalChat('Claude terminal chat');
+    expect(Object.keys(terminal.env)).toEqual(['CONDUIT_AGENT_TOKEN']);
+    expect(tokens.holderOf(chat.env.CONDUIT_AGENT_TOKEN)).toEqual({ kind: 'chat' });
+    expect(tokens.holderOf(terminal.env.CONDUIT_AGENT_TOKEN)).toEqual({ kind: 'terminal', name: 'Claude terminal chat' });
+    expect(tokens.holderOf(tokens.issue())).toEqual({ kind: 'chat' });
+    expect(tokens.holderOf(`${terminal.env.CONDUIT_AGENT_TOKEN}x`)).toBeNull();
+    expect(tokens.holderOf(undefined)).toBeNull();
+    expect(tokens.holderOf({})).toBeNull();
+    expect(tokens.isValid(terminal.env.CONDUIT_AGENT_TOKEN)).toBe(true);
+    terminal.release();
+    expect(tokens.holderOf(terminal.env.CONDUIT_AGENT_TOKEN)).toBeNull();
+    expect(tokens.isValid(terminal.env.CONDUIT_AGENT_TOKEN)).toBe(false);
+  });
+
+  it('a terminal chat token is different each time', () => {
+    const tokens = new AgentSessionTokens();
+    expect(tokens.forTerminalChat('a').env.CONDUIT_AGENT_TOKEN).not.toBe(tokens.forTerminalChat('a').env.CONDUIT_AGENT_TOKEN);
+  });
 });

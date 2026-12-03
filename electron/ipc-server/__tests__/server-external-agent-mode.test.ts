@@ -198,6 +198,65 @@ describe('the external agent approval mode on the socket', () => {
     expect(state.ran).toEqual([]);
   });
 
+  describe('a terminal chat Conduit started', () => {
+    let launch: ReturnType<typeof agentSessionTokens.forTerminalChat>;
+    const fromTerminal = (type: string, payload: Record<string, unknown> = {}) => call(type, payload, { token: launch.env.CONDUIT_AGENT_TOKEN });
+
+    beforeEach(() => {
+      settings.allow_external_agents = false;
+      launch = agentSessionTokens.forTerminalChat('Claude terminal chat');
+    });
+    afterEach(() => launch.release());
+
+    it('works with "Allow external agents" off, and goes through the external agent approval mode under its own name', async () => {
+      expect((await fromTerminal('EntryList')).type).toBe('Success');
+      expect(state.approvalQueue.listPending()).toEqual([]);
+
+      const result = fromTerminal('TerminalWrite', { session_id: 'manual', data: [108, 115] });
+      const question = await nextQuestion();
+      expect(question).toMatchObject({ kind: 'normal', choices: ['once', 'deny'], agent_name: 'Claude terminal chat', detail: { tool: 'terminal_send_keys', tool_class: 'act' } });
+      expect(state.ran).toEqual([]);
+      state.approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
+      expect((await result).payload).toMatchObject({ code: 'APPROVAL_DENIED' });
+      expect(state.ran).toEqual([]);
+    });
+
+    it('follows the mode set for external agents: Full auto runs an Act call, Ask asks before a Look call', async () => {
+      settings.external_agent_mode = 'full_auto';
+      expect((await fromTerminal('TerminalWrite', { session_id: 'manual', data: [120] })).type).toBe('Success');
+      settings.external_agent_mode = 'ask';
+      void fromTerminal('EntryList');
+      expect((await nextQuestion()).detail).toMatchObject({ tool: 'entry_list', tool_class: 'look' });
+    });
+
+    it('still asks before an always-ask action in Full auto', async () => {
+      settings.external_agent_mode = 'full_auto';
+      void fromTerminal('CredentialDelete', { id: 'c1' });
+      expect(await nextQuestion()).toMatchObject({ kind: 'always_ask', agent_name: 'Claude terminal chat' });
+    });
+
+    it('is refused every call while the vault is locked', async () => {
+      state.lock();
+      expect((await fromTerminal('EntryList')).payload).toMatchObject({ code: 'VAULT_LOCKED' });
+      expect(state.approvalQueue.listPending()).toEqual([]);
+    });
+
+    it('keeps its question waiting when "Allow external agents" is turned off', async () => {
+      settings.allow_external_agents = true;
+      const result = fromTerminal('TerminalWrite', { session_id: 'manual', data: [120] });
+      const question = await nextQuestion();
+      state.approvalQueue.denyFromOutside('External agents were turned off in Conduit.');
+      expect(state.approvalQueue.listPending()).toEqual([question]);
+      state.approvalQueue.answer(question.request_id, { choice: 'once' });
+      expect((await result).type).toBe('Success');
+    });
+
+    it('is refused with the switch message once the chat has ended', async () => {
+      launch.release();
+      expect((await fromTerminal('EntryList')).payload).toMatchObject({ code: 'EXTERNAL_AGENTS_OFF' });
+    });
+  });
+
   it('still refuses another agent\'s session before asking anything', async () => {
     settings.external_agent_mode = 'full_auto';
     const other = { id: 'agent-b', pid: process.pid, client: 'codex' };

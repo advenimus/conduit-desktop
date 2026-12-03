@@ -16,11 +16,9 @@ import { getDataDir, getEnvConfig } from '../services/env-config.js';
 import { getSocketPath } from '../ipc-server/server.js';
 import { getMcpServerPath } from '../services/agent-instructions.js';
 import { conduitMcpLaunch } from '../services/ai/conduit-mcp-launch.js';
-import {
-  getLaunchSpec,
-  isKnownEngineType,
-  writeProjectMcpFiles,
-} from '../services/ai/cli-harnesses.js';
+import { isKnownEngineType, writeProjectMcpFiles } from '../services/ai/cli-harnesses.js';
+import { terminalChatLaunch } from '../services/ai/terminal-chat-launch.js';
+import { findInstall } from '../services/ai/providers/provider-check.js';
 import { resolveAgentWorkingDir } from '../services/ai/agent-working-dir.js';
 import type { EngineType } from '../services/ai/engines/engine.js';
 import { openingManualSession, registerManualSession } from './manual-session.js';
@@ -67,8 +65,8 @@ export function registerTerminalHandlers(): void {
   );
 
   // ── agent_terminal_create ────────────────────────────────────────
-  // Creates a PTY running a CLI agent.
-  // Does NOT register in mcpConnections — sidebar-only terminals.
+  // Starts a terminal chat: the user's own Claude Code or Codex in a terminal pane.
+  // Does NOT register in mcpConnections: the pane is the chat, not a session.
   ipcMain.handle(
     'agent_terminal_create',
     async (_e, args: { engineType: EngineType; cwd?: string | null }) => {
@@ -77,7 +75,7 @@ export function registerTerminalHandlers(): void {
         throw new Error(`Invalid engine type: ${engineType}`);
       }
 
-      const { command, args: launchArgs } = getLaunchSpec(engineType);
+      const launch = await terminalChatLaunch({ findInstall: (program) => findInstall(program), tokens: agentSessionTokens }, engineType);
       const settings = readSettings();
       const { cwd, usedManagedAgentDir } = resolveAgentWorkingDir({
         engineType,
@@ -96,12 +94,9 @@ export function registerTerminalHandlers(): void {
         );
       }
 
-      // Whether terminal chats need "Allow external agents" on is still an open owner decision.
-      // Until then they carry a session token, so they keep working with the switch off.
-      const launch = agentSessionTokens.forNewAgent();
       const sessionId = state.terminalManager.createAgentTerminal({
-        command,
-        args: launchArgs,
+        command: launch.command,
+        args: launch.args,
         cwd,
         env: launch.env,
         onExit: launch.release,

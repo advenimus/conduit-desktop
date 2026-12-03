@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { EmptyState, IconButton, SegmentedControl, Spinner, type SegmentOption } from "../ui";
+import { Button, EmptyState, IconButton, SegmentedControl, Spinner, type SegmentOption } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
@@ -7,6 +7,8 @@ import ChatComposer from "./ChatComposer";
 import ChatMessages from "./ChatMessages";
 import ChatModelControl from "./ChatModelControl";
 import ChatContextChip from "./ChatContextChip";
+import TerminalChatView from "./TerminalChatView";
+import { useTerminalChatStore } from "../../stores/terminalChatStore";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
@@ -85,7 +87,24 @@ export default function ChatView() {
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
 
+  const terminalChat = useTerminalChatStore();
+
   useEffect(() => listenForChatEvents(), []);
+
+  if (terminalChat.provider !== null) {
+    const provider = terminalChat.provider;
+    return (
+      <TerminalChatView
+        provider={provider}
+        epoch={terminalChat.epoch}
+        onOpenAsNormalChat={() => {
+          terminalChat.close();
+          chooseProvider(provider);
+        }}
+      />
+    );
+  }
+  const startInTerminal = () => terminalChat.start(transcript.provider);
 
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0;
@@ -110,14 +129,19 @@ export default function ChatView() {
             className="h-full justify-center px-6"
             action={
               chatId === null && (
-                <SegmentedControl
-                  data-cv-chat-provider-choice=""
-                  aria-label="Provider"
-                  className="mt-2"
-                  options={PROVIDER_OPTIONS}
-                  value={transcript.provider}
-                  onChange={chooseProvider}
-                />
+                <>
+                  <SegmentedControl
+                    data-cv-chat-provider-choice=""
+                    aria-label="Provider"
+                    className="mt-2"
+                    options={PROVIDER_OPTIONS}
+                    value={transcript.provider}
+                    onChange={chooseProvider}
+                  />
+                  <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
+                    Start in a terminal instead
+                  </Button>
+                </>
               )
             }
           />
@@ -126,6 +150,13 @@ export default function ChatView() {
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
+      {sendError !== null && chatId === null && (
+        <div data-cv-chat-offer-terminal="" className="flex shrink-0 justify-center px-6 pb-1">
+          <Button size="sm" icon="terminal" onClick={startInTerminal}>
+            Start a terminal chat instead
+          </Button>
+        </div>
+      )}
       <ChatComposer
         placeholder={`Message ${name}`}
         busy={busy}

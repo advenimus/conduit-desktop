@@ -181,11 +181,12 @@ export class TerminalManager implements EndsSessions {
     command: string;
     args?: string[];
     cwd?: string;
+    /** The program's whole environment: an agent's is built by hand, never copied from the app's. */
     env?: Readonly<Record<string, string>>;
     onExit?: () => void;
   }): string {
     const id = randomUUID();
-    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd, env: opts.env });
+    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd, env: opts.env, inheritEnv: false });
     if (opts.onExit) pty.pty.onExit(opts.onExit);
     this.attachLocal(id, pty, 'unknown');
     this.agentSessionIds.add(id);

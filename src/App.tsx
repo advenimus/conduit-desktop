@@ -134,6 +134,8 @@ installStartupInputReporters();
 
 function App() {
   const [showAiPanel, setShowAiPanel] = useState(false);
+  // The AI panel starts its agent terminal on mount, so it mounts the first time it is shown, not hidden at launch.
+  const [aiPanelOpened, setAiPanelOpened] = useState(false);
   const [aiPanelWidth, setAiPanelWidth] = useState(400);
   const aiResizing = useRef(false);
   const [aiDragging, setAiDragging] = useState(false);
@@ -426,6 +428,10 @@ function App() {
     document.addEventListener('conduit:tier-changed', handleTierChanged);
     return () => document.removeEventListener('conduit:tier-changed', handleTierChanged);
   }, []);
+
+  useEffect(() => {
+    if (showAiPanel) setAiPanelOpened(true);
+  }, [showAiPanel]);
 
   // Dispatch layout-changed when AI panel toggles
   useEffect(() => {
@@ -1106,7 +1112,7 @@ function App() {
                   contain: 'strict',
                 }}
               >
-                <ChatPanel />
+                {aiPanelOpened && <ChatPanel />}
               </div>
             </>
           }

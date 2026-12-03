@@ -24,9 +24,6 @@ export interface CliHarness {
   description: string;
   /** Binary shown in UI copy. */
   cli: string;
-  /** Preferred spawn binary. */
-  command: string;
-  args: string[];
   installUrl: string;
   instructionFile: 'CLAUDE.md' | 'AGENTS.md';
 }
@@ -37,8 +34,6 @@ const HARNESSES: Record<EngineType, CliHarness> = {
     name: 'Claude',
     description: "Anthropic's coding agent. Uses your Claude subscription.",
     cli: 'claude',
-    command: 'claude',
-    args: [],
     installUrl: 'https://code.claude.com/docs/en/setup',
     instructionFile: 'CLAUDE.md',
   },
@@ -47,8 +42,6 @@ const HARNESSES: Record<EngineType, CliHarness> = {
     name: 'Codex',
     description: "OpenAI's coding agent. Uses your ChatGPT or API plan.",
     cli: 'codex',
-    command: 'codex',
-    args: [],
     installUrl: 'https://github.com/openai/codex#installing-and-running-codex-cli',
     instructionFile: 'AGENTS.md',
   },
@@ -60,11 +53,6 @@ export function isKnownEngineType(id: string): id is EngineType {
 
 export function getHarness(id: EngineType): CliHarness {
   return HARNESSES[id];
-}
-
-export function getLaunchSpec(id: EngineType): { command: string; args: string[] } {
-  const harness = HARNESSES[id];
-  return { command: harness.command, args: harness.args };
 }
 
 export function mcpSetupCommand(id: EngineType, launch: McpServerLaunch, socketPath: string): string {

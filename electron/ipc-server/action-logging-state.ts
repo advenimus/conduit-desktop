@@ -5,7 +5,7 @@ import { writeAction } from '../services/action-log/action-sink.js';
 import type { RecordAsset } from '../services/action-log/action-record.js';
 import type { SessionRecord } from '../services/session-record.js';
 import type { ActionLogging, LoggedRequest } from './action-logging.js';
-import { callerOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
+import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { requestClass } from './request-classes.js';
 import { requestTarget } from './request-detail.js';
@@ -49,6 +49,7 @@ export function actionLoggingFor(
     now: Date.now,
     newId: randomUUID,
     callerOf: (request) => callerOf(request, externalAgents),
+    conduitNameOf: (request) => conduitNameOf(request, externalAgents),
     admitted: (caller) => externalAgentsRefusal(caller, externalAgents) === null,
     userId: () => state.authService?.getAuthState().user?.id ?? null,
     vault: () => reached?.record() ?? null,

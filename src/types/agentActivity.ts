@@ -15,7 +15,7 @@ export type ActivityApproval =
 export interface ActivityRecord {
   readonly id: string;
   readonly at: number;
-  readonly agent: { readonly caller: "conduit" | "outside"; readonly name: string | null; readonly self_declared: boolean };
+  readonly agent: { readonly caller: "conduit" | "terminal" | "outside"; readonly name: string | null; readonly self_declared: boolean };
   readonly chat_id: string | null;
   readonly tool: string;
   readonly vault: { readonly id: string; readonly name: string; readonly kind: "personal" | "team" } | null;

@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const { installProviderRedirect, providerOf } = (await import('../verify/lib/provider-redirect.mjs' as string)) as {
-  installProviderRedirect(cp: Record<string, any>, binDir: string | undefined, record?: unknown[]): boolean;
+  installProviderRedirect(cp: Record<string, any>, binDir: string | undefined, record?: unknown[], pty?: Record<string, any>): boolean;
   providerOf(command: string): string | null;
 };
 const { createClaudeStandIn, createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
@@ -46,6 +46,21 @@ describe('the launcher provider switch', () => {
       ['codex', 'codex'],
     ]);
     expect(cp.execFileSync('/bin/echo', ['other programs run as they are'], { encoding: 'utf8' })).toBe('other programs run as they are\n');
+  });
+
+  it('starts the stand-ins in place of a provider started in a terminal pane (node-pty)', () => {
+    const claude = createClaudeStandIn({ tapes: ['mode-ask'] });
+    cleanups.push(() => claude.close());
+    const started: Array<[string, string[]]> = [];
+    const pty = { spawn: (file: string, args: string[], _opts: unknown) => { started.push([file, args]); return 'pty'; } };
+    const record: Array<{ program: string; command: string; args: string[] }> = [];
+    expect(installProviderRedirect(freshChildProcess(), path.join(claude.dir, 'bin'), record, pty)).toBe(true);
+
+    expect(pty.spawn('/Users/someone/.local/bin/claude', [], {})).toBe('pty');
+    pty.spawn('/bin/zsh', ['-l'], {});
+    expect(started).toEqual([[path.join(claude.dir, 'bin', 'claude'), []], ['/bin/zsh', ['-l']]]);
+    expect(record).toEqual([{ program: 'claude', command: '/Users/someone/.local/bin/claude', args: [], terminal: true }]);
+    expect(pty.spawn.name).toBe('redirectProvider');
   });
 
   it('refuses a provider the device has no stand-in for', () => {

@@ -137,7 +137,7 @@ HITL:
 | [050](issues/050-sessions-belong-to-one-chat.md) | Sessions belong to one chat | 3 | AFK | ready-for-agent | 042, 049 |
 | [051](issues/051-vault-reach-per-chat.md) | Vault reach per chat | 3 | AFK | needs-owner-decision | 026, 036 |
 | [052](issues/052-locking-a-vault-that-chats-are-using.md) | Locking a vault that chats are using | 3 | AFK | ready-for-agent | 015, 016, 043 |
-| [053](issues/053-terminal-chats.md) | Terminal chats | 3 | AFK | needs-owner-decision | 007, 008, 036 |
+| [053](issues/053-terminal-chats.md) | Terminal chats | 3 | AFK | ready-for-agent | 007, 008, 036 |
 | [054](issues/054-provider-and-model-per-chat-start-a-chat-about-this-asset.md) | Provider and model per chat; "Start a chat about this asset" | 3 | AFK | ready-for-agent | 027, 044 |
 | [055](issues/055-use-your-own-api-key.md) | Use your own API key | 3 | AFK | ready-for-agent | 035, 044 |
 | [056](issues/056-prefactor-one-main-window-reference.md) | Prefactor: one main window reference | 4 | AFK | ready-for-agent | None |
@@ -199,7 +199,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D6.** How to handle, and tell the user, that saved screenshots can hold secrets that scrubbing misses. Gates 041.
 - **D7.** What to show for a session opened in a rewound part: it stays live, but its session card is gone from the chat. Gates 047, 048.
 - **D8.** The wording for a chat that reaches all open vaults, including vaults opened later. Gates 051.
-- **D9.** Whether terminal chats need "Allow external agents" on, or work with it off because Conduit starts them itself. They are treated as external agents either way, under the external agent approval mode. Recommendation: they work with the switch off. The user starts them inside Conduit, and Conduit can give them its own session token, so they are not "outside Conduit". Needing the switch would make users open Conduit to every program on the computer just to use the fallback. Gates 053.
+- **D9.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): terminal chats work with "Allow external agents" off. Conduit starts them itself and gives them its own session token, so they are not "outside Conduit"; needing the switch would make users open Conduit to every program on the computer just to use the fallback. They are still treated as external agents: every tool call goes through the external agent approval mode and its questions pop up over the window. Gates 053.
 - **D10.** Decided by default on 2026-12-03 while the owner was away (the owner may revisit): Conduit never asks for, stores, shows or forwards an API key. A user who wants their own key signs the provider's program in with it, in that program: `claude auth login --console` for Claude Code (kept as its "/login managed key"), and `codex login --with-api-key` (the key piped on stdin) for Codex (kept in its own auth store). Conduit's environment for the programs keeps dropping every key and token, so a stray key never reaches a chat. Settings, AI shows the active method ("Anthropic API key", "OpenAI API key") through the existing sign-in check, with one line of help per program on how to switch to a key. Gates 055.
 - **D11.** Whether the window shows that trusted vaults stay open after window close and screen lock (today only the tray says how many vaults are open). Gates 066, 072.
 - **D12.** The team admin policy for agent trust: its backend field, its screens, and how much detail the team audit log records for agent actions. Gates 073.

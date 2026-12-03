@@ -17,6 +17,7 @@ import { materializer, replaceText } from './materialize.mjs';
 import { StdioPeer } from './stdio-peer.mjs';
 import { loadClaudeTape, segmentTape } from './tape.mjs';
 import { findSessionFile, Transcript } from './transcript.mjs';
+import { runTerminal } from '../terminal.mjs';
 
 const REFUSAL = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
 const HOOK_TIMED_OUT = 'did not respond before its timeout';
@@ -53,6 +54,8 @@ if (launchArgs[0] === 'auth' && launchArgs[1] === 'status') {
   process.stdout.write(`${authStatusJson(tapes[0], { configDir, projectsDir: `${configDir}/projects` })}\n`);
   process.exit(0);
 }
+
+if (launchArgs.length === 0 && stateFile) await runTerminal({ program: 'claude', log });
 
 const flags = parseLaunchArgs(launchArgs);
 let peer;
