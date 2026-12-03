@@ -1,0 +1,151 @@
+# Pairing a phone with a computer
+
+A phone paired to a computer is a **remote**; the computer is the **host**. This page is the contract
+both sides follow: what the QR code holds, the handshake, the short code, the frames and messages on
+the link, and what each side keeps. The bytes are pinned by the test vectors in
+`electron/services/pairing/__vectors__/`; a phone implementation must reproduce them exactly.
+
+The host side lives in `electron/services/pairing/` (main process only). The relay that carries the
+link is described in `docs/RELAY.md`.
+
+## Protocol
+
+One fixed Noise protocol (Noise specification revision 34), for pairing and for every later session:
+
+```
+Noise_IKpsk1_25519_AESGCM_SHA256
+```
+
+- **Roles.** The phone is the initiator. The host is the responder. The phone knows the host's static
+  key in advance (from the QR code), so the pattern is `IK`.
+- **psk1.** A 32-byte pre-shared secret is mixed in at the end of the first message, so the host
+  refuses a phone without it before it replies. At pairing the secret comes from the QR code; on
+  every later session it is the link secret the host handed over at pairing.
+- **Primitives.** X25519, AES-256-GCM, SHA-256, HMAC-SHA256 and the Noise HKDF. Nothing else. These
+  are the only ones in both the Electron main process (BoringSSL) and CryptoKit.
+- **Nonce.** 12 bytes: 4 zero bytes, then the 64-bit message counter big-endian (Noise's AESGCM rule).
+- **Low-order keys.** An X25519 result of all zeros is refused, and the handshake ends.
+- **Payloads in the handshake** carry only display names (below). Neither side ever acts on them:
+  message 1 can be replayed by anyone who saw it.
+
+Transport messages get strong forward secrecy: each session makes fresh ephemeral keys, so stealing
+a long-term key later does not open earlier sessions.
+
+## The QR code
+
+The host shows a QR code (byte mode, error correction M) whose text is:
+
+```
+conduit-pair-v1:<base64url, no padding, of 104 bytes>
+```
+
+| Bytes | Field |
+|---|---|
+| 0 to 15 | Pairing id: the 16 bytes of a UUID. It is also the link id the relay routes by, now and after pairing |
+| 16 to 31 | Host id: the 16 bytes of the host's UUID, which the relay needs |
+| 32 to 63 | The host's static public key for this link (X25519), fresh for every pairing |
+| 64 to 95 | The pairing secret (32 random bytes), the psk of the pairing handshake |
+| 96 to 103 | Expiry: milliseconds since 1970, unsigned 64-bit big-endian |
+
+The code is good for five minutes. The phone refuses to start with an expired code. The host
+refuses a first message after the expiry by its own clock, and the server refuses to confirm the
+pairing after the expiry by its clock, so a phone that ignores the expiry gets nowhere.
+
+## The link through the relay
+
+Both sides join the relay with the same account's session (`docs/RELAY.md`):
+
+```
+<relay>/link?host=<host id>&link=<pairing id>&role=remote     (the phone)
+<relay>/link?host=<host id>&link=<pairing id>&role=host       (the host)
+```
+
+The relay lets a pending pairing through only until its expiry, and only for the account that
+started it, so a QR code scanned by a phone signed in to another account gets `404`.
+
+## Frames
+
+Every binary WebSocket message is one frame:
+
+| Bytes | Field |
+|---|---|
+| 0 | Type: `1` handshake message 1, `2` handshake message 2, `3` transport |
+| 1 to 8 | Sequence, unsigned 64-bit big-endian. `0` on handshake frames |
+| 9 on | Body |
+
+- A handshake body is the Noise handshake message.
+- A transport body is the AES-256-GCM ciphertext and tag under the session key, with the sequence as
+  the nonce and the 9 header bytes as associated data.
+- The receiver takes a transport frame only when its sequence is exactly the next one it expects.
+  A frame sent again, out of order, renumbered, or from an earlier session does not open, and
+  ends the session.
+- A frame is at most 65,544 bytes; a transport message carries at most 65,519 bytes of plaintext.
+
+## Prologues
+
+```
+pairing:   "conduit-pair-v1" (15 ASCII bytes) || pairing id (16 bytes)
+reconnect: "conduit-link-v1" (15 ASCII bytes) || link id (16 bytes)
+```
+
+## Pairing, step by step
+
+1. The host asks the server for a pending pairing (`pairing_start`), makes a fresh static key pair
+   and a fresh pairing secret, joins the relay as host, and shows the QR code.
+2. The phone scans it, checks the prefix, the length and the expiry, joins the relay as remote, and
+   sends handshake message 1 with the payload `{"device":"<phone name>"}` (UTF-8 JSON).
+3. The host answers only the first phone that proves the pairing secret. A wrong secret, a bad frame
+   or an expired code gets no answer at all. Any later message 1 for the same code is ignored.
+4. The host sends handshake message 2 with the payload `{"host":"<computer name>"}`.
+5. Both sides compute the **short code** from the handshake hash and show it:
+
+   ```
+   code = HMAC-SHA256(key = handshake hash, data = "conduit-pair-code-v1")
+   number = first 4 bytes of code, unsigned big-endian, mod 1,000,000
+   shown as 6 digits with leading zeros, grouped "123 456"
+   ```
+
+6. The user compares the codes and confirms on both sides, in either order. The phone sends the
+   transport message `{"t":"confirm"}`. If the user says the codes differ on the phone, it sends
+   `{"t":"cancel"}`, keeps nothing and stops.
+7. Once both confirmed before the expiry, the host keeps the link (sealed, below), confirms the pairing
+   on the server (`pairing_confirm`; refused after the expiry), and only then sends
+   `{"t":"linked","linkId":"<32 hex>","linkSecret":"<64 hex>"}`. The phone keeps the link on that
+   message and not before.
+8. If the host ends the pairing (codes differ, the code expired, the server refused) it sends
+   `{"t":"cancel"}` when it can. The phone keeps nothing.
+
+Transport messages are UTF-8 JSON. A side that gets a message it does not know ends the pairing.
+
+## Later sessions
+
+Every session after pairing is a new handshake of the same protocol, with the link prologue, the
+link secret as psk, and empty payloads. The host answers only the phone key it paired with; anything
+else (another key, the wrong secret, a removed link) gets no answer. Requests then travel only in
+transport messages. Requests repeated after a reconnect need their own ids, because the sequence
+counter starts again with each session.
+
+## What each side keeps
+
+| Side | Kept | Where |
+|---|---|---|
+| Host | link id, host id, its static key pair for the link, the phone's static public key, the link secret, the phone's name, when it paired | One file per account, sealed by the system key store (`electron/services/pairing/link-store.ts`), main process only, outside every vault. Where the key store does not protect secrets nothing is written and pairing is refused |
+| Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control, in an access group the app's notification extension can read |
+| Server | `pairings` row: id (the link id), account, host id, host and phone names, status, expiry | Written only through `pairing_start`, `pairing_confirm` and `pairing_cancel` |
+
+The phone's static key is made fresh for each pairing. Neither side reuses the account's shared
+key pair (`user_public_keys`). A paired phone does not use a device slot.
+
+## Test vectors
+
+`electron/services/pairing/__vectors__/`:
+
+- `noise-upstream-aesgcm-sha256.json`: the 9 official Noise vectors for this suite (cacophony and
+  snow), unedited, each marked with its source.
+- `conduit-pairing.json`: one pairing session and one reconnect session of this protocol, with fixed
+  keys: every handshake and transport message, the handshake hash, the short code, and every frame
+  with its header. Fields follow the cacophony format; `link_frames` lists the frames in order with
+  the side that sent them.
+
+Desktop tests: `npx vitest run electron/services/pairing` (they also replay every vector inside
+Electron's own Node). A phone implementation runs the same two files in its package tests.

@@ -556,6 +556,13 @@ bring their own agent subscription.
 - A strip under the header lists what a terminal chat lacks (no rewind, no session cards, approvals pop up over the window, history kept by the provider's own program) and the approval mode it runs under. "Open as a normal chat" ends the program and opens a new normal chat with the same provider
 - Terminal chats are not saved by Conduit and cannot be rewound
 
+### Phones as Remotes (pairing)
+- Settings, Remotes, **Pair a remote** shows a QR code that is good for five minutes. Conduit on the phone, signed in to the same account, scans it
+- Both sides then show the same 6-digit code. The user confirms it on the phone and on the computer; "They differ" on either side stops the pairing and nothing is kept
+- Each pairing makes fresh keys for that link alone (never the account's shared key). The computer keeps them sealed by the system key store, outside every vault, so the link works while vaults are locked. On a computer whose key store does not protect secrets, pairing is refused and the user is told why
+- The pairing is recorded on the account (`pairings`), so a phone can later be removed from any signed-in device. A paired phone does not use a device slot
+- Pairing is part of Pro and Team. The link runs through the relay (`docs/RELAY.md`) with end-to-end encryption; the protocol and its test vectors are in `docs/PAIRING.md`
+
 ### CLI Agent Terminals
 - CLI agents always launch as native terminals (the rich chat interface and its toggle have been retired)
 - Up to 3 agents at once: the panel's + stacks a new agent pane (disabled at 3), panes split the height with draggable dividers, and with more than one open each pane has a header whose engine name switches that pane's engine (so Claude Code and Codex can run side by side; a switch restarts only that pane) and an X that ends its terminal. The top header's engine switcher and model button show only with one agent; with several it keeps just the +. New panes start with the focused pane's engine

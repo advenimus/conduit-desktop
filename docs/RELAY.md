@@ -2,7 +2,8 @@
 
 The relay (`relay/`) carries the live link between a phone paired to a desktop (the remote) and that
 desktop (the host). Both sides connect out to it over a WebSocket; it forwards their frames to each
-other. The frames are end-to-end encrypted by the two devices, so the relay cannot read them: it
+other. The frames are end-to-end encrypted by the two devices (the handshake and frame format are in
+`docs/PAIRING.md`), so the relay cannot read them: it
 never parses, logs or keeps a frame body, and it holds no key of its own.
 
 It is one small Node process (Node 22.18 or later, `ws` as its only dependency) that runs as one more

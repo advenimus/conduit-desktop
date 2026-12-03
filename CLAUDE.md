@@ -144,6 +144,7 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 - `docs/MULTI_DEVICE_SYNC.md`: personal vault multi-device sync and device limits (merge engine in `electron/services/sync/`, device leases in `electron/services/vault-session/`)
 - `docs/PROVIDER_STAND_INS.md`: fake Claude Code and Codex that tests and live suites run instead of the real ones, and how to re-record them when a provider updates
 - `scripts/verify/README.md`: live end-to-end harness (`npm run verify`); agents run it with the `/verify`, `/verify-sync`, `/verify-mcp`, `/verify-agents`, `/verify-chats`, `/verify-scheduled`, `/verify-trust`, `/verify-pairing` and `/verify-ownership` skills in `.claude/skills/`
+- `docs/PAIRING.md`: pairing a phone with the computer (QR code, handshake, short code, frames, vectors in `electron/services/pairing/__vectors__/`) and `docs/RELAY.md` for the relay that carries the link
 - `docs/KNOWLEDGE_BASE.md`: knowledge base and secret chips data contract shared with iOS (test vectors in `electron/services/knowledge/__vectors__/`)
 - `docs/APPWRITE.md`: Appwrite backend architecture, tables, deploy and secrets
 - `docs/LOCAL_APPWRITE.md`: local Appwrite stack for development
