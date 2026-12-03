@@ -62,6 +62,7 @@ Where the old rules live now:
 | `set_team_agent_trust` | `rpc/team-agent-trust.ts` |
 | `scheduled_runs_allowed` | `rpc/scheduled-plan.ts` |
 | `relay_access` (new, for the relay service) | `rpc/relay-access.ts` |
+| `pairing_start`, `pairing_confirm`, `pairing_cancel` (new, for pairing a phone) | `rpc/pairing.ts` |
 | Minimum app version helpers (`app_version_ok` and friends) | `rpc/versions.ts` |
 | `storage.objects` policies | `storage.ts` |
 | conduit-backend `POST /api/fingerprint` | `rpc/fingerprint.ts` (`submit_fingerprint` RPC) |
@@ -283,7 +284,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 | `personal_vault_guest_grace` | `account_lo, account_hi` | Grace start per pair of accounts |
 | `device_fingerprints`, `abuse_flags` | `id` | Fingerprint and abuse check |
 | `cloud_files` | `bucket, path` | Path to file ID map for the storage buckets |
-| `pairings` | `id` | Phones paired to a host: the link id the relay routes by, its host and status (`pending` until the code is confirmed, then `active`, or `removed`). Owners read their own rows; no client writes yet |
+| `pairings` | `id` | Phones paired to a host: the link id the relay routes by, its host, the host and phone names (labels only) and status (`pending` until the code is confirmed, then `active`, or `removed`). Owners read their own rows; writes go only through `pairing_start`, `pairing_confirm` and `pairing_cancel` |
 | `guards` | internal | Guard revisions; never exposed to clients |
 
 ### `user_profiles`
@@ -586,6 +587,9 @@ delete an expired lock.
 | `set_team_agent_trust(p_team_id, p_allowed)` | A team admin allows or blocks agent trust for the team's vaults; each change goes to the team audit log |
 | `scheduled_runs_allowed()` | `{ allowed }`: whether the caller's plan runs scheduled chats (a team member, or a tier with `scheduled_chats_enabled`). The desktop asks before each run |
 | `relay_access()` | `{ pairing_allowed, links: [{ id, host_id }] }`: whether the caller's plan includes pairing (a team member, or a tier with `pairing_enabled`), and the links the relay may route (active pairings and pending ones whose code has not expired). Called by the relay with the user's own JWT (`docs/RELAY.md`) |
+| `pairing_start(p_host_id, p_host_name)` | `{ id, host_id, expires_at, server_now }`: a pending pairing for the caller, lapsing 5 minutes from the server's clock; ends that host's earlier pending pairing. Refused (`42501`) without pairing in the plan |
+| `pairing_confirm(p_id, p_remote_name)` | `{ id, status }`: the caller's own pending pairing becomes active; refused (`P0001`) once the code has expired |
+| `pairing_cancel(p_id)` | `{ id, status }`: the caller's own pending pairing ends |
 | `submit_fingerprint` | Device fingerprint and abuse check after sign-in |
 
 Arguments and answers are in the API contract. Answers keep the exact JSON shapes of the old SQL functions.

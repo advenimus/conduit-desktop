@@ -343,10 +343,13 @@ export class AuthService {
     return { endpoint: config.appwriteEndpoint, projectId: config.appwriteProjectId, sessionSecret: this.sessionSecret };
   }
 
-  /** Short-lived JWT for calls to the website API, or null when signed out. */
-  async getAccessToken(): Promise<string | null> {
+  /**
+   * Short-lived JWT for calls to the website API and the relay, or null when signed out. `fresh`
+   * mints a new one, for when a JWT was refused or is about to expire.
+   */
+  async getAccessToken(opts: { fresh?: boolean } = {}): Promise<string | null> {
     if (!this.sessionSecret) return null;
-    if (this.jwt && Date.now() - this.jwt.at < JWT_REUSE_MS) return this.jwt.value;
+    if (!opts.fresh && this.jwt && Date.now() - this.jwt.at < JWT_REUSE_MS) return this.jwt.value;
     try {
       // The server SDK has no JWT call; this is the REST route the web SDK uses.
       const config = getEnvConfig();
