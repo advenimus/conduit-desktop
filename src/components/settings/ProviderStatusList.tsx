@@ -27,6 +27,7 @@ function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderS
         {status.path && <p className="truncate font-mono text-meta text-ink-faint" title={status.path}>{status.path}</p>}
         {signIn && <p className="text-meta text-ink-muted">{signIn}</p>}
         {status.help && <p className="mt-1 text-meta text-ink-secondary">{status.help}</p>}
+        {status.ownKeyHelp && <p className="mt-1 text-meta text-ink-faint">{status.ownKeyHelp}</p>}
       </div>
       {status.judgement === "missing" && (
         <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void invoke("engine_open_install_docs", { engineType: engine })}>
