@@ -56,6 +56,22 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     expect(screen.getByText(/reconnects to the team vault you used last/)).toBeInTheDocument();
   });
 
+  it("several startup vaults show as how many and which; choosing one asks before forgetting the others' saved unlocks", async () => {
+    const work = { kind: "personal" as const, path: WORK, lineageId: "W" };
+    const home = { kind: "personal" as const, path: HOME, lineageId: "H" };
+    current = status({ startupVaults: [work, home], savedPaths: [WORK, HOME] });
+    render(<StartupVaultSetting />);
+    await nextTask();
+    expect(select().value).toBe("several");
+    expect(options()).toEqual(["2 vaults", "Vault Hub", "Work", "Home"]);
+    expect(screen.getByText(/Opens Work, Home\./)).toBeInTheDocument();
+    expect(screen.getByText(/Work, Home unlock automatically on this computer/)).toBeInTheDocument();
+    fireEvent.change(select(), { target: { value: `p:${WORK}` } });
+    await nextTask();
+    expect(screen.getByText(/^Home unlocks automatically at startup\. Choosing another startup vault/)).toBeInTheDocument();
+    expect(invoke.mock.calls.some((c) => c[0] === "startup_vault_set")).toBe(false);
+  });
+
   it("acts at once through startup_vault_set", async () => {
     render(<StartupVaultSetting />);
     await nextTask();
@@ -87,6 +103,8 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     );
     expect(startupValue(null, true)).toBe("automatic");
     expect(startupValue(null, false)).toBe("hub");
-    expect(startupValue({ kind: "team", teamVaultId: "t" }, true)).toBe("t:t");
+    expect(startupValue([{ kind: "team", teamVaultId: "t" }], true)).toBe("t:t");
+    expect(startupValue([], true)).toBe("hub");
+    expect(startupValue([{ kind: "team", teamVaultId: "t" }, { kind: "personal", path: "/a/Work.conduit", lineageId: null }], true)).toBe("several");
   });
 });

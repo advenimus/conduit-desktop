@@ -49,9 +49,10 @@ vi.mock('../../services/vault/auto-unlock-electron.js', () => ({
       world.entries.clear();
       return n;
     },
-    removeAllExcept: (l: string | null) => {
+    removeAllExcept: (keep: string | readonly string[] | null) => {
+      const kept = keep === null ? [] : typeof keep === 'string' ? [keep] : keep;
       let n = 0;
-      for (const k of [...world.entries.keys()]) if (k !== l) n += world.entries.delete(k) ? 1 : 0;
+      for (const k of [...world.entries.keys()]) if (!kept.includes(k)) n += world.entries.delete(k) ? 1 : 0;
       return n;
     },
   }),
@@ -68,8 +69,8 @@ const fakeState = {
   currentVaultPath: path.join(tmp, 'default.conduit'),
   currentMasterPassword: null as string | null,
   vault: { isUnlocked: () => fakeState.currentMasterPassword !== null },
-  teamVaultManager: { getActiveVault: () => null, getActiveVaultId: () => null },
-  appSync: { lineageForPath: async () => world.lineage, currentLineageId: () => world.lineage },
+  teamVaultManager: { getActiveVault: () => null, getActiveVaultId: () => null, openVaultIds: () => [] },
+  appSync: { lineageForPath: async () => world.lineage, currentLineageId: () => world.lineage, heldForPath: () => null },
   authService: {
     hasInitialized: () => true,
     getAuthState: () => ({ user: world.user === null ? null : { id: world.user } }),

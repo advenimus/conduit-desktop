@@ -2,11 +2,13 @@
  * Removing vaults from the recent list, with their stored biometric passwords. Entries are keyed
  * by vault lineage, with the legacy path key as fallback (spec 5.9), so removing one vault drops
  * both keys; clearing the list drops every stored entry. A personal startup vault that leaves the
- * list stops opening at startup and its saved unlock is forgotten (docs/AUTO_UNLOCK.md 3.7).
+ * list stops opening at startup and its saved unlock is forgotten; the other startup vaults keep
+ * theirs (docs/AUTO_UNLOCK.md 3.7).
  */
 
 import type { AppSettings } from './settings.js';
 import { withStartupCleared } from './startup-vault-core.js';
+import { parseStartupVaults, savedUnlockLineages } from './startup-plan.js';
 
 const LOG = '[settings]';
 
@@ -18,18 +20,18 @@ export interface RecentVaultDeps<S extends RecentFields> {
   /** biometric-lineage removeBiometricForPath: the lineage key and the path key. */
   removeBiometric(vaultPath: string): Promise<void>;
   removeAllBiometric(): void;
-  /** Saved unlocks belong only to the startup vault, so forgetting one forgets them all. */
-  forgetAllAutoUnlock(): number;
+  /** Forgets every saved unlock but those of the given lineages; returns how many it forgot. */
+  forgetAutoUnlockExcept(keep: readonly string[]): number;
 }
 
 function isStartupVault(settings: RecentFields, vaultPath: string | null): boolean {
-  const sv = settings.startup_vault;
-  return sv?.kind === 'personal' && (vaultPath === null || sv.path === vaultPath);
+  return (parseStartupVaults(settings.startup_vault) ?? []).some((v) => v.kind === 'personal' && (vaultPath === null || v.path === vaultPath));
 }
 
-function forgetAutoUnlock<S extends RecentFields>(deps: RecentVaultDeps<S>): void {
+/** Only the vaults still set to open at start keep a saved unlock. */
+function forgetAutoUnlock<S extends RecentFields>(deps: RecentVaultDeps<S>, next: S): void {
   try {
-    deps.forgetAllAutoUnlock();
+    deps.forgetAutoUnlockExcept(savedUnlockLineages(parseStartupVaults(next.startup_vault)));
   } catch (err) {
     console.warn(`${LOG} forgetting the saved unlock failed`, { name: errName(err) });
   }
@@ -60,7 +62,7 @@ export async function removeRecentVault<S extends RecentFields>(deps: RecentVaul
   const wasStartup = isStartupVault(current, vaultPath);
   const next = withStartupCleared(withoutRecentVault(current, vaultPath), vaultPath);
   deps.write(next);
-  if (wasStartup) forgetAutoUnlock(deps);
+  if (wasStartup) forgetAutoUnlock(deps, next);
   try {
     await deps.removeBiometric(vaultPath);
   } catch (err) {
@@ -72,7 +74,7 @@ export async function removeRecentVault<S extends RecentFields>(deps: RecentVaul
 export function clearRecentVaults<S extends RecentFields>(deps: RecentVaultDeps<S>): string[] {
   const next = withStartupCleared({ ...deps.read(), recent_vaults: [], last_vault_path: null }, null);
   deps.write(next);
-  forgetAutoUnlock(deps);
+  forgetAutoUnlock(deps, next);
   try {
     deps.removeAllBiometric();
   } catch (err) {

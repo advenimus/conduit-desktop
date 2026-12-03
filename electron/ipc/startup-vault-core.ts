@@ -43,20 +43,37 @@ export function vaultDisplayName(filePath: string): string {
   return path.basename(filePath).replace(VAULT_EXTENSION, '');
 }
 
-type StartupField = { readonly startup_vault?: StartupVault | null };
+type StartupItem = Exclude<StartupVault, { readonly kind: 'hub' }>;
+type StartupField = { readonly startup_vault?: StartupVault | readonly StartupItem[] | null };
+
+/** None or one vault keeps the single form, so a setting saved before several could open reads the same both ways. */
+export function encodeStartupVaults(list: readonly StartupItem[] | null): StartupVault | readonly StartupItem[] | null {
+  if (list === null) return null;
+  if (list.length === 0) return { kind: 'hub' };
+  return list.length === 1 ? list[0] : list;
+}
+
+function listOf(stored: StartupVault | readonly StartupItem[]): readonly StartupItem[] {
+  if (Array.isArray(stored)) return stored;
+  const single = stored as StartupVault;
+  return single.kind === 'hub' ? [] : [single];
+}
+
+const personalAt = (vaultPath: string | null) => (v: StartupItem) => v.kind === 'personal' && (vaultPath === null || v.path === vaultPath);
 
 /** The file at `from` is now at `to` (rename, or a move sync followed): a personal startup vault follows it. */
 export function withStartupPathMoved<S extends StartupField>(settings: S, from: string, to: string): S {
   const sv = settings.startup_vault;
-  if (sv?.kind !== 'personal' || sv.path !== from) return settings;
-  return { ...settings, startup_vault: { ...sv, path: to } };
+  if (sv === null || sv === undefined || !listOf(sv).some(personalAt(from))) return settings;
+  const moved = listOf(sv).map((v) => (personalAt(from)(v) ? { ...v, path: to } : v));
+  return { ...settings, startup_vault: encodeStartupVaults(moved) };
 }
 
-/** `vaultPath` left the recent list: a personal startup vault at that path becomes the Vault Hub. */
+/** `vaultPath` left the recent list (null: every recent vault did): its personal startup vaults stop opening at start. */
 export function withStartupCleared<S extends StartupField>(settings: S, vaultPath: string | null): S {
   const sv = settings.startup_vault;
-  if (sv?.kind !== 'personal' || (vaultPath !== null && sv.path !== vaultPath)) return settings;
-  return { ...settings, startup_vault: { kind: 'hub' } };
+  if (sv === null || sv === undefined || !listOf(sv).some(personalAt(vaultPath))) return settings;
+  return { ...settings, startup_vault: encodeStartupVaults(listOf(sv).filter((v) => !personalAt(vaultPath)(v))) };
 }
 
 export interface PlanInput {

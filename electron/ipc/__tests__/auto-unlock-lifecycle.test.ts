@@ -12,7 +12,7 @@ import {
   type LifecycleDeps,
 } from '../auto-unlock-lifecycle.js';
 import type { AutoUnlockStore, SealResult } from '../../services/vault/auto-unlock-store.js';
-import type { StartupVault } from '../startup-vault-core.js';
+import type { StoredStartup } from '../startup-plan.js';
 
 const WORK = '/v/Work.conduit';
 
@@ -23,12 +23,12 @@ function fakeStore(): AutoUnlockStore & { entries: Map<string, { password: strin
     sealResult: { ok: true } as SealResult,
     status: () => ({ usable: true, reason: 'ok' as const, backend: 'keychain', storeName: 'system keychain' }),
     dir: () => '/x',
-    sealPassword: async (lineageId: string, userId: string | null, password: string) => {
+    sealPassword: async (lineageId: string, userId: string | null, password: string, keep: readonly string[] = []) => {
       if (!s.sealResult.ok) {
         entries.clear();
         return s.sealResult;
       }
-      entries.clear();
+      for (const k of [...entries.keys()]) if (!keep.includes(k)) entries.delete(k);
       entries.set(lineageId, { password, userId });
       return s.sealResult;
     },
@@ -46,7 +46,7 @@ function fakeStore(): AutoUnlockStore & { entries: Map<string, { password: strin
 }
 
 let store: ReturnType<typeof fakeStore>;
-let startup: StartupVault | null;
+let startup: StoredStartup;
 let events: AutoUnlockEvent[];
 let user: string | null;
 let lineage: string | null;
@@ -125,6 +125,39 @@ describe('forget, release and own copy (spec 3.7)', () => {
     expect(startup).toEqual({ kind: 'personal', path: '/v/Mine.conduit', lineageId: 'L9' });
     expect(store.entries.size).toBe(0);
     expect(events).toEqual([{ kind: 'forgotten', reason: 'own-copy', name: 'Work' }]);
+  });
+});
+
+describe('several vaults open at start: each keeps its own saved unlock', () => {
+  const work = { kind: 'personal' as const, path: WORK, lineageId: 'L1' };
+  const home = { kind: 'personal' as const, path: '/v/Home.conduit', lineageId: 'L2' };
+  const team = { kind: 'team' as const, teamVaultId: 't1' };
+
+  beforeEach(() => {
+    startup = [work, team, home];
+    store.entries.set('L1', { password: 'old', userId: 'user-a' });
+    store.entries.set('L2', { password: 'home', userId: 'user-a' });
+  });
+
+  it('a password change re-seals that vault only and moves its lineage in place', async () => {
+    expect(savedUnlockForCurrent(deps())).toBe(true);
+    lineage = 'L5';
+    await resealAfterPasswordChange(deps(), true, 'new');
+    expect(Object.fromEntries(store.entries)).toEqual({ L5: { password: 'new', userId: 'user-a' }, L2: { password: 'home', userId: 'user-a' } });
+    expect(startup).toEqual([{ ...work, lineageId: 'L5' }, team, home]);
+  });
+
+  it('release drops that vault and its saved unlock; the others stay', () => {
+    afterRelease(deps(), WORK);
+    expect(startup).toEqual([team, home]);
+    expect([...store.entries.keys()]).toEqual(['L2']);
+    expect(events).toEqual([{ kind: 'forgotten', reason: 'release', name: 'Work' }]);
+  });
+
+  it('own copy takes the place of the original, and only the original\'s saved unlock goes', () => {
+    afterOwnCopy(deps(), WORK, { path: '/v/Mine.conduit', lineageId: 'L9' });
+    expect(startup).toEqual([{ kind: 'personal', path: '/v/Mine.conduit', lineageId: 'L9' }, team, home]);
+    expect([...store.entries.keys()]).toEqual(['L2']);
   });
 });
 

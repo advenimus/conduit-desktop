@@ -89,7 +89,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
     const f = useStartupVaultStore.getState().fallback;
     useStartupVaultStore.getState().setFallback(null);
     onCancel();
-    if (f) toastStartupOpenCancelled(f.name, f.kind);
+    if (f) toastStartupOpenCancelled(f.name, f.kind, f.vaultId);
   };
 
   /** After any successful unlock: the warning when the checkbox asks for it, else done. */
@@ -327,7 +327,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
           onTurnOff={() => {
             const name = fallback?.name ?? "";
             useStartupVaultStore.getState().setFallback(null);
-            void turnOffAutoUnlock(name);
+            void turnOffAutoUnlock(name, currentVaultPath ?? "");
           }}
         />
       )}

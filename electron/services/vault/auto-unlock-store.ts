@@ -1,6 +1,6 @@
 /**
- * Saved unlock for the startup vault (docs/AUTO_UNLOCK.md 3): the master password sealed with the
- * OS secret store (Electron safeStorage), keyed by vault lineage, at most one entry per computer.
+ * Saved unlock for the startup vaults (docs/AUTO_UNLOCK.md 3): the master password sealed with the
+ * OS secret store (Electron safeStorage), keyed by vault lineage, one entry per vault that opens at start.
  * The status is read fresh on every call and every seal checks it, so a weak Linux backend never
  * gets a new entry. Nothing here ever returns the password over IPC; callers stay in main.
  */
@@ -65,13 +65,14 @@ export type SealResult = { readonly ok: true } | { readonly ok: false; readonly 
 export interface AutoUnlockStore {
   status(): SecretStoreStatus;
   dir(): string | null;
-  sealPassword(lineageId: string, userId: string | null, password: string): Promise<SealResult>;
+  /** Seals this vault's password and removes every other entry not in `keep` (default: all of them). */
+  sealPassword(lineageId: string, userId: string | null, password: string, keep?: readonly string[]): Promise<SealResult>;
   readPassword(lineageId: string): ReadResult;
   hasEntry(lineageId: string): boolean;
   removeEntry(lineageId: string): boolean;
   /** Returns how many entries it removed. */
   removeAll(): number;
-  removeAllExcept(lineageId: string | null): number;
+  removeAllExcept(keep: string | readonly string[] | null): number;
 }
 
 function errName(err: unknown): string {
@@ -166,9 +167,10 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
 
   const removeAll = (): number => removeFiles(entries());
 
-  const removeAllExcept = (lineageId: string | null): number => {
-    const keep = lineageId === null ? null : fileFor(lineageId);
-    return removeFiles(entries().filter((f) => f !== keep));
+  const removeAllExcept = (keep: string | readonly string[] | null): number => {
+    const ids = keep === null ? [] : typeof keep === 'string' ? [keep] : keep;
+    const kept = new Set(ids.map(fileFor));
+    return removeFiles(entries().filter((f) => !kept.has(f)));
   };
 
   const ensureDir = async (d: string): Promise<void> => {
@@ -197,7 +199,7 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     io.renameSync(tmp, file);
   };
 
-  const sealPassword = async (lineageId: string, userId: string | null, password: string): Promise<SealResult> => {
+  const sealPassword = async (lineageId: string, userId: string | null, password: string, keep: readonly string[] = []): Promise<SealResult> => {
     const s = status();
     const file = fileFor(lineageId);
     if (!s.usable || file === null) {
@@ -209,7 +211,7 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
       await ensureDir(path.dirname(file));
       const envelope: AutoUnlockEnvelope = { v: ENVELOPE_VERSION, lineageId, userId, backend: s.backend, password, sealedAt: deps.now() };
       writeAtomic(file, deps.safeStorage.encryptString(JSON.stringify(envelope)));
-      removeAllExcept(lineageId);
+      removeAllExcept([lineageId, ...keep]);
       console.info(`${LOG} saved unlock stored`, { backend: s.backend });
       return { ok: true };
     } catch (err) {

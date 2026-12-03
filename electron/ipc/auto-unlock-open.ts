@@ -112,10 +112,11 @@ export async function runAutoUnlock(deps: AutoUnlockDeps, a: AutoUnlockArgs): Pr
   }
 
   let stale = false;
+  const lineageId = sv.lineageId;
   const onRefused: OpenRefusedHook = async (err) => {
     if (!isStale(err)) return;
     stale = true;
-    deps.store.removeAll();
+    deps.store.removeEntry(lineageId);
     console.info(`${LOG} the saved password no longer opens the vault; forgotten`);
   };
   try {

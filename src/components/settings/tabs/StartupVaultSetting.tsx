@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useStartupVaultStore, type StartupVault } from "../../../stores/startupVaultStore";
+import { savedPathsOf, startupVaultsOf, useStartupVaultStore, type StartupItem } from "../../../stores/startupVaultStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useTeamStore } from "../../../stores/teamStore";
 import { useAuthStore } from "../../../stores/authStore";
@@ -14,11 +14,15 @@ interface StartupVaultSettingProps {
   onOpenSecurity?: () => void;
 }
 
-/** The select's value: "automatic", "hub", "p:<path>" or "t:<team vault id>". */
-export function startupValue(sv: StartupVault | null, teamMember: boolean): string {
-  if (sv === null) return teamMember ? "automatic" : "hub";
-  if (sv.kind === "hub") return "hub";
-  return sv.kind === "team" ? `t:${sv.teamVaultId}` : `p:${sv.path}`;
+const SEVERAL = "several";
+
+/** The select's value: "automatic", "hub", "p:<path>", "t:<team vault id>", or "several" for two or more vaults. */
+export function startupValue(list: readonly StartupItem[] | null, teamMember: boolean): string {
+  if (list === null) return teamMember ? "automatic" : "hub";
+  if (list.length === 0) return "hub";
+  if (list.length > 1) return SEVERAL;
+  const only = list[0];
+  return only.kind === "team" ? `t:${only.teamVaultId}` : `p:${only.path}`;
 }
 
 function parentFolder(p: string): string {
@@ -39,7 +43,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
   const recentVaults = useVaultStore((s) => s.recentVaults);
   const teamVaults = useTeamStore((s) => s.teamVaults);
   const { isTeamMember, authMode } = useAuthStore();
-  const [confirm, setConfirm] = useState<{ value: string; oldName: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ value: string; oldNames: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -47,22 +51,28 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
   }, []);
 
   const teamMember = isTeamMember && (authMode === "authenticated" || authMode === "cached");
-  const sv = status?.startupVault ?? null;
-  const value = startupValue(sv, teamMember);
-  const personalPaths = sv?.kind === "personal" && !recentVaults.includes(sv.path) ? [...recentVaults, sv.path] : recentVaults;
+  const list = startupVaultsOf(status);
+  const saved = savedPathsOf(status);
+  const value = startupValue(list, teamMember);
+  const startupPaths = (list ?? []).flatMap((v) => (v.kind === "personal" ? [v.path] : []));
+  const personalPaths = [...recentVaults, ...startupPaths.filter((p) => !recentVaults.includes(p))];
   const labels = personalLabels(personalPaths);
   const teamName = (id: string) => teamVaults.find((t) => t.id === id)?.name ?? "Team vault";
   const nameOf = (v: string) => (v.startsWith("p:") ? vaultName(v.slice(2)) : v.startsWith("t:") ? teamName(v.slice(2)) : null);
+  const itemName = (v: StartupItem) => (v.kind === "personal" ? (labels.get(v.path) ?? vaultName(v.path)) : teamName(v.teamVaultId));
+  /** The vaults whose saved unlock a new choice would forget. */
+  const leaving = (next: string) => saved.filter((p) => `p:${p}` !== next);
 
   const apply = async (next: string) => {
     setBusy(true);
     try {
-      const prevName = nameOf(value);
+      const prevNames = (list ?? []).map(itemName);
+      const forgetting = leaving(next);
       const { forgot } = await useStartupVaultStore.getState().setStartup(choiceFor(next));
-      if (forgot && prevName) toastAutoUnlockOff(prevName);
+      if (forgot) for (const p of forgetting) toastAutoUnlockOff(vaultName(p));
       const nextName = nameOf(next);
       if (nextName) toastStartupSet(nextName);
-      else if (prevName) toastStartupCleared(prevName, false);
+      else for (const prevName of prevNames) toastStartupCleared(prevName, false);
     } catch (err) {
       toast.error("Couldn't change the startup vault", errorText(err, "Try again."));
     } finally {
@@ -71,9 +81,10 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
   };
 
   const onChange = (next: string) => {
-    if (next === value) return;
-    if (status?.savedPath && `p:${status.savedPath}` !== next) {
-      setConfirm({ value: next, oldName: vaultName(status.savedPath) });
+    if (next === value || next === SEVERAL) return;
+    const forgetting = leaving(next);
+    if (forgetting.length > 0) {
+      setConfirm({ value: next, oldNames: forgetting.map(vaultName).join(", ") });
       return;
     }
     void apply(next);
@@ -100,6 +111,11 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
       >
         <Select value={value} onChange={(e) => onChange(e.target.value)} disabled={busy} aria-label="Open at startup">
           {teamMember && <option value="automatic">Last team vault used</option>}
+          {value === SEVERAL && (
+            <option value={SEVERAL} disabled>
+              {`${list?.length ?? 0} vaults`}
+            </option>
+          )}
           <option value="hub">Vault Hub</option>
           {personalPaths.length > 0 && (
             <optgroup label="Personal vaults">
@@ -125,11 +141,16 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
             Conduit reconnects to the team vault you used last, like today. Otherwise it shows the Vault Hub.
           </p>
         )}
-        {sv?.kind === "team" && <p className="mt-1 text-label text-ink-muted">Team vaults open without a password on this computer.</p>}
-        {sv?.kind === "personal" && status?.savedPath === sv.path && (
+        {value === SEVERAL && (
+          <p className="mt-1 text-label text-ink-muted">
+            Opens {(list ?? []).map(itemName).join(", ")}. Right-click a vault in the Vault Hub to add or remove it.
+          </p>
+        )}
+        {(list ?? []).some((v) => v.kind === "team") && <p className="mt-1 text-label text-ink-muted">Team vaults open without a password on this computer.</p>}
+        {saved.length > 0 && (
           <p className="mt-1 flex items-center gap-1 text-label text-ink-muted">
             <IconSlot icon="lockOpen" size={12} />
-            Unlocks automatically on this computer. Change in{" "}
+            {value === SEVERAL ? `${saved.map(vaultName).join(", ")} ${saved.length === 1 ? "unlocks" : "unlock"}` : "Unlocks"} automatically on this computer. Change in{" "}
             <Button variant="link" size="sm" onClick={onOpenSecurity}>
               Security
             </Button>
@@ -139,7 +160,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
       {confirm && (
         <ConfirmDialog
           title="Turn off automatic unlock?"
-          message={`${confirm.oldName} unlocks automatically at startup. Choosing another startup vault turns that off and forgets the saved password.`}
+          message={`${confirm.oldNames} ${confirm.oldNames.includes(", ") ? "unlock" : "unlocks"} automatically at startup. Choosing another startup vault turns that off and forgets the saved password.`}
           confirmLabel="Continue"
           layer="stacked"
           onCancel={() => setConfirm(null)}

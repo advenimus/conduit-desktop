@@ -24,12 +24,12 @@ Both are per computer. Neither syncs, and neither is stored in the vault file.
 
 | Choice | Where | What it does |
 |---|---|---|
-| **Open at startup** | Settings > General (new "Startup" section); Vault Hub and vault menu right-click | Picks what Conduit shows when it starts: the Vault Hub, one personal vault, or one team vault. A personal vault goes straight to its unlock prompt (Touch ID starts by itself when Quick Unlock is on). |
+| **Open at startup** | Settings > General (new "Startup" section); Vault Hub and vault menu right-click | Picks what Conduit shows when it starts: the Vault Hub, one personal vault, one team vault, or several vaults (section 13). A personal vault goes straight to its unlock prompt (Touch ID starts by itself when Quick Unlock is on). |
 | **Unlock automatically at startup** | Checkbox in the unlock dialog; Settings > Security (new "Automatic Unlock" section) | The startup vault opens with no password. Conduit keeps the master password sealed by the operating system's secret store. Turning it on needs the master password or Touch ID at that moment, and a warning must be accepted first. |
 
 ### 1.2 Decisions in brief
 
-1. **Automatic unlock is tied to the startup vault.** At most one vault per computer has a saved unlock: the one that opens at startup. Choosing another startup vault forgets the old saved unlock. Reason: a saved unlock is never used anywhere else (rule 3), so a second one would only add exposure. This refines the "per personal vault" direction.
+1. **Automatic unlock is tied to the startup vaults.** Only a vault that opens at startup has a saved unlock, one per vault (section 13). A vault that stops opening at startup loses its saved unlock. Reason: a saved unlock is never used anywhere else (rule 3), so one for any other vault would only add exposure.
 2. **What is sealed is the master password**, with Electron `safeStorage`, exactly like Quick Unlock does today (section 3.1). Sealing only the vault key would need a key-based open path, backups and chat store. The password reaches further than the key (backups, other devices), so this is an owner decision (section 10, item 6).
 3. **Automatic unlock runs only when Conduit starts**, or when its window opens again after a close that locked a vault which had opened automatically and was not locked since. After a lock (the Lock command, the idle lock, the screen lock), the vault asks for the password or Touch ID until Conduit starts again, even if the window is then closed and reopened. Section 4.6 justifies this.
 4. **It never takes over and never skips a gate.** Every check in the open path still runs and shows its normal dialog: open on another device, device cap, not the owner, sign-in required, update required, damaged working copy, password changed elsewhere.
@@ -397,7 +397,7 @@ interface AutoUnlockEnvelope {
 - Quick Unlock looks up the lineage key first, then a legacy path key (`electron/ipc/biometric-lineage.ts:24-43`) [V]. Automatic unlock is new, so it uses **only** the lineage key. No path key, no migration.
 - Lineage of a path: `appSync.lineageForPath` (`electron/services/sync/app-sync-manager.ts:425-427`) [V]. For a shared vault it is the lineage bound to that real path; otherwise it is read from the file (`electron/services/sync/app-sync-lineage.ts:43-50`) [V].
 - If the lookup fails or returns `null`, there is no automatic unlock: the normal prompt shows.
-- **Invariant: at most one `.auto.enc` file exists**, and it belongs to `settings.startup_vault` when that is a personal vault. Sealing a new entry removes every other one. At each start, main deletes any entry whose key is not the startup vault's lineage key.
+- **Invariant: an `.auto.enc` file exists only for a personal startup vault**, one per vault (section 13). Sealing a new entry keeps the other startup vaults' entries and removes every other one. At each start, main deletes any entry whose key is not a startup vault's lineage key.
 
 ### 3.5 Non-secret settings
 
@@ -409,7 +409,7 @@ type StartupVault =
   | { readonly kind: 'personal'; readonly path: string; readonly lineageId: string | null }
   | { readonly kind: 'team'; readonly teamVaultId: string };
 
-startup_vault: StartupVault | null; // null = "Last team vault used": today's rule (last team vault, else Hub)
+startup_vault: StartupVault | readonly StartupVault[] | null; // null = "Last team vault used": today's rule (last team vault, else Hub); a list of two or more vaults, section 13
 ```
 
 - Stored by path **and** lineage. The path is what opens; the lineage checks it is still the same vault and finds the sealed entry.
@@ -644,7 +644,7 @@ Short form, used in Settings > Security:
 
 1. **The OS secret store is the only place that can open at startup without a person and still be tied to the OS login.** Any key Conduit kept itself would sit next to the sealed file and protect nothing.
 2. **Password versus key.** The password reaches further than the key: all local and cloud backups, the vault on other devices, and any reused site (3.1). Sealing the password matches Quick Unlock today; moving both to a key is owner decision 10.6.
-3. **At most one sealed entry** (3.4), and it is removed whenever it stops being needed (3.7), including as soon as it proves stale (4.4). Quick Unlock entries are separate and unchanged.
+3. **A sealed entry only for a startup vault** (3.4, section 13), and it is removed whenever it stops being needed (3.7), including as soon as it proves stale (4.4). Quick Unlock entries are separate and unchanged.
 4. **Weak stores are refused at every seal**, not silently accepted (3.2). Other `safeStorage` users fall back to plain text today (`electron/services/auth/supabase.ts:750-773`) [V]; this feature does not.
 5. **No gate is skipped** (4.4). Take-over always needs a click. The owner tag, device cap and plan checks run as for a typed password.
 6. **No loops.** One automatic attempt per start; retries are user clicks; a stale saved password is deleted, never retried (4.3, 4.4).
@@ -919,3 +919,28 @@ Where the implementation differs from the text above, and why:
 - **One toast controller.** App renders one `NotificationStack` for every screen, so a toast raised on the opening screen or the Hub survives the switch to the main window.
 - **Live coverage.** `lock-asks-again` uses the screen lock (the idle lock's code path) instead of waiting for the idle timer. Shift and Option at launch, Windows, Linux backends and the fuses remain manual checks (section 9).
 
+---
+
+## 13. Several startup vaults
+
+Several vaults can be open together, so several can open at startup, each with its own saved unlock and its own Touch ID.
+
+**Setting.** `settings.startup_vault` keeps the single forms of 3.5 for none or one vault (`{ kind: 'hub' }`, one personal or team vault), so a setting from before reads and opens exactly as it did. Two or more vaults are stored as a list of personal and team vaults, in order, once each. Parsing and writing live in `electron/ipc/startup-plan.ts`.
+
+**Choosing.** "Open at Startup" in a vault's menu (Vault Hub, vault menu) adds that vault (`startup_vault_add`); "Stop Opening at Startup" removes only that vault and forgets only its saved unlock (`startup_vault_remove`). Turning automatic unlock on adds the vault and keeps the other vaults' saved unlocks. Settings > General shows "{n} vaults" and their names when there are several; choosing one option there replaces the list, after the confirm of 2.4 when it would forget saved unlocks. "Turn Off" (Settings > Security, the menu, the toast) forgets one vault's saved unlock.
+
+**The plan** (`planStartupVaults`, pure and mutation-tested). For one vault it is the plan of 4.2. For two or more it is `{ kind: 'several', steps, missing }`:
+
+1. The escape hatch skips every vault (`{ kind: 'hub', skipped }`).
+2. A vault already open is left out. A missing file is listed in `missing` and the other vaults still open.
+3. A personal vault opens by itself when it has a lineage, the file still has that lineage, its entry exists, the secret store is usable and the launch carries no `conduit://` link. Otherwise it asks for its own password.
+4. Order: every automatic unlock first, then team vaults, then every vault that asks; the user's order within each. The silent opens run one at a time (main refuses a second open while one runs); then each vault that needs the user gets its own unlock prompt, one at a time, including a vault whose automatic open fell back (stale, unreadable, a gate dialog).
+5. After a close (4.6), only the vaults that opened by themselves and were not locked since are planned again; no prompts and no team vaults.
+
+**Automatic tries per vault** (`StartupAttempts` in `electron/ipc/startup-attempts.ts`). The plan still runs once per start. Each vault the plan opens with its saved unlock gets its own `StartupAttempt` of 4.3: one first try, retries only while its try is open, its held password, its own re-arm. `vault_auto_unlock` names the vault by its lineage id (`vaultId`); a call that names none means the only vault planned, never one of several. Main still picks the file from the setting. A person unlocking, or a lock of, one vault ends only that vault's try; `vault_startup_done` with a `vaultId` ends one, without it every one; "Go to Vault Hub" ends every try and the start opens nothing more.
+
+**Saved unlocks per vault.** A stale saved password, release, Make my own copy, Remove from Recents and "Stop Opening at Startup" forget only that vault's entry. Sign-out, any change of account, Clear All and a seal refused by a weak store still forget every entry.
+
+**Touch ID per vault.** `biometric_unlock` takes the `vaultPath` the unlock screen shows and refuses before any prompt when another vault is selected by then. It opens the selected vault with that vault's own entry only. Turning Touch ID or automatic unlock on seals the selected vault's own master password: each open vault holds its own (`electron/services/vault/vault-backup-set.ts`), so it is never the password of the vault unlocked last.
+
+**Live.** `startup` scenario `several-vaults-at-start`: two vaults with a saved unlock open by themselves at start, each once, with a lease each; a third set to open at start asks for its own password.

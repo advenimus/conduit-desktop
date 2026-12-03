@@ -23,6 +23,8 @@ interface World {
   sealed: { lineageId: string; userId: string | null; password: string }[];
   sealResult: SealResult;
   startup: StartupVault | null;
+  keeps: (readonly string[] | undefined)[];
+  others: string[];
 }
 
 let w: World;
@@ -32,7 +34,8 @@ function deps(): EnableDeps {
     store: {
       status: () => w.status,
       dir: () => '/x',
-      sealPassword: async (lineageId, userId, password) => {
+      sealPassword: async (lineageId, userId, password, keep) => {
+        w.keeps.push(keep);
         if (w.sealResult.ok) w.sealed.push({ lineageId, userId, password });
         return w.sealResult;
       },
@@ -56,6 +59,7 @@ function deps(): EnableDeps {
     writeStartup: (sv) => {
       w.startup = sv;
     },
+    otherSavedUnlocks: () => w.others,
   };
 }
 
@@ -70,7 +74,18 @@ beforeEach(() => {
     sealed: [],
     sealResult: { ok: true },
     startup: null,
+    keeps: [],
+    others: [],
   };
+});
+
+describe('several vaults with a saved unlock', () => {
+  it('turning it on for this vault keeps the saved unlocks of the other startup vaults', async () => {
+    w.others = ['L2', 'L3'];
+    await enableAutoUnlock(deps(), { kind: 'recent-unlock' });
+    expect(w.keeps).toEqual([['L2', 'L3']]);
+    expect(w.startup).toEqual({ kind: 'personal', path: '/v/Work.conduit', lineageId: 'L1' });
+  });
 });
 
 describe('auto_unlock_enable proofs (spec 5.4)', () => {

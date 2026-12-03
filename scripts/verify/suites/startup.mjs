@@ -1,7 +1,8 @@
 // Startup vault and automatic unlock, live (docs/AUTO_UNLOCK.md 8.2): the saved unlock survives a
 // relaunch, a lock keeps asking, the escape hatch and "Go to Vault Hub", a stale saved password, no
 // automatic take-over, a missing file, a startup vault without automatic unlock, sign-out and an
-// account switch, external agents right after an automatic unlock, and a team startup vault. Each scenario has its own folder.
+// account switch, external agents right after an automatic unlock, a team startup vault, and
+// several vaults opening at start. Each scenario has its own folder.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import { changeMasterPassword } from '../lib/settings-flows.mjs';
 import { dialogSelector, toastLog, toastMark, waitForToast } from '../lib/ui-forms.mjs';
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { askAndAnswer } from '../lib/approval-flows.mjs';
+import { waitForUnlockOutcome } from '../lib/flows.mjs';
 import {
   AFTER_LOCK_LINE,
   CHECKBOX_TEXT,
@@ -379,6 +381,54 @@ async function teamStartup(ctx) {
   await ctx.shot(r.d, 'team-opened');
 }
 
+// ---------- S13 ----------
+
+async function openPersonalCount(ctx, d) {
+  const report = await ctx.ui.invoke(d, 'open_vaults_list');
+  return (report?.vaults ?? []).filter((v) => v.kind === 'personal' && v.lockReason === null).length;
+}
+
+async function severalVaultsAtStart(ctx) {
+  const user = await ctx.createUser('pro');
+  const d = await signedInDevice(ctx, user, 'u13a');
+  const [work, home, notes] = ['Work.conduit', 'Home.conduit', 'Notes.conduit'].map((f) => vaultIn(ctx, 'u13', f));
+  for (const v of [work, home, notes]) {
+    await ctx.flows.createVault(d, v, PW);
+    await ctx.flows.lockVault(d);
+  }
+  await openVaultWithAutoUnlock(d, work, PW);
+  await ctx.flows.lockVault(d);
+  await openVaultWithAutoUnlock(d, home, PW, { entries: 2 });
+  await ctx.flows.lockVault(d);
+  const mark = await toastMark(d);
+  await recentRowMenu(d, notes, 'start');
+  await waitForToast(d, 'Notes opens at startup', { after: mark });
+  const startup = readDeviceSettings(d).startup_vault;
+  ctx.checkEqual(Array.isArray(startup) ? startup.map((v) => v.path) : startup, [work, home, notes], 'settings.startup_vault lists the three vaults in order');
+  ctx.checkEqual(autoUnlockFiles(d).length, 2, 'two sealed entries: Work and Home, none for Notes');
+  ctx.checkEqual((await ctx.ui.invoke(d, 'auto_unlock_status')).savedPaths, [work, home], 'Work and Home each unlock automatically');
+
+  const r = await relaunch(ctx, d);
+  const d2 = r.d;
+  await ctx.waitFor(() => count(logSince(d2, r.logFrom), AUTO_SOURCE) >= 2, { timeoutMs: 90_000, label: 'two automatic unlocks' });
+  await ctx.ui.waitForText(d2, 'Unlock Vault', { timeoutMs: 60_000 });
+  await ctx.ui.waitForText(d2, 'Notes.conduit', { timeoutMs: 10_000 });
+  ctx.checkEqual(count(logSince(d2, r.logFrom), AUTO_SOURCE), 2, 'each vault with a saved unlock opened by itself, once');
+  ctx.checkEqual(await openPersonalCount(ctx, d2), 2, 'Work and Home are open while Notes asks');
+  ctx.check(!(await ctx.ui.invoke(d2, 'vault_is_unlocked')), 'Notes, the vault in front, still asks for its own password');
+  const activeLeases = async () => (await ctx.leaseRows(user.email)).filter((row) => row.device_id === deviceUuid(d2) && row.status === 'active').length;
+  await ctx.waitFor(async () => (await activeLeases()) === 2, { timeoutMs: LEASE_MS, label: 'a lease each for the two vaults that opened' });
+  await ctx.shot(d2, 'notes-asks');
+
+  await ctx.ui.typeInto(d2, PASSWORD_INPUT, PW);
+  await ctx.ui.clickSelector(d2, SUBMIT);
+  const res = await waitForUnlockOutcome(d2);
+  ctx.checkEqual(res.outcome, 'unlocked', 'Notes opens with its own password');
+  await ctx.waitFor(async () => (await openPersonalCount(ctx, d2)) === 3, { timeoutMs: 30_000, label: 'three vaults open' });
+  ctx.check(!logSince(d2, r.logFrom).includes(PW), 'the main log never has the password');
+  await ctx.shot(d2, 'three-open');
+}
+
 export default {
   id: 'startup',
   title: 'Startup vault and automatic unlock',
@@ -395,5 +445,6 @@ export default {
     { id: 'account-switch-forgets', title: 'Another account signing in forgets the saved unlock', run: accountSwitchForgets },
     { id: 'mcp-after-auto-unlock', title: 'After an automatic unlock an external agent works at once under its approval mode, and a Lock stops it', run: mcpAfterAutoUnlock },
     { id: 'team-startup', title: 'A team startup vault opens at start, from an opening screen with "Go to Vault Hub"', run: teamStartup },
+    { id: 'several-vaults-at-start', title: 'Two vaults with a saved unlock open by themselves at start, each once; a third set to open at start asks for its own password', run: severalVaultsAtStart },
   ],
 };
