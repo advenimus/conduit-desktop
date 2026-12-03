@@ -19,7 +19,7 @@ import { WebSessionManager } from './web/manager.js';
 import { RdpSessionManager } from './rdp/session.js';
 import { VncSessionManager } from './vnc/session.js';
 import { readSettings, writeSettings, type AppSettings } from '../ipc/settings.js';
-import { AuthService, type AuthState } from './auth/auth-service.js';
+import { AuthService } from './auth/auth-service.js';
 import { AppSyncManager, OPEN_IN_PROGRESS_MESSAGE } from './sync/app-sync-manager.js';
 import { VAULT_PATH_CHANGED_EVENT, type SharedPathChange } from './sync/app-sync-binding.js';
 import { withMovedRecentVault } from '../ipc/recent-vaults.js';
@@ -41,6 +41,7 @@ import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } f
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { OpenVaultRegistry } from './open-vaults.js';
 import { PersonalOpenVault } from './personal-open-vault.js';
+import { lockWhenAccountEnds } from '../ipc/sign-out-lock.js';
 
 const VAULT_NOT_OPEN_MESSAGE = 'This vault is not open.';
 
@@ -237,7 +238,7 @@ export class AppState {
     });
 
     this.appSync = this.createAppSync();
-    this.watchSignOut();
+    lockWhenAccountEnds(this);
     this.openVaults.onChange(() => {
       this.keepSelectedInFront();
       this.publishBackupStates();
@@ -293,24 +294,6 @@ export class AppState {
     this.currentVaultPath = to;
     const win = this.getMainWindow();
     if (win && !win.isDestroyed()) win.webContents.send(VAULT_PATH_CHANGED_EVENT, { path: to });
-  }
-
-  /**
-   * Signed in -> signed out while a vault is open: owner claims apply. auth_sign_out already
-   * released the lease before signing out; the runtime runs that release once, so this call only
-   * covers forced sign-outs (MFA required, suspension) and refreshes the badge.
-   */
-  private watchSignOut(): void {
-    let previousUserId = this.authService.getAuthState().user?.id ?? null;
-    this.authService.onStateChange((authState: AuthState) => {
-      const userId = authState.user?.id ?? null;
-      if (previousUserId !== null && userId === null) {
-        this.appSync.signedOut().catch((err: unknown) => {
-          console.error('[vault-session] sign-out release failed', { name: err instanceof Error ? err.name : 'Error' });
-        });
-      }
-      previousUserId = userId;
-    });
   }
 
   /** Singleton accessor */

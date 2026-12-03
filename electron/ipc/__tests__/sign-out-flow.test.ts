@@ -1,11 +1,24 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signOutReleasingVault } from '../sign-out-flow.js';
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('signOutReleasingVault', () => {
+  it('locks every open vault before releasing and signing out, while the session still works', async () => {
+    const order: string[] = [];
+    await signOutReleasingVault({
+      lockEveryVault: async () => void order.push('lock'),
+      releaseVault: async () => void order.push('release'),
+      signOut: async () => void order.push('sign-out'),
+    });
+    expect(order).toEqual(['lock', 'release', 'sign-out']);
+  });
+
   it('releases the vault lease before Supabase signs out', async () => {
     const order: string[] = [];
     await signOutReleasingVault({
+      lockEveryVault: async () => undefined,
       releaseVault: async () => {
         order.push('release');
       },
@@ -20,6 +33,7 @@ describe('signOutReleasingVault', () => {
     let finishRelease: () => void = () => undefined;
     const signOut = vi.fn(async () => undefined);
     const done = signOutReleasingVault({
+      lockEveryVault: async () => undefined,
       releaseVault: () => new Promise<void>((resolve) => (finishRelease = resolve)),
       signOut,
     });
@@ -33,15 +47,18 @@ describe('signOutReleasingVault', () => {
   it('still signs out when the release fails', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const signOut = vi.fn(async () => undefined);
-    await signOutReleasingVault({ releaseVault: () => Promise.reject(new Error('offline')), signOut });
-    expect(signOut).toHaveBeenCalledTimes(1);
-    expect(errors).toHaveBeenCalled();
+    await signOutReleasingVault({ lockEveryVault: async () => undefined, releaseVault: () => Promise.reject(new TypeError('offline')), signOut });
+    await signOutReleasingVault({ lockEveryVault: async () => undefined, releaseVault: () => Promise.reject('offline'), signOut });
+    expect(signOut).toHaveBeenCalledTimes(2);
+    const message = '[vault-session] release before sign-out failed; the lease expires on its own';
+    expect(errors.mock.calls).toEqual([[message, { name: 'TypeError' }], [message, { name: 'Error' }]]);
     errors.mockRestore();
   });
 
   it('forgets saved automatic unlocks after signing out', async () => {
     const order: string[] = [];
     await signOutReleasingVault({
+      lockEveryVault: async () => undefined,
       releaseVault: async () => undefined,
       signOut: async () => {
         order.push('sign-out');
@@ -57,20 +74,37 @@ describe('signOutReleasingVault', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(
       signOutReleasingVault({
+        lockEveryVault: async () => undefined,
         releaseVault: async () => undefined,
         signOut: async () => undefined,
         forgetSavedUnlocks: () => {
-          throw new Error('fs');
+          throw new RangeError('fs');
         },
       }),
     ).resolves.toBeUndefined();
-    expect(errors).toHaveBeenCalled();
+    await signOutReleasingVault({
+      lockEveryVault: async () => undefined,
+      releaseVault: async () => undefined,
+      signOut: async () => undefined,
+      forgetSavedUnlocks: () => {
+        throw 'fs';
+      },
+    });
+    const message = '[auto-unlock] forgetting saved unlocks at sign-out failed';
+    expect(errors.mock.calls).toEqual([[message, { name: 'RangeError' }], [message, { name: 'Error' }]]);
     errors.mockRestore();
   });
 
   it('passes a sign-out failure on to the caller', async () => {
     await expect(
-      signOutReleasingVault({ releaseVault: async () => undefined, signOut: () => Promise.reject(new Error('no network')) }),
+      signOutReleasingVault({ lockEveryVault: async () => undefined, releaseVault: async () => undefined, signOut: () => Promise.reject(new Error('no network')) }),
     ).rejects.toThrow('no network');
+  });
+
+  it('needs no saved-unlock step and logs nothing without one', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await signOutReleasingVault({ lockEveryVault: async () => undefined, releaseVault: async () => undefined, signOut: async () => undefined });
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });
