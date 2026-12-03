@@ -75,6 +75,14 @@ describe('the chats the host runs', () => {
     expect(h.runningTurns()).toBe(1);
   });
 
+  it('says which chat has a reply in flight', async () => {
+    const { h } = host();
+    const a = h.start('claude');
+    const b = h.start('codex');
+    await h.send(a, 'hi');
+    expect([h.isRunning(a), h.isRunning(b), h.isRunning('gone')]).toEqual([true, false, false]);
+  });
+
   it('closes a chat and forgets it; closing all closes every chat', async () => {
     const { h, made } = host();
     const a = h.start('claude');

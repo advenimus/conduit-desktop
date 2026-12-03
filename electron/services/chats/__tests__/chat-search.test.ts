@@ -1,0 +1,82 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createSavedChats, type SavedChats } from '../saved-chats.js';
+import { createChatSearch } from '../chat-search.js';
+import type { ChatEvent } from '../chat-events.js';
+import { fakeSecureStore } from '../../secure-store/__tests__/fake-secure-store.js';
+
+const OWNER = 'user-1';
+const BACKUPS = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
+const PRINTER = '7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10';
+const OTHERS = '9d2f3e45-2222-4a3c-9e55-2f0c1f6a7d10';
+
+let saved: SavedChats;
+let clock: number;
+
+async function chat(chatId: string, events: ChatEvent[], ownerId: string | null = OWNER) {
+  saved.begin({ chatId, provider: 'claude', ownerId, createdAt: clock });
+  for (const event of events) {
+    clock += 1;
+    await saved.append(chatId, event);
+  }
+}
+
+beforeEach(async () => {
+  clock = 1000;
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chat-search-')), 'saved');
+  saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => clock });
+  await chat(BACKUPS, [
+    { type: 'user_message', text: 'Check the nightly backups on nas-01' },
+    { type: 'text_delta', text: 'All four backups finished. The ZFS pool is healthy.' },
+    { type: 'tool_call', id: 't1', name: 'mcp__conduit__terminal_read_pane', input: { secret_hint: 'pool' } },
+  ]);
+  await chat(PRINTER, [{ type: 'user_message', text: 'Move the printer share to hd-files' }]);
+  await chat(OTHERS, [{ type: 'user_message', text: 'Another account asks about backups' }], 'user-2');
+});
+
+describe('searching saved chats', () => {
+  it('finds chats by words in their title or anywhere in what the user and the agent wrote, ignoring case', async () => {
+    const search = createChatSearch(saved);
+    expect(await search.search('nas-01', OWNER)).toEqual([BACKUPS]);
+    expect(await search.search('zfs HEALTHY', OWNER)).toEqual([BACKUPS]);
+    expect(await search.search('printer', OWNER)).toEqual([PRINTER]);
+    expect(await search.search('backups printer', OWNER)).toEqual([]);
+    expect(await search.search('terminal_read_pane', OWNER)).toEqual([]);
+  });
+
+  it("finds the user's own name for a chat", async () => {
+    await saved.mark(PRINTER, OWNER, { name: 'Harbor Dental files' });
+    expect(await createChatSearch(saved).search('harbor', OWNER)).toEqual([PRINTER]);
+  });
+
+  it("never searches another account's chats", async () => {
+    const search = createChatSearch(saved);
+    expect(await search.search('another', OWNER)).toEqual([]);
+    expect(await search.search('another', 'user-2')).toEqual([OTHERS]);
+    expect(await search.search('another', null)).toEqual([]);
+  });
+
+  it('reads each chat once, and again only after it changed', async () => {
+    const read = vi.spyOn(saved, 'read');
+    const search = createChatSearch(saved);
+    await search.search('backups', OWNER);
+    await search.search('backu', OWNER);
+    await search.search('printer', OWNER);
+    expect(read).toHaveBeenCalledTimes(2);
+    clock += 10;
+    await saved.append(PRINTER, { type: 'text_delta', text: 'Share moved; the toner is low.' });
+    expect(await search.search('toner', OWNER)).toEqual([PRINTER]);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('forgets a deleted chat', async () => {
+    const search = createChatSearch(saved);
+    expect(await search.search('printer', OWNER)).toEqual([PRINTER]);
+    await saved.remove(PRINTER, OWNER);
+    expect(await search.search('printer', OWNER)).toEqual([]);
+    expect(search.size()).toBe(1);
+  });
+});
