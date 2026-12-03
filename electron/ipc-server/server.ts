@@ -53,6 +53,7 @@ import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/know
 import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { DOCUMENT_REQUEST_TYPES, handleDocumentRequest } from './handlers/documents.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
+import { handleVncRequest, VNC_REQUEST_TYPES } from './handlers/vnc.js';
 import { openEntrySession } from './handlers/open-entry.js';
 import { namesVault } from './session-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
@@ -217,6 +218,7 @@ async function dispatchRequest(
   if (DOCUMENT_REQUEST_TYPES.has(request.type)) return handleDocumentRequest(request, state, agent, reached);
   if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
   if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
+  if (VNC_REQUEST_TYPES.has(request.type)) return handleVncRequest(request, state);
   try {
     switch (request.type) {
       // ---- Terminal operations ----
@@ -971,196 +973,6 @@ async function dispatchRequest(
           return successResponse({ width: dims.width, height: dims.height });
         } catch (e) {
           return errorResponse('RDP_ERROR', String(e));
-        }
-      }
-
-      // ---- VNC operations (relay to renderer via MCP request/response) ----
-
-      case 'VncScreenshot': {
-        const { connection_id, format, quality } = request.payload as {
-          connection_id: string;
-          format: string;
-          quality: number;
-          max_width: number | null;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          // Capture native dimensions atomically with the frame so callers don't
-          // need a separate VncGetDimensions round-trip.
-          const nativeDims = session.getDimensions();
-          const image = await state.vncManager.sendMcpRequest(connection_id, 'screenshot', {
-            format: format || 'png',
-            quality: quality ?? 85,
-          });
-          return successResponse({
-            image,
-            native_width: nativeDims.width,
-            native_height: nativeDims.height,
-          });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncClick': {
-        const { connection_id, x, y, button, double_click } = request.payload as {
-          connection_id: string;
-          x: number;
-          y: number;
-          button: string;
-          double_click: boolean;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'click', {
-            x, y, button: button || 'left',
-          });
-          if (double_click) {
-            await state.vncManager.sendMcpRequest(connection_id, 'click', {
-              x, y, button: button || 'left',
-            });
-          }
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncType': {
-        const { connection_id, text } = request.payload as {
-          connection_id: string;
-          text: string;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'type', { text });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncSendKey': {
-        const { connection_id, key, modifiers, action } = request.payload as {
-          connection_id: string;
-          key: string;
-          modifiers: string[];
-          action: string;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          const modObj: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {};
-          for (const m of (modifiers || [])) {
-            const ml = m.toLowerCase();
-            if (ml === 'ctrl' || ml === 'control') modObj.ctrl = true;
-            else if (ml === 'alt') modObj.alt = true;
-            else if (ml === 'shift') modObj.shift = true;
-            else if (ml === 'meta' || ml === 'win' || ml === 'super') modObj.meta = true;
-          }
-
-          await state.vncManager.sendMcpRequest(connection_id, 'sendKey', {
-            key,
-            modifiers: modObj,
-            action: action || 'press',
-          });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncMouseMove': {
-        const { connection_id, x, y } = request.payload as {
-          connection_id: string;
-          x: number;
-          y: number;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'mouseMove', { x, y });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncGetDimensions': {
-        const { connection_id } = request.payload as { connection_id: string };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-
-          // Try cached dimensions first, then relay to renderer
-          const dims = session.getDimensions();
-          if (dims.width > 0 && dims.height > 0) {
-            return successResponse({ width: dims.width, height: dims.height });
-          }
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          const result = await state.vncManager.sendMcpRequest(connection_id, 'getDimensions', {}) as { width: number; height: number };
-          return successResponse({ width: result.width, height: result.height });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncMouseScroll': {
-        const { connection_id, x, y, delta, vertical } = request.payload as {
-          connection_id: string;
-          x: number;
-          y: number;
-          delta: number;
-          vertical: boolean;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'mouseScroll', {
-            x, y, deltaY: delta, vertical: vertical ?? true,
-          });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncMouseDrag': {
-        const { connection_id, from_x, from_y, to_x, to_y, button } = request.payload as {
-          connection_id: string;
-          from_x: number;
-          from_y: number;
-          to_x: number;
-          to_y: number;
-          button: string;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'mouseDrag', {
-            from_x, from_y, to_x, to_y, button: button || 'left',
-          });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
         }
       }
 

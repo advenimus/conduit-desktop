@@ -52,7 +52,8 @@ const SERVER_CLOSED = 'The VNC server closed the connection.';
 
 export class VncConnection {
   private framebuffer: Framebuffer | null = null;
-  private picture = false;
+  private hasPicture = false;
+  private readonly pictureWaiters = new Set<() => void>();
   private opened = false;
   private closing = false;
   private lastError: RfbError | null = null;
@@ -121,9 +122,29 @@ export class VncConnection {
 
   /** The current picture of the remote screen; null until the server has sent one. */
   frame(): VncFrame | null {
-    if (!this.picture || !this.framebuffer) return null;
+    if (!this.hasPicture || !this.framebuffer) return null;
     const { width, height } = this.framebuffer;
     return { width, height, rgba: this.framebuffer.toRgba(this.client.colorMap) };
+  }
+
+  /** The current picture, waiting up to `timeoutMs` for the first one; null when none came. */
+  async picture(timeoutMs: number): Promise<VncFrame | null> {
+    if (!this.hasPicture && this.client.connected) {
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          this.pictureWaiters.delete(done);
+          resolve();
+        };
+        const timer = setTimeout(done, timeoutMs);
+        this.pictureWaiters.add(done);
+      });
+    }
+    return this.frame();
+  }
+
+  private wakePictureWaiters(): void {
+    for (const done of [...this.pictureWaiters]) done();
   }
 
   /**
@@ -131,7 +152,10 @@ export class VncConnection {
    * request with only the screen size and send pixels after an incremental one.
    */
   private updated(update: Update): void {
-    if (hasPixels(update)) this.picture = true;
+    if (hasPixels(update) && !this.hasPicture) {
+      this.hasPicture = true;
+      this.wakePictureWaiters();
+    }
     const wait = Math.max(0, this.lastRequest + MIN_UPDATE_INTERVAL_MS - Date.now());
     this.pump = setTimeout(() => this.requestNext(), wait);
   }
@@ -145,6 +169,7 @@ export class VncConnection {
 
   private closed(): void {
     clearTimeout(this.pump);
+    this.wakePictureWaiters();
     if (!this.opened || this.closing) return;
     this.onEnded(this.lastError ? vncErrorMessage(this.lastError, this.context) : SERVER_CLOSED);
   }

@@ -2,7 +2,8 @@
  * VNC IPC handler registration.
  *
  * The main process logs each session in and holds its connection; the window's noVNC view
- * connects as a second viewer through the WS-TCP bridge, and MCP commands still relay through it.
+ * connects as a second viewer through the WS-TCP bridge. Autotype's keys go on the main-process
+ * connection; keys and clicks on the screen itself still go through the view.
  */
 
 import { ipcMain } from 'electron';
@@ -77,95 +78,43 @@ export function registerVncHandlers(): void {
     };
   });
 
-  /**
-   * Renderer returns MCP action result.
-   */
-  ipcMain.handle('vnc_mcp_response', async (_e, args: {
-    requestId: string;
-    result?: unknown;
-    error?: string;
-  }) => {
-    vncManager.handleMcpResponse(args.requestId, args.result, args.error);
-  });
+  // ── The window's own input, sent on the main-process connection ──
 
-  // ── MCP tool handlers (relay to renderer) ─────────────────────────
-
-  ipcMain.handle(
-    'vnc_screenshot',
-    async (_e, args: { sessionId: string; format?: string; quality?: number }) => {
-      const result = await vncManager.sendMcpRequest(args.sessionId, 'screenshot', {
-        format: args.format || 'png',
-        quality: args.quality ?? 85,
-      });
-      return result;
-    }
-  );
+  const sessionOf = (id: string) => {
+    const session = vncManager.get(id);
+    if (!session) throw new Error(`VNC session not found: ${id}`);
+    return session;
+  };
 
   handleUserInput(
     'vnc_click',
     async (_e, args: { sessionId: string; x: number; y: number; button?: string }) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'click', {
-        x: args.x,
-        y: args.y,
-        button: args.button || 'left',
-      });
+      sessionOf(args.sessionId).click(args.x, args.y, args.button);
     }
   );
 
   handleUserInput('vnc_type', async (_e, args: { sessionId: string; text: string }) => {
-    await vncManager.sendMcpRequest(args.sessionId, 'type', { text: args.text });
+    sessionOf(args.sessionId).type(args.text);
   });
 
   handleUserInput(
     'vnc_send_key',
-    async (_e, args: {
-      sessionId: string;
-      key: string;
-      modifiers?: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean };
-    }) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'sendKey', {
-        key: args.key,
-        modifiers: args.modifiers || {},
-      });
+    async (_e, args: { sessionId: string; key: string; modifiers?: string[] }) => {
+      sessionOf(args.sessionId).sendKey(args.key, args.modifiers ?? []);
     }
   );
-
-  ipcMain.handle('vnc_get_dimensions', async (_e, args: { sessionId: string }) => {
-    const session = vncManager.get(args.sessionId);
-    if (!session) throw new Error(`VNC session not found: ${args.sessionId}`);
-    // Return cached dimensions if session has them, otherwise ask renderer
-    const dims = session.getDimensions();
-    if (dims.width > 0 && dims.height > 0) return dims;
-    // Fallback: ask renderer (if not yet connected, returns 0x0)
-    try {
-      return await vncManager.sendMcpRequest(args.sessionId, 'getDimensions', {});
-    } catch {
-      return dims;
-    }
-  });
 
   handleUserInput(
     'vnc_mouse_move',
     async (_e, args: { sessionId: string; x: number; y: number }) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'mouseMove', {
-        x: args.x,
-        y: args.y,
-      });
+      sessionOf(args.sessionId).mouseMove(args.x, args.y);
     }
   );
 
   handleUserInput(
     'vnc_mouse_scroll',
-    async (
-      _e,
-      args: { sessionId: string; x: number; y: number; deltaY: number; vertical?: boolean }
-    ) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'mouseScroll', {
-        x: args.x,
-        y: args.y,
-        deltaY: args.deltaY,
-        vertical: args.vertical ?? true,
-      });
+    async (_e, args: { sessionId: string; x: number; y: number; deltaY: number; vertical?: boolean }) => {
+      sessionOf(args.sessionId).mouseScroll(args.x, args.y, args.deltaY, args.vertical ?? true);
     }
   );
 }

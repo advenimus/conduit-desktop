@@ -133,8 +133,9 @@ function makeState() {
         : undefined),
     },
     vncManager: {
-      get: (id: string) => (id.startsWith('vnc-') ? { isConnected: true } : undefined),
-      sendMcpRequest: async (id: string, _kind: string, args: { text: string }) => { typed.push({ session: id, text: args.text }); },
+      get: (id: string) => (id.startsWith('vnc-')
+        ? { isConnected: true, connection: {}, type: (text: string) => { typed.push({ session: id, text }); } }
+        : undefined),
     },
     pages,
     sessionDrivers: { isTakenOver: () => false },

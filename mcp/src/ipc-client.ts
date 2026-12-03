@@ -592,13 +592,15 @@ export class ConduitClient {
     format: string,
     quality: number,
     maxWidth: number | null = null,
-  ): Promise<{ image: string; nativeWidth: number; nativeHeight: number }> {
+  ): Promise<{ image: string; imageWidth?: number; imageHeight?: number; nativeWidth: number; nativeHeight: number }> {
     const response = await this.sendRequest({
       type: 'VncScreenshot',
       payload: { connection_id: connectionId, format, quality, max_width: maxWidth },
     });
     return {
       image: response.image as string,
+      imageWidth: response.image_width as number | undefined,
+      imageHeight: response.image_height as number | undefined,
       nativeWidth: (response.native_width as number) ?? 0,
       nativeHeight: (response.native_height as number) ?? 0,
     };

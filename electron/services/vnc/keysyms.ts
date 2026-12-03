@@ -1,9 +1,4 @@
-/**
- * VNC keysym helpers for the renderer process.
- *
- * Used by VncView's MCP action handler to convert key names and characters
- * to X11 keysyms for noVNC's rfb.sendKey().
- */
+/** X11 keysyms for key names and characters, as sent in VNC key events. */
 
 /** Standard X11 keysym values for special keys */
 export const Keysyms = {

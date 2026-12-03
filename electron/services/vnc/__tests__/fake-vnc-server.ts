@@ -21,6 +21,8 @@ export interface FakeVncServerOptions {
   height?: number;
   /** RSA-AES: 1 asks for a username and password, 2 for a password only (default 2). */
   rsaAesCredentials?: 1 | 2;
+  /** Never send pixels, only the screen size. */
+  noPixels?: boolean;
   /** Refuse every connection with this reason before offering anything. */
   refuse?: string;
 }
@@ -33,6 +35,17 @@ export interface FakeLogin {
 }
 
 export type Rgb = readonly [number, number, number];
+
+export interface FakeKey {
+  keysym: number;
+  down: boolean;
+}
+
+export interface FakePointer {
+  x: number;
+  y: number;
+  mask: number;
+}
 
 // ── AES-EAX for RSA-AES, written from the EAX paper rather than taken from the client ──
 
@@ -246,6 +259,12 @@ export class FakeVncServer {
   readonly shared: boolean[] = [];
   /** Every update request, true when incremental. */
   readonly requests: boolean[] = [];
+  /** Every key event, in order. */
+  readonly keys: FakeKey[] = [];
+  /** Every pointer event, in order. */
+  readonly pointer: FakePointer[] = [];
+  /** Every clipboard text a client sent. */
+  readonly clipboard: string[] = [];
   private readonly sockets = new Set<net.Socket>();
   private readonly painters = new Set<(color: Rgb) => void>();
   private readonly wires = new Set<Wire>();
@@ -464,14 +483,23 @@ export class FakeVncServer {
           if (!incremental && firstFull) {
             firstFull = false;
             wire.write(Buffer.concat([Buffer.from([0, 0]), u16(1), u16(0), u16(0), u16(this.width), u16(this.height), u32(DESKTOP_SIZE)]));
+          } else if (this.options.noPixels) {
+            waiting = true;
           } else if (!incremental || sent !== this.color) {
             sendPicture(this.color);
           } else {
             waiting = true;
           }
-        } else if (type === 4) await wire.read(7);
-        else if (type === 5) await wire.read(5);
-        else if (type === 6) await wire.read((await wire.read(7)).readUInt32BE(3));
+        } else if (type === 4) {
+          const key = await wire.read(7);
+          this.keys.push({ keysym: key.readUInt32BE(3), down: key[0] !== 0 });
+        } else if (type === 5) {
+          const event = await wire.read(5);
+          this.pointer.push({ mask: event[0]!, x: event.readUInt16BE(1), y: event.readUInt16BE(3) });
+        } else if (type === 6) {
+          const text = await wire.read((await wire.read(7)).readUInt32BE(3));
+          this.clipboard.push(text.toString('latin1'));
+        }
         else throw new Error(`fake server: client message ${type}`);
       }
     } finally {
