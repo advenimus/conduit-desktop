@@ -562,6 +562,9 @@ bring their own agent subscription.
 - Each pairing makes fresh keys for that link alone (never the account's shared key). The computer keeps them sealed by the system key store, outside every vault, so the link works while vaults are locked. On a computer whose key store does not protect secrets, pairing is refused and the user is told why
 - The pairing is recorded on the account (`pairings`), so a phone can later be removed from any signed-in device. A paired phone does not use a device slot
 - Pairing is part of Pro and Team. The link runs through the relay (`docs/RELAY.md`) with end-to-end encryption; the protocol and its test vectors are in `docs/PAIRING.md`
+- While signed in, the computer keeps the link to each phone paired to that account open by itself, and comes back after the relay drops. Over it a paired phone lists the computer's chats (with what each is doing and the questions waiting), reads a chat a page at a time, watches it as it goes, sends a message (continuing a saved chat that is not open), and starts a new chat with its approval mode and the vaults it reaches (`docs/REMOTE_LINK.md`)
+- A phone goes through the same rules as the user at the computer: a new chat is checked as New chat checks it, and the agent's actions are asked about, refused or allowed by the chat's mode, the always-ask actions, the secret rule and the vault reach as usual. The phone sees chats as they are saved, scrubbed of secret values, never a password. It cannot take over a session, answer a question or change a schedule over this link
+- Each request from a phone is in Settings, Agent activity under the phone's name, marked "paired phone"
 
 ### CLI Agent Terminals
 - CLI agents always launch as native terminals (the rich chat interface and its toggle have been retired)

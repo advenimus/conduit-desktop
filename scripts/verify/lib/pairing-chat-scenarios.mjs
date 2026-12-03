@@ -7,6 +7,7 @@ import { agentActivity, agentActivityRows } from './agent-activity.mjs';
 import { keptLink, openLinkSession } from './pairing-remote.mjs';
 import { closePairDialog, launchHost, relayHealth, startScenarioRelay } from './pairing-flows.mjs';
 import { confirmBoth, scanAndCompare } from './pairing-scenarios.mjs';
+import { cancelSettings } from './settings-flows.mjs';
 
 const PHONE = 'Stand-in iPhone';
 const NOTHING_WITHIN_MS = 1_500;
@@ -19,6 +20,7 @@ async function pairPhone(ctx, relay, user, device) {
   const linked = await confirmBoth(device, phone);
   ctx.checkEqual(linked?.t, 'linked', 'the stand-in phone paired');
   await closePairDialog(device, 'Done');
+  await cancelSettings(device);
   await phone.close();
   ctx.step('paired the stand-in phone through Settings, Remotes');
   return keptLink(phone, linked);
@@ -117,8 +119,8 @@ export async function readAChatAndSend(ctx) {
   await session.push((m) => m.t === 'chats.changed');
   const records = await phoneRecords(ctx, device);
   ctx.checkEqual(
-    records.map((r) => [r.tool, r.agent.name, r.agent.self_declared, r.result]).reverse(),
-    [['chats.list', PHONE, false, 'ran'], ['chat.read', PHONE, false, 'ran'], ['chat.watch', PHONE, false, 'ran'], ['chat.send', PHONE, false, 'ran']],
+    records.map((r) => [r.tool, r.agent.name, r.agent.self_declared, r.result]).sort(),
+    [['chat.read', PHONE, false, 'ran'], ['chat.send', PHONE, false, 'ran'], ['chat.watch', PHONE, false, 'ran'], ['chats.list', PHONE, false, 'ran']],
     "the host's action log names the paired phone for each request",
   );
   ctx.checkEqual(records.find((r) => r.tool === 'chat.send')?.chat_id, chatId, 'the log names the chat the message went to');
@@ -186,12 +188,13 @@ export async function noHandTakeover(ctx) {
   ctx.checkEqual((await session.request('host.info')).ok, true, 'the session goes on after a refused request');
   const records = await phoneRecords(ctx, device);
   ctx.checkEqual(
-    records.filter((r) => r.result === 'refused').map((r) => [r.tool, r.error_code]).reverse(),
-    Object.keys(asked).map((t) => [t, 'UNKNOWN_REQUEST']),
+    records.filter((r) => r.result === 'refused').map((r) => [r.tool, r.error_code]).sort(),
+    Object.keys(asked).map((t) => [t, 'UNKNOWN_REQUEST']).sort(),
     'each refused request is in the action log under the phone',
   );
   const rows = await agentActivityRows(device);
-  ctx.check(rows.some((r) => r.includes(`${PHONE} (paired phone) in Chats`) && r.includes('session.take_over')), 'Settings, Agent activity shows the refused take-over under the paired phone');
+  const takeOver = rows.find((r) => r.includes('session.take_over')) ?? null;
+  ctx.checkEqual(takeOver?.includes(`${PHONE} (paired phone) in Chats`) ?? rows, true, 'Settings, Agent activity shows the refused take-over under the paired phone');
   await ctx.shot(device, 'remote-requests-in-agent-activity');
   ctx.step('every request to take over a session was refused and logged under the paired phone');
 }

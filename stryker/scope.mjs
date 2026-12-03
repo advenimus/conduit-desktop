@@ -133,6 +133,14 @@ export const securityParts = [
   'electron/services/pairing/link-store.ts',
   'electron/services/pairing/pairing-service.ts',
   'electron/services/pairing/relay-address.ts',
+  'electron/services/remote/remote-wire.ts',
+  'electron/services/remote/link-session.ts',
+  'electron/services/remote/remote-request.ts',
+  'electron/services/remote/host-link.ts',
+  'electron/services/remote/host-links.ts',
+  'electron/services/remote/remote-action.ts',
+  'electron/ipc/remote-chats.ts',
+  'electron/services/chats/saved-event-tap.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

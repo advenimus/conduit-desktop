@@ -18,16 +18,16 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 | `stand-in-link` | runs | The stand-in remote and the host device's main process pass random bytes both ways through the relay with one user's session, unchanged; another user's remote on the same host id hears nothing, its frame never reaches the host, and it cannot join the first user's link. |
 | `relay-needs-a-session` | runs | The relay refuses no session, a malformed, forged or signed-out one (401), a Free plan (403), and a removed, foreign or wrong-host link (404); a valid one opens. |
 | `relay-rechecks-an-expired-session` | runs | With an 8 s session, the link that sends no fresh one closes with 4401 at expiry, the refreshed one stays; signing a user out everywhere closes their open link at the next re-check, and only theirs. |
-| `host-reconnects-after-a-drop` | pending | The host link comes back by itself after a drop. |
+| `host-reconnects-after-a-drop` | runs | After pairing, the phone opens a session on its link; the relay is stopped and started again at the same address, the host joins it again by itself, the phone opens a new session and is answered, and a frame from the earlier session ends that session. |
 | `pair-the-stand-in-remote` | runs | Settings, Remotes, Pair a remote shows a QR code; the stand-in phone scans it off the screen, both sides show the same 6-digit code, both confirm, and the phone gets a fresh link secret; the server row is active and the link keys are on disk only sealed. |
 | `qr-code-expires` | runs | With the host's clock moved past five minutes, a phone scanning the code gets no answer, the host says the code expired, and nothing is paired. |
 | `replayed-frame-refused` | runs | A first handshake message sent again gets no answer and the code stays; a confirm frame sent again ends the pairing and nothing is kept. |
 | `paired-phone-takes-no-device-slot` | runs | With the host's vault open, pairing a phone adds no device to the account's vault leases. |
 | `remove-from-the-host` | pending | Removing at the host cuts access at once. |
 | `remove-from-another-device` | pending | Removing from another signed-in device cuts access at once. |
-| `read-a-chat-and-send` | pending | The remote reads a chat and sends a message. |
-| `start-a-chat-with-mode-and-reach` | pending | The remote starts a chat with an approval mode and vault reach. |
-| `no-hand-takeover` | pending | The remote can never take over a session by hand. |
+| `read-a-chat-and-send` | runs | On the Codex stand-in, a chat runs at the host; the phone lists it, reads its message and reply, watches it, sends a message, and gets the new events once each, in order; the host shows the message and its action log names the phone for each request. |
+| `start-a-chat-with-mode-and-reach` | runs | The phone is offered the open vault; a new chat on a vault not open, an unknown mode or provider is refused and nothing starts; a chat started in Ask limited to the open vault runs at the host with that mode and reach, and Ask becomes the mode used last. |
+| `no-hand-takeover` | runs | Requests to take over, type into or hand back a session, or to answer a question, are refused as unknown; the session goes on; each refusal is logged under the paired phone and shows in Settings, Agent activity. |
 | `approve-from-the-remote` | pending | An approval bound to its id, the exact call and an expiry, re-checked by the host. |
 | `first-answer-wins` | pending | Remote and host both answer: the first wins. |
 | `reveal-goes-to-the-agent` | pending | A reveal approved on the remote goes to the agent, never to the remote. |
@@ -47,8 +47,9 @@ the run.
 
 The relay is the real service. The stand-in phone speaks the real pairing protocol (`docs/PAIRING.md`)
 on the app's own modules. For the relay-only scenarios a host probe opens the link from the device's
-main process and pairing rows are written as the service; the host side of the remote chat link
-replaces the probe. Nothing leaves this computer.
+main process and pairing rows are written as the service. The chat scenarios pair the stand-in phone
+in the app and then use its link to the app's own chat link (`docs/REMOTE_LINK.md`), with chats on the
+provider stand-ins. Nothing leaves this computer.
 
 ## Prerequisites (the harness checks or fixes these itself)
 
@@ -69,8 +70,9 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 40 s plus the app build: `stand-in-link` about 15 s, `relay-needs-a-session` about 8 s,
-`relay-rechecks-an-expired-session` about 17 s (it waits out an 8 s session and a re-check).
+About 100 s plus the app build: `stand-in-link` about 5 s, `relay-needs-a-session` about 3 s,
+`relay-rechecks-an-expired-session` about 12 s (it waits out an 8 s session and a re-check), each
+pairing or chat scenario 5 to 15 s.
 
 ## When something fails
 
