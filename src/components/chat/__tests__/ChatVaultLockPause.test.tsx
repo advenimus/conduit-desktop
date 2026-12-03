@@ -19,6 +19,7 @@ import ChatView from "../ChatView";
 import ChatPausedBanner from "../ChatPausedBanner";
 import { useChatStore } from "../../../stores/chatStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useTrustStore } from "../../../stores/trustStore";
 
 const initial = useChatStore.getState();
 const WORK = { id: "lin-work", name: "Work", kind: "personal" as const, path: "/vaults/Work.conduit" };
@@ -54,6 +55,7 @@ beforeEach(() => {
     return channel === "chat_start" ? { chatId: "chat-1" } : undefined;
   });
   useChatStore.setState(initial, true);
+  useTrustStore.setState({ trusted: [], asking: null });
   workOpen(false);
 });
 
@@ -67,9 +69,37 @@ describe("a chat a vault lock paused", () => {
     expect(bannerText()).toContain("The session to hd-dc01 closed. The agent will be told and can open a new one.");
     expect(bannerText()).toContain("Unlock Work to carry on.");
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Trust it instead" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Unlock Work" }));
     expect(unlocked).toHaveBeenCalledWith({ kind: "personal", name: "Work", path: WORK.path, teamVaultId: null });
+  });
+
+  it("offers Trust it instead: the vault unlocks as usual, then its master password is asked again to trust it", async () => {
+    await runningChat();
+    emit("chat-1", PAUSED);
+    fireEvent.click(screen.getByRole("button", { name: "Trust it instead" }));
+    expect(unlocked).toHaveBeenCalledWith({ kind: "personal", name: "Work", path: WORK.path, teamVaultId: null });
+    expect(useTrustStore.getState().asking).toBeNull();
+    act(() => workOpen(true));
+    expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-work", name: "Work" });
+  });
+
+  it("asks nothing more when the vault opens after a plain Unlock", async () => {
+    await runningChat();
+    emit("chat-1", PAUSED);
+    fireEvent.click(screen.getByRole("button", { name: "Unlock Work" }));
+    act(() => workOpen(true));
+    expect(useTrustStore.getState().asking).toBeNull();
+  });
+
+  it("does not offer trust for a team vault, which needs a team admin's allow, or for a vault already trusted", async () => {
+    await runningChat();
+    emit("chat-1", { ...PAUSED, vault: { id: "tv-1", name: "Northwind", kind: "team", path: null } } as ChatEvent);
+    expect(screen.getByRole("button", { name: "Unlock Northwind" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Trust it instead" })).toBeNull();
+    useTrustStore.setState({ trusted: [{ vaultId: "lin-work", kind: "personal", path: WORK.path, grantedAt: 1 }] });
+    emit("chat-1", PAUSED);
+    expect(screen.getByRole("button", { name: "Unlock Work" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Trust it instead" })).toBeNull();
   });
 
   it("offers Continue once the vault is open again, which carries the chat on", async () => {

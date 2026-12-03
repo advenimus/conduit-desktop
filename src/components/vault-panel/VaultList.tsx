@@ -11,6 +11,18 @@ import type { PanelVault } from "./panel-vaults";
 import VaultSection from "./VaultSection";
 import { bringToFront, expandKeyOf, lockSection, unlockSection, useVaultSections } from "./useVaultSections";
 import { searchVaults, skippedNote } from "./vault-search";
+import { trustRecordOf, useTrustStore } from "../../stores/trustStore";
+import { toast } from "../common/Toast";
+import { errorText } from "../../lib/errorText";
+
+async function removeTrustOf(vaultId: string, name: string): Promise<void> {
+  try {
+    await useTrustStore.getState().remove(vaultId);
+    toast.success(`${name} is no longer trusted`, "Agents must ask you to unlock it again.");
+  } catch (err) {
+    toast.error(`Could not stop trusting ${name}`, errorText(err, "Try again."));
+  }
+}
 
 function treeVault(vault: PanelVault): TreeVault | undefined {
   // A vault not reported yet has no id to name: its tree acts on the vault in front, as before.
@@ -37,6 +49,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
   const entriesOf = useEntriesOf();
   // The open personal vaults that unlock by themselves at start, each by its id.
   const status = useStartupVaultStore((s) => s.status);
+  const trusted = useTrustStore((s) => s.trusted);
   const query = searchQuery.trim();
 
   if (query) {
@@ -67,7 +80,10 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
 
   return (
     <div data-cv-vault-sections="">
-      {sections.map((vault) => (
+      {sections.map((vault) => {
+        const trust = trustRecordOf(trusted, vault);
+        const openId = vault.vaultId !== null && !isUnreportedId(vault.vaultId) ? vault.vaultId : null;
+        return (
         <div
           key={vault.key}
           // Working in a vault brings it to front, so the screens that show one vault follow.
@@ -83,11 +99,15 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             onLock={() => void lockSection(vault)}
             onUnlock={() => void unlockSection(vault)}
             autoUnlock={vault.kind === "personal" && vault.state === "open" && autoUnlockOnFor(status, vault.vaultId)}
+            trusted={trust !== null}
+            onTrust={openId === null ? undefined : () => useTrustStore.getState().ask({ vaultId: openId, name: vault.name })}
+            onRemoveTrust={trust === null ? undefined : () => void removeTrustOf(trust.vaultId, vault.name)}
           >
             <EntryTree vault={treeVault(vault)} showFavoritesOnly={showFavoritesOnly} />
           </VaultSection>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

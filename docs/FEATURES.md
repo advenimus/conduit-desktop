@@ -253,6 +253,13 @@ A structured memory that agents and the user build up about every asset. Data co
 - Each team vault keeps its own sync and its own cloud lock (Pro)
 - Each open personal vault keeps its own backups: local backup, cloud backup, the file watcher of a vault opened in place, and the master password they use. Locking a vault, or another device taking it, stops only that vault's backups; the others keep running. Settings > Backup and the backup status show the selected personal vault's backups
 
+### Trusted Vaults
+- A trusted vault is one agents may use without asking you to unlock it. Trust is chosen per vault, on this computer only
+- **Granting trust**: an open personal vault shows "Not trusted" in its Vaults panel section; clicking it opens "Let agents use <vault>?", which lists in plain words what changes and asks for that vault's master password again. A wrong password trusts nothing. A chat paused because its personal vault locked also offers "Trust it instead": the vault unlocks the usual way first, then the same dialog asks for its master password
+- **The Trusted badge** shows on every trusted vault's section, open or locked. One click on it ends trust, with no password; the vault stays as it was (an open vault stays open)
+- **Nothing secret is stored for trust**: the settings file gains a record of the vault's id, kind, file and when trust was granted, and nothing else. No password, key or sealed file is written. Saving Settings never grants or removes trust. Renaming a trusted vault's file moves its record with it
+- A team vault can be trusted only when a team admin allows agent trust; until that policy exists, team vaults cannot be trusted and offer no trust link
+
 ### Quick Unlock (Biometric)
 - **Touch ID / Apple Watch unlock** (macOS): Unlock personal vaults using Touch ID, Apple Watch, or system password instead of re-entering the master password
 - Uses macOS LAContext `deviceOwnerAuthentication` policy via compiled Swift helper binary (supports Touch ID, Apple Watch, and passcode fallback)

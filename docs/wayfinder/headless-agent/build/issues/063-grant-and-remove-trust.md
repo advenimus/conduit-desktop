@@ -18,3 +18,14 @@
 - [ ] A team vault can be trusted only if a team admin allows it (wired in the team admin ticket).
 - [ ] Mutation run (StrykerJS, security config) on the security parts touched here (trusted vault unlock) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
 - [ ] Merged to the private integration branch, tests green, type check and build pass.
+
+## What trust stores, and the seams left for 064 to 066 and 073
+
+Decided while building (2026-12-03), following findings 061 (never seal anything for trust):
+
+- **Stored:** one non-secret record per trusted vault on this computer, in `settings.json` under `trusted_vaults`: `{ vaultId, kind, path, grantedAt }` (`vaultId` is the open-vault id: a personal vault's lineage id, a team vault's id; `path` is the personal vault's file, kept so a locked vault shows its badge and start unlock can find it). No password, key, sealed file or Keychain item. The saved-unlock material (`auto-unlock/*.auto.enc`) is not reused or touched. The vault's key and master password stay where they already are while it is open: main-process memory.
+- **Who can change it:** only `vault_trust_grant` (open, unlocked vault plus its master password typed again, compared with the password main holds) and `vault_trust_remove` (no password). `settings_save` keeps main's `trusted_vaults`, so a settings screen can neither grant nor bring back trust. Renaming a vault file moves its record.
+- **Remove** deletes the record and leaves the vault as it was (open stays open). Trust-ending triggers (065) should call `removeTrust` and then lock the vault if no other rule keeps it open.
+- **Seams:** `isVaultTrusted(vaultId)` and `trustedVaults()` in `electron/ipc/vault-trust.ts` for 064 and 066; `teamTrustAllowed` in `trustDeps` returns false until 073 wires the team admin policy (team vaults cannot be trusted now, and show no "Not trusted" link). 064 must check that a vault opened at start from `path` has the record's `vaultId` before treating it as trusted, since a different file can sit at the same path.
+- **"Trust it instead"** on a paused chat (personal vault, locked by the user) runs the normal unlock, then opens the trust dialog once the vault is open: the password is typed twice, which keeps the unlock dialog's takeover and recovery handling in one place.
+- `team-vault-needs-admin` stays pending for 073.

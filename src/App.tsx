@@ -53,6 +53,8 @@ import TeamVaultUnlock from "./components/vault/TeamVaultUnlock";
 import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialog";
 import ApprovalDialog from "./components/ai/ApprovalDialog";
 import LockVaultWarning from "./components/vault/LockVaultWarning";
+import TrustVaultDialog from "./components/vault/TrustVaultDialog";
+import { useTrustStore, watchTrust } from "./stores/trustStore";
 import NeedsYouNotices from "./components/chat-list/NeedsYouNotices";
 import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
 import FeedbackDialog from "./components/feedback/FeedbackDialog";
@@ -826,6 +828,8 @@ function App() {
     const unwatchOpenVaults = watchOpenVaults();
     const unwatchOpenSessions = watchOpenSessions();
     void useOpenSessionsStore.getState().refresh();
+    const unwatchTrust = watchTrust();
+    void useTrustStore.getState().refresh();
     const unlistenSystemLock = window.electron.on("vault-locked-by-system", () => {
       useVaultStore.getState().setLocked();
       useSessionStore.getState().clearAll();
@@ -964,6 +968,7 @@ function App() {
       unlistenSystemLock();
       unwatchOpenVaults();
       unwatchOpenSessions();
+      unwatchTrust();
       unlistenStartupAgain();
       unlistenAutoUnlock();
       unwatchStartupStatus();
@@ -1301,6 +1306,7 @@ function App() {
 
         <ApprovalDialog />
         <LockVaultWarning />
+        <TrustVaultDialog />
         <NeedsYouNotices />
 
         <SyncLayer />

@@ -1,0 +1,134 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const PASSWORD = 'verify-trust-password-1';
+
+const dataDir = vi.hoisted(() => ({ current: '' }));
+const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>());
+const sent = vi.hoisted(() => [] as { channel: string; payload: unknown }[]);
+const world = vi.hoisted(() => ({
+  open: new Map<string, { id: string; kind: 'personal' | 'team'; lockReason: string | null; vault: { getFilePath(): string; isUnlocked(): boolean; held: string | null } }>(),
+}));
+
+vi.mock('electron', () => ({
+  ipcMain: { handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn) },
+  app: { getVersion: () => '0.0.0-test', getPath: () => '/tmp/conduit-trust-test', relaunch: vi.fn(), quit: vi.fn() },
+  dialog: { showOpenDialog: vi.fn() },
+  shell: { openExternal: vi.fn() },
+  nativeTheme: { shouldUseDarkColors: true },
+}));
+vi.mock('../../services/state.js', () => ({
+  AppState: {
+    getInstance: () => ({
+      approvalQueue: { denyFromOutside: vi.fn() },
+      openVaults: { get: (id: string) => world.open.get(id) ?? null },
+      backupSlotOf: (vault: { held: string | null }) => ({ currentMasterPassword: vault.held }),
+      getMainWindow: () => ({ isDestroyed: () => false, setBackgroundColor: vi.fn(), webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) } }),
+    }),
+  },
+}));
+vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
+vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
+
+const { readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
+const { registerVaultTrustHandlers, isVaultTrusted, VAULT_TRUST_CHANGED_EVENT } = await import('../vault-trust.js');
+registerSettingsHandlers();
+registerVaultTrustHandlers();
+
+const call = (channel: string, args?: unknown) => handlers.get(channel)!({}, args);
+
+function personal(id: string, file: string, held: string | null = PASSWORD) {
+  world.open.set(id, { id, kind: 'personal', lockReason: null, vault: { getFilePath: () => file, isUnlocked: () => true, held } });
+}
+
+/** Every file under the data folder with its bytes. */
+function snapshot(): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (dir: string) => {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name);
+      if (fs.statSync(full).isDirectory()) walk(full);
+      else out[path.relative(dataDir.current, full)] = fs.readFileSync(full, 'utf-8');
+    }
+  };
+  walk(dataDir.current);
+  return out;
+}
+
+beforeEach(() => {
+  dataDir.current = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-trust-'));
+  world.open.clear();
+  sent.length = 0;
+  writeSettings({ ...readSettings(), theme: 'dark' });
+  personal('lin-1', path.join(dataDir.current, 'home.conduit'));
+});
+
+afterEach(() => {
+  fs.rmSync(dataDir.current, { recursive: true, force: true });
+});
+
+describe('granting trust on this computer', () => {
+  it('writes nothing new to disk: only the settings file gains the vault record, with no secret in it', async () => {
+    const before = snapshot();
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    const after = snapshot();
+    expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+    for (const file of Object.keys(before)) if (file !== 'settings.json') expect(after[file]).toBe(before[file]);
+    const { trusted_vaults: trusted, ...rest } = JSON.parse(after['settings.json']!);
+    const { trusted_vaults: _none, ...restBefore } = JSON.parse(before['settings.json']!);
+    expect(rest).toEqual(restBefore);
+    expect(trusted).toEqual([{ vaultId: 'lin-1', kind: 'personal', path: path.join(dataDir.current, 'home.conduit'), grantedAt: expect.any(Number) }]);
+    expect(after['settings.json']).not.toContain(PASSWORD);
+    expect(isVaultTrusted('lin-1')).toBe(true);
+  });
+
+  it('with a wrong password changes no byte on disk and trusts nothing', async () => {
+    const before = snapshot();
+    await expect(call('vault_trust_grant', { vaultId: 'lin-1', password: 'nope' })).rejects.toThrow("That password didn't work.");
+    expect(snapshot()).toEqual(before);
+    expect(isVaultTrusted('lin-1')).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('tells the window, and lists the trusted vaults', async () => {
+    const listed = await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    expect(listed).toEqual([expect.objectContaining({ vaultId: 'lin-1', kind: 'personal' })]);
+    expect(await call('vault_trust_list')).toEqual(listed);
+    expect(sent).toEqual([{ channel: VAULT_TRUST_CHANGED_EVENT, payload: listed }]);
+  });
+});
+
+describe('removing trust', () => {
+  it('takes one call with no password and leaves no trust record behind', async () => {
+    personal('lin-2', path.join(dataDir.current, 'work.conduit'));
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    await call('vault_trust_grant', { vaultId: 'lin-2', password: PASSWORD });
+    world.open.delete('lin-1');
+    const listed = await call('vault_trust_remove', { vaultId: 'lin-1' });
+    expect(listed).toEqual([expect.objectContaining({ vaultId: 'lin-2' })]);
+    expect(readSettings().trusted_vaults.map((r) => r.vaultId)).toEqual(['lin-2']);
+    expect(isVaultTrusted('lin-1')).toBe(false);
+    expect(sent.at(-1)).toEqual({ channel: VAULT_TRUST_CHANGED_EVENT, payload: listed });
+  });
+});
+
+describe('the settings screen', () => {
+  it('cannot grant or remove trust by saving the settings', async () => {
+    await handlers.get('settings_save')!({}, { settings: { ...readSettings(), trusted_vaults: [{ vaultId: 'lin-9', kind: 'personal', path: '/x.conduit', grantedAt: 1 }] } });
+    expect(isVaultTrusted('lin-9')).toBe(false);
+    const stale = readSettings();
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    await handlers.get('settings_save')!({}, { settings: { ...stale, theme: 'light' } });
+    expect(isVaultTrusted('lin-1')).toBe(true);
+    expect(readSettings().theme).toBe('light');
+  });
+
+  it('reads damaged trust records as none', () => {
+    fs.writeFileSync(path.join(dataDir.current, 'settings.json'), JSON.stringify({ trusted_vaults: [{ vaultId: 'lin-1' }, 'x'] }));
+    expect(readSettings().trusted_vaults).toEqual([]);
+    expect(isVaultTrusted('lin-1')).toBe(false);
+  });
+});

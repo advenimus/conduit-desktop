@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import VaultSection from "../VaultSection";
+import type { PanelVault } from "../panel-vaults";
+
+const HOME: PanelVault = {
+  key: "lin-home", vaultId: "lin-home", kind: "personal", name: "Home", path: "/v/Home.conduit",
+  teamVaultId: null, state: "open", lockedReason: null, front: true,
+};
+
+function draw(vault: PanelVault, trusted: boolean) {
+  const onTrust = vi.fn();
+  const onRemoveTrust = vi.fn();
+  const view = render(
+    <VaultSection vault={vault} collapsed={false} onToggle={() => {}} onLock={() => {}} onUnlock={() => {}} trusted={trusted} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />,
+  );
+  const slot = view.container.querySelector("[data-cv-vault-trust]")!;
+  return { slot, onTrust, onRemoveTrust };
+}
+
+describe("a vault section's trust", () => {
+  it("shows the Trusted badge, and one click on it ends trust", () => {
+    const { slot, onRemoveTrust, onTrust } = draw(HOME, true);
+    expect(slot.getAttribute("data-cv-vault-trust")).toBe("trusted");
+    const badge = screen.getByRole("button", { name: /^Trusted/ });
+    expect(badge.getAttribute("title")).toMatch(/Click to stop trusting it/);
+    fireEvent.click(badge);
+    expect(onRemoveTrust).toHaveBeenCalledTimes(1);
+    expect(onTrust).not.toHaveBeenCalled();
+  });
+
+  it("offers Not trusted on an open personal vault, which asks to trust it", () => {
+    const { slot, onTrust } = draw(HOME, false);
+    expect(slot.getAttribute("data-cv-vault-trust")).toBe("untrusted");
+    fireEvent.click(screen.getByRole("button", { name: "Not trusted" }));
+    expect(onTrust).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the badge on a trusted vault that is locked, and removing still takes one click", () => {
+    const { onRemoveTrust } = draw({ ...HOME, vaultId: null, state: "locked", front: false }, true);
+    fireEvent.click(screen.getByRole("button", { name: /^Trusted/ }));
+    expect(onRemoveTrust).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers nothing on a locked, soft-locked or team vault that is not trusted", () => {
+    const cases: PanelVault[] = [
+      { ...HOME, vaultId: null, state: "locked" },
+      { ...HOME, state: "unavailable", lockedReason: "open_elsewhere" },
+      { ...HOME, key: "tv-1", vaultId: "tv-1", kind: "team", path: null, teamVaultId: "tv-1", name: "Northwind" },
+    ];
+    for (const vault of cases) {
+      const { slot } = draw(vault, false);
+      expect(slot.textContent).toBe("");
+      expect(slot.getAttribute("data-cv-vault-trust")).toBe("");
+      document.body.innerHTML = "";
+    }
+  });
+});

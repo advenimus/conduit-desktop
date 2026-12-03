@@ -17,7 +17,7 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `close-to-tray` | runs | Closing the window keeps the app running; an untrusted vault locks (today's rule) and an outside program is told it is locked; the tray menu's Show Conduit opens the window again, and unlocking lets the program in again. |
 | `restart` | runs | Quit and start again gives a new app process; the vault is locked, opens with its password, and its data is kept. A device launched without the clock flag keeps the real clock. |
 | `move-the-clock` | runs | The main process's clock moves 30 days; an 8 hour sleep reports suspend, then resume 8 hours later; a restart keeps the moved time; the harness's own clock never moves. |
-| `grant-and-remove` | pending | Trust needs the master password and a warning, shows its badge, and goes with one click. |
+| `grant-and-remove` | runs | Trust needs the master password and a warning, shows its badge, and goes with one click. |
 | `team-vault-needs-admin` | pending | A team vault can be trusted only when a team admin allows it. |
 | `start-unlock-after-restart` | pending | After a restart one prompt lists the trusted vaults; skipping leaves chats waiting. |
 | `ends-on-sign-out` | pending | Signing out ends trust for every vault on this computer. |
