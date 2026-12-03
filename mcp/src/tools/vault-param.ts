@@ -16,3 +16,12 @@ export const LIST_VAULT_PARAM = {
 export function vaultArg(args: { vault?: unknown }): { vault?: unknown } {
   return args.vault === undefined ? {} : { vault: args.vault };
 }
+
+/** The `vault` parameter of tools that type text into a session: where the secret refs in that text come from. */
+export const TYPING_VAULT_PARAM = {
+  type: 'string',
+  description:
+    'The vault the secret refs in the typed text come from: its id or name, as list results show them. ' +
+    'Leave it out to use the vault the session was opened from (connection_list shows it). ' +
+    'Conduit always asks the user before typing a secret from another vault into the session.',
+};

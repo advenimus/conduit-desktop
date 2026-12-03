@@ -44,7 +44,7 @@ describe('a call the app says waits for the user', () => {
     await vi.waitFor(() => expect(limits.mock.calls.map(([ms]) => ms)).toEqual([30_000, 0]));
     expect(ended).toBe(false);
     release();
-    expect(await listing).toEqual([]);
+    expect(await listing).toEqual({ connections: [], skipped_vaults: [] });
   });
 
   it('passes a denial on to the tool as the app\'s error', async () => {
@@ -88,6 +88,6 @@ describe('a call the app says waits for the user', () => {
     await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
     process.env.CONDUIT_SOCKET_PATH = socketPath;
     const client = await ConduitClient.connect();
-    expect(await client.connectionList()).toEqual([]);
+    expect(await client.connectionList()).toEqual({ connections: [], skipped_vaults: [] });
   });
 });

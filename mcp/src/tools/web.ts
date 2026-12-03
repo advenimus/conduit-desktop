@@ -11,6 +11,7 @@
 
 import type { ConduitClient } from '../ipc-client.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
+import { TYPING_VAULT_PARAM } from './vault-param.js';
 
 // Per-connection scale factors from last screenshot
 const scaleMap = new Map<string, { scaleX: number; scaleY: number }>();
@@ -231,6 +232,7 @@ export function websiteTypeDefinition() {
       properties: {
         connection_id: { type: 'string', description: 'UUID of the web session' },
         text: { type: 'string', description: `Text to type. ${SECRET_REF_INPUT_HELP}` },
+        vault: TYPING_VAULT_PARAM,
       },
       required: ['connection_id', 'text'],
     },
@@ -239,9 +241,9 @@ export function websiteTypeDefinition() {
 
 export async function websiteType(
   client: ConduitClient,
-  args: { connection_id: string; text: string },
+  args: { connection_id: string; text: string; vault?: unknown },
 ): Promise<unknown> {
-  await client.webType(args.connection_id, args.text);
+  await client.webType(args.connection_id, args.text, args.vault);
   return { success: true, characters_typed: args.text.length };
 }
 
@@ -459,6 +461,7 @@ export function websiteFillInputDefinition() {
         connection_id: { type: 'string', description: 'UUID of the web session' },
         selector: { type: 'string', description: 'CSS selector of the input element' },
         value: { type: 'string', description: `Value to set on the input. ${SECRET_REF_INPUT_HELP}` },
+        vault: TYPING_VAULT_PARAM,
       },
       required: ['connection_id', 'selector', 'value'],
     },
@@ -467,9 +470,9 @@ export function websiteFillInputDefinition() {
 
 export async function websiteFillInput(
   client: ConduitClient,
-  args: { connection_id: string; selector: string; value: string },
+  args: { connection_id: string; selector: string; value: string; vault?: unknown },
 ): Promise<unknown> {
-  const filled = await client.webFillInput(args.connection_id, args.selector, args.value);
+  const filled = await client.webFillInput(args.connection_id, args.selector, args.value, args.vault);
   return { success: true, filled };
 }
 

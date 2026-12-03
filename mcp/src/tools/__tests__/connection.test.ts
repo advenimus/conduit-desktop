@@ -12,11 +12,14 @@ const ssh = { id: 's1', entry_id: 'e1', name: 'Web', connection_type: 'ssh', hos
 describe('connection_list owner', () => {
   it('passes owner through and tells the agent what to do with another agent\'s session', async () => {
     const client = makeClient({
-      connectionList: vi.fn(async () => [
-        { ...ssh, owner: 'other_agent' },
-        { ...ssh, id: 's2', owner: 'you' },
-        { ...ssh, id: 'r1', connection_type: 'rdp', owner: 'other_agent' },
-      ]),
+      connectionList: vi.fn(async () => ({
+        connections: [
+          { ...ssh, owner: 'other_agent' },
+          { ...ssh, id: 's2', owner: 'you' },
+          { ...ssh, id: 'r1', connection_type: 'rdp', owner: 'other_agent' },
+        ],
+        skipped_vaults: [],
+      })),
     });
     const { connections } = (await connectionList(client)) as { connections: Array<Record<string, unknown>> };
     expect(connections[0]).toMatchObject({ id: 's1', owner: 'other_agent' });
@@ -27,7 +30,7 @@ describe('connection_list owner', () => {
   });
 
   it('adds no owner when the app is older and sends none', async () => {
-    const client = makeClient({ connectionList: vi.fn(async () => [ssh]) });
+    const client = makeClient({ connectionList: vi.fn(async () => ({ connections: [ssh], skipped_vaults: [] })) });
     const { connections } = (await connectionList(client)) as { connections: Array<Record<string, unknown>> };
     expect(connections[0]).not.toHaveProperty('owner');
     expect(connections[0]).not.toHaveProperty('note');

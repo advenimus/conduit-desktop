@@ -11,6 +11,7 @@
 
 import type { ConduitClient } from '../ipc-client.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
+import { TYPING_VAULT_PARAM } from './vault-param.js';
 
 // Per-connection scale factors from last screenshot
 const scaleMap = new Map<string, { scaleX: number; scaleY: number }>();
@@ -167,6 +168,7 @@ export function rdpTypeDefinition() {
       properties: {
         connection_id: { type: 'string', description: 'UUID of the RDP session' },
         text: { type: 'string', description: `Text to type. ${SECRET_REF_INPUT_HELP}` },
+        vault: TYPING_VAULT_PARAM,
         delay_ms: {
           type: 'number',
           description: 'Delay between keystrokes in ms (default: 0)',
@@ -180,10 +182,10 @@ export function rdpTypeDefinition() {
 
 export async function rdpType(
   client: ConduitClient,
-  args: { connection_id: string; text: string; delay_ms?: number },
+  args: { connection_id: string; text: string; delay_ms?: number; vault?: unknown },
 ): Promise<unknown> {
   const delayMs = args.delay_ms ?? 0;
-  await client.rdpType(args.connection_id, args.text, delayMs);
+  await client.rdpType(args.connection_id, args.text, delayMs, args.vault);
   return { success: true, characters_typed: args.text.length };
 }
 

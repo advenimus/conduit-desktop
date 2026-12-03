@@ -5,7 +5,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
-import { VAULT_PARAM } from './vault-param.js';
+import { LIST_VAULT_PARAM, VAULT_PARAM } from './vault-param.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
 import { invalidateRdpScale } from './rdp.js';
 import { invalidateVncScale } from './vnc.js';
@@ -17,14 +17,16 @@ export function connectionListDefinition() {
   return {
     name: 'connection_list',
     description:
-      'List all connections (active and saved). Returns id (session ID for terminal/RDP/VNC/web tools) and entry_id (vault entry ID for entry_info, entry_update_notes, entry_edit_notes, document_read tools). ' +
+      'List all connections (active and saved). Returns id (session ID for terminal/RDP/VNC/web tools) and entry_id (vault entry ID for entry_info, entry_update_notes, entry_edit_notes, document_read tools; null for a session opened from no entry, such as a local shell). ' +
+      'Each item has a vault with its id and name: the vault a session was opened from, or the vault a saved connection is in (none for a session of no vault). ' +
+      'Covers every open vault unless vault names one; skipped_vaults lists open vaults that are locked. ' +
       'Active connections can be used directly with terminal tools. ' +
-      'Saved connections with status "disconnected" must first be opened with connection_open_entry (pass the entry_id; credentials are resolved server-side) before use. ' +
+      'Saved connections with status "disconnected" must first be opened with connection_open_entry (pass the entry_id and its vault; credentials are resolved server-side) before use. ' +
       'Other AI agents may be working at the same time: owner is "you" for sessions you opened or used, "other_agent" when another agent is working in it ' +
       '(do not type, click or run commands there), and "free" otherwise.',
     inputSchema: {
       type: 'object' as const,
-      properties: {},
+      properties: { vault: LIST_VAULT_PARAM },
       required: [],
     },
   };
@@ -34,7 +36,7 @@ const SHARED_SCREEN_TYPES = new Set(['rdp', 'vnc', 'web']);
 
 function connectionNote(c: Record<string, unknown>): string | null {
   if (c.status === 'disconnected') {
-    return 'Use connection_open_entry with this entry_id to open this saved connection (credentials resolved server-side) before using terminal tools';
+    return 'Use connection_open_entry with this entry_id and vault to open this saved connection (credentials resolved server-side) before using terminal tools';
   }
   if (c.owner !== 'other_agent') return null;
   if (SHARED_SCREEN_TYPES.has(c.connection_type as string)) {
@@ -43,15 +45,15 @@ function connectionNote(c: Record<string, unknown>): string | null {
   return 'Another agent is working in this session. Do not use it; open your own with connection_open_entry (this entry_id) or local_shell_create.';
 }
 
-export async function connectionList(client: ConduitClient): Promise<unknown> {
-  const connections = await client.connectionList();
+export async function connectionList(client: ConduitClient, args: { vault?: unknown } = {}): Promise<unknown> {
+  const { connections, skipped_vaults } = await client.connectionList(args.vault);
 
   return {
     connections: connections.map((c) => {
       const note = connectionNote(c);
       return {
         id: c.id,
-        entry_id: c.entry_id ?? c.id,
+        entry_id: c.entry_id ?? null,
         name: c.name,
         connection_type: c.connection_type,
         host: c.host ?? null,
@@ -59,9 +61,11 @@ export async function connectionList(client: ConduitClient): Promise<unknown> {
         status: c.status ?? 'unknown',
         // Apps without session ownership send no owner.
         ...(typeof c.owner === 'string' ? { owner: c.owner } : {}),
+        ...(c.vault ? { vault: c.vault } : {}),
         ...(note ? { note } : {}),
       };
     }),
+    skipped_vaults,
   };
 }
 
@@ -177,15 +181,17 @@ export function connectionOpenEntryDefinition() {
     name: 'connection_open_entry',
     description:
       'Open a saved connection from the vault by its entry_id. Host, port, and credentials are ' +
-      'resolved from the saved entry on the server side — no need to look up or pass credentials. ' +
-      'Works for ssh, rdp, and vnc entries. The vault must be unlocked. ' +
+      'resolved from the saved entry on the server side, so there is no need to look up or pass credentials. ' +
+      'Works for ssh, rdp, and vnc entries. The vault must be unlocked. With several vaults open, name the vault with vault ' +
+      '(its id or name, as list results show them); the result says which vault the session came from. ' +
       'Get entry_id values from connection_list, entry_list, or entry_search. ' +
       'SSH always opens a new session of your own, so use it when another agent is working in that entry\'s session. ' +
-      'RDP and VNC return the entry\'s open session when no other agent is using it (reused: true), and fail with ' +
-      'SESSION_IN_USE when one is: then tell the user instead of retrying.',
+      'RDP and VNC return the entry\'s open session when no other agent is using it (reused: true, with the vault and entry ' +
+      'that session was opened from), and fail with SESSION_IN_USE when one is: then tell the user instead of retrying.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         entry_id: {
           type: 'string',
           description: 'Vault entry ID of the saved ssh/rdp/vnc connection to open',
@@ -204,13 +210,13 @@ export function connectionOpenEntryDefinition() {
 
 export async function connectionOpenEntry(
   client: ConduitClient,
-  args: { entry_id: string; ssh_auth_method?: string },
+  args: { entry_id: string; ssh_auth_method?: string; vault?: unknown },
 ): Promise<unknown> {
-  const connection = await client.connectionOpenEntry(args.entry_id, args.ssh_auth_method ?? null);
+  const connection = await client.connectionOpenEntry(args.entry_id, args.ssh_auth_method ?? null, args.vault);
 
   return {
     id: connection.session_id ?? connection.id,
-    entry_id: connection.entry_id ?? args.entry_id,
+    entry_id: connection.entry_id === undefined ? args.entry_id : connection.entry_id,
     name: connection.name ?? null,
     connection_type: connection.connection_type,
     host: connection.host ?? null,
@@ -218,6 +224,7 @@ export async function connectionOpenEntry(
     status: connection.status,
     ...(connection.width !== undefined ? { width: connection.width } : {}),
     ...(connection.height !== undefined ? { height: connection.height } : {}),
+    ...(connection.vault ? { vault: connection.vault } : {}),
     ...(connection.reused === true ? { reused: true } : {}),
   };
 }

@@ -98,7 +98,7 @@ describe('terminalExecute', () => {
 
     await terminalExecute(client, { connection_id: 'sess-1', command: 'echo hi' });
 
-    expect(execMock).toHaveBeenCalledWith('sess-1', 'echo hi', 30_000, 'auto');
+    expect(execMock).toHaveBeenCalledWith('sess-1', 'echo hi', 30_000, 'auto', undefined);
   });
 
   it('clamps timeout_ms to [1000, 600000]', async () => {
@@ -106,10 +106,10 @@ describe('terminalExecute', () => {
     const client = makeClient({ terminalExecute: execMock });
 
     await terminalExecute(client, { connection_id: 'a', command: 'x', timeout_ms: 1 });
-    expect(execMock).toHaveBeenCalledWith('a', 'x', 1_000, 'auto');
+    expect(execMock).toHaveBeenCalledWith('a', 'x', 1_000, 'auto', undefined);
 
     await terminalExecute(client, { connection_id: 'a', command: 'x', timeout_ms: 999_999_999 });
-    expect(execMock).toHaveBeenCalledWith('a', 'x', 600_000, 'auto');
+    expect(execMock).toHaveBeenCalledWith('a', 'x', 600_000, 'auto', undefined);
   });
 
   it('returns a text result with stdout as text and exit metadata', async () => {
@@ -342,7 +342,7 @@ describe('terminalSendKeys', () => {
       wait_ms: 50,
     })) as ReturnType<typeof textResult>;
 
-    expect(sendKeysMock).toHaveBeenCalledWith('a', expect.any(Buffer), 50);
+    expect(sendKeysMock).toHaveBeenCalledWith('a', expect.any(Buffer), 50, undefined, undefined);
     expect(isTextResult(result)).toBe(true);
     expect(result.text).toBe('ok');
     expect(result.metadata).toEqual({ success: true, bytes_sent: 3 });
@@ -368,7 +368,7 @@ describe('terminalSendKeys', () => {
     const client = makeClient({ terminalSendKeys: sendKeysMock });
 
     await terminalSendKeys(client, { connection_id: 'a', keys: 'x', wait_ms: 999_999_999 });
-    expect(sendKeysMock).toHaveBeenCalledWith('a', expect.any(Buffer), 120_000);
+    expect(sendKeysMock).toHaveBeenCalledWith('a', expect.any(Buffer), 120_000, undefined, undefined);
   });
 
   it('falls back to write + terminalReadBuffer on UNKNOWN_REQUEST', async () => {

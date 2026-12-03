@@ -215,7 +215,7 @@ export function buildToolRegistry(classes: Readonly<Record<string, ToolClass>> =
   add(kbDismissMigrationDefinition(), kbDismissMigration as ToolHandler);
 
   // Connections
-  add(connectionListDefinition(), (client) => connectionList(client));
+  add(connectionListDefinition(), connectionList as ToolHandler);
   add(connectionOpenDefinition(), connectionOpen as ToolHandler);
   add(connectionOpenEntryDefinition(), connectionOpenEntry as ToolHandler);
   add(connectionCloseDefinition(), connectionClose as ToolHandler);

@@ -18,10 +18,10 @@ import { vaultArg } from './tools/vault-param.js';
 // ---------- IPC Protocol Types ----------
 
 export type IpcRequest =
-  | { type: 'TerminalWrite'; payload: { session_id: string; data: number[] } }
+  | { type: 'TerminalWrite'; payload: { session_id: string; data: number[] } & VaultField }
   | { type: 'TerminalReadBuffer'; payload: { session_id: string; lines: number } }
-  | { type: 'TerminalExecute'; payload: { session_id: string; command: string; timeout_ms: number; shell: string } }
-  | { type: 'TerminalSendKeys'; payload: { session_id: string; data: number[]; wait_ms: number; idle_ms?: number } }
+  | { type: 'TerminalExecute'; payload: { session_id: string; command: string; timeout_ms: number; shell: string } & VaultField }
+  | { type: 'TerminalSendKeys'; payload: { session_id: string; data: number[]; wait_ms: number; idle_ms?: number } & VaultField }
   | { type: 'TerminalReadScreen'; payload: { session_id: string; lines: number } }
   | { type: 'LocalShellCreate'; payload: { shell_type: string | null; working_directory: string | null } }
   | { type: 'CredentialList'; payload: VaultField }
@@ -30,13 +30,13 @@ export type IpcRequest =
   | { type: 'CredentialDelete'; payload: { id: string } & VaultField }
   | { type: SecretRequestType; payload: Record<string, unknown> }
   | { type: KbRequestType; payload: Record<string, unknown> }
-  | { type: 'ConnectionList'; payload: Record<string, never> }
+  | { type: 'ConnectionList'; payload: VaultField }
   | { type: 'ConnectionOpen'; payload: { connection_type: string; host: string; port: number; credential_id: string | null; username: string | null; password: string | null; ssh_auth_method?: string | null } & VaultField }
-  | { type: 'ConnectionOpenEntry'; payload: { entry_id: string; ssh_auth_method: string | null } }
+  | { type: 'ConnectionOpenEntry'; payload: { entry_id: string; ssh_auth_method: string | null } & VaultField }
   | { type: 'ConnectionClose'; payload: { id: string } }
   | { type: 'RdpScreenshot'; payload: { connection_id: string; format: string; quality: number; region: [number, number, number, number] | null; max_width: number | null } }
   | { type: 'RdpClick'; payload: { connection_id: string; x: number; y: number; button: string; double_click: boolean } }
-  | { type: 'RdpType'; payload: { connection_id: string; text: string; delay_ms: number } }
+  | { type: 'RdpType'; payload: { connection_id: string; text: string; delay_ms: number } & VaultField }
   | { type: 'RdpSendKey'; payload: { connection_id: string; key: string; modifiers: string[]; action: string } }
   | { type: 'RdpMouseMove'; payload: { connection_id: string; x: number; y: number } }
   | { type: 'RdpMouseDrag'; payload: { connection_id: string; from_x: number; from_y: number; to_x: number; to_y: number; button: string } }
@@ -45,7 +45,7 @@ export type IpcRequest =
   | { type: 'RdpResize'; payload: { connection_id: string; width: number; height: number } }
   | { type: 'VncScreenshot'; payload: { connection_id: string; format: string; quality: number; max_width: number | null } }
   | { type: 'VncClick'; payload: { connection_id: string; x: number; y: number; button: string; double_click: boolean } }
-  | { type: 'VncType'; payload: { connection_id: string; text: string } }
+  | { type: 'VncType'; payload: { connection_id: string; text: string } & VaultField }
   | { type: 'VncSendKey'; payload: { connection_id: string; key: string; modifiers: string[]; action: string } }
   | { type: 'VncMouseMove'; payload: { connection_id: string; x: number; y: number } }
   | { type: 'VncGetDimensions'; payload: { connection_id: string } }
@@ -59,14 +59,14 @@ export type IpcRequest =
   | { type: 'WebSessionScreenshot'; payload: { session_id: string; full_page: boolean; format: string | null; quality: number | null; max_width: number | null } }
   | { type: 'WebSessionReadContent'; payload: { session_id: string; selector: string | null; format: string } }
   | { type: 'WebSessionClick'; payload: { session_id: string; x: number; y: number; button: string; double_click: boolean } }
-  | { type: 'WebSessionType'; payload: { session_id: string; text: string } }
+  | { type: 'WebSessionType'; payload: { session_id: string; text: string } & VaultField }
   | { type: 'WebSessionSendKey'; payload: { session_id: string; key: string; modifiers: string[]; action: string } }
   | { type: 'WebSessionMouseMove'; payload: { session_id: string; x: number; y: number } }
   | { type: 'WebSessionMouseDrag'; payload: { session_id: string; from_x: number; from_y: number; to_x: number; to_y: number; button: string } }
   | { type: 'WebSessionMouseScroll'; payload: { session_id: string; x: number; y: number; delta_x: number; delta_y: number } }
   | { type: 'WebSessionGetDimensions'; payload: { session_id: string } }
   | { type: 'WebSessionClickElement'; payload: { session_id: string; selector: string } }
-  | { type: 'WebSessionFillInput'; payload: { session_id: string; selector: string; value: string } }
+  | { type: 'WebSessionFillInput'; payload: { session_id: string; selector: string; value: string } & VaultField }
   | { type: 'WebSessionGetElements'; payload: { session_id: string } }
   | { type: 'WebSessionExecuteJs'; payload: { session_id: string; code: string } }
   | { type: 'WebSessionCreateTab'; payload: { session_id: string; url?: string } }
@@ -284,11 +284,11 @@ export class ConduitClient {
 
   // ---------- Terminal operations ----------
 
-  async terminalWrite(sessionId: string, data: Buffer | number[]): Promise<void> {
+  async terminalWrite(sessionId: string, data: Buffer | number[], vault?: unknown): Promise<void> {
     const dataArray = Array.isArray(data) ? data : Array.from(data);
     await this.sendRequest({
       type: 'TerminalWrite',
-      payload: { session_id: sessionId, data: dataArray },
+      payload: { session_id: sessionId, data: dataArray, ...vaultArg({ vault }) },
     });
   }
 
@@ -305,11 +305,12 @@ export class ConduitClient {
     command: string,
     timeoutMs: number,
     shell: string,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequestWithTimeout(
       {
         type: 'TerminalExecute',
-        payload: { session_id: sessionId, command, timeout_ms: timeoutMs, shell },
+        payload: { session_id: sessionId, command, timeout_ms: timeoutMs, shell, ...vaultArg({ vault }) },
       },
       timeoutMs + IPC_REPLY_MARGIN_MS,
     );
@@ -320,11 +321,12 @@ export class ConduitClient {
     data: Buffer,
     waitMs: number,
     idleMs?: number,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequestWithTimeout(
       {
         type: 'TerminalSendKeys',
-        payload: { session_id: sessionId, data: Array.from(data), wait_ms: waitMs, idle_ms: idleMs },
+        payload: { session_id: sessionId, data: Array.from(data), wait_ms: waitMs, idle_ms: idleMs, ...vaultArg({ vault }) },
       },
       waitMs + IPC_REPLY_MARGIN_MS,
     );
@@ -433,12 +435,16 @@ export class ConduitClient {
 
   // ---------- Connection operations ----------
 
-  async connectionList(): Promise<Record<string, unknown>[]> {
+  async connectionList(vault?: unknown): Promise<{ connections: Record<string, unknown>[]; skipped_vaults: unknown[] }> {
     const response = await this.sendRequest({
       type: 'ConnectionList',
-      payload: {},
+      payload: vaultArg({ vault }),
     });
-    return response as unknown as Record<string, unknown>[];
+    if (Array.isArray(response)) return { connections: response as Record<string, unknown>[], skipped_vaults: [] };
+    return {
+      connections: (response.connections as Record<string, unknown>[]) ?? [],
+      skipped_vaults: (response.skipped_vaults as unknown[]) ?? [],
+    };
   }
 
   async connectionOpen(
@@ -460,10 +466,11 @@ export class ConduitClient {
   async connectionOpenEntry(
     entryId: string,
     sshAuthMethod: string | null = null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'ConnectionOpenEntry',
-      payload: { entry_id: entryId, ssh_auth_method: sshAuthMethod },
+      payload: { entry_id: entryId, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) },
     });
   }
 
@@ -509,10 +516,10 @@ export class ConduitClient {
     });
   }
 
-  async rdpType(connectionId: string, text: string, delayMs: number): Promise<void> {
+  async rdpType(connectionId: string, text: string, delayMs: number, vault?: unknown): Promise<void> {
     await this.sendRequest({
       type: 'RdpType',
-      payload: { connection_id: connectionId, text, delay_ms: delayMs },
+      payload: { connection_id: connectionId, text, delay_ms: delayMs, ...vaultArg({ vault }) },
     });
   }
 
@@ -610,10 +617,10 @@ export class ConduitClient {
     });
   }
 
-  async vncType(connectionId: string, text: string): Promise<void> {
+  async vncType(connectionId: string, text: string, vault?: unknown): Promise<void> {
     await this.sendRequest({
       type: 'VncType',
-      payload: { connection_id: connectionId, text },
+      payload: { connection_id: connectionId, text, ...vaultArg({ vault }) },
     });
   }
 
@@ -745,10 +752,10 @@ export class ConduitClient {
     });
   }
 
-  async webType(connectionId: string, text: string): Promise<void> {
+  async webType(connectionId: string, text: string, vault?: unknown): Promise<void> {
     await this.sendRequest({
       type: 'WebSessionType',
-      payload: { session_id: connectionId, text },
+      payload: { session_id: connectionId, text, ...vaultArg({ vault }) },
     });
   }
 
@@ -814,10 +821,10 @@ export class ConduitClient {
     return response.clicked as boolean;
   }
 
-  async webFillInput(connectionId: string, selector: string, value: string): Promise<boolean> {
+  async webFillInput(connectionId: string, selector: string, value: string, vault?: unknown): Promise<boolean> {
     const response = await this.sendRequest({
       type: 'WebSessionFillInput',
-      payload: { session_id: connectionId, selector, value },
+      payload: { session_id: connectionId, selector, value, ...vaultArg({ vault }) },
     });
     return response.filled as boolean;
   }
