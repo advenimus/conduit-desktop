@@ -151,6 +151,7 @@ HITL:
 | [063](issues/063-grant-and-remove-trust.md) | Grant and remove trust | 4 | AFK | ready-for-agent | 026, 052, 062 |
 | [064](issues/064-start-unlock-macos.md) | Start unlock (macOS) | 4 | AFK | ready-for-agent | 063 |
 | [065](issues/065-trust-ending-triggers.md) | Trust-ending triggers | 4 | AFK | ready-for-agent | 063 |
+| [065a](issues/065a-leaving-a-team-ends-trust.md) | Leaving a team ends trust | 4 | AFK | ready-for-agent | 065, 073 |
 | [066](issues/066-trusted-vaults-stay-open-on-window-close-and-screen-lock.md) | Trusted vaults stay open on window close and screen lock | 4 | AFK | ready-for-agent | 015, 056, 061, 063 |
 | [067](issues/067-web-sessions-in-a-hidden-session-host-window-macos.md) | Web sessions in a hidden session host window (macOS) | 4 | AFK | ready-for-agent | 056 |
 | [068](issues/068-agent-rdp-sessions-attach-to-a-window-opened-later.md) | Agent RDP sessions attach to a window opened later | 4 | AFK | ready-for-agent | 056 |

@@ -210,19 +210,22 @@ async function grantFromWindow(state: AppState, args: unknown): Promise<void> {
   auditTeamTrust(state, granted, 'vault_trust_granted');
 }
 
-/** Lost rights: the team admin turned agent trust off, so trust of that team's vaults ends here. */
-function endBlockedTeamTrust(state: AppState): void {
-  // Only a definite block ends trust: a setting not read yet answers unknown and ends nothing.
-  const blocked = new Set(teamTrust().blocked(trustedVaults()).map((r) => r.vaultId));
-  if (blocked.size === 0) return;
-  afterEnded(state, endTrust(store, (r) => blocked.has(r.vaultId)), 'lost-rights').catch((err: unknown) =>
-    console.error(`${LOG} ending blocked team trust failed`, { name: errName(err) }),
+/**
+ * Lost rights: the team admin turned agent trust off, or the account left the team or was removed
+ * from it, so trust of those team vaults ends here.
+ */
+function endLostTeamTrust(state: AppState): void {
+  // Only a read that worked for this account answers: a setting not read yet, or a failed read, ends nothing.
+  const lost = new Set(teamTrust().lost(trustedVaults()).map((r) => r.vaultId));
+  if (lost.size === 0) return;
+  afterEnded(state, endTrust(store, (r) => lost.has(r.vaultId)), 'lost-rights').catch((err: unknown) =>
+    console.error(`${LOG} ending lost team trust failed`, { name: errName(err) }),
   );
 }
 
 export function registerVaultTrustHandlers(): void {
   const state = AppState.getInstance();
-  teamTrust().onRefreshed(() => endBlockedTeamTrust(state));
+  teamTrust().onRefreshed(() => endLostTeamTrust(state));
   ipcMain.handle('vault_trust_list', async () => {
     await reviewTrustNow(state);
     return trustedVaults();

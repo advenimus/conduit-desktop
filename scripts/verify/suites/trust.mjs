@@ -13,7 +13,7 @@ import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
 import { mainEval } from '../lib/ui.mjs';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatsRunWithWindowClosed } from '../lib/tray-chat-scenario.mjs';
-import { adminBlocksTrustEnds, teamVaultNeedsAdmin } from '../lib/team-trust-scenarios.mjs';
+import { adminBlocksTrustEnds, leavingTeamEndsTrust, teamVaultNeedsAdmin } from '../lib/team-trust-scenarios.mjs';
 import { endsAfter30DaysUnused, endsOnLostRights, endsOnPasswordChange, endsOnSignOut, sleepGapCounted } from '../lib/trust-ending-scenarios.mjs';
 import {
   advanceClock,
@@ -413,7 +413,7 @@ export default {
     { id: 'ends-on-sign-out', title: 'Signing out ends trust for every vault on this computer', run: endsOnSignOut },
     { id: 'ends-on-password-change', title: "Changing a vault's master password ends its trust on every computer", run: endsOnPasswordChange },
     { id: 'ends-on-lost-rights', title: 'Releasing a vault, or a vault that belongs to another account, ends trust', run: endsOnLostRights },
-    { id: 'ends-on-leaving-team', title: 'Leaving the team ends trust on its vaults', pending: 'needs a read of the team setting to tell that this account no longer reaches the team vault (today that reads as unknown, which never ends trust)' },
+    { id: 'ends-on-leaving-team', title: 'Leaving the team, or being removed from it, ends trust on its vaults', run: leavingTeamEndsTrust },
     { id: 'ends-after-30-days-unused', title: 'Trust ends after 30 days with no agent use, and not after 29; an agent use starts the 30 days again', needsBackend: false, run: endsAfter30DaysUnused },
     { id: 'sleep-gap-counted', title: 'Time the computer slept counts toward the 30 days', needsBackend: false, run: sleepGapCounted },
     { id: 'close-to-tray-keeps-trusted-open', title: 'Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock', needsBackend: false, run: closeToTrayKeepsTrustedOpen },

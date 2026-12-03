@@ -309,6 +309,7 @@ describe('the trust suite', () => {
       ['ends-on-sign-out', undefined],
       ['ends-on-password-change', undefined],
       ['ends-on-lost-rights', undefined],
+      ['ends-on-leaving-team', undefined],
       ['ends-after-30-days-unused', false],
       ['sleep-gap-counted', false],
       ['close-to-tray-keeps-trusted-open', false],
@@ -318,7 +319,6 @@ describe('the trust suite', () => {
       ['web-session-window-closed', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'ends-on-leaving-team',
       'agent-web-session-window-closed',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

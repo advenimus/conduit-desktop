@@ -45,9 +45,9 @@ describe("reading the team admin's agent trust setting", () => {
     expect(t.allowedVaultIds()).toEqual([]);
     const tv1 = { vaultId: 'tv-1', kind: 'team' as const, path: null, grantedAt: 1, accountId: null, usedAt: null };
     const home = { vaultId: 'home', kind: 'personal' as const, path: '/v/home.conduit', grantedAt: 1, accountId: null, usedAt: null };
-    expect(t.blocked([tv1, home])).toEqual([tv1]);
+    expect(t.lost([tv1, home])).toEqual([tv1]);
     w.account = 'other';
-    expect(t.blocked([tv1, home])).toEqual([]);
+    expect(t.lost([tv1, home])).toEqual([]);
   });
 
   it('a failed read keeps the last answer and says it failed', async () => {
@@ -144,6 +144,52 @@ describe("reading the team admin's agent trust setting", () => {
     });
     expect(await t.refresh()).toBe(false);
     expect(t.answer('tv-1')).toBe('unknown');
+  });
+
+  it('a vault missing from rows read for this account is lost: the account left the team or was removed', async () => {
+    const t = trust();
+    const tv1 = { vaultId: 'tv-1', kind: 'team' as const, path: null, grantedAt: 1, accountId: null, usedAt: null };
+    expect(t.lost([tv1])).toEqual([]);
+    await t.refresh();
+    expect(t.lost([tv1])).toEqual([]);
+    w.rows = { teams: [], vaults: [] };
+    expect(await t.refresh()).toBe(true);
+    expect(t.answer('tv-1')).toBe('gone');
+    expect(t.lost([tv1])).toEqual([tv1]);
+  });
+
+  it('a reply that is not a list of rows is a failed read: it keeps the last answer and tells no listener', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const t = trust();
+      const heard = vi.fn();
+      t.onRefreshed(heard);
+      await t.refresh();
+      for (const rows of [{ teams: null, vaults: [] }, { teams: [], vaults: null }]) {
+        w.rows = rows;
+        expect(await t.refresh()).toBe(false);
+      }
+      expect(t.answer('tv-1')).toBe('allowed');
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('[team-trust] reading the team agent trust setting failed', { name: 'Error' });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('a read that finishes after a later one started is dropped, so an older answer never replaces a newer one', async () => {
+    const replies: ((rows: { teams: unknown; vaults: unknown }) => void)[] = [];
+    const t = createTeamTrust({ account: () => w.account, readRows: () => new Promise((resolve) => replies.push(resolve)) });
+    const heard = vi.fn();
+    t.onRefreshed(heard);
+    const older = t.refresh();
+    const newer = t.refresh();
+    replies[1](rowsWith(true));
+    expect(await newer).toBe(true);
+    replies[0]({ teams: [], vaults: [] });
+    expect(await older).toBe(false);
+    expect(t.answer('tv-1')).toBe('allowed');
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it('tells its listeners after each read that worked, and only then', async () => {

@@ -23,7 +23,7 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `ends-on-sign-out` | runs | Signing out ends trust for every vault on this computer, the locked one too; each record named the signed-in account. Needs the local Appwrite. |
 | `ends-on-password-change` | runs | A change on A ends A's trust at once (the vault stays open); B ends its trust as soon as sync learns of the change, with no one asking. Needs the local Appwrite. |
 | `ends-on-lost-rights` | runs | Releasing a vault ends its trust; another account's vault ends trust when the grace ends. Needs the local Appwrite. |
-| `ends-on-leaving-team` | pending | Leaving the team ends trust on its vaults. |
+| `ends-on-leaving-team` | runs | A trusted team vault stays open with the window closed and a fresh read keeps its trust; when the team admin removes the member from the team, the member's next read of the team rows no longer lists the vault, so its trust ends and it locks. Needs the local Appwrite. |
 | `ends-after-30-days-unused` | runs | 29 days unused keep trust; an agent's tool call starts the 30 days again; 30 days unused end it, the badge says Not trusted and the vault stays open with the window showing. |
 | `sleep-gap-counted` | runs | An 8 hour sleep keeps trust; waking after 30 days asleep ends it with no one asking. |
 | `close-to-tray-keeps-trusted-open` | runs | Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock. |

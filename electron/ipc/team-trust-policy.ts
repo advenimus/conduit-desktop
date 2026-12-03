@@ -1,12 +1,13 @@
 /**
  * Whether a team admin allows agent trust for a team vault. The answer comes from the server's
  * team rows read as the signed-in user; until the app has read them for that account, every team
- * vault is treated as not allowed.
+ * vault is treated as not allowed. The server lists a team's vaults only to its members, so a vault
+ * missing from rows read for this account is one the account no longer reaches (gone).
  */
 
 import type { TrustRecord } from './vault-trust-rules.js';
 
-export type TeamTrustAnswer = 'allowed' | 'blocked' | 'unknown';
+export type TeamTrustAnswer = 'allowed' | 'blocked' | 'gone' | 'unknown';
 
 export interface TeamTrustSnapshot {
   /** Team id to whether its admin allows agent trust. */
@@ -17,13 +18,17 @@ export interface TeamTrustSnapshot {
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v !== '';
 
-function rowsOf(raw: unknown): Record<string, unknown>[] {
+function rowsOf(raw: unknown[]): Record<string, unknown>[] {
   // Object() reads null and other values as an object with none of the fields.
-  return Array.isArray(raw) ? raw.map((r) => Object(r) as Record<string, unknown>) : [];
+  return raw.map((r) => Object(r) as Record<string, unknown>);
 }
 
-/** The server's rows; only a literal true allows, so a team older than the setting (null) does not. */
-export function parseTeamTrustSnapshot(teamRows: unknown, vaultRows: unknown): TeamTrustSnapshot {
+/**
+ * The server's rows; only a literal true allows, so a team older than the setting (null) does not.
+ * A reply that is not a list of rows is no answer (null): read as empty, it would end trust.
+ */
+export function parseTeamTrustSnapshot(teamRows: unknown, vaultRows: unknown): TeamTrustSnapshot | null {
+  if (!Array.isArray(teamRows) || !Array.isArray(vaultRows)) return null;
   const teams = new Map<string, boolean>();
   for (const row of rowsOf(teamRows)) if (isId(row.id)) teams.set(row.id, row.agent_trust_allowed === true);
   const vaultTeams = new Map<string, string>();
@@ -46,7 +51,8 @@ export class TeamTrustPolicy {
     if (this.current === null || this.current.account !== account) return 'unknown';
     const { teams, vaultTeams } = this.current.snapshot;
     const teamId = vaultTeams.get(vaultId);
-    const allowed = teamId === undefined ? undefined : teams.get(teamId);
+    if (teamId === undefined) return 'gone';
+    const allowed = teams.get(teamId);
     if (allowed === undefined) return 'unknown';
     return allowed ? 'allowed' : 'blocked';
   }
@@ -67,7 +73,9 @@ export class TeamTrustPolicy {
   }
 }
 
-/** The trusted team vaults whose team admin has turned agent trust off: their trust ends. */
+const LOST: ReadonlySet<TeamTrustAnswer> = new Set(['blocked', 'gone']);
+
+/** The trusted team vaults whose team admin has turned agent trust off, or that the account no longer reaches: their trust ends. */
 export function teamTrustToEnd(records: readonly TrustRecord[], policy: TeamTrustPolicy, account: string | null): TrustRecord[] {
-  return records.filter((r) => r.kind === 'team' && policy.answer(account, r.vaultId) === 'blocked');
+  return records.filter((r) => r.kind === 'team' && LOST.has(policy.answer(account, r.vaultId)));
 }

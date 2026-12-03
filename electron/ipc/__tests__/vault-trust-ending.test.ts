@@ -53,13 +53,14 @@ vi.mock('../vault-locks.js', () => ({
   },
 }));
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
-const teamRows = vi.hoisted(() => ({ account: 'user-a', allowed: true as boolean, fail: false }));
+const teamRows = vi.hoisted(() => ({ account: 'user-a', allowed: true as boolean, fail: false, member: true }));
 vi.mock('../team-trust-ipc.js', async () => {
   const { createTeamTrust } = await import('../team-trust.js');
   const teamTrust = createTeamTrust({
     account: () => teamRows.account,
     readRows: async () => {
       if (teamRows.fail) throw new Error('offline');
+      if (!teamRows.member) return { teams: [], vaults: [] };
       return { teams: [{ id: 'acme', agent_trust_allowed: teamRows.allowed }], vaults: [{ id: 'tv-1', team_id: 'acme' }] };
     },
   });
@@ -92,7 +93,7 @@ beforeEach(async () => {
   world.visible = true;
   sent.length = 0;
   locked.length = 0;
-  Object.assign(teamRows, { account: `user-a-${Math.random()}`, allowed: true, fail: false });
+  Object.assign(teamRows, { account: `user-a-${Math.random()}`, allowed: true, fail: false, member: true });
   writeSettings({ ...readSettings(), theme: 'dark' });
   personal('lin-1', path.join(dataDir.current, 'home.conduit'));
   personal('lin-2', path.join(dataDir.current, 'work.conduit'));
@@ -229,5 +230,34 @@ describe('a team vault', () => {
     await teamTrust().refresh();
     await vi.waitFor(() => expect(locked).toEqual(['tv-1 window-close']));
     expect(trustedIds()).toEqual(['lin-1', 'lin-2']);
+  });
+
+  it('keeps its trust after leaving the team until a read works: not read yet, or a read that failed', async () => {
+    teamRows.member = false;
+    expect(teamTrust().answer('tv-1')).toBe('unknown');
+    await call('vault_trust_list');
+    await trust.reviewTrustNow(state);
+    teamRows.fail = true;
+    expect(await teamTrust().refresh()).toBe(false);
+    expect(trustedIds()).toEqual(['lin-1', 'lin-2', 'tv-1']);
+    expect(sent).toEqual([]);
+  });
+
+  it('ends its trust once a read shows the account left the team or was removed, and locks it with the window closed', async () => {
+    world.visible = false;
+    await teamTrust().refresh();
+    expect(trustedIds()).toEqual(['lin-1', 'lin-2', 'tv-1']);
+    teamRows.member = false;
+    expect(await teamTrust().refresh()).toBe(true);
+    await vi.waitFor(() => expect(locked).toEqual(['tv-1 window-close']));
+    expect(trustedIds()).toEqual(['lin-1', 'lin-2']);
+    expect(sent.at(-1)?.channel).toBe(trust.VAULT_TRUST_CHANGED_EVENT);
+  });
+
+  it('with the window shown, leaving the team ends its trust and leaves the vault as it was', async () => {
+    teamRows.member = false;
+    await teamTrust().refresh();
+    await vi.waitFor(() => expect(trustedIds()).toEqual(['lin-1', 'lin-2']));
+    expect(locked).toEqual([]);
   });
 });

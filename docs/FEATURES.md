@@ -267,7 +267,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - **Trust ends by itself**, and must be granted again, when:
   - you sign out of Conduit on that computer, or another account signs in (every vault there). A vault trusted in local mode loses trust once an account signs in
   - the vault's master password changes: at once on the computer where it changed, and on every other computer as soon as sync learns of the change (sync pauses for the new password, or an unlock takes the new password or an old one)
-  - you lose rights to the vault: it belongs to another account (your grace ends, or an unlock is refused), you release it, or a team admin turns agent trust off for its team (only once Conduit has read that setting; a setting not read yet never ends trust)
+  - you lose rights to the vault: it belongs to another account (your grace ends, or an unlock is refused), you release it, a team admin turns agent trust off for its team, or you leave the team or are removed from it (only once Conduit has read the team's rows for your account; a read not done yet or one that failed never ends trust)
   - no agent has used the vault for 30 days. Any agent tool call that reads or acts in the vault counts as use (recorded at most once an hour). The days are counted on the wall clock, so time the computer slept counts; the check runs at start, every hour, on waking and when the account changes. A clock set back more than a day before the last use also ends trust
 - When trust ends the badge goes back to "Not trusted". With the window showing, an open vault stays open; with the window closed to the tray, the vault locks, as an untrusted vault would have
 

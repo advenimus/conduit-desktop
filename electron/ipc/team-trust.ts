@@ -3,7 +3,8 @@
  * user can see (the setting) and the team vault rows (which team each vault belongs to). It reads
  * them at start, when the account changes, when a team vault opens, before a grant, when Settings,
  * Team opens, and every few minutes while a team vault is trusted or open. A read that fails keeps
- * the last answer; until one works for this account, every team vault is not allowed.
+ * the last answer; until one works for this account, every team vault is not allowed. A read that
+ * works and no longer lists a trusted team vault means the account left the team or was removed.
  */
 
 import { parseTeamTrustSnapshot, TeamTrustPolicy, teamTrustToEnd, type TeamTrustAnswer } from './team-trust-policy.js';
@@ -22,8 +23,8 @@ export interface TeamTrust {
   allowed(vaultId: string): boolean;
   allowedVaultIds(): string[];
   teamIdOf(vaultId: string): string | null;
-  /** The trusted team vaults whose team admin turned agent trust off. */
-  blocked(records: readonly TrustRecord[]): TrustRecord[];
+  /** The trusted team vaults whose team admin turned agent trust off, or that the account no longer reaches. */
+  lost(records: readonly TrustRecord[]): TrustRecord[];
   /** True when the rows were read for the account still signed in. */
   refresh(): Promise<boolean>;
   onRefreshed(cb: () => void): void;
@@ -34,15 +35,19 @@ const errName = (err: unknown): string => (err instanceof Error ? err.name : 'Er
 export function createTeamTrust(deps: TeamTrustDeps): TeamTrust {
   const policy = new TeamTrustPolicy();
   const listeners: (() => void)[] = [];
+  let latest = 0;
   const read = async (): Promise<boolean> => {
     const account = deps.account();
     if (account === null) {
       policy.clear();
       return false;
     }
+    const mine = ++latest;
     const rows = await deps.readRows();
-    if (deps.account() !== account) return false;
-    policy.set(account, parseTeamTrustSnapshot(rows.teams, rows.vaults));
+    if (deps.account() !== account || mine !== latest) return false;
+    const snapshot = parseTeamTrustSnapshot(rows.teams, rows.vaults);
+    if (snapshot === null) throw new Error('the reply held no rows');
+    policy.set(account, snapshot);
     for (const cb of listeners) {
       try {
         cb();
@@ -66,7 +71,7 @@ export function createTeamTrust(deps: TeamTrustDeps): TeamTrust {
     allowed: (vaultId) => policy.allowed(deps.account(), vaultId),
     allowedVaultIds: () => policy.allowedVaultIds(deps.account()),
     teamIdOf: (vaultId) => policy.teamIdOf(deps.account(), vaultId),
-    blocked: (records) => teamTrustToEnd(records, policy, deps.account()),
+    lost: (records) => teamTrustToEnd(records, policy, deps.account()),
     refresh,
     onRefreshed: (cb) => {
       listeners.push(cb);
