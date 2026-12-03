@@ -32,6 +32,17 @@ function written(entry: { id: string; name: string; updated_at: string }, vault:
   return successResponse({ id: entry.id, title: entry.name, updated_at: entry.updated_at, ...vault });
 }
 
+function queryOf(p: Payload): string {
+  const query = str(p.query)?.trim();
+  if (!query) throw new KbError('query is required');
+  return query;
+}
+
+function failureOf(e: unknown): IpcResponse {
+  if (e instanceof KbError) return errorResponse('INVALID_ARGUMENT', e.message);
+  return vaultFailure('KB_ERROR', e);
+}
+
 /** Hits of every vault the search reaches, best first; equal scores keep vault order. */
 function searchEveryVault(reached: Reached, query: string, kind: string | undefined): IpcResponse {
   const listed = listedVaults(reached);
@@ -70,9 +81,11 @@ export async function handleKnowledgeRequest(
 ): Promise<IpcResponse> {
   const p = request.payload ?? {};
   if (request.type === 'KbSearch' && reached.kind === 'every') {
-    const query = str(p.query)?.trim();
-    if (!query) return errorResponse('INVALID_ARGUMENT', 'query is required');
-    return searchEveryVault(reached, query, str(p.kind));
+    try {
+      return searchEveryVault(reached, queryOf(p), str(p.kind));
+    } catch (e) {
+      return failureOf(e);
+    }
   }
   const vault = oneVault(reached);
   if (isResponse(vault)) return vault;
@@ -94,10 +107,8 @@ export async function handleKnowledgeRequest(
         return successResponse({ articles: knowledgeContext(kv, folderId ? { folder_id: folderId } : { entry_id: entryId() }), ...named });
       }
       case 'KbSearch': {
-        const query = str(p.query)?.trim();
-        if (!query) throw new KbError('query is required');
         const id = str(p.entry_id) ? entryId() : undefined;
-        const hits = searchKnowledge(kv, query, { kind: str(p.kind), entry_id: id });
+        const hits = searchKnowledge(kv, queryOf(p), { kind: str(p.kind), entry_id: id });
         return successResponse({ results: hits.map((hit) => ({ ...hit, ...named })), skipped_vaults: [] });
       }
       case 'KbRead':
@@ -149,7 +160,6 @@ export async function handleKnowledgeRequest(
         return errorResponse('UNKNOWN_REQUEST', `Unknown knowledge request ${request.type}`);
     }
   } catch (e) {
-    if (e instanceof KbError) return errorResponse('INVALID_ARGUMENT', e.message);
-    return vaultFailure('KB_ERROR', e);
+    return failureOf(e);
   }
 }

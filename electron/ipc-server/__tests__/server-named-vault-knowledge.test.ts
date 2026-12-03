@@ -200,6 +200,21 @@ describe('a knowledge search covers every open vault', () => {
     expect(found.skipped_vaults).toEqual([]);
   });
 
+  it('keeps its kind filter and its need for a query across every vault', async () => {
+    expect((await ok('KbSearch', { query: 'dns', kind: 'playbook' })).results).toEqual([]);
+    expect((await ok('KbSearch', { query: 'dns', kind: 'troubleshooting' })).results).toHaveLength(2);
+    expect(await refused('KbSearch', { query: '  ' })).toEqual({ code: 'INVALID_ARGUMENT', message: 'query is required' });
+  });
+
+  it('ranks hits of every vault together, best first', async () => {
+    const weaker = createArticle(work as unknown as KbVault, { scope: 'vault', kind: 'playbook', title: 'Weekly', content: 'rank probe' }, EDITOR).id;
+    const better = createArticle(clinic as unknown as KbVault, { scope: 'vault', kind: 'playbook', title: 'Rank probe', content: 'rank probe' }, EDITOR).id;
+    const found = await ok('KbSearch', { query: 'rank probe' });
+    expect(found.results.map((r: { id: string; vault: unknown }) => [r.id, r.vault])).toEqual([[better, CLINIC], [weaker, WORK]]);
+    work.deleteEntry(weaker);
+    clinic.deleteEntry(better);
+  });
+
   it('masks each vault\'s own secrets in its snippets', async () => {
     const found = await ok('KbSearch', { query: 'flush' });
     expect(JSON.stringify(found)).not.toContain(CLINIC_PLAIN);
