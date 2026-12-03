@@ -1,0 +1,64 @@
+// A stand-in for the Agent SDK's query() at the seam: records what the chat started Claude with and
+// lets a test play the messages Claude would send.
+
+export type Recorded = { prompt: AsyncIterable<unknown>; options: Record<string, unknown> };
+
+export interface FakeQuery {
+  calls: Recorded[];
+  /** Hands the next message to the chat's newest query. */
+  emit(msg: Record<string, unknown>): void;
+  /** Ends the newest query's stream, or makes it throw. */
+  finish(error?: Error): void;
+  /** The user messages the chat pushed into the newest query's prompt so far. */
+  prompts(): Promise<string[]>;
+  closed: number;
+  query: (args: Recorded) => unknown;
+}
+
+export function fakeQuery(account: unknown = {}): FakeQuery {
+  const calls: Recorded[] = [];
+  const streams: Array<{ queue: Array<IteratorResult<unknown> | Error>; waiting: ((r: IteratorResult<unknown> | Error) => void) | null; seen: string[] }> = [];
+  const fake: FakeQuery = {
+    calls,
+    closed: 0,
+    emit: (msg) => push({ value: msg, done: false }),
+    finish: (error) => push(error ?? { value: undefined, done: true }),
+    async prompts() {
+      await new Promise((r) => setTimeout(r, 0));
+      return streams.at(-1)!.seen;
+    },
+    query: (args) => {
+      calls.push(args);
+      const stream = { queue: [] as Array<IteratorResult<unknown> | Error>, waiting: null as ((r: IteratorResult<unknown> | Error) => void) | null, seen: [] as string[] };
+      streams.push(stream);
+      void (async () => {
+        for await (const m of args.prompt) stream.seen.push((m as { message: { content: string } }).message.content);
+      })();
+      const next = () => new Promise<IteratorResult<unknown>>((resolve, reject) => {
+        const settle = (r: IteratorResult<unknown> | Error) => (r instanceof Error ? reject(r) : resolve(r));
+        const queued = stream.queue.shift();
+        if (queued) settle(queued);
+        else stream.waiting = settle;
+      });
+      return {
+        next,
+        [Symbol.asyncIterator]() { return this; },
+        return: async () => ({ value: undefined, done: true }),
+        close: () => { fake.closed += 1; push({ value: undefined, done: true }); },
+        accountInfo: async () => account,
+      };
+    },
+  };
+  function push(r: IteratorResult<unknown> | Error) {
+    const stream = streams.at(-1)!;
+    if (stream.waiting) {
+      const w = stream.waiting;
+      stream.waiting = null;
+      w(r);
+    } else stream.queue.push(r);
+  }
+  return fake;
+}
+
+/** Lets the chat's consumer loop catch up with what the fake emitted. */
+export const settle = () => new Promise((r) => setTimeout(r, 5));

@@ -1,0 +1,249 @@
+// @vitest-environment node
+// A Claude chat starts the user's own Claude Code once, with only Conduit's tools, and keeps that one
+// process for the whole chat. These tests check what the chat hands the Agent SDK.
+import { describe, expect, it } from 'vitest';
+import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
+import type { ChatEvent } from '../chat-events.js';
+import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
+
+const USER_INSTALL = { path: '/Users/sam/.local/bin/claude', env: { HOME: '/Users/sam', PATH: '/usr/bin:/bin' }, chatStart: { allowed: true as const } };
+
+function chatWith(fake: FakeQuery, over: Partial<ClaudeChatDeps> = {}) {
+  const events: ChatEvent[] = [];
+  const released: string[] = [];
+  let issued = 0;
+  const deps: ClaudeChatDeps = {
+    query: fake.query as ClaudeChatDeps['query'],
+    findInstall: async () => USER_INSTALL,
+    conduitServer: (tokenEnv) => ({ type: 'stdio', command: 'node', args: ['/app/mcp/dist/index.js'], env: { CONDUIT_SOCKET_PATH: '/tmp/c.sock', ...tokenEnv } }),
+    tokens: {
+      forNewAgent: () => {
+        const token = `token-${++issued}`;
+        return { env: { CONDUIT_AGENT_TOKEN: token }, release: () => released.push(token) };
+      },
+    },
+    workDir: '/data/chats/c1',
+    instructions: 'You are an agent inside Conduit.',
+    ...over,
+  };
+  const chat = new ClaudeChat(deps, (e) => events.push(e));
+  return { chat, events, released };
+}
+
+describe('what a Claude chat starts Claude Code with', () => {
+  it("runs the user's own install with the hand-built environment, no settings, no built-in tools and only Conduit's MCP server", async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake);
+    await chat.send('hello');
+    expect(fake.calls).toHaveLength(1);
+    const options = fake.calls[0].options;
+    expect(options).toMatchObject({
+      pathToClaudeCodeExecutable: '/Users/sam/.local/bin/claude',
+      env: { HOME: '/Users/sam', PATH: '/usr/bin:/bin' },
+      cwd: '/data/chats/c1',
+      settingSources: [],
+      tools: [],
+      strictMcpConfig: true,
+      settings: { disableClaudeAiConnectors: true },
+      permissionMode: 'default',
+      includePartialMessages: true,
+      systemPrompt: 'You are an agent inside Conduit.',
+    });
+    expect(Object.keys(options.mcpServers as object)).toEqual(['conduit']);
+    expect((options.mcpServers as Record<string, unknown>).conduit).toEqual({
+      type: 'stdio',
+      command: 'node',
+      args: ['/app/mcp/dist/index.js'],
+      env: { CONDUIT_SOCKET_PATH: '/tmp/c.sock', CONDUIT_AGENT_TOKEN: 'token-1' },
+      alwaysLoad: true,
+    });
+    expect(typeof options.canUseTool).toBe('function');
+    expect(options).not.toHaveProperty('allowDangerouslySkipPermissions');
+    expect(options).not.toHaveProperty('spawnClaudeCodeProcess');
+    expect(options).not.toHaveProperty('allowedTools');
+    expect(await fake.prompts()).toEqual(['hello']);
+  });
+});
+
+const streamEvent = (event: Record<string, unknown>) => ({ type: 'stream_event', event, session_id: 's-1', parent_tool_use_id: null });
+const assistant = (id: string, content: unknown[]) => ({ type: 'assistant', message: { id, role: 'assistant', content }, session_id: 's-1', parent_tool_use_id: null });
+
+describe('the reply as chat events', () => {
+  it('streams the text deltas in order and does not repeat them when the whole message arrives', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('remember');
+    fake.emit({ type: 'system', subtype: 'init', tools: ['mcp__conduit__echo'] });
+    fake.emit(streamEvent({ type: 'message_start', message: { id: 'msg_1' } }));
+    fake.emit(streamEvent({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }));
+    fake.emit(streamEvent({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '' } }));
+    fake.emit(assistant('msg_1', [{ type: 'thinking', thinking: '', signature: 'x' }]));
+    fake.emit(streamEvent({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }));
+    fake.emit(streamEvent({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'P' } }));
+    fake.emit(streamEvent({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'ELICAN' } }));
+    fake.emit(assistant('msg_1', [{ type: 'text', text: 'PELICAN' }]));
+    fake.emit({ type: 'result', subtype: 'success', is_error: false, result: 'PELICAN', session_id: 's-1' });
+    await settle();
+    expect(events).toEqual([
+      { type: 'user_message', text: 'remember' },
+      { type: 'thinking' },
+      { type: 'text_delta', text: 'P' },
+      { type: 'text_delta', text: 'ELICAN' },
+      { type: 'turn_ended', outcome: 'done' },
+    ]);
+    expect(chat.running).toBe(false);
+  });
+
+  it('shows a whole message that came without deltas', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.emit(assistant('msg_2', [{ type: 'text', text: 'ok' }]));
+    await settle();
+    expect(events.at(-1)).toEqual({ type: 'text_delta', text: 'ok' });
+  });
+
+  it('shows a tool call and its result', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('echo');
+    fake.emit(assistant('msg_3', [{ type: 'tool_use', id: 'toolu_1', name: 'mcp__conduit__echo', input: { text: 'hi' } }]));
+    fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', is_error: true, content: [{ type: 'text', text: 'not run' }] }] }, session_id: 's-1', parent_tool_use_id: null });
+    await settle();
+    expect(events.slice(1)).toEqual([
+      { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__echo', input: { text: 'hi' } },
+      { type: 'tool_result', id: 'toolu_1', output: 'not run', isError: true },
+    ]);
+  });
+
+  it('ends a turn that failed with the reason', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['Prompt is too long'], session_id: 's-1' });
+    await settle();
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Prompt is too long' });
+  });
+});
+
+describe("the chat's start and end", () => {
+  it('starts nothing and says why when the install check refuses the chat', async () => {
+    const fake = fakeQuery();
+    const refused = { path: '/Users/sam/.local/bin/claude', env: {}, chatStart: { allowed: false as const, message: 'Conduit needs Claude Code 2.1.335 or newer.' } };
+    const { chat, released } = chatWith(fake, { findInstall: async () => refused });
+    await expect(chat.send('hi')).rejects.toThrow('Conduit needs Claude Code 2.1.335 or newer.');
+    expect(fake.calls).toHaveLength(0);
+    expect(released).toEqual([]);
+  });
+
+  it('passes on the install check note about an untested version before the first message', async () => {
+    const fake = fakeQuery();
+    const newer = { ...USER_INSTALL, note: 'Claude Code 2.2.0 is newer than the version Conduit was tested with (2.1.335).' };
+    const { chat, events } = chatWith(fake, { findInstall: async () => newer });
+    await chat.send('hi');
+    expect(events.slice(0, 2)).toEqual([
+      { type: 'notice', text: 'Claude Code 2.2.0 is newer than the version Conduit was tested with (2.1.335).' },
+      { type: 'user_message', text: 'hi' },
+    ]);
+  });
+
+  it("starts nothing without Conduit's tools, and ends the token it took", async () => {
+    const fake = fakeQuery();
+    const { chat, released } = chatWith(fake, { conduitServer: () => null });
+    await expect(chat.send('hi')).rejects.toThrow(/Conduit's tools/);
+    expect(fake.calls).toHaveLength(0);
+    expect(released).toEqual(['token-1']);
+  });
+
+  it('ends the token when the start throws', async () => {
+    const fake = fakeQuery();
+    const { chat, released } = chatWith(fake, { query: () => { throw new Error('spawn failed'); } });
+    await expect(chat.send('hi')).rejects.toThrow('spawn failed');
+    expect(released).toEqual(['token-1']);
+  });
+
+  it('says the chat ended when Claude stops, ends the token and takes no more messages', async () => {
+    const fake = fakeQuery();
+    const { chat, events, released } = chatWith(fake);
+    await chat.send('hi');
+    fake.finish(new Error('Claude Code process terminated by signal SIGKILL'));
+    await settle();
+    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Claude stopped: Claude Code process terminated by signal SIGKILL' });
+    expect(released).toEqual(['token-1']);
+    expect(chat.running).toBe(false);
+    await expect(chat.send('again')).rejects.toThrow(/ended/);
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it('does not repeat the reason after a turn that failed', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['Prompt is too long'], session_id: 's-1' });
+    fake.finish(new Error('Claude Code returned an error result: Prompt is too long'));
+    await settle();
+    expect(events.slice(-2)).toEqual([
+      { type: 'turn_ended', outcome: 'error', message: 'Prompt is too long' },
+      { type: 'ended', message: 'Claude stopped. Start a new chat to go on.' },
+    ]);
+  });
+
+  it('closing ends the process, the input and the token, once', async () => {
+    const fake = fakeQuery();
+    const { chat, events, released } = chatWith(fake);
+    await chat.send('hi');
+    chat.close();
+    chat.close();
+    await settle();
+    expect(fake.closed).toBe(1);
+    expect(released).toEqual(['token-1']);
+    expect(events.at(-1)).toEqual({ type: 'ended' });
+  });
+
+  it("shows the sign-in method from the chat's start-up, never the email", async () => {
+    const fake = fakeQuery({ apiProvider: 'firstParty', subscriptionType: 'max', email: 'sam@example.com' });
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.emit({ type: 'system', subtype: 'init', apiKeySource: 'none' });
+    await settle();
+    expect(events.filter((e) => e.type === 'sign_in')).toEqual([{ type: 'sign_in', label: 'Claude subscription' }]);
+    expect(JSON.stringify(events)).not.toContain('sam@example.com');
+  });
+});
+
+describe('tool calls before the chat can ask the user', () => {
+  it('refuses every call with a note for the agent and never returns the offered "always allow" rule', async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake);
+    await chat.send('hello');
+    const canUseTool = fake.calls[0].options.canUseTool as (name: string, input: unknown, opts: unknown) => Promise<Record<string, unknown>>;
+    const suggestions = [{ type: 'addRules', rules: [{ toolName: 'mcp__conduit__echo' }], behavior: 'allow', destination: 'localSettings' }];
+    const answer = await canUseTool('mcp__conduit__echo', { text: 'hi' }, { signal: new AbortController().signal, suggestions, toolUseID: 'toolu_1' });
+    expect(answer.behavior).toBe('deny');
+    expect(answer.message).toMatch(/not run/);
+    expect(answer).not.toHaveProperty('updatedPermissions');
+    expect(answer).not.toHaveProperty('interrupt');
+  });
+});
+
+describe('one Claude process for the whole chat', () => {
+  it('sends the next message into the same process, after the first reply ends', async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake);
+    await chat.send('one');
+    fake.emit({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 's-1' });
+    await settle();
+    await chat.send('two');
+    expect(fake.calls).toHaveLength(1);
+    expect(await fake.prompts()).toEqual(['one', 'two']);
+    expect(fake.closed).toBe(0);
+  });
+
+  it('takes no new message while a reply is still coming', async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake);
+    await chat.send('one');
+    await expect(chat.send('two')).rejects.toThrow(/reply/);
+    expect(await fake.prompts()).toEqual(['one']);
+  });
+});
