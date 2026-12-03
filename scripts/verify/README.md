@@ -351,8 +351,8 @@ Import them directly in a suite (they are not on `ctx`). `suites/trust.mjs` uses
   so a scenario triggers that check (a `resume`, the action that checks) or waits one interval. The
   clock only goes forward. A device launched without `CV_CLOCK` keeps the real `Date`.
 - Restart: `restartDevice(ctx, d, launchOpts)` quits normally (it throws if the quit was not clean) and
-  launches the same name again; a moved clock stays moved. A relaunched local-mode device shows the
-  sign-in screen first.
+  launches the same name again; a moved clock stays moved. A relaunched local-mode device opens on the
+  Vault Hub (`waitForScreen(d, 'hub')`), not the sign-in screen.
 - Tray: the launcher records the tray the app makes (`globalThis.__cvTray`: its menu, tooltip and
   title). `trayState(d)` is `{visible, menu, toolTip, title}` (menu labels without separators),
   `closeToTray(d)` is the close button (`startup-flows` `closeWindow`: the close handler runs, then the
@@ -837,11 +837,8 @@ instructions.
   prefix (approvals `ap`, backup `b`, copies `c`, external-agents `xa`, lifecycle `l`, mcp `m`,
   password `p`, resilience `r`, sync `s`; smoke uses `a`, `b` and `m`) for its devices and its `<cloud>/<scenario>/` folders.
   `flows.createVault` refuses a path that already exists, since the hub would open that file instead.
-- A relaunch after "Continue without signing in" lands on the sign-in screen in about 1 of 3 dev
-  launches (an app issue that is also on `main`): React StrictMode calls `auth_initialize` twice, each
-  call also sends `auth:state-changed` without an `authMode`, and when that event arrives after both
-  replies (events and invoke replies are not ordered) `authStore.handleAuthStateChanged` resets
-  `authMode` to null. Sign the user in (the session persists) when a relaunched device must reach the hub.
+- A relaunch after "Continue without signing in" opens on the Vault Hub, because local mode is
+  remembered for the app version: wait for `hub` after the relaunch, do not call `enterLocalMode` again.
 - "Two copies of this vault" (another device syncs a different copy) fires when the other device's
   file hint has a different `file_id` or provider kind (`electron/services/sync/divergence.ts`). A byte
   copy carries the same `file_id` and a device opening it adopts it, so two copies in plain folders

@@ -212,8 +212,8 @@ async function packsMode(ctx, mode, rs, { testSite }) {
   const saved = packs[packs.length - 1];
   await ctx.quitDevice(d);
   const again = await launchInMode(ctx, 'rsp', mode);
-  // Any rendered screen will do: the pack applies at boot, and a local-mode relaunch can land on the
-  // hub or, through a known startup race, on sign-in. A relaunch that renders nothing throws here.
+  // Any rendered screen will do: the pack applies at boot, and a local-mode relaunch lands on the
+  // hub. A relaunch that renders nothing throws here.
   const landed = await waitFor(async () => {
     const s = await currentScreen(again);
     return s === 'loading' ? null : s;
