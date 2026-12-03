@@ -37,7 +37,8 @@ describe('the personal vault a call names', () => {
 
   it('is refused for a team vault and for a vault that is not open', () => {
     const { state } = twoPersonalAndATeam();
-    expect(() => personalTarget(state, { vaultId: 'tv-clinic' })).toThrow(NOT_PERSONAL_MESSAGE);
+    expect(() => personalTarget(state, { vaultId: 'tv-clinic' })).toThrow('This is a team vault. Open a personal vault for this.');
+    expect(NOT_PERSONAL_MESSAGE).toBe('This is a team vault. Open a personal vault for this.');
     expect(() => personalTarget(state, { vaultId: 'lin-gone' })).toThrow(VAULT_NOT_OPEN_MESSAGE);
   });
 
