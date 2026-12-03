@@ -30,7 +30,7 @@ import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { EngineManager } from './ai/engines/engine-manager.js';
 import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
-import { codexChatFactory } from './chats/codex-chat-factory.js';
+import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { claudeChatFactory } from './chats/claude-chat-factory.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
@@ -232,6 +232,7 @@ export class AppState {
       },
       randomUUID,
       recorder.started,
+      { codex: codexChatResumer(codexChats) },
     );
 
     // Wire MCP gatekeeper to auth state changes

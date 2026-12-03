@@ -73,6 +73,11 @@ describe('what a saved chat keeps of an event', () => {
     });
   });
 
+  it("keeps the provider's conversation id as it is, so the chat can continue on it, and scrubs the model name", () => {
+    const everything = (text: string) => text.replace(/.+/, '[gone]');
+    expect(redactChatEvent({ type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' }, everything)).toEqual({ type: 'conversation', id: 'thread-1', model: '[gone]' });
+  });
+
   it('withholds every text of the event when the scrubbing fails, so no secret is saved', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const failing = () => {

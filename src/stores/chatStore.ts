@@ -81,6 +81,8 @@ interface ChatState {
   loadSaved: () => Promise<void>;
   /** Deletes saved chats no key opens, so new chats are saved again. */
   startOverSaved: () => Promise<void>;
+  /** Opens the shown chat again on its provider's saved conversation, after a restart or once its provider stopped. */
+  continueChat: () => Promise<void>;
   /** Starts a new chat on the other provider, told a summary of this one. */
   continueIn: (provider: ChatProvider) => Promise<void>;
   /** Leaves the context out of the next chat. */
@@ -241,6 +243,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
   startOverSaved: async () => {
     await invoke("chat_saved_start_over");
     await get().loadSaved();
+  },
+
+  continueChat: async () => {
+    const chatId = get().chatId;
+    if (chatId === null) return;
+    set({ sendError: null });
+    try {
+      await invoke("chat_continue", { chatId });
+    } catch (err) {
+      updateSlot(chatId, { sendError: errorText(err) });
+      return;
+    }
+    // An ended chat out of sight is not parked; opening it again reads it as running here.
+    set((s) => (s.chatId === chatId ? { activity: s.activity + 1, transcript: { ...s.transcript, ended: false } } : { activity: s.activity + 1 }));
   },
 
   continueIn: async (provider) => {

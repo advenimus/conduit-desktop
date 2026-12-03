@@ -24,7 +24,7 @@ const FRESH = 'b2c3d4e5-4444-4a3c-9e55-2f0c1f6a7d10';
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 3, 12);
 
-function setup(opts: { usable?: boolean } = {}) {
+function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore: ReturnType<typeof fakeSecureStore> } } = {}) {
   const host = {
     start: vi.fn(() => 'chat-1'),
     send: vi.fn(async () => {}),
@@ -32,10 +32,11 @@ function setup(opts: { usable?: boolean } = {}) {
     setModel: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
+    resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }) => {}),
   };
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
+  const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
-  const secureStore = fakeSecureStore();
+  const secureStore = opts.restartOf?.secureStore ?? fakeSecureStore();
   const saved = createSavedChats({ secureStore, storeUsable: async () => opts.usable ?? true, dir: () => dir, now: () => (clock += 1) });
   const viewer = { id: 'user-1' as string | null };
   const settings = { autoDeleteDays: 0 };
@@ -262,5 +263,47 @@ describe('the chat list over IPC', () => {
     const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string }> };
     expect(chats.map((c) => c.chatId).sort()).toEqual([NEWER, PINNED, FRESH].sort());
     expect(fs.existsSync(path.join(dir, `${OLDER}.chat`))).toBe(false);
+  });
+});
+
+describe('continuing a saved chat over IPC', () => {
+  async function savedCodexChat() {
+    const before = setup();
+    before.saved.begin({ chatId: OLDER, provider: 'codex', ownerId: 'user-1', createdAt: 1 });
+    await before.saved.append(OLDER, { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' });
+    await before.saved.append(OLDER, { type: 'user_message', text: 'check the backups' });
+    return setup({ restartOf: { dir: before.dir, secureStore: before.secureStore } });
+  }
+
+  it('after a restart, opens the chat on its saved conversation, and what it says next is saved with it', async () => {
+    const { ipc, host, saved } = await savedCodexChat();
+    host.resume.mockImplementation(async (chatId) => {
+      await saved.append(chatId, { type: 'user_message', text: 'and the logs' });
+    });
+    await ipc.invoke('chat_continue', { chatId: OLDER });
+    expect(host.resume).toHaveBeenCalledWith(OLDER, 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
+    const chat = await saved.read(OLDER, 'user-1');
+    expect(chat?.header.ownerId).toBe('user-1');
+    expect(chat?.events.filter((e) => e.type === 'user_message')).toEqual([
+      { type: 'user_message', text: 'check the backups' },
+      { type: 'user_message', text: 'and the logs' },
+    ]);
+  });
+
+  it("never continues another account's chat, or a chat with no conversation to continue", async () => {
+    const { ipc, host, saved, viewer } = await savedCodexChat();
+    viewer.id = 'user-2';
+    await expect(ipc.invoke('chat_continue', { chatId: OLDER })).rejects.toThrow('This chat was not found.');
+    viewer.id = 'user-1';
+    await savedChat(saved, NEWER, 'never named a conversation');
+    await expect(ipc.invoke('chat_continue', { chatId: NEWER })).rejects.toThrow('This chat cannot continue. Start a new chat to carry on.');
+    await expect(ipc.invoke('chat_continue', { chatId: 7 })).rejects.toThrow(/chat/);
+    expect(host.resume).not.toHaveBeenCalled();
+  });
+
+  it('passes on why the provider would not continue', async () => {
+    const { ipc, host } = await savedCodexChat();
+    host.resume.mockRejectedValue(new Error('Codex did not take Conduit\'s settings for this chat, so the chat did not continue: the chat may change files ("workspaceWrite").'));
+    await expect(ipc.invoke('chat_continue', { chatId: OLDER })).rejects.toThrow(/so the chat did not continue/);
   });
 });

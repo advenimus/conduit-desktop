@@ -33,6 +33,11 @@ export type ChatEvent =
   /** The provider process is gone; the chat takes no more messages. */
   | { type: 'ended'; message?: string }
   /**
+   * The provider's own id for this conversation (a Codex thread) and the model it runs on, so a saved
+   * chat can continue on it after a restart. Not secret. The latest one counts.
+   */
+  | { type: 'conversation'; id: string; model: string | null }
+  /**
    * A tool call waits for the user's answer. `id` is the tool call's id; the tool, its input and the
    * vault are kept so the question can be asked again after a restart. The card itself comes from
    * the approval queue.
@@ -77,6 +82,8 @@ export interface ChatTranscript {
   running: boolean;
   /** The provider process is gone. */
   ended: boolean;
+  /** The provider named a conversation the chat can continue on once it ended. */
+  continuable: boolean;
   signIn: string | null;
   /** The model the chat runs on; null: the provider's default. */
   model: string | null;
@@ -85,7 +92,7 @@ export interface ChatTranscript {
 }
 
 export function newTranscript(provider: ChatProvider, model: string | null = null): ChatTranscript {
-  return { provider, messages: [], running: false, ended: false, signIn: null, model, modelChoices: [] };
+  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [] };
 }
 
 const nextId = (t: ChatTranscript): string => `m${t.messages.length}`;
@@ -141,6 +148,8 @@ export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscr
       const ended = { ...t, running: false, ended: true };
       return event.message ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
     }
+    case 'conversation':
+      return t.continuable ? t : { ...t, continuable: true };
     // The waiting card comes from the approval queue; the tool call's result shows what the answer did.
     case 'question':
     case 'question_answered':

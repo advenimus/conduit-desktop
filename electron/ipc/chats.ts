@@ -1,5 +1,5 @@
 /**
- * IPC for native chats: start a chat on a provider, send it the user's messages, close it, and list,
+ * IPC for native chats: start a chat on a provider, send it the user's messages, continue a saved one, close it, and list,
  * open, search, pin, archive, name and delete the signed-in account's saved chats. What the chat does
  * comes back as ChatEventEnvelopes on CHAT_EVENT_CHANNEL (published by the chat host).
  */
@@ -16,14 +16,15 @@ import { createChatSearch, type ChatSearch } from '../services/chats/chat-search
 import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete.js';
 import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
+import { resumePoint } from '../services/chats/chat-record.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
 import { readSettings } from './settings.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning'>;
-  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'isOpen' | 'isRunning' | 'resume'>;
+  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
   search: ChatSearch;
@@ -206,6 +207,17 @@ async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   deps.removeWorkFolder(chatId);
 }
 
+/** Opens a saved chat of the viewer again on its provider's conversation; what it says next is saved with it. */
+async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  const saved = await deps.saved.read(chatId, deps.viewerId());
+  if (!saved) throw new Error(NOT_FOUND);
+  const point = resumePoint(saved.events);
+  if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
+  deps.saved.begin(saved.header);
+  await deps.host.resume(chatId, saved.header.provider, point);
+}
+
 function appDeps(): ChatIpcDeps {
   const state = AppState.getInstance();
   const saved = appSavedChats();
@@ -234,6 +246,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appDeps(), ipc: IpcRegi
     const chatId = chatIdOf(raw);
     await deps.host.send(chatId, textOf(raw));
   });
+  ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
   ipc.handle('chat_close', async (_e, raw) => {
     deps.host.close(chatIdOf(raw));
   });

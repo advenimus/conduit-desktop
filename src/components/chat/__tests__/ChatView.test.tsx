@@ -277,6 +277,50 @@ describe("saved chats in the Chat tab", () => {
     expect(await screen.findByText(/Chats can't be saved on this computer/)).toBeInTheDocument();
   });
 
+  it("offers Continue on a saved Codex chat, which then takes messages again", async () => {
+    const events: ChatEvent[] = [{ type: "conversation", id: "thread-1", model: null }, ...savedEvents.slice(0, 3)];
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "codex", events, skipped: 0, live: false } });
+    render(<ChatView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(status()).toBe("ready"));
+    expect(invoke).toHaveBeenCalledWith("chat_continue", { chatId: SAVED_ID });
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+    typeAndSend("and the logs");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: SAVED_ID, text: "and the logs" }));
+  });
+
+  it("says why a saved chat could not continue, and leaves it ended", async () => {
+    const events: ChatEvent[] = [{ type: "conversation", id: "thread-1", model: null }, ...savedEvents.slice(0, 3)];
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_latest") return { status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "codex", events, skipped: 0, live: false } };
+      if (channel === "chat_continue") throw new Error("Codex could not open this chat's conversation again.");
+      return undefined;
+    });
+    render(<ChatView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Codex could not open this chat's conversation again.")).toBeInTheDocument();
+    expect(status()).toBe("ended");
+    expect(box()).toBeDisabled();
+  });
+
+  it("offers Continue when Codex stopped under a chat that runs here", async () => {
+    savedLatest(NOTHING_SAVED);
+    render(<ChatView />);
+    typeAndSend("hello");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "hello" }));
+    emit("chat-1", { type: "conversation", id: "thread-1", model: null });
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+    emit("chat-1", { type: "ended", message: "Codex stopped." });
+    expect(await screen.findByRole("button", { name: "Continue" })).toBeInTheDocument();
+  });
+
+  it("offers no Continue on a saved chat with no conversation to continue", async () => {
+    savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents, skipped: 0, live: false } });
+    render(<ChatView />);
+    expect(await screen.findByText("Remember APPLE")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+  });
+
   it("offers to start over when saved chats cannot be read", async () => {
     savedLatest({ status: "unreadable", damaged: 0, chat: null });
     render(<ChatView />);

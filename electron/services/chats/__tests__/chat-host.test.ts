@@ -196,3 +196,78 @@ describe('the provider and model of a chat', () => {
     await expect(h.setModel(id, 'gpt-6.1-sol')).rejects.toThrow('A Codex chat keeps the model it started with. Start a new chat to use another model.');
   });
 });
+
+describe('continuing a saved chat', () => {
+  function resumingHost(resume: (chatId: string, emit: (e: ChatEvent) => void) => Promise<ProviderChat>) {
+    const published: ChatEventEnvelope[] = [];
+    const asked: Array<{ chatId: string; conversationId: string; model: string | null }> = [];
+    const started: string[] = [];
+    const h = new ChatHost(
+      { codex: (chatId, emit) => new FakeChat(chatId, emit) },
+      (envelope) => published.push(envelope),
+      () => 'new-chat',
+      (chatId) => started.push(chatId),
+      {
+        codex: (chatId, emit, point) => {
+          asked.push({ chatId, ...point });
+          return resume(chatId, emit);
+        },
+      },
+    );
+    return { h, published, asked, started };
+  }
+
+  it('opens the chat again under its own id, on its saved conversation, and sends it messages', async () => {
+    const { h, published, asked, started } = resumingHost(async (chatId, emit) => new FakeChat(chatId, emit));
+    await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: 'gpt-6-luna' });
+    expect(asked).toEqual([{ chatId: 'saved-chat', conversationId: 'thread-1', model: 'gpt-6-luna' }]);
+    expect(started).toEqual([]);
+    expect(h.isOpen('saved-chat')).toBe(true);
+    expect(h.providerOf('saved-chat')).toBe('codex');
+    await h.send('saved-chat', 'carry on');
+    expect(published).toEqual([{ chatId: 'saved-chat', event: { type: 'user_message', text: 'carry on' } }]);
+  });
+
+  it('replaces a chat whose provider stopped, and refuses while a reply runs', async () => {
+    const opened: FakeChat[] = [];
+    const { h } = resumingHost(async (chatId, emit) => {
+      const c = new FakeChat(chatId, emit);
+      opened.push(c);
+      return c;
+    });
+    await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null });
+    await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null });
+    expect(opened[0].closed).toBe(true);
+    await h.send('saved-chat', 'busy now');
+    await expect(h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null })).rejects.toThrow('A reply is still running in this chat.');
+    expect(opened).toHaveLength(2);
+  });
+
+  it('leaves the chat closed when the provider refuses, with its reason', async () => {
+    const { h } = resumingHost(async () => {
+      throw new Error('Codex no longer has it.');
+    });
+    await expect(h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null })).rejects.toThrow('Codex no longer has it.');
+    expect(h.isOpen('saved-chat')).toBe(false);
+  });
+
+  it('closes the chat that opens after it was closed meanwhile', async () => {
+    let finish!: (c: ProviderChat) => void;
+    const late = new FakeChat('saved-chat', () => {});
+    const { h } = resumingHost(() => new Promise((resolve) => (finish = resolve)));
+    const resuming = h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null });
+    await expect(h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null })).rejects.toThrow('This chat is already continuing.');
+    h.close('saved-chat');
+    finish(late);
+    await expect(resuming).rejects.toThrow('This chat was closed.');
+    expect(late.closed).toBe(true);
+    expect(h.isOpen('saved-chat')).toBe(false);
+  });
+
+  it('says when a provider cannot continue its chats', async () => {
+    const { h } = host();
+    await expect(h.resume('saved-chat', 'claude', { conversationId: 'session-1', model: null })).rejects.toThrow(
+      'Claude chats cannot continue after a restart yet. Start a new chat to carry on.',
+    );
+  });
+});
