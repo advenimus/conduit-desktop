@@ -17,6 +17,7 @@ class FakeWebContents extends EventEmitter {
   getTitle = () => '';
   isDestroyed = () => false;
   setUserAgent = () => undefined;
+  setBackgroundThrottling = () => undefined;
   setWindowOpenHandler = (fn: (details: { url: string; disposition: string }) => unknown) => {
     this.openHandler = fn;
   };
@@ -94,6 +95,8 @@ let ENTRY: { id: string; name: string; entry_type: string; host: string | null; 
 function fakeMainWindow() {
   return {
     contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+    isDestroyed: () => false,
+    isVisible: () => true,
     webContents: { send: () => undefined, getZoomFactor: () => 1 },
   };
 }
@@ -123,7 +126,7 @@ function fakeState() {
     vault: { isUnlocked: () => true },
     teamVaultManager: { getActiveVaultId: () => null as string | null },
     getMainWindow: () => mainWindow,
-    webManager: new WebSessionManager(() => mainWindow as never),
+    webManager: new WebSessionManager(() => mainWindow as never, { window: () => fakeMainWindow() as never }),
   };
 }
 

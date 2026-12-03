@@ -87,6 +87,7 @@
 - DOM-aware tools: click element by CSS selector, fill input with React/Vue/Angular event dispatch, discover interactive elements, execute arbitrary JavaScript
 - Coordinate auto-scaling from screenshot image space to viewport CSS pixels
 - Get viewport dimensions query
+- **Web sessions keep running with no window (macOS)**: every web page that is not on screen (a tab in the background, a session no tab shows, or every session while the window is closed to the tray) waits in a hidden session host window. Pages keep running at full speed there and agents can read, type into and screenshot them; reopening the window shows the same pages live. Every web screenshot gives up after 5 seconds instead of hanging, and a page that has not drawn yet is drawn once and captured again. On Windows and Linux web pages off screen are held as before (the host window is not used there)
 - **Multi-tab browsing**: Up to 12 tabs per web session with browser-like tab management
   - Sub-tab bar with tab switching, close buttons, favicons, and loading indicators
   - Drag-to-reorder tabs within a session

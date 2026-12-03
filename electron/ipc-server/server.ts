@@ -444,9 +444,9 @@ async function dispatchRequest(
         const { url, user_agent, engine } = request.payload as { url: string; user_agent: string | null; engine?: string };
         try {
           const sessionId = state.webManager.createSession(url, user_agent ?? undefined, undefined, undefined, engine as 'auto' | 'chromium' | 'webview2' | undefined);
-          // Create webview with default bounds — the renderer will reposition
+          // No tab shows it, so it opens in the hidden session host at a default size.
           state.mcpConnections.register(webSessionRecord(sessionId, url, originOf(state, null, externalAgent(agent))));
-          await state.webManager.createWebview(sessionId, 250, 40, 800, 600);
+          await state.webManager.createWebview(sessionId, 0, 0, 800, 600, { shown: false });
           return successResponse({ session_id: sessionId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));

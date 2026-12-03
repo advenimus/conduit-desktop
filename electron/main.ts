@@ -246,7 +246,11 @@ function currentMainWindow(): BrowserWindow | null {
 
 /** Brings the main window forward, or opens a new one and makes it the main window everywhere. */
 function showMainWindow(): BrowserWindow {
-  return surfaceMainWindow(AppState.getInstance().mainWindow, openMainWindow);
+  const state = AppState.getInstance();
+  const win = surfaceMainWindow(state.mainWindow, openMainWindow);
+  // macOS does not always report 'show' for a window shown while the app is in the background.
+  state.webManager.showParkedViews(win);
+  return win;
 }
 
 function getTrayIcon(): Electron.NativeImage {
@@ -777,7 +781,16 @@ function createWindow(): BrowserWindow {
 
     if (!isQuitting()) {
       event.preventDefault();
-      void lockAndHideOnClose(mainWindow, { lockEveryVault: lockVaultFromMain });
+      const webManager = AppState.getInstance().webManager;
+      const hidingWebViews = {
+        isDestroyed: () => mainWindow.isDestroyed(),
+        webContents: mainWindow.webContents,
+        hide: () => {
+          webManager.parkViewsOnScreen(mainWindow);
+          mainWindow.hide();
+        },
+      };
+      void lockAndHideOnClose(hidingWebViews, { lockEveryVault: lockVaultFromMain });
     }
   });
 
@@ -805,6 +818,9 @@ function openMainWindow(): BrowserWindow {
   // Toasts float in their own transparent window above native WebContentsViews and WebView2 popups.
   overlayManager?.destroy();
   overlayManager = new OverlayManager(mainWindow);
+
+  // Web views wait in the hidden session host while the window is hidden or gone.
+  AppState.getInstance().webManager.watchMainWindow(mainWindow);
 
   // Forward window resize events to renderer so web views can re-sync bounds
   mainWindow.on('resize', () => {
