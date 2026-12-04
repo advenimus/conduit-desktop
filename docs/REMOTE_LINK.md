@@ -32,7 +32,7 @@ written to the host's action log under the phone's name (Settings, Agent activit
   (`pairing_allowed`) at most once a minute, and again at once when the relay refuses the plan or
   the account changes. Offline, the plan it last read decides (the profile, else the cached tier copy
   up to 7 days old). With no plan that includes pairing, every request is answered `plan_needed`, and
-  the watches of open sessions end. Pairings are kept, and are served again as soon as the plan is
+  the watches of open sessions (chats and session pictures) end. Pairings are kept, and are served again as soon as the plan is
   renewed; nothing is paired again.
 - When the relay says the link was removed (`404`, `4404`) or another connection of this host took it
   (`4409`), the host stops that link until the app starts again.
