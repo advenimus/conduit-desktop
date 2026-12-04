@@ -31,13 +31,14 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 | `approve-from-the-remote` | runs | An outside program's Act call asks at the host (Ask for changes); the phone lists it with its call tag and a 10 minute offer; answers for another id, another call or an unknown offer are refused and it keeps waiting; the bound Once is taken, the call runs, the phone hears its list changed; the action log has each answer under the phone (the taken one "Allowed once") and the call itself as allowed once. |
 | `first-answer-wins` | runs | Deny at the host first: the phone's answer and fetch get "Already answered" and the Deny stands. Deny with a note on the phone first: the host's answer is refused as already answered and the agent gets the phone's note. |
 | `reveal-goes-to-the-agent` | runs | A credential reveal shows on the phone as always-ask with a 2 minute offer; Once without `verified` is refused (`not_verified`); fetched again with `question.get` (same call, fresh offer) and allowed with `verified: biometry`, the value goes to the agent and no message the phone got holds it. |
-| `rewind-from-the-remote` | pending | A remote rewind works like one at the host. |
+| `rewind-from-the-remote` | runs | On the Codex stand-in, the phone sends a chat's second message, asks what rewinding to before it changes (the desktop's confirm step: its text, one message, nothing that stays done, no session) and rewinds; the same rewind sent again is not done twice; the phone hears the marker, the host's chat has one rewind marker, the next message from the phone is answered on a fork of the thread, and both requests are logged under the phone. |
+| `session-pictures-only-of-the-chat` | runs | With a local shell the user opened and one an outside program opened at the host, the chat lists no session, watching either (or one that is not there) is refused `not_found`, no session picture reaches the phone, another chat id has none, and asking for a picture the chat does not hold is refused; each refusal is logged under the phone. |
 | `host-needs-unlock-after-restart` | pending | After a restart the host says it needs an unlock. |
 | `host-off-shows-last-seen` | pending | A host that is off shows only its name and last seen. |
 | `push-says-nothing-about-the-work` | pending | Only the three fixed push messages, naming nothing. |
 | `free-plan-cannot-pair` | pending | Pairing is refused on Free. |
 | `lapsed-plan-stops-and-resumes` | pending | A lapsed plan stops pairings, renewal brings them back. |
-| `scheduled-chats-from-the-remote` | pending | List, pause, resume, run now; no creating or changing. |
+| `scheduled-chats-from-the-remote` | runs | A scheduled chat set up at the host is listed on the phone with its setup and next run; the phone pauses it (the host shows it paused and the phone hears the change), resumes it, and runs it now: one run for a request sent twice, a chat of that scheduled chat in its own mode on the Claude stand-in; creating, changing and deleting are refused and the host keeps it unchanged; every request is logged under the phone. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
 that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario fails
