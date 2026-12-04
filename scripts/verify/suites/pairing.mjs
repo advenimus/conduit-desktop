@@ -21,6 +21,7 @@ import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, repl
 import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
 import { approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
+import { rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
 import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
 
 const NOTHING_WITHIN_MS = 500;
@@ -146,9 +147,7 @@ async function relayRechecksAnExpiredSession(ctx) {
 }
 
 const PENDING = [
-  ['rewind-from-the-remote', 'A rewind from the remote is applied like one at the host', 'needs rewind from the phone'],
   ['push-says-nothing-about-the-work', 'The host sends only the three fixed push messages, which name no host, chat or work', 'needs push for the phone'],
-  ['scheduled-chats-from-the-remote', 'The remote lists scheduled chats, pauses, resumes and runs one now, and cannot create or change a schedule', 'needs scheduled chats on the phone'],
 ];
 
 export default {
@@ -250,6 +249,24 @@ export default {
       title: 'A reveal approved from the remote needs Face ID or the passcode, goes to the agent, and no password ever reaches the remote',
       needsBackend: true,
       run: revealGoesToTheAgent,
+    },
+    {
+      id: 'rewind-from-the-remote',
+      title: 'A rewind from the remote is applied like one at the host: the same confirm step, a hidden part, and the chat carries on from the rewind',
+      needsBackend: true,
+      run: rewindFromTheRemote,
+    },
+    {
+      id: 'session-pictures-only-of-the-chat',
+      title: "The remote is shown pictures only of the chat's own sessions: never the user's, an outside program's, or another chat's",
+      needsBackend: true,
+      run: sessionPicturesOnlyOfTheChat,
+    },
+    {
+      id: 'scheduled-chats-from-the-remote',
+      title: 'The remote lists scheduled chats, pauses, resumes and runs one now, and cannot create or change a schedule',
+      needsBackend: true,
+      run: scheduledChatsFromTheRemote,
     },
     {
       id: 'host-needs-unlock-after-restart',

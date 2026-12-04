@@ -54,8 +54,27 @@ export type RemoteRequest =
   | { readonly id: string; readonly t: 'chat.start'; readonly start: RemoteChatStart; readonly text: string }
   | { readonly id: string; readonly t: 'question.get'; readonly requestId: string }
   | { readonly id: string; readonly t: 'question.answer'; readonly reply: RemoteAnswer }
-  // Host states and several hosts on one phone.
-  | { readonly id: string; readonly t: 'host.summary' };
+  | RewindAndPictureRequest
+  | ScheduledRequest
+  | HostStateRequest;
+
+/** Rewinding a chat, and the pictures of a chat: its saved screenshots and its sessions while shown. */
+export type RewindAndPictureRequest =
+  | { readonly id: string; readonly t: 'chat.rewind_plan'; readonly chatId: string; readonly messageId: string }
+  | { readonly id: string; readonly t: 'chat.rewind'; readonly chatId: string; readonly messageId: string; readonly closeSessions: boolean }
+  | { readonly id: string; readonly t: 'chat.picture'; readonly chatId: string; readonly index: number; readonly image: number }
+  | { readonly id: string; readonly t: 'chat.sessions'; readonly chatId: string }
+  | { readonly id: string; readonly t: 'session.watch'; readonly chatId: string; readonly sessionId: string; readonly maxWidth: number }
+  | { readonly id: string; readonly t: 'session.unwatch'; readonly sessionId: string };
+
+/** Scheduled chats: seen, paused or resumed, and run now. Creating or changing one is done at the host. */
+export type ScheduledRequest =
+  | { readonly id: string; readonly t: 'scheduled.list' }
+  | { readonly id: string; readonly t: 'scheduled.set_paused'; readonly scheduleId: string; readonly paused: boolean }
+  | { readonly id: string; readonly t: 'scheduled.run_now'; readonly scheduleId: string };
+
+/** Host states, and the summary a phone with several hosts asks each one for. */
+export type HostStateRequest = { readonly id: string; readonly t: 'host.summary' };
 
 export type RemoteRequestType = RemoteRequest['t'];
 
@@ -120,7 +139,74 @@ function startOf(args: Args): RemoteChatStart {
   };
 }
 
+// Rewind and pictures.
+const ITEM_ID_MAX = 100;
+export const PICTURE_WIDTH_MIN = 320;
+export const PICTURE_WIDTH_MAX = 2048;
+export const PICTURE_WIDTH_DEFAULT = 1024;
+
+function itemIdOf(args: Args, name: string, missing: string): string {
+  const value = args[name];
+  if (typeof value !== 'string' || value === '' || value.length > ITEM_ID_MAX) throw new BadRequest(missing);
+  return value;
+}
+
+const messageIdOf = (args: Args) => itemIdOf(args, 'messageId', 'No message was named.');
+const sessionIdOf = (args: Args) => itemIdOf(args, 'sessionId', 'No session was named.');
+
+function closeSessionsOf(args: Args): boolean {
+  if (args.closeSessions === undefined) return false;
+  if (typeof args.closeSessions !== 'boolean') throw new BadRequest('Say whether to close the sessions.');
+  return args.closeSessions;
+}
+
+function pictureAt(args: Args, name: string, fallback: number | null): number {
+  const value = args[name] ?? fallback;
+  if (!Number.isInteger(value) || (value as number) < 0) throw new BadRequest('Say which picture.');
+  return value as number;
+}
+
+function widthOf(args: Args): number {
+  const width = args.maxWidth ?? PICTURE_WIDTH_DEFAULT;
+  if (!Number.isInteger(width) || (width as number) < PICTURE_WIDTH_MIN || (width as number) > PICTURE_WIDTH_MAX) {
+    throw new BadRequest(`Ask for a picture ${PICTURE_WIDTH_MIN} to ${PICTURE_WIDTH_MAX} pixels wide.`);
+  }
+  return width as number;
+}
+
+const REWIND_AND_PICTURE_READERS: Record<RewindAndPictureRequest['t'], (id: string, args: Args) => RemoteRequest> = {
+  'chat.rewind_plan': (id, a) => ({ id, t: 'chat.rewind_plan', chatId: chatIdOf(a), messageId: messageIdOf(a) }),
+  'chat.rewind': (id, a) => ({ id, t: 'chat.rewind', chatId: chatIdOf(a), messageId: messageIdOf(a), closeSessions: closeSessionsOf(a) }),
+  'chat.picture': (id, a) => ({ id, t: 'chat.picture', chatId: chatIdOf(a), index: pictureAt(a, 'index', null), image: pictureAt(a, 'image', 0) }),
+  'chat.sessions': (id, a) => ({ id, t: 'chat.sessions', chatId: chatIdOf(a) }),
+  'session.watch': (id, a) => ({ id, t: 'session.watch', chatId: chatIdOf(a), sessionId: sessionIdOf(a), maxWidth: widthOf(a) }),
+  'session.unwatch': (id, a) => ({ id, t: 'session.unwatch', sessionId: sessionIdOf(a) }),
+};
+
+// Scheduled chats.
+const scheduleIdOf = (args: Args) => itemIdOf(args, 'id', 'No scheduled chat was named.');
+
+function pausedOf(args: Args): boolean {
+  if (typeof args.paused !== 'boolean') throw new BadRequest('Say whether to pause the scheduled chat.');
+  return args.paused;
+}
+
+const SCHEDULED_READERS: Record<ScheduledRequest['t'], (id: string, args: Args) => RemoteRequest> = {
+  'scheduled.list': (id) => ({ id, t: 'scheduled.list' }),
+  'scheduled.set_paused': (id, a) => ({ id, t: 'scheduled.set_paused', scheduleId: scheduleIdOf(a), paused: pausedOf(a) }),
+  'scheduled.run_now': (id, a) => ({ id, t: 'scheduled.run_now', scheduleId: scheduleIdOf(a) }),
+};
+
+/** Requests refused by name with what to do instead: they are done at the host, never from a phone. */
+const AT_THE_HOST: Readonly<Record<string, string>> = {
+  'scheduled.create': 'Set up, change or delete scheduled chats on the computer itself.',
+  'scheduled.update': 'Set up, change or delete scheduled chats on the computer itself.',
+  'scheduled.delete': 'Set up, change or delete scheduled chats on the computer itself.',
+};
+
 const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteRequest> = {
+  ...REWIND_AND_PICTURE_READERS,
+  ...SCHEDULED_READERS,
   'host.info': (id) => ({ id, t: 'host.info' }),
   'chats.list': (id) => ({ id, t: 'chats.list' }),
   'chat.read': (id, a) => ({
@@ -149,6 +235,7 @@ export function parseRemoteRequest(message: Record<string, unknown>): ParsedRequ
     return refuse(id, 'unsupported_version', `This computer speaks version ${REMOTE_PROTOCOL} of the chat link. Update Conduit on both devices.`);
   }
   const t = message.t;
+  if (typeof t === 'string' && Object.hasOwn(AT_THE_HOST, t)) return refuse(id, 'refused', AT_THE_HOST[t]);
   if (typeof t !== 'string' || !Object.hasOwn(READERS, t)) return refuse(id, 'unknown_request', 'This computer does not take that request.');
   const raw = message.args ?? {};
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return refuse(id, 'bad_request', 'The request is not well formed.');

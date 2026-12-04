@@ -120,3 +120,72 @@ describe('fetching and answering a waiting question from a paired phone', () => 
     expect(parseRemoteRequest(req('host.summary', { chatId: 'c1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'host.summary' } });
   });
 });
+
+describe('rewinding a chat and its pictures from a paired phone', () => {
+  it('reads a rewind, its plan, and whether to close the sessions it opened, which stay open unless asked', () => {
+    expect(parseRemoteRequest(req('chat.rewind_plan', { chatId: 'c1', messageId: 'm1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.rewind_plan', chatId: 'c1', messageId: 'm1' } });
+    expect(parseRemoteRequest(req('chat.rewind', { chatId: 'c1', messageId: 'm1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.rewind', chatId: 'c1', messageId: 'm1', closeSessions: false } });
+    expect(parseRemoteRequest(req('chat.rewind', { chatId: 'c1', messageId: 'm1', closeSessions: true }))).toMatchObject({ ok: true, request: { closeSessions: true } });
+    const bad = (args: Record<string, unknown>) => parseRemoteRequest(req('chat.rewind', { chatId: 'c1', messageId: 'm1', ...args }));
+    for (const messageId of [undefined, '', 3, 'm'.repeat(101)]) expect(bad({ messageId })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No message was named.' } });
+    expect(bad({ messageId: 'm'.repeat(100) })).toMatchObject({ ok: true });
+    for (const closeSessions of ['yes', 1, null]) expect(bad({ closeSessions })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say whether to close the sessions.' } });
+    expect(parseRemoteRequest(req('chat.rewind_plan', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No message was named.' } });
+  });
+
+  it("reads a request for a chat's sessions, a saved picture, and a session's picture while it is shown", () => {
+    expect(parseRemoteRequest(req('chat.sessions', { chatId: 'c1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.sessions', chatId: 'c1' } });
+    expect(parseRemoteRequest(req('chat.picture', { chatId: 'c1', index: 4 }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.picture', chatId: 'c1', index: 4, image: 0 } });
+    expect(parseRemoteRequest(req('chat.picture', { chatId: 'c1', index: 4, image: 2 }))).toMatchObject({ ok: true, request: { image: 2 } });
+    expect(parseRemoteRequest(req('session.watch', { chatId: 'c1', sessionId: 's1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'session.watch', chatId: 'c1', sessionId: 's1', maxWidth: 1024 } });
+    expect(parseRemoteRequest(req('session.watch', { chatId: 'c1', sessionId: 's1', maxWidth: 320 }))).toMatchObject({ ok: true, request: { maxWidth: 320 } });
+    expect(parseRemoteRequest(req('session.watch', { chatId: 'c1', sessionId: 's1', maxWidth: 2048 }))).toMatchObject({ ok: true, request: { maxWidth: 2048 } });
+    expect(parseRemoteRequest(req('session.unwatch', { sessionId: 's1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'session.unwatch', sessionId: 's1' } });
+  });
+
+  it('refuses a picture or session request that does not say which one', () => {
+    const bad = (t: string, args: Record<string, unknown>) => parseRemoteRequest(req(t, args));
+    expect(bad('chat.picture', { chatId: 'c1' })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say which picture.' } });
+    expect(bad('chat.picture', { chatId: 'c1', index: -1 })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say which picture.' } });
+    expect(bad('chat.picture', { chatId: 'c1', index: 1, image: 1.5 })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say which picture.' } });
+    for (const sessionId of [undefined, '', 5, 's'.repeat(101)]) {
+      expect(bad('session.watch', { chatId: 'c1', sessionId })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No session was named.' } });
+      expect(bad('session.unwatch', { sessionId })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No session was named.' } });
+    }
+    expect(bad('session.watch', { chatId: 'c1', sessionId: 's'.repeat(100) })).toMatchObject({ ok: true });
+    expect(bad('session.watch', { sessionId: 's1' })).toMatchObject({ ok: false, error: { message: 'No chat was named.' } });
+    for (const maxWidth of [319, 2049, 'wide', 500.5]) {
+      expect(bad('session.watch', { chatId: 'c1', sessionId: 's1', maxWidth })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Ask for a picture 320 to 2048 pixels wide.' } });
+    }
+  });
+});
+
+describe('scheduled chats from a paired phone', () => {
+  it('reads a listing, a pause or resume, and a run now', () => {
+    expect(parseRemoteRequest(req('scheduled.list'))).toEqual({ ok: true, request: { id: 'r-1', t: 'scheduled.list' } });
+    expect(parseRemoteRequest(req('scheduled.set_paused', { id: 's1', paused: true }))).toEqual({ ok: true, request: { id: 'r-1', t: 'scheduled.set_paused', scheduleId: 's1', paused: true } });
+    expect(parseRemoteRequest(req('scheduled.set_paused', { id: 's1', paused: false }))).toMatchObject({ ok: true, request: { paused: false } });
+    expect(parseRemoteRequest(req('scheduled.run_now', { id: 's1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'scheduled.run_now', scheduleId: 's1' } });
+  });
+
+  it('refuses a pause or run now that does not name the scheduled chat or say which way', () => {
+    const bad = (t: string, args: Record<string, unknown>) => parseRemoteRequest(req(t, args));
+    for (const id of [undefined, '', 4, 'x'.repeat(101)]) {
+      expect(bad('scheduled.run_now', { id })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No scheduled chat was named.' } });
+    }
+    expect(bad('scheduled.run_now', { id: 'x'.repeat(100) })).toMatchObject({ ok: true });
+    for (const paused of [undefined, 'yes', 0]) {
+      expect(bad('scheduled.set_paused', { id: 's1', paused })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say whether to pause the scheduled chat.' } });
+    }
+  });
+
+  it('refuses creating, changing or deleting a scheduled chat by name: that is done at the host', () => {
+    for (const t of ['scheduled.create', 'scheduled.update', 'scheduled.delete']) {
+      expect(parseRemoteRequest(req(t, { id: 's1', name: 'Nightly' }))).toEqual({
+        ok: false,
+        id: 'r-1',
+        error: { code: 'refused', message: 'Set up, change or delete scheduled chats on the computer itself.' },
+      });
+    }
+  });
+});

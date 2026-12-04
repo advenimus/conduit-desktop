@@ -23,6 +23,13 @@ export const SCHEDULED_CHATS_DIR = path.join('chats', 'scheduled');
 const LOG = '[scheduled]';
 
 let scheduler: Scheduler | null = null;
+const changeListeners = new Set<() => void>();
+
+/** Told whenever the scheduled chats change or a run starts, as the window is; returns a stop. */
+export function onScheduledChanged(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => changeListeners.delete(listener);
+}
 
 export function appScheduler(): Scheduler {
   if (scheduler) return scheduler;
@@ -45,6 +52,7 @@ export function appScheduler(): Scheduler {
     changed: () => {
       const win = state.getMainWindow();
       if (win && !win.isDestroyed()) win.webContents.send(SCHEDULED_CHANGED_EVENT);
+      for (const listener of changeListeners) listener();
     },
     plan: appPlanCheck(),
     unlockWaits: outsideWindowUnlockWaits,

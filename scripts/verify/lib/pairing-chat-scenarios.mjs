@@ -36,18 +36,18 @@ export async function openSession(ctx, relay, user, kept) {
 const silent = (promise) => promise.then(() => false, () => true);
 
 /** Runs a chat at the host the way its window does, and waits for the reply to end. */
-async function hostChat(ctx, device, text) {
+export async function hostChat(ctx, device, text) {
   const { chatId } = await ctx.ui.invoke(device, 'chat_start', { provider: 'codex' });
   await ctx.ui.invoke(device, 'chat_send', { chatId, text });
   await ctx.waitFor(async () => (await savedEvents(ctx, device, chatId)).some((e) => e.type === 'turn_ended'), { timeoutMs: REPLY_MS, label: 'the reply at the host ends' });
   return chatId;
 }
 
-async function savedEvents(ctx, device, chatId) {
+export async function savedEvents(ctx, device, chatId) {
   return (await ctx.ui.invoke(device, 'chat_saved_read', { chatId })).chat?.events ?? [];
 }
 
-const replyText = (events) => events.filter((e) => e.type === 'text_delta').map((e) => e.text).join('').trim();
+export const replyText = (events) => events.filter((e) => e.type === 'text_delta').map((e) => e.text).join('').trim();
 
 export async function phoneRecords(ctx, device) {
   const { page } = await agentActivity(device);

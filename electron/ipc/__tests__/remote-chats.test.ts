@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ChatEvent } from '../../services/chats/chat-events.js';
 import type { Question } from '../../services/approval-queue.js';
+import type { RewindPlan } from '../../services/chats/rewind-plan.js';
 import type { HostUnlockState } from '../../services/remote/host-state.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -53,8 +54,8 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     setReach: vi.fn(),
     isOpen: vi.fn((id: string) => id === RUNNING || id === 'new-chat'),
     isRunning: vi.fn((id: string) => id === RUNNING),
-    rewindPlan: vi.fn(() => null),
-    rewind: vi.fn(async () => {}),
+    rewindPlan: vi.fn((_chatId: string, _messageId: string): RewindPlan | null => null),
+    rewind: vi.fn(async (_chatId: string, _messageId: string, _options: unknown) => {}),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
   };
@@ -74,8 +75,8 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
   const lastMode = { value: 'full_auto' as unknown };
   const pending: Question[] = [];
   const answered: [string, unknown][] = [];
-  const scrub = { fn: ((text: string) => text.replaceAll('hunter2', '[secret]')) as ((text: string) => string) | null };
   const hostState = { value: { needsUnlock: false, lockedVaults: [] } as HostUnlockState };
+  const scrub = { fn: ((text: string) => text.replaceAll('hunter2', '[secret]')) as ((text: string) => string) | null };
   const chat = {
     host,
     saved: tap.store,
@@ -91,6 +92,11 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     },
     reach: { openVaultName: (id: string) => OPEN_VAULTS[id] ?? null, of: () => null },
   };
+  const sessionPictures = {
+    owned: vi.fn((_chatId: string) => [{ sessionId: 's1', name: 'web-01', kind: 'screen' as const }]),
+    openName: vi.fn((id: string) => (id === 's1' ? 'web-01 hunter2' : null)),
+    take: vi.fn(async (_chatId: string, _sessionId: string, _maxWidth: number) => ({ kind: 'text' as const, lines: ['$ ls'] })),
+  };
   const remote = createRemoteChats({
     chat,
     questions: () => (opts.queue ? opts.queue.listPending() : pending),
@@ -102,9 +108,10 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     hostName: () => 'Desk',
     openVaults: () => Object.entries(OPEN_VAULTS).map(([id, name]) => ({ id, name })),
     onSaved,
+    sessionPictures,
     hostState: () => hostState.value,
   });
-  return { host, saved: tap.store, remote, lastMode, pending, answered, scrub, listening, hostState };
+  return { host, saved: tap.store, remote, lastMode, pending, answered, scrub, listening, sessionPictures, hostState };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, events: ChatEvent[], ownerId = 'user-1') {
@@ -195,13 +202,21 @@ describe('the chats a paired phone reaches', () => {
     expect((await s.remote.list()).chats.map((c) => c.activity)).toEqual(['paused']);
   });
 
-  it('reads a page of a chat, newest first by default, without its pictures', async () => {
+  it('reads a page of a chat, newest first by default, each picture named without its data', async () => {
     const s = setup();
     const events: ChatEvent[] = Array.from({ length: 5 }, (_, i) => said(`m${i}`));
     events.push({ type: 'tool_result', id: 't1', output: 'shot', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' }] });
     await savedChat(s.saved, MINE, events);
     const last = await s.remote.read(MINE, null, 2);
-    expect(last).toEqual({ chatId: MINE, provider: 'codex', total: 6, from: 4, events: [said('m4'), { type: 'tool_result', id: 't1', output: 'shot', isError: false }], live: false, running: false });
+    expect(last).toEqual({
+      chatId: MINE,
+      provider: 'codex',
+      total: 6,
+      from: 4,
+      events: [said('m4'), { type: 'tool_result', id: 't1', output: 'shot', isError: false, images: [{ kind: 'image', mediaType: 'image/png' }] }],
+      live: false,
+      running: false,
+    });
     expect((await s.remote.read(MINE, 4, 3)).events).toEqual([said('m1'), said('m2'), said('m3')]);
     expect(await s.remote.read(MINE, 1, 50)).toMatchObject({ from: 0, events: [said('m0')] });
     expect(await s.remote.read(MINE, 99, 2)).toMatchObject({ from: 4, total: 6 });
@@ -265,20 +280,20 @@ describe('the chats a paired phone reaches', () => {
     });
   });
 
-  it('watches a chat: the events saved so far, then each one saved after, with its index and without pictures', async () => {
+  it('watches a chat: the events saved so far, then each one saved after, with its index and each picture named without its data', async () => {
     const s = setup();
     await savedChat(s.saved, MINE, [said('a'), said('b')]);
     const appending = s.saved.append(MINE, said('c'));
     const watch = await s.remote.watch(MINE);
     await appending;
     expect(watch.events).toEqual([said('a'), said('b'), said('c')]);
-    const got: [number, ChatEvent][] = [];
+    const got: [number, unknown][] = [];
     void s.saved.append(MINE, said('d'));
     watch.listen((i, e) => got.push([i, e]));
     await s.saved.append(MINE, { type: 'tool_result', id: 't', output: 'o', isError: false, images: [{ kind: 'image', mediaType: 'image/png', data: 'AA==' }] });
     await s.saved.append('9d2f3e45-0000-4a3c-9e55-2f0c1f6a7d10', said('other chat'));
     await s.saved.append(MINE, said('f'));
-    expect(got).toEqual([[3, said('d')], [4, { type: 'tool_result', id: 't', output: 'o', isError: false }], [5, said('f')]]);
+    expect(got).toEqual([[3, said('d')], [4, { type: 'tool_result', id: 't', output: 'o', isError: false, images: [{ kind: 'image', mediaType: 'image/png' }] }], [5, said('f')]]);
     watch.stop();
     expect(s.listening.count).toBe(0);
     await s.saved.append(MINE, said('e'));
@@ -357,6 +372,116 @@ describe('answering a question from a paired phone', () => {
     expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'once' })).toBe('not_waiting');
     expect(s.answered).toEqual([]);
     expect(queue.listPending()).toHaveLength(1);
+  });
+});
+
+const shot = (data: string, mediaType = 'image/png') => ({ kind: 'image' as const, mediaType: mediaType as 'image/png', data });
+const toolResult = (images: unknown[]): ChatEvent => ({ type: 'tool_result', id: 't1', output: 'took it', isError: false, images: images as never });
+
+describe('rewinding a chat from a paired phone', () => {
+  it("shows what a rewind would change as the desktop's confirm step, scrubbed, naming only the sessions still open", async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [said('one')]);
+    s.host.rewindPlan.mockReturnValueOnce({
+      text: 'deploy with hunter2',
+      messages: 2,
+      staysDone: [
+        { id: 'k1', tool: 'terminal_execute', target: 'web-01', summary: 'echo hunter2', outcome: 'done' },
+        { id: 'k2', tool: 'local_shell_create', target: null, summary: null, outcome: 'cut_off' },
+      ],
+      sessions: ['s1', 's-closed'],
+    });
+    expect(await s.remote.rewindPlan(RUNNING, 'm2')).toEqual({
+      text: 'deploy with [secret]',
+      messages: 2,
+      staysDone: [
+        { id: 'k1', tool: 'terminal_execute', target: 'web-01', summary: 'echo [secret]', outcome: 'done' },
+        { id: 'k2', tool: 'local_shell_create', target: null, summary: null, outcome: 'cut_off' },
+      ],
+      sessions: [{ id: 's1', name: 'web-01 [secret]' }],
+    });
+    expect(s.host.rewindPlan).toHaveBeenCalledWith(RUNNING, 'm2');
+    await expect(s.remote.rewindPlan(RUNNING, 'gone')).rejects.toThrow('That message is not in the chat any more.');
+  });
+
+  it('rewinds through the same path as the desktop, leaving the sessions open unless asked', async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [said('one')]);
+    await s.remote.rewind(RUNNING, 'm2', false);
+    expect(s.host.rewind).toHaveBeenLastCalledWith(RUNNING, 'm2', { closeSessions: false });
+    await s.remote.rewind(RUNNING, 'm1', true);
+    expect(s.host.rewind).toHaveBeenLastCalledWith(RUNNING, 'm1', { closeSessions: true });
+  });
+
+  it('does not rewind, or plan a rewind of, a chat of another account', async () => {
+    const s = setup();
+    await savedChat(s.saved, THEIRS, [said('x')], 'user-2');
+    await expect(s.remote.rewindPlan(THEIRS, 'm1')).rejects.toBeInstanceOf(RemoteChatNotFound);
+    await expect(s.remote.rewind(THEIRS, 'm1', true)).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(s.host.rewindPlan).not.toHaveBeenCalled();
+    expect(s.host.rewind).not.toHaveBeenCalled();
+  });
+});
+
+describe('the pictures of a chat on a paired phone', () => {
+  it('sends one saved picture on request, read now, or why it is gone', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('look'), toolResult([shot('AAAA'), { kind: 'removed', reason: 'gone' }])]);
+    expect(await s.remote.picture(MINE, 1, 0)).toEqual(shot('AAAA'));
+    expect(await s.remote.picture(MINE, 1, 1)).toEqual({ kind: 'removed', reason: 'gone' });
+  });
+
+  it('says a picture that is not in the chat is not there', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('look'), toolResult([shot('AAAA')])]);
+    for (const [index, image] of [[0, 0], [1, 1], [2, 0]]) {
+      await expect(s.remote.picture(MINE, index, image)).rejects.toThrow('That picture is not in the chat.');
+    }
+  });
+
+  it('refuses a saved picture too large for a phone to take', async () => {
+    const s = setup();
+    const most = 'A'.repeat(12 * 1024 * 1024);
+    await savedChat(s.saved, MINE, [toolResult([shot(`${most}AAAA`), shot(most)])]);
+    await expect(s.remote.picture(MINE, 0, 0)).rejects.toThrow('That picture is too large to send to a phone.');
+    expect((await s.remote.picture(MINE, 0, 1)).kind).toBe('image');
+  });
+
+  it('names each picture in what the phone reads or watches, as it is kept, and one that is not a picture as gone', async () => {
+    const s = setup();
+    const kept = toolResult([shot('AAAA', 'image/jpeg'), { kind: 'removed', reason: 'expired' }]);
+    await savedChat(s.saved, MINE, [kept]);
+    const names = [{ kind: 'image', mediaType: 'image/jpeg' }, { kind: 'removed', reason: 'expired' }];
+    expect((await s.remote.read(MINE, null, 5)).events).toEqual([{ ...kept, images: names }]);
+    const watch = await s.remote.watch(MINE);
+    expect(watch.events).toEqual([{ ...kept, images: names }]);
+    const got: unknown[] = [];
+    watch.listen((_i, e) => got.push(e));
+    await s.saved.append(MINE, toolResult([{ kind: 'image', mediaType: 'image/bmp', data: 'AAAA' }, 'not a picture']));
+    expect(got).toEqual([{ ...toolResult([]), images: [{ kind: 'removed', reason: 'gone' }, { kind: 'removed', reason: 'gone' }] }]);
+    watch.stop();
+  });
+
+  it('never sends a picture of a chat of another account', async () => {
+    const s = setup();
+    await savedChat(s.saved, THEIRS, [toolResult([shot('AAAA')])], 'user-2');
+    await expect(s.remote.picture(THEIRS, 0, 0)).rejects.toBeInstanceOf(RemoteChatNotFound);
+  });
+
+  it("lists the sessions the account's chat owns, and none of another account's chat", async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('x')]);
+    await savedChat(s.saved, THEIRS, [said('x')], 'user-2');
+    expect(await s.remote.sessions(MINE)).toEqual([{ sessionId: 's1', name: 'web-01', kind: 'screen' }]);
+    expect(s.sessionPictures.owned).toHaveBeenCalledWith(MINE);
+    await expect(s.remote.sessions(THEIRS)).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(s.sessionPictures.owned).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a session's picture from the session now", async () => {
+    const s = setup();
+    expect(await s.remote.sessionPicture(MINE, 's1', 640)).toEqual({ kind: 'text', lines: ['$ ls'] });
+    expect(s.sessionPictures.take).toHaveBeenCalledWith(MINE, 's1', 640);
   });
 });
 

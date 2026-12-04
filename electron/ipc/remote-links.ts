@@ -24,6 +24,11 @@ import { vaultNameOf } from '../services/vault-name.js';
 import { appChatDeps } from './chats.js';
 import { computerName, pairingLinks, pairingRelayBase } from './pairing-parts.js';
 import { createRemoteChats } from './remote-chats.js';
+import { createRemoteScheduled } from './remote-scheduled.js';
+import { createSessionPictures } from './remote-session-pictures.js';
+import { appScheduler, onScheduledChanged } from '../services/scheduled/app-scheduler.js';
+import { encodeRgba } from '../services/screen-image.js';
+import { openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { readSettings } from './settings.js';
 import { teamTrust } from './team-trust-ipc.js';
 import { trustedVaults } from './vault-trust.js';
@@ -103,6 +108,7 @@ export function registerRemoteLinks(): void {
     settings: readSettings,
     now: () => Date.now(),
   });
+  const scrub = () => openVaultsScrub(state.openVaults);
   const chats = createRemoteChats({
     chat: appChatDeps(),
     questions: () => state.approvalQueue.listPending(),
@@ -112,7 +118,17 @@ export function registerRemoteLinks(): void {
     openVaults: openVaultList,
     onSaved: tap.onSaved,
     hostState,
+    sessionPictures: createSessionPictures({
+      records: state.mcpConnections,
+      terminal: state.terminalManager,
+      rdp: state.rdpManager,
+      vnc: state.vncManager,
+      web: state.webManager,
+      encode: encodeRgba,
+      scrub,
+    }),
   });
+  const scheduled = createRemoteScheduled({ scheduler: appScheduler(), scrub });
   const notes = createLastUsedNotes({
     now: () => Date.now(),
     write: async (linkId) => {
@@ -141,6 +157,7 @@ export function registerRemoteLinks(): void {
         onPeer: events.onPeer,
       }),
     chats,
+    scheduled,
     pairingAllowed: () => plan.allowed(),
     log: (entry) => writeAction(remoteActionRecord(entry, { id: randomUUID(), userId: account() })),
     now: () => Date.now(),
@@ -159,6 +176,7 @@ export function registerRemoteLinks(): void {
     if (LIST_EVENTS.has(event.type)) changedSoon();
   });
   onQuestionsChanged(changedSoon);
+  onScheduledChanged(changedSoon);
 
   let hostSeen = JSON.stringify([hostState(), openVaultList()]);
   let hostTimer: ReturnType<typeof setTimeout> | null = null;

@@ -69,15 +69,16 @@ describe('the pairing suite', () => {
       ['approve-from-the-remote', true],
       ['first-answer-wins', true],
       ['reveal-goes-to-the-agent', true],
+      ['rewind-from-the-remote', true],
+      ['session-pictures-only-of-the-chat', true],
+      ['scheduled-chats-from-the-remote', true],
       ['host-needs-unlock-after-restart', true],
       ['host-off-shows-last-seen', true],
       ['free-plan-cannot-pair', true],
       ['lapsed-plan-stops-and-resumes', true],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'rewind-from-the-remote',
       'push-says-nothing-about-the-work',
-      'scheduled-chats-from-the-remote',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
   });

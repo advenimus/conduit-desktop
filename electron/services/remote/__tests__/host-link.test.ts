@@ -6,6 +6,7 @@ import { HostLink, type RemoteActionEntry } from '../host-link.js';
 import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChats, type RemoteChatWatch } from '../remote-chats.js';
 import { pairedLink, RemotePhone } from './remote-phone.js';
 
+const NO_SCHEDULED = { list: vi.fn(), setPaused: vi.fn(), runNow: vi.fn() };
 const PAGE = { chatId: 'c1', provider: 'codex' as const, total: 2, from: 0, events: [], live: true, running: false };
 
 function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeof vi.fn> } {
@@ -31,6 +32,7 @@ function world(opts: { signedIn?: boolean; plan?: boolean } = {}) {
   let clock = 1000;
   const host = new HostLink(link, {
     chats,
+    scheduled: NO_SCHEDULED,
     send: (frames) => sent.push(...frames),
     log: (entry) => logged.push(entry),
     signedIn: () => state.signedIn,
@@ -191,7 +193,7 @@ describe("the host's side of a paired phone's chat link", () => {
     const w = world();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await w.connect();
-    const failing = new HostLink(w.link, { chats: w.chats, send: (f) => w.sent.push(...f), log: () => { throw new TypeError('disk'); }, signedIn: () => true, planAllows: async () => true, now: () => 1 });
+    const failing = new HostLink(w.link, { chats: w.chats, scheduled: NO_SCHEDULED, send: (f) => w.sent.push(...f), log: () => { throw new TypeError('disk'); }, signedIn: () => true, planAllows: async () => true, now: () => 1 });
     await failing.receive(w.phone.hello());
     w.phone.answer(w.take()[0]);
     const req = w.phone.request('chats.list', undefined, 'q');
@@ -405,7 +407,7 @@ describe('answering a question from the paired phone', () => {
     const w = world();
     const chats = w.chats;
     chats.list.mockResolvedValue({ chats: [], needsYou: [QUESTION] });
-    const host = new HostLink(w.link, { chats, send: (f) => w.sent.push(...f), log: () => {}, signedIn: () => true, planAllows: async () => true, now: () => clock });
+    const host = new HostLink(w.link, { chats, scheduled: NO_SCHEDULED, send: (f) => w.sent.push(...f), log: () => {}, signedIn: () => true, planAllows: async () => true, now: () => clock });
     await host.receive(w.phone.hello());
     w.phone.answer(w.take()[0]);
     const send = async (t: string, args?: Record<string, unknown>) => {
