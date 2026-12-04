@@ -27,6 +27,12 @@ written to the host's action log under the phone's name (Settings, Agent activit
   kept, so there is nothing to serve.
 - The relay checks the plan on every connection. With a plan that does not include pairing the link
   waits (`403`, `4403`) and nothing is served.
+- The host checks the plan too, before it serves any request: it asks the server
+  (`pairing_allowed`) at most once a minute, and again at once when the relay refuses the plan or
+  the account changes. Offline, the plan it last read decides (the profile, else the cached tier copy
+  up to 7 days old). With no plan that includes pairing, every request is answered `plan_needed`, and
+  the watches of open sessions end. Pairings are kept, and are served again as soon as the plan is
+  renewed; nothing is paired again.
 - When the relay says the link was removed (`404`, `4404`) or another connection of this host took it
   (`4409`), the host stops that link until the app starts again.
 - When the relay drops, the host joins again by itself (`docs/RELAY.md`, reconnect rules).
@@ -89,6 +95,8 @@ take at least 16 MiB from the host.
 | `already_answered` | The question is no longer waiting: answered at the host or on another device, or its agent stopped waiting. Show "Already answered" |
 | `expired` | The offer to answer is past its time, or the host does not know it (it restarted). Fetch the question again with `question.get` |
 | `not_verified` | An always-ask question was allowed without saying how the user confirmed it (below) |
+| `needs_unlock` | `chat.start` while the host needs an unlock (Host states, below) |
+| `plan_needed` | The account's plan does not include pairing now: show the plan sheet (Host states, below) |
 
 Answers can come in a different order from the requests.
 
@@ -109,6 +117,12 @@ again.
 - `chats.changed`: a chat started, stopped, asks something or got an answer; the phone lists again.
   Changes that come together are told once.
 - `chat.event`: an event of a watched chat, numbered by its place in the chat (0 is the first).
+- `host.changed`: a vault opened or locked on the host, so what `host.info` and `host.summary` say
+  may have changed; the phone asks again. Changes that come together are told once.
+
+```json
+{"v":1,"t":"host.changed"}
+```
 
 ## Requests
 
@@ -117,12 +131,27 @@ again.
 No arguments. Result:
 
 ```json
-{"hostName":"Studio Mac","newChat":{"providers":["claude","codex"],"approvalMode":"ask_for_changes","vaults":[{"id":"<open vault id>","name":"Work"}]}}
+{"hostName":"Studio Mac","needsUnlock":false,"lockedVaults":[],
+ "newChat":{"providers":["claude","codex"],"approvalMode":"ask_for_changes","vaults":[{"id":"<open vault id>","name":"Work"}]}}
 ```
+
+`needsUnlock` and `lockedVaults` are the host's state (Host states, below).
 
 `approvalMode` is the mode a new chat starts in unless the phone picks one: the mode used last on the
 host. `vaults` are the vaults open now (trusted, or unlocked by the user) that a new chat can be
 limited to.
+
+### `host.summary`
+
+No arguments. What a phone paired to several hosts asks each one for, to show its hosts and one Needs
+you section across them, without listing every chat. Result:
+
+```json
+{"hostName":"Studio Mac","needsUnlock":true,"lockedVaults":[{"id":"…","name":"Work"}],"needsYou":[…]}
+```
+
+`needsYou` is the same list, with the same `call` and a fresh `offer` on each question, as in
+`chats.list`, so a question in the section is answered from there as from the host's own list.
 
 ### `chats.list`
 
@@ -221,6 +250,60 @@ See Answering a question below for what the host checks.
 Taking over or handing back a session, typing into one, rewinding, pictures,
 deleting or archiving a chat, and creating or changing a scheduled chat are not requests of this
 version; each is answered `unknown_request`. A remote never takes over a session by hand.
+
+## Host states
+
+What the phone shows for each paired host, and what tells it.
+
+| State | How the phone knows | What it shows |
+|---|---|---|
+| Off or asleep | The relay says the host is not there: `{"type":"peer","state":"down","lastSeenAt":<ms or null>}` when the phone joins while the host is away, or when the host leaves (`docs/RELAY.md`) | Only the host's name and when it was last seen. The phone keeps no chat history: it drops what it read once the host is gone |
+| Needs an unlock | `needsUnlock` true in `host.info` or `host.summary` | The host's chats, marked paused, with a banner naming `lockedVaults`; New chat is off |
+| Plan needed | The relay refuses the link (`403` on connect, `4403` on an open link), or the host answers `plan_needed` | The plan sheet (below) |
+| Ready | A session is open and `needsUnlock` is false | The chats |
+
+### Last seen
+
+The relay keeps, in its memory only, when it last saw each link's host leave, and tells a phone that
+joins while the host is away (`lastSeenAt`, milliseconds since 1970 by the relay's clock). It is
+`null` when the relay has not seen the host leave since it started (a relay restart forgets it). Nothing
+about presence is stored on the server. The phone shows the later of `lastSeenAt` and the last time it
+itself had a session with that host, which it keeps on the phone; with neither, it shows no time.
+
+### Needs an unlock
+
+The host needs an unlock while a vault trusted on it is locked: after a restart, until someone
+unlocks it at the computer (the start unlock prompt, or the vault list), or after someone locked it
+there. Chats that reach a locked trusted vault wait for it. `lockedVaults` names each such vault; a
+trusted vault whose file is not on the host, or a team vault whose team admin no longer allows trust,
+is left out. While it needs an unlock:
+
+- the phone shows the host's chats paused, with a banner ("<host> needs an unlock at the computer"),
+  and turns New chat off;
+- `chat.start` is answered `needs_unlock`, whatever the phone shows;
+- a message to an existing chat is taken as at the desktop: a chat that reaches a locked vault waits.
+
+When a vault opens or locks, the host sends `host.changed`.
+
+### Plan needed
+
+Pairing is part of the Pro and Team plans. When the account's plan ends, its pairings stop working
+and are kept: the relay refuses the link (`403`, `4403`) and keeps retrying slowly, and the host
+answers `plan_needed` to any request that still reaches it. On renewal the same pairings work again;
+nothing is paired again. A Free account never gets as far as pairing: the host refuses to show a
+code.
+
+The phone shows its plan sheet for either signal: plain text saying chats on the phone are part of
+Pro and Team, with no link, button or price to buy (App Store rules). Its Chats row stays visible on
+Free.
+
+### Several hosts
+
+A phone paired to several hosts keeps one relay link and one session per host. For the host list it
+asks each host it reaches for `host.summary`, and shows the questions from all of them in one Needs
+you section on top, each with its host's name. An answer goes back on the link of the host that
+asked, with that host's `call` and `offer`. A host that is away shows its name and last seen time
+only.
 
 ## Answering a question
 

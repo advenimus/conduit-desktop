@@ -7,6 +7,7 @@
 
 import { app } from 'electron';
 import { randomBytes, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import { writeAction } from '../services/action-log/action-sink.js';
 import { appSavedChatsTap } from '../services/chats/app-saved-chats.js';
 import type { ChatEvent } from '../services/chats/chat-events.js';
@@ -23,6 +24,11 @@ import { vaultNameOf } from '../services/vault-name.js';
 import { appChatDeps } from './chats.js';
 import { computerName, pairingLinks, pairingRelayBase } from './pairing-parts.js';
 import { createRemoteChats } from './remote-chats.js';
+import { readSettings } from './settings.js';
+import { teamTrust } from './team-trust-ipc.js';
+import { trustedVaults } from './vault-trust.js';
+import { hostUnlockState, type HostUnlockState } from '../services/remote/host-state.js';
+import { pairingPlanCheck } from '../services/remote/pairing-plan.js';
 
 /** Events that change a chat's row in the list: it started, asks, stopped, or moved. */
 const LIST_EVENTS: ReadonlySet<ChatEvent['type']> = new Set([
@@ -69,20 +75,43 @@ async function serverStatus(linkIds: readonly string[]): Promise<ReadonlyMap<str
   return status;
 }
 
+/** Whether a trusted vault here is locked, and which: the phone's "host needs unlock". */
+function appHostState(state: AppState): HostUnlockState {
+  return hostUnlockState({
+    records: trustedVaults(),
+    fileExists: (p) => fs.existsSync(p),
+    isOpen: (id) => {
+      const open = state.openVaults.get(id);
+      return open !== null && isUsable(open);
+    },
+    teamTrustAllowed: (id) => teamTrust().allowed(id),
+    teamVaultName: (id) => state.openVaults.get(id)?.name ?? null,
+  });
+}
+
 export function registerRemoteLinks(): void {
   const state = AppState.getInstance();
   const auth = state.authService;
   const base = pairingRelayBase();
   const tap = appSavedChatsTap();
   const account = () => auth.getAuthState().user?.id ?? null;
+  const openVaultList = () => state.openVaults.list().filter(isUsable).map((open) => ({ id: open.id, name: vaultNameOf(open) }));
+  const hostState = () => appHostState(state);
+  const plan = pairingPlanCheck({
+    auth: () => auth.getAuthState(),
+    rpc: (fn, args) => auth.getDb().rpc(fn, args),
+    settings: readSettings,
+    now: () => Date.now(),
+  });
   const chats = createRemoteChats({
     chat: appChatDeps(),
     questions: () => state.approvalQueue.listPending(),
     answer: (requestId, answer) => state.approvalQueue.answer(requestId, answer),
     callKey: randomBytes(CALL_KEY_BYTES),
     hostName: computerName,
-    openVaults: () => state.openVaults.list().filter(isUsable).map((open) => ({ id: open.id, name: vaultNameOf(open) })),
+    openVaults: openVaultList,
     onSaved: tap.onSaved,
+    hostState,
   });
   const notes = createLastUsedNotes({
     now: () => Date.now(),
@@ -112,6 +141,7 @@ export function registerRemoteLinks(): void {
         onPeer: events.onPeer,
       }),
     chats,
+    pairingAllowed: () => plan.allowed(),
     log: (entry) => writeAction(remoteActionRecord(entry, { id: randomUUID(), userId: account() })),
     now: () => Date.now(),
   });
@@ -129,6 +159,19 @@ export function registerRemoteLinks(): void {
     if (LIST_EVENTS.has(event.type)) changedSoon();
   });
   onQuestionsChanged(changedSoon);
+
+  let hostSeen = JSON.stringify([hostState(), openVaultList()]);
+  let hostTimer: ReturnType<typeof setTimeout> | null = null;
+  state.openVaults.onChange(() => {
+    if (hostTimer) return;
+    hostTimer = setTimeout(() => {
+      hostTimer = null;
+      const now = JSON.stringify([hostState(), openVaultList()]);
+      if (now === hostSeen) return;
+      hostSeen = now;
+      hostLinks.hostChanged();
+    }, CHANGED_AFTER_MS);
+  });
 
   auth.onStateChange(() => void hostLinks.sync());
   app.on('will-quit', () => hostLinks.stop());

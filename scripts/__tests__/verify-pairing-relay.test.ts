@@ -69,14 +69,14 @@ describe('the pairing suite', () => {
       ['approve-from-the-remote', true],
       ['first-answer-wins', true],
       ['reveal-goes-to-the-agent', true],
+      ['host-needs-unlock-after-restart', true],
+      ['host-off-shows-last-seen', true],
+      ['free-plan-cannot-pair', true],
+      ['lapsed-plan-stops-and-resumes', true],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
       'rewind-from-the-remote',
-      'host-needs-unlock-after-restart',
-      'host-off-shows-last-seen',
       'push-says-nothing-about-the-work',
-      'free-plan-cannot-pair',
-      'lapsed-plan-stops-and-resumes',
       'scheduled-chats-from-the-remote',
     ]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
@@ -175,7 +175,7 @@ describe('the stand-in phone on its chat link', () => {
     const relayHost = await track(connectStandInRemote(url, { ...target, role: 'host' }));
     const host = new HostLink(
       { linkId: target.link, hostId: target.host, hostPrivate: hostKey.privateKey, hostPublic: hostKey.publicKey, phonePublic: phoneKey.publicKey, linkSecret, remoteName: 'Stand-in', pairedAt: 0 },
-      { chats, send: (frames) => frames.forEach((f) => relayHost.send(f)), log: () => {}, signedIn: () => true, now: Date.now },
+      { chats, send: (frames) => frames.forEach((f) => relayHost.send(f)), log: () => {}, signedIn: () => true, planAllows: async () => true, now: Date.now },
     );
     let pumping = true;
     cleanups.push(async () => void (pumping = false));

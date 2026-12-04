@@ -17,6 +17,11 @@ export async function pairingAllowed(ctx: Ctx, uid: string): Promise<boolean> {
   return features?.[PAIRING_FEATURE] === true;
 }
 
+/** The host's own check, asked before it serves a paired phone: the same rule the relay applies. */
+export async function pairingAllowedRpc(ctx: Ctx): Promise<{ allowed: boolean }> {
+  return { allowed: await pairingAllowed(ctx, ctx.requireUid()) };
+}
+
 /**
  * What the relay may connect for the caller: whether their plan includes pairing, and the links it
  * may route (active pairings, and pending ones whose code has not expired). Pairings outlive a lapsed

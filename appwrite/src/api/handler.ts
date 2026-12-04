@@ -7,7 +7,7 @@ import { submitFingerprint } from './rpc/fingerprint.ts';
 import { teamMembersWithEmail, upsertVaultEntryVersioned } from './rpc/team.ts';
 import { setTeamAgentTrust } from './rpc/team-agent-trust.ts';
 import { scheduledRunsAllowed } from './rpc/scheduled-plan.ts';
-import { relayAccess } from './rpc/relay-access.ts';
+import { pairingAllowedRpc, relayAccess } from './rpc/relay-access.ts';
 import { pairingCancel, pairingConfirm, pairingRemove, pairingStart, pairingTouch } from './rpc/pairing.ts';
 import { type FileStore, Storage, type StorageRequest } from './storage.ts';
 import type { Store } from './store.ts';
@@ -52,6 +52,7 @@ const RPCS: Record<string, Rpc> = {
   set_team_agent_trust: (ctx, a, fx) => setTeamAgentTrust(ctx, new Engine(ctx.definer(), fx), a),
   scheduled_runs_allowed: (ctx) => scheduledRunsAllowed(ctx),
   relay_access: (ctx) => relayAccess(ctx),
+  pairing_allowed: (ctx) => pairingAllowedRpc(ctx),
   pairing_start: (ctx, a, fx) => pairingStart(ctx, new Engine(ctx.definer(), fx), a),
   pairing_confirm: (ctx, a, fx) => pairingConfirm(ctx, new Engine(ctx.definer(), fx), a),
   pairing_cancel: (ctx, a, fx) => pairingCancel(ctx, new Engine(ctx.definer(), fx), a),

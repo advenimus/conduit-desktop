@@ -24,6 +24,8 @@ export interface Member {
 export const CLOSE_REPLACED = 4409;
 export const CLOSE_SLOW_READER = 1013;
 export const HANDSHAKE_START = 1;
+/** How many links' "host last seen" times the relay keeps, the oldest going first. */
+export const HOST_SEEN_MAX = 10_000;
 
 export type Forwarded = 'sent' | 'no-peer' | 'limited';
 
@@ -55,6 +57,8 @@ export class Hub {
   private perUser = new Map<string, number>();
   private sockets = 0;
   private waitingOn = new Map<Member, { sender: Member; timer: { cancel(): void } }>();
+  /** When each link's host last left, in memory only, so a phone that joins later can say when it was last seen. */
+  private hostLeftAt = new Map<string, number>();
 
   private readonly opts: HubOptions;
 
@@ -94,9 +98,12 @@ export class Hub {
     this.sockets += 1;
     this.perUser.set(member.userId, this.socketsOf(member.userId) + 1);
     const peer = link[peerOf(member.role)];
+    if (member.role === 'host') this.hostLeftAt.delete(key);
     if (peer) {
       peer.port.send(control({ type: 'peer', state: 'up' }));
       member.port.send(control({ type: 'peer', state: 'up' }));
+    } else if (member.role === 'remote') {
+      member.port.send(control({ type: 'peer', state: 'down', lastSeenAt: this.hostLeftAt.get(key) ?? null }));
     }
   }
 
@@ -107,8 +114,15 @@ export class Hub {
     if (!link || link[member.role] !== member) return;
     this.detach(member, link);
     const peer = link[peerOf(member.role)];
-    if (peer) peer.port.send(control({ type: 'peer', state: 'down' }));
+    if (member.role === 'host') this.noteHostLeft(key);
+    if (peer) peer.port.send(control(member.role === 'host' ? { type: 'peer', state: 'down', lastSeenAt: this.hostLeftAt.get(key) } : { type: 'peer', state: 'down' }));
     else this.links.delete(key);
+  }
+
+  /** The host's time was taken out when it joined, so it goes in as the newest. */
+  private noteHostLeft(key: string): void {
+    this.hostLeftAt.set(key, this.opts.now());
+    if (this.hostLeftAt.size > HOST_SEEN_MAX) this.hostLeftAt.delete(this.hostLeftAt.keys().next().value as string);
   }
 
   private detach(member: Member, link: Link): void {

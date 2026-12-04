@@ -21,6 +21,7 @@ import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, repl
 import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
 import { approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
+import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
 
 const NOTHING_WITHIN_MS = 500;
 const SESSION_CLOSE = 4401;
@@ -146,11 +147,7 @@ async function relayRechecksAnExpiredSession(ctx) {
 
 const PENDING = [
   ['rewind-from-the-remote', 'A rewind from the remote is applied like one at the host', 'needs rewind from the phone'],
-  ['host-needs-unlock-after-restart', 'After a restart the host reports it needs an unlock until someone unlocks it there', 'needs the host states on the remote link'],
-  ['host-off-shows-last-seen', 'With the host off the remote gets only its name and when it was last seen, and no chat history', 'needs the host states on the remote link'],
   ['push-says-nothing-about-the-work', 'The host sends only the three fixed push messages, which name no host, chat or work', 'needs push for the phone'],
-  ['free-plan-cannot-pair', 'Pairing is refused on the Free plan', 'needs the paid gate for pairing'],
-  ['lapsed-plan-stops-and-resumes', 'When the paid plan ends the pairing stops but is kept, and works again on renewal', 'needs the paid gate for pairing'],
   ['scheduled-chats-from-the-remote', 'The remote lists scheduled chats, pauses, resumes and runs one now, and cannot create or change a schedule', 'needs scheduled chats on the phone'],
 ];
 
@@ -253,6 +250,30 @@ export default {
       title: 'A reveal approved from the remote needs Face ID or the passcode, goes to the agent, and no password ever reaches the remote',
       needsBackend: true,
       run: revealGoesToTheAgent,
+    },
+    {
+      id: 'host-needs-unlock-after-restart',
+      title: 'After a restart the host reports it needs an unlock, naming the locked trusted vault and refusing New chat, until someone unlocks it there',
+      needsBackend: true,
+      run: hostNeedsUnlockAfterRestart,
+    },
+    {
+      id: 'host-off-shows-last-seen',
+      title: 'With the host off the remote hears only that it is away and when the relay last saw it',
+      needsBackend: true,
+      run: hostOffShowsLastSeen,
+    },
+    {
+      id: 'free-plan-cannot-pair',
+      title: 'Pairing is refused on the Free plan, with plain words and no buy link',
+      needsBackend: true,
+      run: freePlanCannotPair,
+    },
+    {
+      id: 'lapsed-plan-stops-and-resumes',
+      title: 'When the paid plan ends the pairing stops but is kept, and works again on renewal',
+      needsBackend: true,
+      run: lapsedPlanStopsAndResumes,
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

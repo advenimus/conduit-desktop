@@ -9,6 +9,11 @@ never parses, logs or keeps a frame body, and it holds no key of its own.
 It is one small Node process (Node 22.18 or later, `ws` as its only dependency) that runs as one more
 container beside the backend, behind the same proxy. It keeps who is connected in memory only.
 
+That memory includes when each link's host last left, so a phone that joins while its host is away
+can show when the host was last seen. It is kept for the latest 10,000 links, in memory only: never
+stored, never logged, and gone when the relay restarts (`lastSeenAt` is then `null` until the host
+comes and goes again).
+
 ## What the relay checks
 
 | When | Check | Answer if it fails |
@@ -51,6 +56,7 @@ Text messages are control messages, JSON:
 |---|---|---|
 | Relay | `{"type":"session","expiresAt":<ms>}` | Sent on open and after each accepted refresh: when the current session runs out |
 | Relay | `{"type":"peer","state":"up"\|"down"}` | The other side of the link joined or left |
+| Relay, to a remote | `{"type":"peer","state":"down","lastSeenAt":<ms>\|null}` | The host is not on the link: sent when the remote joins while the host is away, and when the host leaves. `lastSeenAt` is when the relay last saw that link's host leave (below) |
 | Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh could not be checked now (backend trouble, or one came less than `RELAY_REFRESH_INTERVAL_MS` after the last); send it again after that long |
 | Client | `{"type":"refresh","jwt":"<jwt>"}` | A fresh JWT for the same user; must arrive before the current one expires |
 

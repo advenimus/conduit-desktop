@@ -32,11 +32,11 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 | `first-answer-wins` | runs | Deny at the host first: the phone's answer and fetch get "Already answered" and the Deny stands. Deny with a note on the phone first: the host's answer is refused as already answered and the agent gets the phone's note. |
 | `reveal-goes-to-the-agent` | runs | A credential reveal shows on the phone as always-ask with a 2 minute offer; Once without `verified` is refused (`not_verified`); fetched again with `question.get` (same call, fresh offer) and allowed with `verified: biometry`, the value goes to the agent and no message the phone got holds it. |
 | `rewind-from-the-remote` | pending | A remote rewind works like one at the host. |
-| `host-needs-unlock-after-restart` | pending | After a restart the host says it needs an unlock. |
-| `host-off-shows-last-seen` | pending | A host that is off shows only its name and last seen. |
+| `host-needs-unlock-after-restart` | runs | With a trusted vault and a paired phone, the host needs no unlock; after a restart with the start unlock skipped, `host.info` and `host.summary` say it needs an unlock and name the vault, a new chat from the phone is refused with `needs_unlock`, and the chats still list; unlocking at the host sends `host.changed` and it needs no unlock. |
+| `host-off-shows-last-seen` | runs | The host quits: the phone on the link hears `peer` `down` with the time the relay last saw it, and a phone joining later hears the same, from the relay's memory. |
 | `push-says-nothing-about-the-work` | pending | Only the three fixed push messages, naming nothing. |
-| `free-plan-cannot-pair` | pending | Pairing is refused on Free. |
-| `lapsed-plan-stops-and-resumes` | pending | A lapsed plan stops pairings, renewal brings them back. |
+| `free-plan-cannot-pair` | runs | On Free, Pair a remote fails with "Pairing a phone is part of Pro and Team." and no link, price or buy wording; no pairing row and no link keys. |
+| `lapsed-plan-stops-and-resumes` | runs | With the relay re-checking every 2 s, setting the account to Free closes the phone's open link with 4403, a new connect gets 403 and the host leaves the relay; the pairing row and the host's link keys stay. Back on Pro the host joins again by itself and the same pairing reaches its chats. |
 | `scheduled-chats-from-the-remote` | pending | List, pause, resume, run now; no creating or changing. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change

@@ -17,7 +17,7 @@ import { linkUrl } from './pairing-remote.mjs';
 
 const jsQR = jsqr.default ?? jsqr;
 const PAIR_DIALOG = '[data-cv-pair-remote]';
-const HOST_VAULT_PASSWORD = 'Correct-Horse-9';
+export const HOST_VAULT_PASSWORD = 'Correct-Horse-9';
 
 /** The real relay for one scenario, stopped when the scenario ends (and at run cleanup). */
 export async function startScenarioRelay(ctx, env = {}) {

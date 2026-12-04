@@ -1,6 +1,6 @@
 /** A vault's name as the user sees it, the same in the window, the approval questions and the agent tools. */
 
-const TEAM_VAULT_NAME = 'Team vault';
+export const TEAM_VAULT_NAME = 'Team vault';
 const PERSONAL_VAULT_NAME = 'Vault';
 
 /** A personal vault has no stored name: its file's base name without ".conduit". */

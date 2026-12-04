@@ -62,6 +62,7 @@ Where the old rules live now:
 | `set_team_agent_trust` | `rpc/team-agent-trust.ts` |
 | `scheduled_runs_allowed` | `rpc/scheduled-plan.ts` |
 | `relay_access` (new, for the relay service) | `rpc/relay-access.ts` |
+| `pairing_allowed` (new, for the desktop host) | `rpc/relay-access.ts` |
 | `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove`, `pairing_touch` (new, for pairing a phone) | `rpc/pairing.ts` |
 | Minimum app version helpers (`app_version_ok` and friends) | `rpc/versions.ts` |
 | `storage.objects` policies | `storage.ts` |
@@ -343,7 +344,7 @@ Notes:
 - `-1` = unlimited for numeric limits
 - `mcp_daily_quota` is retired. It stays `-1` on every tier because MCP builds before the removal cap at 50/day when the key is missing
 - `scheduled_chats_enabled` gates scheduled chat runs through `scheduled_runs_allowed`; a tier without the key refuses, so production's tier rows need it (Free false, Pro and Team true) before a desktop release with scheduled chats
-- `pairing_enabled` gates phones paired to a desktop: the relay service asks `relay_access` on connect and on its re-checks, and a tier without the key refuses, so production's tier rows need it (Free false, Pro and Team true) before the relay goes live
+- `pairing_enabled` gates phones paired to a desktop: the relay service asks `relay_access` on connect and on its re-checks, the desktop asks `pairing_allowed` before it serves them, and a tier without the key refuses, so production's tier rows need it (Free false, Pro and Team true) before the relay goes live
 - `cloud_sync_enabled` means whole-file **cloud backup**. The name is kept for older clients; it does not gate multi-device sync
 - `vault_max_open_devices`: how many devices may have one personal vault open (unlocked) at once. Free is `1`. Setting Free to `-1` turns enforcement off without a client release. Team members always get `-1` server-side (`is_team_member`)
 - `account_max_active_devices` (plan enforcement, `docs/PLAN_ENFORCEMENT.md` 2.4): devices with any personal vault open at once, per account. `-1` means no cap; a missing key uses `app_config.account_max_active_devices_fallback` (5). Team vaults do not count. The desktop reads it for display only
@@ -587,6 +588,7 @@ delete an expired lock.
 | `set_team_agent_trust(p_team_id, p_allowed)` | A team admin allows or blocks agent trust for the team's vaults; each change goes to the team audit log |
 | `scheduled_runs_allowed()` | `{ allowed }`: whether the caller's plan runs scheduled chats (a team member, or a tier with `scheduled_chats_enabled`). The desktop asks before each run |
 | `relay_access()` | `{ pairing_allowed, links: [{ id, host_id }] }`: whether the caller's plan includes pairing (a team member, or a tier with `pairing_enabled`), and the links the relay may route (active pairings and pending ones whose code has not expired). Called by the relay with the user's own JWT (`docs/RELAY.md`) |
+| `pairing_allowed()` | `{ allowed }`: whether the caller's plan includes pairing, by the rule `relay_access` uses. The desktop asks before it serves its paired phones (at most once a minute), so a lapsed plan stops them there too |
 | `pairing_start(p_host_id, p_host_name)` | `{ id, host_id, expires_at, server_now }`: a pending pairing for the caller, lapsing 5 minutes from the server's clock; ends that host's earlier pending pairing. Refused (`42501`) without pairing in the plan |
 | `pairing_confirm(p_id, p_remote_name)` | `{ id, status }`: the caller's own pending pairing becomes active; refused (`P0001`) once the code has expired |
 | `pairing_cancel(p_id)` | `{ id, status }`: the caller's own pending pairing ends |

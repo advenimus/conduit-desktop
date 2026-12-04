@@ -13,6 +13,8 @@ export interface TierCapabilities {
   readonly shared_vaults: boolean;
   /** Scheduled chats run (Pro and Team); the server's `scheduled_runs_allowed` decides each run. */
   readonly scheduled_chats_enabled: boolean;
+  /** Paired phones are served (Pro and Team); the server's `pairing_allowed` decides. */
+  readonly pairing_enabled: boolean;
   readonly tier_name: string;
   readonly tier_display_name: string;
   readonly is_team_member: boolean;
@@ -42,6 +44,7 @@ export const NO_PROFILE_CAPABILITIES: TierCapabilities = Object.freeze({
   cloud_sync_enabled: false,
   shared_vaults: false,
   scheduled_chats_enabled: false,
+  pairing_enabled: false,
   tier_name: 'free',
   tier_display_name: 'Free',
   is_team_member: false,
@@ -66,6 +69,7 @@ export function buildTierCapabilities(profile: TierProfileLike): TierCapabilitie
     cloud_sync_enabled: !!features.cloud_sync_enabled,
     shared_vaults: !!features.shared_vaults,
     scheduled_chats_enabled: features.scheduled_chats_enabled === true,
+    pairing_enabled: features.pairing_enabled === true,
     tier_name: profile.tier?.name ?? 'free',
     tier_display_name: profile.tier?.display_name ?? 'Free',
     is_team_member: profile.is_team_member,

@@ -12,6 +12,7 @@ import type { LinkRecord } from '../pairing/host-pairing.js';
 import type { LinkStore } from '../pairing/link-store.js';
 import { HostLink, type RemoteActionEntry } from './host-link.js';
 import type { RemoteChats } from './remote-chats.js';
+import { createPairingGate } from './pairing-gate.js';
 
 export interface RelayEvents {
   onFrame(frame: Buffer): void;
@@ -38,6 +39,8 @@ export interface HostLinksDeps {
   /** These links were removed on the server and dropped here, keys and all. */
   onDropped?(linkIds: readonly string[]): void;
   openRelay(opts: { hostId: string; linkId: string; events: RelayEvents }): RelayHandle;
+  /** The signed-in account's plan includes pairing: the server's answer, else the plan last read from it. */
+  pairingAllowed(): Promise<boolean>;
   chats: RemoteChats;
   log(entry: RemoteActionEntry): void;
   now(): number;
@@ -48,6 +51,8 @@ export interface HostLinks {
   sync(): Promise<void>;
   /** Tells every open session the chat list changed. */
   changed(): void;
+  /** Tells every open session the host changed: a vault opened or locked here. */
+  hostChanged(): void;
   stop(): void;
 }
 
@@ -58,6 +63,8 @@ interface Running {
 
 /** The relay said this link is gone (removed) or held by another connection of this host: not opened again this run. */
 const FINAL_STOPS: ReadonlySet<string | undefined> = new Set(['link', 'replaced']);
+/** The relay refused the account's plan: the host asks the plan again rather than trust its last answer. */
+const PLAN_REFUSED = 'plan';
 
 /** Links the server removed or no longer has. Nothing is removed when the server could not say. */
 function removedOnServer(kept: readonly LinkRecord[], status: ReadonlyMap<string, string> | null): LinkRecord[] {
@@ -73,6 +80,13 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
   const running = new Map<string, Running>();
   const ended = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
+  const plan = createPairingGate({
+    ask: () => deps.pairingAllowed(),
+    now: deps.now,
+    onLapsed: () => {
+      for (const { host } of running.values()) host.stopWatches();
+    },
+  });
 
   function close(linkId: string): void {
     running.get(linkId)?.relay.stop();
@@ -90,6 +104,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
       send: (frames) => frames.forEach((f) => holder.relay?.send(f)),
       log: deps.log,
       signedIn: () => deps.account() === owner,
+      planAllows: () => plan.allows(),
       now: deps.now,
       onUsed: () => deps.used?.(link.linkId),
     });
@@ -104,6 +119,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
         },
         onState: (state, detail) => {
           if (state !== 'open') host.drop();
+          if (detail === PLAN_REFUSED) plan.forget();
           if (state === 'stopped' && FINAL_STOPS.has(detail)) {
             ended.add(link.linkId);
             if (running.get(link.linkId)?.relay === holder.relay) close(link.linkId);
@@ -125,6 +141,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
     if (now !== account) {
       closeAll();
       ended.clear();
+      plan.forget();
       account = now;
     }
     if (now === null) return;
@@ -161,7 +178,12 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
   return {
     sync,
     changed() {
+      if (plan.lapsed()) return;
       for (const { host } of running.values()) host.changed();
+    },
+    hostChanged() {
+      if (plan.lapsed()) return;
+      for (const { host } of running.values()) host.hostChanged();
     },
     stop() {
       closeAll();

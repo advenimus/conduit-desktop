@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { generateKeyPair } from '../../pairing/noise.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import { HostLink, type RemoteActionEntry } from '../host-link.js';
-import { RemoteChatNotFound, type RemoteChats, type RemoteChatWatch } from '../remote-chats.js';
+import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChats, type RemoteChatWatch } from '../remote-chats.js';
 import { pairedLink, RemotePhone } from './remote-phone.js';
 
 const PAGE = { chatId: 'c1', provider: 'codex' as const, total: 2, from: 0, events: [], live: true, running: false };
 
 function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeof vi.fn> } {
   return {
+    summary: vi.fn(async () => ({ hostName: 'Desk', needsUnlock: false, lockedVaults: [], needsYou: [] })),
     info: vi.fn(async () => ({ hostName: 'Desk', newChat: { providers: ['claude', 'codex'], approvalMode: 'ask', vaults: [] } })),
     list: vi.fn(async () => ({ chats: [], needsYou: [] })),
     read: vi.fn(async () => PAGE),
@@ -21,18 +22,19 @@ function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeo
   } as never;
 }
 
-function world(opts: { signedIn?: boolean } = {}) {
+function world(opts: { signedIn?: boolean; plan?: boolean } = {}) {
   const { link, phoneKey } = pairedLink();
   const chats = fakeChats();
   const sent: Buffer[] = [];
   const logged: RemoteActionEntry[] = [];
-  const state = { signedIn: opts.signedIn ?? true };
+  const state = { signedIn: opts.signedIn ?? true, plan: opts.plan ?? true };
   let clock = 1000;
   const host = new HostLink(link, {
     chats,
     send: (frames) => sent.push(...frames),
     log: (entry) => logged.push(entry),
     signedIn: () => state.signedIn,
+    planAllows: async () => state.plan,
     now: () => (clock += 5),
   });
   const phone = new RemotePhone(link, phoneKey);
@@ -189,7 +191,7 @@ describe("the host's side of a paired phone's chat link", () => {
     const w = world();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await w.connect();
-    const failing = new HostLink(w.link, { chats: w.chats, send: (f) => w.sent.push(...f), log: () => { throw new TypeError('disk'); }, signedIn: () => true, now: () => 1 });
+    const failing = new HostLink(w.link, { chats: w.chats, send: (f) => w.sent.push(...f), log: () => { throw new TypeError('disk'); }, signedIn: () => true, planAllows: async () => true, now: () => 1 });
     await failing.receive(w.phone.hello());
     w.phone.answer(w.take()[0]);
     const req = w.phone.request('chats.list', undefined, 'q');
@@ -337,6 +339,7 @@ describe('watching a chat from the phone', () => {
     w.chats.watch.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve(late.watch))));
     const req = w.phone.request('chat.watch', { chatId: 'c1', from: 0 });
     const pending = w.host.receive(req.frames[0]);
+    await vi.waitFor(() => expect(w.chats.watch).toHaveBeenCalled());
     w.host.drop();
     release();
     await pending;
@@ -402,7 +405,7 @@ describe('answering a question from the paired phone', () => {
     const w = world();
     const chats = w.chats;
     chats.list.mockResolvedValue({ chats: [], needsYou: [QUESTION] });
-    const host = new HostLink(w.link, { chats, send: (f) => w.sent.push(...f), log: () => {}, signedIn: () => true, now: () => clock });
+    const host = new HostLink(w.link, { chats, send: (f) => w.sent.push(...f), log: () => {}, signedIn: () => true, planAllows: async () => true, now: () => clock });
     await host.receive(w.phone.hello());
     w.phone.answer(w.take()[0]);
     const send = async (t: string, args?: Record<string, unknown>) => {
@@ -481,5 +484,89 @@ describe('answering a question from the paired phone', () => {
     expect(await w.ask('question.get', { requestId: 'q-1' })).toMatchObject([{ ok: false, error: { code: 'refused' } }]);
     expect(w.chats.answer).not.toHaveBeenCalled();
     expect(w.chats.question).not.toHaveBeenCalled();
+  });
+});
+
+describe('host states and several hosts on the phone', () => {
+  it('sums up the host with each waiting question offered for an answer, as the list offers it', async () => {
+    const w = world();
+    w.chats.summary.mockResolvedValue({ hostName: 'Desk', needsUnlock: true, lockedVaults: [{ id: 'v2', name: 'Home' }], needsYou: [QUESTION, ALWAYS] });
+    await w.connect();
+    const [reply] = await w.ask('host.summary', undefined, 's');
+    expect(reply).toEqual({
+      v: 1,
+      re: 's',
+      ok: true,
+      result: {
+        hostName: 'Desk',
+        needsUnlock: true,
+        lockedVaults: [{ id: 'v2', name: 'Home' }],
+        needsYou: [
+          { ...QUESTION, offer: { id: expect.any(String), expiresInMs: 600_000 } },
+          { ...ALWAYS, offer: { id: expect.any(String), expiresInMs: 120_000 } },
+        ],
+      },
+    });
+    const offer = (reply as { result: { needsYou: { offer: { id: string } }[] } }).result.needsYou[0].offer.id;
+    const answered = await w.ask('question.answer', { requestId: 'q-1', call: 'tag-1', offer, choice: 'once' }, 'a');
+    expect(answered).toEqual([{ v: 1, re: 'a', ok: true, result: {} }]);
+    expect(w.logged.map((e) => [e.request, e.result])).toEqual([['host.summary', 'ran'], ['question.answer', 'ran']]);
+  });
+
+  it('answers a new chat refused while the host needs an unlock with its own code, so the phone can say so', async () => {
+    const w = world();
+    w.chats.start.mockRejectedValueOnce(new RemoteNeedsUnlock());
+    await w.connect();
+    expect(await w.ask('chat.start', { provider: 'claude', text: 'go' }, 'n')).toEqual([
+      { v: 1, re: 'n', ok: false, error: { code: 'needs_unlock', message: 'This computer needs an unlock. Unlock its trusted vaults there to start a chat.' } },
+    ]);
+    expect(w.logged.at(-1)).toMatchObject({ request: 'chat.start', result: 'refused', errorCode: 'NEEDS_UNLOCK' });
+  });
+
+  it('tells an open session when the host changed, such as a vault unlocked there', async () => {
+    const w = world();
+    w.host.hostChanged();
+    expect(w.take()).toEqual([]);
+    await w.connect();
+    w.host.hostChanged();
+    expect(w.phone.read(w.take())).toEqual([{ v: 1, t: 'host.changed' }]);
+  });
+});
+
+describe('the paid gate on the host', () => {
+  const PLAN_NEEDED = { code: 'plan_needed', message: 'Reaching this computer from a phone is part of the Pro and Team plans.' };
+
+  it('serves no request of a pairing whose plan lapsed, with a code the phone shows its plan sheet for, and calls nothing', async () => {
+    const w = world({ plan: false });
+    await w.connect();
+    for (const [t, args] of [['host.info'], ['host.summary'], ['chats.list'], ['chat.read', { chatId: 'c1' }], ['chat.send', { chatId: 'c1', text: 'hi' }], ['chat.start', { provider: 'claude', text: 'go' }], ['chat.watch', { chatId: 'c1', from: 0 }], ['question.get', { requestId: 'q-1' }]] as const) {
+      expect(await w.ask(t, args, 'x')).toEqual([{ v: 1, re: 'x', ok: false, error: PLAN_NEEDED }]);
+    }
+    for (const fn of Object.values(w.chats)) expect(fn).not.toHaveBeenCalled();
+    expect(new Set(w.logged.map((e) => `${e.result}:${e.errorCode}`))).toEqual(new Set(['refused:PLAN_NEEDED']));
+  });
+
+  it('serves the same pairing again once the plan is renewed, with nothing to pair again', async () => {
+    const w = world({ plan: false });
+    await w.connect();
+    expect(await w.ask('chats.list', undefined, 'a')).toMatchObject([{ ok: false, error: { code: 'plan_needed' } }]);
+    w.state.plan = true;
+    expect(await w.ask('chats.list', undefined, 'b')).toEqual([{ v: 1, re: 'b', ok: true, result: { chats: [], needsYou: [] } }]);
+  });
+
+  it('refuses a message sent again after a lapse under an id first refused, and acts on it under a new id after renewal', async () => {
+    const w = world({ plan: false });
+    await w.connect();
+    await w.ask('chat.send', { chatId: 'c1', text: 'hi' }, 'same');
+    w.state.plan = true;
+    expect(await w.ask('chat.send', { chatId: 'c1', text: 'hi' }, 'same')).toMatchObject([{ ok: false, error: { code: 'plan_needed' } }]);
+    expect(await w.ask('chat.send', { chatId: 'c1', text: 'hi' }, 'new')).toMatchObject([{ ok: true }]);
+    expect(w.chats.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the sign-in first: signed out at the host is refused as before, whatever the plan', async () => {
+    const w = world({ signedIn: false, plan: false });
+    await w.connect();
+    expect(await w.ask('chats.list')).toMatchObject([{ ok: false, error: { code: 'refused' } }]);
   });
 });

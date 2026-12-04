@@ -145,6 +145,11 @@ export const securityParts = [
   'relay/src/revoked-links.ts',
   'electron/services/remote/remotes.ts',
   'electron/services/remote/last-used.ts',
+  'electron/services/remote/host-state.ts',
+  'electron/services/remote/pairing-gate.ts',
+  'electron/services/remote/pairing-plan.ts',
+  'electron/services/auth/plan-feature.ts',
+  'electron/services/auth/plan-feature-check.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

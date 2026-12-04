@@ -114,4 +114,9 @@ describe('fetching and answering a waiting question from a paired phone', () => 
       expect(bad({ verified })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say how the answer was confirmed.' } });
     }
   });
+
+  it('reads the summary a phone with several hosts asks each one for, taking no arguments', () => {
+    expect(parseRemoteRequest(req('host.summary'))).toEqual({ ok: true, request: { id: 'r-1', t: 'host.summary' } });
+    expect(parseRemoteRequest(req('host.summary', { chatId: 'c1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'host.summary' } });
+  });
 });

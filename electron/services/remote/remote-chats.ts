@@ -8,6 +8,7 @@
 import type { Answer, AnswerResult } from '../approval-queue.js';
 import type { ChatEvent, ChatProvider } from '../chats/chat-events.js';
 import type { RemoteChatStart } from './remote-request.js';
+import type { HostUnlockState } from './host-state.js';
 
 export type RemoteChatActivity = 'needs_you' | 'running' | 'paused' | 'idle';
 
@@ -59,7 +60,7 @@ export interface RemoteChatPage {
   readonly running: boolean;
 }
 
-export interface RemoteHostInfo {
+export interface RemoteHostInfo extends HostUnlockState {
   readonly hostName: string;
   readonly newChat: {
     readonly providers: readonly ChatProvider[];
@@ -68,6 +69,12 @@ export interface RemoteHostInfo {
     /** The vaults a new chat can be limited to: those open now. */
     readonly vaults: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   };
+}
+
+/** What a phone with several hosts asks each one for, to build its Needs you section across them. */
+export interface RemoteHostSummary extends HostUnlockState {
+  readonly hostName: string;
+  readonly needsYou: readonly RemoteQuestion[];
 }
 
 export interface RemoteChatWatch {
@@ -86,8 +93,17 @@ export class RemoteChatNotFound extends Error {
   }
 }
 
+/** A new chat while the host needs an unlock: chats would wait on its locked trusted vaults. */
+export class RemoteNeedsUnlock extends Error {
+  constructor() {
+    super('This computer needs an unlock. Unlock its trusted vaults there to start a chat.');
+    this.name = 'RemoteNeedsUnlock';
+  }
+}
+
 export interface RemoteChats {
   info(): Promise<RemoteHostInfo>;
+  summary(): Promise<RemoteHostSummary>;
   list(): Promise<RemoteChatList>;
   /** Up to `limit` events ending before `before` (null: the end). */
   read(chatId: string, before: number | null, limit: number): Promise<RemoteChatPage>;

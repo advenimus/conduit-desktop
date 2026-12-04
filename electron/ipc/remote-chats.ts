@@ -14,8 +14,10 @@ import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import type { Answer, AnswerResult, Question } from '../services/approval-queue.js';
 import { callTagOf } from '../services/remote/remote-approvals.js';
+import type { HostUnlockState } from '../services/remote/host-state.js';
 import {
   RemoteChatNotFound,
+  RemoteNeedsUnlock,
   type RemoteChatActivity,
   type RemoteChats,
   type RemoteChatWatch,
@@ -37,6 +39,8 @@ export interface RemoteChatsDeps {
   openVaults(): ReadonlyArray<{ id: string; name: string }>;
   /** Each event as it is handed to the saved chats. */
   onSaved(listener: SavedEventListener): () => void;
+  /** Whether a trusted vault here is locked, and which. */
+  hostState(): HostUnlockState;
 }
 
 const WITHHELD = '[not shown: could not be checked for secrets]';
@@ -91,6 +95,15 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     return chats.some((c) => c.chatId === id) ? q : null;
   }
 
+  /** The questions waiting that the account sees; the saved chats are read only when a chat asks. */
+  async function seenQuestions(): Promise<Question[]> {
+    const pending = deps.questions();
+    if (pending.every((q) => q.chat === null)) return [...pending];
+    const { chats } = await listChats(chat);
+    const seen = new Set(chats.map((c) => c.chatId));
+    return pending.filter((q) => q.chat === null || seen.has(q.chat.id));
+  }
+
   async function visible(chatId: string) {
     const saved = await chat.saved.read(chatId, chat.viewerId(), { pictures: false });
     if (!saved) throw new RemoteChatNotFound();
@@ -99,8 +112,11 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
   return {
     async info() {
+      const { needsUnlock, lockedVaults } = deps.hostState();
       return {
         hostName: deps.hostName(),
+        needsUnlock,
+        lockedVaults,
         newChat: { providers: ['claude', 'codex'], approvalMode: savedChatMode(chat.lastApprovalMode()), vaults: deps.openVaults().map(({ id, name }) => ({ id, name })) },
       };
     },
@@ -132,6 +148,12 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       };
     },
 
+    async summary() {
+      const { needsUnlock, lockedVaults } = deps.hostState();
+      const scrub = chat.scrub();
+      return { hostName: deps.hostName(), needsUnlock, lockedVaults, needsYou: (await seenQuestions()).map((q) => shown(q, scrub)) };
+    },
+
     async read(chatId, before, limit) {
       const saved = await visible(chatId);
       const total = saved.events.length;
@@ -155,6 +177,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async start(start, text) {
+      if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
       const { chatId } = startChat(chat, start);
       try {
         await sendToChat(chat, { chatId, text });

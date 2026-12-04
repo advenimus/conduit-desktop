@@ -91,3 +91,33 @@ describe('what the relay may connect for a signed-in user', () => {
     expect((await w.row('pairings', { id: u('link:anns') }))?.user_id).toBe(u('ann'));
   });
 });
+
+describe("the host's own check of the pairing plan", () => {
+  const PLAN: ApiRequest = { kind: 'rpc', fn: 'pairing_allowed', args: {} };
+
+  it('answers whether the caller may be served by paired phones, as the relay decides, without listing links', async () => {
+    const w = await World.create();
+    await w.mkUser('free', 'free');
+    await w.mkUser('pro', 'pro');
+    await w.mkUser('team', 'team');
+    await link(w, 'a', 'pro', 'mac', 'active');
+    expect(await w.ok('free', PLAN)).toEqual({ allowed: false });
+    expect(await w.ok('pro', PLAN)).toEqual({ allowed: true });
+    expect(await w.ok('team', PLAN)).toEqual({ allowed: true });
+  });
+
+  it('says no once a paid plan ends and yes again on renewal', async () => {
+    const w = await World.create();
+    await w.mkUser('pro', 'pro');
+    await w.setTier('pro', 'free');
+    expect(await w.ok('pro', PLAN)).toEqual({ allowed: false });
+    await w.setTier('pro', 'pro');
+    expect(await w.ok('pro', PLAN)).toEqual({ allowed: true });
+  });
+
+  it('refuses a caller who is not signed in, and says no for one with no profile', async () => {
+    const w = await World.create();
+    expect(await w.err('anon', PLAN)).toMatch(/^28000/);
+    expect(await w.ok('ghost', PLAN)).toEqual({ allowed: false });
+  });
+});

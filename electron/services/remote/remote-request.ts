@@ -27,7 +27,10 @@ export type RemoteErrorCode =
   | 'failed'
   | 'already_answered'
   | 'expired'
-  | 'not_verified';
+  | 'not_verified'
+  // Host states and the paid gate.
+  | 'needs_unlock'
+  | 'plan_needed';
 
 export interface RemoteError {
   readonly code: RemoteErrorCode;
@@ -50,7 +53,9 @@ export type RemoteRequest =
   | { readonly id: string; readonly t: 'chat.send'; readonly chatId: string; readonly text: string }
   | { readonly id: string; readonly t: 'chat.start'; readonly start: RemoteChatStart; readonly text: string }
   | { readonly id: string; readonly t: 'question.get'; readonly requestId: string }
-  | { readonly id: string; readonly t: 'question.answer'; readonly reply: RemoteAnswer };
+  | { readonly id: string; readonly t: 'question.answer'; readonly reply: RemoteAnswer }
+  // Host states and several hosts on one phone.
+  | { readonly id: string; readonly t: 'host.summary' };
 
 export type RemoteRequestType = RemoteRequest['t'];
 
@@ -131,6 +136,8 @@ const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteReque
   'chat.start': (id, a) => ({ id, t: 'chat.start', start: startOf(a), text: textOf(a) }),
   'question.get': (id, a) => ({ id, t: 'question.get', requestId: requestIdOf(a) }),
   'question.answer': (id, a) => ({ id, t: 'question.answer', reply: replyOf(a) }),
+  // Host states and several hosts on one phone.
+  'host.summary': (id) => ({ id, t: 'host.summary' }),
 };
 
 const refuse = (id: string | null, code: RemoteErrorCode, message: string): ParsedRequest => ({ ok: false, id, error: { code, message } });

@@ -14,7 +14,7 @@ import type { LinkRecord } from '../pairing/host-pairing.js';
 import type { ChatEvent } from '../chats/chat-events.js';
 import { LinkSession } from './link-session.js';
 import { parseRemoteRequest, READ_LIMIT_MAX, REMOTE_PROTOCOL, type RemoteError, type RemoteRequest } from './remote-request.js';
-import { RemoteChatNotFound, type RemoteChats, type RemoteChatWatch, type RemoteQuestion } from './remote-chats.js';
+import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChats, type RemoteChatWatch, type RemoteQuestion } from './remote-chats.js';
 import { ApprovalOffers, type RemoteAnswer } from './remote-approvals.js';
 
 /** The largest message, joined from parts, a phone may send: a long message to an agent fits with room. */
@@ -29,6 +29,7 @@ const OFFER_ID_BYTES = 16;
 const ALREADY_ANSWERED: RemoteError = { code: 'already_answered', message: 'Already answered.' };
 const NOT_OFFERED: RemoteError = { code: 'bad_request', message: 'That choice is not offered for this question.' };
 const NOT_THIS: RemoteError = { code: 'refused', message: 'That answer is not for this question.' };
+const PLAN_NEEDED: RemoteError = { code: 'plan_needed', message: 'Reaching this computer from a phone is part of the Pro and Team plans.' };
 
 export interface RemoteActionEntry {
   readonly remoteName: string | null;
@@ -49,6 +50,8 @@ export interface HostLinkDeps {
   log(entry: RemoteActionEntry): void;
   /** The link's account is the one signed in here. */
   signedIn(): boolean;
+  /** The account's plan includes pairing now; a lapsed plan keeps the pairing but serves nothing. */
+  planAllows(): Promise<boolean>;
   now(): number;
   /** The phone opened a session or sent a request. */
   onUsed?(): void;
@@ -77,6 +80,7 @@ const failed = (id: string, error: RemoteError): Reply => ({ v: REMOTE_PROTOCOL,
 function errorOf(err: unknown): RemoteError {
   if (err instanceof Refused) return err.error;
   if (err instanceof RemoteChatNotFound) return { code: 'not_found', message: err.message };
+  if (err instanceof RemoteNeedsUnlock) return { code: 'needs_unlock', message: err.message };
   const plain = err instanceof Error && !('code' in err) && err.message !== '';
   return { code: 'failed', message: plain ? err.message : SOMETHING_WENT_WRONG };
 }
@@ -121,10 +125,20 @@ export class HostLink {
     this.push({ v: REMOTE_PROTOCOL, t: 'chats.changed' });
   }
 
-  private reset(): void {
-    this.generation += 1;
+  /** The host's state changed (a vault opened or locked here): an open session is told, and asks again. */
+  hostChanged(): void {
+    this.push({ v: REMOTE_PROTOCOL, t: 'host.changed' });
+  }
+
+  /** Ends every watch of the session, which stays open: as when the account's plan lapsed. */
+  stopWatches(): void {
     for (const watch of this.watches.values()) watch.stop();
     this.watches.clear();
+  }
+
+  private reset(): void {
+    this.generation += 1;
+    this.stopWatches();
   }
 
   private push(message: object, generation = this.generation): void {
@@ -176,6 +190,7 @@ export class HostLink {
     const chatId = 'chatId' in request ? request.chatId : null;
     try {
       if (!this.deps.signedIn()) throw new Refused({ code: 'refused', message: 'Sign in on this computer to reach its chats.' });
+      if (!(await this.deps.planAllows())) throw new Refused(PLAN_NEEDED);
       return await this.act(request, generation);
     } catch (err) {
       return { reply: failed(request.id, errorOf(err)), chatId };
@@ -187,6 +202,10 @@ export class HostLink {
     switch (request.t) {
       case 'host.info':
         return { reply: ok(request.id, await chats.info()), chatId: null };
+      case 'host.summary': {
+        const summary = await chats.summary();
+        return { reply: ok(request.id, { ...summary, needsYou: summary.needsYou.map((q) => this.offered(q)) }), chatId: null };
+      }
       case 'chats.list': {
         const list = await chats.list();
         return { reply: ok(request.id, { ...list, needsYou: list.needsYou.map((q) => this.offered(q)) }), chatId: null };

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { Hub, type Member, type Port } from '../hub.ts';
+import { HOST_SEEN_MAX, Hub, type Member, type Port } from '../hub.ts';
 
 class FakePort implements Port {
   sent: (Buffer | string)[] = [];
@@ -110,7 +110,7 @@ describe('the link table', () => {
     }
     expect(h.forward(host, Buffer.from([3]))).toBe('no-peer');
     expect(host.port.sent).toEqual([]);
-    for (const o of others) expect(o.port.sent).toEqual([]);
+    for (const o of others) expect(o.port.frames()).toEqual([]);
     expect(h.linkCount).toBe(4);
   });
 
@@ -142,7 +142,7 @@ describe('the link table', () => {
     expect(older.port.closed).toEqual([4409, 'replaced by a newer connection']);
     expect(h.forward(older, Buffer.from([3]))).toBe('no-peer');
     h.leave(older);
-    expect(remote.port.controls()).toEqual([{ type: 'peer', state: 'up' }, { type: 'peer', state: 'up' }]);
+    expect(remote.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: null }, { type: 'peer', state: 'up' }, { type: 'peer', state: 'up' }]);
     expect([h.socketCount, h.socketsOf('u')]).toEqual([2, 2]);
     expect(h.forward(remote, Buffer.from([3, 5]))).toBe('sent');
     expect(newer.port.frames()).toEqual([Buffer.from([3, 5])]);
@@ -162,6 +162,101 @@ describe('the link table', () => {
     advance(1_000);
     expect(h.forward(remote, Buffer.from([1]))).toBe('sent');
     expect(host.port.frames()).toHaveLength(5);
+  });
+});
+
+describe('when a host was last seen', () => {
+  it('tells a remote that joins while its host is away when the relay last saw that host, from memory only', () => {
+    const { h, advance } = hub();
+    const first = member('u', 'remote');
+    h.join(first);
+    expect(first.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: null }]);
+    h.leave(first);
+    const host = member('u', 'host');
+    advance(1_000);
+    h.join(host);
+    advance(5_000);
+    h.leave(host);
+    advance(60_000);
+    const later = member('u', 'remote');
+    h.join(later);
+    expect(later.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: 6_000 }]);
+    expect(host.port.controls()).toEqual([]);
+  });
+
+  it('tells a remote on the link when its host leaves, with the time, and the host nothing new when the remote leaves', () => {
+    const { h, advance } = hub();
+    const host = member('u', 'host');
+    const remote = member('u', 'remote');
+    h.join(host);
+    h.join(remote);
+    advance(2_000);
+    h.leave(host);
+    expect(remote.port.controls()).toEqual([{ type: 'peer', state: 'up' }, { type: 'peer', state: 'down', lastSeenAt: 2_000 }]);
+    const back = member('u', 'host');
+    h.join(back);
+    h.leave(remote);
+    expect(back.port.controls()).toEqual([{ type: 'peer', state: 'up' }, { type: 'peer', state: 'down' }]);
+  });
+
+  it("forgets the time once the host is back, and never tells it for another user's, host's or link's host", () => {
+    const { h, advance } = hub();
+    const host = member('u', 'host');
+    h.join(host);
+    advance(3_000);
+    h.leave(host);
+    h.join(member('u', 'host'));
+    const others = [member('v', 'remote'), member('u', 'remote', 'l2'), member('u', 'remote', 'l1', 'h2')];
+    for (const o of others) {
+      h.join(o);
+      expect(o.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: null }]);
+    }
+  });
+
+  it('notes no time when a remote leaves a link its host never joined', () => {
+    const { h, advance } = hub();
+    const first = member('u', 'remote');
+    h.join(first);
+    advance(4_000);
+    h.leave(first);
+    const later = member('u', 'remote');
+    h.join(later);
+    expect(later.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: null }]);
+  });
+
+  it('keeps a host that left again among the newest, so it is not the next one forgotten', () => {
+    const { h, advance } = hub();
+    const visit = (linkId: string) => {
+      const host = member('u', 'host', linkId);
+      h.join(host);
+      advance(1);
+      h.leave(host);
+    };
+    for (let i = 0; i < HOST_SEEN_MAX; i += 1) visit(`l${i}`);
+    visit('l0');
+    visit('extra');
+    const again = member('u', 'remote', 'l0');
+    const dropped = member('u', 'remote', 'l1');
+    h.join(again);
+    h.join(dropped);
+    expect(again.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: HOST_SEEN_MAX + 1 }]);
+    expect(dropped.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: null }]);
+  });
+
+  it('keeps a bounded number of times, the oldest going first', () => {
+    const { h, advance } = hub();
+    for (let i = 0; i < HOST_SEEN_MAX + 1; i += 1) {
+      const host = member('u', 'host', `l${i}`);
+      h.join(host);
+      advance(1);
+      h.leave(host);
+    }
+    const oldest = member('u', 'remote', 'l0');
+    const kept = member('u', 'remote', 'l1');
+    h.join(oldest);
+    h.join(kept);
+    expect(oldest.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: null }]);
+    expect(kept.port.controls()).toEqual([{ type: 'peer', state: 'down', lastSeenAt: 2 }]);
   });
 });
 

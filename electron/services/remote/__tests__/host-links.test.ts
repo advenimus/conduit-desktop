@@ -27,6 +27,7 @@ function world() {
   const state = { account: 'user-a' as string | null };
   const chats: RemoteChats = {
     info: vi.fn(),
+    summary: vi.fn(),
     list: vi.fn(async () => ({ chats: [], needsYou: [] })),
     read: vi.fn(),
     send: vi.fn(),
@@ -47,7 +48,13 @@ function world() {
   const forgotten: [string, string][] = [];
   const used: string[] = [];
   const dropped: string[][] = [];
+  const plan = { allowed: true, asked: 0 };
+  const clock = { now: 1 };
   const deps: HostLinksDeps = {
+    pairingAllowed: async () => {
+      plan.asked += 1;
+      return plan.allowed;
+    },
     account: () => state.account,
     links: {
       list: async (account) => {
@@ -98,7 +105,7 @@ function world() {
     },
     chats,
     log: (entry) => logged.push(entry),
-    now: () => 1,
+    now: () => clock.now,
   };
   const links = createHostLinks(deps);
   const running = () => relays.filter((r) => r.started && !r.stopped).map((r) => r.linkId).sort();
@@ -116,7 +123,7 @@ function world() {
     await new Promise((r) => setTimeout(r, 10));
     return c.phone.read(c.relay.sent.splice(0));
   }
-  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask, server, forgotten, used, dropped };
+  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask, server, forgotten, used, dropped, plan, clock };
 }
 
 describe("this computer's links to its paired phones", () => {
@@ -436,5 +443,101 @@ describe('when a paired phone was last used', () => {
     w.relayOf(w.link.linkId).onFrame(Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 0, 7]));
     await new Promise((r) => setTimeout(r, 10));
     expect(w.used).toEqual([]);
+  });
+});
+
+describe("the account's plan on the host's links", () => {
+  const MINUTE = 60_000;
+
+  it('stops serving every pairing when the plan lapses, keeps them all, and serves them again on renewal', async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    expect(await w.ask(c)).toMatchObject([{ ok: true }]);
+    w.plan.allowed = false;
+    w.clock.now += MINUTE;
+    expect(await w.ask(c)).toMatchObject([{ ok: false, error: { code: 'plan_needed' } }]);
+    expect(w.running()).toEqual([w.link.linkId, w.other.linkId].sort());
+    expect(w.forgotten).toEqual([]);
+    w.plan.allowed = true;
+    w.clock.now += MINUTE;
+    expect(await w.ask(c)).toMatchObject([{ ok: true }]);
+  });
+
+  it('asks the plan at most once a minute for all its links', async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    await w.ask(c);
+    await w.ask(c);
+    expect(w.plan.asked).toBe(1);
+  });
+
+  it('ends the watches of every session once it finds the plan lapsed', async () => {
+    const w = world();
+    const stop = vi.fn();
+    vi.mocked(w.chats.watch).mockResolvedValue({ events: [], listen: () => {}, stop });
+    await w.links.sync();
+    const c = await w.connect();
+    c.relay.onFrame(c.phone.request('chat.watch', { chatId: 'c1', from: 0 }).frames[0]);
+    await vi.waitFor(() => expect(c.relay.sent.length).toBeGreaterThan(0));
+    expect(c.phone.read(c.relay.sent.splice(0))).toMatchObject([{ ok: true }]);
+    w.plan.allowed = false;
+    w.clock.now += MINUTE;
+    await w.ask(c);
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it('asks again at once when the relay refuses the plan, and when the account changes', async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    await w.ask(c);
+    w.plan.allowed = false;
+    c.relay.onState('waiting', 'plan');
+    const again = await w.connect();
+    expect(await w.ask(again)).toMatchObject([{ ok: false, error: { code: 'plan_needed' } }]);
+    expect(w.plan.asked).toBe(2);
+    w.plan.allowed = true;
+    w.state.account = 'user-b';
+    await w.links.sync();
+    w.state.account = 'user-a';
+    await w.links.sync();
+    const back = await w.connect();
+    expect(await w.ask(back)).toMatchObject([{ ok: true }]);
+    expect(w.plan.asked).toBe(3);
+  });
+
+  it('keeps its last answer when the relay drops for any other reason', async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    await w.ask(c);
+    c.relay.onState('waiting');
+    c.relay.onState('connecting');
+    const again = await w.connect();
+    await w.ask(again);
+    expect(w.plan.asked).toBe(1);
+  });
+
+  it('tells no session that chats or the host changed while the plan is lapsed', async () => {
+    const w = world();
+    w.plan.allowed = false;
+    await w.links.sync();
+    const c = await w.connect();
+    await w.ask(c);
+    w.links.changed();
+    w.links.hostChanged();
+    expect(c.relay.sent).toEqual([]);
+  });
+});
+
+describe('the host telling its paired phones it changed', () => {
+  it('tells every open session the host changed', async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    w.links.hostChanged();
+    expect(c.phone.read(c.relay.sent.splice(0))).toEqual([{ v: 1, t: 'host.changed' }]);
   });
 });

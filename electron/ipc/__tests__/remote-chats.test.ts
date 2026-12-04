@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ChatEvent } from '../../services/chats/chat-events.js';
 import type { Question } from '../../services/approval-queue.js';
+import type { HostUnlockState } from '../../services/remote/host-state.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
@@ -15,7 +16,7 @@ const { createSavedChats } = await import('../../services/chats/saved-chats.js')
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 const { createChatSearch } = await import('../../services/chats/chat-search.js');
 const { savedEventTap } = await import('../../services/chats/saved-event-tap.js');
-const { RemoteChatNotFound } = await import('../../services/remote/remote-chats.js');
+const { RemoteChatNotFound, RemoteNeedsUnlock } = await import('../../services/remote/remote-chats.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { callTagOf } = await import('../../services/remote/remote-approvals.js');
 
@@ -74,6 +75,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
   const pending: Question[] = [];
   const answered: [string, unknown][] = [];
   const scrub = { fn: ((text: string) => text.replaceAll('hunter2', '[secret]')) as ((text: string) => string) | null };
+  const hostState = { value: { needsUnlock: false, lockedVaults: [] } as HostUnlockState };
   const chat = {
     host,
     saved: tap.store,
@@ -100,8 +102,9 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     hostName: () => 'Desk',
     openVaults: () => Object.entries(OPEN_VAULTS).map(([id, name]) => ({ id, name })),
     onSaved,
+    hostState: () => hostState.value,
   });
-  return { host, saved: tap.store, remote, lastMode, pending, answered, scrub, listening };
+  return { host, saved: tap.store, remote, lastMode, pending, answered, scrub, listening, hostState };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, events: ChatEvent[], ownerId = 'user-1') {
@@ -256,6 +259,8 @@ describe('the chats a paired phone reaches', () => {
     const s = setup();
     expect(await s.remote.info()).toEqual({
       hostName: 'Desk',
+      needsUnlock: false,
+      lockedVaults: [],
       newChat: { providers: ['claude', 'codex'], approvalMode: 'full_auto', vaults: [{ id: 'lin-work', name: 'Work' }, { id: 'tv-clinic', name: 'Clinic' }] },
     });
   });
@@ -352,5 +357,58 @@ describe('answering a question from a paired phone', () => {
     expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'once' })).toBe('not_waiting');
     expect(s.answered).toEqual([]);
     expect(queue.listPending()).toHaveLength(1);
+  });
+});
+
+describe('the host state a paired phone sees', () => {
+  const locked: HostUnlockState = { needsUnlock: true, lockedVaults: [{ id: 'lin-home', name: 'Home' }] };
+
+  it('tells the phone the host needs an unlock and which trusted vaults are locked', async () => {
+    const s = setup();
+    s.hostState.value = locked;
+    expect(await s.remote.info()).toMatchObject({ hostName: 'Desk', needsUnlock: true, lockedVaults: [{ id: 'lin-home', name: 'Home' }] });
+  });
+
+  it('refuses a new chat while the host needs an unlock, and starts nothing', async () => {
+    const s = setup();
+    s.hostState.value = locked;
+    const refused = s.remote.start({ provider: 'claude' }, 'go');
+    await expect(refused).rejects.toBeInstanceOf(RemoteNeedsUnlock);
+    await expect(refused).rejects.toThrow('This computer needs an unlock. Unlock its trusted vaults there to start a chat.');
+    expect(s.host.start).not.toHaveBeenCalled();
+    s.hostState.value = { needsUnlock: false, lockedVaults: [] };
+    expect(await s.remote.start({ provider: 'claude' }, 'go')).toEqual({ chatId: 'new-chat' });
+  });
+
+  it('still takes a message to a chat while the host needs an unlock, as the desktop does', async () => {
+    const s = setup();
+    s.hostState.value = locked;
+    await savedChat(s.saved, RUNNING, [said('one')]);
+    await savedChat(s.saved, MINE, [said('a'), { type: 'conversation', id: 'thread-1', model: null }, replied]);
+    await s.remote.send(RUNNING, 'two');
+    expect(s.host.send).toHaveBeenCalledWith(RUNNING, 'two');
+    await s.remote.send(MINE, 'carry on');
+    expect(s.host.resume).toHaveBeenCalledWith(MINE, 'codex', { conversationId: 'thread-1', model: null }, expect.any(Array), 'carry on');
+  });
+
+  it('sums up the host for a phone with several hosts: its state and every question waiting, scrubbed, without listing chats', async () => {
+    const s = setup();
+    s.hostState.value = locked;
+    await savedChat(s.saved, ASKING, [said('asking chat')]);
+    s.pending.push(question(), question({ request_id: 'q-3', chat: { id: THEIRS, name: 'not yours' } }), question({ request_id: 'q-4', chat: null }));
+    const summary = await s.remote.summary();
+    expect(summary).toEqual({ hostName: 'Desk', needsUnlock: true, lockedVaults: [{ id: 'lin-home', name: 'Home' }], needsYou: (await s.remote.list()).needsYou });
+    expect(summary.needsYou.map((q) => q.requestId)).toEqual(['q-1', 'q-4']);
+    expect(JSON.stringify(summary)).not.toContain('hunter2');
+    expect(summary).not.toHaveProperty('chats');
+  });
+
+  it('reads no saved chat for the summary when only external agents ask', async () => {
+    const s = setup();
+    await savedChat(s.saved, ASKING, [said('asking chat')]);
+    s.pending.push(question({ request_id: 'q-4', chat: null }));
+    const list = vi.spyOn(s.saved, 'list');
+    expect((await s.remote.summary()).needsYou.map((q) => q.requestId)).toEqual(['q-4']);
+    expect(list).not.toHaveBeenCalled();
   });
 });
