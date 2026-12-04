@@ -5,24 +5,28 @@
  * again under an id already acted on gets the first answer and is not acted on twice, across
  * reconnects. Each waiting question the phone is shown carries an offer this link made; an answer is
  * taken only with an offer that binds it to its question and call and has not expired
- * (remote-approvals.ts), then goes through the desktop's own answer path.
+ * (remote-approvals.ts), then goes through the desktop's own answer path. A rewind acts once per id
+ * too, as do a scheduled chat's pause and run now; session pictures come only while watched
+ * (session-pictures.ts).
  */
 
 import { randomBytes } from 'node:crypto';
 import type { Choice } from '../approval-queue.js';
 import type { LinkRecord } from '../pairing/host-pairing.js';
-import type { ChatEvent } from '../chats/chat-events.js';
 import { LinkSession } from './link-session.js';
 import { parseRemoteRequest, READ_LIMIT_MAX, REMOTE_PROTOCOL, type RemoteError, type RemoteRequest } from './remote-request.js';
-import { RemoteChatNotFound, type RemoteChats, type RemoteChatWatch, type RemoteQuestion } from './remote-chats.js';
+import { RemoteChatNotFound, type RemoteChatEvent, type RemoteChats, type RemoteChatWatch, type RemoteQuestion } from './remote-chats.js';
 import { ApprovalOffers, type RemoteAnswer } from './remote-approvals.js';
+import type { RewindAndPictureRequest, ScheduledRequest } from './remote-request.js';
+import type { RemoteScheduled } from './remote-scheduled.js';
+import { PICTURE_WATCH_MAX, SessionPictures } from './session-pictures.js';
 
 /** The largest message, joined from parts, a phone may send: a long message to an agent fits with room. */
 export const REMOTE_MESSAGE_MAX_BYTES = 1024 * 1024;
 export const WATCH_MAX = 4;
 /** How many acted-on request ids are remembered, so a request sent again after a drop is answered, not repeated. */
 const REMEMBERED_MAX = 200;
-const ACTS_ONCE: ReadonlySet<string> = new Set(['chat.send', 'chat.start', 'question.answer']);
+const ACTS_ONCE: ReadonlySet<string> = new Set(['chat.send', 'chat.start', 'question.answer', 'chat.rewind', 'scheduled.set_paused', 'scheduled.run_now']);
 const LOGGED_NAME_RE = /^[a-z._]{1,64}$/;
 const SOMETHING_WENT_WRONG = 'Something went wrong on this computer.';
 const OFFER_ID_BYTES = 16;
@@ -44,6 +48,7 @@ export interface RemoteActionEntry {
 
 export interface HostLinkDeps {
   chats: RemoteChats;
+  scheduled: RemoteScheduled;
   /** Frames for the phone, through the relay. */
   send(frames: Buffer[]): void;
   log(entry: RemoteActionEntry): void;
@@ -91,10 +96,16 @@ export class HostLink {
   private readonly watches = new Map<string, RemoteChatWatch>();
   private readonly remembered = new Map<string, Promise<Outcome>>();
   private readonly offers: ApprovalOffers;
+  private readonly pictures: SessionPictures;
 
   constructor(private readonly link: LinkRecord, private readonly deps: HostLinkDeps) {
     this.session = new LinkSession(link, REMOTE_MESSAGE_MAX_BYTES);
     this.offers = new ApprovalOffers({ now: () => deps.now(), newId: () => randomBytes(OFFER_ID_BYTES).toString('base64url') });
+    this.pictures = new SessionPictures({
+      take: (chatId, sessionId, maxWidth) => deps.chats.sessionPicture(chatId, sessionId, maxWidth),
+      push: (message) => this.push(message),
+      active: () => this.session.open && deps.signedIn(),
+    });
   }
 
   get open(): boolean {
@@ -125,6 +136,7 @@ export class HostLink {
     this.generation += 1;
     for (const watch of this.watches.values()) watch.stop();
     this.watches.clear();
+    this.pictures.stopAll();
   }
 
   private push(message: object, generation = this.generation): void {
@@ -213,6 +225,56 @@ export class HostLink {
         this.watches.get(request.chatId)?.stop();
         this.watches.delete(request.chatId);
         return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.rewind_plan':
+      case 'chat.rewind':
+      case 'chat.picture':
+      case 'chat.sessions':
+      case 'session.watch':
+      case 'session.unwatch':
+        return this.rewindOrPicture(request);
+      case 'scheduled.list':
+      case 'scheduled.set_paused':
+      case 'scheduled.run_now':
+        return this.scheduledChat(request);
+    }
+  }
+
+  private async rewindOrPicture(request: RewindAndPictureRequest): Promise<Outcome> {
+    const { chats } = this.deps;
+    switch (request.t) {
+      case 'chat.rewind_plan':
+        return { reply: ok(request.id, await chats.rewindPlan(request.chatId, request.messageId)), chatId: request.chatId };
+      case 'chat.rewind':
+        await chats.rewind(request.chatId, request.messageId, request.closeSessions);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.picture':
+        return { reply: ok(request.id, await chats.picture(request.chatId, request.index, request.image)), chatId: request.chatId };
+      case 'chat.sessions':
+        return { reply: ok(request.id, { sessions: await chats.sessions(request.chatId) }), chatId: request.chatId };
+      case 'session.watch': {
+        const { chatId, sessionId, maxWidth } = request;
+        if (!this.pictures.roomFor(sessionId)) throw new Refused({ code: 'refused', message: `Watch at most ${PICTURE_WATCH_MAX} session pictures at once.` });
+        const owned = await chats.sessions(chatId);
+        if (!owned.some((s) => s.sessionId === sessionId)) throw new Refused({ code: 'not_found', message: 'This session is not one of this chat’s.' });
+        return { reply: ok(request.id, {}), chatId, after: () => this.pictures.watch(chatId, sessionId, maxWidth) };
+      }
+      case 'session.unwatch':
+        this.pictures.unwatch(request.sessionId);
+        return { reply: ok(request.id, {}), chatId: null };
+    }
+  }
+
+  private async scheduledChat(request: ScheduledRequest): Promise<Outcome> {
+    const { scheduled } = this.deps;
+    switch (request.t) {
+      case 'scheduled.list':
+        return { reply: ok(request.id, { scheduled: await scheduled.list() }), chatId: null };
+      case 'scheduled.set_paused':
+        return { reply: ok(request.id, { scheduled: await scheduled.setPaused(request.scheduleId, request.paused) }), chatId: null };
+      case 'scheduled.run_now': {
+        const chatId = await scheduled.runNow(request.scheduleId);
+        return { reply: ok(request.id, { chatId }), chatId };
+      }
     }
   }
 
@@ -243,7 +305,7 @@ export class HostLink {
     }
     this.watches.get(chatId)?.stop();
     this.watches.set(chatId, watch);
-    const event = (index: number, e: ChatEvent) => ({ v: REMOTE_PROTOCOL, t: 'chat.event', chatId, index, event: e });
+    const event = (index: number, e: RemoteChatEvent) => ({ v: REMOTE_PROTOCOL, t: 'chat.event', chatId, index, event: e });
     return {
       reply: ok(id, { total }),
       chatId,

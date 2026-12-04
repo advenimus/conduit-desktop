@@ -12,6 +12,7 @@ import type { LinkRecord } from '../pairing/host-pairing.js';
 import type { LinkStore } from '../pairing/link-store.js';
 import { HostLink, type RemoteActionEntry } from './host-link.js';
 import type { RemoteChats } from './remote-chats.js';
+import type { RemoteScheduled } from './remote-scheduled.js';
 
 export interface RelayEvents {
   onFrame(frame: Buffer): void;
@@ -39,6 +40,7 @@ export interface HostLinksDeps {
   onDropped?(linkIds: readonly string[]): void;
   openRelay(opts: { hostId: string; linkId: string; events: RelayEvents }): RelayHandle;
   chats: RemoteChats;
+  scheduled: RemoteScheduled;
   log(entry: RemoteActionEntry): void;
   now(): number;
 }
@@ -87,6 +89,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
     const holder: { relay: RelayHandle | null } = { relay: null };
     const host = new HostLink(link, {
       chats: deps.chats,
+      scheduled: deps.scheduled,
       send: (frames) => frames.forEach((f) => holder.relay?.send(f)),
       log: deps.log,
       signedIn: () => deps.account() === owner,

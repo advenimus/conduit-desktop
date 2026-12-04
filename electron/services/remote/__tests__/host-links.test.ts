@@ -34,6 +34,11 @@ function world() {
     watch: vi.fn(),
     question: vi.fn(),
     answer: vi.fn(),
+    rewindPlan: vi.fn(),
+    rewind: vi.fn(),
+    picture: vi.fn(),
+    sessions: vi.fn(),
+    sessionPicture: vi.fn(),
   };
   const logged: unknown[] = [];
   const sendFails = { on: false };
@@ -97,6 +102,7 @@ function world() {
       };
     },
     chats,
+    scheduled: { list: vi.fn(), setPaused: vi.fn(), runNow: vi.fn() },
     log: (entry) => logged.push(entry),
     now: () => 1,
   };

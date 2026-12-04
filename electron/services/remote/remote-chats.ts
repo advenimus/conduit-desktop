@@ -2,12 +2,20 @@
  * The host's chats as a paired phone sees them: what the chat link's requests reach. The app's
  * implementation (ipc/remote-chats.ts) goes through the same code as the desktop's own screens, for
  * the signed-in account only, and gives events as they are saved: scrubbed of secrets, reply text
- * whole, no pictures.
+ * whole, and each picture named without its data, which the phone asks for while it shows it.
  */
 
 import type { Answer, AnswerResult } from '../approval-queue.js';
-import type { ChatEvent, ChatProvider } from '../chats/chat-events.js';
+import type { ChatEvent, ChatImage, ChatProvider, ImageMediaType } from '../chats/chat-events.js';
 import type { RemoteChatStart } from './remote-request.js';
+
+/** A picture in a tool result as the phone first gets it: what it is, without its data. */
+export type RemotePictureName = { readonly kind: 'image'; readonly mediaType: ImageMediaType } | Extract<ChatImage, { kind: 'removed' }>;
+
+type ToolResult = Extract<ChatEvent, { type: 'tool_result' }>;
+
+/** A saved chat event as the phone gets it: a tool result's pictures only named. */
+export type RemoteChatEvent = Exclude<ChatEvent, ToolResult> | (Omit<ToolResult, 'images'> & { readonly images?: readonly RemotePictureName[] });
 
 export type RemoteChatActivity = 'needs_you' | 'running' | 'paused' | 'idle';
 
@@ -54,7 +62,7 @@ export interface RemoteChatPage {
   readonly total: number;
   /** The index of the first event in `events`. */
   readonly from: number;
-  readonly events: readonly ChatEvent[];
+  readonly events: readonly RemoteChatEvent[];
   readonly live: boolean;
   readonly running: boolean;
 }
@@ -72,16 +80,16 @@ export interface RemoteHostInfo {
 
 export interface RemoteChatWatch {
   /** The chat's events saved so far, oldest first. */
-  readonly events: readonly ChatEvent[];
+  readonly events: readonly RemoteChatEvent[];
   /** From now on, each event as it is saved, with its index; those saved since `events` was read come first. */
-  listen(onEvent: (index: number, event: ChatEvent) => void): void;
+  listen(onEvent: (index: number, event: RemoteChatEvent) => void): void;
   stop(): void;
 }
 
-/** A chat the account cannot see, or that is not there. */
+/** A chat (or a scheduled chat, picture or session of one) the account cannot see, or that is not there. */
 export class RemoteChatNotFound extends Error {
-  constructor() {
-    super('This chat was not found.');
+  constructor(message = 'This chat was not found.') {
+    super(message);
     this.name = 'RemoteChatNotFound';
   }
 }
@@ -101,4 +109,43 @@ export interface RemoteChats {
    * that id is the exact call `call` names: 'call_changed' when it is not.
    */
   answer(requestId: string, call: string, answer: Answer): Promise<AnswerResult | 'call_changed'>;
+  /** What rewinding an open chat to before the user's message would change, as the desktop's confirm step shows it. */
+  rewindPlan(chatId: string, messageId: string): Promise<RemoteRewindPlan>;
+  /** Rewinds an open chat through the desktop's own rewind; its sessions stay open unless `closeSessions`. */
+  rewind(chatId: string, messageId: string, closeSessions: boolean): Promise<void>;
+  /** One saved picture of a tool result, read from its encrypted file now; the host keeps no copy for the phone. */
+  picture(chatId: string, index: number, image: number): Promise<RemotePicture>;
+  /** The sessions the chat owns now. */
+  sessions(chatId: string): Promise<readonly RemoteSessionRow[]>;
+  /**
+   * A picture of a session the chat owns, taken now: 'gone' once the chat no longer owns it (it ended,
+   * or the user took it over), null when it has none to show yet. The caller already checked the
+   * chat is the account's.
+   */
+  sessionPicture(chatId: string, sessionId: string, maxWidth: number): Promise<RemoteSessionPicture | 'gone' | null>;
 }
+
+/** What rewinding to before one of the user's messages changes; every text scrubbed of secrets. */
+export interface RemoteRewindPlan {
+  readonly text: string;
+  readonly messages: number;
+  readonly staysDone: ReadonlyArray<{ readonly id: string; readonly tool: string; readonly target: string | null; readonly summary: string | null; readonly outcome: string }>;
+  /** The sessions opened after that point that are still open, which stay open unless closed with it. */
+  readonly sessions: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}
+
+/** A saved picture as the phone gets it: the image, or why it is gone. */
+export type RemotePicture = Extract<ChatImage, { kind: 'image' }> | Extract<ChatImage, { kind: 'removed' }>;
+
+export type RemoteSessionKind = 'terminal' | 'screen' | 'web';
+
+export interface RemoteSessionRow {
+  readonly sessionId: string;
+  readonly name: string;
+  readonly kind: RemoteSessionKind;
+}
+
+/** A session's picture: a screen or page as a JPEG, or a terminal's screen as text scrubbed of secrets. */
+export type RemoteSessionPicture =
+  | { readonly kind: 'image'; readonly mediaType: 'image/jpeg'; readonly data: string; readonly width: number; readonly height: number }
+  | { readonly kind: 'text'; readonly lines: readonly string[] };

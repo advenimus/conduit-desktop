@@ -7,6 +7,7 @@
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import type { ChatHost, ChatStartOptions } from '../services/chats/chat-host.js';
+import type { RewindPlan } from '../services/chats/rewind-plan.js';
 import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
 import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
@@ -310,6 +311,19 @@ export async function sendToChat(deps: ChatIpcDeps, raw: unknown): Promise<void>
   await deps.host.send(chatId, textOf(raw));
 }
 
+/** What rewinding an open chat to before the user's message would change, for the confirm step. */
+export function chatRewindPlan(deps: ChatIpcDeps, raw: unknown): RewindPlan {
+  const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
+  if (!plan) throw new Error('That message is not in the chat any more.');
+  return plan;
+}
+
+/** Rewinds an open chat to before the user's message; its sessions stay open unless asked to close. */
+export async function rewindChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  await deps.host.rewind(chatId, messageIdOf(raw), { closeSessions: rewindClosesSessions(raw) });
+}
+
 export function appChatDeps(): ChatIpcDeps {
   const state = AppState.getInstance();
   const saved = appSavedChats();
@@ -354,15 +368,8 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   });
   ipc.handle('chat_send', async (_e, raw) => sendToChat(deps, raw));
   ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
-  ipc.handle('chat_rewind_plan', async (_e, raw) => {
-    const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
-    if (!plan) throw new Error('That message is not in the chat any more.');
-    return plan;
-  });
-  ipc.handle('chat_rewind', async (_e, raw) => {
-    const chatId = chatIdOf(raw);
-    await deps.host.rewind(chatId, messageIdOf(raw), { closeSessions: rewindClosesSessions(raw) });
-  });
+  ipc.handle('chat_rewind_plan', async (_e, raw) => chatRewindPlan(deps, raw));
+  ipc.handle('chat_rewind', async (_e, raw) => rewindChat(deps, raw));
   ipc.handle('chat_switch_back', async (_e, raw) => {
     const chatId = chatIdOf(raw);
     await deps.host.switchBack(chatId, idOf(raw, 'part', 'No hidden part was named.'));

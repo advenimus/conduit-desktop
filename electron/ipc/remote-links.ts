@@ -23,6 +23,11 @@ import { vaultNameOf } from '../services/vault-name.js';
 import { appChatDeps } from './chats.js';
 import { computerName, pairingLinks, pairingRelayBase } from './pairing-parts.js';
 import { createRemoteChats } from './remote-chats.js';
+import { createRemoteScheduled } from './remote-scheduled.js';
+import { createSessionPictures } from './remote-session-pictures.js';
+import { appScheduler, onScheduledChanged } from '../services/scheduled/app-scheduler.js';
+import { encodeRgba } from '../services/screen-image.js';
+import { openVaultsScrub } from '../services/chats/app-saved-chats.js';
 
 /** Events that change a chat's row in the list: it started, asks, stopped, or moved. */
 const LIST_EVENTS: ReadonlySet<ChatEvent['type']> = new Set([
@@ -75,6 +80,7 @@ export function registerRemoteLinks(): void {
   const base = pairingRelayBase();
   const tap = appSavedChatsTap();
   const account = () => auth.getAuthState().user?.id ?? null;
+  const scrub = () => openVaultsScrub(state.openVaults);
   const chats = createRemoteChats({
     chat: appChatDeps(),
     questions: () => state.approvalQueue.listPending(),
@@ -83,7 +89,17 @@ export function registerRemoteLinks(): void {
     hostName: computerName,
     openVaults: () => state.openVaults.list().filter(isUsable).map((open) => ({ id: open.id, name: vaultNameOf(open) })),
     onSaved: tap.onSaved,
+    sessionPictures: createSessionPictures({
+      records: state.mcpConnections,
+      terminal: state.terminalManager,
+      rdp: state.rdpManager,
+      vnc: state.vncManager,
+      web: state.webManager,
+      encode: encodeRgba,
+      scrub,
+    }),
   });
+  const scheduled = createRemoteScheduled({ scheduler: appScheduler(), scrub });
   const notes = createLastUsedNotes({
     now: () => Date.now(),
     write: async (linkId) => {
@@ -112,6 +128,7 @@ export function registerRemoteLinks(): void {
         onPeer: events.onPeer,
       }),
     chats,
+    scheduled,
     log: (entry) => writeAction(remoteActionRecord(entry, { id: randomUUID(), userId: account() })),
     now: () => Date.now(),
   });
@@ -129,6 +146,7 @@ export function registerRemoteLinks(): void {
     if (LIST_EVENTS.has(event.type)) changedSoon();
   });
   onQuestionsChanged(changedSoon);
+  onScheduledChanged(changedSoon);
 
   auth.onStateChange(() => void hostLinks.sync());
   app.on('will-quit', () => hostLinks.stop());
