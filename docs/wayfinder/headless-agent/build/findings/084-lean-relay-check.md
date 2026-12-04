@@ -158,3 +158,10 @@ Owner decision (2026-12-03): **the relay's code lives in this desktop repo next 
 - TLS: the spike used plain HTTP inside the network. On production TLS ends at the proxy, so the proxy's CPU per socket and per byte will be higher than measured here (assumed).
 - Whether production's executor has the same 128 MB PHP memory limit that failed here (not checked).
 - Long runs (hours) and memory leaks over days: not run.
+
+## Production server, read on 2026-12-03 (owner's shell, read-only commands)
+
+- 8 cores, 23 GiB memory (about 10 GiB available), no swap, up 16 days.
+- Load average about 12 on 8 cores. `appwrite-mongodb` was using about 6 cores (614 percent CPU) at the time; everything else was light (Appwrite 5 percent, Traefik under 1 percent).
+- The box is shared with other services (n8n, mssql, several MCP servers, ClickHouse).
+- So the relay itself fits easily (the 084 measurements need well under one core), but every session and plan check it makes goes through Appwrite to MongoDB, which is already the busy part. The call cap and per-user cache in 088 matter more than relay CPU. MongoDB's load should be understood before the relay goes live.
