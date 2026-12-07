@@ -192,6 +192,7 @@ HITL:
 | [103](issues/103-ssh-and-rdp-passwords-stay-in-the-main-process.md) | SSH and RDP passwords stay in the main process | 4 | AFK | ready-for-agent | None |
 | [104](issues/104-linux-with-no-key-store-stores-nothing-unencrypted.md) | Linux with no key store stores nothing unencrypted | 4 | AFK | ready-for-agent | None |
 | [105](issues/105-saved-secrets-are-write-only-in-the-window.md) | Saved secrets are write-only in the window | 4 | AFK | ready-for-agent | 103 |
+| [094a](issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md) | Always-ask answers from the phone are signed by a Face ID key | Phone | AFK | ready-for-agent | 090, 093, 094 |
 
 ## Owner design decisions, earliest first
 
@@ -221,6 +222,9 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **D21. SSH and RDP passwords.** Decided by the owner on 2026-12-03: they stay in the main process, as VNC passwords do after 071; the window part never receives them. Ticket 103.
 - **Where the relay code lives.** Decided by the owner on 2026-12-03: the relay service code goes in this desktop repo next to `appwrite/` (public at release, like the backend). Real server addresses, proxy and monitoring config and any keys stay private (a private ops repo or the server only). Everything stays local until release.
 - **D22. Saved secrets in the window.** Decided by the owner on 2026-12-03: saved secrets become write-only in the window for every entry type; the editor never loads an old secret, the entry page gets only the TOTP code, copy and type happen in the main process. Ticket 105.
+- **D23. Face ID proof for always-ask answers from the phone.** Decided by the owner on 2026-12-07: always-ask approvals from the phone are signed by a Secure Enclave key that needs Face ID or the passcode, made at pairing; the host verifies the signature. Ticket 094a.
+- **iOS screens for pairing (090) and Chats (093).** Approved for merge on 2026-12-07 (D16 screenshot review), after the Full auto warning fix.
+- **Production database check.** On 2026-12-07 the owner allowed read-only checks on the production server to see why MongoDB uses most of the CPU; nothing is changed there.
 - **Windows and Linux testing.** Decided by the owner on 2026-12-03: build and test everything possible on this Mac first; at the very end a beta goes to the owner's Windows and Linux VMs.
 
 15 tickets wait on one of these decisions.
