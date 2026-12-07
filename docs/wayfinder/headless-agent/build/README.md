@@ -175,6 +175,7 @@ HITL:
 | [086](issues/086-spike-push-on-ios.md) | Spike: push on iOS | Phone | HITL | ready-for-agent | None |
 | [087](issues/087-live-suite-skeleton-pairing.md) | Live suite skeleton: pairing | Phone | AFK | ready-for-agent | None |
 | [088](issues/088-relay-service.md) | Relay service | Phone | AFK | ready-for-agent | 084 |
+| [088b](issues/088b-a-new-pairing-link-is-refused-for-a-few-seconds.md) | A new pairing link is refused for a few seconds | Phone | AFK | done on branch | 088, 091 |
 | [089](issues/089-pair-a-remote-from-the-host.md) | Pair a remote from the host | Phone | AFK | ready-for-agent | 085, 087, 088 |
 | [090](issues/090-pair-from-the-phone.md) | Pair from the phone | Phone | HITL | ready-for-agent | 083, 089 |
 | [091](issues/091-list-and-remove-remotes.md) | List and remove remotes | Phone | AFK | ready-for-agent | 090 |
