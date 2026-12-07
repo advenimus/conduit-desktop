@@ -116,6 +116,7 @@ export async function freePlanCannotPair(ctx) {
   const shown = await waitForPairPhase(device, 'failed');
   ctx.check(shown.text.includes('Pairing a phone is part of Pro and Team.'), `the dialog says pairing is part of Pro and Team: ${JSON.stringify(shown.text)}`);
   ctx.check(!/https?:|buy|\$/i.test(shown.text), 'the dialog shows no link, price or buy wording');
+  ctx.check(!shown.text.includes('Start again'), 'the dialog offers no Start again, which cannot change the plan');
   ctx.checkEqual(await ctx.rows('pairings', { user_id: user.id }), [], 'no pairing was recorded');
   ctx.checkEqual(pairingFiles(device).map((f) => f.name).filter((name) => name !== HOST_ID_FILE), [], 'the host kept no link keys, only its own host id');
   await ctx.shot(device, 'free-plan-pair');

@@ -124,6 +124,22 @@ describe("Settings, Remotes", () => {
     render(<RemotesTab />);
     fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
     expect(await screen.findByText(/key store can't keep pairing keys safe/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+  });
+
+  it.each([
+    ["plan", "Pairing a phone is part of Pro and Team."],
+    ["signed-out", "Sign in to pair a phone."],
+    ["key-store", "This computer's key store can't keep pairing keys safe, so Conduit can't pair a phone here."],
+  ])("offers no Start again when starting again cannot help (%s)", async (reason, message) => {
+    invoke.mockImplementation(async () => ({ phase: "failed", reason, message }));
+    render(<RemotesTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+    fireEvent.click(screen.getByText("Close", { selector: "button" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(invoke.mock.calls.filter(([cmd]) => cmd === "pairing_start")).toHaveLength(1);
   });
 });
 

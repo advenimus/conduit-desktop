@@ -113,7 +113,7 @@ reconnect: "conduit-link-v1" (15 ASCII bytes) || link id (16 bytes)
 7. Once both confirmed before the expiry, the host keeps the link (sealed, below), confirms the pairing
    on the server (`pairing_confirm`; refused after the expiry), and only then sends
    `{"t":"linked","linkId":"<32 hex>","linkSecret":"<64 hex>"}`. The phone keeps the link on that
-   message and not before.
+   message and not before, with the id of the account it is signed in to.
 8. If the host ends the pairing (codes differ, the code expired, the server refused) it sends
    `{"t":"cancel"}` when it can. The phone keeps nothing.
 
@@ -170,10 +170,18 @@ account. Removal is for good: to use the phone again it is paired again, with fr
    it ever opens the link again. It never drops a link on the relay's word alone, and keeps every
    link when the server cannot be asked (the relay still refuses a removed link).
 4. The phone: a `4404` close on its open link, or a `404` answer when it joins the link of a pairing
-   it kept, means the pairing was removed. It shows a "removed" screen for that host once (the host's
+   it kept for the signed-in account, means the pairing was removed. It shows a "removed" screen for that host once (the host's
    name, that this phone can no longer reach its chats, and that pairing again brings it back), then
    deletes that link's Keychain item and forgets the host. It never retries that link. A phone that
    removes a pairing itself does steps 1 and 2, then deletes its own Keychain item without the screen.
+
+The phone joins, lists and shows only the links kept for the account signed in on it; another
+account's links stay in the Keychain untouched (signed in to that account again, they work again).
+A relay `404` cannot tell a removed pairing from another account's link, so the phone never deletes
+a link of another account on it. A link kept before the phone recorded accounts (no account id) is
+joined while someone is signed in: once the relay takes it (it takes only the signed-in account's
+own live pairings), it is kept for that account from then on; a `404` for it deletes nothing and
+shows no "removed" screen, and the phone tries it again the next time the app starts or the account changes.
 
 The removed screen needs no message from the host: the relay's answer says it, so it also works when
 the host is off. The handshake gives no such signal: a host without the link answers nothing at all.
@@ -190,7 +198,7 @@ hour", then in hours, days, or the date.
 | Side | Kept | Where |
 |---|---|---|
 | Host | link id, host id, its static key pair for the link, the phone's static public key, the link secret, the phone's name, when it paired, the phone's approval key (public half) when it sent one | One file per account, sealed by the system key store (`electron/services/pairing/link-store.ts`), main process only, outside every vault. Where the key store does not protect secrets nothing is written and pairing is refused |
-| Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key, and the Secure Enclave blob of its approval key | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control on the item (the approval key carries its own, inside the chip), in an access group the app's notification extension can read |
+| Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key, the Secure Enclave blob of its approval key, and the id of the account it paired under | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control on the item (the approval key carries its own, inside the chip), in an access group the app's notification extension can read |
 | Server | `pairings` row: id (the link id), account, host id, host and phone names, status, expiry, when it was last used, and for a removed pairing when and from which device | Written only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
 
 The phone's static key is made fresh for each pairing. Neither side reuses the account's shared

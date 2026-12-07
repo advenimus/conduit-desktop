@@ -14,7 +14,7 @@
 
 - [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green. (Host side.)
 - [x] Unit: the host refuses an approval with a wrong id, a different call, or past its expiry; the first answer wins across devices. (`remote-approvals.test.ts`, `host-link.test.ts`, `ipc/__tests__/remote-chats.test.ts`.)
-- [ ] iOS package tests: always-ask needs Face ID or passcode; a reveal shows nothing on the phone. (Open: iOS part, after 093.)
+- [x] iOS package tests: always-ask needs Face ID or passcode; a reveal shows nothing on the phone. (iOS branch `build/094-096-098-ios`, built 2026-12-07: `QuestionAnswersTests` (one tap bound to call and offer, Deny with its note, an always-ask allow only through the signed `QuestionApproval`, `expired` fetched again once, Already answered, nothing of a reveal's reply kept), `QuestionApprovalTests`, `ChatsWordingTests`. Live: two real hosts, Once allowed on one and Deny with a note on the other from the phone's Needs you across hosts.)
 - [x] Live suite `pairing`: approve from the stand-in remote. (`approve-from-the-remote`, `first-answer-wins`, `reveal-goes-to-the-agent`.)
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (remote approval binding and the Face ID gate) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason. (Host side met, see `docs/MUTATION_TESTING.md`; the Face ID gate is iOS, open.)
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (remote approval binding and the Face ID gate) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason. (Host side met, see `docs/MUTATION_TESTING.md`; iOS: Muter on `QuestionAnswers`, `QuestionApproval`, `ChatsHub`, `HostLink`, see the iOS repo's `docs/MUTATION_TESTING.md`.)
 - [ ] Merged to the private integration branch, tests green, type check and build pass.
