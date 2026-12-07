@@ -17,7 +17,7 @@ import {
   startScenarioRelay,
   waitForHostFrames,
 } from '../lib/pairing-flows.mjs';
-import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, replayedFrameRefused } from '../lib/pairing-scenarios.mjs';
+import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, pairTwoComputersAtOnce, qrCodeExpires, replayedFrameRefused } from '../lib/pairing-scenarios.mjs';
 import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
 import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
@@ -177,6 +177,12 @@ export default {
       title: 'The host shows a QR code, both sides show the same short code, and confirming it on both pairs the stand-in remote with fresh link keys kept sealed',
       needsBackend: true,
       run: pairTheStandInRemote,
+    },
+    {
+      id: 'pair-two-computers-at-once',
+      title: 'A second computer of the account starts pairing seconds after the first, and each pairs its own phone',
+      needsBackend: true,
+      run: pairTwoComputersAtOnce,
     },
     {
       id: 'qr-code-expires',

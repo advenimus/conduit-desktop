@@ -37,8 +37,12 @@ caller's own JWT. At most `RELAY_APPWRITE_CONCURRENCY` run at once; the rest wai
 `RELAY_APPWRITE_QUEUE`, and past that the relay answers `503`. This is what stops a reconnect storm
 (every link coming back after a relay restart) from overloading the backend. One user's plan and
 links answer is reused for `RELAY_ACCESS_CACHE_MS`, and concurrent lookups for one user share one
-call. A link id the cached answer does not know asks again, at most once per
-`RELAY_ACCESS_MISS_REFRESH_MS`, so a link paired a moment ago connects at once.
+call. A link id the kept answer does not know is refused only on an answer asked after the upgrade
+arrived, so a link paired a moment ago (a second computer, or one pairing right after another)
+connects at once. Asking afresh for unknown link ids is limited per user: `RELAY_ACCESS_MISS_BURST`
+asks, then one per `RELAY_ACCESS_MISS_REFRESH_MS`; lookups that wait together share one fresh ask.
+Past that limit the upgrade gets `503` with `Retry-After`, never a `404` from an answer that may
+predate the link, so a flood of made-up link ids costs the backend little.
 
 ## Client contract
 
@@ -149,7 +153,8 @@ Everything comes from the environment; nothing about a real server is in this re
 | `RELAY_APPWRITE_QUEUE` | `512` | Backend calls waiting before `503` |
 | `RELAY_APPWRITE_TIMEOUT_MS` | `5000` | One backend call |
 | `RELAY_ACCESS_CACHE_MS` | `60000` | How long a user's plan and links answer is reused |
-| `RELAY_ACCESS_MISS_REFRESH_MS` | `5000` | Least time between asks for an unknown link id |
+| `RELAY_ACCESS_MISS_REFRESH_MS` | `5000` | Once a user's burst is spent, least time between fresh asks about unknown link ids (`0`: no limit) |
+| `RELAY_ACCESS_MISS_BURST` | `3` | Fresh asks about unknown link ids a user gets at once (1 to 100) |
 | `RELAY_RECHECK_MS` | `300000` | Re-check of each open link (spread 75 to 125 percent) |
 | `RELAY_REFRESH_INTERVAL_MS` | `10000` | Least time between two refreshes of one link that the relay checks; one sooner gets `busy` |
 | `RELAY_EXPIRY_GRACE_MS` | `30000` | Grace after a JWT's expiry |

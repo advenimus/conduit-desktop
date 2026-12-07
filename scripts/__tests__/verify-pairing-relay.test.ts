@@ -57,6 +57,7 @@ describe('the pairing suite', () => {
       ['relay-needs-a-session', true],
       ['relay-rechecks-an-expired-session', true],
       ['pair-the-stand-in-remote', true],
+      ['pair-two-computers-at-once', true],
       ['qr-code-expires', true],
       ['replayed-frame-refused', true],
       ['paired-phone-takes-no-device-slot', true],

@@ -3,6 +3,7 @@
 
 import { advanceClock } from './trust-flows.mjs';
 import { userJwt } from './backend.mjs';
+import { openSettings } from './settings-flows.mjs';
 import { scanAndJoin } from './pairing-remote.mjs';
 import {
   answerAtHost,
@@ -11,6 +12,7 @@ import {
   pairDialogState,
   pairingFiles,
   pairingRow,
+  relayHealth,
   showPairingCode,
   startScenarioRelay,
   waitForPairPhase,
@@ -18,6 +20,8 @@ import {
 
 const NOTHING_WITHIN_MS = 1_500;
 const QR_LIFETIME_MS = 5 * 60_000;
+/** How long the relay used to answer an unknown link from the answer it had, without asking again. */
+const OLD_MISS_WINDOW_MS = 5_000;
 
 async function joinFromPhone(ctx, relay, user, qr, name, opts = {}) {
   const { jwt } = await userJwt(user);
@@ -148,4 +152,46 @@ export async function pairedPhoneTakesNoDeviceSlot(ctx) {
   ctx.checkEqual(after.filter((l) => l.status === 'active').length, before.filter((l) => l.status === 'active').length, 'no new active lease');
   ctx.step('the paired phone holds no device slot');
   await closePairDialog(device, 'Done');
+}
+
+/** The phone scans `qr`, both sides compare their code, and both confirm. */
+async function pairFromPhone(ctx, relay, user, device, qr, name) {
+  const phone = await joinFromPhone(ctx, relay, user, qr, name);
+  const phoneCode = await phone.hello();
+  const host = await waitForPairPhase(device, 'comparing');
+  ctx.checkEqual(host.code.replace(/\s/g, ''), phoneCode, `${device.name} and ${name} show the same code`);
+  const linked = await confirmBoth(device, phone);
+  return { phone, linked };
+}
+
+export async function pairTwoComputersAtOnce(ctx) {
+  const relay = await startScenarioRelay(ctx);
+  const user = await ctx.createUser('pro');
+  const first = await launchHost(ctx, 'pa6', relay, user);
+  const second = await launchHost(ctx, 'pa7', relay, user);
+  await openSettings(second, 'remotes');
+
+  const startedAt = Date.now();
+  const firstQr = await showPairingCode(first);
+  await ctx.waitFor(async () => (await relayHealth(relay)).sockets === 1, { timeoutMs: 10_000, label: 'the first computer joins the relay on its pairing' });
+  const secondQr = await showPairingCode(second);
+  const gap = Date.now() - startedAt;
+  ctx.checkEqual(gap < OLD_MISS_WINDOW_MS, true, `the second computer started pairing ${gap} ms after the first, within ${OLD_MISS_WINDOW_MS} ms`);
+  ctx.step(`both computers of one account show a QR code, the second ${gap} ms after the first`);
+
+  await ctx.waitFor(async () => (await relayHealth(relay)).sockets === 2, { timeoutMs: 10_000, label: 'the second computer joins the relay on its pairing' });
+  await ctx.sleep(NOTHING_WITHIN_MS);
+  ctx.checkEqual((await pairDialogState(second))?.phase, 'showing', 'the second computer still shows its QR code, not "Couldn\'t reach Conduit"');
+  await ctx.shot(second, 'second-computer-showing');
+  ctx.step('the relay let the second computer onto its new pairing at once');
+
+  const a = await pairFromPhone(ctx, relay, user, first, firstQr, 'Stand-in iPhone');
+  const b = await pairFromPhone(ctx, relay, user, second, secondQr, 'Stand-in iPad');
+  for (const [device, { phone, linked }] of [[first, a], [second, b]]) {
+    ctx.checkEqual(linked?.t, 'linked', `${device.name} paired its phone`);
+    ctx.checkEqual((await pairingRow(ctx, phone.offer.pairingId))?.status, 'active', `${device.name}'s pairing is active on the server`);
+  }
+  ctx.step('each computer paired its own phone');
+  await closePairDialog(first, 'Done');
+  await closePairDialog(second, 'Done');
 }

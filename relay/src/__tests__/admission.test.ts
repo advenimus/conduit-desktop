@@ -17,7 +17,7 @@ function gate(opts: { account?: Backend['account']; access?: Backend['access']; 
     access: opts.access ?? (async () => (calls.push('access'), { pairingAllowed: true, links: new Map([[LINK, HOST]]) } satisfies Access)),
   };
   const limiter = createCallLimiter(1, opts.queue ?? 10);
-  const cache = createAccessCache({ ttlMs: 0, missRefreshMs: 0, now: Date.now, load: (jwt) => limiter.run(() => backend.access(jwt)) });
+  const cache = createAccessCache({ ttlMs: 0, missRefreshMs: 0, missBurst: 1, now: Date.now, load: (jwt) => limiter.run(() => backend.access(jwt)) });
   const g = createGate({ backend, limiter, cache, now: Date.now, socketsOf: () => opts.sockets ?? 0, maxSocketsPerUser: 3, takeRevoke: () => opts.budget ?? true });
   return { g, calls, limiter };
 }
@@ -48,7 +48,7 @@ describe('deciding a link upgrade', () => {
       createGate({
         backend,
         limiter: createCallLimiter(1, 1),
-        cache: createAccessCache({ ttlMs: 0, missRefreshMs: 0, now: () => t, load: backend.access }),
+        cache: createAccessCache({ ttlMs: 0, missRefreshMs: 0, missBurst: 1, now: () => t, load: backend.access }),
         now: () => t,
         socketsOf: () => 0,
         maxSocketsPerUser: 3,

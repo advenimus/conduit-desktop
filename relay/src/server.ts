@@ -83,6 +83,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   const cache = createAccessCache({
     ttlMs: config.accessCacheMs,
     missRefreshMs: config.accessMissRefreshMs,
+    missBurst: config.accessMissBurst,
     now,
     load: (jwt) => limiter.run(() => backend.access(jwt)),
   });
