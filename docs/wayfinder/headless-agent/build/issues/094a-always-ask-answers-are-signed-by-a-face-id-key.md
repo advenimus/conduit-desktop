@@ -4,7 +4,9 @@
 
 **Blocked by:** 090, 093, 094 (host side)
 
-**Status:** ready-for-agent
+**Status:** built on 2026-12-07 (desktop `build/094a-signed-answers`, iOS `build/094a-signed-answers`), waiting for review.
+
+Choices made while building (the owner may revisit): the public key travels as the raw uncompressed P-256 point (65 bytes, 130 lowercase hex) in the phone's confirm message; the signature is r and s (64 bytes) in base64url; the access control is `privateKeyUsage` + `biometryCurrentSet` or `devicePasscode` with `whenPasscodeSetThisDeviceOnly` (a newly enrolled face never satisfies the biometry branch; the passcode branch keeps the D16 "Face ID or the passcode"). An expired offer keeps answering `expired` (not `not_verified`), so the phone knows to fetch the question again. The iOS simulator's Secure Enclave refuses any user-authentication access control (LocalAuthentication -1020), so simulator builds only ask Face ID themselves right before signing; `scripts/check-approval-key-device.sh` in the iOS repo proves device builds have no such step. The access control itself can only be proven on a real iPhone.
 
 - [ ] Tests written first on both sides
 - [ ] The key is created at pairing, never leaves the Secure Enclave, and its public key reaches the host only inside the encrypted link

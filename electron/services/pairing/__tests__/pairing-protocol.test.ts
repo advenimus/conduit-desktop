@@ -1,6 +1,8 @@
 // @vitest-environment node
+import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  confirmMessage,
   decodeOffer,
   deviceNameFrom,
   encodeOffer,
@@ -99,11 +101,29 @@ describe('the messages on the pairing link', () => {
     expect(hostHello('Test Mac').toString('hex')).toBe(conduit[0].messages[1].payload);
     expect(linkedMessage('82da6d77-680c-573a-b61a-43a3d5e9c88c', hex('9d2e1dde4136df19d5b4c3e7a64c11ebf26d67063e6ba6bee712fe85991df0a5')).toString('hex'))
       .toBe(conduit[0].messages[3].payload);
-    expect(parseLinkMessage(hex(conduit[0].messages[2].payload))).toEqual({ t: 'confirm' });
+    expect(parseLinkMessage(hex(conduit[0].messages[2].payload))).toEqual({ t: 'confirm', approvalKey: null });
+  });
+
+  it('carry the phone’s approval key in its confirm, as 130 lowercase hex digits, and read it back', () => {
+    const key = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
+    expect(confirmMessage(key).toString()).toBe(`{"t":"confirm","approvalKey":"${key.toString('hex')}"}`);
+    expect(confirmMessage().toString()).toBe('{"t":"confirm"}');
+    expect(parseLinkMessage(confirmMessage(key))).toEqual({ t: 'confirm', approvalKey: key });
+    expect(() => confirmMessage(key.subarray(1))).toThrow(/approval key/);
+  });
+
+  it('refuse a confirm whose approval key is not a P-256 point in lowercase hex', () => {
+    const key = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
+    const offCurve = Buffer.from(key);
+    offCurve[64] ^= 1;
+    for (const bad of [key.toString('hex').toUpperCase(), key.toString('hex').slice(2), `${key.toString('hex')}00`, offCurve.toString('hex'), 'zz', 42, null, ['x']]) {
+      expect(parseLinkMessage(Buffer.from(JSON.stringify({ t: 'confirm', approvalKey: bad }))), JSON.stringify(bad)).toBeNull();
+    }
   });
 
   it('read a confirm, a cancel and a linked message, and nothing else', () => {
     expect(parseLinkMessage(Buffer.from('{"t":"cancel"}'))).toEqual({ t: 'cancel' });
+    expect(parseLinkMessage(Buffer.from('{"t":"confirm"}'))).toEqual({ t: 'confirm', approvalKey: null });
     expect(parseLinkMessage(hex(conduit[0].messages[3].payload))).toEqual({
       t: 'linked',
       linkId: '82da6d77-680c-573a-b61a-43a3d5e9c88c',

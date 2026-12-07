@@ -1,0 +1,42 @@
+{
+  "about": "Cross-language test vector for the signature a paired phone sends to allow an always-ask question (docs/REMOTE_LINK.md, Answering a question). Keys are fixed test values, never real ones.",
+  "message_rule": "\"conduit-approval-v1\" (19 ASCII bytes) || link id (16 bytes) || field(requestId) || field(call) || field(offerId) || expiresAt (unsigned 64-bit big-endian) || field(nonce) || field(choice); field(x) = UTF-8 length of x as unsigned 16-bit big-endian || UTF-8 bytes of x",
+  "signature_rule": "ECDSA P-256 over SHA-256 of the message; r || s, 32 bytes each, as base64url without padding",
+  "approval_private_key": "21dd5bd11b635577b0061f391c08ccb6e5f04fa92ae08b038f2b7064405878e4",
+  "approval_public_key": "04de9614de339a49b1ec953482eae9895fcd80d0a71da2152d074affaf39e559b13ea67337d018ba1a3d4426e77e3ed0af6575985bacb35699e37b4ca91501fb21",
+  "confirm_message": "{\"t\":\"confirm\",\"approvalKey\":\"04de9614de339a49b1ec953482eae9895fcd80d0a71da2152d074affaf39e559b13ea67337d018ba1a3d4426e77e3ed0af6575985bacb35699e37b4ca91501fb21\"}",
+  "fields": {
+    "linkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+    "requestId": "ext-req-7f3a9c",
+    "call": "fts2DwasrvLMgNuhbPVj8ZnTR9tEQ9oE2gyBc-P55O0",
+    "offerId": "mIGAvwyTKMnovQgnVcZHBA",
+    "expiresAt": 1796000120000,
+    "nonce": "eDd7UldXtJRCf4kBT5fXmSjzk40U61HiD7XeyYNOswQ",
+    "choice": "once"
+  },
+  "message": "636f6e647569742d617070726f76616c2d763182da6d77680c573ab61a43a3d5e9c88c000e6578742d7265712d376633613963002b667473324477617372764c4d674e75686250566a385a6e545239744551396f4532677942632d5035354f3000166d494741767779544b4d6e6f7651676e56635a484241000001a229f2fcc0002b65446437556c6458744a524366346b42543566586d536a7a6b343055363148694437586579594e4f73775100046f6e6365",
+  "signature": "651olMJKgqqfMegvp4KCdhhrSsjJGTP0eyGh_-5DAPR3xpLVxJZUjCreskaNOlWgzQJnPJXu6ZsytCnedtFN8Q",
+  "not_this_offer": [
+    {
+      "offerId": "AAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "expiresAt": 1796000120001
+    },
+    {
+      "requestId": "ext-req-7f3a9d"
+    },
+    {
+      "call": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "choice": "deny"
+    },
+    {
+      "linkId": "82da6d77-680c-573a-b61a-43a3d5e9c88d"
+    }
+  ]
+}

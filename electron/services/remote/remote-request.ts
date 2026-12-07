@@ -7,7 +7,7 @@
  */
 
 import { parseAnswer } from '../approval-queue.js';
-import type { RemoteAnswer, Verified } from './remote-approvals.js';
+import type { RemoteAnswer } from './remote-approvals.js';
 
 export const REMOTE_PROTOCOL = 1;
 export const READ_LIMIT_DEFAULT = 50;
@@ -16,7 +16,6 @@ const ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 const CHAT_ID_MAX = 100;
 const REQUEST_ID_MAX = 100;
 const BINDING_MAX = 128;
-const VERIFIED: readonly Verified[] = ['biometry', 'passcode'];
 
 export type RemoteErrorCode =
   | 'bad_request'
@@ -121,14 +120,20 @@ function bindingOf(args: Args, name: 'call' | 'offer'): string {
   return value;
 }
 
+function sigOf(args: Args): string | null {
+  const sig = args.sig;
+  if (sig === undefined) return null;
+  if (typeof sig !== 'string' || sig.length > BINDING_MAX) throw new BadRequest('The answer’s signature cannot be read.');
+  return sig;
+}
+
 function replyOf(args: Args): RemoteAnswer {
   const requestId = requestIdOf(args);
   const call = bindingOf(args, 'call');
   const offer = bindingOf(args, 'offer');
   const answer = parseAnswer({ choice: args.choice, note: args.note });
   if (!answer) throw new BadRequest('That is not an answer to the question.');
-  if (args.verified !== undefined && !VERIFIED.includes(args.verified as Verified)) throw new BadRequest('Say how the answer was confirmed.');
-  return { requestId, call, offer, answer, verified: (args.verified as Verified | undefined) ?? null };
+  return { requestId, call, offer, answer, sig: sigOf(args) };
 }
 
 function startOf(args: Args): RemoteChatStart {

@@ -14,9 +14,12 @@ const NOTHING_WITHIN_MS = 1_500;
 const HOST_BACK_MS = 45_000;
 const REPLY_MS = 30_000;
 
-/** Pairs the stand-in phone with the host in the app and returns what the phone kept of the link. */
-export async function pairPhone(ctx, relay, user, device) {
-  const { phone } = await scanAndCompare(ctx, relay, user, device, PHONE);
+/**
+ * Pairs the stand-in phone with the host in the app and returns what the phone kept of the link.
+ * `withApprovalKey: false` pairs it as a phone from before approval keys.
+ */
+export async function pairPhone(ctx, relay, user, device, opts = {}) {
+  const { phone } = await scanAndCompare(ctx, relay, user, device, PHONE, opts);
   const linked = await confirmBoth(device, phone);
   ctx.checkEqual(linked?.t, 'linked', 'the stand-in phone paired');
   await closePairDialog(device, 'Done');

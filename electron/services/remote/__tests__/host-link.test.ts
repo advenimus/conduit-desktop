@@ -4,7 +4,8 @@ import { generateKeyPair } from '../../pairing/noise.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import { HostLink, type RemoteActionEntry } from '../host-link.js';
 import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChats, type RemoteChatWatch } from '../remote-chats.js';
-import { pairedLink, RemotePhone } from './remote-phone.js';
+import { signApproval } from '../approval-signature.js';
+import { APPROVAL, LINK_ID, pairedLink, RemotePhone } from './remote-phone.js';
 
 const NO_SCHEDULED = { list: vi.fn(), setPaused: vi.fn(), runNow: vi.fn() };
 const PAGE = { chatId: 'c1', provider: 'codex' as const, total: 2, from: 0, events: [], live: true, running: false };
@@ -23,8 +24,10 @@ function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeo
   } as never;
 }
 
-function world(opts: { signedIn?: boolean; plan?: boolean } = {}) {
-  const { link, phoneKey } = pairedLink();
+function world(opts: { signedIn?: boolean; plan?: boolean; approvalKey?: null } = {}) {
+  const paired = pairedLink();
+  const { phoneKey } = paired;
+  const link = opts.approvalKey === null ? { ...paired.link, approvalKey: null } : paired.link;
   const chats = fakeChats();
   const sent: Buffer[] = [];
   const logged: RemoteActionEntry[] = [];
@@ -364,23 +367,31 @@ const QUESTION = {
 const ALWAYS = { ...QUESTION, requestId: 'q-2', kind: 'always_ask' as const, choices: ['once', 'deny'], call: 'tag-2', chat: null };
 
 describe('answering a question from the paired phone', () => {
-  async function asked(questions: (typeof QUESTION | typeof ALWAYS)[] = [QUESTION, ALWAYS]) {
-    const w = world();
+  type Listed = { requestId: string; call: string; offer: { id: string; expiresInMs: number; expiresAt: number; nonce: string } };
+
+  async function asked(questions: (typeof QUESTION | typeof ALWAYS)[] = [QUESTION, ALWAYS], opts: { approvalKey?: null } = {}) {
+    const w = world(opts);
     w.chats.list.mockResolvedValue({ chats: [], needsYou: questions });
     await w.connect();
     const [reply] = await w.ask('chats.list');
-    const listed = (reply as { result: { needsYou: { requestId: string; offer: { id: string; expiresInMs: number } }[] } }).result.needsYou;
+    const listed = (reply as { result: { needsYou: Listed[] } }).result.needsYou;
     const offerOf = (requestId: string) => listed.find((q) => q.requestId === requestId)!.offer.id;
-    return { ...w, listed, offerOf };
+    const listedAs = (requestId: string) => listed.find((q) => q.requestId === requestId)!;
+    return { ...w, listed, offerOf, listedAs };
   }
 
   const reply = (offer: string, over: Record<string, unknown> = {}) => ({ requestId: 'q-1', call: 'tag-1', offer, choice: 'once', ...over });
+  /** What the phone's key signs to allow `q` with `choice`, from what the host listed. */
+  const signed = (q: Listed, choice = 'once') =>
+    signApproval(APPROVAL.privateKey, { linkId: LINK_ID, requestId: q.requestId, call: q.call, offerId: q.offer.id, expiresAt: q.offer.expiresAt, nonce: q.offer.nonce, choice });
 
   it('lists each waiting question with an offer to answer it: ten minutes, or two for an always-ask question', async () => {
     const w = await asked();
     expect(w.listed.map((q) => [q.requestId, q.offer.expiresInMs])).toEqual([['q-1', 600_000], ['q-2', 120_000]]);
-    expect(w.listed[0]).toEqual({ ...QUESTION, offer: { id: expect.any(String), expiresInMs: 600_000 } });
+    expect(w.listed[0]).toEqual({ ...QUESTION, offer: { id: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/), expiresInMs: 600_000, expiresAt: expect.any(Number), nonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) } });
+    expect(w.listed[1].offer.expiresAt - w.listed[0].offer.expiresAt).toBe(120_000 - 600_000 + 5);
     expect(new Set(w.listed.map((q) => q.offer.id)).size).toBe(2);
+    expect(new Set(w.listed.map((q) => q.offer.nonce)).size).toBe(2);
   });
 
   it('takes one tap on a normal question and answers it through the chats, naming the phone and the choice in the log', async () => {
@@ -424,18 +435,30 @@ describe('answering a question from the paired phone', () => {
     expect(chats.answer).not.toHaveBeenCalled();
   });
 
-  it('allows an always-ask question only when the phone says the user confirmed it, and takes a Deny without', async () => {
+  it('allows an always-ask question only with the phone key’s signature over the offer, and takes a Deny without', async () => {
     const w = await asked();
     const offer = w.offerOf('q-2');
     const bound = { requestId: 'q-2', call: 'tag-2', offer };
-    expect(await w.ask('question.answer', { ...bound, choice: 'once' }, 'a')).toEqual([
-      { v: 1, re: 'a', ok: false, error: { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' } },
-    ]);
+    const notVerified = { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' };
+    expect(await w.ask('question.answer', { ...bound, choice: 'once' }, 'a')).toEqual([{ v: 1, re: 'a', ok: false, error: notVerified }]);
+    expect(await w.ask('question.answer', { ...bound, choice: 'once', sig: signed(w.listedAs('q-1')) }, 'a2')).toEqual([{ v: 1, re: 'a2', ok: false, error: notVerified }]);
+    expect(await w.ask('question.answer', { ...bound, choice: 'once', verified: 'biometry' }, 'a3')).toEqual([{ v: 1, re: 'a3', ok: false, error: notVerified }]);
     expect(w.chats.answer).not.toHaveBeenCalled();
-    expect(await w.ask('question.answer', { ...bound, choice: 'once', verified: 'biometry' }, 'b')).toMatchObject([{ ok: true }]);
+    expect(await w.ask('question.answer', { ...bound, choice: 'once', sig: signed(w.listedAs('q-2')) }, 'b')).toMatchObject([{ ok: true }]);
     expect(await w.ask('question.answer', { ...bound, choice: 'deny', note: 'no' }, 'c')).toMatchObject([{ ok: true }]);
     expect(w.chats.answer.mock.calls).toEqual([['q-2', 'tag-2', { choice: 'once' }], ['q-2', 'tag-2', { choice: 'deny', note: 'no' }]]);
     expect(w.logged.at(-1)).toMatchObject({ chatId: null, answer: 'deny' });
+  });
+
+  it('asks a phone paired without an approval key to pair again before it allows an always-ask question; its other answers still work', async () => {
+    const w = await asked([QUESTION, ALWAYS], { approvalKey: null });
+    const pairAgain = { code: 'not_verified', message: 'Pair again to approve this from your phone.' };
+    expect(await w.ask('question.answer', { requestId: 'q-2', call: 'tag-2', offer: w.offerOf('q-2'), choice: 'once', sig: signed(w.listedAs('q-2')) }, 'a')).toEqual([
+      { v: 1, re: 'a', ok: false, error: pairAgain },
+    ]);
+    expect(w.chats.answer).not.toHaveBeenCalled();
+    expect(await w.ask('question.answer', { requestId: 'q-2', call: 'tag-2', offer: w.offerOf('q-2'), choice: 'deny' }, 'b')).toMatchObject([{ ok: true }]);
+    expect(await w.ask('question.answer', reply(w.offerOf('q-1')), 'c')).toMatchObject([{ ok: true }]);
   });
 
   it('says "Already answered" when the question was answered elsewhere, and names a choice not offered or a changed call', async () => {
@@ -468,11 +491,11 @@ describe('answering a question from the paired phone', () => {
   it('fetches one question with a fresh offer, or says it was already answered', async () => {
     const w = await asked();
     w.chats.question.mockResolvedValueOnce(ALWAYS);
-    const [got] = (await w.ask('question.get', { requestId: 'q-2' }, 'g')) as { result: { offer: { id: string; expiresInMs: number } } }[];
-    expect(got).toEqual({ v: 1, re: 'g', ok: true, result: { ...ALWAYS, offer: { id: expect.any(String), expiresInMs: 120_000 } } });
+    const [got] = (await w.ask('question.get', { requestId: 'q-2' }, 'g')) as { result: Listed }[];
+    expect(got).toEqual({ v: 1, re: 'g', ok: true, result: { ...ALWAYS, offer: { id: expect.any(String), expiresInMs: 120_000, expiresAt: expect.any(Number), nonce: expect.any(String) } } });
     expect(got.result.offer.id).not.toBe(w.offerOf('q-2'));
     expect(w.chats.question).toHaveBeenCalledWith('q-2');
-    expect(await w.ask('question.answer', { requestId: 'q-2', call: 'tag-2', offer: got.result.offer.id, choice: 'once', verified: 'passcode' })).toMatchObject([{ ok: true }]);
+    expect(await w.ask('question.answer', { requestId: 'q-2', call: 'tag-2', offer: got.result.offer.id, choice: 'once', sig: signed(got.result) })).toMatchObject([{ ok: true }]);
     w.chats.question.mockResolvedValueOnce(QUESTION);
     await w.ask('question.get', { requestId: 'q-1' });
     expect(w.logged.at(-1)).toMatchObject({ request: 'question.get', chatId: 'c1', result: 'ran' });
@@ -504,8 +527,8 @@ describe('host states and several hosts on the phone', () => {
         needsUnlock: true,
         lockedVaults: [{ id: 'v2', name: 'Home' }],
         needsYou: [
-          { ...QUESTION, offer: { id: expect.any(String), expiresInMs: 600_000 } },
-          { ...ALWAYS, offer: { id: expect.any(String), expiresInMs: 120_000 } },
+          { ...QUESTION, offer: { id: expect.any(String), expiresInMs: 600_000, expiresAt: expect.any(Number), nonce: expect.any(String) } },
+          { ...ALWAYS, offer: { id: expect.any(String), expiresInMs: 120_000, expiresAt: expect.any(Number), nonce: expect.any(String) } },
         ],
       },
     });

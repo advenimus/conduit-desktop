@@ -48,8 +48,8 @@ export class Phone {
     return pairingCode(this.transport.handshakeHash);
   }
 
-  confirm(): Buffer {
-    return sealFrame(this.transport!.send, confirmMessage());
+  confirm(approvalKey?: Buffer): Buffer {
+    return sealFrame(this.transport!.send, confirmMessage(approvalKey));
   }
 
   cancel(): Buffer {

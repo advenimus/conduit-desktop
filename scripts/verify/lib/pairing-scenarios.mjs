@@ -19,9 +19,9 @@ import {
 const NOTHING_WITHIN_MS = 1_500;
 const QR_LIFETIME_MS = 5 * 60_000;
 
-async function joinFromPhone(ctx, relay, user, qr, name) {
+async function joinFromPhone(ctx, relay, user, qr, name, opts = {}) {
   const { jwt } = await userJwt(user);
-  const phone = await scanAndJoin(relay.url, { jwt, qr, name });
+  const phone = await scanAndJoin(relay.url, { jwt, qr, name, ...opts });
   ctx.onClose('stand-in phone', () => phone.close());
   return phone;
 }
@@ -29,9 +29,9 @@ async function joinFromPhone(ctx, relay, user, qr, name) {
 const silent = (promise) => promise.then(() => false, () => true);
 
 /** Shows the code at the host, scans it, and runs the handshake: both sides show their code. */
-export async function scanAndCompare(ctx, relay, user, device, name = 'Stand-in iPhone') {
+export async function scanAndCompare(ctx, relay, user, device, name = 'Stand-in iPhone', opts = {}) {
   const qr = await showPairingCode(device);
-  const phone = await joinFromPhone(ctx, relay, user, qr, name);
+  const phone = await joinFromPhone(ctx, relay, user, qr, name, opts);
   const phoneCode = await phone.hello();
   const host = await waitForPairPhase(device, 'comparing');
   return { qr, phone, phoneCode, hostCode: host.code.replace(/\s/g, ''), host };

@@ -3,6 +3,7 @@
 // (docs/PAIRING.md), and once paired opens sessions on its link and sends chat requests
 // (docs/REMOTE_LINK.md), all on the app's own handshake and message modules.
 
+import crypto from 'node:crypto';
 import WebSocket from 'ws';
 import { FRAME_HANDSHAKE_ONE, handshakeFrame, openFrame, parseFrame, sealFrame } from '../../../electron/services/pairing/link-frame.ts';
 import { generateKeyPair, HandshakeState } from '../../../electron/services/pairing/noise.ts';
@@ -19,6 +20,7 @@ import {
   phoneHello,
 } from '../../../electron/services/pairing/pairing-protocol.ts';
 import { encodeMessage, MessageJoiner } from '../../../electron/services/remote/remote-wire.ts';
+import { signApproval } from '../../../electron/services/remote/approval-signature.ts';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
@@ -128,14 +130,20 @@ export async function relayAnswer(relayUrl, target) {
   }
 }
 
+/** The raw public key (an uncompressed P-256 point) of a phone's approval key. */
+const rawApprovalKey = (publicKey) => publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
+
 /**
  * A phone that scanned `qr` (the text of the host's QR code) and joined the relay on that pairing as
  * `jwt`'s user. `hello()` sends the first handshake message and returns the code the phone shows;
- * `confirm()` and `cancel()` answer it; `nextMessage()` reads what the host sends after.
+ * `confirm()` and `cancel()` answer it; `nextMessage()` reads what the host sends after. Where the
+ * real phone makes its approval key in the Secure Enclave, the stand-in makes a software P-256 key;
+ * `withApprovalKey: false` stands in for a phone from before approval keys.
  */
-export async function scanAndJoin(relayUrl, { jwt, qr, name = 'Stand-in iPhone' }) {
+export async function scanAndJoin(relayUrl, { jwt, qr, name = 'Stand-in iPhone', withApprovalKey = true }) {
   const offer = decodeOffer(qr);
   const key = generateKeyPair();
+  const approval = withApprovalKey ? crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }) : null;
   const remote = await connectStandInRemote(relayUrl, { jwt, host: offer.hostId, link: offer.pairingId });
   let transport = null;
   let helloFrame = null;
@@ -147,6 +155,7 @@ export async function scanAndJoin(relayUrl, { jwt, qr, name = 'Stand-in iPhone' 
   return {
     offer,
     key,
+    approval,
     publicKey: key.publicKey,
     remote,
     hostName: null,
@@ -166,7 +175,7 @@ export async function scanAndJoin(relayUrl, { jwt, qr, name = 'Stand-in iPhone' 
       transport = hs.split();
       return pairingCode(transport.handshakeHash);
     },
-    confirm: () => send(sealFrame(transport.send, confirmMessage())),
+    confirm: () => send(sealFrame(transport.send, confirmMessage(approval ? rawApprovalKey(approval.publicKey) : undefined))),
     cancel: () => send(sealFrame(transport.send, cancelMessage())),
     /** Sends the last frame again, byte for byte, as a relay replaying it would. */
     resendLast: () => remote.send(lastSent),
@@ -184,7 +193,30 @@ const PUMP_WAIT_MS = 60 * 60_000;
 
 /** What the phone keeps of a link once paired: from the QR code, its own key and the `linked` message. */
 export function keptLink(phone, linked) {
-  return { host: phone.offer.hostId, link: linked.linkId, hostPublic: phone.offer.hostLinkPublic, linkSecret: linked.linkSecret, key: phone.key };
+  return {
+    host: phone.offer.hostId,
+    link: linked.linkId,
+    hostPublic: phone.offer.hostLinkPublic,
+    linkSecret: linked.linkSecret,
+    key: phone.key,
+    approvalKey: phone.approval?.privateKey ?? null,
+  };
+}
+
+/**
+ * The `sig` a paired phone sends to allow `question` (as the host listed it, with its offer) with
+ * `choice`, made with its approval key. `key` signs in its place, as a different phone's would.
+ */
+export function signedAnswer(kept, question, choice, { key = kept.approvalKey } = {}) {
+  return signApproval(key, {
+    linkId: kept.link,
+    requestId: question.requestId,
+    call: question.call,
+    offerId: question.offer.id,
+    expiresAt: question.offer.expiresAt,
+    nonce: question.offer.nonce,
+    choice,
+  });
 }
 
 async function untilPeerUp(remote, timeoutMs, seen) {

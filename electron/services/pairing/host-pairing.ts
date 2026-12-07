@@ -33,6 +33,8 @@ export interface LinkRecord {
   readonly linkSecret: Buffer;
   readonly remoteName: string | null;
   readonly pairedAt: number;
+  /** The phone's key for always-ask answers (an uncompressed P-256 point); null for a phone that sent none. */
+  readonly approvalKey: Buffer | null;
 }
 
 export type PairingEnd = 'expired' | 'cancelled-here' | 'cancelled-on-phone' | 'link-broken' | 'failed';
@@ -62,6 +64,7 @@ export class HostPairing {
   private readonly secret: Buffer;
   private state: HostPairingView = { phase: 'waiting' };
   private transport: Transport | null = null;
+  private approvalKey: Buffer | null = null;
 
   constructor(opts: HostPairingOptions) {
     this.opts = opts;
@@ -150,7 +153,10 @@ export class HostPairing {
     } catch {
       msg = null;
     }
-    if (msg?.t === 'confirm') return this.confirmed({ ...s, phoneConfirmed: true });
+    if (msg?.t === 'confirm') {
+      if (!s.phoneConfirmed) this.approvalKey = msg.approvalKey;
+      return this.confirmed({ ...s, phoneConfirmed: true });
+    }
     if (msg?.t === 'cancel') return this.endQuietly('cancelled-on-phone');
     return this.endQuietly('link-broken');
   }
@@ -172,6 +178,7 @@ export class HostPairing {
         linkSecret: crypto.randomBytes(SECRET_BYTES),
         remoteName: next.remoteName,
         pairedAt: this.opts.now(),
+        approvalKey: this.approvalKey,
       },
     };
     return NOTHING;

@@ -95,7 +95,7 @@ take at least 16 MiB from the host.
 | `failed` | The chat refused or could not do it; `message` says why, as the desktop would |
 | `already_answered` | The question is no longer waiting: answered at the host or on another device, or its agent stopped waiting. Show "Already answered" |
 | `expired` | The offer to answer is past its time, or the host does not know it (it restarted). Fetch the question again with `question.get` |
-| `not_verified` | An always-ask question was allowed without saying how the user confirmed it (below) |
+| `not_verified` | An always-ask question was allowed without a good signature by the phone's approval key over that offer, or by a phone paired without one (below) |
 | `needs_unlock` | `chat.start` while the host needs an unlock (Host states, below) |
 | `plan_needed` | The account's plan does not include pairing now: show the plan sheet (Host states, below) |
 
@@ -190,7 +190,7 @@ No arguments. Result:
 
 ```json
 {"requestId":"…","kind":"always_ask","choices":["once","deny"],"…":"…",
- "call":"<43 characters>","offer":{"id":"<22 characters>","expiresInMs":120000}}
+ "call":"<43 characters>","offer":{"id":"<22 characters>","expiresInMs":120000,"expiresAt":<ms>,"nonce":"<43 characters>"}}
 ```
 
 ### `chat.read`
@@ -240,13 +240,14 @@ always-ask question. A question no longer waiting, or one the account cannot see
 Arguments:
 
 ```json
-{"requestId":"…","call":"<as shown>","offer":"<offer.id>","choice":"once","note":"…","verified":"biometry"}
+{"requestId":"…","call":"<as shown>","offer":"<offer.id>","choice":"once","note":"…","sig":"<86 characters>"}
 ```
 
 - `choice` is one of the question's `choices`: `once`, `asset_in_chat` (normal questions of a chat) or
   `deny`. `note` goes with `deny` only, as at the desktop (trimmed, at most 500 characters).
-- `verified` is `biometry` (Face ID or Touch ID) or `passcode`, or left out. It is required to allow an
-  always-ask question (`kind` `always_ask`, any choice but `deny`).
+- `sig` is the phone's approval key's signature over the offer and the choice (The signature, below),
+  at most 128 characters. It is required to allow an always-ask question (`kind` `always_ask`, any
+  choice but `deny`) and ignored otherwise. An older `verified` field is ignored.
 - Answers `{}` once the answer reached the question. The agent goes on; the phone hears `chats.changed`.
 
 See Answering a question below for what the host checks.
@@ -431,11 +432,12 @@ Every question the host shows the phone, in `chats.list` or `question.get`, carr
   name and the full details of the call (before scrubbing). It is an HMAC-SHA256 with a key made at
   random each time the app starts that never leaves the host, so it tells nothing about what it binds,
   and a tag from before a restart no longer matches.
-- `offer`: an offer to answer, made by this link. `id` is random; `expiresInMs` is how long it lasts
-  from when the host made it: 10 minutes for a normal question, 2 minutes for an always-ask one. The
-  phone counts it from when the answer arrived, on its own clock. Each listing makes a new offer; an
-  earlier one stays good until it expires. The host keeps the latest 512 offers per link, in memory
-  only.
+- `offer`: an offer to answer, made by this link. `id` is random (16 bytes, base64url); `expiresInMs`
+  is how long it lasts from when the host made it: 10 minutes for a normal question, 2 minutes for an
+  always-ask one. The phone counts it from when the answer arrived, on its own clock. `expiresAt` is
+  the same expiry in milliseconds since 1970 by the host's clock, and `nonce` is 32 random bytes
+  (base64url); the phone does not read them, it signs them. Each listing makes a new offer; an earlier
+  one stays good until it expires. The host keeps the latest 512 offers per link, in memory only.
 
 ### What the host checks, in order
 
@@ -443,7 +445,11 @@ Every question the host shows the phone, in `chats.list` or `question.get`, carr
 2. The offer is one this link made and it has not expired, by the host's clock (`expired`). An offer
    another phone's link made is unknown here.
 3. The offer was made for this `requestId` and this `call` (`refused`).
-4. For an always-ask question allowed with any choice but `deny`: `verified` is given (`not_verified`).
+4. For an always-ask question allowed with any choice but `deny`: the link has the phone's approval
+   key (`not_verified`, "Pair again to approve this from your phone.") and `sig` is its signature over
+   this offer as the host kept it and this choice (`not_verified`, "Confirm with Face ID or the
+   passcode to allow this."). A signature over another offer, question, link or choice, or by another
+   key, does not check.
 5. The question is still waiting under that id, the account can see it, and its tag now is `call`
    (`already_answered` when it is gone, `refused` when the tag differs).
 6. Then the desktop's own answer path: the choice must be one the question offers (`bad_request`
@@ -454,26 +460,54 @@ Each answer, taken or refused, is written to the host's action log under the pho
 choice when it was taken (Settings, Agent activity: "Allowed once", "Denied by you"). The asking
 agent's own record says what allowed it, as for an answer at the desktop.
 
+### The signature
+
+The phone's approval key (docs/PAIRING.md, The approval key) signs, with ECDSA P-256 over SHA-256,
+these bytes:
+
+```
+"conduit-approval-v1" (19 ASCII bytes)
+|| link id (its 16 bytes)
+|| field(requestId) || field(call) || field(offer.id)
+|| offer.expiresAt (unsigned 64-bit big-endian)
+|| field(offer.nonce) || field(choice)
+
+field(x) = UTF-8 byte length of x, unsigned 16-bit big-endian || the UTF-8 bytes of x
+```
+
+`sig` is r and s (32 bytes each, as CryptoKit's `rawRepresentation`) in base64url without padding: 86
+characters. The phone takes every field from the question as `question.get` gave it, and `choice` is
+the choice it sends. The host rebuilds the bytes from the offer it kept (never from what the phone
+says the offer was) and checks the signature with the key kept for the link.
+
+Vector: `electron/services/remote/__vectors__/remote-approval.json` has a fixed test key, the fields,
+the bytes, one good signature, the same signature against seven changed fields (each must fail), and
+the confirm that carries the key. Desktop tests replay it in Node and inside Electron's own Node; the
+phone replays it in its package tests.
+
+The phone asks for Face ID only through the key: signing is what asks (the key's access control),
+so there is no separate yes or no a changed app could skip. It fetches the question with
+`question.get` right before signing, so the two minutes cover the prompt.
+
 ### What the host enforces and what it trusts the phone for
 
 The host enforces: the link (only the paired phone's keys open a session, and every message is
 encrypted and in order), the account, the question id, the exact call, the offer's expiry, that an
-offer is used only on the link that got it, that always-ask answers come with `verified`, the choices
-the question offers, and the first answer wins.
+offer is used only on the link that got it, that an always-ask allow is signed over that very offer
+by the approval key the phone made at pairing, the choices the question offers, and the first answer
+wins.
 
-The host cannot see the phone's screen or its Face ID. It trusts the paired phone's app that:
+The host cannot see the phone's screen. It trusts the paired phone that:
 
-- it asked Face ID, or the passcode when Face ID failed or is not set up, after the user chose to
-  allow an always-ask question and before it sent the answer, and only then sent `verified`;
-- it showed the user the question it got with that offer, unchanged;
-- it fetched the question with `question.get` right before asking for Face ID, so the 2 minute window
-  covers the Face ID prompt and not time the question sat on screen.
+- its approval key is in the Secure Enclave with the access control in docs/PAIRING.md, so a
+  signature means Face ID or the passcode was just given on that phone;
+- it showed the user the question it got with that offer, unchanged (`call` is opaque to the phone).
 
-So anyone holding the phone unlocked who knows its passcode can allow anything from it (accepted risk
-AR9 in the plan), and a phone app changed to skip Face ID would not be caught by the host. What the
-host's checks rule out: an answer applied to another question or call than the one shown, an answer
-kept and sent later than the offer allows, an always-ask question allowed with no confirmation claimed,
-and the same answer acted on twice.
+So anyone holding the phone who knows its passcode can allow anything from it (accepted risk AR9 in
+the plan). What the host's checks rule out: an answer applied to another question or call than the
+one shown, an answer kept and sent later than the offer allows, an always-ask question allowed from
+the phone with no Face ID or passcode (even by a changed app, which cannot sign without the chip and
+the user), a signature reused for another offer, and the same answer acted on twice.
 
 ### Reveals
 

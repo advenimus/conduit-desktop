@@ -153,6 +153,7 @@ export const securityParts = [
   'electron/services/remote/pairing-plan.ts',
   'electron/services/auth/plan-feature.ts',
   'electron/services/auth/plan-feature-check.ts',
+  'electron/services/remote/approval-signature.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

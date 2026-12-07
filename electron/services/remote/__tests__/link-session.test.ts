@@ -18,6 +18,7 @@ const link: LinkRecord = {
   linkSecret: Buffer.alloc(32, 9),
   remoteName: "Sam's iPhone",
   pairedAt: 0,
+  approvalKey: null,
 };
 const phoneSide = { linkId: link.linkId, hostPublic: host.publicKey, secret: link.linkSecret };
 

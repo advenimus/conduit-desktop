@@ -20,7 +20,7 @@ import {
 import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, qrCodeExpires, replayedFrameRefused } from '../lib/pairing-scenarios.mjs';
 import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
-import { approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
+import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
 import { rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
 import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
 
@@ -246,9 +246,15 @@ export default {
     },
     {
       id: 'reveal-goes-to-the-agent',
-      title: 'A reveal approved from the remote needs Face ID or the passcode, goes to the agent, and no password ever reaches the remote',
+      title: "A reveal approved from the remote needs the phone key's signature over the offer, goes to the agent, and no password ever reaches the remote",
       needsBackend: true,
       run: revealGoesToTheAgent,
+    },
+    {
+      id: 'always-ask-needs-pairing-again',
+      title: 'A remote paired without an approval key must pair again to allow an always-ask question; its Deny and normal answers still work',
+      needsBackend: true,
+      run: alwaysAskNeedsPairingAgain,
     },
     {
       id: 'rewind-from-the-remote',

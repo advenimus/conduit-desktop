@@ -15,6 +15,7 @@ import type { LinkRecord } from './host-pairing.js';
 
 const FILE_VERSION = 1;
 const KEY_BYTES = 32;
+const APPROVAL_KEY_BYTES = 65;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export class KeyStoreUnusableError extends Error {
@@ -51,23 +52,32 @@ function toJson(link: LinkRecord): Record<string, unknown> {
     linkSecret: b64(link.linkSecret),
     remoteName: link.remoteName,
     pairedAt: link.pairedAt,
+    approvalKey: link.approvalKey ? b64(link.approvalKey) : null,
   };
 }
 
-function key(raw: unknown): Buffer | null {
+function key(raw: unknown, size = KEY_BYTES): Buffer | null {
   if (typeof raw !== 'string') return null;
   const bytes = Buffer.from(raw, 'base64');
-  return bytes.length === KEY_BYTES ? bytes : null;
+  return bytes.length === size ? bytes : null;
+}
+
+/** A link paired before phones sent an approval key has none; a damaged one is not a key. */
+function approvalKeyOf(raw: unknown): { ok: true; key: Buffer | null } | { ok: false } {
+  if (raw === undefined || raw === null) return { ok: true, key: null };
+  const bytes = key(raw, APPROVAL_KEY_BYTES);
+  return bytes ? { ok: true, key: bytes } : { ok: false };
 }
 
 function fromJson(raw: unknown): LinkRecord | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const [hostPrivate, hostPublic, phonePublic, linkSecret] = [key(r.hostPrivate), key(r.hostPublic), key(r.phonePublic), key(r.linkSecret)];
-  if (!hostPrivate || !hostPublic || !phonePublic || !linkSecret) return null;
+  const approval = approvalKeyOf(r.approvalKey);
+  if (!hostPrivate || !hostPublic || !phonePublic || !linkSecret || !approval.ok) return null;
   if (typeof r.linkId !== 'string' || !UUID_RE.test(r.linkId) || typeof r.hostId !== 'string' || !UUID_RE.test(r.hostId)) return null;
   if (typeof r.pairedAt !== 'number') return null;
   const remoteName = typeof r.remoteName === 'string' ? r.remoteName : null;
-  return { linkId: r.linkId, hostId: r.hostId, hostPrivate, hostPublic, phonePublic, linkSecret, remoteName, pairedAt: r.pairedAt };
+  return { linkId: r.linkId, hostId: r.hostId, hostPrivate, hostPublic, phonePublic, linkSecret, remoteName, pairedAt: r.pairedAt, approvalKey: approval.key };
 }
 
 export function createLinkStore(deps: LinkStoreDeps): LinkStore {

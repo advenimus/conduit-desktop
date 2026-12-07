@@ -1,4 +1,5 @@
 // A paired phone on its chat link, as docs/REMOTE_LINK.md describes it, for tests of the host side.
+import crypto from 'node:crypto';
 import { openFrame, parseFrame, sealFrame } from '../../pairing/link-frame.js';
 import { generateKeyPair, type KeyPair, type Transport } from '../../pairing/noise.js';
 import type { LinkRecord } from '../../pairing/host-pairing.js';
@@ -6,6 +7,8 @@ import { reconnectHello } from '../../pairing/__tests__/phone.js';
 import { encodeMessage, MessageJoiner } from '../remote-wire.js';
 
 export const LINK_ID = '82da6d77-680c-573a-b61a-43a3d5e9c88c';
+/** The phone's approval key, as its Secure Enclave would hold it; a software key in tests. */
+export const APPROVAL = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
 
 export function pairedLink(): { link: LinkRecord; phoneKey: KeyPair } {
   const host = generateKeyPair();
@@ -21,6 +24,7 @@ export function pairedLink(): { link: LinkRecord; phoneKey: KeyPair } {
       linkSecret: Buffer.alloc(32, 9),
       remoteName: "Sam's iPhone",
       pairedAt: 0,
+      approvalKey: APPROVAL.publicKey.export({ format: 'der', type: 'spki' }).subarray(-65),
     },
   };
 }

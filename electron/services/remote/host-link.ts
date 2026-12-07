@@ -4,8 +4,9 @@
  * watches, and one action log entry per request, naming the phone. A message, new chat or answer sent
  * again under an id already acted on gets the first answer and is not acted on twice, across
  * reconnects. Each waiting question the phone is shown carries an offer this link made; an answer is
- * taken only with an offer that binds it to its question and call and has not expired
- * (remote-approvals.ts), then goes through the desktop's own answer path. A rewind acts once per id
+ * taken only with an offer that binds it to its question and call and has not expired, and an
+ * always-ask allow only with the phone key's signature over that offer (remote-approvals.ts); then
+ * it goes through the desktop's own answer path. A rewind acts once per id
  * too, as do a scheduled chat's pause and run now; session pictures come only while watched
  * (session-pictures.ts).
  */
@@ -30,6 +31,7 @@ const ACTS_ONCE: ReadonlySet<string> = new Set(['chat.send', 'chat.start', 'ques
 const LOGGED_NAME_RE = /^[a-z._]{1,64}$/;
 const SOMETHING_WENT_WRONG = 'Something went wrong on this computer.';
 const OFFER_ID_BYTES = 16;
+const OFFER_NONCE_BYTES = 32;
 const ALREADY_ANSWERED: RemoteError = { code: 'already_answered', message: 'Already answered.' };
 const NOT_OFFERED: RemoteError = { code: 'bad_request', message: 'That choice is not offered for this question.' };
 const NOT_THIS: RemoteError = { code: 'refused', message: 'That answer is not for this question.' };
@@ -104,7 +106,13 @@ export class HostLink {
 
   constructor(private readonly link: LinkRecord, private readonly deps: HostLinkDeps) {
     this.session = new LinkSession(link, REMOTE_MESSAGE_MAX_BYTES);
-    this.offers = new ApprovalOffers({ now: () => deps.now(), newId: () => randomBytes(OFFER_ID_BYTES).toString('base64url') });
+    this.offers = new ApprovalOffers({
+      now: () => deps.now(),
+      newId: () => randomBytes(OFFER_ID_BYTES).toString('base64url'),
+      newNonce: () => randomBytes(OFFER_NONCE_BYTES).toString('base64url'),
+      linkId: link.linkId,
+      approvalKey: link.approvalKey,
+    });
     this.pictures = new SessionPictures({
       take: (chatId, sessionId, maxWidth) => deps.chats.sessionPicture(chatId, sessionId, maxWidth),
       push: (message) => this.push(message),

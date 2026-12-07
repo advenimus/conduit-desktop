@@ -81,22 +81,22 @@ describe('fetching and answering a waiting question from a paired phone', () => 
     expect(parseRemoteRequest(req('question.get', {}))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No question was named.' } });
   });
 
-  it('reads an answer with what binds it, the choice as the desktop reads it, and how the user confirmed it', () => {
+  it('reads an answer with what binds it, the choice as the desktop reads it, and the phone key’s signature', () => {
     expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'once' }))).toEqual({
       ok: true,
-      request: { id: 'r-1', t: 'question.answer', reply: { ...bind, answer: { choice: 'once' }, verified: null } },
+      request: { id: 'r-1', t: 'question.answer', reply: { ...bind, answer: { choice: 'once' }, sig: null } },
     });
-    expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'asset_in_chat', verified: 'biometry' }))).toMatchObject({
+    expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'asset_in_chat', sig: 's'.repeat(86) }))).toMatchObject({
       ok: true,
-      request: { reply: { answer: { choice: 'asset_in_chat' }, verified: 'biometry' } },
+      request: { reply: { answer: { choice: 'asset_in_chat' }, sig: 's'.repeat(86) } },
     });
-    expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'deny', note: `  ${'n'.repeat(600)} `, verified: 'passcode' }))).toMatchObject({
+    expect(parseRemoteRequest(req('question.answer', { ...bind, choice: 'deny', note: `  ${'n'.repeat(600)} ` }))).toMatchObject({
       ok: true,
-      request: { reply: { answer: { choice: 'deny', note: 'n'.repeat(500) }, verified: 'passcode' } },
+      request: { reply: { answer: { choice: 'deny', note: 'n'.repeat(500) }, sig: null } },
     });
   });
 
-  it('refuses an answer missing what binds it, with an unknown choice, or an unknown way of confirming', () => {
+  it('refuses an answer missing what binds it, with an unknown choice, or a signature that is not text of a signature’s size', () => {
     const bad = (args: Record<string, unknown>) => parseRemoteRequest(req('question.answer', { ...bind, choice: 'once', ...args }));
     expect(bad({ requestId: undefined })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No question was named.' } });
     expect(bad({ requestId: 'q'.repeat(101) })).toMatchObject({ ok: false, error: { code: 'bad_request' } });
@@ -110,9 +110,11 @@ describe('fetching and answering a waiting question from a paired phone', () => 
     for (const choice of [undefined, 'always', 'ONCE', 1]) {
       expect(bad({ choice })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'That is not an answer to the question.' } });
     }
-    for (const verified of [true, 'face', '', null]) {
-      expect(bad({ verified })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'Say how the answer was confirmed.' } });
+    for (const sig of [true, 7, null, ['s'], 's'.repeat(129)]) {
+      expect(bad({ sig })).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'The answer’s signature cannot be read.' } });
     }
+    expect(bad({ sig: 's'.repeat(128) })).toMatchObject({ ok: true });
+    expect(bad({ verified: 'biometry' })).toMatchObject({ ok: true, request: { reply: { sig: null } } });
   });
 
   it('reads the summary a phone with several hosts asks each one for, taking no arguments', () => {

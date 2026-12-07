@@ -1,4 +1,5 @@
 // @vitest-environment node
+import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { HostPairing } from '../host-pairing.js';
 import { sealFrame } from '../link-frame.js';
@@ -51,6 +52,29 @@ describe('pairing a phone at the host', () => {
     const linked = phone.read(host.finishLink());
     expect(linked).toEqual({ t: 'linked', linkId: PAIRING_ID, linkSecret: view.link.linkSecret });
     expect(host.view.phase).toBe('paired');
+  });
+
+  it('keeps the approval key the phone sent with its confirm, and none from a phone that sent none', () => {
+    const key = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
+    const other = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
+    const withKey = setup();
+    const phone = new Phone(withKey.host.qr);
+    handshake(withKey.host, phone);
+    withKey.host.receive(phone.confirm(key));
+    withKey.host.receive(phone.confirm(other));
+    withKey.host.confirmOnHost(true);
+    const view = withKey.host.view;
+    if (view.phase !== 'linking') throw new Error(view.phase);
+    expect(view.link.approvalKey?.equals(key)).toBe(true);
+
+    const without = setup();
+    const old = new Phone(without.host.qr);
+    handshake(without.host, old);
+    without.host.confirmOnHost(true);
+    without.host.receive(old.confirm());
+    const plain = without.host.view;
+    if (plain.phase !== 'linking') throw new Error(plain.phase);
+    expect(plain.link.approvalKey).toBeNull();
   });
 
   it('pairs whichever side confirms first', () => {

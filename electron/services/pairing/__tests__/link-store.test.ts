@@ -1,4 +1,5 @@
 // @vitest-environment node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,8 +38,11 @@ function link(n: number): LinkRecord {
     linkSecret: Buffer.alloc(32, n),
     remoteName: `Phone ${n}`,
     pairedAt: 1_000 + n,
+    approvalKey: n % 2 === 1 ? APPROVAL_KEY : null,
   };
 }
+
+const APPROVAL_KEY = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
 
 let dir: string;
 beforeEach(() => {
@@ -56,6 +60,8 @@ describe('the link keys a host keeps', () => {
     const a = await links.list('user-a');
     expect(a.map((l) => l.linkId)).toEqual([link(1).linkId, link(2).linkId]);
     expect(a[0].linkSecret.equals(Buffer.alloc(32, 1))).toBe(true);
+    expect(a[0].approvalKey?.equals(APPROVAL_KEY)).toBe(true);
+    expect(a[1].approvalKey).toBeNull();
     expect((await links.list('user-b')).map((l) => l.remoteName)).toEqual(['Phone 3']);
     for (const file of fs.readdirSync(dir)) {
       const bytes = fs.readFileSync(path.join(dir, file));
@@ -96,7 +102,7 @@ describe('the link keys a host keeps', () => {
     expect((await links.list('user-a')).map((l) => l.linkId)).toEqual([link(2).linkId]);
   });
 
-  it('skips an entry with any key not 32 bytes, an id not a UUID, or no pairing time, and keeps a name only as text', async () => {
+  it('skips an entry with any key not its size, an id not a UUID, or no pairing time, keeps a name only as text, and reads a link paired before approval keys as having none', async () => {
     const store = fakeStore();
     const links = createLinkStore({ store, platform: 'darwin', dir });
     await links.add('user-a', link(1));
@@ -105,13 +111,16 @@ describe('the link keys a host keeps', () => {
     const short = Buffer.alloc(31).toString('base64');
     const bad = [
       { hostPrivate: short }, { hostPublic: short }, { phonePublic: short }, { linkSecret: short }, { linkSecret: 7 },
+      { approvalKey: short }, { approvalKey: Buffer.alloc(66, 4).toString('base64') }, { approvalKey: 7 },
       { linkId: 7 }, { linkId: `x${good.linkId}` }, { linkId: `${good.linkId}0` }, { hostId: 7 }, { hostId: 'nope' }, { hostId: `x${good.hostId}` }, { hostId: `${good.hostId}0` }, { pairedAt: '1' },
     ].map((patch, i) => ({ ...good, linkId: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`, ...patch }));
     const unnamed = { ...good, linkId: '00000000-0000-4000-8000-000000000999', remoteName: 5 };
-    fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync(JSON.stringify({ v: 1, links: [good, ...bad, unnamed] })));
+    const { approvalKey: _dropped, ...pairedBefore } = { ...good, linkId: '00000000-0000-4000-8000-000000000998' };
+    fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync(JSON.stringify({ v: 1, links: [good, ...bad, unnamed, pairedBefore] })));
     const read = await links.list('user-a');
-    expect(read.map((l) => l.linkId)).toEqual([good.linkId, unnamed.linkId]);
+    expect(read.map((l) => l.linkId)).toEqual([good.linkId, unnamed.linkId, pairedBefore.linkId]);
     expect(read[1].remoteName).toBeNull();
+    expect(read[2].approvalKey).toBeNull();
     fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync(JSON.stringify({ v: 2, links: [good] })));
     expect(await links.list('user-a')).toEqual([]);
     fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync(JSON.stringify({ v: 1, links: {} })));

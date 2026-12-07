@@ -17,6 +17,8 @@ const NAME_MAX = 64;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX32_RE = /^[0-9a-f]{32}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
+/** The phone's approval key: an uncompressed P-256 point (0x04, x, y), in lowercase hex. */
+const APPROVAL_KEY_RE = /^04[0-9a-f]{128}$/;
 
 /** What the host's QR code carries. Ids are lowercase UUIDs; the expiry is milliseconds since 1970. */
 export interface PairingOffer {
@@ -27,7 +29,8 @@ export interface PairingOffer {
   readonly expiresAt: number;
 }
 
-export type LinkMessage = { t: 'confirm' } | { t: 'cancel' } | { t: 'linked'; linkId: string; linkSecret: Buffer };
+/** `approvalKey` is the public key the phone signs always-ask answers with; null from a phone that sent none. */
+export type LinkMessage = { t: 'confirm'; approvalKey: Buffer | null } | { t: 'cancel' } | { t: 'linked'; linkId: string; linkSecret: Buffer };
 
 export function idBytes(id: string): Buffer {
   if (!UUID_RE.test(id)) throw new Error('an id must be a UUID');
@@ -85,7 +88,12 @@ export const formatCode = (code: string): string => `${code.slice(0, 3)} ${code.
 export const phoneHello = (name: string): Buffer => Buffer.from(JSON.stringify({ device: name }));
 export const hostHello = (name: string): Buffer => Buffer.from(JSON.stringify({ host: name }));
 
-export const confirmMessage = (): Buffer => Buffer.from(JSON.stringify({ t: 'confirm' }));
+export function confirmMessage(approvalKey?: Uint8Array): Buffer {
+  if (approvalKey === undefined) return Buffer.from(JSON.stringify({ t: 'confirm' }));
+  const hex = Buffer.from(approvalKey).toString('hex');
+  if (!APPROVAL_KEY_RE.test(hex)) throw new Error('an approval key is a 65-byte uncompressed P-256 point');
+  return Buffer.from(JSON.stringify({ t: 'confirm', approvalKey: hex }));
+}
 export const cancelMessage = (): Buffer => Buffer.from(JSON.stringify({ t: 'cancel' }));
 export const linkedMessage = (linkId: string, linkSecret: Uint8Array): Buffer =>
   Buffer.from(JSON.stringify({ t: 'linked', linkId: idBytes(linkId).toString('hex'), linkSecret: key32(linkSecret, 'the link secret').toString('hex') }));
@@ -99,9 +107,30 @@ function parseJson(bytes: Uint8Array): Record<string, unknown> | null {
   }
 }
 
+/** True for a point on P-256; a key off the curve could never check a signature. */
+function onCurve(point: Buffer): boolean {
+  try {
+    crypto.createPublicKey({
+      key: { kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33).toString('base64url') },
+      format: 'jwk',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function confirmOf(raw: unknown): LinkMessage | null {
+  if (raw === undefined) return { t: 'confirm', approvalKey: null };
+  if (typeof raw !== 'string' || !APPROVAL_KEY_RE.test(raw)) return null;
+  const key = Buffer.from(raw, 'hex');
+  return onCurve(key) ? { t: 'confirm', approvalKey: key } : null;
+}
+
 export function parseLinkMessage(bytes: Uint8Array): LinkMessage | null {
   const msg = parseJson(bytes);
-  if (msg?.t === 'confirm' || msg?.t === 'cancel') return { t: msg.t };
+  if (msg?.t === 'confirm') return confirmOf(msg.approvalKey);
+  if (msg?.t === 'cancel') return { t: msg.t };
   if (msg?.t !== 'linked' || typeof msg.linkId !== 'string' || typeof msg.linkSecret !== 'string') return null;
   if (!HEX32_RE.test(msg.linkId) || !HEX64_RE.test(msg.linkSecret)) return null;
   return { t: 'linked', linkId: idFromBytes(Buffer.from(msg.linkId, 'hex')), linkSecret: Buffer.from(msg.linkSecret, 'hex') };

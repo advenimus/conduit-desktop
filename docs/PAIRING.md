@@ -105,8 +105,10 @@ reconnect: "conduit-link-v1" (15 ASCII bytes) || link id (16 bytes)
    shown as 6 digits with leading zeros, grouped "123 456"
    ```
 
-6. The user compares the codes and confirms on both sides, in either order. The phone sends the
-   transport message `{"t":"confirm"}`. If the user says the codes differ on the phone, it sends
+6. The user compares the codes and confirms on both sides, in either order. Once the user says the
+   codes match, the phone makes this pairing's approval key (The approval key, below) and sends the
+   transport message `{"t":"confirm","approvalKey":"<130 lowercase hex>"}`. A phone that cannot make
+   one sends `{"t":"confirm"}`. If the user says the codes differ on the phone, it sends
    `{"t":"cancel"}`, keeps nothing and stops.
 7. Once both confirmed before the expiry, the host keeps the link (sealed, below), confirms the pairing
    on the server (`pairing_confirm`; refused after the expiry), and only then sends
@@ -116,6 +118,30 @@ reconnect: "conduit-link-v1" (15 ASCII bytes) || link id (16 bytes)
    `{"t":"cancel"}` when it can. The phone keeps nothing.
 
 Transport messages are UTF-8 JSON. A side that gets a message it does not know ends the pairing.
+
+## The approval key
+
+The phone signs every answer that allows an always-ask question (docs/REMOTE_LINK.md, Answering a
+question) with a key it makes for this pairing alone, after the user says the codes match:
+
+- **The key.** ECDSA P-256, made in the phone's Secure Enclave. The private key never leaves the
+  chip; the phone keeps only the blob the chip hands back, which no other device can use.
+- **Its access control.** `privateKeyUsage`, `biometryCurrentSet` or `devicePasscode`, protection
+  `whenPasscodeSetThisDeviceOnly`. Each signature needs a fresh Face ID check of the faces enrolled
+  when the key was made, or the passcode. A face enrolled later never satisfies it, so changing Face ID
+  does not quietly keep the key usable by a new face; the passcode still works (whoever knows it could
+  enrol a face anyway). No passcode, no key; removing the passcode destroys it. The phone asks Face ID
+  only by using the key, never with a separate yes or no.
+- **On the wire.** `approvalKey` in the phone's confirm: the raw uncompressed point (`0x04`, x, y; 65
+  bytes) as 130 lowercase hex digits. It travels only inside the encrypted pairing session. The host
+  refuses (ends the pairing as a broken link) a confirm whose `approvalKey` is not that form or not a
+  point on P-256.
+- **Kept.** The host keeps it with the link in the sealed link store. A link paired before approval
+  keys, or by a phone that could not make one, has none: its normal answers and its Deny work as
+  before, and an always-ask allow is refused with "Pair again to approve this from your phone."
+- **Simulator.** The iOS simulator's Secure Enclave refuses any Face ID or passcode access control,
+  so a simulator build makes the key without one and asks Face ID itself right before it signs. That
+  step is compiled into simulator builds only (`scripts/check-approval-key-device.sh` in the iOS repo).
 
 ## Later sessions
 
@@ -163,8 +189,8 @@ hour", then in hours, days, or the date.
 
 | Side | Kept | Where |
 |---|---|---|
-| Host | link id, host id, its static key pair for the link, the phone's static public key, the link secret, the phone's name, when it paired | One file per account, sealed by the system key store (`electron/services/pairing/link-store.ts`), main process only, outside every vault. Where the key store does not protect secrets nothing is written and pairing is refused |
-| Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control, in an access group the app's notification extension can read |
+| Host | link id, host id, its static key pair for the link, the phone's static public key, the link secret, the phone's name, when it paired, the phone's approval key (public half) when it sent one | One file per account, sealed by the system key store (`electron/services/pairing/link-store.ts`), main process only, outside every vault. Where the key store does not protect secrets nothing is written and pairing is refused |
+| Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key, and the Secure Enclave blob of its approval key | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control on the item (the approval key carries its own, inside the chip), in an access group the app's notification extension can read |
 | Server | `pairings` row: id (the link id), account, host id, host and phone names, status, expiry, when it was last used, and for a removed pairing when and from which device | Written only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
 
 The phone's static key is made fresh for each pairing. Neither side reuses the account's shared
@@ -181,5 +207,9 @@ key pair (`user_public_keys`). A paired phone does not use a device slot.
   with its header. Fields follow the cacophony format; `link_frames` lists the frames in order with
   the side that sent them.
 
+The confirm that carries an approval key is pinned by `confirm_message` in
+`electron/services/remote/__vectors__/remote-approval.json` (docs/REMOTE_LINK.md).
+
 Desktop tests: `npx vitest run electron/services/pairing` (they also replay every vector inside
-Electron's own Node). A phone implementation runs the same two files in its package tests.
+Electron's own Node). A phone implementation runs the same two files in its package tests, and the
+approval vector too.

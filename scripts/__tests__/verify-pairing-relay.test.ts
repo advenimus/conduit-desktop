@@ -69,6 +69,7 @@ describe('the pairing suite', () => {
       ['approve-from-the-remote', true],
       ['first-answer-wins', true],
       ['reveal-goes-to-the-agent', true],
+      ['always-ask-needs-pairing-again', true],
       ['rewind-from-the-remote', true],
       ['session-pictures-only-of-the-chat', true],
       ['scheduled-chats-from-the-remote', true],
@@ -175,7 +176,7 @@ describe('the stand-in phone on its chat link', () => {
     const chats = { list: async () => ({ chats: [], needsYou: [] }) } as unknown as RemoteChats;
     const relayHost = await track(connectStandInRemote(url, { ...target, role: 'host' }));
     const host = new HostLink(
-      { linkId: target.link, hostId: target.host, hostPrivate: hostKey.privateKey, hostPublic: hostKey.publicKey, phonePublic: phoneKey.publicKey, linkSecret, remoteName: 'Stand-in', pairedAt: 0 },
+      { linkId: target.link, hostId: target.host, hostPrivate: hostKey.privateKey, hostPublic: hostKey.publicKey, phonePublic: phoneKey.publicKey, linkSecret, remoteName: 'Stand-in', pairedAt: 0, approvalKey: null },
       { chats, send: (frames) => frames.forEach((f) => relayHost.send(f)), log: () => {}, signedIn: () => true, planAllows: async () => true, now: Date.now },
     );
     let pumping = true;
