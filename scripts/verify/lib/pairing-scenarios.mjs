@@ -21,7 +21,9 @@ import {
 const NOTHING_WITHIN_MS = 1_500;
 const QR_LIFETIME_MS = 5 * 60_000;
 /** How long the relay used to answer an unknown link from the answer it had, without asking again. */
-const OLD_MISS_WINDOW_MS = 5_000;
+// The relay reuses a fresh-enough link list for this long; the scenario widens it so a slow
+// machine still starts the second pairing inside it.
+const OLD_MISS_WINDOW_MS = 60_000;
 
 async function joinFromPhone(ctx, relay, user, qr, name, opts = {}) {
   const { jwt } = await userJwt(user);
@@ -165,7 +167,7 @@ async function pairFromPhone(ctx, relay, user, device, qr, name) {
 }
 
 export async function pairTwoComputersAtOnce(ctx) {
-  const relay = await startScenarioRelay(ctx);
+  const relay = await startScenarioRelay(ctx, { RELAY_ACCESS_MISS_REFRESH_MS: String(OLD_MISS_WINDOW_MS) });
   const user = await ctx.createUser('pro');
   const first = await launchHost(ctx, 'pa6', relay, user);
   const second = await launchHost(ctx, 'pa7', relay, user);
