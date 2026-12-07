@@ -20,6 +20,9 @@ function useTimeLeft(expiresAt: number | null): string | null {
   return expiresAt === null ? null : timeLeft(expiresAt - now);
 }
 
+// Starting again cannot change these: the plan, being signed out and the key store stay as they are.
+const FINAL_REASONS: ReadonlySet<string> = new Set(["plan", "signed-out", "key-store"]);
+
 const BUSY_TEXT: Partial<Record<PairingView["phase"], string>> = {
   idle: "Getting a code...",
   starting: "Getting a code...",
@@ -119,6 +122,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
     }
     if (view.phase === "paired") return <Button variant="primary" onClick={onClose}>Done</Button>;
     if (view.phase === "failed") {
+      if (FINAL_REASONS.has(view.reason)) return <Button variant="primary" onClick={onClose}>Close</Button>;
       return (
         <>
           <Button variant="secondary" onClick={onClose}>Close</Button>
