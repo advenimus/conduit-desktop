@@ -18,3 +18,13 @@ Owner allowed read-only checks on the production server. Nothing was changed.
 
 ## Owner decision
 - 2026-12-07: the owner said yes to option 1 (add the compound index `{transactionInternalId: 1, _id: 1}`), to be done after they reboot their Mac, through their own shell on the server. Check the lookup time before and after.
+
+## Applied 2026-12-07 (owner approved)
+
+- Root cause, proven by `explain`: the collection already had `{transactionInternalId: 1}`, but the planner chose `{_id: 1}` to avoid an in-memory sort, so each lookup walked every row.
+- Added `{transactionInternalId: 1, _id: 1}` named `_cw_transaction_id_order` to `_01a13afe-c500-70e7-b146-04a4473b9704_transactionLogs` only (Conduit Desktop). Build took 7.6 s.
+- Before: 9,078 ms, 1,101,136 keys and documents examined for 3 rows. After: 3 ms, 3 keys and 3 documents, plan uses the new index.
+- Staging (`_01a14099-..._transactionLogs`, 2,272 rows) left alone: its lookup takes 7 to 33 ms.
+- Server load average fell from about 12 to 4.7 within two minutes. No user query ran longer than 1 s in three checks 20 s apart.
+- Nothing else changed. Temp scripts removed from the host and the container.
+- Still open: nothing purges `transactionLogs` (about 26k rows a day); an Appwrite upgrade could drop or rebuild indexes, so check that this index still exists after each upgrade.
