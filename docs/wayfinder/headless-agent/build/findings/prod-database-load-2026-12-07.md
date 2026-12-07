@@ -15,3 +15,6 @@ Owner allowed read-only checks on the production server. Nothing was changed.
 1. Add a compound index `{transactionInternalId: 1, _id: 1}` to that collection (and to Conduit Staging's): the lookup then reads only that transaction's rows and needs no sort walk. Small, quick, reversible (drop the index).
 2. Remove committed transactions and their logs older than a safe window (they are history only once committed). Larger, deletes data.
 3. Report it to Appwrite: transaction logs are never cleaned up and the commit lookup picks the `_id` index.
+
+## Owner decision
+- 2026-12-07: the owner said yes to option 1 (add the compound index `{transactionInternalId: 1, _id: 1}`), to be done after they reboot their Mac, through their own shell on the server. Check the lookup time before and after.
