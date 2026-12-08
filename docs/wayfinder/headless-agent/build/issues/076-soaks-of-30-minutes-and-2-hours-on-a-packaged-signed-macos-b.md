@@ -10,6 +10,8 @@
 
 **Type:** HITL (packaged, signed macOS build)
 
+**Findings:** [findings/076-soaks.md](../findings/076-soaks.md) (the soak runs, two faults fixed, and the owner's screen lock and sleep check).
+
 - [ ] Soak: 30 minutes and 2 hours with sessions from every kind, no window, screen lock, and sleep and wake.
 - [ ] Memory, CPU and any failed capture are written up.
 - [ ] Any fault found is fixed with a failing test first, or filed as its own ticket.
