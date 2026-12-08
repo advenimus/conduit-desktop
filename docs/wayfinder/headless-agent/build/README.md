@@ -183,7 +183,7 @@ HITL:
 | [093](issues/093-ios-chats-area-behind-face-id-or-passcode.md) | iOS Chats area behind Face ID or passcode | Phone | AFK | ready-for-agent | 083, 090, 092 |
 | [094](issues/094-approve-from-the-phone.md) | Approve from the phone | Phone | AFK | ready-for-agent | 093 |
 | [095](issues/095-rewind-and-session-pictures-on-the-phone.md) | Rewind and session pictures on the phone | Phone | AFK | ready-for-agent | 093 |
-| [096](issues/096-host-states-and-several-hosts-on-the-phone.md) | Host states and several hosts on the phone | Phone | AFK | ready-for-agent | 093 |
+| [096](issues/096-host-states-and-several-hosts-on-the-phone.md) | Host states and several hosts on the phone | Phone | AFK | done; flaky live test fixed 2026-12-07 (a removed host now closes its open screens) | 093 |
 | [097](issues/097-push-with-press-and-hold.md) | Push with press and hold | Phone | HITL | ready-for-agent | 086, 094 |
 | [098](issues/098-paid-gate-for-pairing-and-the-free-plan-sheet.md) | Paid gate for pairing and the Free plan sheet | Phone | HITL | ready-for-agent | 089, 093 |
 | [099](issues/099-scheduled-chats-on-the-phone.md) | Scheduled chats on the phone | Phone | AFK | ready-for-agent | 078, 093 |
