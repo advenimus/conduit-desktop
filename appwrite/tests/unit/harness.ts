@@ -20,6 +20,8 @@ export class FakePush {
   closed = 0;
   configured = true;
   lookupKey: ReturnType<Push['lookupKey']> = null;
+  /** Runs while a send is under way, as APNs answers. */
+  duringSend: (() => Promise<void>) | null = null;
   readonly push: Push = {
     lookupKey: () => this.lookupKey,
     sender: () => {
@@ -28,6 +30,7 @@ export class FakePush {
       return {
         send: async (token, notification) => {
           this.sent.push({ token, notification });
+          await this.duringSend?.();
           return this.deliveries.get(token) ?? 'sent';
         },
         close: () => void (this.closed += 1),

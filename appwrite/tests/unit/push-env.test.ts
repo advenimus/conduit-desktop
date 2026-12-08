@@ -11,9 +11,16 @@ describe('the APNs settings of the function', () => {
     expect(apnsSettings({ ...FULL, CONDUIT_APNS_ENVIRONMENT: 'sandbox' })?.origin).toBe('https://api.sandbox.push.apple.com');
   });
 
+  it('read each part around stray spaces', () => {
+    const padded = Object.fromEntries(Object.entries({ ...FULL, CONDUIT_APNS_ENVIRONMENT: 'sandbox' }).map(([k, v]) => [k, ` ${v} `]));
+    expect(apnsSettings(padded)).toMatchObject({ origin: 'https://api.sandbox.push.apple.com', topic: 'com.example.app', keyId: 'ABC123DEFG', teamId: 'TEAM123456' });
+  });
+
   it('send nothing when a part is missing or the key is not one', () => {
     for (const missing of ['CONDUIT_APNS_KEY', 'CONDUIT_APNS_KEY_ID', 'CONDUIT_APNS_TEAM_ID', 'CONDUIT_APNS_TOPIC']) {
       expect(apnsSettings({ ...FULL, [missing]: '' })).toBeNull();
+      const { [missing]: _gone, ...without } = FULL as Record<string, string>;
+      expect(apnsSettings(without)).toBeNull();
     }
     expect(apnsSettings({ ...FULL, CONDUIT_APNS_KEY: 'nope' })).toBeNull();
     expect(apnsSettings({ ...FULL, CONDUIT_APNS_ENVIRONMENT: 'staging' })).toBeNull();

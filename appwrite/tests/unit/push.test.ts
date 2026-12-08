@@ -1,6 +1,7 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { ApiRequest } from '../../src/api/handler.ts';
+import { tableSpec } from '../../src/schema/tables.ts';
 import { u, World } from './harness.ts';
 
 const HOST = u('host:studio');
@@ -64,6 +65,9 @@ describe("a paired phone's push registration", () => {
     const w = await world();
     const id = await paired(w);
     expect(await w.err('bob', register(id))).toMatch(/^P0002/);
+    expect(await w.err('ann', register(u('pairing:none')))).toMatch(/^P0002/);
+    expect(await w.err('ann', rpc('pairing_push_register', { p_id: 7, p_device_token: TOKEN, p_kinds: ['needs'] }))).toMatch(/^P0002/);
+    expect(await w.err('ann', rpc('pairing_push_register', { p_device_token: TOKEN, p_kinds: ['needs'] }))).toMatch(/^P0002/);
     expect(await w.err('anon', register(id))).toMatch(/^28000/);
     const pending = (await w.ok('ann', rpc('pairing_start', { p_host_id: OTHER_HOST, p_host_name: 'Laptop' }))) as { id: string };
     expect(await w.err('ann', register(pending.id))).toMatch(/^P0002/);
@@ -75,7 +79,7 @@ describe("a paired phone's push registration", () => {
   it('refuses a token that is not hex and kinds it does not know', async () => {
     const w = await world();
     const id = await paired(w);
-    for (const token of ['xyz', 'ab', 'ab'.repeat(101), 7, '']) expect(await w.err('ann', register(id, token))).toMatch(/^22023/);
+    for (const token of ['xyz', 'ab', 'ab'.repeat(101), 'a'.repeat(65), 7, '']) expect(await w.err('ann', register(id, token))).toMatch(/^22023/);
     for (const kinds of [['needs', 'later'], 'needs', [7], null]) expect(await w.err('ann', register(id, TOKEN, kinds))).toMatch(/^22023/);
     expect(await w.rows('pairing_push')).toEqual([]);
   });
@@ -88,6 +92,7 @@ describe("a paired phone's push registration", () => {
     expect(await w.row('pairing_push', { pairing_id: id })).toMatchObject({ device_token: OTHER_TOKEN, kinds: 'needs,done' });
     await w.ok('ann', register(id, null, []));
     expect(await w.rows('pairing_push')).toEqual([]);
+    expect(await w.ok('ann', register(id, null, []))).toEqual({ lookup: null });
   });
 
   it('is dropped when the pairing is removed', async () => {
@@ -113,9 +118,11 @@ describe('a host sending a push', () => {
 
     expect(await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST }))).toEqual({ devices: 1 });
     expect(w.apns.sent.map((s) => s.token)).toEqual([TOKEN]);
+    expect(w.apns.sent[0]!.notification.headers['apns-expiration']).toBe(String(Math.floor(w.clock / 1000) + 86_400));
     expect(w.apns.sent[0]!.notification.payload.conduit).toEqual({ v: 1, k: 'needs', h: HOST, r: REQUEST });
     expect(await w.ok('ann', send({ p_kind: 'replied', p_chat_id: CHAT }))).toEqual({ devices: 2 });
-    expect(bodies(w)).toEqual(['Your agent needs you', 'Your agent replied', 'Your agent replied']);
+    expect(await w.ok('ann', send({ p_kind: 'done', p_chat_id: CHAT }))).toEqual({ devices: 1 });
+    expect(bodies(w)).toEqual(['Your agent needs you', 'Your agent replied', 'Your agent replied', 'Your agent is done']);
     expect(w.apns.closed).toBe(w.apns.opened);
   });
 
@@ -138,6 +145,19 @@ describe('a host sending a push', () => {
     expect(await w.rows('pairing_push')).toEqual([]);
   });
 
+  it("never drops a token the phone registered while APNs was refusing the one before", async () => {
+    const w = await world();
+    const id = await paired(w);
+    await w.ok('ann', register(id));
+    w.apns.deliveries.set(TOKEN, 'gone');
+    w.apns.duringSend = async () => {
+      w.apns.duringSend = null;
+      await w.ok('ann', register(id, OTHER_TOKEN));
+    };
+    await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST }));
+    expect((await w.rows('pairing_push')).map((r) => r.device_token)).toEqual([OTHER_TOKEN]);
+  });
+
   it('keeps a device token after a failed send', async () => {
     const w = await world();
     const id = await paired(w);
@@ -158,6 +178,15 @@ describe('a host sending a push', () => {
     await w.update('pairings', { status: 'removed' }, [{ column: 'id', op: 'eq', value: id }]);
     expect(await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST }))).toEqual({ devices: 0 });
     expect(w.apns.sent).toEqual([]);
+    expect(w.apns.opened).toBe(0);
+  });
+
+  it('sends nothing for a push row whose pairing is gone', async () => {
+    const w = await world();
+    const id = await paired(w);
+    await w.ok('ann', register(id));
+    await w.store.commit([{ kind: 'delete', spec: tableSpec('pairings'), rowId: id, row: null }], new Map());
+    expect(await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST }))).toEqual({ devices: 0 });
   });
 
   it('refuses a plan without pairing, a caller not signed in, and anything but a known kind with its id', async () => {
@@ -173,6 +202,10 @@ describe('a host sending a push', () => {
       { p_kind: 'replied', p_request_id: REQUEST },
       { p_kind: 'done', p_chat_id: CHAT.toUpperCase() },
       { p_kind: 'needs', p_request_id: REQUEST, p_host_id: 'not-a-host' },
+      { p_kind: 'needs', p_request_id: [REQUEST] },
+      { p_kind: 'needs', p_request_id: REQUEST, p_chat_id: CHAT },
+      { p_kind: 'done', p_chat_id: CHAT, p_request_id: REQUEST },
+      { p_kind: 'hello', p_chat_id: CHAT },
     ]) {
       expect(await w.err('ann', send(args))).toMatch(/^22023/);
     }
@@ -186,6 +219,9 @@ describe('a host sending a push', () => {
     for (let i = 0; i < 60; i++) await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST }));
     expect(await w.err('ann', send({ p_kind: 'needs', p_request_id: REQUEST }))).toMatch(/^54000/);
     expect(w.apns.sent).toHaveLength(60);
+    const bobs = await paired(w, 'bob');
+    await w.ok('bob', register(bobs, OTHER_TOKEN));
+    expect(await w.ok('bob', send({ p_kind: 'needs', p_request_id: REQUEST }))).toEqual({ devices: 1 });
     w.clock += 60_000;
     expect(await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST }))).toEqual({ devices: 1 });
   });

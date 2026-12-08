@@ -46,6 +46,19 @@ describe('what a push to a paired phone carries', () => {
     expect(replied.headers['apns-collapse-id']).not.toBe(apnsNotification({ kind: 'needs', hostId: HOST, requestId: CHAT }, NOW_S).headers['apns-collapse-id']);
   });
 
+  it('gives each question and each chat its own collapse id, within what APNs takes', () => {
+    const other = 'bbbbbbbb-4a5b-4c6d-8e7f-90a1b2c3d4e5';
+    const id = (e: Parameters<typeof apnsNotification>[0]) => apnsNotification(e, NOW_S).headers['apns-collapse-id']!;
+    const ids = [
+      id({ kind: 'needs', hostId: HOST, requestId: REQUEST }),
+      id({ kind: 'needs', hostId: HOST, requestId: other }),
+      id({ kind: 'replied', hostId: HOST, chatId: CHAT }),
+      id({ kind: 'replied', hostId: HOST, chatId: other }),
+    ];
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.every((c) => Buffer.byteLength(c) <= 64)).toBe(true);
+  });
+
   it("keeps one host's notifications apart from another's", () => {
     const other = 'aaaaaaaa-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
     expect(apnsNotification({ kind: 'needs', hostId: HOST, requestId: REQUEST }, NOW_S).headers['apns-collapse-id']).not.toBe(

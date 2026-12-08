@@ -40,7 +40,15 @@ async function fakeApns(reply: (seen: Seen) => { status: number; reason?: string
 }
 
 const tokens = () => {
-  const t = { refusedCount: 0, current: () => 'provider-token', refused: () => void (t.refusedCount += 1) };
+  const t = {
+    refusedCount: 0,
+    askedAt: [] as number[],
+    current: (nowSeconds: number) => {
+      t.askedAt.push(nowSeconds);
+      return 'provider-token';
+    },
+    refused: () => void (t.refusedCount += 1),
+  };
   return t;
 };
 const notification = apnsNotification({ kind: 'needs', hostId: HOST, requestId: REQUEST }, 1_800_000_000);
@@ -48,9 +56,11 @@ const notification = apnsNotification({ kind: 'needs', hostId: HOST, requestId: 
 describe('sending a push to APNs', () => {
   it("posts the notification to the device's path with the topic, the provider token and its own headers", async () => {
     const apns = await fakeApns(() => ({ status: 200 }));
-    const sender = apnsSender({ origin: apns.origin, topic: 'com.example.app', tokens: tokens(), now: () => 1_800_000_000_000 });
+    const t = tokens();
+    const sender = apnsSender({ origin: apns.origin, topic: 'com.example.app', tokens: t, now: () => 1_800_000_000_123 });
     expect(await sender.send(TOKEN, notification)).toBe('sent');
     sender.close();
+    expect(t.askedAt).toEqual([1_800_000_000]);
     expect(apns.seen).toHaveLength(1);
     expect(apns.seen[0]!.path).toBe(`/3/device/${TOKEN}`);
     expect(apns.seen[0]!.headers).toMatchObject({
@@ -65,20 +75,29 @@ describe('sending a push to APNs', () => {
   });
 
   it('says a device token is gone when APNs no longer knows it', async () => {
-    const replies = [{ status: 410, reason: 'Unregistered' }, { status: 400, reason: 'BadDeviceToken' }, { status: 400, reason: 'DeviceTokenNotForTopic' }, { status: 400, reason: 'BadCollapseId' }];
+    const replies = [{ status: 410, reason: 'Unregistered' }, { status: 410 }, { status: 400, reason: 'BadDeviceToken' }, { status: 400, reason: 'DeviceTokenNotForTopic' }, { status: 400, reason: 'BadCollapseId' }, { status: 500 }];
     const apns = await fakeApns(() => replies.shift()!);
-    const sender = apnsSender({ origin: apns.origin, topic: 't', tokens: tokens(), now: () => 0 });
-    expect([await sender.send(TOKEN, notification), await sender.send(TOKEN, notification), await sender.send(TOKEN, notification), await sender.send(TOKEN, notification)]).toEqual(['gone', 'gone', 'gone', 'failed']);
+    const t = tokens();
+    const sender = apnsSender({ origin: apns.origin, topic: 't', tokens: t, now: () => 0 });
+    const got = [];
+    for (let i = 0; i < 6; i++) got.push(await sender.send(TOKEN, notification));
     sender.close();
+    expect(got).toEqual(['gone', 'gone', 'gone', 'gone', 'failed', 'failed']);
+    expect(t.refusedCount).toBe(0);
   });
 
   it('makes a fresh provider token after APNs refused one', async () => {
-    const apns = await fakeApns(() => ({ status: 403, reason: 'ExpiredProviderToken' }));
+    const replies = [{ status: 403, reason: 'ExpiredProviderToken' }, { status: 403, reason: 'InvalidProviderToken' }];
+    const apns = await fakeApns(() => replies.shift()!);
     const t = tokens();
     const sender = apnsSender({ origin: apns.origin, topic: 't', tokens: t, now: () => 0 });
-    expect(await sender.send(TOKEN, notification)).toBe('failed');
+    expect([await sender.send(TOKEN, notification), await sender.send(TOKEN, notification)]).toEqual(['failed', 'failed']);
     sender.close();
-    expect(t.refusedCount).toBe(1);
+    expect(t.refusedCount).toBe(2);
+  });
+
+  it('closes without having sent anything', () => {
+    expect(() => apnsSender({ origin: 'http://127.0.0.1:1', topic: 't', tokens: tokens(), now: () => 0 }).close()).not.toThrow();
   });
 
   it('fails without throwing when APNs cannot be reached', async () => {

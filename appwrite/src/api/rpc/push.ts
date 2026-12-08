@@ -38,7 +38,7 @@ function deviceToken(raw: unknown): string | null {
 }
 
 function kindsOf(raw: unknown): string {
-  if (!Array.isArray(raw) || !raw.every((k) => typeof k === 'string' && (KINDS as readonly string[]).includes(k))) {
+  if (!Array.isArray(raw) || !raw.every((k) => (KINDS as readonly unknown[]).includes(k))) {
     throw new ApiError('22023', `p_kinds must list some of ${KINDS.join(', ')}`);
   }
   return KINDS.filter((k) => raw.includes(k)).join(',');
@@ -55,7 +55,7 @@ export async function pairingPushRegister(ctx: Ctx, engine: Engine, args: Json, 
   const pairing = id === null ? null : await ctx.uow.get(PAIRINGS, id);
   if (pairing === null || pairing.user_id !== uid || pairing.status !== 'active') throw new ApiError('P0002', 'no such pairing');
   const token = deviceToken(args.p_device_token);
-  const kinds = token === null ? '' : kindsOf(args.p_kinds);
+  const kinds = kindsOf(args.p_kinds);
   const kept = await ctx.uow.get(PAIRING_PUSH, pairing.id as string);
   if (token === null) {
     if (kept) await engine.deleteRow(PAIRING_PUSH, kept);

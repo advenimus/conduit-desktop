@@ -12,9 +12,9 @@ const LOOKUP_DOMAIN = 'conduit-lookup-v1.';
 /** APNs takes a provider token for up to an hour and refuses one renewed more than every 20 minutes. */
 const PROVIDER_TOKEN_SECONDS = 40 * 60;
 
-function privateKey(der: Buffer | string, format: 'der' | 'pem'): KeyObject | null {
+function privateKey(read: () => KeyObject): KeyObject | null {
   try {
-    return format === 'der' ? createPrivateKey({ key: der, format: 'der', type: 'pkcs8' }) : createPrivateKey({ key: der, format: 'pem' });
+    return read();
   } catch {
     return null;
   }
@@ -24,7 +24,7 @@ function privateKey(der: Buffer | string, format: 'der' | 'pem'): KeyObject | nu
 export function lookupSigningKey(raw: string | undefined): KeyObject | null {
   const text = raw?.trim();
   if (!text) return null;
-  const key = privateKey(Buffer.from(text, 'base64'), 'der');
+  const key = privateKey(() => createPrivateKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'pkcs8' }));
   return key?.asymmetricKeyType === 'ed25519' ? key : null;
 }
 
@@ -43,7 +43,7 @@ export function apnsKey(raw: string | undefined): KeyObject | null {
   const text = raw?.trim();
   if (!text) return null;
   const pem = text.includes('-----BEGIN') ? text : Buffer.from(text, 'base64').toString('utf8');
-  const key = privateKey(pem, 'pem');
+  const key = privateKey(() => createPrivateKey({ key: pem, format: 'pem' }));
   return key?.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === 'prime256v1' ? key : null;
 }
 

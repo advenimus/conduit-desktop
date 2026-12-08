@@ -25,6 +25,10 @@ describe('the lookup credential the server signs', () => {
     expect(signLookupCredential({ userId: u, hostId: h, linkId: l, expiresAt: exp * 1000 }, key)).toBe(vector.credential);
   });
 
+  it('reads its key around stray spaces', () => {
+    expect(lookupSigningKey(`  ${vector.private_key_pkcs8_base64}\n`)?.asymmetricKeyType).toBe('ed25519');
+  });
+
   it('is signed only with a key set as one Ed25519 key', () => {
     expect(lookupSigningKey(undefined)).toBeNull();
     expect(lookupSigningKey('')).toBeNull();
@@ -55,7 +59,17 @@ describe('the APNs provider token', () => {
     expect(part(tokens.current(1_000 + 40 * 60 + 1), 1).iat).toBe(1_000 + 40 * 60 + 1);
   });
 
+  it('reads the .p8 text, that text as base64, and either with stray spaces', () => {
+    const { pem } = throwawayApnsKey();
+    expect(apnsKey(pem)?.asymmetricKeyType).toBe('ec');
+    expect(apnsKey(Buffer.from(pem).toString('base64'))?.asymmetricKeyType).toBe('ec');
+    expect(apnsKey(`  ${pem}  `)?.asymmetricKeyType).toBe('ec');
+    expect(apnsKey(` ${Buffer.from(pem).toString('base64')} `)?.asymmetricKeyType).toBe('ec');
+  });
+
   it('reads only a P-256 key', () => {
+    const p384 = generateKeyPairSync('ec', { namedCurve: 'secp384r1' }).privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+    expect(apnsKey(p384)).toBeNull();
     expect(apnsKey(undefined)).toBeNull();
     expect(apnsKey('-----BEGIN PRIVATE KEY-----\nnope\n-----END PRIVATE KEY-----')).toBeNull();
     const ed = generateKeyPairSync('ed25519').privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();

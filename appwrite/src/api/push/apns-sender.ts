@@ -14,15 +14,26 @@ export interface PushSender {
 }
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const GONE_REASONS: ReadonlySet<string> = new Set(['BadDeviceToken', 'DeviceTokenNotForTopic', 'Unregistered']);
+/** APNs answers 410 for a token no longer in use, and these reasons for one that never fits. */
+const GONE_REASONS: ReadonlySet<string> = new Set(['BadDeviceToken', 'DeviceTokenNotForTopic']);
 const TOKEN_REASONS: ReadonlySet<string> = new Set(['ExpiredProviderToken', 'InvalidProviderToken']);
 
-function deliveryOf(status: number, reason: string | null, tokens: ProviderTokens): Delivery {
+function deliveryOf(status: number, reason: string, tokens: ProviderTokens): Delivery {
   if (status === 200) return 'sent';
-  if (status === 410 || (reason !== null && GONE_REASONS.has(reason))) return 'gone';
-  if (reason !== null && TOKEN_REASONS.has(reason)) tokens.refused();
+  if (status === 410 || GONE_REASONS.has(reason)) return 'gone';
+  if (TOKEN_REASONS.has(reason)) tokens.refused();
   console.warn('[push] APNs refused a notification', { status, reason });
   return 'failed';
+}
+
+/** APNs says why it refused in a JSON body: `{"reason":"…"}`. */
+function reasonOf(text: string): string {
+  try {
+    const reason = (JSON.parse(text) as { reason?: unknown } | null)?.reason;
+    return typeof reason === 'string' ? reason : '';
+  } catch {
+    return '';
+  }
 }
 
 /** Sends notifications over one HTTP/2 connection to APNs, opened on the first send. Never throws. */
@@ -49,7 +60,6 @@ export function apnsSender(opts: { origin: string; topic: string; tokens: Provid
             ':path': `/3/device/${deviceToken}`,
             authorization: `bearer ${opts.tokens.current(Math.floor(opts.now() / 1000))}`,
             'apns-topic': opts.topic,
-            'content-type': 'application/json',
             ...notification.headers,
           });
           req.setTimeout(REQUEST_TIMEOUT_MS, () => {
@@ -59,18 +69,8 @@ export function apnsSender(opts: { origin: string; topic: string; tokens: Provid
           let status = 0;
           let text = '';
           req.on('response', (headers) => (status = Number(headers[':status'])));
-          req.setEncoding('utf8');
-          req.on('data', (chunk: string) => (text += chunk.slice(0, 1024)));
-          req.on('end', () => {
-            let reason: string | null = null;
-            try {
-              const r = (JSON.parse(text) as { reason?: unknown }).reason;
-              reason = typeof r === 'string' ? r : null;
-            } catch {
-              reason = null;
-            }
-            settle(deliveryOf(status, reason, opts.tokens));
-          });
+          req.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
+          req.on('end', () => settle(deliveryOf(status, reasonOf(text), opts.tokens)));
           req.on('error', () => settle('failed'));
           req.end(JSON.stringify(notification.payload));
         } catch {

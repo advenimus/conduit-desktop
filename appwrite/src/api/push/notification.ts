@@ -21,7 +21,7 @@ export interface ApnsNotification {
 /** One notification per question, and one per chat for its replies: a later push takes an earlier one's place. */
 function collapseId(event: PushEvent): string {
   const subject = 'requestId' in event ? `q:${event.requestId}` : `c:${event.chatId}`;
-  return createHash('sha256').update(`${event.hostId}\u0000${subject}`).digest('base64url').slice(0, 32);
+  return createHash('sha256').update(`${event.hostId}\u0000${subject}`).digest('base64url');
 }
 
 /**
