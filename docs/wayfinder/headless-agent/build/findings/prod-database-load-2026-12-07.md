@@ -55,3 +55,4 @@ Owner allowed read-only checks on the production server. Nothing was changed.
 - The deletes worker now logs "Transaction logs for transaction ... deleted" for each one, with no errors in the last 4 hours.
 - Load average 4.0 / 3.5 / 3.3 (was about 12 before the index, 4.7 right after it).
 - The alert script ran all night and sent nothing (log empty), so no check crossed its line during the cleanup.
+- Leftovers from the months of failed delete jobs, checked read-only: none. Sessions, tokens, targets, authenticators and challenges all belong to existing users (0 orphans); no expired sessions; the 27 tables match the 27 table records; no table or database group without a record; 3 buckets, 3 file tables.
