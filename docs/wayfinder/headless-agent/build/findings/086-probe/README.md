@@ -11,6 +11,10 @@ this ships. Run from the integration checkout's harness, as the build brief asks
 | `host-driver.mjs`, `host-commands.mjs` | A real desktop host (live harness), signed in to a pro test user, on a relay at `ws://127.0.0.1:8097/v1/relay`; commands dropped as files: `qr`, `confirm`, `reset`, `ask`, `answer`, `shot`, `stop` |
 | `send-appwrite-push.mjs` | One push through Appwrite Messaging to every push target of a user, with one of the three fixed texts |
 | `send-apns-direct.mjs` | One push straight to the APNs sandbox with `mutable-content`, so the notification service extension runs |
+| `kept-user.mjs` | One pro account the phone stays signed in to across runs (`push-spike-device@conduit.local`) |
+| `bring-up.sh`, `tear-down.sh` | Start and stop all of the above, pair the phone and make a question wait; state in `~/.conduit-dev/push-spike/` |
+| `owner-session.sh` | The manual locked-phone run (waits for the lock, sends pushes, answers at the host) |
+| `auto-notify.sh` | The Mac side of the device UI test `PushSpikeNotificationUITests`: one push once the phone cleared its notifications, then the answer at the host once press and hold fetched |
 | `realtime-ticker.mjs` | Changes a user's prefs every few seconds, so the phone's Realtime probe sees numbered events |
 
 The phone reaches the relay through the local stack's proxy: a `socat` container (`push-spike-relay-proxy`)

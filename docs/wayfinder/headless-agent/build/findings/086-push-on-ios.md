@@ -52,7 +52,10 @@ Recommendation: option 2 if the server change is acceptable; otherwise option 1,
 
 - **First try showed an empty white panel.** Root cause, from the phone's crash reports: the content extension crashed at start every time (6 reports, one per press, all trapping in iOS's `EXConcreteExtensionContextVendor _extensionContextClass`). Its binary linked neither `UserNotifications` nor `UserNotificationsUI` (`otool -L`): the code calls nothing from them by name, so Swift's auto-linking dropped them, and iOS cannot set up a content extension without `UserNotificationsUI` loaded. The service extension was fine because it subclasses `UNNotificationServiceExtension`, which pulls `UserNotifications` in. Fixed by linking both frameworks by name in `project.yml`; no crash since.
 - **After the fix, on the locked phone,** press and hold opened the view and fetched the waiting question from the host in **106 ms** (keys read in 4 ms, JWT 46 ms, session 73 ms). A second press did the same in 71 ms. Memory: 9.9 MB used, about 215 MB still available (limit about 225 MB).
-- The view's code turns `already_answered` into "Already answered"; the service extension saw `already_answered` from the host for an answered question on the locked phone, so the path is proven. The owner's last press opened an older notification that carried no question id, so the view asked `chats.list` instead and found nothing waiting; the "Already answered" text itself was not seen on screen.
+- **"Already answered", proven by automation on the phone** (`PushSpikeNotificationUITests`, passed): an Appwrite push arrives in Notification Centre with "Your agent needs you"; press and hold opens the view and shows "verify-external-agent asks: local_shell_create"; the Mac answers the question at the host the moment that fetch is logged; ten seconds later press and hold on the same notification shows "Already answered". The extension fetches afresh on every press (a new `didReceive` each time, no cached view).
+- **Why the owner's second press (step 4) did not say "Already answered":** the question had not been answered yet. My session script never fired: it waited for a log line spelled `"protected data going`, but the probe writes `app protected data going (locking)`, so it never sent its pushes or answered at the host. Fixed; the automated run above answers at the host itself.
+- **Why a plain tap "did nothing":** the app crashed. The phone kept a crash report from the owner's tap at 10:39 (and the automation hit the same one): `PushSpikeProbe`'s async `userNotificationCenter(_:didReceive:)` let the system's completion run off the main thread, and UIKit aborts (`_performBlockAfterCATransactionCommitSynchronizes`). Throwaway probe code, but 097's delegate must call these completions on the main thread (the completion-handler forms, or the delegate on the main actor). Fixed: the automated tap now opens Conduit Dev and the app logs the tap. Where a tap should land (the question's chat) is not built yet; it opened the app's current screen.
+- **The probe's subtitle must not ship:** the Debug service extension adds "Probe: 1 host(s), 1 waiting" under the title. D17 allows only the three fixed texts; the automated test asserts only the push body.
 - Extensions reach the Mac over the local network with the app's own Local Network permission (their reports arrived; no prompt of their own). Production goes over the internet, so this matters only for the dev setup.
 
 ### One slow host must not hold up the answer
@@ -105,10 +108,19 @@ What this means for the phone:
 - On every return to the foreground the app must read the current state again (`chats.list`, `host.summary`) and not trust that Realtime told it everything.
 - Anything the user must learn while the app is away (a question waiting) must come by push. The relay link behaves the same way as Realtime here: it is a socket of a suspended app.
 
+## What automation on the real phone can and cannot do
+
+- XCUITest drives SpringBoard on the device (`XCUIApplication(bundleIdentifier: "com.apple.springboard")`): open Notification Centre by a drag from the top, find a notification by its label, press and hold, read the content extension's text (it is in SpringBoard's accessibility tree), tap. Screenshots are kept as attachments (copies outside the repo in the session scratch folder `evidence-086/`).
+- Press and hold needs a settled notification and a 2 s press; a press on a notification that just arrived only highlights it, and a highlighted one ignores further presses until Notification Centre is reopened. The test retries that way.
+- **Locking works:** `XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))` (a private call) locked the phone; press and hold on the lock screen then fetched the question (`testZLockScreenPressAndHold`, passed; screenshots `05-lock-screen`, `06-lock-screen-press-and-hold`). **Unlocking does not:** no XCUITest or `devicectl` call unlocks a phone with a passcode (`devicectl device simulate biometrics` says the device supports no biometric simulation), so a locked test must come last and leaves the phone locked.
+- `devicectl device info lockState` reported `passcodeRequired: false` just after the automated lock (probably the phone's grace period), so the strongest locked-phone evidence is the service extension's fetch at 16:36 UTC with `passcodeRequired: true` (keys and session read, question fetched in 109 ms), plus the owner's own lock-screen press at 11:26 local.
+- A UI test cannot start while the phone shows the cover sheet ("Timed out while enabling automation mode"); bringing an app to the front first with `devicectl device process launch` clears it.
+
+How 097 covers the rest: package tests for the fetch and "Already answered" logic, this device UI test (made a real test, without the probe) for the SpringBoard path, and one manual check after a restart for before-first-unlock.
+
 ## Not run
 
 - Before-first-unlock (restart the phone, leave it locked, send a push). The owner skipped it; the class's documented meaning says the extensions cannot read the keys until the first unlock, so 097 must show the fixed text and fetch nothing in that state.
-- Seeing "Already answered" on screen in press and hold (see above).
 
 To run more on the phone: `086-probe/bring-up.sh` (phone unlocked; about 3 minutes), then `086-probe/owner-session.sh`; afterwards `086-probe/tear-down.sh` (`--all` also drops the kept account and the spike's API key).
 
