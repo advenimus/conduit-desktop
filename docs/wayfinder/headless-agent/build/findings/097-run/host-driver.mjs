@@ -2,10 +2,13 @@
 // 097 run tooling (not shipped): a real desktop host for PushLiveUITests in the iOS repo, run with the
 // live harness of this worktree (the host needs the lookup lane and pushes). Starts a pro test user and
 // a host on the relay at ws://127.0.0.1:8097/v1/relay, writes the handoff the test reads, then follows
-// the test's signal files in <dir>:
-//   paired  -> an outside program asks at the host; on a simulator, a "needs" push goes by simctl
-//   looked  -> the question is answered at the host; on a simulator, an "answered" push goes by simctl
-// On a phone the host's own pushes go through the local server and APNs. While <dir>/face exists the
+// the test's signal files in <dir> on a simulator:
+//   paired  -> an outside program asks at the host; a "needs" push goes by simctl
+//   looked  -> the question is answered at the host; an "answered" push goes by simctl
+// A phone cannot write to this Mac, so there the driver watches instead: it confirms the code once the
+// host shows one, asks once the phone registered for pushes, and answers once the relay's lookups went quiet.
+// On a phone the host's own pushes go through the local server and APNs; the handoff is printed as
+// the TEST_RUNNER_ variables the test reads. While <dir>/face exists the
 // simulator's Face ID matches. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,7 +20,7 @@ const HARNESS = path.join(REPO, 'scripts/verify');
 const { buildForRun, startVite } = await import(`${HARNESS}/lib/app.mjs`);
 const { scenarioContext } = await import(`${HARNESS}/lib/context.mjs`);
 const { createRunContext, freePort, installSignalHandlers } = await import(`${HARNESS}/lib/run-context.mjs`);
-const { deleteTestUsers, ensureLocalAppwrite } = await import(`${HARNESS}/lib/backend.mjs`);
+const { deleteTestUsers, ensureLocalAppwrite, rows } = await import(`${HARNESS}/lib/backend.mjs`);
 const { launchHost, showPairingCode, waitForPairPhase, answerAtHost, closePairDialog } = await import(`${HARNESS}/lib/pairing-flows.mjs`);
 const { cancelSettings } = await import(`${HARNESS}/lib/settings-flows.mjs`);
 const { pendingQuestions } = await import(`${HARNESS}/lib/approval-flows.mjs`);
@@ -56,6 +59,7 @@ const user = await ctx.createUser('pro');
 const device = await launchHost(ctx, 'push-host', { url: 'ws://127.0.0.1:8097/v1/relay' }, user, { settings: { external_agent_mode: 'ask_for_changes' } });
 const agent = await connectExternalAgent(ctx, device);
 const qr = await showPairingCode(device);
+fs.writeFileSync(file('phone.env'), `TEST_RUNNER_CONDUIT_PUSH_QR=${qr}\nTEST_RUNNER_CONDUIT_PUSH_EMAIL=${user.email}\nTEST_RUNNER_CONDUIT_PUSH_PASSWORD=${user.password}\n`, { mode: 0o600 });
 fs.writeFileSync(file('handoff.json'), JSON.stringify({ qr, email: user.email, password: user.password, phoneCodeFile: file('phone-code'), faceFile: file('face'), signalDir: dir }), { mode: 0o600 });
 log(`host up for ${user.email}; handoff written`);
 
@@ -83,7 +87,25 @@ if (simulator) {
 }
 const done = new Set();
 let asked = null;
+if (!simulator) {
+  void (async () => {
+    await waitForPairPhase(device, 'comparing', { timeoutMs: 900_000 });
+    fs.writeFileSync(file('phone-code'), 'phone');
+  })().catch((e) => log(`no code shown: ${e.message}`));
+}
+const phoneRegistered = async () => (await rows('pairing_push', { user_id: user.id })).length > 0;
+// A phone's test may press more than once before the look opens, so the question is answered only
+// once the lookups have gone quiet for a while after the first.
+const LOOKUPS_QUIET_MS = 15_000;
+const lookups = { count: 0, changedAt: 0 };
+const relaySawLookup = () => {
+  const count = fs.existsSync(file('relay.log')) ? fs.readFileSync(file('relay.log'), 'utf8').split('"role":"lookup"').length - 1 : 0;
+  if (count !== lookups.count) Object.assign(lookups, { count, changedAt: Date.now() });
+  return lookups.count > 0 && Date.now() - lookups.changedAt >= LOOKUPS_QUIET_MS;
+};
 for (;;) {
+  if (!simulator && !fs.existsSync(file('paired')) && done.has('code') && (await phoneRegistered())) fs.writeFileSync(file('paired'), '');
+  if (!simulator && !fs.existsSync(file('looked')) && asked && relaySawLookup()) fs.writeFileSync(file('looked'), '');
   if (simulator && fs.existsSync(file('face'))) {
     try {
       execFileSync('xcrun', ['simctl', 'spawn', simulator, 'notifyutil', '-p', 'com.apple.BiometricKit_Sim.pearl.match']);
