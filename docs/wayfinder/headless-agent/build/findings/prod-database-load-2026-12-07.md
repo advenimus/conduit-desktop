@@ -28,3 +28,23 @@ Owner allowed read-only checks on the production server. Nothing was changed.
 - Server load average fell from about 12 to 4.7 within two minutes. No user query ran longer than 1 s in three checks 20 s apart.
 - Nothing else changed. Temp scripts removed from the host and the container.
 - Still open: nothing purges `transactionLogs` (about 26k rows a day); an Appwrite upgrade could drop or rebuild indexes, so check that this index still exists after each upgrade.
+
+## Why nothing was ever cleaned up (fixed 2026-12-07, owner approved)
+
+- Every job on the Appwrite deletes queue failed before it ran: the worker's `certificates` resource throws when `_APP_EMAIL_CERTIFICATES` is empty, and `.env` set it to empty, so the fallback `_APP_SYSTEM_SECURITY_EMAIL_ADDRESS` was never used (the worker container does not receive that variable anyway). About 1,970 failures in 20 hours.
+- Effect: the daily maintenance never deleted expired transactions (498,234 of 498,245 were expired), their logs, expired sessions, tokens, challenges, old execution logs or deployments, and background cascades after deletions (for example a deleted account's leftovers) failed too.
+- Fix: `_APP_EMAIL_CERTIFICATES` set in `/root/docker/appwrite/.env` (backup `.env.bak-20261207-certemail`), then only `appwrite-worker` recreated with `docker compose up -d --no-deps appwrite-worker` on the same image (2.6.2). Delete jobs then ran with no errors.
+- Appwrite clears a transaction's logs only in the daily maintenance (midnight server time), not at commit, so the backlog goes in the first run after the fix. Expect a load spike that night.
+- Still to check: what earlier failed cascades left behind (deleted accounts, deleted tables).
+
+## Health alerts (added 2026-12-07)
+
+- `/usr/local/sbin/cw-server-alerts.sh`, run every 5 minutes by `/etc/cron.d/cw-server-alerts`, state in `/var/lib/cw-alerts/`. Emails the support address through the server's existing SMTP settings, once when a check starts failing and once when it recovers. `--test` sends one email with every check's status.
+- Checks: 5-minute load above 8 (twice in a row), disk above 85 percent, the public API health URL not 200, database operations over 5 s (twice in a row), more than 20 worker errors in 10 minutes, any Appwrite container not running, no good nightly backup in 26 hours.
+- First scheduled run at 19:00: every check healthy.
+
+## Backups (checked 2026-12-07)
+
+- Nightly at 03:30 (`/etc/cron.d/appwrite-backup`, `/root/docker/appwrite/backup.sh`): MongoDB dump, uploads, functions, builds and install config, kept 14 days in `/root/backups/nightly`. Every run in the last week succeeded (454 MB on 2026-12-07).
+- They sit on the same disk. Off-site copy depends on the Acronis agent (running); whether its jobs succeed was not visible from the shell.
+- The certificates and config volume archives are empty (95 bytes); TLS certificates come from Traefik and are reissued automatically.
