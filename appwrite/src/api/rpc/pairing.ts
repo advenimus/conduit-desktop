@@ -5,6 +5,7 @@ import { ApiError } from '../errors.ts';
 import { pairingAllowed } from './relay-access.ts';
 
 const PAIRINGS = tableSpec('pairings');
+const PAIRING_PUSH = tableSpec('pairing_push');
 /** How long a host's QR code stays good. */
 export const PAIRING_LIFETIME_SECONDS = 5 * 60;
 const NAME_MAX = 100;
@@ -91,7 +92,7 @@ async function ownPairing(ctx: Ctx, args: Json, uid: string) {
  * The user removes a phone, from its host or any signed-in device of the account. The relay stops
  * routing it on its next look at the account's links. The row stays as the record of the removal:
  * when, and the name of the device it came from. Works on any plan, so a lapsed plan can still
- * remove. Removing again changes nothing.
+ * remove. Removing again changes nothing. Where the phone took its pushes is forgotten with it.
  */
 export async function pairingRemove(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
   const uid = ctx.requireUid();
@@ -101,6 +102,8 @@ export async function pairingRemove(ctx: Ctx, engine: Engine, args: Json): Promi
     const at = ctx.uow.nowIso();
     await engine.updateRow(PAIRINGS, row, { status: 'removed', removed_at: at, removed_from: from, updated_at: at });
   }
+  const push = await ctx.uow.get(PAIRING_PUSH, row.id as string);
+  if (push) await engine.deleteRow(PAIRING_PUSH, push);
   return { id: row.id, status: 'removed' };
 }
 

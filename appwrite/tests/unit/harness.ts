@@ -8,6 +8,33 @@ import type { Effects } from '../../src/api/triggers.ts';
 import { tableSpec } from '../../src/schema/tables.ts';
 import { rowIdFor } from '../../src/api/codec.ts';
 import { SEED_CONFIG, SEED_TIERS } from '../../src/schema/seed.ts';
+import type { Push } from '../../src/api/rpc/push.ts';
+import type { Delivery } from '../../src/api/push/apns-sender.ts';
+import type { ApnsNotification } from '../../src/api/push/notification.ts';
+
+/** A stand-in for APNs: records each send and answers `deliveries` for a device token, else sent. */
+export class FakePush {
+  readonly sent: { token: string; notification: ApnsNotification }[] = [];
+  readonly deliveries = new Map<string, Delivery>();
+  opened = 0;
+  closed = 0;
+  configured = true;
+  lookupKey: ReturnType<Push['lookupKey']> = null;
+  readonly push: Push = {
+    lookupKey: () => this.lookupKey,
+    sender: () => {
+      if (!this.configured) return null;
+      this.opened += 1;
+      return {
+        send: async (token, notification) => {
+          this.sent.push({ token, notification });
+          return this.deliveries.get(token) ?? 'sent';
+        },
+        close: () => void (this.closed += 1),
+      };
+    },
+  };
+}
 
 /** pg_temp.u from the old SQL tests: a stable uuid per name. */
 export function u(name: string): string {
@@ -43,6 +70,7 @@ export class World {
   readonly files = new MemoryFiles();
   readonly users = new Map<string, string>();
   readonly effects: { kind: string; args: unknown[] }[] = [];
+  readonly apns = new FakePush();
   clock = Date.parse('2026-10-14T12:00:00.000Z');
 
   readonly directory: Directory = {
@@ -82,7 +110,7 @@ export class World {
   }
 
   async call(who: string, req: ApiRequest): Promise<ApiResponse> {
-    return handle(req, this.caller(who), { store: this.store, files: this.files, directory: this.directory, effects: this.fx, now: () => this.clock });
+    return handle(req, this.caller(who), { store: this.store, files: this.files, directory: this.directory, effects: this.fx, now: () => this.clock, push: this.apns.push });
   }
 
   async ok(who: string, req: ApiRequest): Promise<unknown> {

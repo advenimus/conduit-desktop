@@ -579,6 +579,23 @@ export const TABLES: readonly TableSpec[] = [
     indexes: [['user_id', 'status'], ['host_id']],
     foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
   },
+  {
+    // Where a paired phone takes its pushes, one row per pairing. No client reads or writes it: only
+    // pairing_push_register (the phone) and push_send (its host) through the function.
+    name: 'pairing_push',
+    primaryKey: ['pairing_id'],
+    columns: {
+      pairing_id: uuid(),
+      user_id: uuid(),
+      host_id: uuid(),
+      device_token: varchar(200, false),
+      // Which of needs, replied and done the phone wants, in that order, comma separated.
+      kinds: varchar(40, false),
+      ...stamps,
+    },
+    indexes: [['user_id', 'host_id']],
+    foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
+  },
 ];
 
 export const TABLE_BY_NAME: ReadonlyMap<string, TableSpec> = new Map(TABLES.map((t) => [t.name, t]));

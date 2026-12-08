@@ -1,0 +1,144 @@
+import type { KeyObject } from 'node:crypto';
+import { tableSpec } from '../../schema/tables.ts';
+import type { Ctx } from '../context.ts';
+import type { Engine } from '../engine.ts';
+import { ApiError } from '../errors.ts';
+import type { Store } from '../store.ts';
+import { UnitOfWork } from '../uow.ts';
+import type { PushSender } from '../push/apns-sender.ts';
+import { signLookupCredential } from '../push/keys.ts';
+import { apnsNotification, type PushEvent } from '../push/notification.ts';
+import { countHit } from './rate-limit.ts';
+import { pairingAllowed } from './relay-access.ts';
+
+/** How pushes leave the function; each part is null when the server is not set up for it. */
+export interface Push {
+  /** Signs the lookup credentials notification extensions join their link with. */
+  lookupKey(): KeyObject | null;
+  /** A sender for this call, closed when the call is done. */
+  sender(): PushSender | null;
+}
+
+const PAIRINGS = tableSpec('pairings');
+const PAIRING_PUSH = tableSpec('pairing_push');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const DEVICE_TOKEN_RE = /^[0-9a-f]{64,200}$/;
+const KINDS = ['needs', 'replied', 'done'] as const;
+const LOOKUP_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+/** Pushes one account's hosts may send a minute: far above an agent's pace, well below a runaway loop. */
+const PUSHES_PER_MINUTE = 60;
+
+type Json = Record<string, unknown>;
+
+function deviceToken(raw: unknown): string | null {
+  if (raw === null) return null;
+  const token = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (!DEVICE_TOKEN_RE.test(token) || token.length % 2 !== 0) throw new ApiError('22023', 'p_device_token must be an APNs device token in hex');
+  return token;
+}
+
+function kindsOf(raw: unknown): string {
+  if (!Array.isArray(raw) || !raw.every((k) => typeof k === 'string' && (KINDS as readonly string[]).includes(k))) {
+    throw new ApiError('22023', `p_kinds must list some of ${KINDS.join(', ')}`);
+  }
+  return KINDS.filter((k) => raw.includes(k)).join(',');
+}
+
+/**
+ * A paired phone says where it takes pushes for one pairing (its APNs device token, null to stop)
+ * and which of the three kinds it wants. It gets back the lookup credential its notification
+ * extensions join that link with, so they never hold the account's session.
+ */
+export async function pairingPushRegister(ctx: Ctx, engine: Engine, args: Json, push: Push | undefined): Promise<Json> {
+  const uid = ctx.requireUid();
+  const id = typeof args.p_id === 'string' ? args.p_id : null;
+  const pairing = id === null ? null : await ctx.uow.get(PAIRINGS, id);
+  if (pairing === null || pairing.user_id !== uid || pairing.status !== 'active') throw new ApiError('P0002', 'no such pairing');
+  const token = deviceToken(args.p_device_token);
+  const kinds = token === null ? '' : kindsOf(args.p_kinds);
+  const kept = await ctx.uow.get(PAIRING_PUSH, pairing.id as string);
+  if (token === null) {
+    if (kept) await engine.deleteRow(PAIRING_PUSH, kept);
+  } else if (kept) {
+    await engine.updateRow(PAIRING_PUSH, kept, { device_token: token, kinds, updated_at: ctx.uow.nowIso() });
+  } else {
+    await engine.insertRow(PAIRING_PUSH, { pairing_id: pairing.id, user_id: uid, host_id: pairing.host_id, device_token: token, kinds });
+  }
+  const key = push?.lookupKey() ?? null;
+  if (key === null) return { lookup: null };
+  const expiresAt = (Math.floor(ctx.uow.now / 1000) + LOOKUP_LIFETIME_SECONDS) * 1000;
+  const credential = signLookupCredential({ userId: uid, hostId: pairing.host_id as string, linkId: pairing.id as string, expiresAt }, key);
+  return { lookup: { credential, expires_at: new Date(expiresAt).toISOString() } };
+}
+
+function uuidArg(args: Json, name: string): string {
+  const v = args[name];
+  if (typeof v !== 'string' || !UUID_RE.test(v)) throw new ApiError('22023', `${name} must be a UUID`);
+  return v;
+}
+
+function eventOf(args: Json): PushEvent {
+  const hostId = uuidArg(args, 'p_host_id');
+  const kind = args.p_kind;
+  if (kind === 'needs' || kind === 'answered') {
+    if (args.p_chat_id !== undefined) throw new ApiError('22023', 'a question push names its request only');
+    return { kind, hostId, requestId: uuidArg(args, 'p_request_id') };
+  }
+  if (kind === 'replied' || kind === 'done') {
+    if (args.p_request_id !== undefined) throw new ApiError('22023', 'a chat push names its chat only');
+    return { kind, hostId, chatId: uuidArg(args, 'p_chat_id') };
+  }
+  throw new ApiError('22023', 'p_kind must be needs, answered, replied or done');
+}
+
+/** An answered question goes to the phones that were told it waited. */
+const wants = (kinds: unknown, event: PushEvent) => String(kinds).split(',').includes(event.kind === 'answered' ? 'needs' : event.kind);
+
+/**
+ * A host tells the caller's phones paired to it that an agent needs them, replied or is done, or that
+ * a question was answered. The text is always one of the three fixed ones; only ids travel. Sent once
+ * the call commits, so a retried call never sends twice. A device token APNs no longer takes is
+ * dropped.
+ */
+export async function pushSend(ctx: Ctx, engine: Engine, args: Json, push: Push | undefined, store: Store): Promise<Json> {
+  const uid = ctx.requireUid();
+  const event = eventOf(args);
+  if (!(await pairingAllowed(ctx, uid))) throw new ApiError('42501', 'Pairing a phone is part of Pro and Team.');
+  const hit = await countHit(ctx, engine, `push:${uid}`, PUSHES_PER_MINUTE, 60);
+  if (!hit.allowed) throw new ApiError('54000', 'too many pushes; try again in a minute');
+  const rows = await ctx.uow.list(PAIRING_PUSH, [
+    { column: 'user_id', op: 'eq', value: uid },
+    { column: 'host_id', op: 'eq', value: event.hostId },
+  ]);
+  const targets: Json[] = [];
+  for (const row of rows) {
+    if (!wants(row.kinds, event)) continue;
+    const pairing = await ctx.uow.get(PAIRINGS, row.pairing_id as string);
+    if (pairing?.status === 'active' && pairing.user_id === uid) targets.push(row);
+  }
+  if (targets.length > 0) {
+    const nowSeconds = Math.floor(ctx.uow.now / 1000);
+    ctx.uow.afterCommit(async () => {
+      const sender = push?.sender() ?? null;
+      if (sender === null) return;
+      try {
+        const notification = apnsNotification(event, nowSeconds);
+        const gone: Json[] = [];
+        for (const row of targets) if ((await sender.send(row.device_token as string, notification)) === 'gone') gone.push(row);
+        if (gone.length > 0) await dropTokens(store, gone, ctx.uow.now);
+      } finally {
+        sender.close();
+      }
+    });
+  }
+  return { devices: targets.length };
+}
+
+async function dropTokens(store: Store, rows: readonly Json[], now: number): Promise<void> {
+  const uow = new UnitOfWork(store, now);
+  for (const row of rows) {
+    const current = await uow.get(PAIRING_PUSH, row.pairing_id as string);
+    if (current && current.device_token === row.device_token) uow.stage('delete', PAIRING_PUSH, current);
+  }
+  await uow.commit();
+}
