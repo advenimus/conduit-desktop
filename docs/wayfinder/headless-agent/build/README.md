@@ -160,8 +160,8 @@ HITL:
 | [071](issues/071-vnc-view-as-a-frame-viewer.md) | VNC view as a frame viewer | 4 | AFK | built on `build/071-vnc-frame-viewer`, held for the owner's macOS and Windows VNC checklist | 069 |
 | [072](issues/072-running-from-the-tray-macos.md) | Running from the tray (macOS) | 4 | AFK | ready-for-agent | 039, 066 |
 | [073](issues/073-team-admin-control-of-agent-trust.md) | Team admin control of agent trust | 4 | AFK | ready-for-agent | 063 |
-| [074](issues/074-windows-hello-start-unlock.md) | Windows Hello start unlock | 4 | HITL | ready-for-agent | 060, 064 |
-| [075](issues/075-windows-and-linux-running-without-a-window.md) | Windows and Linux running without a window | 4 | HITL | ready-for-agent | 007, 057, 058, 067, 072 |
+| [074](issues/074-windows-hello-start-unlock.md) | Windows Hello start unlock | 4 | HITL | built and merged 2026-12-07 on this Mac; Windows VM checklist in findings 060 pending | 060, 064 |
+| [075](issues/075-windows-and-linux-running-without-a-window.md) | Windows and Linux running without a window | 4 | HITL | built and merged 2026-12-07 on this Mac; Windows and Linux VM checklists in findings 057-058 pending | 007, 057, 058, 067, 072 |
 | [076](issues/076-soaks-of-30-minutes-and-2-hours-on-a-packaged-signed-macos-b.md) | Soaks of 30 minutes and 2 hours on a packaged, signed macOS build | 4 | HITL | ready-for-agent | 067, 068, 070, 071, 072 |
 | [077](issues/077-live-suite-skeleton-scheduled.md) | Live suite skeleton: scheduled | 5 | AFK | ready-for-agent | 034 |
 | [078](issues/078-scheduled-chats-on-a-timer.md) | Scheduled chats on a timer | 5 | AFK | ready-for-agent | 042, 072, 077 |
