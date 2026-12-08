@@ -67,3 +67,17 @@ Needs two standard (non-admin) accounts on the VM, A and B, signed in at the sam
 7. As A, start Conduit again with B's script from step 6 still running. Expect Conduit to start on a new name and agent tools to work.
 8. As A, open a website entry that uses the WebView2 engine. Expect it to load. As B, while it is open, get its pipe name with `Get-ChildItem \\.\pipe\ | Where-Object Name -like 'conduit-wv2*'`, then run `$c = New-Object System.IO.Pipes.NamedPipeClientStream('.', '<name without \\.\pipe\>', 'In'); $c.Connect(2000)`. Expect it never to connect: access denied (UnauthorizedAccessException) is the answer that proves the new access list; a timeout only shows the one pipe instance is taken, so if you get a timeout, tell me. A's page keeps working either way.
 9. If anything fails, send the `[ipc-server]` and `[WebView2]` lines from A's Conduit log and the agent's MCP error text.
+
+## Local terminals on Windows: terminal pipes are private to the user (owner checklist)
+
+What changed (`patches/node-pty+1.1.0.patch`): each local terminal's ConPTY pipes get a random name (`conpty-<32 hex>-in` and `-out`), admit only the user Conduit runs as, and refuse other computers. The output relay pipe (`conpty-<32 hex>-out-worker`) serves only the reader that sends that terminal's key, and takes no reader after it. Windows 10 builds older than 1809 use winpty, whose pipes already work this way.
+
+Needs the Windows build machine or VM and two standard (non-admin) accounts, A and B, signed in at the same time (fast user switching). PowerShell lines run in a normal, non-elevated window.
+
+1. Build: the Windows build (`npm ci`, then `npm run build` and electron-builder) must show `node-pty@1.1.0 ✔` from patch-package and rebuild node-pty from source with no compile error. Expect `node_modules\node-pty\build\Release\conpty.node` with today's date. If it is missing, the app falls back to the unpatched `prebuilds\win32-x64\conpty.node`: tell me.
+2. As A, open a PowerShell and a Command Prompt terminal. Type `dir`, run `ping -n 5 localhost`, resize the window, press Ctrl+C, close the tabs. Expect all of it to work as before, with no error toast.
+3. As A, with a terminal open, run `Get-ChildItem \\.\pipe\ | Where-Object Name -like 'conpty-*'`. Expect `conpty-<32 hex>-in`, `conpty-<32 hex>-out` and `conpty-<32 hex>-out-worker`, and no name with a decimal point in it.
+4. Switch to B, leaving A's terminal open. Run the step 3 line and note A's `-out` name without `\\.\pipe\`. Run `$c = New-Object System.IO.Pipes.NamedPipeClientStream('.', '<that name>', 'In'); $c.Connect(2000)`. Expect access denied (UnauthorizedAccessException); a timeout only shows the one instance is taken, so if you get a timeout, tell me. Repeat with the `-in` name and `'Out'`: expect access denied.
+5. As B, with A's `-out-worker` name: `$c = New-Object System.IO.Pipes.NamedPipeClientStream('.', '<worker name>', 'In'); $c.Connect(2000); $buf = New-Object byte[] 4096; $r = $c.ReadAsync($buf, 0, 4096)`. Switch to A, type `dir` in that terminal, switch back to B and run `$r.IsCompleted`. Expect B to get nothing: "pipe not found" or a timeout on connect, or `False`; if `True`, run `$r.Result` and expect 0. A number above 0 means B read A's output: tell me. A's terminal keeps working.
+6. With A's terminal still open, start Conduit as B and open a terminal there. Expect both to work.
+7. If anything fails, send the terminal's error text and the lines with `pty` or `conpty` from A's Conduit log.
