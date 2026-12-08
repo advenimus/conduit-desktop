@@ -12,8 +12,8 @@ R=$(python3 -c "import json;print(json.load(open('$H/state.json'))['questions'][
 log() { echo "[$(date -u +%T)] $*"; }
 count() { grep -c "$1" "$L"; }
 log "waiting for the phone to lock; question $R"
-base=$(count '"protected data going')
-until [ "$(count '"protected data going')" -gt "$base" ]; do sleep 2; done
+base=$(count 'protected data going')
+until [ "$(count 'protected data going')" -gt "$base" ]; do sleep 2; done
 log "phone locked"
 sleep 30
 log "appwrite push (needs)"; node "$P/send-appwrite-push.mjs" "$D/spike-key" "$U" needs "$R"
@@ -29,6 +29,6 @@ echo answer > "$H/cmd/90"
 sleep 8
 log "direct push after the answer"; node "$P/send-apns-direct.mjs" "$TOKEN" "$R"
 log "waiting for unlock"
-base=$(count '"protected data back')
-until [ "$(count '"protected data back')" -gt "$base" ]; do sleep 2; done
+base=$(count 'protected data back')
+until [ "$(count 'protected data back')" -gt "$base" ]; do sleep 2; done
 log "phone unlocked"
