@@ -18,6 +18,7 @@ import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-au
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import type { ImageFormat } from '../services/rdp/framebuffer.js';
 import { getSocketPath, isNamedPipe } from '../services/env-config.js';
+import { listenAccess } from './listen-access.js';
 import {
   openSshSession,
   openRdpSession,
@@ -492,10 +493,11 @@ async function dispatchRequest(
       // ---- Web operations ----
 
       case 'WebSessionCreate': {
-        const { url, user_agent, engine } = request.payload as { url: string; user_agent: string | null; engine?: string };
+        const { url, user_agent } = request.payload as { url: string; user_agent: string | null };
         try {
-          const sessionId = state.webManager.createSession(url, user_agent ?? undefined, undefined, undefined, engine as 'auto' | 'chromium' | 'webview2' | undefined);
-          // No tab shows it, so it opens in the hidden session host at a default size.
+          // No tab shows it, so it opens in the hidden session host at a default size. The WebView2
+          // helper draws inside the main window, so a page opened with no window always uses Chromium.
+          const sessionId = state.webManager.createSession(url, user_agent ?? undefined, undefined, undefined, 'chromium');
           state.mcpConnections.register(webSessionRecord(sessionId, url, vaultlessOrigin(agent)));
           await state.webManager.createWebview(sessionId, 0, 0, 800, 600, { shown: false });
           return successResponse({ session_id: sessionId });
@@ -1237,12 +1239,11 @@ export async function startIpcServer(): Promise<void> {
       reject(err);
     });
 
-    // Never readable or writable by all users: on Windows that would add Everyone to the pipe's access list.
-    server.listen({ path: socketPath, readableAll: false, writableAll: false }, () => {
-      if (!isPipe) {
-        // Set permissions to owner-only (0o600) — only applies to Unix sockets
+    const access = listenAccess(socketPath);
+    server.listen(access.options, () => {
+      if (access.ownerOnlyMode !== null) {
         try {
-          fs.chmodSync(socketPath, 0o600);
+          fs.chmodSync(socketPath, access.ownerOnlyMode);
         } catch {
           // Ignore on platforms that don't support chmod
         }

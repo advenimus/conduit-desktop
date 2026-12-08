@@ -1,5 +1,6 @@
-// The macOS tray menu: what is happening now (chats that need the user, chats working), how many
-// vaults are open, and the ways back into Conduit. Quit says what it will stop.
+// The tray menu: what is happening now (chats that need the user, chats working), how many vaults are
+// open, and the ways back into Conduit. Quit says what it will stop. Section headers and second lines
+// exist only on macOS, so elsewhere a header is a plain line and a row's detail joins its label.
 
 import type { MenuItemConstructorOptions } from 'electron';
 import type { TrayOpen, TrayRow, TrayStatus } from './tray-status.js';
@@ -13,16 +14,34 @@ export interface TrayMenuActions {
   quit(): void;
 }
 
-function section(title: string, rows: readonly TrayRow[], actions: TrayMenuActions): MenuItemConstructorOptions[] {
+const header = (title: string, mac: boolean): MenuItemConstructorOptions =>
+  mac ? { type: 'header', label: title } : { label: title, enabled: false };
+
+function section(title: string, rows: readonly TrayRow[], actions: TrayMenuActions, mac: boolean): MenuItemConstructorOptions[] {
   if (rows.length === 0) return [];
   return [
-    { type: 'header', label: title },
-    ...rows.map((row): MenuItemConstructorOptions => ({ label: row.label, sublabel: row.detail, click: () => actions.open(row.open) })),
+    header(title, mac),
+    ...rows.map((row): MenuItemConstructorOptions => ({
+      ...(mac ? { label: row.label, sublabel: row.detail } : { label: `${row.label}: ${row.detail}` }),
+      click: () => actions.open(row.open),
+    })),
   ];
 }
 
-export function trayMenu(status: TrayStatus, startAtLogin: boolean, actions: TrayMenuActions): MenuItemConstructorOptions[] {
-  const chats = [...section('Needs you', status.needsYou, actions), ...section('Working now', status.workingNow, actions)];
+function quitItems(status: TrayStatus, actions: TrayMenuActions, mac: boolean): MenuItemConstructorOptions[] {
+  const quit: MenuItemConstructorOptions = { label: 'Quit Conduit', click: () => actions.quit() };
+  if (!status.quit) return [quit];
+  return mac ? [{ ...quit, sublabel: status.quit }] : [{ label: status.quit, enabled: false }, quit];
+}
+
+export function trayMenu(
+  status: TrayStatus,
+  startAtLogin: boolean,
+  actions: TrayMenuActions,
+  platform: NodeJS.Platform = 'darwin',
+): MenuItemConstructorOptions[] {
+  const mac = platform === 'darwin';
+  const chats = [...section('Needs you', status.needsYou, actions, mac), ...section('Working now', status.workingNow, actions, mac)];
   return [
     ...(chats.length > 0 ? [...chats, { type: 'separator' } as const] : []),
     { label: status.vaults, enabled: false },
@@ -32,7 +51,7 @@ export function trayMenu(status: TrayStatus, startAtLogin: boolean, actions: Tra
     { label: 'Credential Picker', accelerator: 'CmdOrCtrl+Shift+Space', click: () => actions.picker() },
     { label: 'Start at login', type: 'checkbox', checked: startAtLogin, click: () => actions.setStartAtLogin(!startAtLogin) },
     { type: 'separator' },
-    { label: 'Quit Conduit', ...(status.quit ? { sublabel: status.quit } : {}), click: () => actions.quit() },
+    ...quitItems(status, actions, mac),
   ];
 }
 

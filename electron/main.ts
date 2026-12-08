@@ -24,6 +24,7 @@ import { windowBackground } from './services/appearance-palette.js';
 import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
 import { runFromTray } from './ipc/tray.js';
+import { systemCloseAction, systemStartAtLogin } from './ipc/tray-system.js';
 import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { startTrustEnding } from './ipc/vault-trust.js';
@@ -240,6 +241,7 @@ app.on('open-file', (event, filePath) => {
 // Keep a reference to prevent GC
 import { isQuitting, setIsQuitting } from './services/app-lifecycle.js';
 let tray: Tray | null = null;
+const windowCloseAction = systemCloseAction();
 let pickerWindow: BrowserWindow | null = null;
 let pickerOverlay: OverlayManager | null = null;
 let overlayManager: OverlayManager | null = null;
@@ -373,24 +375,7 @@ function createPickerWindow() {
 function createTray() {
   tray = new Tray(getTrayIcon());
   tray.setToolTip('Conduit');
-
-  if (isMac) {
-    // macOS: context menu on click is the standard tray behavior; it shows what runs now.
-    runFromTray({ tray, showMainWindow, picker: createPickerWindow });
-  } else {
-    const contextMenu = Menu.buildFromTemplate([
-      { label: 'Show Conduit', click: () => showMainWindow() },
-      { label: 'Credential Picker', accelerator: 'CmdOrCtrl+Shift+Space', click: () => createPickerWindow() },
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() },
-    ]);
-    // Windows/Linux: left-click shows the window, right-click shows context menu.
-    // Using setContextMenu on Windows makes left-click open the menu instead of
-    // showing the window, so we handle right-click manually.
-    tray.on('right-click', () => {
-      tray?.popUpContextMenu(contextMenu);
-    });
-  }
+  runFromTray({ tray, platform: process.platform, startAtLogin: systemStartAtLogin(), showMainWindow, picker: createPickerWindow });
 
   tray.on('click', () => {
     if (isMac) app.dock?.show().catch(() => {});
@@ -779,7 +764,10 @@ function createWindow(): BrowserWindow {
         webContents: mainWindow.webContents,
         hide: () => {
           webManager.parkViewsOnScreen(mainWindow);
-          mainWindow.hide();
+          // A Linux desktop with no tray would leave a hidden window no way back, so it is minimised instead.
+          if (windowCloseAction.now() === 'minimize') mainWindow.minimize();
+          else mainWindow.hide();
+          windowCloseAction.check();
         },
       };
       void lockAndHideOnClose(hidingWebViews, { lockWhenAway: lockWhenAwayFromMain });

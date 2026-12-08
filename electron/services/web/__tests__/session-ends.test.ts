@@ -80,7 +80,8 @@ let ended: string[];
 beforeEach(() => {
   views.length = 0;
   main = new FakeWindow();
-  manager = new WebSessionManager(() => main as never, null);
+  const host = new FakeWindow();
+  manager = new WebSessionManager(() => main as never, { window: () => host as never });
   ended = [];
   manager.onSessionEnded((id) => ended.push(id));
 });

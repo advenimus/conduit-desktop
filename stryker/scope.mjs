@@ -154,6 +154,7 @@ export const securityParts = [
   'electron/services/auth/plan-feature.ts',
   'electron/services/auth/plan-feature-check.ts',
   'electron/services/remote/approval-signature.ts',
+  'electron/ipc-server/listen-access.ts',
   'electron/services/vault/windows-hello-rules.ts',
 ];
 

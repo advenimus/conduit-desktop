@@ -270,6 +270,15 @@ describe('web views and the hidden session host', () => {
       expect(host.holds(first)).toBe(true);
     });
 
+    it('brings parked views back when a window minimised on close is restored (Linux with no tray)', async () => {
+      const { view } = await userOpens();
+      manager.watchMainWindow(main as never);
+      manager.parkViewsOnScreen(main as never);
+      expect(host.holds(view)).toBe(true);
+      main!.emit('restore');
+      expect(main!.holds(view)).toBe(true);
+    });
+
     it('does not bring back a session closed while the window was hidden', async () => {
       const { sessionId } = await userOpens();
       manager.watchMainWindow(main as never);
@@ -294,32 +303,6 @@ describe('web views and the hidden session host', () => {
       main.emit('show');
       expect(main.children).toEqual([]);
       expect(manager.getUrl(sessionId)).toBe('https://app.example.com/');
-    });
-  });
-
-  describe('with no session host (Windows and Linux keep today\'s behaviour)', () => {
-    beforeEach(() => {
-      manager = new WebSessionManager(() => main as never, null);
-    });
-
-    it('takes a hidden view out of the main window into no window', async () => {
-      const { sessionId, view } = await userOpens();
-      manager.hideSession(sessionId);
-      expect(main!.children).toEqual([]);
-      manager.showSession(sessionId);
-      expect(main!.holds(view)).toBe(true);
-    });
-
-    it('leaves the view on screen in the window when it hides to the tray', async () => {
-      const { view } = await userOpens();
-      manager.parkViewsOnScreen(main as never);
-      expect(main!.holds(view)).toBe(true);
-    });
-
-    it('still shows a view asked for while the window is hidden', async () => {
-      main!.visible = false;
-      const { view } = await userOpens();
-      expect(main!.holds(view)).toBe(true);
     });
   });
 
