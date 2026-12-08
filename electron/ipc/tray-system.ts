@@ -16,8 +16,11 @@ const autostartFiles: AutostartFiles = {
     try {
       return fs.readFileSync(file, 'utf-8');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw err;
+      // An entry that cannot be read starts nothing, so the switch shows off; the tray keeps updating.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error('[tray] The autostart entry could not be read', { code: (err as NodeJS.ErrnoException).code ?? 'unknown' });
+      }
+      return null;
     }
   },
   write(file, content) {
