@@ -56,6 +56,7 @@ import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
 import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } from './session-record.js';
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
+import { SESSION_CLOSED_EVENT } from './session-closed-event.js';
 import { followSessionEnds } from './session-ends.js';
 import { SessionDrivers } from './session-drivers.js';
 import { ChatSessionIdle } from './chat-session-idle.js';
@@ -436,6 +437,7 @@ export class AppState {
       try {
         await closeOneSession(this, id);
         this.mcpConnections.delete(id);
+        this.getMainWindow()?.webContents.send(SESSION_CLOSED_EVENT, { sessionId: id });
       } catch (err) {
         failed.push(err);
       }

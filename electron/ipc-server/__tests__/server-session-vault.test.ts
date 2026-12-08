@@ -149,6 +149,12 @@ function makeState() {
       typeText: async (id: string, text: string) => { typed.push({ session: id, text }); },
       fillInput: async (id: string, _selector: string, value: string) => { typed.push({ session: id, text: value }); return true; },
     },
+    closeSessions: async (ids: readonly string[]) => {
+      for (const id of ids) {
+        terminals.delete(id);
+        state.mcpConnections.delete(id);
+      }
+    },
     openSession(id: string, type: string, vault: SessionVault | null, entryId: string | null) {
       state.mcpConnections.register({
         session_id: id, name: id, connection_type: type, host: null, port: null, status: 'connected', created_at: 0,

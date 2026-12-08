@@ -28,6 +28,7 @@ import {
   openSshSession,
   openRdpSession,
   openVncSession,
+  notifyRendererTabClosed,
 } from './open-session.js';
 import { TerminalError } from '../services/terminal/errors.js';
 import {
@@ -480,15 +481,7 @@ async function dispatchRequest(
       case 'ConnectionClose': {
         const { id } = request.payload as { id: string };
         try {
-          const conn = state.mcpConnections.get(id);
-          if (conn && conn.connection_type === 'rdp') {
-            await state.rdpManager.remove(id);
-          } else if (conn && conn.connection_type === 'vnc') {
-            state.vncManager.disconnect(id);
-          } else {
-            state.terminalManager.close(id);
-          }
-          state.mcpConnections.delete(id);
+          await state.closeSessions([id]);
           return successResponse({ success: true });
         } catch (e) {
           return errorResponse('CLOSE_ERROR', String(e));
@@ -515,6 +508,7 @@ async function dispatchRequest(
         const { session_id } = request.payload as { session_id: string };
         try {
           state.webManager.closeSession(session_id);
+          notifyRendererTabClosed(session_id);
           return successResponse({ success: true });
         } catch (e) {
           return errorResponse('NOT_FOUND', String(e));

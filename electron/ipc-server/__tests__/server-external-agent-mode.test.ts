@@ -53,6 +53,9 @@ function fakeState() {
     vncManager: { get: () => undefined },
     sessionDrivers: { isTakenOver: () => false },
     webManager: { listSessions: () => [] },
+    closeSessions: async (ids: readonly string[]) => {
+      for (const id of ids) ran.push(`close ${id}`, `delete ${id}`);
+    },
   };
 }
 
