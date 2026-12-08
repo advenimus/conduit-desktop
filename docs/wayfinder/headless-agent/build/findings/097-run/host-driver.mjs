@@ -69,6 +69,14 @@ function simPush(kind, requestId) {
   log(`simctl push ${kind}`);
 }
 
+if (simulator) {
+  try {
+    execFileSync('xcrun', ['simctl', 'spawn', simulator, 'notifyutil', '-s', 'com.apple.BiometricKit.enrollmentChanged', '1']);
+    execFileSync('xcrun', ['simctl', 'spawn', simulator, 'notifyutil', '-p', 'com.apple.BiometricKit.enrollmentChanged']);
+  } catch (e) {
+    log(`could not enrol Face ID on the simulator (is it booted?): ${e.message.split('\n')[0]}`);
+  }
+}
 const done = new Set();
 let asked = null;
 for (;;) {
