@@ -235,8 +235,8 @@ export class Hub {
   cut(userId: string, linkId: string, code: number, reason: string): number {
     const doomed = [...this.members()].filter((m) => m.userId === userId && m.linkId === linkId);
     // Lookups first: a host leaving would otherwise end them as though it had only gone away.
-    doomed.sort((a, b) => Number(b.role === 'lookup') - Number(a.role === 'lookup'));
-    for (const m of doomed) {
+    const lookups = doomed.filter((m) => m.role === 'lookup');
+    for (const m of [...lookups, ...doomed.filter((m) => !lookups.includes(m))]) {
       this.leave(m);
       m.port.close(code, reason);
     }

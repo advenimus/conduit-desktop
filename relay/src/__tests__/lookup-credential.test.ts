@@ -51,6 +51,7 @@ describe('a lookup credential', () => {
       { u, h, l },
       { u: u.toUpperCase(), h, l, exp },
       { u, h: 'not-a-uuid', l, exp },
+      { u, h: `x${h}`, l, exp },
       { u, h, l: `${l} `, exp },
       { u, h, l, exp: String(exp) },
       { u, h, l, exp: exp + 0.5 },
@@ -67,7 +68,7 @@ describe('a lookup credential', () => {
 
   it('is refused when it is not two base64url parts of a sane size', () => {
     const [payload, sig] = vector.credential.split('.') as [string, string];
-    for (const token of ['', payload, `${payload}.`, `.${sig}`, `${payload}.${sig}.x`, `${payload}.${sig}=`, `${payload}+.${sig}`, `${'a'.repeat(2000)}.${sig}`]) {
+    for (const token of ['', ` ${vector.credential}`, `+${vector.credential}`, payload, `${payload}.`, `.${sig}`, `${payload}.${sig}.x`, `${payload}.${sig}=`, `${payload}+.${sig}`, `${'a'.repeat(2000)}.${sig}`]) {
       expect(readLookupCredential(token, KEY, BEFORE_EXPIRY)).toBeNull();
     }
   });
