@@ -187,7 +187,7 @@ HITL:
 | [097](issues/097-push-with-press-and-hold.md) | Push with press and hold | Phone | HITL | ready-for-agent | 086, 094 |
 | [098](issues/098-paid-gate-for-pairing-and-the-free-plan-sheet.md) | Paid gate for pairing and the Free plan sheet | Phone | HITL | ready-for-agent | 089, 093 |
 | [099](issues/099-scheduled-chats-on-the-phone.md) | Scheduled chats on the phone | Phone | AFK | ready-for-agent | 078, 093 |
-| [100](issues/100-ipad-two-columns-and-the-chats-section-in-settings.md) | iPad two columns and the Chats section in Settings | Phone | AFK | ready-for-agent | 093 |
+| [100](issues/100-ipad-two-columns-and-the-chats-section-in-settings.md) | iPad two columns and the Chats section in Settings | Phone | AFK | done, merged into the iOS integration branch 2026-12-07; screenshots await owner approval (D16) | 093 |
 | [101](issues/101-phone-phase-final-integration-check.md) | Phone phase final integration check | Phone | HITL | ready-for-agent | 091, 095, 096, 097, 098, 099, 100 |
 | [102](issues/102-agent-helper-as-its-own-signed-program.md) | The app cannot run as plain Node; the agent helper is its own signed program | 4 | AFK | done | None |
 | [103](issues/103-ssh-and-rdp-passwords-stay-in-the-main-process.md) | SSH and RDP passwords stay in the main process | 4 | AFK | ready-for-agent | None |
