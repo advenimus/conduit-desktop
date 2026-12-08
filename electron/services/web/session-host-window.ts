@@ -27,10 +27,7 @@ function createSessionHostWindow(): BrowserWindow {
   return win;
 }
 
-/**
- * The session host on macOS, where a never-shown window was proven to keep pages running and
- * capturable. Null elsewhere: there a view off screen stays in no window, as before.
- */
-export function createSessionHost(platform: NodeJS.Platform = process.platform): SessionHost<BrowserWindow> | null {
-  return platform === 'darwin' ? new SessionHost(createSessionHostWindow, isQuitting) : null;
+/** The session host on every system, so web sessions keep running with no window on screen. */
+export function createSessionHost(): SessionHost<BrowserWindow> {
+  return new SessionHost(createSessionHostWindow, isQuitting);
 }

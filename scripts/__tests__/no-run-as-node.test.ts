@@ -53,11 +53,16 @@ describe('the Conduit program never runs as plain Node', () => {
     expect(mainProcess.filter((file) => fork.test(fs.readFileSync(file, 'utf8'))).map(rel)).toEqual([]);
   });
 
-  it('starts its own program only to open links, never to run a script', () => {
+  it('starts its own program only to open links or at login with no arguments, never to run a script', () => {
     const lines = mainProcess.flatMap((file) =>
       fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.includes('process.execPath')).map((line) => `${rel(file)}: ${line.trim()}`),
     );
     expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) expect(line).toMatch(/DefaultProtocolClient\('conduit', process\.execPath/);
+    const allowed = [
+      /DefaultProtocolClient\('conduit', process\.execPath/,
+      // The Linux autostart entry runs the program itself with no arguments (start-at-login.ts writes only its path).
+      /^electron\/ipc\/tray-system\.ts: execPath: process\.execPath,$/,
+    ];
+    for (const line of lines) expect(allowed.some((rule) => rule.test(line)), line).toBe(true);
   });
 });

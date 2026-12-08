@@ -40,7 +40,7 @@ export interface ViewHost {
 type ViewParent = Pick<BrowserWindow, 'contentView' | 'isDestroyed'>;
 
 /** The main window events that move views between it and the host. */
-type WatchedWindow = ViewParent & { on(event: 'show' | 'closed', listener: () => void): unknown };
+type WatchedWindow = ViewParent & { on(event: 'show' | 'restore' | 'closed', listener: () => void): unknown };
 
 // A view in the host keeps a non-zero size so it can still be captured and its page lays out as before.
 const HOST_VIEW_WIDTH = 1280;
@@ -97,8 +97,7 @@ export class WebSessionManager implements EndsSessions {
   /** Stored move/resize resync handlers per session, with the window they listen on (for cleanup on close). */
   private wv2ResyncHandlers = new Map<string, { win: BrowserWindow; resync: () => void }>();
   private getMainWindow: () => BrowserWindow | null;
-  /** Null where the host is not used (Windows and Linux): a view off screen is in no window, as before. */
-  private readonly host: ViewHost | null;
+  private readonly host: ViewHost;
   /** The window each Chromium view is in now: the main window when on screen, else the host. */
   private viewParents = new WeakMap<WebContentsView, ViewParent>();
   /** Sessions whose view was on screen when the main window hid; shown again when it shows. */
@@ -117,7 +116,7 @@ export class WebSessionManager implements EndsSessions {
   /** userMayAct: false while an agent drives the session, when the user's keys and clicks stop before its pages. */
   constructor(
     getMainWindow: () => BrowserWindow | null,
-    host: ViewHost | null,
+    host: ViewHost,
     private readonly userMayAct: (sessionId: string) => boolean = () => true,
   ) {
     this.getMainWindow = getMainWindow;
@@ -153,7 +152,7 @@ export class WebSessionManager implements EndsSessions {
   private showView(sessionId: string, tab: WebTab): void {
     if (!tab.view) return;
     const mainWindow = this.getMainWindow();
-    if (!mainWindow || (this.host && !mainWindow.isVisible())) {
+    if (!mainWindow || !mainWindow.isVisible()) {
       this.parkView(tab);
       if (mainWindow) this.parkedSessions.add(sessionId);
       return;
@@ -167,13 +166,9 @@ export class WebSessionManager implements EndsSessions {
     this.placeView(tab.view, mainWindow);
   }
 
-  /** Hands the tab's view to the host, keeping its size; with no host it leaves every window. */
+  /** Hands the tab's view to the host, keeping its size. */
   private parkView(tab: WebTab): void {
     if (!tab.view) return;
-    if (!this.host) {
-      this.removeView(tab.view);
-      return;
-    }
     tab.view.setBounds(hostBoundsOf(tab.bounds));
     this.placeView(tab.view, this.host.window());
   }
@@ -197,6 +192,8 @@ export class WebSessionManager implements EndsSessions {
    */
   watchMainWindow(win: WatchedWindow): void {
     win.on('show', () => this.showParkedViews(win));
+    // Where no tray shows, closing minimises the window instead of hiding it.
+    win.on('restore', () => this.showParkedViews(win));
     win.on('closed', () => {
       this.parkViewsIn(win, false);
       this.parkedSessions.clear();
@@ -205,7 +202,7 @@ export class WebSessionManager implements EndsSessions {
 
   /** The main window is about to hide: its views wait in the host until it shows again. */
   parkViewsOnScreen(win: ViewParent): void {
-    if (this.host) this.parkViewsIn(win, true);
+    this.parkViewsIn(win, true);
   }
 
   private parkViewsIn(win: ViewParent, remember: boolean): void {
@@ -564,7 +561,7 @@ export class WebSessionManager implements EndsSessions {
 
     // console.debug(`[WebMgr] updateBounds ${sessionId.slice(0,8)}: css(${Math.round(x)},${Math.round(y)} ${Math.round(width)}x${Math.round(height)}) → dip(${bounds.x},${bounds.y} ${bounds.width}x${bounds.height})`);
     tab.bounds = bounds;
-    tab.view.setBounds(this.host && !this.isOnScreen(tab) ? hostBoundsOf(bounds) : bounds);
+    tab.view.setBounds(!this.isOnScreen(tab) ? hostBoundsOf(bounds) : bounds);
   }
 
   /** Accept certificate errors for the active tab and reload the page. */
