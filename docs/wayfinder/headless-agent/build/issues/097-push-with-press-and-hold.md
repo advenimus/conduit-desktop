@@ -39,3 +39,9 @@
 - Owner's iPhone, by automation only (`PushLiveUITests` through SpringBoard, Conduit Dev): a real APNs sandbox push from the host's question through the local server; press and hold fetched the question; after the host answered, the answered push replaced it and press and hold said "Already answered"; a tap opened Chats (behind Face ID). Passed.
 - Not yet proven: press and hold on the locked phone. The one lock-screen run (it must be last and leaves the phone locked) found no agent notification: the only one was about 11 minutes old, so it sat in the lock screen's history. The test now drags the history open first; it needs one more run on an unlocked phone.
 - Run tooling: `findings/097-run/` (bring-up, host driver, tear-down).
+
+## Once, Deny and Open chat (added 2026-12-08, spec section 17)
+
+The content extension sets its buttons from the question it just read (`NotificationLook.actions`): a normal question its own Once and Deny (both `.authenticationRequired`, Deny also `.destructive`) and Open chat (`.foreground`; "Open Conduit" for a question outside a chat); an always-ask question only Open chat (D23); nothing once answered or unreachable. The app handles the buttons, never the extension, so the lookup credential still cannot answer: `ChatsHub.answer` joins the app's own link even while Chats is closed, fetches the question afresh and answers with its call and that fresh offer; it never allows an always-ask question this way. An action that launched the app waits for the account to be signed in again.
+
+Proven: package tests (`NotificationActionsTests`, `ChatsHubNotificationAnswerTests`), app unit tests (`ChatsStoreTests`), Muter 100 percent on both parts; simulator and phone by `PushLiveUITests` (Once from the notification reached the host, its action log says ran:once from the phone; an always-ask question offered only Open Conduit and opened the app).

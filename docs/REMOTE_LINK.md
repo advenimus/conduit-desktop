@@ -165,6 +165,13 @@ On the phone:
   lookup can never answer it. A question no longer waiting shows "Already answered". A lookup session
   takes no other request (`refused`). Whether a locked phone shows this follows the phone's own
   Show Previews setting.
+- **Under the question it read**, press and hold offers buttons: a normal question its own Once and
+  Deny, and Open chat (Open Conduit for a question outside a chat); an always-ask question only Open
+  chat, since allowing it needs the signed proof Face ID gives in the app (The approval key,
+  `docs/PAIRING.md`); a question no longer waiting, nothing. Once and Deny ask a locked phone to
+  unlock first. The app answers them, never the extension: its own link to that host (joined for it
+  even while Chats is closed) fetches the question afresh with `question.get` and answers with its
+  `call` and that fresh `offer`, as a tap in Chats would. Deny from a notification has no note.
 - **A tap** opens Chats on the question's chat (asked of the host with `question.get` on the app's own
   link), on the host for a question outside a chat or one no longer waiting, and on the chat for a
   reply or a finished run.
