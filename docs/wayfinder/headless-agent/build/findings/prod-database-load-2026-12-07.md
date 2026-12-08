@@ -48,3 +48,10 @@ Owner allowed read-only checks on the production server. Nothing was changed.
 - Nightly at 03:30 (`/etc/cron.d/appwrite-backup`, `/root/docker/appwrite/backup.sh`): MongoDB dump, uploads, functions, builds and install config, kept 14 days in `/root/backups/nightly`. Every run in the last week succeeded (454 MB on 2026-12-07).
 - They sit on the same disk. Off-site copy depends on the Acronis agent (running); whether its jobs succeed was not visible from the shell.
 - The certificates and config volume archives are empty (95 bytes); TLS certificates come from Traefik and are reissued automatically.
+
+## After the first nightly cleanup (checked 2026-12-08 08:55 server time)
+
+- Conduit Desktop `transactions`: 498,974 before, 12,335 after (recent ones still inside Appwrite's keep window). `transactionLogs`: 1,103,961 before, 0 after.
+- The deletes worker now logs "Transaction logs for transaction ... deleted" for each one, with no errors in the last 4 hours.
+- Load average 4.0 / 3.5 / 3.3 (was about 12 before the index, 4.7 right after it).
+- The alert script ran all night and sent nothing (log empty), so no check crossed its line during the cleanup.
