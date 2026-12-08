@@ -1,14 +1,14 @@
 #!/bin/bash
 # 097 run tooling: the whole push check on the owner's iPhone in one command, ending with the
 # lock-screen test, which leaves the phone locked. Needs the phone unlocked, cabled, with Conduit Dev
-# allowed to be reinstalled, and the local stack up. The driver's fourth question (about two minutes
-# after the always-ask one) is the push that wakes the locked phone.
+# allowed to be reinstalled, and the local stack up. The driver's fourth question, asked once the lock
+# test has started, is the push that wakes the locked phone.
 # Usage: phone-check.sh [<phone udid>]   (default: the owner's iPhone)
 set -u
 PHONE="${1:-00008160-000C590222800036}"
 P="$(cd "$(dirname "$0")" && pwd)"
 R="$(cd "$P/../../../../../.." && pwd)"
-IOS=/Users/chris/orca/workspaces/conduit-iOS-private/097-push
+IOS="${CONDUIT_IOS_DIR:-/Users/chris/orca/workspaces/conduit-iOS-private/headless-remote}"
 D="${TMPDIR:-/tmp}/097-phone-check"
 DD="$D/derived"
 xcrun devicectl device info lockState --device "$PHONE" 2>&1 | grep -q "passcodeRequired: false" || { echo "unlock the phone first"; exit 1; }
@@ -22,7 +22,12 @@ run() { timeout 1500 xcodebuild test-without-building -xctestrun "$XT" -destinat
 run testPressAndHoldReadsTheQuestionOnceAnswersItAndAlwaysAskOpensTheApp
 if grep -q "testPressAndHoldReadsTheQuestion.*passed" "$D/testPressAndHoldReadsTheQuestionOnceAnswersItAndAlwaysAskOpensTheApp.log"; then
   export TEST_RUNNER_CONDUIT_PUSH_LOCK=1
+  # Xcode can take many minutes to start a run, so the host asks only once the lock test is under way.
+  L="$D/testZOnTheLockScreenPressAndHoldStillAsksTheHost.log"
+  (until grep -q "testZOnTheLockScreenPressAndHoldStillAsksTheHost]' started" "$L" 2>/dev/null; do sleep 2; done; sleep 20; touch "$D/run/locked") &
+  WATCH=$!
   run testZOnTheLockScreenPressAndHoldStillAsksTheHost
+  kill "$WATCH" 2>/dev/null
 else
   echo "the main test failed: the lock-screen test was not run"
 fi

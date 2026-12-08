@@ -6,8 +6,9 @@
 //      says it), an outside program asks; once the relay's lookups go quiet, the host answers it
 //   2. 100 s later a second question, which the test answers with Once under the notification
 //   3. 90 s after that, an always-ask question (a reveal), which only opens the chat
-//   4. one more question for the locked phone's press and hold (a simulator's test writes <dir>/locked;
-//      on a phone 120 s after the always-ask one), answered at the host once the locked look was done
+//   4. one more question for the locked phone's press and hold once <dir>/locked exists (a simulator's
+//      test writes it; for a phone, phone-check.sh once the lock test started), answered at the host
+//      once the locked look was done
 // On a simulator each push goes by simctl and Face ID matches while <dir>/face exists; on a phone the
 // host's own pushes go through the local server and APNs, and the handoff is written as the
 // TEST_RUNNER_ variables in <dir>/phone.env. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
@@ -106,7 +107,6 @@ const lookupsQuiet = () => {
 /** After the first question: a second one for Once from the phone, then an always-ask one, then one for the locked phone. */
 const NEXT_QUESTION_MS = 100_000;
 const ALWAYS_ASK_AFTER_MS = 90_000;
-const LOCK_QUESTION_AFTER_MS = 120_000;
 const step = { first: null, firstAnsweredAt: 0, second: null, secondAnsweredAt: 0, always: null, alwaysAt: 0 };
 
 async function ask(call) {
@@ -157,7 +157,7 @@ for (;;) {
     step.always = await ask(() => agent.callToolRaw('credential_read', { credential_id: cred.id, reveal: true, purpose: 'push 097 always-ask' }));
     step.alwaysAt = Date.now();
   }
-  const lockDue = simulator ? fs.existsSync(file('locked')) : step.alwaysAt && now - step.alwaysAt >= LOCK_QUESTION_AFTER_MS;
+  const lockDue = fs.existsSync(file('locked')) && (simulator || step.alwaysAt);
   if (lockDue && !step.lock) {
     step.lock = await ask(shell);
     lookupsQuiet();
