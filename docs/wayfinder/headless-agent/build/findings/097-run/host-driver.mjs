@@ -4,8 +4,8 @@
 // a host on the relay at ws://127.0.0.1:8097/v1/relay, writes the handoff, then runs a fixed story:
 //   1. once the phone paired (a simulator's test writes <dir>/paired; a phone registering for pushes
 //      says it), an outside program asks; once the relay's lookups go quiet, the host answers it
-//   2. 45 s later a second question, which the test answers with Once under the notification
-//   3. 30 s after that, an always-ask question (a reveal), which only opens the chat
+//   2. 100 s later a second question, which the test answers with Once under the notification
+//   3. 90 s after that, an always-ask question (a reveal), which only opens the chat
 //   4. 120 s after that, one more question, for the locked phone's press and hold
 // On a simulator each push goes by simctl and Face ID matches while <dir>/face exists; on a phone the
 // host's own pushes go through the local server and APNs, and the handoff is written as the
@@ -103,8 +103,8 @@ const lookupsQuiet = () => {
   return lookups.count > 0 && Date.now() - lookups.changedAt >= LOOKUPS_QUIET_MS;
 };
 /** After the first question: a second one for Once from the phone, then an always-ask one, then one for the locked phone. */
-const NEXT_QUESTION_MS = 45_000;
-const ALWAYS_ASK_AFTER_MS = 30_000;
+const NEXT_QUESTION_MS = 100_000;
+const ALWAYS_ASK_AFTER_MS = 90_000;
 const LOCK_QUESTION_AFTER_MS = 120_000;
 const step = { first: null, firstAnsweredAt: 0, second: null, secondAnsweredAt: 0, always: null, alwaysAt: 0 };
 
