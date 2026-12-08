@@ -172,7 +172,7 @@ HITL:
 | [083](issues/083-set-up-ios-mutation-testing.md) | Set up iOS mutation testing | Phone | HITL | ready-for-agent | None |
 | [084](issues/084-spike-lean-relay-check.md) | Spike: lean relay check | Phone | HITL | ready-for-agent | None |
 | [085](issues/085-spike-noise-style-handshake-library-for-node-and-swift.md) | Spike: Noise-style handshake library for Node and Swift | Phone | AFK | ready-for-agent | None |
-| [086](issues/086-spike-push-on-ios.md) | Spike: push on iOS | Phone | HITL | ready-for-agent | None |
+| [086](issues/086-spike-push-on-ios.md) | Spike: push on iOS | Phone | HITL | done 2026-12-08 on the real iPhone; findings 086 | None |
 | [087](issues/087-live-suite-skeleton-pairing.md) | Live suite skeleton: pairing | Phone | AFK | ready-for-agent | None |
 | [088](issues/088-relay-service.md) | Relay service | Phone | AFK | ready-for-agent | 084 |
 | [088b](issues/088b-a-new-pairing-link-is-refused-for-a-few-seconds.md) | A new pairing link is refused for a few seconds | Phone | AFK | done on branch | 088, 091 |
@@ -224,6 +224,7 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 - **Where the relay code lives.** Decided by the owner on 2026-12-03: the relay service code goes in this desktop repo next to `appwrite/` (public at release, like the backend). Real server addresses, proxy and monitoring config and any keys stay private (a private ops repo or the server only). Everything stays local until release.
 - **D22. Saved secrets in the window.** Decided by the owner on 2026-12-03: saved secrets become write-only in the window for every entry type; the editor never loads an old secret, the entry page gets only the TOTP code, copy and type happen in the main process. Ticket 105.
 - **D23. Face ID proof for always-ask answers from the phone.** Decided by the owner on 2026-12-07: always-ask approvals from the phone are signed by a Secure Enclave key that needs Face ID or the passcode, made at pairing; the host verifies the signature. Ticket 094a.
+- **D24. How push works, from the 086 spike.** Decided by default on 2026-12-08 (the owner may revisit), following the spike's recommendations: (a) the notification extensions join the relay with a per-pairing relay credential issued by the server, not the account session (keeps D17's "only the keys it needs"); (b) an extension's short lookup must not replace the app's own link to the host; (c) the `api` function sends pushes to APNs directly (token signed with the team's APNs key, a function secret), because Appwrite's adapter never sets `mutable-content` or a collapse id; (d) whether a locked phone shows the question on press and hold follows the phone's own Show Previews setting. Findings: `findings/086-push-on-ios.md`. Gates 097.
 - **iOS screens for pairing (090) and Chats (093).** Approved for merge on 2026-12-07 (D16 screenshot review), after the Full auto warning fix.
 - **Production database check.** On 2026-12-07 the owner allowed read-only checks on the production server to see why MongoDB uses most of the CPU; nothing is changed there.
 - **Windows and Linux testing.** Decided by the owner on 2026-12-03: build and test everything possible on this Mac first; at the very end a beta goes to the owner's Windows and Linux VMs.
