@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // 097 run tooling (not shipped): a real desktop host for PushLiveUITests in the iOS repo, run with the
 // live harness of this worktree (the host needs the lookup lane and pushes). Starts a pro test user and
-// a host on the relay at ws://127.0.0.1:8097/v1/relay, writes the handoff the test reads, then follows
-// the test's signal files in <dir> on a simulator:
-//   paired  -> an outside program asks at the host; a "needs" push goes by simctl
-//   looked  -> the question is answered at the host; an "answered" push goes by simctl
-// A phone cannot write to this Mac, so there the driver watches instead: it confirms the code once the
-// host shows one, asks once the phone registered for pushes, and answers once the relay's lookups went quiet.
-// On a phone the host's own pushes go through the local server and APNs; the handoff is printed as
-// the TEST_RUNNER_ variables the test reads. While <dir>/face exists the
-// simulator's Face ID matches. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
+// a host on the relay at ws://127.0.0.1:8097/v1/relay, writes the handoff, then runs a fixed story:
+//   1. once the phone paired (a simulator's test writes <dir>/paired; a phone registering for pushes
+//      says it), an outside program asks; once the relay's lookups go quiet, the host answers it
+//   2. 45 s later a second question, which the test answers with Once under the notification
+//   3. 30 s after that, an always-ask question (a reveal), which only opens the chat
+//   4. 120 s after that, one more question, for the locked phone's press and hold
+// On a simulator each push goes by simctl and Face ID matches while <dir>/face exists; on a phone the
+// host's own pushes go through the local server and APNs, and the handoff is written as the
+// TEST_RUNNER_ variables in <dir>/phone.env. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,7 +86,6 @@ if (simulator) {
   }
 }
 const done = new Set();
-let asked = null;
 if (!simulator) {
   void (async () => {
     await waitForPairPhase(device, 'comparing', { timeoutMs: 900_000 });
@@ -94,18 +93,35 @@ if (!simulator) {
   })().catch((e) => log(`no code shown: ${e.message}`));
 }
 const phoneRegistered = async () => (await rows('pairing_push', { user_id: user.id })).length > 0;
-// A phone's test may press more than once before the look opens, so the question is answered only
-// once the lookups have gone quiet for a while after the first.
+// The test may press more than once before the look opens, so the first question is answered at the
+// host only once the lookups have gone quiet for a while after the first.
 const LOOKUPS_QUIET_MS = 15_000;
 const lookups = { count: 0, changedAt: 0 };
-const relaySawLookup = () => {
+const lookupsQuiet = () => {
   const count = fs.existsSync(file('relay.log')) ? fs.readFileSync(file('relay.log'), 'utf8').split('"role":"lookup"').length - 1 : 0;
   if (count !== lookups.count) Object.assign(lookups, { count, changedAt: Date.now() });
   return lookups.count > 0 && Date.now() - lookups.changedAt >= LOOKUPS_QUIET_MS;
 };
+/** After the first question: a second one for Once from the phone, then an always-ask one, then one for the locked phone. */
+const NEXT_QUESTION_MS = 45_000;
+const ALWAYS_ASK_AFTER_MS = 30_000;
+const LOCK_QUESTION_AFTER_MS = 120_000;
+const step = { first: null, firstAnsweredAt: 0, second: null, secondAnsweredAt: 0, always: null, alwaysAt: 0 };
+
+async function ask(call) {
+  const before = new Set((await pendingQuestions(device)).map((q) => q.request_id));
+  call().catch(() => {});
+  const q = await ctx.waitFor(async () => (await pendingQuestions(device)).find((x) => !before.has(x.request_id)) ?? null, { timeoutMs: 15_000, label: 'the call asks' });
+  log(`asking ${q.request_id} (${q.kind ?? 'question'})`);
+  if (simulator) simPush('needs', q.request_id);
+  return q;
+}
+const shell = () => agent.client.callTool({ name: 'local_shell_create', arguments: {} }, undefined, { timeout: 3_600_000 });
+const waiting = async (q) => (await pendingQuestions(device)).some((x) => x.request_id === q.request_id);
+
 for (;;) {
+  const now = Date.now();
   if (!simulator && !fs.existsSync(file('paired')) && done.has('code') && (await phoneRegistered())) fs.writeFileSync(file('paired'), '');
-  if (!simulator && !fs.existsSync(file('looked')) && asked && relaySawLookup()) fs.writeFileSync(file('looked'), '');
   if (simulator && fs.existsSync(file('face'))) {
     try {
       execFileSync('xcrun', ['simctl', 'spawn', simulator, 'notifyutil', '-p', 'com.apple.BiometricKit_Sim.pearl.match']);
@@ -120,19 +136,29 @@ for (;;) {
     await cancelSettings(device);
     log('paired at the host');
   }
-  if (!done.has('paired') && fs.existsSync(file('paired'))) {
-    done.add('paired');
-    const before = new Set((await pendingQuestions(device)).map((q) => q.request_id));
-    agent.client.callTool({ name: 'local_shell_create', arguments: {} }, undefined, { timeout: 3_600_000 }).catch(() => {});
-    asked = await ctx.waitFor(async () => (await pendingQuestions(device)).find((q) => !before.has(q.request_id)) ?? null, { timeoutMs: 15_000, label: 'the call asks' });
-    log(`asking ${asked.request_id}`);
-    if (simulator) simPush('needs', asked.request_id);
+  if (!step.first && fs.existsSync(file('paired'))) step.first = await ask(shell);
+  if (step.first && !step.firstAnsweredAt && lookupsQuiet()) {
+    await ctx.ui.invoke(device, 'approval_respond', { request_id: step.first.request_id, choice: 'deny' });
+    step.firstAnsweredAt = Date.now();
+    log('answered the first question at the host');
+    if (simulator) simPush('answered', step.first.request_id);
   }
-  if (!done.has('looked') && fs.existsSync(file('looked')) && asked) {
-    done.add('looked');
-    await ctx.ui.invoke(device, 'approval_respond', { request_id: asked.request_id, choice: 'deny' });
-    log('answered at the host');
-    if (simulator) simPush('answered', asked.request_id);
+  if (step.firstAnsweredAt && !step.second && now - step.firstAnsweredAt >= NEXT_QUESTION_MS) step.second = await ask(shell);
+  if (step.second && !step.secondAnsweredAt && !(await waiting(step.second))) {
+    step.secondAnsweredAt = Date.now();
+    const items = (await ctx.ui.invoke(device, 'agent_activity_list', { limit: 100 }).catch(() => null))?.page?.items ?? [];
+    const fromPhone = items.filter((r) => r.tool === 'question.answer').map((r) => `${r.result}:${r.approval}`);
+    log(`the second question was answered from the phone (action log: ${fromPhone.join(', ') || 'none read'})`);
+    if (simulator) simPush('answered', step.second.request_id);
+  }
+  if (step.secondAnsweredAt && !step.always && now - step.secondAnsweredAt >= ALWAYS_ASK_AFTER_MS) {
+    const cred = await ctx.flows.addEntry(device, { name: 'push 097 login', entry_type: 'credential', host: null, port: null, username: 'admin', password: 'push-097-not-a-secret' });
+    step.always = await ask(() => agent.callToolRaw('credential_read', { credential_id: cred.id, reveal: true, purpose: 'push 097 always-ask' }));
+    step.alwaysAt = Date.now();
+  }
+  if (step.alwaysAt && !done.has('lock') && now - step.alwaysAt >= LOCK_QUESTION_AFTER_MS) {
+    done.add('lock');
+    await ask(shell);
   }
   if (fs.existsSync(file('stop'))) await finish(0);
   await new Promise((r) => setTimeout(r, 500));
