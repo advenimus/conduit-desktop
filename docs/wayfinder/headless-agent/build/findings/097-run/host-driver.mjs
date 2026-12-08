@@ -6,7 +6,8 @@
 //      says it), an outside program asks; once the relay's lookups go quiet, the host answers it
 //   2. 100 s later a second question, which the test answers with Once under the notification
 //   3. 90 s after that, an always-ask question (a reveal), which only opens the chat
-//   4. 120 s after that, one more question, for the locked phone's press and hold
+//   4. one more question for the locked phone's press and hold (a simulator's test writes <dir>/locked;
+//      on a phone 120 s after the always-ask one), answered at the host once the locked look was done
 // On a simulator each push goes by simctl and Face ID matches while <dir>/face exists; on a phone the
 // host's own pushes go through the local server and APNs, and the handoff is written as the
 // TEST_RUNNER_ variables in <dir>/phone.env. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
@@ -156,9 +157,17 @@ for (;;) {
     step.always = await ask(() => agent.callToolRaw('credential_read', { credential_id: cred.id, reveal: true, purpose: 'push 097 always-ask' }));
     step.alwaysAt = Date.now();
   }
-  if (step.alwaysAt && !done.has('lock') && now - step.alwaysAt >= LOCK_QUESTION_AFTER_MS) {
-    done.add('lock');
-    await ask(shell);
+  const lockDue = simulator ? fs.existsSync(file('locked')) : step.alwaysAt && now - step.alwaysAt >= LOCK_QUESTION_AFTER_MS;
+  if (lockDue && !step.lock) {
+    step.lock = await ask(shell);
+    lookupsQuiet();
+    step.lookupsAtLock = lookups.count;
+  }
+  if (step.lock && !step.lockAnswered && lookupsQuiet() && lookups.count > step.lookupsAtLock) {
+    step.lockAnswered = true;
+    await ctx.ui.invoke(device, 'approval_respond', { request_id: step.lock.request_id, choice: 'deny' });
+    log('answered the locked phone\'s question at the host');
+    if (simulator) simPush('answered', step.lock.request_id);
   }
   if (fs.existsSync(file('stop'))) await finish(0);
   await new Promise((r) => setTimeout(r, 500));
