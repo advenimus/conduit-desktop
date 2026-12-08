@@ -130,6 +130,60 @@ again.
 {"v":1,"t":"host.changed"}
 ```
 
+## Pushes to the phone
+
+When the phone is away the host cannot tell it anything over the link, so the server pushes to it
+(APNs). A push only ever shows one of three fixed texts, and names no host, chat or work:
+
+| Push | Text | When the host asks for it (`push_send`) |
+|---|---|---|
+| `needs` | Your agent needs you | A question starts waiting at the host (any chat or an external agent) |
+| `answered` | Your agent needs you, quietly | A question it told is answered, anywhere |
+| `replied` | Your agent replied | A turn ends in a chat after a message the phone sent or a chat it started |
+| `done` | Your agent is done | A turn of a scheduled chat's run ends |
+
+The host asks only while it serves paired phones of the signed-in account on a plan with pairing.
+The server sends to each phone paired to that host that registered a device token and wants that
+kind (`pairing_push_register`, below); an `answered` push goes to the phones that want `needs`.
+
+What a push carries besides the text: `aps.mutable-content` (the phone's service extension runs for
+every push), `aps.category` `conduit.agent` on a question (press and hold), and
+`{"conduit":{"v":1,"k":"needs"|"answered"|"replied"|"done","h":"<host id>","r":"<request id>"|"c":"<chat id>"}}`.
+A question's pushes share one `apns-collapse-id`, and a chat's replies share another, so a later push
+takes the earlier one's place. An `answered` push is sent at priority 5, with no sound and the
+`passive` interruption level.
+
+On the phone:
+
+- **Whatever the push says**, the service extension shows only the fixed text of its kind. For an
+  `answered` push it removes that question's other notifications, and every earlier `answered` one.
+  Where the build holds Apple's notification filtering entitlement it shows the `answered` push not
+  at all; without it the push replaces the question's notification quietly, in place.
+- **Press and hold** on a question's notification fetches it from the host the push came from, afresh
+  each time, as a lookup (`docs/RELAY.md`, Lookups) with that pairing's lookup credential:
+  `question.get`, which on a lookup session answers the question without its `call` or `offer`, so a
+  lookup can never answer it. A question no longer waiting shows "Already answered". A lookup session
+  takes no other request (`refused`). Whether a locked phone shows this follows the phone's own
+  Show Previews setting.
+- **Under the question it read**, press and hold offers buttons: a normal question its own Once and
+  Deny, and Open chat (Open Conduit for a question outside a chat); an always-ask question only Open
+  chat, since allowing it needs the signed proof Face ID gives in the app (The approval key,
+  `docs/PAIRING.md`); a question no longer waiting, nothing. Once and Deny ask a locked phone to
+  unlock first. The app answers them, never the extension: its own link to that host (joined for it
+  even while Chats is closed) fetches the question afresh with `question.get` and answers with its
+  `call` and that fresh `offer`, as a tap in Chats would. Deny from a notification has no note.
+- **A tap** opens Chats on the question's chat (asked of the host with `question.get` on the app's own
+  link), on the host for a question outside a chat or one no longer waiting, and on the chat for a
+  reply or a finished run.
+- Before the phone's first unlock after a restart the extensions cannot read the pairing keys, so a
+  push shows its text and fetches nothing.
+
+`pairing_push_register(p_id, p_device_token, p_kinds)`: the phone's own session, for each of its
+active pairings, at sign-in, after pairing and when its notification settings change. `p_device_token`
+is the APNs device token in hex (null stops pushes for that pairing); `p_kinds` lists the wanted
+kinds of `needs`, `replied` and `done`. Answers `{"lookup":{"credential":"…","expires_at":"<iso>"}}`
+(`lookup` null where the server signs none). `P0002` means the server no longer has that pairing.
+
 ## Requests
 
 ### `host.info`

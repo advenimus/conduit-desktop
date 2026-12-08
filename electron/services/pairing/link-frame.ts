@@ -10,6 +10,8 @@
 import type { CipherState } from './noise.js';
 
 export const FRAME_HANDSHAKE_ONE = 1;
+/** In front of a frame on the host's relay socket that belongs to a notification's lookup, not the phone app (docs/RELAY.md). */
+export const LOOKUP_LANE = 0x80;
 export const FRAME_HANDSHAKE_TWO = 2;
 export const FRAME_TRANSPORT = 3;
 const HEADER_BYTES = 9;

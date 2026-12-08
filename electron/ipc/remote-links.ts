@@ -18,7 +18,8 @@ import { openRelaySocket } from '../services/relay/relay-socket.js';
 import { createHostLinks, type HostLinks } from '../services/remote/host-links.js';
 import { createLastUsedNotes } from '../services/remote/last-used.js';
 import { remoteActionRecord } from '../services/remote/remote-action.js';
-import { onQuestionsChanged } from '../services/remote/question-changes.js';
+import { onQuestionPushes, onQuestionsChanged } from '../services/remote/question-changes.js';
+import { phonePushes, type PhonePush } from '../services/remote/phone-push.js';
 import { AppState } from '../services/state.js';
 import { vaultNameOf } from '../services/vault-name.js';
 import { appChatDeps } from './chats.js';
@@ -94,6 +95,20 @@ function appHostState(state: AppState): HostUnlockState {
   });
 }
 
+/** Hands one push to the server, which tells the phones; a push that does not go out is only noted. */
+function sendPhonePush(state: AppState, push: PhonePush): void {
+  const args = { p_host_id: push.hostId, p_kind: push.kind, ...('requestId' in push ? { p_request_id: push.requestId } : { p_chat_id: push.chatId }) };
+  void state.authService
+    .getDb()
+    .rpc('push_send', args)
+    .then(
+      ({ error }) => {
+        if (error) console.warn('[remote] the server did not send a push to the paired phones', { code: error.code ?? 'error' });
+      },
+      (err: unknown) => console.warn('[remote] could not ask the server to push to the paired phones', { name: err instanceof Error ? err.name : 'Error' }),
+    );
+}
+
 export function registerRemoteLinks(): void {
   const state = AppState.getInstance();
   const auth = state.authService;
@@ -137,11 +152,14 @@ export function registerRemoteLinks(): void {
       remotesChanged();
     },
   });
+  const holder: { links: HostLinks | null } = { links: null };
+  const pushes = phonePushes({ hostIds: () => holder.links?.hostIds() ?? [], send: (push) => sendPhonePush(state, push) });
   const hostLinks = createHostLinks({
     account,
     links: pairingLinks(),
     serverStatus,
     used: (linkId) => notes.used(linkId),
+    wrote: (chatId) => pushes.phoneWrote(chatId),
     onDropped: (ids) => {
       ids.forEach((id) => notes.forget(id));
       console.info('[remote] dropped phones removed from the account', { count: ids.length });
@@ -163,6 +181,7 @@ export function registerRemoteLinks(): void {
     now: () => Date.now(),
   });
   links = hostLinks;
+  holder.links = hostLinks;
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   const changedSoon = () => {
@@ -172,10 +191,12 @@ export function registerRemoteLinks(): void {
       hostLinks.changed();
     }, CHANGED_AFTER_MS);
   };
-  tap.onSaved((_chatId, event) => {
+  tap.onSaved((chatId, event) => {
     if (LIST_EVENTS.has(event.type)) changedSoon();
+    pushes.chatEvent(chatId, event);
   });
   onQuestionsChanged(changedSoon);
+  onQuestionPushes(pushes);
   onScheduledChanged(changedSoon);
 
   let hostSeen = JSON.stringify([hostState(), openVaultList()]);

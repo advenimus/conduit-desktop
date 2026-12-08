@@ -2,6 +2,7 @@
 // checks sessions against the local Appwrite. Each scenario starts its own, so a scenario can set
 // short timers, and stops it when it ends.
 
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { freePort, REPO } from './run-context.mjs';
@@ -24,6 +25,13 @@ async function healthy(httpBase) {
  * its address. `env` adds relay settings (RELAY_RECHECK_MS and the like, see docs/RELAY.md). Returns { url, http, port, logFile, stop }; `url` is the ws base the
  * link path hangs off (`${url}/link?...`).
  */
+/** The relay's half of the local stack's lookup signing key, so notification lookups can join. */
+function lookupPublicKey(stack) {
+  if (!stack.CONDUIT_LOOKUP_SIGNING_KEY) return {};
+  const key = createPrivateKey({ key: Buffer.from(stack.CONDUIT_LOOKUP_SIGNING_KEY, 'base64'), format: 'der', type: 'pkcs8' });
+  return { RELAY_LOOKUP_PUBLIC_KEY: createPublicKey(key).export({ format: 'jwk' }).x };
+}
+
 export async function startRelayService(run, env = {}) {
   const stack = stackEnv();
   const port = env.RELAY_PORT ? Number(env.RELAY_PORT) : await freePort();
@@ -36,6 +44,7 @@ export async function startRelayService(run, env = {}) {
       APPWRITE_PROJECT_ID: stack.APPWRITE_PROJECT_ID,
       RELAY_HOST: '127.0.0.1',
       RELAY_PORT: String(port),
+      ...lookupPublicKey(stack),
       ...env,
     },
     logFile,

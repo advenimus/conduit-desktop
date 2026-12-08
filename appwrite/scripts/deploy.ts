@@ -10,7 +10,7 @@ import { buildFunctionTarball } from './lib/build.ts';
 
 // Applies the schema, buckets and the api function to an Appwrite project. Safe to run again: it
 // only creates what is missing. Env: APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY.
-// Function variables come from CONDUIT_SERVICE_SECRET, CONDUIT_API_ENDPOINT and RESEND_* when set.
+// Function variables come from CONDUIT_SERVICE_SECRET, CONDUIT_API_ENDPOINT, RESEND_*, CONDUIT_LOOKUP_SIGNING_KEY and CONDUIT_APNS_* when set.
 
 const { values: flags } = parseArgs({
   options: {
@@ -141,6 +141,14 @@ async function ensureBuckets(): Promise<void> {
   }
 }
 
+/** Function variables stored as secrets, set from the shell environment when present. */
+const FUNCTION_VARIABLES = [
+  'CONDUIT_SERVICE_SECRET', 'RESEND_API_KEY', 'RESEND_CONTACTS_API_KEY', 'RESEND_SEGMENT_ID', 'FEEDBACK_FROM', 'FEEDBACK_TO',
+  'CONDUIT_LOOKUP_SIGNING_KEY', 'CONDUIT_APNS_KEY',
+];
+/** Function variables that hold nothing secret. */
+const PLAIN_VARIABLES = ['CONDUIT_API_ENDPOINT', 'CONDUIT_ABUSE_CHECKS', 'CONDUIT_APNS_KEY_ID', 'CONDUIT_APNS_TEAM_ID', 'CONDUIT_APNS_TOPIC', 'CONDUIT_APNS_ENVIRONMENT'];
+
 async function ensureFunction(): Promise<void> {
   const fns = new Functions(client);
   const settings = {
@@ -169,11 +177,11 @@ async function ensureFunction(): Promise<void> {
     log(`created function ${FUNCTION_ID}`);
   }
   const vars = await fns.listVariables({ functionId: FUNCTION_ID });
-  for (const key of ['CONDUIT_SERVICE_SECRET', 'CONDUIT_API_ENDPOINT', 'CONDUIT_ABUSE_CHECKS', 'RESEND_API_KEY', 'RESEND_CONTACTS_API_KEY', 'RESEND_SEGMENT_ID', 'FEEDBACK_FROM', 'FEEDBACK_TO']) {
+  for (const key of [...FUNCTION_VARIABLES, ...PLAIN_VARIABLES]) {
     const value = env[key];
     if (!value) continue;
     const found = vars.variables.find((v) => v.key === key);
-    const secret = key !== 'CONDUIT_API_ENDPOINT' && key !== 'CONDUIT_ABUSE_CHECKS';
+    const secret = !PLAIN_VARIABLES.includes(key);
     if (found) await fns.updateVariable({ functionId: FUNCTION_ID, variableId: found.$id, key, value, secret });
     else await fns.createVariable({ functionId: FUNCTION_ID, variableId: key.toLowerCase().replace(/_/g, '-'), key, value, secret });
   }

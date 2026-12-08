@@ -4,6 +4,7 @@ import type { LinkRecord } from '../../pairing/host-pairing.js';
 import { createHostLinks, type HostLinksDeps, type RelayEvents } from '../host-links.js';
 import type { RemoteChats } from '../remote-chats.js';
 import { pairedLink, RemotePhone } from './remote-phone.js';
+import { LOOKUP_LANE } from '../../pairing/link-frame.js';
 
 interface FakeRelay extends RelayEvents {
   linkId: string;
@@ -54,6 +55,7 @@ function world() {
   const used: string[] = [];
   const dropped: string[][] = [];
   const plan = { allowed: true, asked: 0 };
+  const wrote: string[] = [];
   const clock = { now: 1 };
   const deps: HostLinksDeps = {
     pairingAllowed: async () => {
@@ -84,6 +86,7 @@ function world() {
       return new Map(linkIds.filter((id) => id in server.status!).map((id) => [id, server.status![id]!]));
     },
     used: (linkId) => used.push(linkId),
+    wrote: (chatId) => wrote.push(chatId),
     onDropped: (ids) => dropped.push([...ids]),
     openRelay: (opts) => {
       const relay: FakeRelay = {
@@ -129,7 +132,7 @@ function world() {
     await new Promise((r) => setTimeout(r, 10));
     return c.phone.read(c.relay.sent.splice(0));
   }
-  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask, server, forgotten, used, dropped, plan, clock };
+  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask, server, forgotten, used, dropped, plan, clock, wrote };
 }
 
 describe("this computer's links to its paired phones", () => {
@@ -183,6 +186,43 @@ describe("this computer's links to its paired phones", () => {
     await vi.waitFor(() => expect(relay.sent).toHaveLength(1));
     expect(phone.read(relay.sent)).toEqual([{ v: 1, re: 'l', ok: true, result: { chats: [], needsYou: [] } }]);
     expect(w.logged).toMatchObject([{ remoteName: "Sam's iPhone", request: 'chats.list', result: 'ran' }]);
+  });
+
+  it("serves a notification's lookup on its own lane beside the phone app's session, which stays open", async () => {
+    const w = world();
+    await w.links.sync();
+    const app = await w.connect();
+    const relay = app.relay;
+    const lane = (frame: Buffer) => Buffer.concat([Buffer.from([LOOKUP_LANE]), frame]);
+    const lookup = new RemotePhone(w.link, w.phoneKey);
+    relay.onFrame(lane(lookup.hello()));
+    await vi.waitFor(() => expect(relay.sent.length).toBeGreaterThan(0));
+    const [reply] = relay.sent.splice(0);
+    expect(reply![0]).toBe(LOOKUP_LANE);
+    lookup.answer(reply!.subarray(1));
+    vi.mocked(w.chats.question).mockResolvedValue(null);
+    relay.onFrame(lane(lookup.request('question.get', { requestId: 'q-1' }, 'g').frames[0]!));
+    await vi.waitFor(() => expect(relay.sent.length).toBeGreaterThan(0));
+    const out = relay.sent.splice(0);
+    expect(out.every((f) => f[0] === LOOKUP_LANE)).toBe(true);
+    expect(lookup.read(out.map((f) => f.subarray(1)))).toEqual([{ v: 1, re: 'g', ok: false, error: { code: 'already_answered', message: 'Already answered.' } }]);
+    expect(await w.ask(app)).toEqual([expect.objectContaining({ ok: true, result: { chats: [], needsYou: [] } })]);
+    relay.onFrame(lane(lookup.request('chats.list', undefined, 'l').frames[0]!));
+    await vi.waitFor(() => expect(relay.sent.length).toBeGreaterThan(0));
+    expect(lookup.read(relay.sent.splice(0).map((f) => f.subarray(1)))).toMatchObject([{ re: 'l', ok: false, error: { code: 'refused' } }]);
+
+    relay.onState('waiting', 'closed 1006');
+    relay.onFrame(lane(lookup.request('question.get', { requestId: 'q-1' }, 'after').frames[0]!));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(relay.sent).toEqual([]);
+  });
+
+  it("says which chat a paired phone's message reached", async () => {
+    const w = world();
+    await w.links.sync();
+    const app = await w.connect();
+    app.relay.onFrame(app.phone.request('chat.send', { chatId: 'c1', text: 'hi' }).frames[0]!);
+    await vi.waitFor(() => expect(w.wrote).toEqual(['c1']));
   });
 
   it('ends the session when the relay link drops or the phone leaves, so the phone must start a new one', async () => {
@@ -468,6 +508,25 @@ describe("the account's plan on the host's links", () => {
     w.plan.allowed = true;
     w.clock.now += MINUTE;
     expect(await w.ask(c)).toMatchObject([{ ok: true }]);
+  });
+
+  it('names the host ids its phones know it by, once each, and none signed out or with the plan lapsed', async () => {
+    const w = world();
+    expect(w.links.hostIds()).toEqual([]);
+    await w.links.sync();
+    expect(w.links.hostIds()).toEqual([w.link.hostId]);
+    const c = await w.connect();
+    w.plan.allowed = false;
+    w.clock.now += MINUTE;
+    await w.ask(c);
+    expect(w.links.hostIds()).toEqual([]);
+    w.plan.allowed = true;
+    w.clock.now += MINUTE;
+    await w.ask(c);
+    expect(w.links.hostIds()).toEqual([w.link.hostId]);
+    w.state.account = null;
+    await w.links.sync();
+    expect(w.links.hostIds()).toEqual([]);
   });
 
   it('asks the plan at most once a minute for all its links', async () => {

@@ -48,7 +48,7 @@ const { loadSuites } = (await import('../verify/run.mjs' as string)) as {
 };
 
 describe('the pairing suite', () => {
-  it("runs the relay's checks against the local backend and lists every pairing check still to build as pending", async () => {
+  it("runs the relay's checks against the local backend, with no pairing check left pending", async () => {
     const suite = (await loadSuites()).find((s) => s.id === 'pairing');
     expect(suite?.optIn).toBeUndefined();
     const scenarios = suite?.scenarios ?? [];
@@ -78,11 +78,10 @@ describe('the pairing suite', () => {
       ['host-off-shows-last-seen', true],
       ['free-plan-cannot-pair', true],
       ['lapsed-plan-stops-and-resumes', true],
+      ['notification-lookup-beside-the-app', true],
+      ['host-pushes-through-the-server', true],
     ]);
-    expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'push-says-nothing-about-the-work',
-    ]);
-    expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
+    expect(scenarios.filter((sc) => sc.pending)).toEqual([]);
   });
 });
 

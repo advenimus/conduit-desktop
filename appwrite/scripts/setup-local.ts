@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -36,7 +36,11 @@ const quiet = (cmd: string, args: string[]) => {
   }
 };
 
-function readEnv(file: string): Record<string, string> {
+export function newLookupSigningKey(): string {
+  return generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+}
+
+export function readEnv(file: string): Record<string, string> {
   if (!existsSync(file)) return {};
   const out: Record<string, string> = {};
   for (const line of readFileSync(file, 'utf8').split('\n')) {
@@ -46,7 +50,7 @@ function readEnv(file: string): Record<string, string> {
   return out;
 }
 
-function setEnvLine(text: string, key: string, value: string): string {
+export function setEnvLine(text: string, key: string, value: string): string {
   const re = new RegExp(`^${key}=.*$`, 'm');
   return re.test(text) ? text.replace(re, `${key}=${value}`) : `${text.trimEnd()}\n${key}=${value}\n`;
 }
@@ -218,6 +222,10 @@ async function provision(dir: string): Promise<void> {
     CONDUIT_ABUSE_CHECKS: 'off',
     CONSOLE_EMAIL,
     CONSOLE_PASSWORD: consolePassword,
+    // Signs the credentials paired phones' notification extensions join the relay with (local only).
+    CONDUIT_LOOKUP_SIGNING_KEY: saved.CONDUIT_LOOKUP_SIGNING_KEY || newLookupSigningKey(),
+    // APNs for the phone Debug build, kept when `scripts/local-push.ts` set them.
+    ...Object.fromEntries(Object.entries(saved).filter(([k]) => k.startsWith('CONDUIT_APNS_'))),
   };
   writeFileSync(file, `${Object.entries(lines).map(([k, v]) => `${k}=${v}`).join('\n')}\n`, { mode: 0o600 });
   log(`wrote ${file}`);

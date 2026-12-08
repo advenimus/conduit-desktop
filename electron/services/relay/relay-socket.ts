@@ -1,14 +1,15 @@
 import WebSocket from 'ws';
 import type { OpenRelaySocket } from './relay-link.js';
 
-const MAX_FRAME_BYTES = 65_544;
+/** A link frame, plus the lane byte the relay puts in front of a notification lookup's frames. */
+const MAX_MESSAGE_BYTES = 65_544 + 1;
 
 /**
  * A relay socket on the `ws` package, which (unlike the built-in WebSocket) can send the session
  * header and read the status of a refused upgrade.
  */
 export const openRelaySocket: OpenRelaySocket = (url, headers, events) => {
-  const ws = new WebSocket(url, { headers, perMessageDeflate: false, maxPayload: MAX_FRAME_BYTES });
+  const ws = new WebSocket(url, { headers, perMessageDeflate: false, maxPayload: MAX_MESSAGE_BYTES });
   let ended = false;
   const end = (report: () => void) => {
     if (ended) return;

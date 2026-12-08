@@ -74,6 +74,14 @@ npm run appwrite:stop    # stops the stack and Mailpit; data is kept
 `appwrite/` changed since the last deploy. A stamp file, `.deployed-conduit-dev` in the stack folder,
 holds the fingerprint of the last deploy.
 
+### Push to a phone (local only)
+
+`node appwrite/scripts/local-push.ts` adds the lookup signing key to the env file (made once), and with
+`--apns <AuthKey_<key id>.p8> --team <team id> --topic <bundle id>` the team's APNs key for the phone
+Debug build (sandbox unless `--production`). It prints the relay's `RELAY_LOOKUP_PUBLIC_KEY`. Then
+delete `.deployed-conduit-dev` and run `npm run appwrite:deploy` so the function gets them. The live
+`pairing` suite hands the public key to its relay by itself. The key file stays outside the repo.
+
 Sign-in happens on the website. In preview the app opens `http://localhost:3000`, so run the website
 locally against this stack, or skip the website with `npm run dev:account -- --signin` (below).
 

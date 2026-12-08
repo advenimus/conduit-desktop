@@ -9,6 +9,7 @@ import { setTeamAgentTrust } from './rpc/team-agent-trust.ts';
 import { scheduledRunsAllowed } from './rpc/scheduled-plan.ts';
 import { pairingAllowedRpc, relayAccess } from './rpc/relay-access.ts';
 import { pairingCancel, pairingConfirm, pairingRemove, pairingStart, pairingTouch } from './rpc/pairing.ts';
+import { type Push, pairingPushRegister, pushSend } from './rpc/push.ts';
 import { type FileStore, Storage, type StorageRequest } from './storage.ts';
 import type { Store } from './store.ts';
 import type { Effects } from './triggers.ts';
@@ -32,6 +33,8 @@ export interface Deps {
   now?: () => number;
   /** Abuse scoring on fingerprints. Off only on the local stack, where every test account shares one Mac. */
   abuseChecks?: boolean;
+  /** Pushes to paired phones and their lookup credentials; absent where the server is not set up for them. */
+  push?: Push;
 }
 
 const MAX_ATTEMPTS = 8;
@@ -58,6 +61,8 @@ const RPCS: Record<string, Rpc> = {
   pairing_cancel: (ctx, a, fx) => pairingCancel(ctx, new Engine(ctx.definer(), fx), a),
   pairing_remove: (ctx, a, fx) => pairingRemove(ctx, new Engine(ctx.definer(), fx), a),
   pairing_touch: (ctx, a, fx) => pairingTouch(ctx, new Engine(ctx.definer(), fx), a),
+  pairing_push_register: (ctx, a, fx, deps) => pairingPushRegister(ctx, new Engine(ctx.definer(), fx), a, deps.push),
+  push_send: (ctx, a, fx, deps) => pushSend(ctx, new Engine(ctx.definer(), fx), a, deps.push, deps.store),
   submit_fingerprint: (ctx, a, fx, deps) => submitFingerprint(ctx, new Engine(ctx.definer(), fx), a, deps.abuseChecks !== false),
   rate_limit_hit: (ctx, a, fx) => rateLimitHit(ctx, new Engine(ctx.definer(), fx), a),
 };

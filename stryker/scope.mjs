@@ -161,6 +161,8 @@ export const securityParts = [
   'mcp/src/agent-link/read-link.ts',
   'electron/ipc-server/link-gate.ts',
   'electron/services/agent-link/write-link.ts',
+  'relay/src/lookup-credential.ts',
+  'electron/services/remote/phone-push.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

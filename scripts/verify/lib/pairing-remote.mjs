@@ -229,12 +229,12 @@ async function untilPeerUp(remote, timeoutMs, seen) {
 }
 
 /**
- * A paired phone opening a session on its link (`kept` from keptLink) as `jwt`'s user: it joins the
- * relay, waits for the host, says hello with the link secret and, once the host answers, sends
+ * A paired phone opening a session on its link (`kept` from keptLink) as `jwt`'s user (or, as a
+ * `lookup`, with the pairing's lookup credential in place of `jwt`): it joins the relay, waits for the host, says hello with the link secret and, once the host answers, sends
  * requests and hears pushes. `request(t, args)` resolves with the host's answer to it.
  */
-export async function openLinkSession(relayUrl, { jwt, kept, peerTimeoutMs = PEER_UP_TIMEOUT_MS }) {
-  const remote = await connectStandInRemote(relayUrl, { jwt, host: kept.host, link: kept.link });
+export async function openLinkSession(relayUrl, { jwt, kept, peerTimeoutMs = PEER_UP_TIMEOUT_MS, role = 'remote' }) {
+  const remote = await connectStandInRemote(relayUrl, { jwt, host: kept.host, link: kept.link, role });
   await untilPeerUp(remote, peerTimeoutMs, 0);
   const hs = new HandshakeState({
     pattern: PAIRING_PATTERN,
