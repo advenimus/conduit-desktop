@@ -200,3 +200,18 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     get().removeSession(id);
   },
 }));
+
+/** The main process closed a session (an agent's connection_close, a chat ending, a lock); its tab goes too. */
+export const SESSION_CLOSED_EVENT = "session:closed";
+
+/** Drops the tab of every session the main process closes, with no IPC: the session is already gone. Returns the unsubscribe function. */
+export function watchClosedSessions(): () => void {
+  return window.electron.on(SESSION_CLOSED_EVENT, (payload: unknown) => {
+    const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId;
+    if (typeof sessionId !== "string") return;
+    const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
+    if (!session) return;
+    if (session.type === "local_shell" || session.type === "ssh") disposeTerminalEntry(sessionId);
+    useSessionStore.getState().removeSession(sessionId);
+  });
+}

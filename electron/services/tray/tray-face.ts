@@ -8,6 +8,7 @@ export interface TrayLike<M> {
   setContextMenu(menu: M): void;
   popUpContextMenu(menu?: M): void;
   on(event: 'right-click', listener: () => void): unknown;
+  isDestroyed(): boolean;
 }
 
 export interface TrayView<M> {
@@ -24,6 +25,7 @@ export function trayFace<M>(tray: TrayLike<M>, platform: NodeJS.Platform): { sho
     });
     return {
       show(view) {
+        if (tray.isDestroyed()) return;
         tray.setToolTip(view.toolTip);
         latest = view.menu;
       },
@@ -31,6 +33,8 @@ export function trayFace<M>(tray: TrayLike<M>, platform: NodeJS.Platform): { sho
   }
   return {
     show(view) {
+      // Quitting destroys the tray first; what it then closes still reports changes.
+      if (tray.isDestroyed()) return;
       if (platform === 'darwin') tray.setTitle(view.title);
       tray.setToolTip(view.toolTip);
       tray.setContextMenu(view.menu);

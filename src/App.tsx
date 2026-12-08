@@ -28,7 +28,7 @@ import RenameVaultDialog from "./components/vault/RenameVaultDialog";
 import ChangePasswordDialog from "./components/vault/ChangePasswordDialog";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAppearance } from "./lib/appearance/useAppearance";
-import { useSessionStore, type SessionType } from "./stores/sessionStore";
+import { useSessionStore, watchClosedSessions, type SessionType } from "./stores/sessionStore";
 import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
 import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
@@ -786,6 +786,8 @@ function App() {
       }
     );
 
+    const unwatchClosedSessions = watchClosedSessions();
+
     // Listen for terminal mid-session disconnects
     const unlistenTerminalStatus = window.electron.on("terminal:status", (payload: unknown) => {
       const data = payload as { sessionId: string; status: string; error: string | null };
@@ -968,6 +970,7 @@ function App() {
       document.removeEventListener("conduit:team-vault-audit", handleTeamVaultAudit);
       document.removeEventListener("conduit:folder-permissions", handleFolderPermissions);
       unlistenMcpCreated();
+      unwatchClosedSessions();
       unlistenTerminalStatus();
       unlistenVncStatus();
       unlistenWebStatus();

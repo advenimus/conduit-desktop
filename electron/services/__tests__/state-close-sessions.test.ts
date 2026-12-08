@@ -13,8 +13,11 @@ const MINE: SessionVault = { kind: 'personal', vaultId: 'lin-mine' };
 
 function fakeState() {
   const closed: string[] = [];
+  const told: unknown[][] = [];
   const s = {
     closed,
+    told,
+    getMainWindow: () => ({ webContents: { send: (...args: unknown[]) => told.push(args) } }),
     openVaults: new OpenVaultRegistry<{ getFilePath(): string }>(),
     mcpConnections: new SessionRegistry(),
     sessions: new Map(),
@@ -45,6 +48,18 @@ describe('closing the sessions of a locked vault', () => {
     await AppState.prototype.closeSessions.call(call(s), ['t', 'l', 'r', 'v', 'w', 'c']);
     expect(s.closed).toEqual(['terminal:t', 'terminal:l', 'rdp:r', 'vnc:v', 'web:w', 'command:c']);
     expect(s.mcpConnections.size).toBe(0);
+  });
+
+  it('tells the window of each session it closed, so its tab goes, and not of one that failed to close', async () => {
+    const s = fakeState();
+    open(s, 'stuck', 'rdp');
+    open(s, 'shell', 'local_shell');
+    open(s, 'site', 'web');
+    s.rdpManager.remove = async () => {
+      throw new Error('helper gone');
+    };
+    await expect(AppState.prototype.closeSessions.call(call(s), ['stuck', 'shell', 'site'])).rejects.toThrow();
+    expect(s.told).toEqual([['session:closed', { sessionId: 'shell' }], ['session:closed', { sessionId: 'site' }]]);
   });
 
   it('a session that fails to close keeps its record, the rest still close, and the failure is reported', async () => {
