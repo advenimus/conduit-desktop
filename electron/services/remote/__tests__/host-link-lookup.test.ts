@@ -68,7 +68,7 @@ describe("a notification's look at the host", () => {
 
   it('reads a question outside any chat', async () => {
     const w = lookupWorld();
-    w.chats.question.mockResolvedValueOnce({ ...QUESTION, chat: null });
+    vi.mocked(w.chats.question).mockResolvedValueOnce({ ...QUESTION, chat: null });
     await w.connect();
     expect(await w.ask('question.get', { requestId: 'q-1' }, 'g')).toMatchObject([{ ok: true, result: { requestId: 'q-1', chat: null } }]);
     expect(w.logged.map((e) => e.chatId)).toEqual([null]);
