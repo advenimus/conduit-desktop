@@ -155,6 +155,7 @@ export const securityParts = [
   'electron/services/auth/plan-feature-check.ts',
   'electron/services/remote/approval-signature.ts',
   'electron/ipc-server/listen-access.ts',
+  'electron/services/vault/windows-hello-rules.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

@@ -8,16 +8,21 @@ import { fakeSecureStore, type FakeSecureStore } from '../../secure-store/__test
 const env = vi.hoisted(() => ({ dir: '', store: null as unknown, helper: 'success' }));
 vi.mock('electron', () => ({ safeStorage: new Proxy({}, { get: (_t, k) => (env.store as Record<string | symbol, unknown>)[k] }) }));
 vi.mock('../../env-config.js', () => ({ getDataDir: () => env.dir }));
-// The Touch ID helper: `check` says it is available, `auth` answers as the test sets.
+// The Touch ID helper: `check` says it is available, `auth` answers as the test sets and, like the
+// real helper, exits with status 1 for anything but success (the answer is still on stdout).
 vi.mock('node:child_process', () => ({
-  execFile: (_bin: string, args: string[], _opts: unknown, cb: (err: null, out: { stdout: string; stderr: string }) => void) =>
-    cb(null, { stdout: args[0] === 'check' ? 'available\n' : `${env.helper}\n`, stderr: '' }),
+  execFile: (_bin: string, args: string[], _opts: unknown, cb: (err: Error | null, out?: { stdout: string; stderr: string }) => void) => {
+    const stdout = args[0] === 'check' ? 'available\n' : `${env.helper}\n`;
+    if (args[0] === 'auth' && env.helper !== 'success') cb(Object.assign(new Error('Command failed: conduit-auth'), { code: 1, stdout, stderr: '' }));
+    else cb(null, { stdout, stderr: '' });
+  },
 }));
 
 const realPlatform = process.platform;
 Object.defineProperty(process, 'platform', { value: 'darwin' });
 const { getBiometricService } = await import('../biometric.js');
 const { biometricFilePath } = await import('../biometric-keys.js');
+const { BiometricCancelledError } = await import('../biometric-gate.js');
 
 let store: FakeSecureStore;
 const entry = (key: string) => biometricFilePath(path.join(env.dir, 'biometric'), key);
@@ -64,8 +69,18 @@ describe('Touch ID unlock keeps the master password in the OS secure store', () 
     await bio.storePassword('vault-a', 'Fake-Master-Pw-1');
     store.opens = 0;
     env.helper = 'cancelled';
-    await expect(bio.retrievePassword('vault-a', 'unlock')).rejects.toThrow('Authentication was cancelled');
+    await expect(bio.retrievePassword('vault-a', 'unlock')).rejects.toThrow(BiometricCancelledError);
+    await expect(bio.retrievePasswords(['vault-a'], 'unlock')).rejects.toThrow(BiometricCancelledError);
     expect(store.opens).toBe(0);
+  });
+
+  it('says why Touch ID failed, in the words the helper gave', async () => {
+    const bio = getBiometricService();
+    await bio.storePassword('vault-a', 'Fake-Master-Pw-1');
+    env.helper = 'error:Biometry is locked out.';
+    const err = await bio.retrievePasswords(['vault-a'], 'unlock').catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(BiometricCancelledError);
+    expect((err as Error).message).toBe('Biometry is locked out.');
   });
 
   it('is not offered, and stores nothing, where the OS store cannot encrypt', async () => {

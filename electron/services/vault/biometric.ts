@@ -3,7 +3,8 @@
  *
  * Stores the master password encrypted behind a platform biometric gate:
  * - macOS: LAContext authentication (Touch ID / Apple Watch / passcode) + Keychain (the OS secure store)
- * - Windows: Stub (Windows Hello support planned for a follow-up)
+ * - Windows: Windows Hello (UserConsentVerifier, see windows-hello.ts) + DPAPI (the OS secure store)
+ * - Linux: Stub (no biometric prompt)
  *
  * NOTE: We do NOT use Electron's `systemPreferences.promptTouchID()` because it
  * uses `LAPolicyDeviceOwnerAuthenticationWithBiometrics` which only supports
@@ -24,6 +25,8 @@ import { safeStorage } from 'electron';
 import { getDataDir } from '../env-config.js';
 import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store/secure-store.js';
 import { biometricFilePath, moveKeyFile, removeAllKeyFiles } from './biometric-keys.js';
+import { BiometricCancelledError, type BiometricGate } from './biometric-gate.js';
+import { windowsHelloGate } from './windows-hello.js';
 
 export { vaultLineageToKey } from './biometric-keys.js';
 
@@ -186,22 +189,42 @@ function ensureAuthHelper(): Promise<string> {
 }
 
 /**
- * Run the native auth helper with the given arguments.
+ * Run the native auth helper with the given arguments. It exits with status 1 for anything but
+ * success, so its answer ("cancelled", "error:...") is read from a failed run too.
  */
 async function runAuthHelper(...args: string[]): Promise<string> {
   const binaryPath = await ensureAuthHelper();
-  const { stdout } = await execFileAsync(binaryPath, args, { timeout: 60_000 });
-  return stdout.trim();
+  try {
+    const { stdout } = await execFileAsync(binaryPath, args, { timeout: 60_000 });
+    return stdout.trim();
+  } catch (err) {
+    const stdout = (err as { stdout?: unknown } | null)?.stdout;
+    const answer = typeof stdout === 'string' ? stdout.trim() : '';
+    if (answer === '') throw err;
+    return answer;
+  }
 }
 
-// -- macOS implementation --
+const macTouchIdGate: BiometricGate = {
+  async available() {
+    try {
+      return (await runAuthHelper('check')) === 'available';
+    } catch {
+      return false;
+    }
+  },
+  prompt: (reason) => runAuthHelper('auth', reason),
+};
 
-class MacOSBiometricService implements BiometricService {
+// -- Gated implementation: the OS prompt, then the password sealed by the OS secure store --
+
+class GatedBiometricService implements BiometricService {
+  constructor(private readonly gate: BiometricGate) {}
+
   async isAvailable(): Promise<boolean> {
     try {
       if (!(await secureStoreAvailable(safeStorage))) return false;
-      const result = await runAuthHelper('check');
-      return result === 'available';
+      return await this.gate.available();
     } catch {
       return false;
     }
@@ -250,11 +273,11 @@ class MacOSBiometricService implements BiometricService {
     return out;
   }
 
-  /** Touch ID, Apple Watch or the device passcode. */
+  /** Touch ID, Apple Watch or the device passcode on macOS; Windows Hello on Windows. */
   private async promptOrThrow(reason: string): Promise<void> {
-    const result = await runAuthHelper('auth', reason);
+    const result = await this.gate.prompt(reason);
     if (result === 'cancelled') {
-      throw new Error('Authentication was cancelled');
+      throw new BiometricCancelledError();
     }
     if (result !== 'success') {
       throw new Error(result.startsWith('error:') ? result.slice(6) : 'Authentication failed');
@@ -275,7 +298,7 @@ class MacOSBiometricService implements BiometricService {
 
   async authenticate(reason: string): Promise<boolean> {
     try {
-      return (await runAuthHelper('auth', reason)) === 'success';
+      return (await this.gate.prompt(reason)) === 'success';
     } catch {
       return false;
     }
@@ -297,7 +320,7 @@ class MacOSBiometricService implements BiometricService {
   }
 }
 
-// -- Stub implementation (Windows / Linux — biometric not yet supported) --
+// -- Stub implementation (Linux: no biometric prompt) --
 
 class StubBiometricService implements BiometricService {
   async isAvailable(): Promise<boolean> {
@@ -340,9 +363,9 @@ let instance: BiometricService | null = null;
 /** Get the platform-appropriate biometric service singleton. */
 export function getBiometricService(): BiometricService {
   if (!instance) {
-    instance = process.platform === 'darwin'
-      ? new MacOSBiometricService()
-      : new StubBiometricService();
+    if (process.platform === 'darwin') instance = new GatedBiometricService(macTouchIdGate);
+    else if (process.platform === 'win32') instance = new GatedBiometricService(windowsHelloGate);
+    else instance = new StubBiometricService();
   }
   return instance;
 }

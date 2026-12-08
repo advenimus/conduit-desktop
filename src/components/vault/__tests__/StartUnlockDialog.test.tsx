@@ -101,3 +101,45 @@ describe("the start unlock prompt", () => {
     expect(screen.queryByRole("button", { name: "Unlock with Touch ID" })).toBeNull();
   });
 });
+
+describe("the start unlock prompt on Windows", () => {
+  beforeEach(() => {
+    window.electron = { ...window.electron, platform: "win32" };
+  });
+
+  it("one Windows Hello prompt opens every vault that has it; the rest still ask for their password", async () => {
+    render(<StartUnlockDialog />);
+    expect(row("Home")!.textContent).toContain("Windows Hello");
+    expect(dialog()!.textContent).not.toContain("Touch ID");
+    await click("Unlock with Windows Hello");
+    expect(calls.filter(([c]) => c === "start_unlock_touch_id")).toHaveLength(1);
+    expect(row("Home")!.textContent).toContain("Open");
+    expect(row("Work")!.textContent).toContain("Open");
+    expect(screen.getByLabelText("Master password for Old servers")).toBeTruthy();
+  });
+
+  it("when Windows Hello cannot be used, each vault set up for it asks for its password", async () => {
+    const reason = "Set up Windows Hello in Windows Settings first.";
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "start_unlock_touch_id") {
+        return { results: [{ vaultId: "lin-home", opened: false, error: reason }, { vaultId: "lin-work", opened: false, error: reason }], vaults };
+      }
+      return undefined;
+    });
+    render(<StartUnlockDialog />);
+    await click("Unlock with Windows Hello");
+    expect(screen.getByLabelText("Master password for Home")).toBeTruthy();
+    expect(screen.getByLabelText("Master password for Work")).toBeTruthy();
+    expect(row("Home")!.textContent).toContain(reason);
+  });
+
+  it("names Windows Hello when the prompt fails without a reason", async () => {
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "start_unlock_touch_id") throw new Error("");
+      return undefined;
+    });
+    render(<StartUnlockDialog />);
+    await click("Unlock with Windows Hello");
+    expect(dialog()!.textContent).toContain("Windows Hello didn't work. Type the passwords instead.");
+  });
+});

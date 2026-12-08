@@ -1,3 +1,4 @@
+import { quickUnlockCopy } from "../../lib/biometric-copy";
 import { Button, Dialog } from "../ui";
 
 interface BiometricSetupPromptProps {
@@ -24,9 +25,7 @@ export default function BiometricSetupPrompt({ onDismiss, onAccept }: BiometricS
         </>
       }
     >
-      <p className="text-ink-muted">
-        Unlock this vault faster next time with Touch ID, Apple Watch, or your system password.
-      </p>
+      <p className="text-ink-muted">{(quickUnlockCopy() ?? quickUnlockCopy("darwin"))?.setupOffer}</p>
     </Dialog>
   );
 }

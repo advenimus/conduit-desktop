@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CircleCheckIcon, FingerprintIcon, LockIcon } from "../../lib/icons";
+import { biometricName } from "../../lib/biometric-copy";
 import { useStartUnlockStore, type StartUnlockVault } from "../../stores/startUnlockStore";
 import { Button, Callout, Dialog, FormField, PasswordInput } from "../ui";
 
@@ -16,7 +17,7 @@ function How({ vault }: { vault: StartUnlockVault }) {
   return (
     <span className="inline-flex items-center gap-1 text-meta text-ink-faint">
       <Icon size={16} />
-      {vault.touchId ? "Touch ID" : "Password"}
+      {vault.touchId ? biometricName() : "Password"}
     </span>
   );
 }
@@ -65,7 +66,7 @@ function Prompt({ vaults }: { vaults: readonly StartUnlockVault[] }) {
   const errors = useStartUnlockStore((s) => s.errors);
   const busy = useStartUnlockStore((s) => s.busy);
   const touchIdLocked = vaults.some((v) => v.touchId && !v.open);
-  // A Touch ID vault asks for its password once Touch ID could not open it.
+  // A Touch ID (or Windows Hello) vault asks for its password once the prompt could not open it.
   const asksPassword = (v: StartUnlockVault) => !v.open && (!v.touchId || errors[v.vaultId] !== undefined);
   const skip = () => void useStartUnlockStore.getState().skip();
 
@@ -85,7 +86,7 @@ function Prompt({ vaults }: { vaults: readonly StartUnlockVault[] }) {
           </Button>
           {touchIdLocked && (
             <Button variant="primary" icon="fingerprint" onClick={() => void useStartUnlockStore.getState().touchId()} loading={busy} loadingLabel="Unlocking...">
-              Unlock with Touch ID
+              Unlock with {biometricName()}
             </Button>
           )}
         </>
@@ -103,7 +104,7 @@ function Prompt({ vaults }: { vaults: readonly StartUnlockVault[] }) {
   );
 }
 
-/** Once per app start: one Touch ID opens the trusted vaults set up for it; the rest ask for their password. */
+/** Once per app start: one Touch ID (Windows Hello on Windows) prompt opens the trusted vaults set up for it; the rest ask for their password. */
 export default function StartUnlockDialog() {
   const vaults = useStartUnlockStore((s) => s.vaults);
   if (vaults === null) return null;

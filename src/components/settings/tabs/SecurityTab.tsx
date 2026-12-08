@@ -8,6 +8,7 @@ import IdleLockSetting from "../../sync/IdleLockSetting";
 import EncryptNotesSetting from "./EncryptNotesSetting";
 import type { TabProps } from "../SettingsHelpers";
 import { errorText } from "../../../lib/errorText";
+import { quickUnlockCopy } from "../../../lib/biometric-copy";
 
 export default function SecurityTab({ settings, setSettings }: TabProps) {
   const {
@@ -43,13 +44,13 @@ export default function SecurityTab({ settings, setSettings }: TabProps) {
     }
   };
 
-  const isMac = navigator.userAgent.includes("Mac");
+  const copy = quickUnlockCopy();
   const isTeamVault = vaultType === "team";
 
   return (
     <div className="space-y-6">
-      {/* Quick Unlock: macOS only */}
-      {isMac && (
+      {/* Quick Unlock: Touch ID on macOS, Windows Hello on Windows */}
+      {copy && (
         <div>
           <SectionHeader title="Quick Unlock" />
           {isTeamVault ? (
@@ -62,12 +63,8 @@ export default function SecurityTab({ settings, setSettings }: TabProps) {
           ) : !biometricAvailable ? (
             <NoticeCard>
               <div>
-                <p className="text-body text-ink-muted">
-                  Touch ID is not available on this Mac.
-                </p>
-                <p className={`mt-1 ${HINT}`}>
-                  Requires a Mac with Touch ID or an Apple Watch paired for unlock.
-                </p>
+                <p className="text-body text-ink-muted">{copy.unavailable}</p>
+                <p className={`mt-1 ${HINT}`}>{copy.unavailableHint}</p>
               </div>
             </NoticeCard>
           ) : !isUnlocked ? (
@@ -83,11 +80,7 @@ export default function SecurityTab({ settings, setSettings }: TabProps) {
                   <FingerprintIcon size={20} className={`shrink-0 ${biometricEnabled ? "text-(--c-accent)" : "text-ink-faint"}`} />
                   <div className="min-w-0">
                     <p className="text-body font-semibold text-ink">Quick Unlock</p>
-                    <p className={`mt-0.5 ${HINT}`}>
-                      {biometricEnabled
-                        ? "Unlock this vault with Touch ID or Apple Watch"
-                        : "Use Touch ID or Apple Watch to unlock this vault"}
-                    </p>
+                    <p className={`mt-0.5 ${HINT}`}>{biometricEnabled ? copy.enabledHint : copy.disabledHint}</p>
                   </div>
                 </div>
                 <Switch checked={biometricEnabled} onChange={() => void handleToggle()} disabled={toggling} label="Quick Unlock" />
@@ -95,11 +88,7 @@ export default function SecurityTab({ settings, setSettings }: TabProps) {
 
               {error && <Callout tone="danger">{error}</Callout>}
 
-              <p className={HINT}>
-                Your master password is stored encrypted in the system keychain.
-                Touch ID or Apple Watch authentication is required to access it.
-                You can always use your master password as a fallback.
-              </p>
+              <p className={HINT}>{copy.storageNote}</p>
             </div>
           )}
         </div>
