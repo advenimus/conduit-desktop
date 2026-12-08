@@ -20,7 +20,7 @@ export interface LinkTarget {
   jwt?: string;
   host: string;
   link: string;
-  role: 'host' | 'remote';
+  role: 'host' | 'remote' | 'lookup';
 }
 
 function waitUntil<T>(probe: () => T | undefined, timeoutMs: number, what: string): Promise<T> {

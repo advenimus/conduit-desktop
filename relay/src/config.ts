@@ -1,5 +1,8 @@
 // Everything about where the relay runs comes from the environment: no address is built in.
 
+import type { KeyObject } from 'node:crypto';
+import { lookupKey } from './lookup-credential.ts';
+
 export interface RelayConfig {
   host: string;
   port: number;
@@ -33,6 +36,10 @@ export interface RelayConfig {
   shutdownSpreadMs: number;
   /** Event-loop delay (p99) above which health answers 503. */
   unhealthyLagMs: number;
+  /** Checks lookup credentials; without it no lookup joins. */
+  lookupKey: KeyObject | null;
+  /** The longest a lookup stays on a link. */
+  lookupMaxMs: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -65,6 +72,14 @@ function endpoint(env: Env): string {
 
 const MINUTE = 60_000;
 
+function lookupSetting(env: Env): KeyObject | null {
+  const raw = env.RELAY_LOOKUP_PUBLIC_KEY?.trim();
+  if (!raw) return null;
+  const key = lookupKey(raw);
+  if (!key) throw new Error('RELAY_LOOKUP_PUBLIC_KEY must be an Ed25519 public key: 32 bytes as base64url');
+  return key;
+}
+
 export function readConfig(env: Env): RelayConfig {
   const basePath = (env.RELAY_BASE_PATH?.trim() || '/v1/relay').replace(/\/+$/, '');
   if (!basePath.startsWith('/')) throw new Error('RELAY_BASE_PATH must start with /');
@@ -94,5 +109,7 @@ export function readConfig(env: Env): RelayConfig {
     retryAfterSeconds: int(env, 'RELAY_RETRY_AFTER_SECONDS', 5, 1, 600),
     shutdownSpreadMs: int(env, 'RELAY_SHUTDOWN_SPREAD_MS', 5_000, 0, 10 * MINUTE),
     unhealthyLagMs: int(env, 'RELAY_UNHEALTHY_LAG_MS', 1_000, 10, MINUTE),
+    lookupKey: lookupSetting(env),
+    lookupMaxMs: int(env, 'RELAY_LOOKUP_MAX_MS', MINUTE, 100, 10 * MINUTE),
   };
 }

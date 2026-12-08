@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { HOST_SEEN_MAX, Hub, type Member, type Port } from '../hub.ts';
+import { HOST_SEEN_MAX, Hub, LOOKUP_LANE, type Member, type Port } from '../hub.ts';
 
 class FakePort implements Port {
   sent: (Buffer | string)[] = [];
@@ -61,7 +61,7 @@ function hub(limit = 100, burst = 3) {
   return { h, advance };
 }
 
-const member = (userId: string, role: 'host' | 'remote', linkId = 'l1', hostId = 'h1'): Member & { port: FakePort } => ({
+const member = (userId: string, role: 'host' | 'remote' | 'lookup', linkId = 'l1', hostId = 'h1'): Member & { port: FakePort } => ({
   userId,
   hostId,
   linkId,
@@ -342,5 +342,114 @@ describe('back-pressure', () => {
     expect(two.remote.port.closed).toBeNull();
     two.remote.port.drain();
     expect(two.host.port.resumed).toBe(0);
+  });
+});
+
+describe('a lookup beside the remote', () => {
+  const lookupLink = () => {
+    const k = hub(100, 2);
+    const host = member('u', 'host');
+    const remote = member('u', 'remote');
+    const lookup = member('u', 'lookup');
+    k.h.join(host);
+    k.h.join(remote);
+    host.port.sent = [];
+    remote.port.sent = [];
+    k.h.join(lookup);
+    return { ...k, host, remote, lookup };
+  };
+
+  it("joins without replacing the remote's socket, hears the host is up, and the host and remote hear nothing", () => {
+    const { remote, lookup, host } = lookupLink();
+    expect(remote.port.closed).toBeNull();
+    expect(lookup.port.controls()).toEqual([{ type: 'peer', state: 'up' }]);
+    expect(host.port.sent).toEqual([]);
+    expect(remote.port.sent).toEqual([]);
+  });
+
+  it("carries the lookup's frames to the host behind the lane byte, and the host's lane frames back without it", () => {
+    const { h, host, remote, lookup } = lookupLink();
+    expect(h.forward(lookup, Buffer.from([1, 9, 9]))).toBe('sent');
+    expect(host.port.frames()).toEqual([Buffer.from([LOOKUP_LANE, 1, 9, 9])]);
+    expect(h.forward(host, Buffer.from([LOOKUP_LANE, 2, 7]))).toBe('sent');
+    expect(lookup.port.frames()).toEqual([Buffer.from([2, 7])]);
+    expect(h.forward(host, Buffer.from([3, 5]))).toBe('sent');
+    expect(remote.port.frames()).toEqual([Buffer.from([3, 5])]);
+    expect(lookup.port.frames()).toHaveLength(1);
+  });
+
+  it('never lets the remote or the host pose as the lookup lane', () => {
+    const { h, host, remote, lookup } = lookupLink();
+    expect(h.forward(remote, Buffer.from([LOOKUP_LANE, 1]))).toBe('no-peer');
+    expect(host.port.frames()).toEqual([]);
+    expect(h.forward(host, Buffer.from([LOOKUP_LANE]))).toBe('no-peer');
+    expect(h.forward(lookup, Buffer.from([LOOKUP_LANE, 3]))).toBe('no-peer');
+    expect(lookup.port.frames()).toEqual([]);
+    expect(remote.port.frames()).toEqual([]);
+  });
+
+  it("drops the host's lane frames when no lookup is on the link", () => {
+    const k = hub();
+    const host = member('u', 'host');
+    k.h.join(host);
+    expect(k.h.forward(host, Buffer.from([LOOKUP_LANE, 2]))).toBe('no-peer');
+  });
+
+  it("limits the lookup's handshake starts apart from the remote's", () => {
+    const { h, remote, lookup } = lookupLink();
+    expect([1, 2, 3].map(() => h.forward(lookup, Buffer.from([1])))).toEqual(['sent', 'sent', 'limited']);
+    expect([1, 2].map(() => h.forward(remote, Buffer.from([1])))).toEqual(['sent', 'sent']);
+  });
+
+  it('replaces an older lookup with 4409 and leaves the remote alone', () => {
+    const { h, remote, lookup } = lookupLink();
+    const newer = member('u', 'lookup');
+    h.join(newer);
+    expect(lookup.port.closed).toEqual([4409, 'replaced by a newer connection']);
+    expect(remote.port.closed).toBeNull();
+    h.leave(lookup);
+    expect(h.forward(newer, Buffer.from([3]))).toBe('sent');
+  });
+
+  it('ends the lookup when the host leaves, telling it the host is down; the remote stays', () => {
+    const { h, host, remote, lookup } = lookupLink();
+    h.leave(host);
+    expect(lookup.port.controls().at(-1)).toEqual({ type: 'peer', state: 'down' });
+    expect(lookup.port.closed).toEqual([1000, 'host left']);
+    expect(remote.port.closed).toBeNull();
+    expect(h.socketsOf('u')).toBe(1);
+    h.leave(lookup);
+    expect(h.socketsOf('u')).toBe(1);
+  });
+
+  it('tells the host nothing when the lookup leaves, and counts it among the user sockets while on', () => {
+    const { h, host, lookup } = lookupLink();
+    expect(h.socketsOf('u')).toBe(3);
+    h.leave(lookup);
+    expect(host.port.sent).toEqual([]);
+    expect(h.socketsOf('u')).toBe(2);
+  });
+
+  it('says whether the host of a link is on the relay', () => {
+    const { h } = lookupLink();
+    expect(h.hostOn({ userId: 'u', hostId: 'h1', linkId: 'l1' })).toBe(true);
+    expect(h.hostOn({ userId: 'u', hostId: 'h1', linkId: 'l2' })).toBe(false);
+    expect(h.hostOn({ userId: 'u', hostId: 'h2', linkId: 'l1' })).toBe(false);
+    expect(h.hostOn({ userId: 'v', hostId: 'h1', linkId: 'l1' })).toBe(false);
+  });
+
+  it('cuts the lookup with the rest of the link', () => {
+    const { h, lookup } = lookupLink();
+    expect(h.cut('u', 'l1', 4404, 'link removed')).toBe(3);
+    expect(lookup.port.closed).toEqual([4404, 'link removed']);
+  });
+
+  it('closes a lookup that cannot keep up with 1013 rather than holding the host back', () => {
+    const { h, host, lookup } = lookupLink();
+    lookup.port.buffered = 1_000;
+    expect(h.forward(host, Buffer.from([LOOKUP_LANE, 3]))).toBe('sent');
+    expect(host.port.paused).toBe(0);
+    expect(lookup.port.closed).toEqual([1013, 'reader too slow']);
+    expect(h.socketsOf('u')).toBe(2);
   });
 });

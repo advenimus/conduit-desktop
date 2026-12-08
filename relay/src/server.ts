@@ -8,14 +8,18 @@ import { createGate, type Admission } from './admission.ts';
 import { appwriteBackend, type Backend } from './appwrite.ts';
 import { createCallLimiter } from './call-limiter.ts';
 import type { RelayConfig } from './config.ts';
-import { Hub, type Member, type Port } from './hub.ts';
+import { Hub, LOOKUP_LANE, type Member, type Port } from './hub.ts';
 import { CLOSE, closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
 import { parseLinkRequest, parseRevokeRequest, type LinkRequest } from './link-request.ts';
 import { jsonLog, type Log } from './log.ts';
+import { readLookupCredential } from './lookup-credential.ts';
 import { createRevokedLinks } from './revoked-links.ts';
 import { keyedBuckets } from './token-bucket.ts';
 
 export const MAX_FRAME_BYTES = 65_544;
+/** The host's frames for a lookup carry one more byte in front, the lane. */
+const MAX_HOST_FRAME_BYTES = MAX_FRAME_BYTES + 1;
+const CLOSE_TOO_BIG = 1009;
 
 export interface Relay {
   port: number;
@@ -116,7 +120,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   const lag = monitorEventLoopDelay({ resolution: 20 });
   lag.enable();
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false, clientTracking: false });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_HOST_FRAME_BYTES, perMessageDeflate: false, clientTracking: false });
 
   const closeSession = (s: Session, code: number, reason: string) => {
     if (s.ws.readyState === s.ws.OPEN) s.ws.close(code, reason);
@@ -187,6 +191,8 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     ws.on('message', (data, isBinary) => {
       const bytes = data as Buffer;
       if (!isBinary) return onControl(s, bytes);
+      const limit = member.role === 'host' && bytes[0] === LOOKUP_LANE ? MAX_HOST_FRAME_BYTES : MAX_FRAME_BYTES;
+      if (bytes.length > limit) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
       const result = hub.forward(member, bytes);
       if (result === 'sent') counters.forwarded += 1;
       else if (result === 'limited') counters.limited += 1;
@@ -204,6 +210,47 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     hub.join(member);
     scheduleExpiry(s);
     scheduleRecheck(s);
+  };
+
+  /**
+   * A notification extension's short look at its host: its credential names the user, host and link,
+   * and it joins only while that host is on the relay, whose own session the relay checks. So a
+   * removed link, a lapsed plan or an ended session leaves nothing for a lookup to reach.
+   */
+  const admitLookup = (req: LinkRequest): { ok: true; userId: string } | { ok: false; status: 401 | 404 | 409 | 429 } => {
+    const claims = config.lookupKey && req.credential ? readLookupCredential(req.credential, config.lookupKey, now()) : null;
+    if (claims === null || claims.hostId !== req.hostId || claims.linkId !== req.linkId) return { ok: false, status: 401 };
+    if (revoked.has(claims.userId, req.linkId)) return { ok: false, status: 404 };
+    if (!hub.hostOn({ userId: claims.userId, hostId: req.hostId, linkId: req.linkId })) return { ok: false, status: 409 };
+    if (hub.socketsOf(claims.userId) >= config.maxSocketsPerUser) return { ok: false, status: 429 };
+    return { ok: true, userId: claims.userId };
+  };
+
+  const onLookup = (ws: WebSocket, req: LinkRequest, userId: string) => {
+    const member: Member = { userId, hostId: req.hostId, linkId: req.linkId, role: 'lookup', port: wsPort(ws) };
+    if (!hub.hostOn(member)) return ws.close(1000, 'host left');
+    const s: Session = { member, ws, jwt: '', expiresAt: now() + config.lookupMaxMs, alive: true, refreshing: false, lastRefreshAt: -Infinity, closed: false };
+    sessions.add(s);
+    ws.on('pong', () => (s.alive = true));
+    ws.on('error', () => ws.terminate());
+    ws.on('message', (data, isBinary) => {
+      const bytes = data as Buffer;
+      if (!isBinary) return closeSession(s, CLOSE.policy, 'unknown control message');
+      if (bytes.length > MAX_FRAME_BYTES) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
+      const result = hub.forward(member, bytes);
+      if (result === 'sent') counters.forwarded += 1;
+      else if (result === 'limited') counters.limited += 1;
+      else counters.dropped += 1;
+    });
+    ws.on('close', (code) => {
+      s.closed = true;
+      sessions.delete(s);
+      clearTimeout(s.expiryTimer);
+      hub.leave(member);
+      log('link-closed', { code, role: member.role });
+    });
+    hub.join(member);
+    s.expiryTimer = setTimeout(() => closeSession(s, 1000, 'lookup over'), config.lookupMaxMs);
   };
 
   const health = (res: http.ServerResponse) => {
@@ -259,6 +306,14 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     const parsed = parseLinkRequest(req.url ?? '', req.headers.authorization, config.basePath);
     if (parsed === null) return refuse(socket, 404);
     if (draining || hub.socketCount + pendingUpgrades >= config.maxSockets) return refuse(socket, 503, config.retryAfterSeconds);
+    if (parsed.role === 'lookup') {
+      const lookup = admitLookup(parsed);
+      if (!lookup.ok) {
+        log('link-refused', { status: lookup.status, reason: 'lookup' });
+        return refuse(socket, lookup.status, refusalRetry(lookup.status, config.retryAfterSeconds));
+      }
+      return wss.handleUpgrade(req, socket, head, (ws) => onLookup(ws, parsed, lookup.userId));
+    }
     pendingUpgrades += 1;
     void gate
       .admit(parsed)

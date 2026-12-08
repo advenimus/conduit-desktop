@@ -20,6 +20,22 @@ describe('reading a link upgrade', () => {
     expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=host`), `Bearer ${JWT}`, '/v1/relay')?.role).toBe('host');
   });
 
+  it('reads a lookup with its credential, never as a session', () => {
+    const credential = 'eyJ1IjoiYSJ9.c2ln';
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), `Bearer ${credential}`, '/v1/relay')).toEqual({
+      hostId: HOST,
+      linkId: LINK,
+      role: 'lookup',
+      jwt: null,
+      credential,
+    });
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), `Bearer ${JWT}`, '/v1/relay')?.credential).toBeNull();
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), 'Bearer a b', '/v1/relay')?.credential).toBeNull();
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), `Bearer ${'a'.repeat(1200)}.b`, '/v1/relay')?.credential).toBeNull();
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), undefined, '/v1/relay')?.credential).toBeNull();
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=remote`), `Bearer ${credential}`, '/v1/relay')?.credential).toBeUndefined();
+  });
+
   it('is not a link request on another path, or without both ids as lowercase uuids and a known role', () => {
     const refused = [
       url(`host=${HOST}&link=${LINK}&role=host`, '/v1/relay/health'),
