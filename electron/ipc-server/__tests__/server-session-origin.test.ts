@@ -68,8 +68,8 @@ function fakeState() {
     sessionDrivers: { isTakenOver: () => false },
     webManager: {
       listSessions: () => [],
-      createSession: () => 'web-1',
-      createWebview: async () => undefined,
+      createSession: vi.fn((..._args: unknown[]) => 'web-1'),
+      createWebview: vi.fn(async (..._args: unknown[]) => undefined),
       closeSession: (id: string) => pageEnds.report(id, {}),
       onSessionEnded: (listener: (id: string) => void) => pageEnds.on(listener),
     },
@@ -153,6 +153,12 @@ describe('agent-opened sessions record where they came from', () => {
 
     await call('WebSessionClose', { session_id: 'web-1' }, AGENT);
     expect(state.mcpConnections.size).toBe(0);
+  });
+
+  it('a web page the agent opens with no window uses the built-in Chromium engine, whatever engine is asked for or set', async () => {
+    await call('WebSessionCreate', { url: 'https://example.com', user_agent: null, engine: 'webview2' }, AGENT);
+    expect(state.webManager.createSession.mock.calls.map((c) => c[4])).toEqual(['chromium']);
+    expect(state.webManager.createWebview.mock.calls.map((c) => c[5])).toEqual([{ shown: false }]);
   });
 
   it('a command entry the agent runs is recorded while it runs, then dropped', async () => {

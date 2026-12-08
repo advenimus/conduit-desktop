@@ -78,7 +78,8 @@ let manager: InstanceType<typeof WebSessionManager>;
 beforeEach(() => {
   views.length = 0;
   agentDrives = true;
-  manager = new WebSessionManager(() => new FakeWindow() as never, null, () => !agentDrives);
+  const host = new FakeWindow();
+  manager = new WebSessionManager(() => new FakeWindow() as never, { window: () => host as never }, () => !agentDrives);
 });
 
 async function open(): Promise<{ sessionId: string; page: FakeWebContents }> {

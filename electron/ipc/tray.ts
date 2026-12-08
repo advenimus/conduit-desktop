@@ -1,8 +1,8 @@
 /**
- * Running from the tray on macOS: the tray icon counts the questions waiting, its menu lists the
- * chats that need the user or are working, how many vaults are open and what Quit stops, and a
- * desktop notification tells the user when an agent needs them while the window is closed or behind.
- * Other platforms keep their plain tray menu.
+ * Running from the tray: the tray icon counts the questions waiting, its menu lists the chats that
+ * need the user or are working, how many vaults are open and what Quit stops, and a desktop
+ * notification tells the user when an agent needs them while the window is closed or behind. The same
+ * menu on macOS, Windows and Linux; tray-face.ts and tray-menu.ts hold what differs per system.
  */
 
 import { app, ipcMain, Menu, Notification, type BrowserWindow, type Tray } from 'electron';
@@ -12,6 +12,8 @@ import { owningChat } from '../services/session-record.js';
 import type { QuestionNotifier } from '../services/approval-queue.js';
 import { questionNotices, type NoticeHandlers, type NoticeSpec } from '../services/tray/question-notices.js';
 import { trayMenu, trayTitle } from '../services/tray/tray-menu.js';
+import { trayFace, type TrayLike } from '../services/tray/tray-face.js';
+import type { StartAtLogin } from '../services/tray/start-at-login.js';
 import { trayStatus, type TrayInputs } from '../services/tray/tray-status.js';
 import { WindowIntent, type WindowShows } from '../services/tray/window-intent.js';
 import { unlockNotices } from '../services/tray/unlock-notices.js';
@@ -58,6 +60,8 @@ export function registerTrayHandlers(): void {
 
 export interface TrayDeps {
   tray: Tray;
+  platform: NodeJS.Platform;
+  startAtLogin: StartAtLogin;
   showMainWindow(): BrowserWindow;
   picker(): void;
 }
@@ -80,8 +84,9 @@ function showNotice(spec: NoticeSpec, on: NoticeHandlers): { close(): void } {
   return { close: () => notice.close() };
 }
 
-export function runFromTray({ tray, showMainWindow, picker }: TrayDeps): void {
+export function runFromTray({ tray, platform, startAtLogin, showMainWindow, picker }: TrayDeps): void {
   const state = AppState.getInstance();
+  const face = trayFace(tray as TrayLike<Menu>, platform);
 
   const open = (shows: WindowShows): void => {
     intent.set(shows);
@@ -93,13 +98,11 @@ export function runFromTray({ tray, showMainWindow, picker }: TrayDeps): void {
   let shown = '';
   const refresh = (): void => {
     const status = trayStatus(inputs(state));
-    const startAtLogin = app.getLoginItemSettings().openAtLogin;
-    const key = JSON.stringify([status, startAtLogin]);
+    const loginOn = startAtLogin.isOn();
+    const key = JSON.stringify([status, loginOn]);
     if (key === shown) return;
     shown = key;
-    tray.setTitle(trayTitle(status));
-    tray.setToolTip(status.waiting > 0 ? `Conduit: ${status.waiting} waiting for you` : 'Conduit');
-    tray.setContextMenu(Menu.buildFromTemplate(trayMenu(status, startAtLogin, {
+    const menu = Menu.buildFromTemplate(trayMenu(status, loginOn, {
       open,
       showConduit: () => {
         app.dock?.show().catch(() => {});
@@ -108,11 +111,22 @@ export function runFromTray({ tray, showMainWindow, picker }: TrayDeps): void {
       newChat: () => open({ kind: 'new_chat' }),
       picker,
       setStartAtLogin: (on) => {
-        app.setLoginItemSettings({ openAtLogin: on });
+        try {
+          startAtLogin.set(on);
+        } catch (err) {
+          console.error('[tray] Start at login could not be changed', { name: err instanceof Error ? err.name : 'Error' });
+        }
+        // The menu ticked the box on click; rebuild it from what the system now says.
+        shown = '';
         refresh();
       },
       quit: () => app.quit(),
-    })));
+    }, platform));
+    face.show({
+      title: trayTitle(status),
+      toolTip: status.waiting > 0 ? `Conduit: ${status.waiting} waiting for you` : 'Conduit',
+      menu,
+    });
   };
 
   let queued = false;

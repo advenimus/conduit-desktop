@@ -84,3 +84,31 @@ describe('the count next to the tray icon', () => {
     expect(trayTitle(QUIET)).toBe('');
   });
 });
+
+describe('the tray menu on Windows and Linux, which have no section headers or second lines', () => {
+  it.each(['win32', 'linux'] as const)('on %s shows the same items, with headers as plain lines and details in the label', (platform) => {
+    expect(shape(trayMenu(BUSY, false, actions(), platform))).toEqual([
+      ['normal', 'Needs you', null, false],
+      ['normal', 'Renew Birchwood certificate: Terminal execute on bw-app01', null, true],
+      ['normal', 'Working now', null, false],
+      ['normal', 'Patch Harbor domain controller: 2 sessions', null, true],
+      '---',
+      ['normal', '3 vaults open', null, false],
+      '---',
+      ['normal', 'Show Conduit', null, true],
+      ['normal', 'New chat', null, true],
+      ['normal', 'Credential Picker', null, true],
+      ['checkbox', 'Start at login', null, true],
+      '---',
+      ['normal', 'Stops 2 running chats and closes 2 sessions.', null, false],
+      ['normal', 'Quit Conduit', null, true],
+    ]);
+  });
+
+  it('says nothing above Quit when nothing runs, and a row still opens its chat', () => {
+    const a = actions();
+    expect(shape(trayMenu(QUIET, false, a, 'win32')).slice(-2)).toEqual(['---', ['normal', 'Quit Conduit', null, true]]);
+    click(item(trayMenu(BUSY, false, a, 'linux'), 'Renew Birchwood certificate: Terminal execute on bw-app01'));
+    expect(a.open.mock.calls).toEqual([[{ kind: 'chat', chatId: 'c1' }]]);
+  });
+});
