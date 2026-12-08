@@ -39,6 +39,7 @@ function vaultById(id: string): Vault | undefined {
 
 function deps(): StartUnlockDeps {
   return {
+    biometricName: 'Touch ID',
     records: () => w.records,
     fileExists: (p) => w.files.has(p),
     lineageAt: async (p) => w.files.get(p)?.lineage ?? null,
@@ -205,6 +206,40 @@ describe('one Touch ID opens every listed vault that has it', () => {
       { vaultId: 'lin-work', opened: true, error: null },
     ]);
     expect(w.opens.map((o) => o.path)).toEqual([WORK]);
+  });
+});
+
+describe('on Windows one Windows Hello prompt opens every listed vault set up for it', () => {
+  const hello = (): StartUnlockDeps => ({ ...deps(), biometricName: 'Windows Hello' });
+
+  it('opens each vault with its own entry after one prompt; the rest ask for their password', async () => {
+    const start = new StartUnlock(hello());
+    await start.begin();
+    expect((await start.withTouchId()).map((r) => [r.vaultId, r.opened])).toEqual([
+      ['lin-home', true],
+      ['lin-work', true],
+    ]);
+    expect(w.prompts).toEqual([['lin-home', 'lin-work']]);
+    expect(await start.withPassword('lin-old', 'old-pw')).toEqual({ vaultId: 'lin-old', opened: true, error: null });
+    expect(w.opens).toEqual([
+      { path: HOME, how: 'touch-id' },
+      { path: WORK, how: 'touch-id' },
+      { path: OLD, how: 'password' },
+    ]);
+  });
+
+  it('names Windows Hello when no vault is set up for it', async () => {
+    w.entries.clear();
+    const start = new StartUnlock(hello());
+    await start.begin();
+    await expect(start.withTouchId()).rejects.toThrow('No vault on the list unlocks with Windows Hello.');
+    expect(w.prompts).toEqual([]);
+  });
+
+  it('names Windows Hello when a vault entry could not be read', async () => {
+    const start = new StartUnlock({ ...hello(), readTouchIdPasswords: async () => new Map([['lin-work', 'work-pw']]) });
+    await start.begin();
+    expect((await start.withTouchId())[0]).toEqual({ vaultId: 'lin-home', opened: false, error: 'Windows Hello could not open this vault. Type its master password.' });
   });
 });
 

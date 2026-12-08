@@ -10,6 +10,8 @@
 
 **Type:** HITL (Windows machine with Windows Hello)
 
+**Findings:** [findings/060-windows-hello-from-docs.md](../findings/060-windows-hello-from-docs.md) (from the docs, not yet run on Windows; ends with the owner checklist for the beta check).
+
 - [ ] Answer: Can one Windows Hello prompt open several trusted vaults?
 - [ ] Answer: What do TPM prompts look like and when do they appear?
 - [ ] Answer: What does it take to replace the stub?

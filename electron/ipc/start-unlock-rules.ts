@@ -1,6 +1,7 @@
 /**
- * Start unlock: once per app start, a person opens the trusted vaults. One Touch ID opens every
- * listed vault that has its own Touch ID entry; the others ask for their master password. Nothing is
+ * Start unlock: once per app start, a person opens the trusted vaults. One system prompt (Touch ID on
+ * macOS, Windows Hello on Windows) opens every listed vault that has its own entry for it; the others
+ * ask for their master password. Nothing is
  * stored for this: each vault opens from the entry it already has, and trust itself stays a
  * non-secret record.
  */
@@ -13,19 +14,21 @@ export interface StartUnlockVault {
   readonly vaultId: string;
   readonly name: string;
   readonly path: string;
-  /** It has a Touch ID entry of its own. */
+  /** It has a Touch ID (or Windows Hello) entry of its own. */
   readonly touchId: boolean;
   readonly open: boolean;
 }
 
 export interface StartUnlockDeps {
+  /** What the system prompt is called here: "Touch ID" or "Windows Hello". */
+  readonly biometricName: string;
   records(): readonly TrustRecord[];
   fileExists(path: string): boolean;
   /** The id of the vault in the file at `path`, read without its password. */
   lineageAt(path: string): Promise<string | null>;
   isOpen(vaultId: string): boolean;
   hasTouchId(vaultId: string): boolean;
-  /** One Touch ID prompt, then each vault's own stored password; a vault whose entry cannot be read is left out. */
+  /** One system prompt, then each vault's own stored password; a vault whose entry cannot be read is left out. */
   readTouchIdPasswords(vaultIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /** Opens the vault file as an unlock by a person; resolves to the id of the vault that opened. */
   open(req: { readonly path: string; readonly password: string; readonly how: 'touch-id' | 'password' }): Promise<string>;
@@ -38,8 +41,8 @@ export interface StartUnlockResult {
   readonly error: string | null;
 }
 
-export const NO_TOUCH_ID_MESSAGE = 'No vault on the list unlocks with Touch ID.';
-export const TOUCH_ID_UNREADABLE_MESSAGE = 'Touch ID could not open this vault. Type its master password.';
+export const noBiometricMessage = (name: string): string => `No vault on the list unlocks with ${name}.`;
+export const biometricUnreadableMessage = (name: string): string => `${name} could not open this vault. Type its master password.`;
 export const FILE_CHANGED_MESSAGE = 'This vault file changed. Open it from the vault list.';
 export const NOT_LISTED_MESSAGE = 'That vault is not on the list of trusted vaults to unlock.';
 export const PASSWORD_REQUIRED_MESSAGE = 'Type the master password.';
@@ -77,16 +80,16 @@ export class StartUnlock {
     return this.listed.map((v) => ({ ...v, open: this.deps.isOpen(v.vaultId) }));
   }
 
-  /** One Touch ID for every listed vault still locked that has its own entry. */
+  /** One system prompt for every listed vault still locked that has its own entry. */
   async withTouchId(): Promise<StartUnlockResult[]> {
     this.requireAsking();
     const targets = this.vaults().filter((v) => v.touchId && !v.open);
-    if (targets.length === 0) throw new Error(NO_TOUCH_ID_MESSAGE);
+    if (targets.length === 0) throw new Error(noBiometricMessage(this.deps.biometricName));
     const passwords = await this.deps.readTouchIdPasswords(targets.map((v) => v.vaultId));
     const results: StartUnlockResult[] = [];
     for (const v of targets) {
       const password = passwords.get(v.vaultId);
-      if (password === undefined) results.push({ vaultId: v.vaultId, opened: false, error: TOUCH_ID_UNREADABLE_MESSAGE });
+      if (password === undefined) results.push({ vaultId: v.vaultId, opened: false, error: biometricUnreadableMessage(this.deps.biometricName) });
       else results.push(await this.openOne(v, password, 'touch-id'));
     }
     return results;

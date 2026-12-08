@@ -264,7 +264,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Once allowed, an open team vault shows "Not trusted" like a personal one. The dialog gives the same plain warning but asks for no password, since a team vault has none; Conduit reads the team's setting again before it grants. Each member's trust grant and removal on a team vault goes to the team audit log too
 - Conduit reads the team setting when a team vault opens, when Settings, Team opens, before a grant, and every 5 minutes while a team vault is trusted or open. Until it has read it, no team vault counts as trusted. When it reads that an admin turned agent trust off, trust ends on that team's vaults on this computer and they lock like other vaults the next time you step away
 - Start unlock lists personal vaults only: a trusted team vault has no master password or Touch ID entry and opens from the vault list with one click, then stays open like any trusted vault
-- **Start unlock**: once per app start, after the startup vaults, one prompt ("Unlock your trusted vaults") lists every trusted personal vault still locked, and only trusted ones. One Touch ID opens every listed vault that has Touch ID set up, each from its own Touch ID entry; the others ask for their master password in the prompt. A trusted vault set to open at startup is asked for here instead of in its own unlock dialog. "Not now" opens nothing, chats that need those vaults wait, and the prompt does not come back until the next start; the vaults can still be unlocked from the vault list. A vault whose file now holds another vault is not listed or opened. Nothing is stored for this
+- **Start unlock**: once per app start, after the startup vaults, one prompt ("Unlock your trusted vaults") lists every trusted personal vault still locked, and only trusted ones. One Touch ID (Windows Hello on Windows) opens every listed vault that has it set up, each from its own entry; the others ask for their master password in the prompt. A trusted vault set to open at startup is asked for here instead of in its own unlock dialog. "Not now" opens nothing, chats that need those vaults wait, and the prompt does not come back until the next start; the vaults can still be unlocked from the vault list. A vault whose file now holds another vault is not listed or opened. Nothing is stored for this
 - **Trusted vaults stay open when you step away**: closing the window to the tray, locking the screen and the idle lock leave trusted vaults open, with their sessions, and agents keep working in them. Vaults that are not trusted lock as before, and the chats using them pause first. Opening the window again needs no unlock for a trusted vault: it is still open in the Vaults panel with its Trusted badge, and only the vaults that locked leave the window. The Lock command (Cmd+Shift+L), locking one vault yourself and signing out still lock, trusted or not
 - **Trust ends by itself**, and must be granted again, when:
   - you sign out of Conduit on that computer, or another account signs in (every vault there). A vault trusted in local mode loses trust once an account signs in
@@ -281,15 +281,15 @@ A structured memory that agents and the user build up about every asset. Data co
 - Dismissed prompt tracking per vault (switching vaults re-prompts)
 - Quick Unlock button in UnlockDialog for manual re-trigger after auto-prompt
 - Fingerprint badge on biometric-enabled vaults in Vault Hub
-- Settings > Security tab with Quick Unlock toggle (macOS only)
+- Settings > Security tab with Quick Unlock toggle (macOS and Windows)
 - Auto-updates stored password on vault password change
 - Stored per vault identity (lineage), with the old per-path key as a fallback, so a synced vault keeps Quick Unlock after a rename or move
 - With several vaults open, Touch ID opens only the vault file the unlock screen names, with that vault's own stored password; turning Quick Unlock on stores the password of the vault it names only
 - A stored password made stale by a password change on another device is removed, and the user is asked for the new password
 - Cleans up biometric data when removing vaults from recents (both the vault-identity key and the old per-path key); "Clear All" removes every stored entry
 - Team vaults excluded (VEK-based, no master password)
-- Zero new npm dependencies — uses Electron built-in + compiled Swift binary
-- Windows Hello support planned as follow-up
+- Zero new npm dependencies: Electron built-ins plus the compiled Swift binary on macOS and the Windows PowerShell that ships with Windows
+- **Windows Hello unlock** (Windows 11, build 22000 or later): the same Quick Unlock with Windows Hello (face, fingerprint or PIN) instead of Touch ID. The prompt belongs to the Conduit window (the window-owned UserConsentVerifier request Windows asks desktop apps to use) and the master password is sealed by Windows for the user's account (DPAPI through `safeStorage`). Start unlock works the same: one Windows Hello prompt opens every trusted vault set up for it; the rest ask for their password. Older Windows offers no Quick Unlock
 
 ### Startup Vault and Automatic Unlock
 - **Open at startup** (Settings > General): show the Vault Hub, one personal vault or one team vault when Conduit starts. "Last team vault used" (team members) keeps the old rule: reconnect to the last team vault used
@@ -870,7 +870,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Updates: current version, "Get beta updates" switch and Check for updates (see Auto-Update)
 
 ### Security
-- Quick Unlock toggle (macOS)
+- Quick Unlock toggle (Touch ID on macOS, Windows Hello on Windows)
 - Automatic unlock at startup, with its warning (see Startup Vault and Automatic Unlock)
 - "Lock the vault when idle" (off by default; see Auto-Lock)
 

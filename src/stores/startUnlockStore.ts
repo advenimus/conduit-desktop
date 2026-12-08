@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
+import { biometricName } from "../lib/biometric-copy";
 import { errorText } from "../lib/errorText";
 import { useEntryStore } from "./entryStore";
 import { useVaultStore } from "./vaultStore";
@@ -30,7 +31,7 @@ const FINISH_ELSEWHERE = "Open it from the vault list to finish.";
 interface StartUnlockState {
   /** The prompt's vaults while it shows; null when it does not. */
   vaults: readonly StartUnlockVault[] | null;
-  /** Why a vault did not open, by vault id; the key "" holds a Touch ID error. */
+  /** Why a vault did not open, by vault id; the key "" holds an error of the Touch ID (or Windows Hello) prompt. */
   errors: Readonly<Record<string, string>>;
   busy: boolean;
   touchId: () => Promise<void>;
@@ -81,7 +82,7 @@ export const useStartUnlockStore = create<StartUnlockState>((set, get) => {
     try {
       await follow(await call());
     } catch (err) {
-      set({ busy: false, errors: { ...get().errors, "": errorText(err, "Touch ID didn't work. Type the passwords instead.") } });
+      set({ busy: false, errors: { ...get().errors, "": errorText(err, `${biometricName()} didn't work. Type the passwords instead.`) } });
     }
   };
 
