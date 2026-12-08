@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -16,6 +15,7 @@ vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) 
 
 const { handleRequest, startIpcServer, stopIpcServer } = await import('../server.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
+const { sendLinked } = await import('./linked-helper.js');
 const { SessionRegistry, MANUAL } = await import('../../services/session-record.js');
 const { setActionSink } = await import('../../services/action-log/action-sink.js');
 const { clearSecretScrubber } = await import('../secret-guard.js');
@@ -173,16 +173,10 @@ describe('a direct socket call', () => {
 
   afterAll(() => stopIpcServer());
 
-  function call(line: Record<string, unknown>): Promise<unknown> {
-    return new Promise((resolve, reject) => {
-      const socket = net.createConnection(socketPath.current);
-      let data = '';
-      socket.setEncoding('utf8');
-      socket.on('data', (chunk) => { data += chunk; });
-      socket.on('end', () => resolve(JSON.parse(data.trim().split('\n').at(-1)!)));
-      socket.on('error', reject);
-      socket.on('connect', () => socket.write(`${JSON.stringify(line)}\n`));
-    });
+  async function call(line: Record<string, unknown>): Promise<unknown> {
+    const { lines, ended } = sendLinked(socketPath.current, line);
+    await ended;
+    return lines.at(-1);
   }
 
   it('is logged the same as one from the MCP process', async () => {

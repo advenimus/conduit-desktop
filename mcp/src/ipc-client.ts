@@ -8,12 +8,13 @@
 
 import net from 'node:net';
 import path from 'node:path';
-import fs from 'node:fs';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mayAskBeforeTyping } from './secret-typing-wait.js';
 import { vaultArg } from './tools/vault-param.js';
+import { readAgentLink } from './agent-link/read-link.js';
+import { helloLine, helperProof, newChallenge, readAnswer } from './agent-link/link-proof.js';
 
 // ---------- IPC Protocol Types ----------
 
@@ -143,8 +144,15 @@ const WAITING_LINE = JSON.stringify({ type: 'Waiting' });
 // Extra time on top of an operation's own timeout for the app to reply.
 const IPC_REPLY_MARGIN_MS = 15_000;
 
+// The app answers the link check at once; a call that waits for the user waits only after it.
+const LINK_ANSWER_TIMEOUT_MS = 10_000;
+
+const NOT_THIS_USERS_APP =
+  "The agent helper only talks to this user's Conduit app, and the program at the Conduit address could not prove it is that app";
+
 // ---------- Socket path resolution ----------
 
+/** The configured Conduit address; on Windows only a name that leads to the app's current pipe. */
 function getSocketPath(): string {
   // Allow explicit override (e.g. when Electron passes the resolved path)
   if (process.env.CONDUIT_SOCKET_PATH) {
@@ -188,13 +196,13 @@ export type SecretRequestType = 'SecretCreate' | 'SecretRotate' | 'SecretCommit'
 export type ScheduledRequestType = 'ScheduledChatList' | 'ScheduledChatCreate' | 'ScheduledChatUpdate' | 'ScheduledChatDelete';
 
 export class ConduitClient {
-  private socketPath: string;
+  private readonly address: string;
   private agent: AgentIdentity = { id: randomUUID(), pid: process.pid, client: null };
   // Set only when Conduit started this agent; without it the app counts the caller as an external agent.
   private readonly sessionToken = process.env.CONDUIT_AGENT_TOKEN || null;
 
-  private constructor(socketPath: string) {
-    this.socketPath = socketPath;
+  private constructor(address: string) {
+    this.address = address;
   }
 
   /** Names this agent after its MCP client (from the initialize handshake) in the app's messages. */
@@ -207,13 +215,9 @@ export class ConduitClient {
   }
 
   static async connect(): Promise<ConduitClient> {
-    const socketPath = getSocketPath();
-    // Named pipes (Windows) aren't filesystem entries — skip existsSync check
-    const isNamedPipe = socketPath.startsWith('\\\\.\\pipe\\');
-    if (!isNamedPipe && !fs.existsSync(socketPath)) {
-      throw new Error('Conduit app is not running (socket not found)');
-    }
-    return new ConduitClient(socketPath);
+    const address = getSocketPath();
+    readAgentLink(address);
+    return new ConduitClient(address);
   }
 
   private sendRequest(request: IpcRequest): Promise<Record<string, unknown>> {
@@ -226,7 +230,11 @@ export class ConduitClient {
     const cancelled = callSignal.getStore();
     if (cancelled?.aborted) return Promise.reject(new Error(TOOL_CALL_CANCELLED));
     return new Promise((resolve, reject) => {
-      const socket = net.createConnection(this.socketPath);
+      // Read on every call: the app writes a new link each time it starts.
+      const link = readAgentLink(this.address);
+      const challenge = newChallenge();
+      let linked = false;
+      const socket = net.createConnection(link.address);
       // Closing the call's connection is how the app learns the agent stopped waiting: it takes any
       // question this call raised out of the dialog and runs nothing.
       const onCancel = () => {
@@ -239,12 +247,15 @@ export class ConduitClient {
       socket.setEncoding('utf8');
       let responseData = '';
 
-      socket.on('connect', () => {
-        // Apps without session ownership ignore the extra field.
+      // Nothing but the challenge goes out until the app proves it holds this user's link key.
+      socket.on('connect', () => socket.write(helloLine(challenge)));
+
+      const sendLinkedRequest = (appChallenge: string) => {
         const token = this.sessionToken ? { token: this.sessionToken } : {};
-        const requestJson = JSON.stringify({ ...request, agent: this.agent, ...token }) + '\n';
-        socket.write(requestJson);
-      });
+        const proof = { link: helperProof(link.key, appChallenge) };
+        socket.write(JSON.stringify({ ...request, agent: this.agent, ...token, ...proof }) + '\n');
+        socket.setTimeout(timeoutMs ?? 0);
+      };
 
       socket.on('data', (chunk) => {
         responseData += chunk.toString();
@@ -252,6 +263,17 @@ export class ConduitClient {
         while ((newlineIdx = responseData.indexOf('\n')) !== -1) {
           const line = responseData.slice(0, newlineIdx);
           responseData = responseData.slice(newlineIdx + 1);
+          if (!linked) {
+            const appChallenge = readAnswer(link.key, challenge, line);
+            if (appChallenge === null) {
+              socket.destroy();
+              reject(new Error(NOT_THIS_USERS_APP));
+              return;
+            }
+            linked = true;
+            sendLinkedRequest(appChallenge);
+            continue;
+          }
           if (line === WAITING_LINE) {
             // The user is being asked; nothing is ever decided by time passing.
             socket.setTimeout(0);
@@ -277,10 +299,10 @@ export class ConduitClient {
         reject(new Error(`IPC connection error: ${err.message}`));
       });
 
-      if (timeoutMs === null) return;
-      socket.setTimeout(timeoutMs, () => {
+      socket.setTimeout(LINK_ANSWER_TIMEOUT_MS);
+      socket.on('timeout', () => {
         socket.destroy();
-        reject(new Error('IPC request timed out'));
+        reject(new Error(linked ? 'IPC request timed out' : 'The Conduit app did not answer the agent link check'));
       });
     });
   }

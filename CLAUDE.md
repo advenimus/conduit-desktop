@@ -109,7 +109,7 @@ Dev and production use separate local data directories to avoid conflicts. Contr
 | Dev (default) | `preview` | `{appData}/conduit/conduit-dev/` | `.../conduit-dev/conduit.sock` |
 | Prod / Packaged | `production` | `{appData}/conduit/conduit/` | `.../conduit/conduit.sock` |
 
-Paths are centralized in `electron/services/env-config.ts` (`getDataDir()`, `getSocketPath()`). `electron/app-identity.ts` (the first import in `main.ts`) pins the data root and renames the dev build to "Conduit Dev", which gives it its own Chromium profile and single-instance lock. The MCP process (`mcp/src/ipc-client.ts`) derives the socket path from `CONDUIT_ENV` or an explicit `CONDUIT_SOCKET_PATH` override.
+Paths are centralized in `electron/services/env-config.ts` (`getDataDir()`, `getSocketPath()`). `electron/app-identity.ts` (the first import in `main.ts`) pins the data root and renames the dev build to "Conduit Dev", which gives it its own Chromium profile and single-instance lock. The MCP process (`mcp/src/ipc-client.ts`) derives the socket path from `CONDUIT_ENV` or an explicit `CONDUIT_SOCKET_PATH` override, then reads the agent link file (`agent-link.json`, next to the socket; on Windows in `%LOCALAPPDATA%\<dir>`, with the app's per-start pipe name) and proves its key with the app on every connection (`mcp/src/agent-link/`, copied byte for byte in `electron/services/agent-link/`).
 
 Both dev and prod instances can run simultaneously without socket or data conflicts. Whichever one has focus claims `conduit://` links.
 

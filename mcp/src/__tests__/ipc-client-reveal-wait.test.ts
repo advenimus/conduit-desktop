@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { ConduitClient } from '../ipc-client.js';
+import { linkedApp } from './linked-app.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-reveal-'));
 const socketPath = path.join(dir, 'conduit.sock');
@@ -18,22 +19,29 @@ afterEach(async () => {
 });
 
 async function stubApp(): Promise<void> {
-  server = net.createServer((socket) => {
+  server = net.createServer(linkedApp(socketPath).wrap((socket) => {
     socket.setEncoding('utf8');
     let data = '';
     socket.on('data', (chunk) => {
       data += chunk;
       if (data.includes('\n')) socket.end(JSON.stringify({ type: 'Success', payload: { revealed: true } }) + '\n');
     });
-  });
+  }));
   await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
   process.env.CONDUIT_SOCKET_PATH = socketPath;
 }
 
-/** The idle limits the client set on its sockets; 0 means none. */
+// Every connection first waits at most this long for the app to prove itself.
+const LINK_CHECK_MS = 10_000;
+
+/** The idle limits the client set on its sockets once the app proved itself; 0 means none. */
 function armedLimits() {
   const spy = vi.spyOn(net.Socket.prototype, 'setTimeout');
-  return () => spy.mock.calls.map(([ms]) => ms);
+  return () => {
+    const all = spy.mock.calls.map(([ms]) => ms);
+    expect(all.filter((ms) => ms === LINK_CHECK_MS).length).toBe(all.length / 2);
+    return all.filter((ms) => ms !== LINK_CHECK_MS);
+  };
 }
 
 describe('ConduitClient reveal wait', () => {

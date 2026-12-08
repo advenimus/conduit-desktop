@@ -101,12 +101,14 @@ public sealed class PipeProtocol : IDisposable
             pipeName = pipeName[@"\\.\pipe\".Length..];
         }
 
+        // CurrentUserOnly gives the pipe an access list of this user alone; the default one lets
+        // every account connect to read.
         _pipe = new NamedPipeServerStream(
             pipeName,
             PipeDirection.InOut,
             1,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous);
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
         var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         _reader = new StreamReader(_pipe, utf8NoBom);

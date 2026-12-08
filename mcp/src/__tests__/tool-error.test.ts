@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ConduitClient, IpcRequestError } from '../ipc-client.js';
 import { toolErrorBody } from '../tool-error.js';
+import { linkedApp } from './linked-app.js';
 
 describe('toolErrorBody', () => {
   it('keeps the app error code and the open_elsewhere reason', () => {
@@ -37,9 +38,9 @@ describe('ConduitClient error replies', () => {
   async function appReplying(reply: unknown): Promise<ConduitClient> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-ipc-'));
     const socketPath = path.join(dir, 's.sock');
-    const server = net.createServer((socket) => {
+    const server = net.createServer(linkedApp(socketPath).wrap((socket) => {
       socket.once('data', () => socket.end(`${JSON.stringify(reply)}\n`));
-    });
+    }));
     await new Promise<void>((resolve) => server.listen(socketPath, resolve));
     cleanups.push(() => {
       server.close();

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ConduitClient } from '../ipc-client.js';
 import { buildToolRegistry } from '../tool-registry.js';
 import { TOOL_CLASSES, toolCallClass, type ToolClass } from '../tool-classes.js';
+import { linkedApp } from './linked-app.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Loaded by path: the MCP build may not compile files from electron/.
@@ -30,7 +31,7 @@ const ANSWER: Record<string, unknown> = {
 };
 
 beforeAll(async () => {
-  server = net.createServer((socket) => {
+  server = net.createServer(linkedApp(socketPath).wrap((socket) => {
     socket.setEncoding('utf8');
     let data = '';
     socket.on('data', (chunk) => {
@@ -41,7 +42,7 @@ beforeAll(async () => {
       const payload = request.type === 'ConnectionList' || request.type === 'CredentialList' ? [] : ANSWER;
       socket.end(JSON.stringify({ type: 'Success', payload }) + '\n');
     });
-  });
+  }));
   await new Promise<void>((resolve) => server.listen(socketPath, resolve));
   process.env.CONDUIT_SOCKET_PATH = socketPath;
 });

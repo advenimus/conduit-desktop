@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ConduitClient } from '../../ipc-client.js';
 import { buildToolRegistry } from '../../tool-registry.js';
+import { linkedApp } from '../../__tests__/linked-app.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-vault-param-'));
 const socketPath = path.join(dir, 'conduit.sock');
@@ -19,7 +20,7 @@ const SECRET = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const DEFAULT_ANSWER = { id: 'e1', name: 'web-01', notes: 'old', content: 'old', vault: WORK, success: true, output: 'ok', exit_code: 0 };
 
 beforeAll(async () => {
-  server = net.createServer((socket) => {
+  server = net.createServer(linkedApp(socketPath).wrap((socket) => {
     socket.setEncoding('utf8');
     let data = '';
     socket.on('data', (chunk) => {
@@ -29,7 +30,7 @@ beforeAll(async () => {
       received.push({ type: request.type, payload: request.payload ?? {} });
       socket.end(JSON.stringify({ type: 'Success', payload: answers[request.type] ?? DEFAULT_ANSWER }) + '\n');
     });
-  });
+  }));
   await new Promise<void>((resolve) => server.listen(socketPath, resolve));
   process.env.CONDUIT_SOCKET_PATH = socketPath;
 });

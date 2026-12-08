@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -15,6 +14,7 @@ vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_
 
 const { startIpcServer, stopIpcServer } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
+const { sendLinked } = await import('./linked-helper.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 
 const queue = new ApprovalQueue();
@@ -41,20 +41,7 @@ afterAll(() => stopIpcServer());
 
 /** Sends one request as an external agent; resolves each line the app writes back as it comes. */
 function send(request: Record<string, unknown>) {
-  const socket = net.createConnection(socketPath.current);
-  socket.setEncoding('utf8');
-  const lines: Array<Record<string, unknown>> = [];
-  let data = '';
-  socket.on('data', (chunk) => {
-    data += chunk;
-    let i: number;
-    while ((i = data.indexOf('\n')) !== -1) {
-      lines.push(JSON.parse(data.slice(0, i)));
-      data = data.slice(i + 1);
-    }
-  });
-  socket.on('connect', () => socket.write(`${JSON.stringify({ ...request, agent: { id: 'a', pid: 1, client: 'claude-code' } })}\n`));
-  return { socket, lines };
+  return sendLinked(socketPath.current, { ...request, agent: { id: 'a', pid: 1, client: 'claude-code' } });
 }
 
 describe('a call that waits for the user, over the socket', () => {
