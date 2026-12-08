@@ -63,6 +63,12 @@ Both sides join the relay with the same account's session (`docs/RELAY.md`):
 The relay lets a pending pairing through only until its expiry, and only for the account that
 started it, so a QR code scanned by a phone signed in to another account gets `404`.
 
+The phone's notification extensions open their own sessions on a paired link as a **lookup**, with
+the pairing's lookup credential instead of the account's session (`docs/RELAY.md`, Lookups). On the
+host's socket their frames carry one byte in front, `0x80`; the host runs a lookup's session apart
+from the phone app's, so neither replaces the other. A lookup session follows Later sessions below
+exactly (same keys, same handshake); the host serves it only `question.get` (`docs/REMOTE_LINK.md`).
+
 ## Frames
 
 Every binary WebSocket message is one frame:
@@ -198,7 +204,7 @@ hour", then in hours, days, or the date.
 | Side | Kept | Where |
 |---|---|---|
 | Host | link id, host id, its static key pair for the link, the phone's static public key, the link secret, the phone's name, when it paired, the phone's approval key (public half) when it sent one | One file per account, sealed by the system key store (`electron/services/pairing/link-store.ts`), main process only, outside every vault. Where the key store does not protect secrets nothing is written and pairing is refused |
-| Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key, the Secure Enclave blob of its approval key, and the id of the account it paired under | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control on the item (the approval key carries its own, inside the chip), in an access group the app's notification extension can read |
+| Phone | its static private key for the link, the link secret, the link id, the host id and the host's public key, the Secure Enclave blob of its approval key, and the id of the account it paired under; apart, the link's lookup credential | One Keychain item per link: this device only, not synchronizable, available after first unlock, no biometric access control on the item (the approval key carries its own, inside the chip), in an access group the app's notification extensions can read; the lookup credential in a second item of the same group, removed with the link. The extensions never get the account's session |
 | Server | `pairings` row: id (the link id), account, host id, host and phone names, status, expiry, when it was last used, and for a removed pairing when and from which device | Written only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
 
 The phone's static key is made fresh for each pairing. Neither side reuses the account's shared

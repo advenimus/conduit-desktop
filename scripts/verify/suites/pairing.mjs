@@ -22,6 +22,7 @@ import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatW
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
 import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
 import { rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
+import { hostPushesThroughTheServer, lookupBesideTheApp } from '../lib/pairing-push-scenarios.mjs';
 import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
 
 const NOTHING_WITHIN_MS = 500;
@@ -146,9 +147,7 @@ async function relayRechecksAnExpiredSession(ctx) {
   ctx.step("signing out everywhere closed that user's open link at the re-check, and only theirs");
 }
 
-const PENDING = [
-  ['push-says-nothing-about-the-work', 'The host sends only the three fixed push messages, which name no host, chat or work', 'needs push for the phone'],
-];
+const PENDING = [];
 
 export default {
   id: 'pairing',
@@ -303,6 +302,18 @@ export default {
       title: 'When the paid plan ends the pairing stops but is kept, and works again on renewal',
       needsBackend: true,
       run: lapsedPlanStopsAndResumes,
+    },
+    {
+      id: 'notification-lookup-beside-the-app',
+      title: "A notification's lookup joins with the pairing's credential, reads only the question, and never replaces the phone app's session",
+      needsBackend: true,
+      run: lookupBesideTheApp,
+    },
+    {
+      id: 'host-pushes-through-the-server',
+      title: 'A question waiting at the host makes the server push to the paired phone, and a token APNs refuses is dropped',
+      needsBackend: true,
+      run: hostPushesThroughTheServer,
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

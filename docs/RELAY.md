@@ -4,7 +4,8 @@ The relay (`relay/`) carries the live link between a phone paired to a desktop (
 desktop (the host). Both sides connect out to it over a WebSocket; it forwards their frames to each
 other. The frames are end-to-end encrypted by the two devices (the handshake and frame format are in
 `docs/PAIRING.md`), so the relay cannot read them: it
-never parses, logs or keeps a frame body, and it holds no key of its own.
+never parses, logs or keeps a frame body, and it holds no secret: only the public key that checks
+lookup credentials (Lookups, below).
 
 It is one small Node process (Node 22.18 or later, `ws` as its only dependency) that runs as one more
 container beside the backend, behind the same proxy. It keeps who is connected in memory only.
@@ -30,7 +31,8 @@ A link cut because it was removed is refused or closed at once (see "Cutting a r
 
 Links are keyed by the user the session proves, the host id and the link id. A frame goes only to the
 other side of that same key, so it can never reach another user, another host or another link. Each
-side of a link has one socket; a newer one replaces the older with close `4409`.
+side of a link has one socket; a newer one replaces the older with close `4409`. A lookup (below) is
+a third, separate place on the link and never replaces the remote's socket.
 
 The backend calls (`GET /account` and the `relay_access` RPC through the `api` function) use the
 caller's own JWT. At most `RELAY_APPWRITE_CONCURRENCY` run at once; the rest wait in a queue of
@@ -47,7 +49,8 @@ predate the link, so a flood of made-up link ids costs the backend little.
 ## Client contract
 
 Connect to `<relay>/link?host=<host id>&link=<link id>&role=host|remote` (ids are lowercase UUIDs) with
-`Authorization: Bearer <jwt>`. In production `<relay>` is the backend address with `/v1/relay`.
+`Authorization: Bearer <jwt>`. A notification lookup joins as `role=lookup` with its credential
+instead (Lookups, above). In production `<relay>` is the backend address with `/v1/relay`.
 
 Binary messages are frames: forwarded unchanged to the other side, at most 65,544 bytes (a larger one
 closes the link with `1009`). A frame with nobody on the other side is dropped; the relay keeps
@@ -66,7 +69,7 @@ Text messages are control messages, JSON:
 
 Any other text message closes the link with `1008`.
 
-Close codes: `4401` session expired or refused, `4403` plan without pairing, `4404` link removed,
+Close codes: `1000` a lookup's time is over or its host left, `4401` session expired or refused, `4403` plan without pairing, `4404` link removed,
 `4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
 control message, `1009` frame too big.
 
@@ -84,6 +87,53 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
   so a renewed plan brings the link back.
 - The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
   ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
+
+## Lookups
+
+A paired phone's notification extensions take a short look at the host (press and hold fetches the
+question a push is about, `docs/REMOTE_LINK.md`, Pushes to the phone). They have no account session.
+They join as a **lookup**, beside the phone app's own socket, with a **lookup credential** the server
+signed for that one pairing:
+
+```
+<relay>/link?host=<host id>&link=<link id>&role=lookup        Authorization: Bearer <lookup credential>
+```
+
+The credential is the base64url JSON claims `{"u":"<user id>","h":"<host id>","l":"<link id>","exp":<seconds>}`,
+a dot, then the base64url Ed25519 signature over the ASCII bytes `conduit-lookup-v1.` followed by the
+claims part. The server signs it with its lookup signing key (`docs/APPWRITE.md`, Secrets) when the
+phone registers for pushes (`pairing_push_register`); it lasts 30 days and the phone gets a new one
+each time it registers. The relay checks it with the public half alone. Vectors:
+`relay/src/__vectors__/lookup-credential.json` (a throwaway key).
+
+| Check on the upgrade | Answer if it fails |
+|---|---|
+| The relay has a lookup key, the credential's signature checks out, it has not run out, and it names this host and link | `401` |
+| The link was not cut as removed in the last hour | `404` |
+| The host of that user's link is on the relay now | `409` |
+| The user has fewer than `RELAY_MAX_SOCKETS_PER_USER` sockets | `429` |
+
+A lookup needs no backend call: it joins only while the link's host is on, and the host's own socket
+was admitted, and is re-checked, with the host's session against the account's live links and plan.
+So a removed pairing, a lapsed plan or an ended session leaves nothing for a lookup to reach.
+
+Once on the link:
+
+- The lookup hears `{"type":"peer","state":"up"}` at once. It is sent no `session` message and may
+  send no text message (any closes it with `1008`).
+- Its frames reach the host with one byte in front, `0x80` (the lookup lane), on the host's one
+  socket. A host frame whose first byte is `0x80` goes, without that byte, to the lookup, and never to
+  the remote. A remote or a lookup frame that starts with `0x80` is dropped. The host's lane frames
+  may be one byte over the frame limit; every other frame keeps the limit.
+- Its handshake starts are limited apart from the remote's (same `RELAY_HANDSHAKE_*` numbers).
+- A lookup that falls behind past `RELAY_BACKPRESSURE_BYTES` is closed with `1013` at once, so it
+  never holds the host's socket back.
+- When the host leaves, the lookup hears `{"type":"peer","state":"down"}` and is closed with `1000`.
+  It is closed with `1000` after `RELAY_LOOKUP_MAX_MS` in any case. A newer lookup on the same link
+  replaces it with `4409`. Cutting a removed link cuts its lookup with `4404`.
+- The host is told nothing when a lookup comes or goes.
+
+A lookup never reconnects: it asks, takes its answer and leaves.
 
 ## Cutting a removed link at once
 
@@ -167,6 +217,8 @@ Everything comes from the environment; nothing about a real server is in this re
 | `RELAY_RETRY_AFTER_SECONDS` | `5` | `Retry-After` on `429` and `503` |
 | `RELAY_SHUTDOWN_SPREAD_MS` | `5000` | Spread of the closes on stop |
 | `RELAY_UNHEALTHY_LAG_MS` | `1000` | Event-loop delay (p99) that makes health answer `503` |
+| `RELAY_LOOKUP_PUBLIC_KEY` | unset | The public half of the server's lookup signing key: 32 bytes as base64url. Unset: every lookup gets `401` |
+| `RELAY_LOOKUP_MAX_MS` | `60000` | The longest a lookup stays on a link |
 
 Sizing (measured locally): half a CPU core and 256 MB hold about 1,000 busy links. The proxy in front
 costs about 120 KB per socket, so budget it too on a shared server.

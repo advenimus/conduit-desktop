@@ -114,6 +114,8 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `pairing_cancel` | `p_id` | `{ id, status: 'removed' }`: the caller's pending pairing ends. `P0002` when it is not the caller's pending pairing |
 | `pairing_remove` | `p_id`, `p_device_name` (or null) | `{ id, status: 'removed' }`: the caller's own pairing, pending or active, ends on any plan; `removed_at` and `removed_from` record when and from which device. Removing again keeps the first record. `P0002` when it is not the caller's pairing, `22023` for a name that is not text |
 | `pairing_touch` | `p_id` | `{ id, last_used_at }`: notes the caller's active pairing as used now, unless it was noted less than an hour ago (then the earlier time). `P0002` when it is not the caller's active pairing |
+| `pairing_push_register` | `p_id`, `p_device_token` (hex or null), `p_kinds` (array of `needs`, `replied`, `done`) | `{ lookup: { credential, expires_at } \| null }`: keeps where the caller's active pairing takes pushes (null token removes it) and hands back its lookup credential. `P0002` when it is not the caller's active pairing, `22023` for a bad token or kind |
+| `push_send` | `p_host_id`, `p_kind` (`needs`, `answered`, `replied`, `done`), `p_request_id` (question kinds) or `p_chat_id` (chat kinds), UUIDs | `{ devices }`: how many of the caller's phones paired to that host get it; sent after commit. `42501` without pairing in the plan, `54000` past 60 a minute, `22023` for a bad kind or id |
 | `rate_limit_hit` (service only) | `p_key`, `p_limit`, `p_window_seconds` (at most 86400) | `{ allowed, remaining, retry_after }` (seconds) |
 
 Answers keep the exact JSON shapes of the old SQL functions (see
