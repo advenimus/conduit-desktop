@@ -65,8 +65,12 @@ function simPush(kind, requestId) {
   const { payload } = apnsNotification({ kind, hostId: host, requestId }, Math.floor(Date.now() / 1000));
   const out = file(`push-${kind}.json`);
   fs.writeFileSync(out, JSON.stringify(payload));
-  execFileSync('xcrun', ['simctl', 'push', simulator, BUNDLE, out]);
-  log(`simctl push ${kind}`);
+  try {
+    execFileSync('xcrun', ['simctl', 'push', simulator, BUNDLE, out], { stdio: ['ignore', 'ignore', 'pipe'] });
+    log(`simctl push ${kind}`);
+  } catch (e) {
+    log(`simctl push ${kind} failed: ${String(e.stderr ?? e.message).trim().split('\n').slice(-1)[0]}`);
+  }
 }
 
 if (simulator) {
