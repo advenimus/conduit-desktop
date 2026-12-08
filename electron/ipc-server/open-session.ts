@@ -11,6 +11,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { AppState } from '../services/state.js';
+import { SESSION_CLOSED_EVENT } from '../services/session-closed-event.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import type { SessionOrigin } from '../services/session-record.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
@@ -41,6 +42,14 @@ function notifyRendererTab(
   const mainWindow = AppState.getInstance().getMainWindow();
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('session:mcp-created', { sessionId, type, title, host, port });
+  }
+}
+
+/** The agent closed a session the window may hold a tab for; the window drops the tab. */
+export function notifyRendererTabClosed(sessionId: string): void {
+  const mainWindow = AppState.getInstance().getMainWindow();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(SESSION_CLOSED_EVENT, { sessionId });
   }
 }
 
