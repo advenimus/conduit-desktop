@@ -183,6 +183,8 @@ async function provision(dir: string): Promise<void> {
     { platformId: 'ios', type: 'apple-ios', name: 'com.conduitapp.ios', key: 'com.conduitapp.ios' },
     { platformId: 'ios-tests', type: 'apple-ios', name: 'com.conduitapp.ios.tests', key: 'com.conduitapp.ios.tests' },
     { platformId: 'ios-uitests', type: 'apple-ios', name: 'com.conduitapp.ios.uitests', key: 'com.conduitapp.ios.uitests' },
+    // The iOS Debug build on a phone, which installs beside the App Store app.
+    { platformId: 'ios-dev', type: 'apple-ios', name: 'com.conduitapp.ios.dev', key: 'com.conduitapp.ios.dev' },
   ]) {
     await c.ensure('POST', `/projects/${PROJECT_ID}/platforms`, p, `platform ${p.name}`);
   }

@@ -10,6 +10,8 @@
 
 **Type:** HITL (Apple push certificates, iOS device)
 
+**Findings:** [086-push-on-ios.md](../findings/086-push-on-ios.md)
+
 - [ ] Answer: Can the notification extension fetch the question from the host with the pairing keys, within its memory and time limits, and how does it get the keys?
 - [ ] Answer: Do APNs sandbox pushes arrive through Appwrite Messaging?
 - [ ] Answer: How does iOS Realtime behave through background and foreground?
