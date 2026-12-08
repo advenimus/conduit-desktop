@@ -33,6 +33,8 @@ describe('reading a link upgrade', () => {
     expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), 'Bearer a b', '/v1/relay')?.credential).toBeNull();
     expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), `Bearer ${'a'.repeat(1200)}.b`, '/v1/relay')?.credential).toBeNull();
     expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), undefined, '/v1/relay')?.credential).toBeNull();
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), [`Bearer ${credential}`], '/v1/relay')?.credential).toBeNull();
+    expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=lookup`), `Basic Bearer ${credential}`, '/v1/relay')?.credential).toBeNull();
     expect(parseLinkRequest(url(`host=${HOST}&link=${LINK}&role=remote`), `Bearer ${credential}`, '/v1/relay')?.credential).toBeUndefined();
   });
 

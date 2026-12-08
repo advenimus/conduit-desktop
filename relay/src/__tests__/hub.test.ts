@@ -21,8 +21,9 @@ class FakePort implements Port {
   onDrain(cb: () => void) {
     this.drains.push(cb);
   }
+  /** A socket keeps the first close it was given. */
   close(code: number, reason: string) {
-    this.closed = [code, reason];
+    this.closed ??= [code, reason];
   }
   drain() {
     this.buffered = 0;
@@ -395,10 +396,39 @@ describe('a lookup beside the remote', () => {
     expect(k.h.forward(host, Buffer.from([LOOKUP_LANE, 2]))).toBe('no-peer');
   });
 
-  it("limits the lookup's handshake starts apart from the remote's", () => {
+  it("limits the lookup's handshake starts apart from the remote's, and only its handshake starts", () => {
     const { h, remote, lookup } = lookupLink();
     expect([1, 2, 3].map(() => h.forward(lookup, Buffer.from([1])))).toEqual(['sent', 'sent', 'limited']);
+    expect(h.forward(lookup, Buffer.from([3]))).toBe('sent');
     expect([1, 2].map(() => h.forward(remote, Buffer.from([1])))).toEqual(['sent', 'sent']);
+  });
+
+  it('stays when the remote leaves: only its host coming and going decides', () => {
+    const { h, remote, lookup } = lookupLink();
+    h.leave(remote);
+    expect(lookup.port.closed).toBeNull();
+    expect(h.forward(lookup, Buffer.from([3]))).toBe('sent');
+  });
+
+  it('holds the lookup back while the host is behind, as for a remote, and lets it go once the host drains', () => {
+    const { h, host, lookup } = lookupLink();
+    h.forward(lookup, Buffer.from([3]));
+    expect(lookup.port.paused).toBe(0);
+    host.port.buffered = 100;
+    h.forward(lookup, Buffer.from([3]));
+    expect(lookup.port.paused).toBe(0);
+    host.port.buffered = 1_000;
+    h.forward(lookup, Buffer.from([3]));
+    h.forward(lookup, Buffer.from([3]));
+    expect(lookup.port.paused).toBe(1);
+    host.port.drain();
+    expect(lookup.port.resumed).toBe(1);
+  });
+
+  it('drops an empty frame from any side', () => {
+    const { h, host, remote, lookup } = lookupLink();
+    expect([h.forward(host, Buffer.alloc(0)), h.forward(remote, Buffer.alloc(0)), h.forward(lookup, Buffer.alloc(0))]).toEqual(['no-peer', 'no-peer', 'no-peer']);
+    expect([...host.port.frames(), ...remote.port.frames(), ...lookup.port.frames()]).toEqual([]);
   });
 
   it('replaces an older lookup with 4409 and leaves the remote alone', () => {
@@ -446,6 +476,9 @@ describe('a lookup beside the remote', () => {
 
   it('closes a lookup that cannot keep up with 1013 rather than holding the host back', () => {
     const { h, host, lookup } = lookupLink();
+    lookup.port.buffered = 100;
+    h.forward(host, Buffer.from([LOOKUP_LANE, 3]));
+    expect(lookup.port.closed).toBeNull();
     lookup.port.buffered = 1_000;
     expect(h.forward(host, Buffer.from([LOOKUP_LANE, 3]))).toBe('sent');
     expect(host.port.paused).toBe(0);

@@ -55,6 +55,7 @@ function world() {
   const used: string[] = [];
   const dropped: string[][] = [];
   const plan = { allowed: true, asked: 0 };
+  const wrote: string[] = [];
   const clock = { now: 1 };
   const deps: HostLinksDeps = {
     pairingAllowed: async () => {
@@ -85,6 +86,7 @@ function world() {
       return new Map(linkIds.filter((id) => id in server.status!).map((id) => [id, server.status![id]!]));
     },
     used: (linkId) => used.push(linkId),
+    wrote: (chatId) => wrote.push(chatId),
     onDropped: (ids) => dropped.push([...ids]),
     openRelay: (opts) => {
       const relay: FakeRelay = {
@@ -130,7 +132,7 @@ function world() {
     await new Promise((r) => setTimeout(r, 10));
     return c.phone.read(c.relay.sent.splice(0));
   }
-  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask, server, forgotten, used, dropped, plan, clock };
+  return { links, link, other, phoneKey, stored, relays, state, chats, logged, running, listed, gate, failList, sendFails, relayOf, connect, ask, server, forgotten, used, dropped, plan, clock, wrote };
 }
 
 describe("this computer's links to its paired phones", () => {
@@ -208,6 +210,19 @@ describe("this computer's links to its paired phones", () => {
     relay.onFrame(lane(lookup.request('chats.list', undefined, 'l').frames[0]!));
     await vi.waitFor(() => expect(relay.sent.length).toBeGreaterThan(0));
     expect(lookup.read(relay.sent.splice(0).map((f) => f.subarray(1)))).toMatchObject([{ re: 'l', ok: false, error: { code: 'refused' } }]);
+
+    relay.onState('waiting', 'closed 1006');
+    relay.onFrame(lane(lookup.request('question.get', { requestId: 'q-1' }, 'after').frames[0]!));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(relay.sent).toEqual([]);
+  });
+
+  it("says which chat a paired phone's message reached", async () => {
+    const w = world();
+    await w.links.sync();
+    const app = await w.connect();
+    app.relay.onFrame(app.phone.request('chat.send', { chatId: 'c1', text: 'hi' }).frames[0]!);
+    await vi.waitFor(() => expect(w.wrote).toEqual(['c1']));
   });
 
   it('ends the session when the relay link drops or the phone leaves, so the phone must start a new one', async () => {

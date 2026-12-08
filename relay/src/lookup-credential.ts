@@ -43,10 +43,10 @@ export function readLookupCredential(token: string, key: KeyObject, now: number)
   } catch {
     return null;
   }
-  if (typeof claims !== 'object' || claims === null || Array.isArray(claims)) return null;
-  const { u, h, l, exp } = claims as Record<string, unknown>;
-  if (typeof u !== 'string' || typeof h !== 'string' || typeof l !== 'string') return null;
-  if (!UUID.test(u) || !UUID.test(h) || !UUID.test(l)) return null;
-  if (typeof exp !== 'number' || !Number.isSafeInteger(exp) || exp * 1000 <= now) return null;
-  return { userId: u, hostId: h, linkId: l, expiresAt: exp * 1000 };
+  const { u, h, l, exp } = (claims ?? {}) as Record<string, unknown>;
+  if (!isId(u) || !isId(h) || !isId(l)) return null;
+  if (!Number.isSafeInteger(exp) || (exp as number) * 1000 <= now) return null;
+  return { userId: u, hostId: h, linkId: l, expiresAt: (exp as number) * 1000 };
 }
+
+const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);

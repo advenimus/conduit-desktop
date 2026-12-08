@@ -63,7 +63,15 @@ describe("a notification's look at the host", () => {
     const { call: _call, ...shown } = QUESTION;
     expect(await w.ask('question.get', { requestId: 'q-1' }, 'g')).toEqual([{ v: 1, re: 'g', ok: true, result: shown }]);
     expect(await w.ask('question.get', { requestId: 'q-gone' }, 'h')).toEqual([{ v: 1, re: 'h', ok: false, error: { code: 'already_answered', message: 'Already answered.' } }]);
-    expect(w.logged.map((e) => [e.request, e.result])).toEqual([['question.get', 'ran'], ['question.get', 'refused']]);
+    expect(w.logged.map((e) => [e.request, e.chatId, e.result])).toEqual([['question.get', 'c1', 'ran'], ['question.get', null, 'refused']]);
+  });
+
+  it('reads a question outside any chat', async () => {
+    const w = lookupWorld();
+    w.chats.question.mockResolvedValueOnce({ ...QUESTION, chat: null });
+    await w.connect();
+    expect(await w.ask('question.get', { requestId: 'q-1' }, 'g')).toMatchObject([{ ok: true, result: { requestId: 'q-1', chat: null } }]);
+    expect(w.logged.map((e) => e.chatId)).toEqual([null]);
   });
 
   it('refuses every other request, so a notification can only ever read the question it is about', async () => {

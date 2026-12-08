@@ -62,6 +62,19 @@ describe('what this computer tells its paired phones by push', () => {
     ]);
   });
 
+  it('remembers up to 500 questions, and a chat the phone wrote to again as its newest', () => {
+    const w = world();
+    for (let i = 0; i < 500; i++) w.pushes.asked(`q-${i}`);
+    w.pushes.answered('q-0');
+    expect(w.sent.at(-1)).toEqual({ hostId: HOST, kind: 'answered', requestId: 'q-0' });
+    w.pushes.phoneWrote('c-0');
+    for (let i = 1; i < 500; i++) w.pushes.phoneWrote(`c-${i}`);
+    w.pushes.phoneWrote('c-0');
+    w.pushes.phoneWrote('c-500');
+    w.pushes.chatEvent('c-0', { type: 'turn_ended', outcome: 'done' });
+    expect(w.sent.at(-1)).toEqual({ hostId: HOST, kind: 'replied', chatId: 'c-0' });
+  });
+
   it('remembers a bounded number of questions and chats', () => {
     const w = world();
     for (let i = 0; i < 1_000; i++) w.pushes.asked(`q-${i}`);
