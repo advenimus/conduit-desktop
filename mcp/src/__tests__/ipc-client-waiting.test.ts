@@ -5,11 +5,14 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { ConduitClient, IpcRequestError, runWithCallSignal } from '../ipc-client.js';
+import { linkedApp } from './linked-app.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-waiting-'));
 const socketPath = path.join(dir, 'conduit.sock');
 let server: net.Server | null = null;
 let ended = false;
+// Every connection first waits at most this long for the app to prove itself.
+const LINK_CHECK_MS = 10_000;
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -22,14 +25,14 @@ afterEach(async () => {
 async function waitingApp(final: Record<string, unknown>): Promise<() => void> {
   let release: () => void = () => {};
   ended = false;
-  server = net.createServer((socket) => {
+  server = net.createServer(linkedApp(socketPath).wrap((socket) => {
     socket.setEncoding('utf8');
     socket.on('end', () => { ended = true; });
     socket.once('data', () => {
       socket.write(`${JSON.stringify({ type: 'Waiting' })}\n`);
       release = () => socket.end(`${JSON.stringify(final)}\n`);
     });
-  });
+  }));
   await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
   process.env.CONDUIT_SOCKET_PATH = socketPath;
   return () => release();
@@ -41,7 +44,7 @@ describe('a call the app says waits for the user', () => {
     const client = await ConduitClient.connect();
     const limits = vi.spyOn(net.Socket.prototype, 'setTimeout');
     const listing = client.connectionList();
-    await vi.waitFor(() => expect(limits.mock.calls.map(([ms]) => ms)).toEqual([30_000, 0]));
+    await vi.waitFor(() => expect(limits.mock.calls.map(([ms]) => ms)).toEqual([LINK_CHECK_MS, 30_000, 0]));
     expect(ended).toBe(false);
     release();
     expect(await listing).toEqual({ connections: [], skipped_vaults: [] });
@@ -73,6 +76,7 @@ describe('a call the app says waits for the user', () => {
 
   it('sends nothing for a tool call cancelled before its request', async () => {
     let connections = 0;
+    linkedApp(socketPath);
     server = net.createServer(() => { connections += 1; });
     await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
     process.env.CONDUIT_SOCKET_PATH = socketPath;
@@ -82,9 +86,9 @@ describe('a call the app says waits for the user', () => {
   });
 
   it('reads an answer that arrives in the same chunk as the waiting line', async () => {
-    server = net.createServer((socket) => {
+    server = net.createServer(linkedApp(socketPath).wrap((socket) => {
       socket.once('data', () => socket.end(`${JSON.stringify({ type: 'Waiting' })}\n${JSON.stringify({ type: 'Success', payload: [] })}\n`));
-    });
+    }));
     await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
     process.env.CONDUIT_SOCKET_PATH = socketPath;
     const client = await ConduitClient.connect();

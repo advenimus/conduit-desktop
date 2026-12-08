@@ -63,7 +63,10 @@ recommend enabling auto-update to stay current.
   key derived from the master password before upload. The backend sees only
   ciphertext.
 - **MCP server:** IPC over Unix socket (or named pipe on Windows) with the
-  socket file only readable by the current user. Tools that read credentials
+  socket file only readable by the current user. The agent helper and the app
+  prove to each other, on every connection, that they hold a key the app keeps
+  in a file only the current user can read, so the helper only talks to this
+  user's Conduit. Tools that read credentials
   require explicit user approval; tools that execute commands are gated by
   per-tool approval policies.
 - **AI agents:** Claude Code and Codex authenticate directly with Anthropic

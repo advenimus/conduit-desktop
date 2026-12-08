@@ -49,3 +49,21 @@ Before: on the VM, set up a Windows Hello PIN (Settings, Accounts, Sign-in optio
 11. Open Windows Security, Protection history. Expect no block or alert naming Conduit or PowerShell.
 12. Note how long Settings, Security takes to show the Quick Unlock switch (about a second is expected).
 13. If anything above failed, send the lines with `[windows-hello]` from Conduit's log; the `conduit-hello:failed:<type>:<code>` part tells me what Windows refused.
+
+## Agent link on Windows: the helper only talks to this user's Conduit (owner checklist)
+
+What changed: the app listens on a new pipe name on each start (`\\.\pipe\conduit-<32 hex>`, dev `conduit-dev-<32 hex>`) and writes that name and a fresh key to `%LOCALAPPDATA%\conduit\agent-link.json` (dev: `%LOCALAPPDATA%\conduit-dev\`). The agent helper reads that file and, before it sends anything else, asks the app to prove the key; the app then asks the helper the same. Agent configs keep `\\.\pipe\conduit` (or `conduit-dev`): the helper uses that value only to find the link file, so existing configs need no change. The WebView2 helper's pipe is now open to the current user only (`PipeOptions.CurrentUserOnly`).
+
+Needs two standard (non-admin) accounts on the VM, A and B, signed in at the same time (fast user switching). The PowerShell lines run in a normal, non-elevated window.
+
+1. As A, start Conduit, then run `Get-ChildItem \\.\pipe\ | Where-Object Name -like 'conduit*'`. Expect one `conduit-<32 hex>` pipe and no plain `conduit`. Quit Conduit from the tray and start it again; expect a different name.
+2. As A, run `icacls "$env:LOCALAPPDATA\conduit\agent-link.json"`. Expect only A, SYSTEM and Administrators; nothing for Users, Everyone or Authenticated Users.
+3. As A, use an agent set up earlier from Conduit's MCP setup (its config still says `\\.\pipe\conduit`) and run `entry_list`. Expect it to work with no config change.
+4. Switch to B, leaving A's Conduit running. Start Conduit as B. Expect it to start, and step 1 as B to list a second `conduit-<hex>` pipe. Use an agent as B; expect B's entries, never A's.
+5. Quit A's Conduit. As B, hold the old fixed name and leave it waiting:
+   `$s = New-Object System.IO.Pipes.NamedPipeServerStream('conduit', 'InOut', 1); $s.WaitForConnection(); (New-Object System.IO.StreamReader($s)).ReadLine() | Out-File "$env:TEMP\pipe-got.txt"`
+   Switch to A, start Conduit, run an agent tool. Expect Conduit to start and the tool to work. Switch to B: expect the script still waiting and no `pipe-got.txt`.
+6. As A, note the current pipe name (step 1), then end Conduit from Task Manager (so its link file stays). As B, run the step 5 script with `'conduit'` replaced by that name without the `\\.\pipe\` part. Switch to A and run an agent tool. Expect the tool to fail with "The agent helper only talks to this user's Conduit app ...". Switch to B: expect `pipe-got.txt` to hold only one `{"type":"LinkHello","challenge":"..."}` line, with no token, password or request in it.
+7. As A, start Conduit again with B's script from step 6 still running. Expect Conduit to start on a new name and agent tools to work.
+8. As A, open a website entry that uses the WebView2 engine. Expect it to load. As B, while it is open, get its pipe name with `Get-ChildItem \\.\pipe\ | Where-Object Name -like 'conduit-wv2*'`, then run `$c = New-Object System.IO.Pipes.NamedPipeClientStream('.', '<name without \\.\pipe\>', 'In'); $c.Connect(2000)`. Expect it never to connect: access denied (UnauthorizedAccessException) is the answer that proves the new access list; a timeout only shows the one pipe instance is taken, so if you get a timeout, tell me. A's page keeps working either way.
+9. If anything fails, send the `[ipc-server]` and `[WebView2]` lines from A's Conduit log and the agent's MCP error text.

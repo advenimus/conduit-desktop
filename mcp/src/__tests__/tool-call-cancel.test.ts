@@ -9,6 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { ConduitClient, runWithCallSignal } from '../ipc-client.js';
+import { linkedApp } from './linked-app.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-cancel-'));
 const socketPath = path.join(dir, 'conduit.sock');
@@ -23,10 +24,10 @@ afterEach(async () => {
 describe('an agent cancelling a tool call', () => {
   it('closes the connection of the app request the call is waiting on, as index.ts wires it', async () => {
     let closed = false;
-    app = net.createServer((socket) => {
+    app = net.createServer(linkedApp(socketPath).wrap((socket) => {
       socket.on('close', () => { closed = true; });
       socket.once('data', () => socket.write(`${JSON.stringify({ type: 'Waiting' })}\n`));
-    });
+    }));
     await new Promise<void>((resolve) => app!.listen(socketPath, resolve));
     process.env.CONDUIT_SOCKET_PATH = socketPath;
     const conduit = await ConduitClient.connect();

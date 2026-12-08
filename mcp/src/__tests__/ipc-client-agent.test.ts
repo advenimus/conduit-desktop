@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { ConduitClient } from '../ipc-client.js';
+import { linkedApp } from './linked-app.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-agent-'));
 const socketPath = path.join(dir, 'conduit.sock');
@@ -18,7 +19,7 @@ afterEach(async () => {
 
 /** A one-request app stub that records each request line it receives. */
 async function stubApp(received: Array<Record<string, unknown>>): Promise<void> {
-  server = net.createServer((socket) => {
+  server = net.createServer(linkedApp(socketPath).wrap((socket) => {
     socket.setEncoding('utf8');
     let data = '';
     socket.on('data', (chunk) => {
@@ -27,7 +28,7 @@ async function stubApp(received: Array<Record<string, unknown>>): Promise<void> 
       received.push(JSON.parse(data.slice(0, data.indexOf('\n'))));
       socket.end(JSON.stringify({ type: 'Success', payload: [] }) + '\n');
     });
-  });
+  }));
   await new Promise<void>((resolve) => server!.listen(socketPath, resolve));
   process.env.CONDUIT_SOCKET_PATH = socketPath;
 }

@@ -8,9 +8,14 @@
  */
 
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { linkFilePath, listenAddress, windowsLocalAppData } from '../services/agent-link/link-file.js';
+import { newLinkKey } from '../services/agent-link/link-proof.js';
+import { removeAgentLink, writeAgentLink } from '../services/agent-link/write-link.js';
+import { linkGate } from './link-gate.js';
 import { AppState } from '../services/state.js';
 import { agentOpener, commandSessionRecord, openedByAgent, webSessionRecord, type SessionOrigin } from '../services/session-record.js';
 import type { SshAuth } from '../services/ssh/client.js';
@@ -1151,8 +1156,10 @@ function keyNameToDomCode(key: string): string {
 /** Sent before the response when a call waits for the user; MCP builds that know it stop timing the call. */
 export const WAITING_LINE = `${JSON.stringify({ type: 'Waiting' })}\n`;
 
-function handleClient(socket: net.Socket, state: AppState): void {
+function handleClient(socket: net.Socket, state: AppState, linkKey: string): void {
   let data = '';
+  let handled = false;
+  const step = linkGate(linkKey);
   const closed = new AbortController();
   socket.on('close', () => closed.abort());
   // Decode as a stream so multi-byte characters split across chunks stay intact.
@@ -1160,48 +1167,22 @@ function handleClient(socket: net.Socket, state: AppState): void {
 
   socket.on('data', (chunk) => {
     data += chunk.toString();
-    const newlineIdx = data.indexOf('\n');
-    if (newlineIdx === -1) return;
-
-    const line = data.slice(0, newlineIdx);
-    data = data.slice(newlineIdx + 1);
-
-    let request: { type: string; payload?: Record<string, unknown> };
-    try {
-      request = JSON.parse(line);
-    } catch (e) {
-      const response = errorResponse('PARSE_ERROR', String(e));
-      socket.write(JSON.stringify(response) + '\n');
-      socket.end();
-      return;
+    let newlineIdx: number;
+    while (!handled && (newlineIdx = data.indexOf('\n')) !== -1) {
+      const line = data.slice(0, newlineIdx);
+      data = data.slice(newlineIdx + 1);
+      const next = step(line);
+      if (next.kind === 'answer') {
+        socket.write(next.line);
+        continue;
+      }
+      handled = true;
+      if (next.kind === 'refuse') {
+        socket.end(JSON.stringify(next.response) + '\n');
+        return;
+      }
+      runRequest(socket, state, next.request as { type: string; payload?: Record<string, unknown> }, closed.signal);
     }
-
-    const start = Date.now();
-    console.log(`[ipc-server] Request: ${request.type}`);
-
-    const waiting = () => {
-      if (!socket.destroyed) socket.write(WAITING_LINE);
-    };
-
-    handleRequest(request, state, closed.signal, waiting)
-      .then((response) => {
-        const durationMs = Date.now() - start;
-        if (response.type === 'Error') {
-          const err = response.payload as { code: string; message: string };
-          console.error(`[ipc-server] ${request.type} ERROR (${durationMs}ms): [${err.code}] ${err.message}`);
-        } else {
-          console.log(`[ipc-server] ${request.type} OK (${durationMs}ms)`);
-        }
-        socket.write(JSON.stringify(response) + '\n');
-        socket.end();
-      })
-      .catch((e) => {
-        const durationMs = Date.now() - start;
-        console.error(`[ipc-server] ${request.type} UNHANDLED ERROR (${durationMs}ms):`, e);
-        const response = errorResponse('HANDLER_ERROR', String(e));
-        socket.write(JSON.stringify(response) + '\n');
-        socket.end();
-      });
   });
 
   socket.on('error', (err) => {
@@ -1209,21 +1190,63 @@ function handleClient(socket: net.Socket, state: AppState): void {
   });
 }
 
+function runRequest(socket: net.Socket, state: AppState, request: { type: string; payload?: Record<string, unknown> }, closed: AbortSignal): void {
+  const start = Date.now();
+  console.log(`[ipc-server] Request: ${request.type}`);
+
+  const waiting = () => {
+    if (!socket.destroyed) socket.write(WAITING_LINE);
+  };
+
+  handleRequest(request, state, closed, waiting)
+    .then((response) => {
+      const durationMs = Date.now() - start;
+      if (response.type === 'Error') {
+        const err = response.payload as { code: string; message: string };
+        console.error(`[ipc-server] ${request.type} ERROR (${durationMs}ms): [${err.code}] ${err.message}`);
+      } else {
+        console.log(`[ipc-server] ${request.type} OK (${durationMs}ms)`);
+      }
+      socket.write(JSON.stringify(response) + '\n');
+      socket.end();
+    })
+    .catch((e) => {
+      const durationMs = Date.now() - start;
+      console.error(`[ipc-server] ${request.type} UNHANDLED ERROR (${durationMs}ms):`, e);
+      const response = errorResponse('HANDLER_ERROR', String(e));
+      socket.write(JSON.stringify(response) + '\n');
+      socket.end();
+    });
+}
+
 // ---------- Start server ----------
 
-let serverInstance: net.Server | null = null;
+let serverInstance: { server: net.Server; linkFile: string; key: string } | null = null;
+
+/** Makes the socket owner-only and writes the link the helper checks; a failure stops the server. */
+function announce(listenAt: string, linkFile: string, key: string): void {
+  const access = listenAccess(listenAt);
+  if (access.ownerOnlyMode !== null) {
+    try {
+      fs.chmodSync(listenAt, access.ownerOnlyMode);
+    } catch (e) {
+      throw new Error(`Could not make the agent socket private to this user: ${(e as Error).message}`);
+    }
+  }
+  writeAgentLink(linkFile, { address: listenAt, key });
+}
 
 export async function startIpcServer(): Promise<void> {
-  const socketPath = getSocketPath();
-  const isPipe = isNamedPipe(socketPath);
+  const address = getSocketPath();
+  const key = newLinkKey();
+  // On Windows a new pipe name each start, so no other account can hold the name before the app does.
+  const listenAt = listenAddress(address, randomBytes(16).toString('hex'));
+  const linkFile = linkFilePath(address, windowsLocalAppData(process.env, os.homedir()));
 
-  if (!isPipe) {
-    // Unix sockets: ensure parent directory exists and clean up stale socket
-    const socketDir = path.dirname(socketPath);
-    fs.mkdirSync(socketDir, { recursive: true });
-
-    if (fs.existsSync(socketPath)) {
-      fs.unlinkSync(socketPath);
+  if (!isNamedPipe(listenAt)) {
+    fs.mkdirSync(path.dirname(listenAt), { recursive: true, mode: 0o700 });
+    if (fs.existsSync(listenAt)) {
+      fs.unlinkSync(listenAt);
     }
   }
 
@@ -1231,7 +1254,7 @@ export async function startIpcServer(): Promise<void> {
 
   return new Promise<void>((resolve, reject) => {
     const server = net.createServer((socket) => {
-      handleClient(socket, state);
+      handleClient(socket, state, key);
     });
 
     server.on('error', (err) => {
@@ -1239,25 +1262,29 @@ export async function startIpcServer(): Promise<void> {
       reject(err);
     });
 
-    const access = listenAccess(socketPath);
-    server.listen(access.options, () => {
-      if (access.ownerOnlyMode !== null) {
-        try {
-          fs.chmodSync(socketPath, access.ownerOnlyMode);
-        } catch {
-          // Ignore on platforms that don't support chmod
-        }
+    server.listen(listenAccess(listenAt).options, () => {
+      try {
+        announce(listenAt, linkFile, key);
+      } catch (e) {
+        server.close();
+        reject(e);
+        return;
       }
-      console.log(`[ipc-server] Listening on ${socketPath}`);
-      serverInstance = server;
+      console.log(`[ipc-server] Listening on ${listenAt}`);
+      serverInstance = { server, linkFile, key };
       resolve();
     });
   });
 }
 
 export function stopIpcServer(): void {
-  if (serverInstance) {
-    serverInstance.close();
-    serverInstance = null;
+  if (!serverInstance) return;
+  const { server, linkFile, key } = serverInstance;
+  serverInstance = null;
+  server.close();
+  try {
+    removeAgentLink(linkFile, key);
+  } catch (e) {
+    console.warn(`[ipc-server] Could not remove the agent link: ${(e as Error).message}`);
   }
 }

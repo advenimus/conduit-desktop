@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ConduitClient } from '../../ipc-client.js';
 import { buildToolRegistry } from '../../tool-registry.js';
+import { linkedApp } from '../../__tests__/linked-app.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-session-vault-'));
 const socketPath = path.join(dir, 'conduit.sock');
@@ -18,7 +19,7 @@ const CLINIC = { id: 'tv-clinic', name: 'Clinic' };
 const DEFAULT_ANSWER = { success: true, exit_code: 0, output: 'ok', screen: '', filled: true, session_id: 's1', status: 'connected' };
 
 beforeAll(async () => {
-  server = net.createServer((socket) => {
+  server = net.createServer(linkedApp(socketPath).wrap((socket) => {
     socket.setEncoding('utf8');
     let data = '';
     socket.on('data', (chunk) => {
@@ -28,7 +29,7 @@ beforeAll(async () => {
       received.push({ type: request.type, payload: request.payload ?? {} });
       socket.end(JSON.stringify({ type: 'Success', payload: answers[request.type] ?? DEFAULT_ANSWER }) + '\n');
     });
-  });
+  }));
   await new Promise<void>((resolve) => server.listen(socketPath, resolve));
   process.env.CONDUIT_SOCKET_PATH = socketPath;
 });
