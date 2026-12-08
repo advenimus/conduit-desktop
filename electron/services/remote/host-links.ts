@@ -9,6 +9,7 @@
  */
 
 import type { LinkRecord } from '../pairing/host-pairing.js';
+import { LOOKUP_LANE } from '../pairing/link-frame.js';
 import type { LinkStore } from '../pairing/link-store.js';
 import { HostLink, type RemoteActionEntry } from './host-link.js';
 import type { RemoteChats } from './remote-chats.js';
@@ -37,6 +38,8 @@ export interface HostLinksDeps {
   serverStatus(linkIds: readonly string[]): Promise<ReadonlyMap<string, string> | null>;
   /** A paired phone opened a session or sent a request on this link. */
   used?(linkId: string): void;
+  /** A paired phone's message reached this chat, or started it. */
+  wrote?(chatId: string): void;
   /** These links were removed on the server and dropped here, keys and all. */
   onDropped?(linkIds: readonly string[]): void;
   openRelay(opts: { hostId: string; linkId: string; events: RelayEvents }): RelayHandle;
@@ -55,12 +58,15 @@ export interface HostLinks {
   changed(): void;
   /** Tells every open session the host changed: a vault opened or locked here. */
   hostChanged(): void;
+  /** The host ids the links serve under, while the plan includes pairing; none otherwise. */
+  hostIds(): readonly string[];
   stop(): void;
 }
 
 interface Running {
   readonly relay: RelayHandle;
   readonly host: HostLink;
+  readonly hostId: string;
 }
 
 /** The relay said this link is gone (removed) or held by another connection of this host: not opened again this run. */
@@ -101,27 +107,37 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
 
   function open(owner: string, link: LinkRecord): void {
     const holder: { relay: RelayHandle | null } = { relay: null };
-    const host = new HostLink(link, {
-      chats: deps.chats,
-      scheduled: deps.scheduled,
-      send: (frames) => frames.forEach((f) => holder.relay?.send(f)),
-      log: deps.log,
-      signedIn: () => deps.account() === owner,
-      planAllows: () => plan.allows(),
-      now: deps.now,
-      onUsed: () => deps.used?.(link.linkId),
-    });
+    const served = (send: (frame: Buffer) => void, lookup: boolean) =>
+      new HostLink(link, {
+        chats: deps.chats,
+        scheduled: deps.scheduled,
+        send: (frames) => frames.forEach(send),
+        log: deps.log,
+        signedIn: () => deps.account() === owner,
+        planAllows: () => plan.allows(),
+        now: deps.now,
+        onUsed: () => deps.used?.(link.linkId),
+        wrote: (chatId) => deps.wrote?.(chatId),
+        lookup,
+      });
+    const host = served((f) => holder.relay?.send(f), false);
+    // A notification's short look comes on the same relay socket behind the lane byte, apart from the app's session.
+    const lookup = served((f) => holder.relay?.send(Buffer.concat([Buffer.from([LOOKUP_LANE]), f])), true);
+    const take = (served: HostLink, frame: Buffer) => {
+      void served.receive(frame).catch((err: unknown) => {
+        console.warn('[remote] a request from a paired phone failed', { name: err instanceof Error ? err.name : 'Error' });
+      });
+    };
     const relay = deps.openRelay({
       hostId: link.hostId,
       linkId: link.linkId,
       events: {
-        onFrame: (frame) => {
-          void host.receive(frame).catch((err: unknown) => {
-            console.warn('[remote] a request from a paired phone failed', { name: err instanceof Error ? err.name : 'Error' });
-          });
-        },
+        onFrame: (frame) => (frame[0] === LOOKUP_LANE ? take(lookup, frame.subarray(1)) : take(host, frame)),
         onState: (state, detail) => {
-          if (state !== 'open') host.drop();
+          if (state !== 'open') {
+            host.drop();
+            lookup.drop();
+          }
           if (detail === PLAN_REFUSED) plan.forget();
           if (state === 'stopped' && FINAL_STOPS.has(detail)) {
             ended.add(link.linkId);
@@ -135,7 +151,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
       },
     });
     holder.relay = relay;
-    running.set(link.linkId, { relay, host });
+    running.set(link.linkId, { relay, host, hostId: link.hostId });
     relay.start();
   }
 
@@ -187,6 +203,10 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
     hostChanged() {
       if (plan.lapsed()) return;
       for (const { host } of running.values()) host.hostChanged();
+    },
+    hostIds() {
+      if (plan.lapsed()) return [];
+      return [...new Set([...running.values()].map((r) => r.hostId))];
     },
     stop() {
       closeAll();

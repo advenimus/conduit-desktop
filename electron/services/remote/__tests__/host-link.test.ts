@@ -32,6 +32,7 @@ function world(opts: { signedIn?: boolean; plan?: boolean; approvalKey?: null } 
   const sent: Buffer[] = [];
   const logged: RemoteActionEntry[] = [];
   const state = { signedIn: opts.signedIn ?? true, plan: opts.plan ?? true };
+  const wrote: string[] = [];
   let clock = 1000;
   const host = new HostLink(link, {
     chats,
@@ -41,6 +42,7 @@ function world(opts: { signedIn?: boolean; plan?: boolean; approvalKey?: null } 
     signedIn: () => state.signedIn,
     planAllows: async () => state.plan,
     now: () => (clock += 5),
+    wrote: (chatId) => wrote.push(chatId),
   });
   const phone = new RemotePhone(link, phoneKey);
   const take = () => sent.splice(0);
@@ -53,7 +55,7 @@ function world(opts: { signedIn?: boolean; plan?: boolean; approvalKey?: null } 
     for (const f of req.frames) await host.receive(f);
     return phone.read(take());
   }
-  return { host, link, phone, phoneKey, chats, sent, logged, state, take, connect, ask };
+  return { host, link, phone, phoneKey, chats, sent, logged, state, wrote, take, connect, ask };
 }
 
 describe("the host's side of a paired phone's chat link", () => {
@@ -69,6 +71,17 @@ describe("the host's side of a paired phone's chat link", () => {
     const start = { provider: 'claude', approvalMode: 'ask_for_changes', reach: ['v1'] };
     expect(await w.ask('chat.start', { ...start, text: 'go' }, 'n')).toEqual([{ v: 1, re: 'n', ok: true, result: { chatId: 'new-chat' } }]);
     expect(w.chats.start).toHaveBeenCalledWith(start, 'go');
+  });
+
+  it('says which chats the phone wrote to, once the chat took the message', async () => {
+    const w = world();
+    await w.connect();
+    await w.ask('chat.send', { chatId: 'c1', text: 'hello' });
+    await w.ask('chat.start', { provider: 'claude', text: 'go' });
+    w.chats.send.mockRejectedValueOnce(new Error('The chat is busy.'));
+    await w.ask('chat.send', { chatId: 'c2', text: 'again' });
+    await w.ask('chat.read', { chatId: 'c3' });
+    expect(w.wrote).toEqual(['c1', 'new-chat']);
   });
 
   it('serves nothing to a phone key that was not paired to this link, and answers it nothing', async () => {

@@ -36,6 +36,7 @@ const ALREADY_ANSWERED: RemoteError = { code: 'already_answered', message: 'Alre
 const NOT_OFFERED: RemoteError = { code: 'bad_request', message: 'That choice is not offered for this question.' };
 const NOT_THIS: RemoteError = { code: 'refused', message: 'That answer is not for this question.' };
 const PLAN_NEEDED: RemoteError = { code: 'plan_needed', message: 'Reaching this computer from a phone is part of the Pro and Team plans.' };
+const APP_ONLY: RemoteError = { code: 'refused', message: 'Open Conduit to do that.' };
 
 export interface RemoteActionEntry {
   readonly remoteName: string | null;
@@ -62,6 +63,13 @@ export interface HostLinkDeps {
   now(): number;
   /** The phone opened a session or sent a request. */
   onUsed?(): void;
+  /** The phone's message reached this chat, or started it. */
+  wrote?(chatId: string): void;
+  /**
+   * This link carries a notification's short look at the host (the relay's lookup lane), not the
+   * phone app: it only ever reads one question, never what would answer it.
+   */
+  lookup?: boolean;
 }
 
 type Reply = { readonly v: number; readonly re: string; readonly ok: true; readonly result: unknown } | { readonly v: number; readonly re: string; readonly ok: false; readonly error: RemoteError };
@@ -219,6 +227,7 @@ export class HostLink {
 
   private async act(request: RemoteRequest, generation: number): Promise<Outcome> {
     const { chats } = this.deps;
+    if (this.deps.lookup) return this.lookAt(request);
     switch (request.t) {
       case 'host.info':
         return { reply: ok(request.id, await chats.info()), chatId: null };
@@ -241,9 +250,11 @@ export class HostLink {
         return { reply: ok(request.id, await chats.read(request.chatId, request.before, request.limit)), chatId: request.chatId };
       case 'chat.send':
         await chats.send(request.chatId, request.text);
+        this.deps.wrote?.(request.chatId);
         return { reply: ok(request.id, {}), chatId: request.chatId };
       case 'chat.start': {
         const started = await chats.start(request.start, request.text);
+        this.deps.wrote?.(started.chatId);
         return { reply: ok(request.id, { chatId: started.chatId }), chatId: started.chatId };
       }
       case 'chat.watch':
@@ -303,6 +314,15 @@ export class HostLink {
         return { reply: ok(request.id, { chatId }), chatId };
       }
     }
+  }
+
+  /** A notification's look: the question it is about, without its call tag or an offer to answer it. */
+  private async lookAt(request: RemoteRequest): Promise<Outcome> {
+    if (request.t !== 'question.get') throw new Refused(APP_ONLY);
+    const question = await this.deps.chats.question(request.requestId);
+    if (!question) throw new Refused(ALREADY_ANSWERED);
+    const { call: _call, ...shown } = question;
+    return { reply: ok(request.id, shown), chatId: question.chat?.id ?? null };
   }
 
   private offered(question: RemoteQuestion) {
