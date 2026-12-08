@@ -12,9 +12,9 @@
 
 **Type:** HITL (Apple push certificates, iOS device)
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Server: push texts are only the three fixed messages.
-- [ ] iOS package tests: press and hold fetches the question; an answered one shows "Already answered".
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green. (Mostly; the app glue tests in `ChatsStoreTests` came right after the code.)
+- [x] Server: push texts are only the three fixed messages. (`appwrite/tests/unit/push-notification.test.ts`, `push.test.ts`; the phone's service extension also enforces them, `PushNoteTests`.)
+- [x] iOS package tests: press and hold fetches the question; an answered one shows "Already answered". (`NotificationLookTests`, `HostLinkLookupTests`; on the simulator and on the owner's phone by `PushLiveUITests`.)
 - [ ] Merged to the private integration branch, tests green, type check and build pass.
 
 ## How it was built (D24, decided by default on 2026-12-08)
@@ -31,3 +31,11 @@
 1. Server: deploy the schema (`pairing_push` table) and function with `node appwrite/scripts/deploy.ts` and these function variables in the shell: `CONDUIT_LOOKUP_SIGNING_KEY` (a new Ed25519 key: `node -e "console.log(require('crypto').generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}).toString('base64'))"`), `CONDUIT_APNS_KEY` (the team's `.p8`, its text or base64; secret), `CONDUIT_APNS_KEY_ID`, `CONDUIT_APNS_TEAM_ID` (`JBTB5G7DRQ`), `CONDUIT_APNS_TOPIC` (`com.conduitapp.ios`), `CONDUIT_APNS_ENVIRONMENT=production`.
 2. Relay: set `RELAY_LOOKUP_PUBLIC_KEY` to the public half (`node -e "const c=require('crypto');console.log(c.createPublicKey(c.createPrivateKey({key:Buffer.from(process.argv[1],'base64'),format:'der',type:'pkcs8'})).export({format:'jwk'}).x)" <key>`) and restart it.
 3. Apple, for a Release or App Store build: App IDs and provisioning profiles for `com.conduitapp.ios.notification-service` and `com.conduitapp.ios.notification-content` (their entitlements hold only the pairing Keychain group, which needs no portal setting; the extensions are embedded in every configuration, so a Release archive needs these); the Push Notifications capability on `com.conduitapp.ios`, then `aps-environment` `production` in the app's Release entitlements (today only the phone Debug build carries `aps-environment`); optionally ask Apple for `com.apple.developer.usernotifications.filtering`, then add it to the service extension's entitlements and set `ConduitNotificationFiltering` to true in its Info.plist so an answered question's notification vanishes.
+
+## Proof (2026-12-08)
+
+- Live `pairing` suite: all scenarios pass, with `notification-lookup-beside-the-app` and `host-pushes-through-the-server` (the local function reached the APNs sandbox; APNs refused the made-up token and the server dropped it).
+- Simulator (iOS 27.2, pushes by `simctl`): the push shows only its fixed text, the look reads "verify-external-agent asks: local_shell_create" from a real host, then "Already answered" after the host answered, with the answered push taking the place of the first; a tap opens Chats on the host.
+- Owner's iPhone, by automation only (`PushLiveUITests` through SpringBoard, Conduit Dev): a real APNs sandbox push from the host's question through the local server; press and hold fetched the question; after the host answered, the answered push replaced it and press and hold said "Already answered"; a tap opened Chats (behind Face ID). Passed.
+- Not yet proven: press and hold on the locked phone. The one lock-screen run (it must be last and leaves the phone locked) found no agent notification: the only one was about 11 minutes old, so it sat in the lock screen's history. The test now drags the history open first; it needs one more run on an unlocked phone.
+- Run tooling: `findings/097-run/` (bring-up, host driver, tear-down).
