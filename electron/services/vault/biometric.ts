@@ -25,7 +25,7 @@ import { safeStorage } from 'electron';
 import { getDataDir } from '../env-config.js';
 import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store/secure-store.js';
 import { biometricFilePath, moveKeyFile, removeAllKeyFiles } from './biometric-keys.js';
-import type { BiometricGate } from './biometric-gate.js';
+import { BiometricCancelledError, type BiometricGate } from './biometric-gate.js';
 import { windowsHelloGate } from './windows-hello.js';
 
 export { vaultLineageToKey } from './biometric-keys.js';
@@ -189,12 +189,20 @@ function ensureAuthHelper(): Promise<string> {
 }
 
 /**
- * Run the native auth helper with the given arguments.
+ * Run the native auth helper with the given arguments. It exits with status 1 for anything but
+ * success, so its answer ("cancelled", "error:...") is read from a failed run too.
  */
 async function runAuthHelper(...args: string[]): Promise<string> {
   const binaryPath = await ensureAuthHelper();
-  const { stdout } = await execFileAsync(binaryPath, args, { timeout: 60_000 });
-  return stdout.trim();
+  try {
+    const { stdout } = await execFileAsync(binaryPath, args, { timeout: 60_000 });
+    return stdout.trim();
+  } catch (err) {
+    const stdout = (err as { stdout?: unknown } | null)?.stdout;
+    const answer = typeof stdout === 'string' ? stdout.trim() : '';
+    if (answer === '') throw err;
+    return answer;
+  }
 }
 
 const macTouchIdGate: BiometricGate = {
@@ -269,7 +277,7 @@ class GatedBiometricService implements BiometricService {
   private async promptOrThrow(reason: string): Promise<void> {
     const result = await this.gate.prompt(reason);
     if (result === 'cancelled') {
-      throw new Error('Authentication was cancelled');
+      throw new BiometricCancelledError();
     }
     if (result !== 'success') {
       throw new Error(result.startsWith('error:') ? result.slice(6) : 'Authentication failed');

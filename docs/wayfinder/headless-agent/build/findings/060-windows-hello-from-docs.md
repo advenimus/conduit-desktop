@@ -44,7 +44,7 @@ Before: on the VM, set up a Windows Hello PIN (Settings, Accounts, Sign-in optio
 6. Click "Unlock with Windows Hello". Expect exactly one Windows prompt; after the PIN, both Windows Hello vaults show "Open" and the third still asks for its password. Type it; expect the prompt to close.
 7. Where did each Windows prompt appear: in front of Conduit, or behind it with the taskbar flashing? Tell me which.
 8. Enter a wrong PIN until Windows stops asking. Expect "Too many tries. Unlock with your master password."
-9. Remove the PIN (Sign-in options), restart Conduit, open Settings, Security. Expect "Windows Hello is not available on this computer." and no Windows Hello button at start unlock (vaults ask for passwords).
+9. Remove the PIN (Sign-in options), restart Conduit, open Settings, Security. Expect "Windows Hello is not available on this computer." At start unlock the vaults set up earlier still show "Windows Hello"; click "Unlock with Windows Hello" and expect each of them to show a password box with the reason under it. Type the passwords; expect them to open.
 10. On a Windows 10 VM, if you have one: expect the same as item 9 with Windows Hello set up.
 11. Open Windows Security, Protection history. Expect no block or alert naming Conduit or PowerShell.
 12. Note how long Settings, Security takes to show the Quick Unlock switch (about a second is expected).

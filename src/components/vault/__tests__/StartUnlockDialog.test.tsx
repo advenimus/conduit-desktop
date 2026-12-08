@@ -118,6 +118,21 @@ describe("the start unlock prompt on Windows", () => {
     expect(screen.getByLabelText("Master password for Old servers")).toBeTruthy();
   });
 
+  it("when Windows Hello cannot be used, each vault set up for it asks for its password", async () => {
+    const reason = "Set up Windows Hello in Windows Settings first.";
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "start_unlock_touch_id") {
+        return { results: [{ vaultId: "lin-home", opened: false, error: reason }, { vaultId: "lin-work", opened: false, error: reason }], vaults };
+      }
+      return undefined;
+    });
+    render(<StartUnlockDialog />);
+    await click("Unlock with Windows Hello");
+    expect(screen.getByLabelText("Master password for Home")).toBeTruthy();
+    expect(screen.getByLabelText("Master password for Work")).toBeTruthy();
+    expect(row("Home")!.textContent).toContain(reason);
+  });
+
   it("names Windows Hello when the prompt fails without a reason", async () => {
     invoke.mockImplementation(async (channel: string) => {
       if (channel === "start_unlock_touch_id") throw new Error("");

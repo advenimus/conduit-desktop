@@ -8,6 +8,7 @@
 
 import { vaultDisplayName } from './startup-vault-core.js';
 import type { TrustRecord } from './vault-trust-rules.js';
+import { BiometricCancelledError } from '../services/vault/biometric-gate.js';
 
 /** A trusted vault on the start unlock prompt. */
 export interface StartUnlockVault {
@@ -80,16 +81,27 @@ export class StartUnlock {
     return this.listed.map((v) => ({ ...v, open: this.deps.isOpen(v.vaultId) }));
   }
 
-  /** One system prompt for every listed vault still locked that has its own entry. */
+  /**
+   * One system prompt for every listed vault still locked that has its own entry. A cancel rejects,
+   * so the person can try again; any other failure leaves each of those vaults to its password.
+   */
   async withTouchId(): Promise<StartUnlockResult[]> {
     this.requireAsking();
     const targets = this.vaults().filter((v) => v.touchId && !v.open);
     if (targets.length === 0) throw new Error(noBiometricMessage(this.deps.biometricName));
-    const passwords = await this.deps.readTouchIdPasswords(targets.map((v) => v.vaultId));
+    const unreadable = biometricUnreadableMessage(this.deps.biometricName);
+    let passwords: ReadonlyMap<string, string>;
+    try {
+      passwords = await this.deps.readTouchIdPasswords(targets.map((v) => v.vaultId));
+    } catch (err) {
+      if (err instanceof BiometricCancelledError) throw err;
+      const reason = err instanceof Error && err.message !== '' ? err.message : unreadable;
+      return targets.map((v) => ({ vaultId: v.vaultId, opened: false, error: reason }));
+    }
     const results: StartUnlockResult[] = [];
     for (const v of targets) {
       const password = passwords.get(v.vaultId);
-      if (password === undefined) results.push({ vaultId: v.vaultId, opened: false, error: biometricUnreadableMessage(this.deps.biometricName) });
+      if (password === undefined) results.push({ vaultId: v.vaultId, opened: false, error: unreadable });
       else results.push(await this.openOne(v, password, 'touch-id'));
     }
     return results;

@@ -24,6 +24,7 @@ const execFileAsync = promisify(execFile);
 const HELPER_TIMEOUT_MS = 60_000;
 const LOG = '[windows-hello]';
 export const NO_WINDOW_MESSAGE = 'Open the Conduit window to use Windows Hello.';
+const OLD_WINDOWS_MESSAGE = 'Windows Hello needs Windows 11. Unlock with your master password.';
 const HELPER_FAILED = "error:Windows Hello didn't work. Unlock with your master password.";
 
 /** The window the prompt belongs to: the one in front, else any shown Conduit window. */
@@ -62,6 +63,7 @@ export const windowsHelloGate: BiometricGate = {
   },
 
   async prompt(reason) {
+    if (!helloWindowsBuild(os.release())) return `error:${OLD_WINDOWS_MESSAGE}`;
     const window = windowHandleArg(conduitWindowHandle());
     if (window === null) return `error:${NO_WINDOW_MESSAGE}`;
     let stdout: string;

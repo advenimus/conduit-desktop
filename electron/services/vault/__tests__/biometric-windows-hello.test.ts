@@ -51,6 +51,7 @@ const realPlatform = process.platform;
 Object.defineProperty(process, 'platform', { value: 'win32' });
 const { getBiometricService } = await import('../biometric.js');
 const { biometricFilePath } = await import('../biometric-keys.js');
+const { BiometricCancelledError } = await import('../biometric-gate.js');
 
 let store: FakeSecureStore;
 const entry = (key: string) => biometricFilePath(path.join(env.dir, 'biometric'), key);
@@ -113,7 +114,7 @@ describe('Windows Hello opens vaults like Touch ID', () => {
     await bio.storePassword('vault-a', 'Fake-Master-Pw-1');
     store.opens = 0;
     env.auth = 'conduit-hello:Canceled\r\n';
-    await expect(bio.retrievePasswords(['vault-a'], 'unlock')).rejects.toThrow('Authentication was cancelled');
+    await expect(bio.retrievePasswords(['vault-a'], 'unlock')).rejects.toThrow(BiometricCancelledError);
     expect(store.opens).toBe(0);
   });
 
@@ -147,6 +148,14 @@ describe('Windows Hello opens vaults like Touch ID', () => {
 });
 
 describe('where Windows Hello is not offered', () => {
+  it('an entry left on Windows older than build 22000 is never asked for, and says why', async () => {
+    const bio = getBiometricService();
+    await bio.storePassword('vault-a', 'Fake-Master-Pw-1');
+    env.release = '10.0.19045';
+    await expect(bio.retrievePasswords(['vault-a'], 'unlock')).rejects.toThrow('Windows Hello needs Windows 11. Unlock with your master password.');
+    expect(prompts()).toEqual([]);
+  });
+
   it('Windows older than build 22000 never asks', async () => {
     env.release = '10.0.19045';
     expect(await getBiometricService().isAvailable()).toBe(false);
