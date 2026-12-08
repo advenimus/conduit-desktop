@@ -4,6 +4,8 @@
 
 **Blocked by:** 086 (Spike: push on iOS), 094 (Approve from the phone)
 
+**Findings:** [086-push-on-ios.md](../findings/086-push-on-ios.md). Before building, settle: how the extensions get a relay credential (the JWT), the one-socket-per-side clash with the app's own link, and that Appwrite's APNs sender never sets `mutable-content` or a collapse id.
+
 **Status:** ready-for-agent
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
