@@ -94,6 +94,23 @@ describe("a terminal chat", () => {
 
     expect(await screen.findByText(/or newer, and this computer has 2\.1\.300\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Start a terminal chat instead" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start in a terminal instead" })).toBeNull();
+  });
+
+  it("is offered again once the refused provider is no longer the one picked", async () => {
+    const refusal = chatStart("claude", "too-old", "2.1.300");
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_start") return { chatId: "chat-1" };
+      if (channel === "chat_send" && !refusal.allowed) throw new Error(refusal.message);
+      if (channel === "settings_get") return settings;
+      return undefined;
+    });
+    render(<ChatTab />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "hello" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+    await screen.findByText(/or newer, and this computer has 2\.1\.300\./);
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(await screen.findByRole("button", { name: "Start in a terminal instead" })).toBeInTheDocument();
   });
 
   it("is not offered while a normal chat is open", () => {
