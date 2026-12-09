@@ -1,6 +1,16 @@
 # Tests still to run
 
-Private plan. One list of every test or hands-on check in the build plan that is not done yet, and the cheapest place that truly proves it. Updated 2026-12-08.
+Private plan. One list of every test or hands-on check in the build plan that is not done yet, and the cheapest place that truly proves it. Updated 2026-12-09.
+
+## Testing approach (owner, 2026-12-09)
+
+Test by risk, not by checklist. The build is done; what is left is the final check and the owner's release steps.
+
+- A real device is used only for a security fact that nothing else can prove. One run each: if it fails because of the test setup rather than the app, record the evidence and move on. No reruns to polish a harness.
+- Everything else rests on what already passed: unit tests, mutation scores, the live suites and the simulator UI suites.
+- Dropped on 2026-12-09 as not worth the device time: 086 before first unlock, D17 removal proof on a device, and the 094a steps after a new fingerprint (the access control is read in code and covered by unit tests). Each is noted below as "not run on hardware".
+- Agents: the orchestrator plans, judges and merges; Sonnet agents build and run; Haiku agents look things up.
+- Next after the last iPad run: the release steps in section 6, then a short check on the owner's iPhone.
 
 How to read it:
 
@@ -26,10 +36,9 @@ How to read it:
 
 | ID | What it checks | Why here | Source | Status |
 |---|---|---|---|---|
-| 097 D17 on a device | The service extension removes an answered question's notification on a real device (`simctl` pushes never run the extension). The extension now logs `<kind> push: N delivered, removed M stale` (subsystem `com.conduitapp.ios.notifications`) | `devicectl device sysdiagnose` failed on the iPad on 2026-12-09, locked or not; read the log live with Console.app on the Mac instead | `findings/097-run/README.md` | open |
-| 086 before first unlock | After a restart, with the device never unlocked, a push shows only its fixed text and fetches nothing | Keychain class `afterFirstUnlock` cannot be tested on a simulator. The owner skipped it on the phone | `findings/086-push-on-ios.md` lines 121-125 | open |
-| 094a approval key on hardware | The Secure Enclave key is made at pairing, signs only after Touch ID or passcode, and after a new fingerprint is added Touch ID no longer signs (the passcode still does, per the 094a access control) | The simulator refuses this access control (error -1020). iPad uses Touch ID instead of Face ID, so only the Face ID prompt itself waits for an iPhone | `issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md` line 10; iOS repo `docs/MUTATION_TESTING.md` line 93 | open |
-| 090 camera scan | The back camera reads a real desktop pairing QR code and pairs | The simulator has no camera (Debug builds use a paste field). No record found that the camera path was tried on a device | iOS repo `docs/FEATURES.md` line 86; `issues/090-pair-from-the-phone.md` | open |
+| 097 D17 on a device | The service extension removes an answered question's notification on a real device (`simctl` pushes never run the extension). The extension now logs `<kind> push: N delivered, removed M stale` (subsystem `com.conduitapp.ios.notifications`) | `devicectl device sysdiagnose` failed on the iPad on 2026-12-09, locked or not; read the log live with Console.app on the Mac instead | `findings/097-run/README.md` | not run on hardware (dropped 2026-12-09) |
+| 086 before first unlock | After a restart, with the device never unlocked, a push shows only its fixed text and fetches nothing | Keychain class `afterFirstUnlock` cannot be tested on a simulator. The owner skipped it on the phone | `findings/086-push-on-ios.md` lines 121-125 | not run on hardware (dropped 2026-12-09) |
+| 094a approval key on hardware | The Secure Enclave key is made at pairing, signs only after Touch ID or passcode, and after a new fingerprint is added Touch ID no longer signs (the passcode still does, per the 094a access control) | The simulator refuses this access control (error -1020). iPad uses Touch ID instead of Face ID, so only the Face ID prompt itself waits for an iPhone | `issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md` line 10; iOS repo `docs/MUTATION_TESTING.md` line 93 | one Touch ID run 2026-12-09; steps after a new fingerprint not run on hardware |
 
 ## 4. Real iPhone only
 
@@ -105,3 +114,4 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 - 2026-12-09, this Mac, real Claude Code: 031 crash then continue 3 of 3; versions behave as D4 says; the Claude floor is now the stable channel 2.1.332 after real runs on it. Fixed: a model picked mid-chat is kept on Continue; a refused first message leaves a new chat, not "Ready", and offers no terminal chat. `findings/031-extras-2026-12-09.md`
 - 2026-12-09, this Mac: relay load script kept (`relay/scripts/load.ts`). 10 minutes at 1,000 pairs: 0 lost, p99 1.8 ms, 168 MiB. 2 hours at 500 pairs with reconnects and refreshes: 39.6M frames, 0 lost, no heap growth. Fixed: health read an idle loop as 20 ms of lag. `findings/relay-load-2026-12-09.md`.
 - 2026-12-09, real iPad Air (Wi-Fi): 097 phone check passes, main test and lock-screen test, with Show Previews set to Always for the run (with When Unlocked the locked screen hides the text by design, D24 d). Fixed on the way: the test host's window reloaded when the checkout changed mid-run; the Notification Centre swipe opened Spotlight on iPad; the phone path now runs on step signals through the xcodebuild log, not timers; a dark lock screen is woken with the lock button.
+- 2026-12-09, real iPad Air: 090 camera scan. The back camera read the host's QR code off the Mac screen and paired (17:03 run). Fixed on the way: Face ID wording on a Touch ID device (iOS and host refusal text, desktop docs).
