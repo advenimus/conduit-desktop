@@ -1,5 +1,23 @@
-// The order a batch of team changes goes up in: the server refuses a row that points at a folder,
-// parent entry or linked credential it does not have yet, so whatever a row points at goes first.
+// Which team rows a local write changed, and the order a batch of them goes up in: the server
+// refuses a row that points at a folder, parent entry or linked credential it does not have yet,
+// so whatever a row points at goes first.
+
+import { TBL, type RowKey } from '../sync/types.js';
+import type { VaultMutation } from './vault.js';
+
+export type RowKind = VaultMutation['type'];
+
+const KIND_OF_TBL = new Map<number, RowKind>([[TBL.entries, 'entry'], [TBL.folders, 'folder'], [TBL.history, 'password_history']]);
+
+/** The named row and every other content row the write changed or removed, once each. */
+export function changedRows(mutation: { type: RowKind; id: string; rows?: readonly RowKey[] }): { type: RowKind; id: string }[] {
+  const out = new Map<string, { type: RowKind; id: string }>([[`${mutation.type}:${mutation.id}`, { type: mutation.type, id: mutation.id }]]);
+  for (const row of mutation.rows ?? []) {
+    const type = KIND_OF_TBL.get(row.tbl);
+    if (type !== undefined) out.set(`${type}:${row.rowId}`, { type, id: row.rowId });
+  }
+  return [...out.values()];
+}
 
 export interface LocalRefs {
   folderParent: (id: string) => string | null;

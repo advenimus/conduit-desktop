@@ -16,7 +16,7 @@ import { encrypt, decrypt } from './crypto.js';
 import { OfflineQueue, type QueuedMutation } from './offline-queue.js';
 import type { ConduitVault, EntryType, VaultMutation } from './vault.js';
 import { isLinkFailure } from './team-upload-failure.js';
-import { type LocalRefs, uploadOrder } from './team-upload-order.js';
+import { changedRows, type LocalRefs, uploadOrder } from './team-upload-order.js';
 import {
   marksSeen, markerOf, remoteRowAction, sameEntryContent, sameFolderContent,
   type RemoteRowAction, type RemoteRowFacts, type TeamEntryContent, type TeamFolderContent,
@@ -184,23 +184,21 @@ export class TeamSyncService {
     if (this.destroyed || !this.teamVaultId) return;
     if (this.applyingRemoteChange) return; // Skip mutations triggered by remote sync
 
-    const key = `${mutation.type}:${mutation.id}`;
-    // A new change gets its own first attempt, whatever the server said to the last one.
-    this.uploadBackoff.delete(key);
-
-    if (this.offlineQueue.isOffline) {
-      this.offlineQueue.enqueue({
-        entityType: mutation.type,
-        action: mutation.action,
-        entityId: mutation.id,
-        timestamp: Date.now(),
-      });
-      this.setState({ pendingChanges: this.offlineQueue.size });
-      return;
+    for (const { type, id } of changedRows(mutation)) {
+      const key = `${type}:${id}`;
+      // A new change gets its own first attempt, whatever the server said to the last one.
+      this.uploadBackoff.delete(key);
+      if (this.offlineQueue.isOffline) {
+        this.offlineQueue.enqueue({ entityType: type, action: mutation.action, entityId: id, timestamp: Date.now() });
+      } else {
+        this.dirtySet.add(key);
+      }
     }
-
-    this.dirtySet.add(key);
-    this.scheduleDebouncedUpload();
+    if (this.offlineQueue.isOffline) {
+      this.setState({ pendingChanges: this.offlineQueue.size });
+    } else {
+      this.scheduleDebouncedUpload();
+    }
   }
 
   /** Get current sync state. */

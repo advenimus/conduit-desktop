@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { uploadOrder } from '../team-upload-order.js';
+import { TBL } from '../../sync/types.js';
+import { changedRows, uploadOrder } from '../team-upload-order.js';
 
 const refs = {
   folderParent: (id: string) => ({ child: 'parent' } as Record<string, string>)[id] ?? null,
@@ -24,5 +25,30 @@ describe('uploadOrder', () => {
     expect(uploadOrder(['entry:ssh'], refs)).toEqual(['entry:ssh']);
     const cyc = { folderParent: () => null, entryRefs: (id: string) => [id === 'a' ? 'b' : 'a'] };
     expect(uploadOrder(['entry:a', 'entry:b'], cyc).sort()).toEqual(['entry:a', 'entry:b']);
+  });
+});
+
+describe('changedRows', () => {
+  it('lists the named row and each content row the write touched, once', () => {
+    expect(changedRows({
+      type: 'folder',
+      id: 'f1',
+      rows: [
+        { tbl: TBL.folders, rowId: 'f1' },
+        { tbl: TBL.folders, rowId: 'f2' },
+        { tbl: TBL.entries, rowId: 'e1' },
+        { tbl: TBL.history, rowId: 'h1' },
+        { tbl: TBL.meta, rowId: 'm' },
+      ],
+    })).toEqual([
+      { type: 'folder', id: 'f1' },
+      { type: 'folder', id: 'f2' },
+      { type: 'entry', id: 'e1' },
+      { type: 'password_history', id: 'h1' },
+    ]);
+  });
+
+  it('is the named row alone when the write lists no rows', () => {
+    expect(changedRows({ type: 'entry', id: 'e1' })).toEqual([{ type: 'entry', id: 'e1' }]);
   });
 });

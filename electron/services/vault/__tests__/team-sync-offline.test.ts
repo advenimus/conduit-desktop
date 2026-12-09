@@ -332,3 +332,38 @@ describe('team sync upload order', () => {
     expect(server.get('vault_entries', ssh.id)?.credential_id).toBe(cred.id);
   });
 });
+
+describe('team sync and deletes that take other rows with them', () => {
+  const isDeleted = (table: string, id: string) => server.get(table, id)?.deleted_at !== null && server.get(table, id) !== undefined;
+
+  it('deletes on the server every folder, entry and history row a folder delete removed here', async () => {
+    const top = vault.createFolder({ name: 'Top' });
+    const sub = vault.createFolder({ name: 'Sub', parent_id: top.id });
+    const inTop = vault.createEntry({ name: 'in top', entry_type: 'ssh', host: '10.0.0.1', port: 22, folder_id: top.id, password: 'one' });
+    const inSub = vault.createEntry({ name: 'in sub', entry_type: 'ssh', host: '10.0.0.2', port: 22, folder_id: sub.id });
+    const outside = vault.createEntry({ name: 'outside', entry_type: 'ssh', host: '10.0.0.3', port: 22 });
+    const history = vault.recordPasswordHistory(inTop.id, null, 'one', ME);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    vault.deleteFolder(top.id);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect([top.id, sub.id].map((id) => isDeleted('vault_folders', id))).toEqual([true, true]);
+    expect([inTop.id, inSub.id].map((id) => isDeleted('vault_entries', id))).toEqual([true, true]);
+    expect(isDeleted('vault_password_history', history)).toBe(true);
+    expect(server.get('vault_entries', outside.id)?.deleted_at).toBeNull();
+  });
+
+  it('sends the new place of entries an entry delete moved up', async () => {
+    const folder = vault.createFolder({ name: 'Servers' });
+    const parent = vault.createEntry({ name: 'parent', entry_type: 'ssh', host: '10.0.0.1', port: 22, folder_id: folder.id });
+    const child = vault.createEntry({ name: 'child', entry_type: 'ssh', host: '10.0.0.2', port: 22, parent_entry_id: parent.id });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(server.get('vault_entries', child.id)?.parent_entry_id).toBe(parent.id);
+
+    vault.deleteEntry(parent.id);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(server.get('vault_entries', child.id)).toMatchObject({ parent_entry_id: null, folder_id: folder.id, deleted_at: null });
+  });
+});
