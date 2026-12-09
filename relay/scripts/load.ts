@@ -13,7 +13,6 @@ import { HEADER, formatRow, renderSummary, summarizeMemory, toMiB, type SampleRo
 
 const WORKER = fileURLToPath(new URL('./load/worker.ts', import.meta.url));
 const REFRESH_SPREAD_MS = 30_000;
-const RELAY_LAG_RESOLUTION_MS = 20;
 const RAMP_PROGRESS_MS = 5000;
 const STOP_WAIT_MS = 10_000;
 const SENT_AS_ERROR = new Set(['lost', 'outOfOrder', 'socketErrors', 'unexpectedCloses']);
@@ -221,7 +220,7 @@ async function sample(): Promise<void> {
     heapUsedMiB: mem ? toMiB(mem.heapUsed) : 0,
     heapAfterGcMiB: mem?.heapAfterGc != null ? toMiB(mem.heapAfterGc) : null,
     relayCpuPct,
-    relayLagP99Ms: Math.max(0, (health?.eventLoopP99Ms ?? 0) - RELAY_LAG_RESOLUTION_MS),
+    relayLagP99Ms: health?.eventLoopP99Ms ?? 0,
     workerLagP99Ms: workerLag,
     workerCpuPct: (workerCpuMs / 1000 / wallS) * 100,
     relaySockets: health?.sockets ?? 0,

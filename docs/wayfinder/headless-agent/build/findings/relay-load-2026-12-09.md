@@ -70,7 +70,7 @@ Sampled every 30 s; every 15 minutes:
 ## Odd things found (reported, not fixed)
 
 - **The relay's memory is higher than the spike's.** 168 MiB RSS at 2,000 sockets against the spike's 63 MiB, and about 100 to 110 MiB with only 40 sockets open (20 pair smoke run). So the fixed cost is about 100 MiB and the 256 MB container has about 88 MiB of room at 1,000 streams. The cause was not isolated; the likely one (assumed, not measured) is that the image runs the `.ts` source through Node's type stripper, which stays loaded, where the spike ran plain JS. Worth a decision if the container must shrink: build to JS, or size the container at 384 MB.
-- **`GET /health` `eventLoopP99Ms` has a floor of about 20.** It reads the sampling timer's 20 ms period as lag (idle reads 20 to 22). `RELAY_UNHEALTHY_LAG_MS` is therefore effectively 20 ms lower than it says. Harmless at the default of 1,000 ms. The load script subtracts the 20 ms in its table.
+- **`GET /health` `eventLoopP99Ms` has a floor of about 20.** It reads the sampling timer's 20 ms period as lag (idle reads 20 to 22). `RELAY_UNHEALTHY_LAG_MS` is therefore effectively 20 ms lower than it says. Harmless at the default of 1,000 ms, but the lowest allowed setting (10 ms) would always answer 503. Fixed 2026-12-09: health now reports only the delay past the sampling period (`relay/src/event-loop-lag.ts`), and the load script reads it as is.
 - The relay logs one `link-closed` line per socket close. At churn that is a lot of lines (6,000 in 2 hours at 500 pairs); production log volume scales with real reconnect rates.
 
 ## Not covered here

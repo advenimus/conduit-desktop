@@ -2,6 +2,7 @@ import http, { STATUS_CODES } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Socket } from 'node:net';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { LAG_RESOLUTION_MS, lagPastResolutionMs } from './event-loop-lag';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { createAccessCache } from './access-cache.ts';
 import { createGate, type Admission } from './admission.ts';
@@ -117,7 +118,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   const counters = { forwarded: 0, dropped: 0, limited: 0 };
   let pendingUpgrades = 0;
   let draining = false;
-  const lag = monitorEventLoopDelay({ resolution: 20 });
+  const lag = monitorEventLoopDelay({ resolution: LAG_RESOLUTION_MS });
   lag.enable();
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_HOST_FRAME_BYTES, perMessageDeflate: false, clientTracking: false });
@@ -254,7 +255,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   };
 
   const health = (res: http.ServerResponse) => {
-    const lagMs = Math.round(lag.percentile(99) / 1e6);
+    const lagMs = lagPastResolutionMs(lag.percentile(99));
     lag.reset();
     const healthy = !draining && lagMs <= config.unhealthyLagMs;
     res.writeHead(healthy ? 200 : 503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
