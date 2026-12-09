@@ -28,7 +28,7 @@ async function standInHost(t, user, name, recordings, settings) {
 async function asking(t, device, call) {
   const before = new Set((await pendingQuestions(device)).map((q) => q.request_id));
   const running = Promise.resolve().then(call);
-  running.then((r) => t.log(`${device.name}: the asking call ended (${r.isError ? 'refused or denied' : 'ran'})`), (e) => t.log(`${device.name}: the asking call failed: ${e.message}`));
+  running.then((r) => t.log(`${device.name}: the asking call ended (${r?.isError ? 'refused or denied' : 'ran'})`), (e) => t.log(`${device.name}: the asking call failed: ${e.message}`));
   const q = await t.ctx.waitFor(async () => (await pendingQuestions(device)).find((x) => !before.has(x.request_id)) ?? null, { timeoutMs: 15_000, label: `${device.name}: the call asks` });
   t.log(`${device.name}: asking ${q.request_id} (${q.kind})`);
   return q;
