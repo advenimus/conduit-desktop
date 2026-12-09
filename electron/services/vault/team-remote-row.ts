@@ -1,20 +1,41 @@
-// How a team vault's Realtime row lands in the local copy. A row is applied whoever wrote it:
-// this account's other devices write with the same user id. This device's own writes come back
-// too, as rows equal to what it holds, and are left alone. A row whose id has a local change
-// still waiting to upload is left alone as well: that upload replaces it on the server.
+// How a team vault's row from the server lands in the local copy, from Realtime or the full
+// reconcile. A row is applied whoever wrote it: this account's other devices write with the same
+// user id. A row equal to the local copy is left alone (this device's own write coming back). A row
+// whose id has a local change still waiting to upload is left alone too, deleted or not: that
+// upload replaces it on the server, and the next reconcile takes what the server kept. The
+// reconcile also skips a row whose server updated_at is the one this device last held (it has not
+// changed on the server since); Realtime rows come in the server's order and pass no marker.
 
-export type RemoteRowAction = 'insert' | 'update' | 'skip';
+export type RemoteRowAction = 'insert' | 'update' | 'delete' | 'skip';
 
 export interface RemoteRowFacts {
   pendingLocalChange: boolean;
   existsLocally: boolean;
+  cloudDeleted: boolean;
   sameAsLocal: boolean;
+  cloudMarker: string | null;
+  seenMarker: string | null;
 }
 
 export function remoteRowAction(facts: RemoteRowFacts): RemoteRowAction {
   if (facts.pendingLocalChange) return 'skip';
+  if (facts.cloudDeleted) return facts.existsLocally ? 'delete' : 'skip';
   if (!facts.existsLocally) return 'insert';
-  return facts.sameAsLocal ? 'skip' : 'update';
+  if (facts.sameAsLocal) return 'skip';
+  if (facts.seenMarker !== null && facts.seenMarker === facts.cloudMarker) return 'skip';
+  return 'update';
+}
+
+/** True when, after `action`, the local copy holds the server row as it is now. */
+export function marksSeen(facts: RemoteRowFacts, action: RemoteRowAction): boolean {
+  if (action === 'insert' || action === 'update') return true;
+  return action === 'skip' && !facts.pendingLocalChange && !facts.cloudDeleted && facts.existsLocally && facts.sameAsLocal;
+}
+
+/** The server's updated_at of a row, as text, or null without one. */
+export function markerOf(row: Record<string, unknown>): string | null {
+  const v = row.updated_at;
+  return typeof v === 'string' && v !== '' ? v : null;
 }
 
 /** The fields of an entry that team sync carries, decrypted. */

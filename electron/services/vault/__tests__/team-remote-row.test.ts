@@ -1,28 +1,80 @@
 import { describe, expect, it } from 'vitest';
 import {
+  markerOf,
+  marksSeen,
   remoteRowAction,
+  type RemoteRowFacts,
   sameEntryContent,
   sameFolderContent,
   type TeamEntryContent,
   type TeamFolderContent,
 } from '../team-remote-row.js';
 
+const base: RemoteRowFacts = {
+  pendingLocalChange: false,
+  existsLocally: true,
+  cloudDeleted: false,
+  sameAsLocal: false,
+  cloudMarker: '2030-01-01T00:00:02.000Z',
+  seenMarker: '2030-01-01T00:00:01.000Z',
+};
+
 describe('remoteRowAction', () => {
-  it('leaves a row alone while a local change to it waits to upload, even one deleted here', () => {
-    expect(remoteRowAction({ pendingLocalChange: true, existsLocally: true, sameAsLocal: false })).toBe('skip');
-    expect(remoteRowAction({ pendingLocalChange: true, existsLocally: false, sameAsLocal: false })).toBe('skip');
+  it('leaves a row alone while a local change to it waits to upload, deleted on the server or here', () => {
+    expect(remoteRowAction({ ...base, pendingLocalChange: true })).toBe('skip');
+    expect(remoteRowAction({ ...base, pendingLocalChange: true, existsLocally: false })).toBe('skip');
+    expect(remoteRowAction({ ...base, pendingLocalChange: true, cloudDeleted: true })).toBe('skip');
+  });
+
+  it('deletes a row the server deleted, and does nothing when it is already gone here', () => {
+    expect(remoteRowAction({ ...base, cloudDeleted: true })).toBe('delete');
+    expect(remoteRowAction({ ...base, cloudDeleted: true, existsLocally: false })).toBe('skip');
   });
 
   it('inserts a row this device does not have', () => {
-    expect(remoteRowAction({ pendingLocalChange: false, existsLocally: false, sameAsLocal: false })).toBe('insert');
+    expect(remoteRowAction({ ...base, existsLocally: false })).toBe('insert');
   });
 
   it('leaves a row equal to the local one alone', () => {
-    expect(remoteRowAction({ pendingLocalChange: false, existsLocally: true, sameAsLocal: true })).toBe('skip');
+    expect(remoteRowAction({ ...base, sameAsLocal: true })).toBe('skip');
   });
 
-  it('updates a row that differs from the local one', () => {
-    expect(remoteRowAction({ pendingLocalChange: false, existsLocally: true, sameAsLocal: false })).toBe('update');
+  it('updates a row the server changed since this device last held it', () => {
+    expect(remoteRowAction(base)).toBe('update');
+  });
+
+  it('leaves a row alone that the server has not changed since this device last held it', () => {
+    expect(remoteRowAction({ ...base, seenMarker: base.cloudMarker })).toBe('skip');
+  });
+
+  it('updates a differing row when this device holds no record of it (Realtime, or never held)', () => {
+    expect(remoteRowAction({ ...base, seenMarker: null })).toBe('update');
+    expect(remoteRowAction({ ...base, seenMarker: null, cloudMarker: null })).toBe('update');
+  });
+});
+
+describe('marksSeen', () => {
+  it('records the server row once the local copy holds it', () => {
+    expect(marksSeen(base, 'insert')).toBe(true);
+    expect(marksSeen(base, 'update')).toBe(true);
+    expect(marksSeen({ ...base, sameAsLocal: true }, 'skip')).toBe(true);
+  });
+
+  it('records nothing for a delete, a pending change, a missing row or a differing row', () => {
+    expect(marksSeen({ ...base, cloudDeleted: true }, 'delete')).toBe(false);
+    expect(marksSeen({ ...base, sameAsLocal: true, pendingLocalChange: true }, 'skip')).toBe(false);
+    expect(marksSeen({ ...base, sameAsLocal: true, cloudDeleted: true }, 'skip')).toBe(false);
+    expect(marksSeen({ ...base, sameAsLocal: true, existsLocally: false }, 'skip')).toBe(false);
+    expect(marksSeen({ ...base, seenMarker: base.cloudMarker }, 'skip')).toBe(false);
+  });
+});
+
+describe('markerOf', () => {
+  it('reads updated_at as text and nothing else', () => {
+    expect(markerOf({ updated_at: '2030-01-01T00:00:00.000Z' })).toBe('2030-01-01T00:00:00.000Z');
+    expect(markerOf({ updated_at: '' })).toBeNull();
+    expect(markerOf({ updated_at: 5 })).toBeNull();
+    expect(markerOf({})).toBeNull();
   });
 });
 

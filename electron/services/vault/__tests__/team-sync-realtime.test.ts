@@ -241,6 +241,17 @@ describe('team sync Realtime rows from the same account', () => {
     expect(vault.listEntries().map((e) => e.id)).not.toContain(entry.id);
   });
 
+  it('keeps a local edit waiting to upload when a delete arrives for it', async () => {
+    const entry = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    vault.updateEntry(entry.id, { host: '10.0.0.9' });
+    push('vault_entries', cloudEntry(entry.id, { deleted_at: SERVER_LATER }));
+    await settle();
+
+    expect(vault.getEntry(entry.id).host).toBe('10.0.0.9');
+  });
+
   it('adds an entry created on another device on the same account', async () => {
     const seed = vault.createEntry({ name: 'seed', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
     await vi.advanceTimersByTimeAsync(5_000);
