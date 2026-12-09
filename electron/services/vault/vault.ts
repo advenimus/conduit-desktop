@@ -154,6 +154,8 @@ export interface VaultMutation {
   action: 'create' | 'update' | 'delete';
   id: string;
   name?: string;
+  /** Every row the write changed or removed, the named one included (a folder delete removes its contents). */
+  rows?: readonly RowKey[];
 }
 
 export type MutationCallback = (mutation: VaultMutation) => void;
@@ -190,8 +192,13 @@ export class ConduitVault {
   /** One mutator: writes plus sync capture in one transaction, then the mutation callback. */
   private mutate<T>(mutation: VaultMutation, write: () => MutationOutcome<T>): T {
     const { db } = this.requireUnlocked();
-    const value = this.sync.run((fn) => db.runInTransaction(fn), write);
-    this.notifyMutation(mutation);
+    let rows: readonly RowKey[] = [];
+    const value = this.sync.run((fn) => db.runInTransaction(fn), () => {
+      const out = write();
+      rows = out.rows;
+      return out;
+    });
+    this.notifyMutation({ ...mutation, rows });
     return value;
   }
 

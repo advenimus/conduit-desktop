@@ -13,7 +13,7 @@ import { TAKEOVER_TITLE, WAITING_TITLE, conflictCount, dialogDetails, displacedS
 import { activeVaultType, lineageDirs, lockFromVaultPanel, openTeamVaultInUi, recoverIdentityKey, serverTeamEntries, teamVaultFile } from '../lib/team-flows.mjs';
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { exportVault, importExport, previewExport } from '../lib/vault-transfer.mjs';
-import { createFolder } from '../lib/copy-flows.mjs';
+import { createFolder, deleteFolder } from '../lib/copy-flows.mjs';
 import { scratchDir, vaultAt, waitShared } from '../lib/scenario-helpers.mjs';
 import { storedEntry } from '../lib/stored-secrets.mjs';
 
@@ -360,6 +360,85 @@ async function teamVaultSameAccountLive(ctx) {
   await ctx.shot(a, 'team-vault-live-same-account');
 }
 
+// ---------- R7: team vault with one device offline ----------
+
+// After the link returns, team sync retries with backoff up to 30 s, then a reconcile sends what waited.
+const TEAM_RECONNECT_MS = 60_000;
+
+async function teamVaultOffline(ctx) {
+  const { flows, ui } = ctx;
+  const user = await ctx.createUser('team');
+  const team = await ctx.createTeam(user);
+  const proxy = await ctx.backendProxy();
+  const [a, b] = await Promise.all([ctx.launchDevice('r7a', { env: proxy.env }), ctx.launchDevice('r7b')]);
+  await Promise.all([flows.signIn(a, user), flows.signIn(b, user)]);
+
+  const key = await ensureIdentityKey(a);
+  const tv = await createTeamVault(a, team, `R7 team ${ctx.run.shortId}`);
+  await openTeamVaultInUi(a, tv);
+  const made = [];
+  for (const n of [1, 2, 3, 4]) made.push(await flows.addEntry(a, { name: `r7 entry ${n}`, host: `10.27.0.${n}`, port: 22 }));
+  await ctx.waitFor(async () => (await serverTeamEntries(tv.id)).length === 4, { timeoutMs: CONVERGE_MS, intervalMs: 1_000, label: 'the four team entries in vault_entries' });
+  await recoverIdentityKey(b, key.recoveryPassphrase);
+  await openTeamVaultInUi(b, tv);
+  for (const e of made) await waitForEntry(b, e.id, (x) => x !== null, { timeoutMs: CONVERGE_MS, label: `${e.name} on r7b` });
+
+  const cred = await flows.addEntry(b, { name: 'r7 admin login', entry_type: 'credential', host: null, port: null, username: 'admin', password: 'r7-cred-secret' });
+  const linked = await flows.addEntry(b, { name: 'r7 linked', host: '10.27.1.1', port: 22, credential_id: cred.id });
+  await waitForEntry(a, linked.id, (x) => x?.credential_id === cred.id, { timeoutMs: TEAM_LIVE_MS, label: 'r7b\'s entry with its linked credential' });
+  ctx.step('r7b\'s entry arrived on r7a with its linked credential');
+
+  const folder = await createFolder(a, 'R7 folder');
+  const inFolder = await flows.addEntry(a, { name: 'r7 in folder', host: '10.27.2.1', port: 22, folder_id: folder.id });
+  await waitForEntry(b, inFolder.id, (x) => x !== null, { timeoutMs: TEAM_LIVE_MS, label: 'the entry in r7a\'s folder' });
+  await deleteFolder(a, folder.id);
+  await waitForEntry(b, inFolder.id, (x) => x === null, { timeoutMs: TEAM_LIVE_MS, label: 'the entry of r7a\'s deleted folder gone' });
+  ctx.check(!(await serverTeamEntries(tv.id)).some((r) => r.id === inFolder.id), 'the deleted folder\'s entry is deleted on the server too');
+  ctx.step('r7a deleted a folder: its entry is gone on the server and on r7b');
+
+  proxy.cut();
+  const [one, two, three, four] = made;
+  await flows.updateEntry(a, one.id, { host: '10.27.0.11' });
+  await flows.updateEntry(a, two.id, { host: '10.27.0.12' });
+  await flows.deleteEntry(a, three.id);
+  await flows.deleteEntry(b, four.id);
+  await ctx.waitFor(async () => (await ui.invoke(a, 'team_vault_sync_state', { teamVaultId: tv.id }))?.status === 'offline', { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a: team sync shows offline' });
+  await waitForEntry(b, four.id, (x) => x === null, { label: 'r7b\'s own delete' });
+  const server = await serverTeamEntries(tv.id);
+  ctx.check(server.find((r) => r.id === one.id)?.host === '10.27.0.1' && server.some((r) => r.id === three.id), 'r7a\'s edits and delete did not reach the server while its link was cut');
+  ctx.check(proxy.stats().refused > 0, `r7a tried to reach Appwrite while cut (${JSON.stringify(proxy.stats())})`);
+  ctx.step('r7a edited two entries and deleted one with its link cut; r7b deleted another meanwhile');
+
+  proxy.restore();
+  const t0 = Date.now();
+  await ctx.waitFor(async () => {
+    const rows = await serverTeamEntries(tv.id);
+    const host = (id) => rows.find((r) => r.id === id)?.host;
+    return host(one.id) === '10.27.0.11' && host(two.id) === '10.27.0.12' && !rows.some((r) => r.id === three.id);
+  }, { timeoutMs: TEAM_RECONNECT_MS, intervalMs: 1_000, label: 'r7a\'s offline edits and delete on the server' });
+  ctx.step(`r7a's offline edits and delete reached the server ${secondsSince(t0)} s after the link returned`);
+  await waitForEntry(a, four.id, (x) => x === null, { timeoutMs: TEAM_RECONNECT_MS, label: 'r7b\'s delete, made while r7a was offline' });
+  ctx.step(`r7b's delete reached r7a ${secondsSince(t0)} s after the link returned`);
+  await waitForEntry(b, one.id, (x) => x?.host === '10.27.0.11', { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s offline edit on r7b' });
+  await waitForEntry(b, three.id, (x) => x === null, { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s offline delete on r7b' });
+  ctx.checkEqual((await entryById(a, linked.id))?.credential_id, cred.id, 'r7a: the entry still names its linked credential');
+
+  proxy.cut();
+  await flows.updateEntry(a, two.id, { host: '10.27.0.22' });
+  await ctx.waitFor(async () => (await ui.invoke(a, 'team_vault_sync_state', { teamVaultId: tv.id }))?.status === 'offline', { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a: team sync offline again' });
+  ctx.checkEqual(await ctx.quitDevice(a), 'quit', 'r7a quit normally with an edit not yet on the server');
+  proxy.restore();
+  const a2 = await ctx.launchDevice('r7a', { env: proxy.env });
+  await ctx.waitFor(async () => (await ui.invoke(a2, 'auth_get_state'))?.isAuthenticated === true, { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a signed in after the relaunch' });
+  await openTeamVaultInUi(a2, tv);
+  await ctx.waitFor(async () => (await serverTeamEntries(tv.id)).find((r) => r.id === two.id)?.host === '10.27.0.22', { timeoutMs: TEAM_RECONNECT_MS, intervalMs: 1_000, label: 'r7a\'s edit from before the quit on the server' });
+  await waitForEntry(b, two.id, (x) => x?.host === '10.27.0.22', { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s edit from before the quit on r7b' });
+  ctx.checkEqual((await entryById(a2, two.id))?.host, '10.27.0.22', 'r7a kept its edit through the quit');
+  ctx.step('an edit made offline just before a quit reached the server after the relaunch');
+  await waitForEntryInUi(a2, one.name);
+  await ctx.shot(a2, 'team-vault-after-offline');
+}
+
 // ---------- R5: export and import ----------
 
 async function exportAndImport(ctx) {
@@ -423,6 +502,7 @@ export default {
     { id: 'cached-pro-offline', title: 'Pro offline: the cached tier keeps multi-device use; an 8-day-old or future-dated cache falls back to limit 1', run: cachedProOffline },
     { id: 'team-vault-regression', title: 'Team vault syncs between two devices with no personal-sync state; personal sync still works', run: teamVaultRegression },
     { id: 'team-same-account-live', title: 'Team vault: edits, new rows and deletes from another device of the same account arrive live', run: teamVaultSameAccountLive },
+    { id: 'team-offline', title: 'Team vault: linked credentials and folder deletes sync; edits and a delete made with the link cut reach the server after it returns, and after a quit; a delete made meanwhile on the other device arrives', run: teamVaultOffline },
     { id: 'import-export', title: 'Export, then import into another vault: entries arrive on both devices; an open conflict stays open', run: exportAndImport },
   ],
 };
