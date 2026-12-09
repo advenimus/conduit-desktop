@@ -229,8 +229,14 @@ costs about 120 KB per socket, so budget it too on a shared server.
 cd relay && npx vitest run        # tests (the root `npx vitest run` runs them too)
 cd relay && npx tsc --noEmit      # type check
 APPWRITE_ENDPOINT=http://localhost:8085/v1 APPWRITE_PROJECT_ID=conduit-dev RELAY_PORT=8090 node relay/src/main.ts
+cd relay && npm run build         # compiles to relay/dist, the JavaScript the image runs
 docker build -t conduit-relay relay/
 ```
+
+The image builds the relay to plain JavaScript and runs `node dist/main.js`. Running the `.ts` source
+keeps Node's type stripper loaded, which holds about 12 MiB more of the process's memory in the
+container (about 29 MiB on macOS). `relay/src` imports use the `.ts` extension, and a test starts both
+the source and the build as their own Node process.
 
 ## Load script
 
@@ -250,7 +256,25 @@ It prints one row every `--sample` (sockets held, frames sent and received a sec
 - Check `loadLag99` in the output: if the load processes lag more than a few ms, the numbers measure the load script, not the relay. Add `--workers`.
 - Settings of the relay under test come from `--relay-env KEY=VALUE`. The socket caps are raised to fit the run unless given.
 - The relay runs without a CPU limit here. The container figures in "Settings" (half a core) are checked against the relay CPU column: a run that stays under 50 percent fits.
-- The script starts its own relay, so a run on a production-sized machine copies this repo there and uses the same flags. It never calls a backend, so session-check load on Appwrite is a separate check.
+- By default the script starts its own relay from the `.ts` source, so its memory figures are about 29 MiB (macOS) above what the image holds. To measure what ships, aim it at the container with `--relay-url`.
+- It never calls a real backend, so session-check load on Appwrite is a separate check.
+
+### Aiming at a relay that is already running
+
+`--relay-url wss://HOST/v1/relay` (or `ws://`) starts no relay and sends the load to that address: use it for a production-sized server behind its proxy and TLS. There is no default address and the script reads none from the environment; a run without the flag always uses its own loopback relay.
+
+The relay checks every session with its backend, so the relay under test needs a backend that knows the script's sessions. The script keeps the test fake of Appwrite for that, and `--fake-listen HOST:PORT` (default loopback, allowed only with `--relay-url`) opens it on an address the relay can reach. It only answers sessions it issued itself, so use it on a private network and stop it with the run. Start a second relay (same image and limits as production, never the production one) with:
+
+```bash
+APPWRITE_ENDPOINT=http://LOAD_MACHINE:9000/v1   APPWRITE_PROJECT_ID=relay-test
+RELAY_MAX_SOCKETS=4000   RELAY_MAX_SOCKETS_PER_USER=40   # at least 2 x pairs + 200, and 2 x pairs-per-user + 4
+node relay/scripts/load.ts --relay-url wss://relay-under-test.example.test/v1/relay --fake-listen 0.0.0.0:9000 --pairs 1000 --duration 30m
+```
+
+- The script checks the relay's health first and stops if it does not answer.
+- The certificate is always checked. For a private CA, set `NODE_EXTRA_CA_CERTS=/path/ca.pem` for the script.
+- Relay memory comes from the health answer, so only RSS is read (whole MiB, once a second); relay CPU and live heap read as 0. Watch CPU with `docker stats` on the server.
+- `--relay-env`, `--port` and `--gc-probe-seconds` belong to a relay the script starts, so they are refused with `--relay-url`.
 
 The live `pairing` suite starts the relay as a Node process against the local Appwrite for each
 scenario (`scripts/verify/lib/relay-service.mjs`). Behind the local stack's proxy the container works

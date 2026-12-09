@@ -9,6 +9,7 @@ import { parseLoadArgs, USAGE, type LoadArgs } from './load/args.ts';
 import { Histogram } from './load/histogram.ts';
 import type { FromWorker, PairSpec, ToWorker, WorkerStats } from './load/messages.ts';
 import { startRelayProcess } from './load/relay-process.ts';
+import { attachRelay } from './load/relay-target.ts';
 import { HEADER, formatRow, renderSummary, summarizeMemory, toMiB, type SampleRow, type Summary } from './load/report.ts';
 
 const WORKER = fileURLToPath(new URL('./load/worker.ts', import.meta.url));
@@ -33,7 +34,7 @@ const outDir = args.out ?? mkdtempSync(path.join(os.tmpdir(), 'relay-load-'));
 mkdirSync(outDir, { recursive: true });
 const log = (text: string) => console.log(text);
 
-const fake = await new FakeAppwrite().start();
+const fake = await new FakeAppwrite().start(args.fakeHost, args.fakePort);
 const userCount = Math.ceil(args.pairs / args.pairsPerUser);
 const specs: PairSpec[] = [];
 const linksByUser = new Map<string, { id: string; host_id: string }[]>();
@@ -54,7 +55,21 @@ const relayEnv: Record<string, string> = {
   RELAY_MAX_SOCKETS_PER_USER: String(Math.max(40, args.pairsPerUser * 2 + 4)),
   ...args.relayEnv,
 };
-const relay = await startRelayProcess(relayEnv, args.port, args.gcProbeSeconds);
+let relay: Awaited<ReturnType<typeof startRelayProcess>>;
+try {
+  relay = args.relayUrl ? await attachRelay(args.relayUrl) : await startRelayProcess(relayEnv, args.port, args.gcProbeSeconds);
+} catch (err) {
+  console.error((err as Error).message);
+  await fake.stop();
+  process.exit(1);
+}
+if (args.relayUrl) {
+  log(`aiming at the relay at ${args.relayUrl}; no relay is started here`);
+  log(`stand-in backend on ${args.fakeHost}:${fake.port}. The relay under test must use:`);
+  log(`  APPWRITE_ENDPOINT=http://<address of this machine>:${fake.port}/v1  APPWRITE_PROJECT_ID=${PROJECT}`);
+  log(`  RELAY_MAX_SOCKETS>=${relayEnv.RELAY_MAX_SOCKETS}  RELAY_MAX_SOCKETS_PER_USER>=${relayEnv.RELAY_MAX_SOCKETS_PER_USER}`);
+  log('  relay CPU and heap are not read from a remote relay: watch docker stats for CPU, and the rss column here');
+}
 
 const workers: ChildProcess[] = [];
 const latest = new Map<ChildProcess, WorkerStats>();
@@ -139,7 +154,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const sum = (pick: (s: WorkerStats) => number) => [...latest.values()].reduce((a, s) => a + pick(s), 0);
 
-log(`relay pid ${relay.pid} on port ${relay.port}; ${args.workers} load worker(s); output in ${outDir}`);
+log(`relay ${relay.pid === null ? 'remote' : `pid ${relay.pid}`} on port ${relay.port}; ${args.workers} load worker(s); output in ${outDir}`);
 log(`node ${process.version} ${process.platform}/${process.arch}, ${os.cpus().length} cores`);
 
 const rampStart = Date.now();
@@ -256,7 +271,7 @@ const summary: Summary = {
   args: argsOut,
   setup: {
     node: process.version, platform: `${process.platform}/${process.arch}`, cores: os.cpus().length, loadWorkers: args.workers,
-    relayPid: relay.pid, relayMaxSockets: relayEnv.RELAY_MAX_SOCKETS, relayMaxSocketsPerUser: relayEnv.RELAY_MAX_SOCKETS_PER_USER,
+    relayPid: relay.pid ?? 'remote', relayMaxSockets: relayEnv.RELAY_MAX_SOCKETS, relayMaxSocketsPerUser: relayEnv.RELAY_MAX_SOCKETS_PER_USER,
     loadAverageAtEnd: os.loadavg().map((n) => n.toFixed(1)).join(' '),
   },
   ramp: { seconds: rampSeconds, complete: rampComplete, socketsOpen: rampOpen, refusals: rampRefusals },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDuration, parseLoadArgs } from './args.ts';
+import { healthUrl } from './relay-target.ts';
 
 describe('parseDuration', () => {
   it('reads seconds, minutes and hours', () => {
@@ -38,5 +39,51 @@ describe('parseLoadArgs', () => {
     expect(() => parseLoadArgs(['--jwt-seconds', '100', '--refresh-lead-seconds', '90'])).toThrow(/--refresh-lead-seconds/);
     expect(() => parseLoadArgs(['--relay-env', 'nonsense'])).toThrow(/--relay-env/);
     expect(() => parseLoadArgs(['--nope'])).toThrow();
+  });
+});
+
+describe('parseLoadArgs with a relay that is already running', () => {
+  it('has no relay address unless one is given', () => {
+    const a = parseLoadArgs([]);
+    expect(a.relayUrl).toBeNull();
+    expect(a.fakeHost).toBe('127.0.0.1');
+    expect(a.fakePort).toBe(0);
+  });
+
+  it('takes a secure websocket address and the place the stand-in backend listens', () => {
+    const a = parseLoadArgs(['--relay-url', 'wss://relay.example.test/v1/relay/', '--fake-listen', '0.0.0.0:9000']);
+    expect(a.relayUrl).toBe('wss://relay.example.test/v1/relay');
+    expect(a.fakeHost).toBe('0.0.0.0');
+    expect(a.fakePort).toBe(9000);
+  });
+
+  it('refuses an address that is not a websocket address', () => {
+    expect(() => parseLoadArgs(['--relay-url', 'https://relay.example.test/v1/relay'])).toThrow(/--relay-url/);
+    expect(() => parseLoadArgs(['--relay-url', 'relay.example.test'])).toThrow(/--relay-url/);
+    expect(() => parseLoadArgs(['--relay-url', 'wss://user:pw@relay.example.test/v1/relay'])).toThrow(/--relay-url/);
+    expect(() => parseLoadArgs(['--relay-url', 'wss://relay.example.test/v1/relay?x=1'])).toThrow(/--relay-url/);
+  });
+
+  it('refuses settings that only apply to a relay the script starts', () => {
+    const url = ['--relay-url', 'ws://127.0.0.1:8080/v1/relay'];
+    expect(() => parseLoadArgs([...url, '--relay-env', 'RELAY_PING_MS=5000'])).toThrow(/--relay-env/);
+    expect(() => parseLoadArgs([...url, '--port', '8080'])).toThrow(/--port/);
+    expect(() => parseLoadArgs([...url, '--gc-probe-seconds', '30'])).toThrow(/--gc-probe-seconds/);
+  });
+
+  it('keeps the stand-in backend on loopback unless a relay address is given', () => {
+    expect(() => parseLoadArgs(['--fake-listen', '0.0.0.0:9000'])).toThrow(/--fake-listen/);
+  });
+
+  it('refuses a listen address without a host and port', () => {
+    expect(() => parseLoadArgs(['--relay-url', 'ws://x.test/v1/relay', '--fake-listen', '9000'])).toThrow(/--fake-listen/);
+    expect(() => parseLoadArgs(['--relay-url', 'ws://x.test/v1/relay', '--fake-listen', 'host:99999'])).toThrow(/--fake-listen/);
+  });
+});
+
+describe('healthUrl', () => {
+  it('answers on the same host and path, over http or https to match the websocket scheme', () => {
+    expect(healthUrl('wss://relay.example.test/v1/relay')).toBe('https://relay.example.test/v1/relay/health');
+    expect(healthUrl('ws://127.0.0.1:8080/v1/relay')).toBe('http://127.0.0.1:8080/v1/relay/health');
   });
 });
