@@ -13,13 +13,12 @@ How to read it:
 | ID | What it checks | Why here | Source | Status |
 |---|---|---|---|---|
 | 071 + 059 VNC on macOS | Real login, picture, typing and clipboard against this Mac's Screen Sharing, from Electron. Then 071 can merge | Runs on this Mac; needs Screen Sharing on and a user password the owner supplies | `findings/059-vnc-in-the-main-process.md` lines 149-161; `issues/071-vnc-view-as-a-frame-viewer.md` | open |
-| 101 pairing suite | Live suite `pairing` passes on the final branches | Live harness runs here | `issues/101-phone-phase-final-integration-check.md` | open |
-| 101 full mutation, both repos | Stryker (desktop) and Muter (iOS) full runs meet 80 percent on the security parts | Native arm64 shell on this Mac | `issues/101-phone-phase-final-integration-check.md` | open |
 | 076 + 061 lock and sleep | The packaged app keeps working after screen lock and sleep; no Keychain prompt (061 step 6) | Runs here from the soak script; the owner must be at the Mac to unlock it | `findings/076-soaks.md` lines 123-139; `findings/061-keychain-gap-and-team-vaults.md` line 136 | open |
 | 031 sleep with a question open | A Claude approval left waiting while the Mac sleeps is still answerable | Real Claude plus a Mac sleep, both here | `findings/031-claude-provider-checks.md` line 215 | open |
 | 031 crash then continue | After a crash and "continue", a real model asks for the tool call again (one Haiku run so far) | Real Claude on this Mac | `findings/031-claude-provider-checks.md` line 218 | open |
 | 031 other Claude Code versions | The SDK against a Claude Code older and newer than the tested one behaves as D4 says | Install other versions beside the owner's; runs here | `findings/031-claude-provider-checks.md` line 214; README D4 | open |
 | 072 tray alerts and login | Tray alerts look right as macOS draws them; Start at login works on a signed build | Packaged signed copy runs here; login test needs a log out and in | `OVERNIGHT-2026-12-03.md` (checklist item 4) | open |
+| 101 relay local load | A kept load script for the relay, run on this Mac, with numbers recorded (the 084 spike's script was thrown away) | Runs here against a local relay | `issues/101-phone-phase-final-integration-check.md`; `findings/084-lean-relay-check.md` | open |
 | 084 relay long run | The relay holds steady for hours with no memory growth | Local relay and load script run here | `findings/084-lean-relay-check.md` line 160 | open |
 
 ## 2. iPhone or iPad simulator
@@ -27,7 +26,7 @@ How to read it:
 | ID | What it checks | Why here | Source | Status |
 |---|---|---|---|---|
 | 028 several vaults | The released-style phone app, signed in to an account whose desktop holds several personal and team vaults open: sync, leases and device slots behave; on Free, the phone taking one vault leaves the desktop's others open; findings written up for 082 | Simulator signed in to a local test account; the desktop side runs from the live harness. Never run: no findings file and no commits | `issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md` | open |
-| 101 live UI sweep | Every live UI test passes on the final iOS branch, iPhone and iPad: Pairing, Chats, Approval, HostStates, Rewind and scheduled, Columns, Push | Simulators run them; Face ID is simulated. Only the push driver is checked in (`findings/097-run/host-driver.mjs`); the other six need their drivers rebuilt | iOS repo `ConduitiOSUITests/` (each test skips without a driver); `issues/101-phone-phase-final-integration-check.md` | open |
+| 101 push on simulators | The push live UI test passes on iPhone and iPad simulators (the other six live UI suites pass) | Simulators; failing since the real-phone test changes of 2026-12-08, cause being traced | `findings/101-run/`; iOS `ConduitiOSUITests/PushLiveUITests.swift` | open, being fixed |
 
 ## 3. Real iPad (the owner's iPad Air 11-inch M3, paired over Wi-Fi)
 
@@ -99,3 +98,6 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 - 2026-12-08, this Mac: 082 full mutation. 96.01 percent; every security part 80 percent or more. `docs/MUTATION_TESTING.md`
 - 2026-12-08, this Mac: 082 real Claude. Reply, tool call with Once, and restart then continue all pass on Claude Code 2.1.340. `findings/082-run/`
 - 2026-12-08, this Mac: 082 real Codex reply (one run, free plan). Pass on Codex 0.174.0; it found the missing version note, now fixed. Tool-call and saved-chat runs held for plan limits.
+- 2026-12-09, this Mac: 101 pairing suite. 27 of 27 pass in 220 s.
+- 2026-12-09, this Mac: 101 iOS full mutation. Package 99.23 percent, app 100 percent; the one survivor noted harmless in the iOS `docs/MUTATION_TESTING.md`. Desktop covered by the 082 full run.
+- 2026-12-09, iPhone and iPad simulators: 101 live UI suites Pairing, Chats, Approval, HostStates, Rewind and scheduled, Columns all pass on both, with three app fixes (approval card names the password; iPad keyboard no longer flips Chats to two columns; a tap anywhere on an approval mode row picks it). Drivers in `findings/101-run/`.
