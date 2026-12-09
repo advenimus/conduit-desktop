@@ -318,3 +318,17 @@ describe('team sync and an entry\'s linked credential', () => {
     expect(vault.getEntry(sshId).credential_id).toBe(credId);
   });
 });
+
+describe('team sync upload order', () => {
+  it('sends a credential before an entry that links to it, whatever order they changed in', async () => {
+    const ssh = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    vault.updateEntry(ssh.id, { host: '10.0.0.2' });
+    const cred = vault.createEntry({ name: 'admin', entry_type: 'credential', username: 'root', password: 'pw' });
+    vault.updateEntry(ssh.id, { credential_id: cred.id });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(server.get('vault_entries', ssh.id)?.credential_id).toBe(cred.id);
+  });
+});

@@ -156,6 +156,10 @@ export const HOOKS: Record<string, Hooks> = {
       ctx.uow.afterCommit(() => fx.syncVaultMembership(row.team_vault_id as string, row.user_id as string, null));
     },
   },
+  vault_entries: {
+    beforeInsert: async (row, ctx) => credentialInVault(row, null, ctx),
+    beforeUpdate: async (oldRow, newRow, ctx) => credentialInVault(newRow, oldRow, ctx),
+  },
   vault_folder_permissions: {
     beforeInsert: restrictOnly,
     beforeUpdate: async (_oldRow, newRow, ctx) => restrictOnly(newRow, ctx),
@@ -182,6 +186,18 @@ export const HOOKS: Record<string, Hooks> = {
     },
   },
 };
+
+/** An entry's linked credential is an entry of the same team vault (checked when it is set or changed). */
+async function credentialInVault(row: Row, oldRow: Row | null, ctx: Ctx): Promise<Row> {
+  const credentialId = row.credential_id;
+  if (credentialId === null || credentialId === undefined) return row;
+  if (oldRow && oldRow.credential_id === credentialId && oldRow.vault_id === row.vault_id) return row;
+  const target = await ctx.uow.get(tableSpec('vault_entries'), String(credentialId));
+  if (!target || target.vault_id !== row.vault_id) {
+    throw new ApiError('23503', 'insert or update on table "vault_entries" violates foreign key constraint "vault_entries_credential_id_fkey"');
+  }
+  return row;
+}
 
 export function hooksFor(table: string): Hooks {
   return HOOKS[table] ?? {};

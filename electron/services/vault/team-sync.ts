@@ -16,6 +16,7 @@ import { encrypt, decrypt } from './crypto.js';
 import { OfflineQueue, type QueuedMutation } from './offline-queue.js';
 import type { ConduitVault, EntryType, VaultMutation } from './vault.js';
 import { isLinkFailure } from './team-upload-failure.js';
+import { type LocalRefs, uploadOrder } from './team-upload-order.js';
 import {
   marksSeen, markerOf, remoteRowAction, sameEntryContent, sameFolderContent,
   type RemoteRowAction, type RemoteRowFacts, type TeamEntryContent, type TeamFolderContent,
@@ -289,7 +290,7 @@ export class TeamSyncService {
     this.setState({ status: 'syncing' });
 
     try {
-      const items = Array.from(this.dirtySet);
+      const items = uploadOrder(Array.from(this.dirtySet), this.localRefs());
       this.dirtySet.clear();
       for (const key of items) this.inFlight.add(key);
 
@@ -1059,6 +1060,16 @@ export class TeamSyncService {
       });
     });
     return c.credential_id === cloud.credential_id;
+  }
+
+  private localRefs(): LocalRefs {
+    const vault = this.vault!;
+    const folders = new Map(vault.listFolders().map((f) => [f.id, f.parent_id]));
+    const entries = new Map(vault.listEntries().map((e) => [e.id, [e.parent_entry_id, e.credential_id] as const]));
+    return {
+      folderParent: (id) => folders.get(id) ?? null,
+      entryRefs: (id) => entries.get(id) ?? [],
+    };
   }
 
   private localEntryExists(id: string): boolean {

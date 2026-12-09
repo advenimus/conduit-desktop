@@ -46,6 +46,10 @@ export class FakeTeamServer {
         if (this.offline) return { data: null, error: NETWORK };
         if (name !== 'upsert_vault_entry_versioned') throw new Error(`unexpected rpc ${name}`);
         this.calls.push({ table: 'vault_entries', op: 'rpc', payload: a });
+        const link = a.p_credential_id;
+        if (typeof link === 'string' && this.get('vault_entries', link)?.vault_id !== a.p_vault_id) {
+          return { data: null, error: { message: 'violates foreign key constraint', code: '23503', details: null, hint: null } };
+        }
         if (this.refused.has(a.p_id as string)) {
           return { data: null, error: { message: 'not allowed to edit this vault', code: '42501', details: null, hint: null } };
         }
