@@ -1,9 +1,12 @@
 #!/bin/bash
 # 097 run tooling: the whole push check on the owner's iPhone or iPad in one command, ending with the
 # lock-screen test, which leaves the device locked. Needs it unlocked, cabled or on the Mac's network,
-# with Conduit Dev allowed to be reinstalled, and the local stack up. The test cannot reach this Mac's
-# files, so each step it asks the driver for goes as a "conduit-signal <name>" line in its xcodebuild
-# log, which this script turns into the driver's file <run>/<name>.
+# with Conduit Dev allowed to be reinstalled, Settings > Notifications > Show Previews set to Always (a
+# reinstall resets the app's own setting; with When Unlocked the lock screen hides the text), and the
+# local stack up. The test cannot reach this Mac's files, so each step it asks the driver for goes as a
+# "conduit-signal <name>" line in its xcodebuild log, which this script turns into the driver's file
+# <run>/<name>. xcodebuild waits for a locked device to be unlocked after the lock test ends, so a test
+# that has ended gets 60 s before its xcodebuild is stopped.
 # Usage: phone-check.sh [<device udid>]   (default: the owner's iPhone)
 set -u
 PHONE="${1:-00008160-000C590222800036}"
@@ -27,8 +30,12 @@ signals() {
   done
 }
 run() {
-  timeout 1500 xcodebuild test-without-building -xctestrun "$XT" -destination "id=$PHONE" -only-testing:"ConduitiOSUITests/PushLiveUITests/$1" -resultBundlePath "$D/$1.xcresult" 2>&1 | tee "$D/$1.log" | signals
-  grep -E "error:|Test Case.*(passed|failed|skipped)" "$D/$1.log" | grep -v "exit code 0 but"
+  L="$D/$1.log"
+  (until grep -qE "Test Case .*(passed|failed|skipped)" "$L" 2>/dev/null; do sleep 5; done; sleep 60; pkill -f "xcodebuild test-without-building .*PushLiveUITests/$1") &
+  local ended=$!
+  timeout 1500 xcodebuild test-without-building -xctestrun "$XT" -destination "id=$PHONE" -only-testing:"ConduitiOSUITests/PushLiveUITests/$1" -resultBundlePath "$D/$1.xcresult" 2>&1 | tee "$L" | signals
+  kill "$ended" 2>/dev/null
+  grep -E "error:|Test Case.*(passed|failed|skipped)" "$L" | grep -v "exit code 0 but"
 }
 run testPressAndHoldReadsTheQuestionOnceAnswersItAndAlwaysAskOpensTheApp
 if grep -q "testPressAndHoldReadsTheQuestion.*passed" "$D/testPressAndHoldReadsTheQuestionOnceAnswersItAndAlwaysAskOpensTheApp.log"; then
