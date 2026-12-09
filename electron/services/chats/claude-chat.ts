@@ -94,8 +94,8 @@ export class ClaudeChat implements ProviderChat {
   private line: Line = { sessionId: null, ids: new Map() };
   /** The lines of the chat's hidden parts, to switch back to. */
   private readonly hidden = new Map<string, Line>();
-  /** The session last recorded as the chat's conversation. */
-  private recorded: string | null = null;
+  /** The session and model last recorded as the chat's conversation. */
+  private recorded: { sessionId: string | null; model: string | null } = { sessionId: null, model: null };
 
   constructor(
     private readonly deps: ClaudeChatDeps,
@@ -107,7 +107,7 @@ export class ClaudeChat implements ProviderChat {
     this.line = lineOf(resume.current);
     for (const [part, line] of resume.hidden) this.hidden.set(part, lineOf(line));
     this.firstMessage = resume.firstMessage;
-    this.recorded = resume.current.sessionId;
+    this.recorded = { sessionId: resume.current.sessionId, model: this.model };
   }
 
   /** Starts the chat's Claude process with no message, so a refusal shows before the user types. */
@@ -206,6 +206,7 @@ export class ClaudeChat implements ProviderChat {
     if (!this.choices.some((c) => c.value === model)) throw new Error(NOT_OFFERED);
     await this.process?.query.setModel(model);
     this.model = model;
+    this.recordConversation();
     this.emit({ type: 'model', current: model, choices: this.choices });
   }
 
@@ -317,12 +318,13 @@ export class ClaudeChat implements ProviderChat {
     }
   }
 
-  /** Records the session the agent remembers now as the chat's conversation, when it changed, so a saved chat continues on it. */
+  /** Records the session the agent remembers now and its model as the chat's conversation, when either changed, so a saved chat continues on them. */
   private recordConversation(): void {
-    const sessionId = this.line.sessionId;
-    if (sessionId === null || sessionId === this.recorded) return;
-    this.recorded = sessionId;
-    this.emit({ type: 'conversation', id: sessionId, model: this.model });
+    const { sessionId } = this.line;
+    const { model } = this;
+    if (sessionId === null || (sessionId === this.recorded.sessionId && model === this.recorded.model)) return;
+    this.recorded = { sessionId, model };
+    this.emit({ type: 'conversation', id: sessionId, model });
   }
 
   private finish(message: string | undefined): void {

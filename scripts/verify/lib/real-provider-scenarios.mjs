@@ -16,12 +16,12 @@ const PASSWORD = 'verify-real-providers-password-1';
 const REPLY_MS = 180_000;
 const MAX_QUESTIONS = 4;
 
-const CHAT = '[data-cv-chat]';
+export const CHAT = '[data-cv-chat]';
 const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
-const QUESTION_CARD = `${CHAT} [data-cv-chat-question]`;
-const MODE = `${CHAT} select[aria-label="Approval mode"]`;
-const VERSION_NOTE = /is newer than the version Conduit was tested with/;
+export const QUESTION_CARD = `${CHAT} [data-cv-chat-question]`;
+export const MODE = `${CHAT} select[aria-label="Approval mode"]`;
+export const VERSION_NOTE = /is newer than the version Conduit was tested with/;
 
 const PROVIDERS = {
   claude: {
@@ -48,8 +48,20 @@ const PROVIDERS = {
   },
 };
 
-/** The installed program's full path, looked up as the app does: PATH, then the installers' folders. */
+/** Names another copy of the program to run instead of the installed one, for example an older version. */
+const CHOSEN = { claude: 'CONDUIT_VERIFY_CLAUDE', codex: 'CONDUIT_VERIFY_CODEX' };
+
+/**
+ * The chosen copy (CONDUIT_VERIFY_CLAUDE or CONDUIT_VERIFY_CODEX), else the installed program's full
+ * path, looked up as the app does: PATH, then the installers' folders. The device gets the folder of
+ * the copy first on its PATH, so the app finds the same one.
+ */
 function findReal(program) {
+  const chosen = process.env[CHOSEN[program]];
+  if (chosen) {
+    fs.accessSync(chosen, fs.constants.X_OK);
+    return path.resolve(chosen);
+  }
   const home = os.homedir();
   const known = { claude: ['.local/bin', '.claude/local', '.npm-global/bin'], codex: ['.local/bin', '.npm-global/bin', '.cargo/bin'] }[program];
   const folders = [...(process.env.PATH ?? '').split(':').filter(Boolean), ...known.map((d) => path.join(home, d)), '/opt/homebrew/bin', '/usr/local/bin'];
@@ -66,7 +78,7 @@ function findReal(program) {
 }
 
 /** The real program, signed in, or a failure that says what the owner must do. */
-function realProgram(ctx, program) {
+export function realProgram(ctx, program) {
   const p = PROVIDERS[program];
   const file = findReal(program);
   if (!file) throw new CheckError(`Check failed: ${p.name} is not installed on this computer`);
@@ -106,11 +118,11 @@ function removeProviderLeftovers(ctx, device) {
   });
 }
 
-function realEnv(file) {
+export function realEnv(file) {
   return { CV_REAL_PROVIDER_HOME: os.homedir(), PATH: `${path.dirname(file)}:${process.env.PATH ?? ''}` };
 }
 
-async function launchOnReal(ctx, name, env) {
+export async function launchOnReal(ctx, name, env) {
   const device = await ctx.launchDevice(name, { env });
   const on = await ctx.ui.mainEval(
     device,
@@ -124,7 +136,7 @@ async function launchOnReal(ctx, name, env) {
 }
 
 /** A device on the real program with a vault open, the Chat tab shown and the provider picked. */
-async function openRealChat(ctx, name, program) {
+export async function openRealChat(ctx, name, program) {
   const file = realProgram(ctx, program);
   const env = realEnv(file);
   const device = await launchOnReal(ctx, name, env);
@@ -136,7 +148,7 @@ async function openRealChat(ctx, name, program) {
   return { device, file, env };
 }
 
-function chatState(device) {
+export function chatState(device) {
   return device.page.evaluate((chat) => {
     const root = document.querySelector(chat);
     if (!root) return null;
@@ -164,13 +176,13 @@ function recordChatEvents(ctx, device) {
   }, undefined, { label: 'record the chat events' });
 }
 
-async function send(ctx, device, text) {
+export async function send(ctx, device, text) {
   await ctx.ui.typeInto(device, MESSAGE_BOX, text);
   await ctx.ui.clickSelector(device, SEND);
 }
 
 /** Waits for reply number `replies`; each question asked on the way is answered Once. Returns the questions. */
-async function replyAnsweringOnce(ctx, device, replies) {
+export async function replyAnsweringOnce(ctx, device, replies) {
   const questions = [];
   await ctx.ui.waitFor(async () => {
     const s = await chatState(device);
@@ -185,12 +197,12 @@ async function replyAnsweringOnce(ctx, device, replies) {
   return questions;
 }
 
-function checkNoErrorNotes(ctx, state) {
+export function checkNoErrorNotes(ctx, state) {
   const other = state.notes.filter((n) => !VERSION_NOTE.test(n));
   ctx.checkEqual(other, [], 'no error or note in the chat, other than the newer-version note');
 }
 
-async function checkRealStarts(ctx, device, program, file) {
+export async function checkRealStarts(ctx, device, program, file) {
   const starts = (await ctx.ui.mainEval(device, () => globalThis.__cvProviderSpawns, undefined, { label: 'read provider starts' })) ?? [];
   const chats = starts.filter((s) => s.program === program && PROVIDERS[program].chatStart(s));
   ctx.check(chats.length >= 1 && chats.every((s) => s.realHome === true && s.command === file), `the chat ran the real ${PROVIDERS[program].name} at ${file}: ${JSON.stringify(chats.map((s) => s.command))}`);

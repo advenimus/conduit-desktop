@@ -2,6 +2,7 @@
 // Every scenario here uses the owner's own sign-in and a little of their plan, so the suite runs only
 // when named (`node scripts/verify/run.mjs real-providers`), never as part of `all`.
 
+import { realCrashThenContinue, realSuspendedQuestion, realVersionRule } from '../lib/real-provider-claude-scenarios.mjs';
 import { realReplyStreams, realSavedAndReopens, realToolCallAsks } from '../lib/real-provider-scenarios.mjs';
 
 const scenarios = [
@@ -25,6 +26,25 @@ const scenarios = [
     title: `A chat on the real ${name} is saved, back after a restart, and Continue carries it on`,
     needsBackend: false,
     run: (ctx) => realSavedAndReopens(ctx, program, saved),
+  },
+]).concat([
+  {
+    id: 'claude-crash-continue',
+    title: 'Conduit is killed while a real Claude chat waits on a question; after Continue the agent calls again and it runs',
+    needsBackend: false,
+    run: (ctx) => realCrashThenContinue(ctx, 'rp7'),
+  },
+  {
+    id: 'claude-version',
+    title: 'A Claude Code older than the tested one starts no chat; a newer one starts with a note shown once',
+    needsBackend: false,
+    run: (ctx) => realVersionRule(ctx, 'rp8'),
+  },
+  {
+    id: 'claude-suspended-question',
+    title: 'A question waits while the real Claude process is stopped and resumed, and runs after',
+    needsBackend: false,
+    run: (ctx) => realSuspendedQuestion(ctx, 'rp9'),
   },
 ]);
 

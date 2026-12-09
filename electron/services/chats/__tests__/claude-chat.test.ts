@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
 import type { ChatEvent } from '../chat-events.js';
+import { resumePoint } from '../chat-record.js';
 import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
 import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval } from '../chat-tool-approval.js';
@@ -441,6 +442,16 @@ describe('a Claude chat across a restart', () => {
     await settle();
     expect(events.filter((e) => e.type === 'conversation')).toEqual([{ type: 'conversation', id: 's-1', model: 'haiku' }]);
     expect(events.findIndex((e) => e.type === 'conversation')).toBeLessThan(events.findIndex((e) => e.type === 'text_delta'));
+  });
+
+  it('continues a saved chat on the model last chosen in it, not the one it started on', async () => {
+    const fake = fakeQuery({}, [{ value: 'haiku', displayName: 'Haiku', description: 'Fastest' }]);
+    const { chat, events } = chatWith(fake);
+    await chat.send('one');
+    fake.emit(result);
+    await settle();
+    await chat.setModel('haiku');
+    expect(resumePoint(events)).toEqual({ conversationId: 's-1', model: 'haiku' });
   });
 
   it('opens a saved session on its own, with the same options, and takes the next message there', async () => {
