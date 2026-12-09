@@ -16,8 +16,6 @@ How to read it:
 | 076 + 061 lock and sleep | The packaged app keeps working after screen lock and sleep; no Keychain prompt (061 step 6) | Runs here from the soak script; the owner must be at the Mac to unlock it | `findings/076-soaks.md` lines 123-139; `findings/061-keychain-gap-and-team-vaults.md` line 136 | open |
 | 031 sleep with a question open | A Claude approval left waiting while the Mac sleeps is still answerable (a frozen-process stand-in passed 2026-12-09; it does not cover the app freezing, network drops or sign-in expiry) | Real Claude plus a real Mac sleep, with the owner at the Mac | `findings/031-claude-provider-checks.md` line 215 | open |
 | 072 tray alerts and login | Tray alerts look right as macOS draws them; Start at login works on a signed build | Packaged signed copy runs here; login test needs a log out and in | `OVERNIGHT-2026-12-03.md` (checklist item 4) | open |
-| 101 relay local load | A kept load script for the relay, run on this Mac, with numbers recorded (the 084 spike's script was thrown away) | Runs here against a local relay | `issues/101-phone-phase-final-integration-check.md`; `findings/084-lean-relay-check.md` | open |
-| 084 relay long run | The relay holds steady for hours with no memory growth | Local relay and load script run here | `findings/084-lean-relay-check.md` line 160 | open |
 
 ## 2. iPhone or iPad simulator
 
@@ -105,3 +103,4 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 - 2026-12-09, iPhone simulator + live harness: iOS team vaults keep linked credentials, TOTP secrets, icons and colors; a team folder deleted on the phone empties to the root on the desktop. `findings/teamlink-run/` 11 of 11.
 - 2026-12-09, iPhone SE and iPad simulators: take-over and other vault sheets keep their buttons on screen at large text; several-vaults team run passes on iPhone SE.
 - 2026-12-09, this Mac, real Claude Code: 031 crash then continue 3 of 3; versions behave as D4 says; the Claude floor is now the stable channel 2.1.332 after real runs on it. Fixed: a model picked mid-chat is kept on Continue; a refused first message leaves a new chat, not "Ready", and offers no terminal chat. `findings/031-extras-2026-12-09.md`
+- 2026-12-09, this Mac: relay load script kept (`relay/scripts/load.ts`). 10 minutes at 1,000 pairs: 0 lost, p99 1.8 ms, 168 MiB. 2 hours at 500 pairs with reconnects and refreshes: 39.6M frames, 0 lost, no heap growth. Fixed: health read an idle loop as 20 ms of lag. `findings/relay-load-2026-12-09.md`.
