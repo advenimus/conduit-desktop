@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 // 097 run tooling (not shipped): a real desktop host for PushLiveUITests in the iOS repo, run with the
 // live harness of this worktree (the host needs the lookup lane and pushes). Starts a pro test user and
-// a host on the relay at ws://127.0.0.1:8097/v1/relay, writes the handoff, then runs a fixed story:
-//   1. once the phone paired (a simulator's test writes <dir>/paired; a phone registering for pushes
-//      says it), an outside program asks; once the relay's lookups go quiet, the host answers it
-//   2. 100 s later a second question, which the test answers with Once under the notification
-//   3. 90 s after that, an always-ask question (a reveal), which only opens the chat
-//   4. one more question for the locked phone's press and hold once <dir>/locked exists (a simulator's
-//      test writes it and waits for <dir>/lock-sent; for a phone, phone-check.sh once the lock test
-//      started), answered at the host once the locked look was done
-//   On a simulator, 2 and 3 wait instead for the test to ask for them (<dir>/want-second and
-//   <dir>/want-always), and each "answered" push waits for <dir>/want-<step>-answered; <dir>/<name>-sent
-//   says a push went. A push that lands while a look is open goes into that look and never into
-//   Notification Centre's list, so the test asks only while no look is open.
-// On a simulator each push goes by simctl and Face ID matches while <dir>/face exists; on a phone the
-// host's own pushes go through the local server and APNs, and the handoff is written as the
-// TEST_RUNNER_ variables in <dir>/phone.env. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
+// a host on the relay at ws://127.0.0.1:8097/v1/relay, writes the handoff, then runs a fixed story, each
+// step once the test asks for it with a file in <dir>:
+//   1. once the phone paired (<dir>/paired; on a phone also registered for pushes), an outside program
+//      asks; the host answers it on <dir>/want-first-answered, once the test's look is done
+//   2. on <dir>/want-second a second question, which the test answers with Once under the notification
+//   3. on <dir>/want-always an always-ask question (a reveal), which only opens the chat
+//   4. on <dir>/locked one more question for the locked phone's press and hold, answered at the host on
+//      <dir>/want-lock-answered
+//   A push that lands while a look is open goes into that look and never into Notification Centre's
+//   list, so the test asks only while no look is open. A simulator's test writes the files itself; a
+//   phone's test cannot reach this Mac, so phone-check.sh writes them from its xcodebuild log.
+// On a simulator each push goes by simctl, each "answered" one on <dir>/want-<step>-answered,
+// <dir>/<name>-sent says a push went, and Face ID matches while <dir>/face exists. On a phone the host's
+// own pushes go through the local server and APNs, and the handoff is written as the TEST_RUNNER_
+// variables in <dir>/phone.env. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -98,27 +98,15 @@ if (!simulator) {
     fs.writeFileSync(file('phone-code'), 'phone');
   })().catch((e) => log(`no code shown: ${e.message}`));
 }
+/** A phone's first question waits until it registered for pushes too, or its push would go nowhere. */
 const phoneRegistered = async () => (await rows('pairing_push', { user_id: user.id })).length > 0;
-// The test may press more than once before the look opens, so the first question is answered at the
-// host only once the lookups have gone quiet for a while after the first.
-const LOOKUPS_QUIET_MS = 15_000;
-const lookups = { count: 0, changedAt: 0 };
-const lookupsQuiet = () => {
-  const count = fs.existsSync(file('relay.log')) ? fs.readFileSync(file('relay.log'), 'utf8').split('"role":"lookup"').length - 1 : 0;
-  if (count !== lookups.count) Object.assign(lookups, { count, changedAt: Date.now() });
-  return lookups.count > 0 && Date.now() - lookups.changedAt >= LOOKUPS_QUIET_MS;
-};
-/** After the first question: a second one for Once from the phone, then an always-ask one, then one for the locked phone. */
-const NEXT_QUESTION_MS = 100_000;
-const ALWAYS_ASK_AFTER_MS = 90_000;
-/** A phone's test cannot reach this Mac's files, so there the next question goes on a timer. */
-const due = (name, since, afterMs) => (simulator ? fs.existsSync(file(`want-${name}`)) : Date.now() - since >= afterMs);
+const wanted = (name) => fs.existsSync(file(`want-${name}`));
 const sent = (name) => simulator && fs.writeFileSync(file(`${name}-sent`), '');
 const answeredPushes = new Map();
 const pushAnswered = (name, q) => simulator && answeredPushes.set(name, q.request_id);
 function sendWantedPushes() {
   for (const [name, requestId] of answeredPushes) {
-    if (!fs.existsSync(file(`want-${name}`))) continue;
+    if (!wanted(name)) continue;
     simPush('answered', requestId);
     sent(name);
     answeredPushes.delete(name);
@@ -138,7 +126,6 @@ const shell = () => agent.client.callTool({ name: 'local_shell_create', argument
 const waiting = async (q) => (await pendingQuestions(device)).some((x) => x.request_id === q.request_id);
 
 for (;;) {
-  if (!simulator && !fs.existsSync(file('paired')) && done.has('code') && (await phoneRegistered())) fs.writeFileSync(file('paired'), '');
   if (simulator && fs.existsSync(file('face'))) {
     try {
       execFileSync('xcrun', ['simctl', 'spawn', simulator, 'notifyutil', '-p', 'com.apple.BiometricKit_Sim.pearl.match']);
@@ -153,14 +140,14 @@ for (;;) {
     await cancelSettings(device);
     log('paired at the host');
   }
-  if (!step.first && fs.existsSync(file('paired'))) step.first = await ask(shell);
-  if (step.first && !step.firstAnsweredAt && lookupsQuiet()) {
+  if (!step.first && fs.existsSync(file('paired')) && (simulator || (done.has('code') && (await phoneRegistered())))) step.first = await ask(shell);
+  if (step.first && !step.firstAnsweredAt && wanted('first-answered')) {
     await ctx.ui.invoke(device, 'approval_respond', { request_id: step.first.request_id, choice: 'deny' });
     step.firstAnsweredAt = Date.now();
     log('answered the first question at the host');
     pushAnswered('first-answered', step.first);
   }
-  if (step.firstAnsweredAt && !step.second && due('second', step.firstAnsweredAt, NEXT_QUESTION_MS)) {
+  if (step.firstAnsweredAt && !step.second && wanted('second')) {
     step.second = await ask(shell);
     sent('second');
   }
@@ -171,7 +158,7 @@ for (;;) {
     log(`the second question was answered from the phone (action log: ${fromPhone.join(', ') || 'none read'})`);
     pushAnswered('second-answered', step.second);
   }
-  if (step.secondAnsweredAt && !step.always && due('always', step.secondAnsweredAt, ALWAYS_ASK_AFTER_MS)) {
+  if (step.secondAnsweredAt && !step.always && wanted('always')) {
     const cred = await ctx.flows.addEntry(device, { name: 'push 097 login', entry_type: 'credential', host: null, port: null, username: 'admin', password: 'push-097-not-a-secret' });
     step.always = await ask(() => agent.callToolRaw('credential_read', { credential_id: cred.id, reveal: true, purpose: 'push 097 always-ask' }));
     step.alwaysAt = Date.now();
@@ -181,10 +168,8 @@ for (;;) {
   if (lockDue && !step.lock) {
     step.lock = await ask(shell);
     sent('lock');
-    lookupsQuiet();
-    step.lookupsAtLock = lookups.count;
   }
-  if (step.lock && !step.lockAnswered && lookupsQuiet() && lookups.count > step.lookupsAtLock) {
+  if (step.lock && !step.lockAnswered && wanted('lock-answered')) {
     step.lockAnswered = true;
     await ctx.ui.invoke(device, 'approval_respond', { request_id: step.lock.request_id, choice: 'deny' });
     log('answered the locked phone\'s question at the host');

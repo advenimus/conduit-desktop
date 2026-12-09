@@ -1,9 +1,10 @@
 #!/bin/bash
-# 097 run tooling: the whole push check on the owner's iPhone in one command, ending with the
-# lock-screen test, which leaves the phone locked. Needs the phone unlocked, cabled, with Conduit Dev
-# allowed to be reinstalled, and the local stack up. The driver's fourth question, asked once the lock
-# test has started, is the push that wakes the locked phone.
-# Usage: phone-check.sh [<phone udid>]   (default: the owner's iPhone)
+# 097 run tooling: the whole push check on the owner's iPhone or iPad in one command, ending with the
+# lock-screen test, which leaves the device locked. Needs it unlocked, cabled or on the Mac's network,
+# with Conduit Dev allowed to be reinstalled, and the local stack up. The test cannot reach this Mac's
+# files, so each step it asks the driver for goes as a "conduit-signal <name>" line in its xcodebuild
+# log, which this script turns into the driver's file <run>/<name>.
+# Usage: phone-check.sh [<device udid>]   (default: the owner's iPhone)
 set -u
 PHONE="${1:-00008160-000C590222800036}"
 P="$(cd "$(dirname "$0")" && pwd)"
@@ -18,16 +19,21 @@ xcrun devicectl device uninstall app --device "$PHONE" com.conduitapp.ios.dev >/
 "$P/bring-up.sh" "$D/run" phone | tail -1
 set -a; . "$D/run/phone.env"; set +a
 XT=$(ls "$DD"/Build/Products/*.xctestrun | grep -v UnitTests | head -1)
-run() { timeout 1500 xcodebuild test-without-building -xctestrun "$XT" -destination "id=$PHONE" -only-testing:"ConduitiOSUITests/PushLiveUITests/$1" -resultBundlePath "$D/$1.xcresult" > "$D/$1.log" 2>&1; grep -E "error:|Test Case.*(passed|failed|skipped)" "$D/$1.log" | grep -v "exit code 0 but"; }
+signals() {
+  while IFS= read -r line; do
+    case "$line" in *"conduit-signal "*) ;; *) continue ;; esac
+    name="${line##*conduit-signal }"; name="${name%%[!a-z0-9-]*}"
+    [ -n "$name" ] && touch "$D/run/$name" && echo "$(date -u +%H:%M:%S) $name" >> "$D/run/signals.log"
+  done
+}
+run() {
+  timeout 1500 xcodebuild test-without-building -xctestrun "$XT" -destination "id=$PHONE" -only-testing:"ConduitiOSUITests/PushLiveUITests/$1" -resultBundlePath "$D/$1.xcresult" 2>&1 | tee "$D/$1.log" | signals
+  grep -E "error:|Test Case.*(passed|failed|skipped)" "$D/$1.log" | grep -v "exit code 0 but"
+}
 run testPressAndHoldReadsTheQuestionOnceAnswersItAndAlwaysAskOpensTheApp
 if grep -q "testPressAndHoldReadsTheQuestion.*passed" "$D/testPressAndHoldReadsTheQuestionOnceAnswersItAndAlwaysAskOpensTheApp.log"; then
   export TEST_RUNNER_CONDUIT_PUSH_LOCK=1
-  # Xcode can take many minutes to start a run, so the host asks only once the lock test is under way.
-  L="$D/testZOnTheLockScreenPressAndHoldStillAsksTheHost.log"
-  (until grep -q "testZOnTheLockScreenPressAndHoldStillAsksTheHost]' started" "$L" 2>/dev/null; do sleep 2; done; sleep 20; touch "$D/run/locked") &
-  WATCH=$!
   run testZOnTheLockScreenPressAndHoldStillAsksTheHost
-  kill "$WATCH" 2>/dev/null
 else
   echo "the main test failed: the lock-screen test was not run"
 fi
