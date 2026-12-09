@@ -86,6 +86,8 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 
 ## Notes
 
+- Gaps noted, not built: iOS has no credential picker; iOS team vaults do not refresh while open; on iPhone SE with a synced vault, Switch Vault and Lock Vault sit on page 2 of the vault menu; team entries left under folders deleted before 2026-12-09 stay live on the server (needs an owner-approved cleanup).
+
 - 061 steps 1 to 5 are not listed. Ticket 102 answered them on a Developer ID build (the helper cannot read the app's Keychain item), so only step 6 stays, and it sits with 076 above.
 - 028 ran on 2026-12-09 (see Done since). 083, 001 and 090 are built.
 - 071 is built on `build/071-vnc-frame-viewer` and not merged. It waits on the two VNC rows (macOS in section 1, Windows in section 5).
@@ -101,3 +103,6 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 - 2026-12-09, iPhone and iPad simulators: 101 live UI suites Pairing, Chats, Approval, HostStates, Rewind and scheduled, Columns all pass on both, with three app fixes (approval card names the password; iPad keyboard no longer flips Chats to two columns; a tap anywhere on an approval mode row picks it). Drivers in `findings/101-run/`.
 - 2026-12-09, iPhone simulator + live harness: 028 several vaults. Released iOS 1.2.1 and the integration branch both pass Pro 11/11, Free 14/14, Team 13/13; no iOS fix needed. It found a desktop team-sync delay for edits from the same account's other devices (fix in progress) and a take-over sheet whose buttons sit below the fold on iPhone (fix in progress). `findings/028-ios-with-several-vaults.md`
 - 2026-12-09, iPhone and iPad simulators: 101 push suite, both tests with the lock test on, 2 of 2 runs each. Cause of the earlier failure: a push that lands while a notification's look is open goes into that look and never into the list; the simulator driver now waits for the test before each push.
+- 2026-12-09, this Mac + live harness: team vault sync. Edits from the same account's other devices now arrive in about 2.5 s; offline edits survive a quit; folder deletes, linked credentials and deletes from other devices sync; resilience suite 7 of 7.
+- 2026-12-09, iPhone simulator + live harness: iOS team vaults keep linked credentials, TOTP secrets, icons and colors; a team folder deleted on the phone empties to the root on the desktop. `findings/teamlink-run/` 11 of 11.
+- 2026-12-09, iPhone SE and iPad simulators: take-over and other vault sheets keep their buttons on screen at large text; several-vaults team run passes on iPhone SE.
