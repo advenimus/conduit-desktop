@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAG_RESOLUTION_MS, lagPastResolutionMs } from '../event-loop-lag';
+import { LAG_RESOLUTION_MS, lagPastResolutionMs } from '../event-loop-lag.ts';
 
 const ns = (ms: number) => ms * 1e6;
 

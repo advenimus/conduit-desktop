@@ -2,7 +2,7 @@ import http, { STATUS_CODES } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Socket } from 'node:net';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { LAG_RESOLUTION_MS, lagPastResolutionMs } from './event-loop-lag';
+import { LAG_RESOLUTION_MS, lagPastResolutionMs } from './event-loop-lag.ts';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { createAccessCache } from './access-cache.ts';
 import { createGate, type Admission } from './admission.ts';
