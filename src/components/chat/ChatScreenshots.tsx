@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, IconSlot } from "../ui";
+import { toolDisplayName } from "../../lib/toolName";
 import type { AgentBlock, ChatImage } from "../../lib/chatEvents";
 
 export const SCREENSHOTS_NOTICE =
@@ -8,10 +9,6 @@ export const SCREENSHOTS_NOTICE =
 const NOTICE_SEEN_KEY = "conduit.chat.screenshotsNoticeSeen";
 
 const REMOVED_TEXT = { expired: "Screenshot removed after 30 days", gone: "Screenshot no longer kept" } as const;
-
-function toolLabel(name: string): string {
-  return name.replace(/^mcp__[^_]+__/, "");
-}
 
 function noticeSeen(): boolean {
   try {
@@ -61,7 +58,7 @@ function Screenshot({ image, tool }: { image: ChatImage; tool: string }) {
 /** The pictures a tool call returned; `withNotice` marks the chat's first, which carries the one-time note. */
 export default function ChatScreenshots({ block, withNotice }: { block: Extract<AgentBlock, { kind: "tool" }>; withNotice: boolean }) {
   if (!block.images || block.images.length === 0) return null;
-  const tool = toolLabel(block.name);
+  const tool = toolDisplayName(block.name);
   return (
     <div className="flex flex-col gap-1.5">
       {block.images.map((image, i) => <Screenshot key={i} image={image} tool={tool} />)}
