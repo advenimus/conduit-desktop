@@ -50,6 +50,9 @@ async function finish(code) {
   process.exit(code);
 }
 installSignalHandlers(run, () => finish(1));
+// A story's late callback that throws must still stop the relay and the hosts, not leave them running.
+process.on('uncaughtException', (e) => { log(`driver failed: ${e.stack ?? e.message}`); void finish(1); });
+process.on('unhandledRejection', (e) => { log(`driver failed: ${e?.stack ?? e}`); void finish(1); });
 run.onCleanup('delete test users', deleteTestUsers);
 
 function simctl(...args) {
