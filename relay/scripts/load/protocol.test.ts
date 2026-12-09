@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { FRAME_HANDSHAKE_ONE, FRAME_TRANSPORT, buildFrame, readFrame } from './protocol.ts';
 

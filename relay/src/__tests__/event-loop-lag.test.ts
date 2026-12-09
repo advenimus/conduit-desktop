@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { LAG_RESOLUTION_MS, lagPastResolutionMs } from '../event-loop-lag.ts';
 

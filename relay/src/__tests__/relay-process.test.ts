@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { spawn, spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
