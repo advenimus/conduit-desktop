@@ -123,8 +123,8 @@ The new load flag (below) was aimed at the real image over TLS: a Node TLS termi
 
 | Run (container limit 256 MB) | Sockets | RSS MiB | `RssAnon` MiB | Lost | p95 ms |
 |---|---|---|---|---|---|
-| JS image, 60 s | 500 | 83 to 89 (median 86) | 33 (cgroup sample) | 0 | 1.3 |
-| `.ts` image, 60 s | 500 | 98 first, then 67 to 73 (median 70.5) | 35 (cgroup sample) | 0 | not read |
+| JS image, 60 s | 500 | 83 to 89 (median 86) | 33 (cgroup sample) | 0 | 2.0 |
+| `.ts` image, 60 s | 500 | 98 first, then 67 to 73 (median 70.5) | 35 (cgroup sample) | 0 | 6.5 (the machine was busier) |
 | **JS image, 45 s steady** | **2,000 (1,000 streams, 11,200 frames a second)** | **98 to 103 (median 100)** | **43** | **0** | **3.1** (p99 4.0, max 212 with a Node proxy on the same busy Mac) |
 
 - RSS in a container includes about 55 MiB of file-backed pages of the Node binary that the kernel drops under pressure (seen: the `.ts` container's RSS fell from 98 to 70 within 15 s of load starting, and a held-idle container fell to 37 to 47 when the VM reclaimed pages). Memory against the limit is therefore best read as `RssAnon` plus a share of that: 43 MiB private and 65.5 MiB in the cgroup at 1,000 streams. The two images are within the noise of each other under load (33 vs 35 MiB private at 500 sockets, single samples): the 8.5 MiB stripper cost is a fixed offset, not a per-socket one.
