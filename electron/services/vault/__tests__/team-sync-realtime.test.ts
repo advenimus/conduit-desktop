@@ -175,6 +175,50 @@ describe('team sync Realtime rows from the same account', () => {
     expect(vault.getEntry(entry.id).host).toBe('10.0.0.9');
   });
 
+  it('keeps an edit made after an upload was sent when that upload comes back, then uploads the edit', async () => {
+    const entry = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    let release!: () => void;
+    db.rpc.mockImplementationOnce(async () => {
+      await new Promise<void>((r) => { release = r; });
+      return { data: [{ success: true, current_version: 3 }], error: null };
+    });
+
+    vault.updateEntry(entry.id, { host: '10.0.0.2' });
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(db.rpc.mock.calls.at(-1)![1].p_host).toBe('10.0.0.2');
+    vault.updateEntry(entry.id, { host: '10.0.0.3' });
+    const echo = cloudEntry(entry.id, { host: '10.0.0.2' });
+    release();
+    await settle();
+    push('vault_entries', echo);
+    await settle();
+    expect(vault.getEntry(entry.id).host).toBe('10.0.0.3');
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(db.rpc.mock.calls.at(-1)![1].p_host).toBe('10.0.0.3');
+  });
+
+  it('ends on the last write the server took when an older write of its own comes back late, without uploading', async () => {
+    const entry = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vault.updateEntry(entry.id, { host: '10.0.0.2' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const first = cloudEntry(entry.id);
+    vault.updateEntry(entry.id, { host: '10.0.0.3' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const second = cloudEntry(entry.id);
+    const uploads = db.rpc.mock.calls.length;
+
+    push('vault_entries', first);
+    await settle();
+    push('vault_entries', second);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(vault.getEntry(entry.id).host).toBe('10.0.0.3');
+    expect(db.rpc.mock.calls.length).toBe(uploads);
+  });
+
   it('does not bring back an entry deleted here while the delete waits to upload', async () => {
     const entry = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
     await vi.advanceTimersByTimeAsync(5_000);

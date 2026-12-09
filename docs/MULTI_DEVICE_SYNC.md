@@ -6,7 +6,7 @@ Status: final spec, 2026-09-25. It merges the synthesized design with the red-te
 
 **Backend note (October 2026).** The SQL in `supabase/migrations/` that this spec describes was ported to TypeScript in `appwrite/src/api/` (`rpc/sessions.ts`, `policies.ts`, `triggers.ts`, `storage.ts`), and the Supabase project is retired after the cutover. Read the SQL and Supabase details below as history; how the server works and deploys now is in `docs/APPWRITE.md`.
 
-**Scope.** Personal `.conduit` vaults on desktop (Electron, better-sqlite3) and iOS (GRDB). Team vaults keep their Supabase team sync and do not change. Removing the MCP quota is a separate change (section 8.3).
+**Scope.** Personal `.conduit` vaults on desktop (Electron, better-sqlite3) and iOS (GRDB). Team vaults keep their Supabase team sync and do not change. Team sync applies each live row in the order it arrives, whichever account or device wrote it, except a row equal to the local copy (a device's own write coming back) or one whose item has a local change still waiting to upload, which that upload replaces on the server. Removing the MCP quota is a separate change (section 8.3).
 
 **Path roots used in citations.**
 - `DESK` = this repository (conduit-desktop)
