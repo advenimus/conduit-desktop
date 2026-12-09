@@ -1,0 +1,101 @@
+# Tests still to run
+
+Private plan. One list of every test or hands-on check in the build plan that is not done yet, and the cheapest place that truly proves it. Updated 2026-12-08.
+
+How to read it:
+
+- Source paths are relative to this folder (`build/`). "iOS repo" means `/Users/chris/orca/workspaces/conduit-iOS-private/headless-remote`.
+- Status starts as "open". Move a row to "Done since" when it passes, with the date and where it ran.
+- A real device is only listed where a simulator cannot prove the fact.
+
+## 1. Mac alone (unit, live suite, packaged build on this Mac)
+
+| ID | What it checks | Why here | Source | Status |
+|---|---|---|---|---|
+| 071 + 059 VNC on macOS | Real login, picture, typing and clipboard against this Mac's Screen Sharing, from Electron. Then 071 can merge | Runs on this Mac; needs Screen Sharing on and a user password the owner supplies | `findings/059-vnc-in-the-main-process.md` lines 149-161; `issues/071-vnc-view-as-a-frame-viewer.md` | open |
+| 082 full verify | The whole `npm run verify` passes | Live harness runs here; the README says run it for the final check | `issues/082-desktop-final-integration-check.md` | open |
+| 082 full mutation | Full security-config mutation run reaches 80 percent | Needs a native arm64 shell on this Mac | `issues/082-desktop-final-integration-check.md` | open |
+| 082 real Claude | A few real chats with Claude Code on the signed-in test Mac | Claude Code is already signed in here (findings 031) | `issues/082-desktop-final-integration-check.md`; `findings/031-claude-provider-checks.md` line 17 | open |
+| 101 pairing suite | Live suite `pairing` passes on the final branches | Live harness runs here | `issues/101-phone-phase-final-integration-check.md` | open |
+| 101 full mutation, both repos | Stryker (desktop) and Muter (iOS) full runs meet 80 percent on the security parts | Native arm64 shell on this Mac | `issues/101-phone-phase-final-integration-check.md` | open |
+| 076 + 061 lock and sleep | The packaged app keeps working after screen lock and sleep; no Keychain prompt (061 step 6) | Runs here from the soak script; the owner must be at the Mac to unlock it | `findings/076-soaks.md` lines 123-139; `findings/061-keychain-gap-and-team-vaults.md` line 136 | open |
+| 031 sleep with a question open | A Claude approval left waiting while the Mac sleeps is still answerable | Real Claude plus a Mac sleep, both here | `findings/031-claude-provider-checks.md` line 215 | open |
+| 031 crash then continue | After a crash and "continue", a real model asks for the tool call again (one Haiku run so far) | Real Claude on this Mac | `findings/031-claude-provider-checks.md` line 218 | open |
+| 031 other Claude Code versions | The SDK against a Claude Code older and newer than the tested one behaves as D4 says | Install other versions beside the owner's; runs here | `findings/031-claude-provider-checks.md` line 214; README D4 | open |
+| 072 tray alerts and login | Tray alerts look right as macOS draws them; Start at login works on a signed build | Packaged signed copy runs here; login test needs a log out and in | `OVERNIGHT-2026-12-03.md` (checklist item 4) | open |
+| 084 relay long run | The relay holds steady for hours with no memory growth | Local relay and load script run here | `findings/084-lean-relay-check.md` line 160 | open |
+
+## 2. iPhone or iPad simulator
+
+| ID | What it checks | Why here | Source | Status |
+|---|---|---|---|---|
+| 028 several vaults | The released-style phone app, signed in to an account whose desktop holds several personal and team vaults open: sync, leases and device slots behave; on Free, the phone taking one vault leaves the desktop's others open; findings written up for 082 | Simulator signed in to a local test account; the desktop side runs from the live harness. Never run: no findings file and no commits | `issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md` | open |
+| 101 live UI sweep | Every live UI test passes on the final iOS branch, iPhone and iPad: Pairing, Chats, Approval, HostStates, Rewind and scheduled, Columns, Push | Simulators run them; Face ID is simulated. Only the push driver is checked in (`findings/097-run/host-driver.mjs`); the other six need their drivers rebuilt | iOS repo `ConduitiOSUITests/` (each test skips without a driver); `issues/101-phone-phase-final-integration-check.md` | open |
+
+## 3. Real iPad (the owner's iPad Air 11-inch M3, paired over Wi-Fi)
+
+| ID | What it checks | Why here | Source | Status |
+|---|---|---|---|---|
+| 097 locked-screen run | Press and hold on a locked device's lock screen fetches the question, then says "Already answered". Run `findings/097-run/phone-check.sh <iPad id>` | A simulator has no passcode and no Keychain protection classes, and `simctl` skips APNs. An iPad has the same lock, Keychain and APNs path as an iPhone (assumed; the script's default is the iPhone's id and may need a lock-screen tweak for iPad) | `issues/097-push-with-press-and-hold.md` lines 40 and 51; `findings/097-run/phone-check.sh` | open |
+| 086 before first unlock | After a restart, with the device never unlocked, a push shows only its fixed text and fetches nothing | Keychain class `afterFirstUnlock` cannot be tested on a simulator. The owner skipped it on the phone | `findings/086-push-on-ios.md` lines 121-125 | open |
+| 094a approval key on hardware | The Secure Enclave key is made at pairing, signs only after Touch ID or passcode, and stops working when a new fingerprint is added | The simulator refuses this access control (error -1020). iPad uses Touch ID instead of Face ID, so only the Face ID prompt itself waits for an iPhone | `issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md` line 10; iOS repo `docs/MUTATION_TESTING.md` line 93 | open |
+| 090 camera scan | The back camera reads a real desktop pairing QR code and pairs | The simulator has no camera (Debug builds use a paste field). No record found that the camera path was tried on a device | iOS repo `docs/FEATURES.md` line 86; `issues/090-pair-from-the-phone.md` | open |
+
+## 4. Real iPhone only
+
+| ID | What it checks | Why here | Source | Status |
+|---|---|---|---|---|
+| 093 + 094a Face ID | Chats opens with Face ID, an always-ask answer asks Face ID, and enrolling another face ends the approval key | Only an iPhone has Face ID hardware; the simulator fakes the match and the iPad has Touch ID (assumed from the model, not read in a source) | iOS repo `docs/MUTATION_TESTING.md` line 93 ("need a check on a real iPhone") | open |
+| 084 + 085 real network | Pairing and the relay link work on cellular and survive a switch from Wi-Fi to cellular, through the real proxy | Needs a cellular radio (the iPad Air may be Wi-Fi only, assumed) and a relay the owner has deployed | `findings/084-lean-relay-check.md` line 157; `findings/085-handshake-library.md` line 163 | open |
+
+## 5. Windows VM / Linux VM
+
+Where the app runs on the VM, it is the beta build. W and L numbers are the checklist numbers in the findings. Items W8 to W11 in `findings/057-058` are replaced by the agent link list below, because the agent link hardening (merged 2026-12-08) fixed the two weaknesses they probe.
+
+| ID | What it checks | Why here | Source | Status |
+|---|---|---|---|---|
+| 057-058 W1-W2 | Windows: the tray icon, tooltip, menu and click-to-open work with the window closed | Windows | `findings/057-058-windows-linux-from-docs.md` lines 77-78 | open |
+| 057-058 W3-W5 | Windows: a hidden web session keeps running with the window closed, after Win+L for 2 minutes, and with a WebView2 entry | Windows only; the docs do not settle it | `findings/057-058-windows-linux-from-docs.md` lines 79-81 | open |
+| 057-058 W6-W7 | Windows: Start at login works, and a "needs your OK" toast with Once, Deny and Open chat shows | Windows (needs the installer's Start menu shortcut) | `findings/057-058-windows-linux-from-docs.md` lines 82-83 | open |
+| 060 agent link A1-A8 | Windows: random pipe name per start, link file private to the user, other account refused, old configs still work, WebView2 pipe private | Needs two standard Windows accounts | `findings/060-windows-hello-from-docs.md` lines 53-69 | open |
+| 060 terminal pipes T1-T6 | Windows: the patched node-pty builds, terminals work, other account cannot read or connect | Windows build plus two accounts. The patch is uncompiled on Windows | `findings/060-windows-hello-from-docs.md` lines 77-83 | open |
+| 074 Hello H1-H4 | Windows: Quick Unlock offer, setting text, Windows Security prompt, cancel keeps the vault locked | Real Windows Hello prompt | `findings/060-windows-hello-from-docs.md` lines 39-42; `issues/074-windows-hello-start-unlock.md` | open |
+| 074 Hello H5-H8 | Windows: start unlock lists the trusted vaults, one prompt opens them all, prompt shows in front, too many tries falls back | Real Windows Hello prompt | `findings/060-windows-hello-from-docs.md` lines 43-46 | open |
+| 074 Hello H9-H13 | Windows: no PIN falls back to passwords (also on Windows 10), Defender does not block, log lines on failure | Windows 10 and 11 VMs | `findings/060-windows-hello-from-docs.md` lines 47-51 | open |
+| 102 Windows | Windows: setup dialog shows the helper path, chats use a Conduit tool, `ping -t` ends when its tab closes, Defender or SmartScreen does not block `conduit-mcp.exe` | Windows; the helper is built but not run there | `issues/102-agent-helper-as-its-own-signed-program.md` lines 41-44 | open |
+| 059 + 071 Windows VNC | Windows: login, picture, typing and clipboard against TightVNC, UltraVNC or RealVNC. Then 071 can merge | Needs a Windows VNC server | `findings/059-vnc-in-the-main-process.md` line 160 | open |
+| 076 RDP soak | Windows: 30-minute and 2-hour soak with an RDP session | Needs a Windows RDP host, and the FreeRDP helper built on the Mac | `findings/076-soaks.md` line 29 | open |
+| 057-058 L1-L3 | Linux: the tray host check on Ubuntu, Fedora and KDE; tray menu where a host exists; minimise instead of hide where none | Three Linux desktops, Wayland and X11 | `findings/057-058-windows-linux-from-docs.md` lines 91-93 | open |
+| 057-058 L4-L5 | Linux: a hidden web session keeps running with the window closed or minimised, on Wayland and X11 | Never-shown windows under Wayland are not covered by any doc | `findings/057-058-windows-linux-from-docs.md` lines 94-95 | open |
+| 057-058 L6-L7 | Linux: autostart file points at the AppImage, and a notification click opens the chat | Linux | `findings/057-058-windows-linux-from-docs.md` lines 96-97 | open |
+| 104 + L8 no keyring | Linux: with no key store, the "No system keyring found" note shows once and nothing is saved | Needs a desktop with no keyring | `issues/104-linux-with-no-key-store-stores-nothing-unencrypted.md`; `findings/057-058-windows-linux-from-docs.md` line 98 | open |
+| 075 L9 live suites | Linux: `node scripts/verify/run.mjs trust chats external-agents` passes | The harness has only run on macOS | `issues/075-windows-and-linux-running-without-a-window.md` line 19; `findings/057-058-windows-linux-from-docs.md` line 99 | open |
+| 102 Linux | Linux: a Claude chat uses a Conduit tool and the helper prints its version, AppImage and deb | Linux | `issues/102-agent-helper-as-its-own-signed-program.md` lines 46-48 | open |
+| 059 Linux clipboard | Linux: VNC clipboard works both ways on a real desktop (optional) | The container runs missed it; may be the container's setup | `findings/059-vnc-in-the-main-process.md` lines 87 and 161 | open |
+
+## 6. Owner only (a decision, an approval, a sign-in, production or App Store)
+
+| ID | What it checks | Why here | Source | Status |
+|---|---|---|---|---|
+| 097 production setup | Deploy the push table, function and keys; set the relay key; make the Apple App IDs, profiles and push capability for a Release build | Production server and Apple developer account | `issues/097-push-with-press-and-hold.md` lines 29-35 | open |
+| 101 TestFlight device check | Release build from TestFlight does the end-to-end phone story, push through production APNs included. Run it on the iPad or iPhone once the build exists | The owner uploads to App Store Connect; needs the 097 production setup first | `issues/101-phone-phase-final-integration-check.md` (type: iOS device, TestFlight) | open |
+| 101 relay load | The relay holds the stated load on a production-sized server, with TLS, and the executor's PHP memory limit is checked | Production server (8 cores, shared). Run against a staging project, never the production one | `issues/101-phone-phase-final-integration-check.md`; `findings/084-lean-relay-check.md` lines 154-162 | open |
+| 098 App Store wording | The Free plan sheet wording passes the owner's App Store rules check | Owner's judgement and App Store rules | `issues/098-paid-gate-for-pairing-and-the-free-plan-sheet.md` line 18 | open |
+| 100 iPad screenshots | Approve the iPad two-column and Settings, Chats screenshots (D16) | The owner approves the look before merge | `README.md` ticket 100 row; `README.md` D16 | open |
+| 064 real Touch ID | The real Touch ID prompt at app start opens the trusted vaults (tests use a stand-in) | Needs the owner's finger | `issues/064-start-unlock-macos.md` line 30; `OVERNIGHT-2026-12-03.md` (checklist item 3) | open |
+| 032 + 082 real Codex | After `codex login`: a real model calls Conduit's tools, parallel turns against plan limits, a tool over 30 seconds, hooks switch, a real reply recording, and the 082 real-provider chats | The Codex sign-in expired and only the owner can renew it | `findings/032-codex-provider-checks.md` lines 21 and 179-185 | open |
+| 102 macOS notarized build | `spctl` says Notarized Developer ID on the helper, fuse check, old agent entries rewritten, a Claude and a Codex chat use a tool | Needs the CI-signed and notarized build | `issues/102-agent-helper-as-its-own-signed-program.md` lines 33-39 | open |
+| Production server checks | After deploying the team Agent trust schema and `scheduled_runs_allowed`: Pro and Team can run scheduled chats, Free cannot, admins can switch Agent trust | Production deploy | `OVERNIGHT-2026-12-03.md` ("Before any release") | open |
+| Production index check | After each Appwrite upgrade, the `_cw_transaction_id_order` index still exists on `transactionLogs` | Production server | `findings/prod-database-load-2026-12-07.md` line 30 | open |
+| 085 outside review | The outside model review of the handshake and pairing code before the phone ships | Owner decision of 2026-12-03 (Mythos, once available) | `findings/085-handshake-library.md` line 162; README "Phone encryption (085)" | open |
+| Go-ahead to publish | Say the whole rework is ready before anything is pushed to the public repo | Owner decision | `issues/082-desktop-final-integration-check.md`; `issues/101-phone-phase-final-integration-check.md` | open |
+
+## Notes
+
+- 061 steps 1 to 5 are not listed. Ticket 102 answered them on a Developer ID build (the helper cannot read the app's Keychain item), so only step 6 stays, and it sits with 076 above.
+- 028 was never run (no findings, no commits); it is now in section 2. 083, 001 and 090 are built.
+- 071 is built on `build/071-vnc-frame-viewer` and not merged. It waits on the two VNC rows (macOS in section 1, Windows in section 5).
+
+## Done since
+
+(empty)
