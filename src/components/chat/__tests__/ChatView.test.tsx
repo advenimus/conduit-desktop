@@ -385,8 +385,8 @@ describe("a chat Conduit closed while it was working", () => {
     render(<ChatView />);
     await waitFor(() => expect(banner()).not.toBeNull());
     expect(toolRows()).toEqual([
-      ["done", "mcp__conduit__connection_open"],
-      ["cut_off", "mcp__conduit__web_click Did not finish"],
+      ["done", "connection_open"],
+      ["cut_off", "web_click Did not finish"],
     ]);
     expect(document.querySelector("[data-cv-chat-tool] .animate-spin")).toBeNull();
   });
@@ -395,7 +395,7 @@ describe("a chat Conduit closed while it was working", () => {
     savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working, skipped: 0, live: true } });
     render(<ChatView />);
     await waitFor(() => expect(toolRows()).toHaveLength(2));
-    expect(toolRows()[1]).toEqual(["running", "mcp__conduit__web_click"]);
+    expect(toolRows()[1]).toEqual(["running", "web_click"]);
     expect(document.querySelector("[data-cv-chat-tool='running'] .animate-spin")).not.toBeNull();
   });
 

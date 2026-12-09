@@ -4,6 +4,7 @@ import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
 import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
+import { toolDisplayName } from "../../lib/toolName";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -16,7 +17,7 @@ function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
         <IconSlot icon="chevronRight" size={12} className="text-ink-faint transition-transform group-open:rotate-90" />
         <IconSlot icon="tool" size={12} className="text-ink-faint" />
-        <span className="min-w-0 flex-1 truncate font-mono">{block.name}</span>
+        <span className="min-w-0 flex-1 truncate font-mono">{toolDisplayName(block.name)}</span>
         {block.status === "cut_off" && <span className="shrink-0 text-ink-faint">Did not finish</span>}
         <IconSlot
           icon={TOOL_ICONS[block.status]}
