@@ -239,8 +239,17 @@ No arguments. Result:
 - `needsYou` is every question waiting on the user, from this account's chats and from external
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal
-  names what would be revealed, never its value. Each question also carries `call` and `offer`, which
+  names what would be revealed, never its value. The detail is the host's question detail as is: a
+  `tool_call` has `target` and `summary` (shown above); a `reveal` has `secret_kind` (`credential` or
+  `secret`), `target_name`, `owner_name` (the asset a secret is kept with, or null) and `purpose`; a
+  `type_secret` has `secrets` (each with `target_name`, `owner_name` and `part`) and `destination`
+  (`name`, `kind`, `connection_type`, `address`). Each question also carries `call` and `offer`, which
   bind an answer to it (Answering a question, below):
+
+```json
+{"requestId":"…","kind":"always_ask","choices":["once","deny"],"vault":{"id":"…","name":"Work"},"…":"…",
+ "detail":{"type":"reveal","secret_kind":"credential","target_id":"…","target_name":"NAS admin","owner_name":null,"purpose":"log in"}}
+```
 
 ```json
 {"requestId":"…","kind":"always_ask","choices":["once","deny"],"…":"…",
