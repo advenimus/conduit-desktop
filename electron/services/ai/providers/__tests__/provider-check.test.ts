@@ -47,6 +47,7 @@ describe("checking the user's own Claude Code", () => {
       path: claude.executable,
       version: '2.1.335',
       testedVersion: '2.1.335',
+      oldestVersion: '2.1.332',
       judgement: 'tested',
       signIn: { state: 'signed-in', method: 'subscription' },
       signInLabel: 'Claude subscription',

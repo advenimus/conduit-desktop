@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { findProgram, type FindProgramOptions } from './find-program.js';
 import { buildProviderEnv } from './provider-env.js';
 import { chatStart, ownKeyHelp, providerHelp, PROVIDER_NAMES, type ChatStart, type InstallJudgement } from './provider-help.js';
-import { TESTED_VERSIONS, judgeVersion, readVersion, type ProviderProgram } from './provider-versions.js';
+import { OLDEST_VERSIONS, TESTED_VERSIONS, judgeVersion, readVersion, type ProviderProgram } from './provider-versions.js';
 import { claudeSignInFromAuthStatus, codexSignInFromAccount, signInLabel, type SignIn } from './sign-in.js';
 import { readCodexAccount } from './codex-account-probe.js';
 
@@ -19,6 +19,8 @@ export interface ProviderStatus {
   path: string | null;
   version: string | null;
   testedVersion: string;
+  /** The oldest version a chat starts on. */
+  oldestVersion: string;
   judgement: InstallJudgement;
   signIn: SignIn;
   signInLabel: string;
@@ -71,6 +73,7 @@ export async function checkProvider(program: ProviderProgram, options: ProviderC
     path: install.path,
     version: install.version,
     testedVersion: TESTED_VERSIONS[program],
+    oldestVersion: OLDEST_VERSIONS[program],
     judgement: install.judgement,
     signIn,
     signInLabel: signInLabel(program, signIn),

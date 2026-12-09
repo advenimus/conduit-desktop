@@ -471,9 +471,10 @@ process, which keeps the device's own home. Devices are `rp1` to `rp9`.
 the installed one, for example an older or newer Claude Code installed in a scratch folder with
 `npm install --prefix <folder> @anthropic-ai/claude-code@<version>` (the program is then
 `<folder>/node_modules/.bin/claude`). Its folder goes first on the device's PATH, so the app finds the
-same copy. `claude-version` checks the rule for whichever version runs: older than the tested version
-(`scripts/provider-stand-ins/versions.json`), no chat starts and the chat names the version needed;
-newer, two chats run and only the first shows the not-tested note; the tested version, no note.
+same copy. `claude-version` checks the rule for whichever version runs, against the app's own
+`OLDEST_VERSIONS` and `TESTED_VERSIONS`: older than the oldest supported version, no chat starts, the
+chat names the version needed, the header shows no state and the chat is not kept; newer than the
+tested one, two chats run and only the first shows the not-tested note; in between, no note.
 `claude-crash-continue` and `claude-suspended-question` switch the chat to Haiku after a first short
 reply, since a Claude chat lists its models only once it has started.
 

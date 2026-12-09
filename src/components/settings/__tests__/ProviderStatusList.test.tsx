@@ -13,6 +13,7 @@ function status(over: Partial<ProviderStatus>): ProviderStatus {
     path: "/Users/sam/.local/bin/claude",
     version: "2.1.335",
     testedVersion: "2.1.335",
+    oldestVersion: "2.1.332",
     judgement: "tested",
     signIn: { state: "signed-in", method: "subscription" },
     signInLabel: "Claude subscription",
@@ -24,7 +25,7 @@ function status(over: Partial<ProviderStatus>): ProviderStatus {
 }
 
 const CODEX = status({
-  program: "codex", name: "Codex", path: "/opt/homebrew/bin/codex", version: "0.173.0", testedVersion: "0.173.0", signInLabel: "ChatGPT plan",
+  program: "codex", name: "Codex", path: "/opt/homebrew/bin/codex", version: "0.173.0", testedVersion: "0.173.0", oldestVersion: "0.173.0", signInLabel: "ChatGPT plan",
 });
 
 beforeEach(() => invoke.mockReset());
@@ -59,12 +60,12 @@ describe("the provider status list in Settings, AI", () => {
 
   it("says when a version is too old or newer than tested", async () => {
     invoke.mockResolvedValue({
-      "claude-code": status({ version: "2.1.300", judgement: "too-old", signIn: { state: "unknown" }, help: "Conduit needs Claude Code 2.1.335 or newer. To update, run `claude update` in a terminal." }),
+      "claude-code": status({ version: "2.1.300", judgement: "too-old", signIn: { state: "unknown" }, help: "Conduit needs Claude Code 2.1.332 or newer. To update, run `claude update` in a terminal." }),
       codex: { ...CODEX, version: "0.180.0", judgement: "newer" },
     });
     render(<ProviderStatusList />);
     const claude = await screen.findByRole("group", { name: "Claude" });
-    expect(within(claude).getByText("Version 2.1.300, needs 2.1.335 or newer")).toBeTruthy();
+    expect(within(claude).getByText("Version 2.1.300, needs 2.1.332 or newer")).toBeTruthy();
     expect(within(claude).getByText(/run `claude update`/)).toBeTruthy();
     expect(within(screen.getByRole("group", { name: "Codex" })).getByText("Version 0.180.0, newer than the tested 0.173.0")).toBeTruthy();
   });

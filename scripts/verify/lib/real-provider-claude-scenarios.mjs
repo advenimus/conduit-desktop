@@ -4,8 +4,7 @@
 // chat can switch to it.
 
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { OLDEST_VERSIONS, TESTED_VERSIONS } from '../../../electron/services/ai/providers/provider-versions.ts';
 import { CheckError } from './context.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
 import { readDeviceSettings } from './settings-file.mjs';
@@ -21,7 +20,6 @@ const MODEL = `${CHAT} select[aria-label="Model"]`;
 const PAUSED = `${CHAT} [data-cv-chat-paused]`;
 const ENTRY = (n) => `real-provider-check-${String(n).padStart(2, '0')}`;
 const LIST_PROMPT = "Use Conduit's entry_list tool once to list the entries in my vault, then reply with only the name of the entry you found. Use no other tool.";
-const VERSIONS = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../provider-stand-ins/versions.json', import.meta.url)), 'utf8'));
 const SUSPENDED_MS = 20_000;
 const ANSWERED_WHILE_STOPPED_MS = 10_000;
 const GONE_MS = 15_000;
@@ -166,35 +164,38 @@ function compareVersions(a, b) {
 
 /**
  * The version rule, for whichever Claude Code runs (CONDUIT_VERIFY_CLAUDE picks another copy): older
- * than the tested version, no chat starts and the chat says the version needed and how to update;
- * newer, the chat runs and says once that this version was not tested, and a second chat does not.
+ * than the oldest supported version, no chat starts and the chat says the version needed and how to
+ * update; newer than the tested one, the chat runs and says once that this version was not tested, and
+ * a second chat does not; in between, both chats run with no note.
  */
 export async function realVersionRule(ctx, name) {
   const file = realProgram(ctx, 'claude');
   const version = /(\d+\.\d+\.\d+)/.exec(execFileSync(file, ['--version'], { encoding: 'utf8', timeout: 30_000 }))?.[1];
-  const tested = VERSIONS.claude.claudeCodeVersion;
-  const order = compareVersions(version, tested);
-  const judgement = order < 0 ? 'too-old' : order > 0 ? 'newer' : 'tested';
+  const tested = TESTED_VERSIONS.claude;
+  const oldest = OLDEST_VERSIONS.claude;
+  const judgement = compareVersions(version, oldest) < 0 ? 'too-old' : compareVersions(version, tested) > 0 ? 'newer' : 'tested';
   const device = await launchOnReal(ctx, name, realEnv(file));
   await ctx.flows.enterLocalMode(device);
   await ctx.flows.createVault(device, vaultAt(ctx, name), PASSWORD);
 
   const status = Object.values(await ctx.ui.invoke(device, 'provider_status', { signIn: false })).find((s) => s.program === 'claude');
   ctx.checkEqual(
-    { path: status?.path, version: status?.version, testedVersion: status?.testedVersion, judgement: status?.judgement },
-    { path: file, version, testedVersion: tested, judgement },
-    `Settings, AI sees Claude Code ${version} against the tested ${tested}`,
+    { path: status?.path, version: status?.version, testedVersion: status?.testedVersion, oldestVersion: status?.oldestVersion, judgement: status?.judgement },
+    { path: file, version, testedVersion: tested, oldestVersion: oldest, judgement },
+    `Settings, AI sees Claude Code ${version} against the supported ${oldest} to ${tested}`,
   );
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.waitForText(device, 'Chat with Claude');
   await send(ctx, device, 'Reply with only: ok');
 
   if (judgement === 'too-old') {
-    const needs = `Conduit needs Claude Code ${tested} or newer, and this computer has ${version}.`;
+    const needs = `Conduit needs Claude Code ${oldest} or newer, and this computer has ${version}.`;
     await ctx.ui.waitFor(async () => (await ctx.ui.bodyText(device)).includes(needs), { label: 'the too-old message', timeoutMs: 60_000 });
     const text = await ctx.ui.bodyText(device);
     ctx.check(text.includes('To update, run `claude update` in a terminal, then start the chat again.'), 'the message says how to update');
     ctx.checkEqual(chatStarts(await spawns(ctx, device), file).length, 0, 'no Claude chat process started');
+    ctx.checkEqual((await chatState(device))?.status ?? null, null, 'the header shows no state, as for a chat not started');
+    ctx.checkEqual((await ctx.ui.invoke(device, 'chat_list')).chats, [], 'the refused chat is not kept in the chat list');
     await ctx.shot(device, 'claude-real-too-old');
     ctx.step(`Claude Code ${version} refused: ${needs}`);
     return;

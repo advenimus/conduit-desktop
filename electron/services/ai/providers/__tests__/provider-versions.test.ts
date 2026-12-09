@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TESTED_VERSIONS, judgeVersion, readVersion } from '../provider-versions.js';
+import { OLDEST_VERSIONS, TESTED_VERSIONS, judgeVersion, readVersion } from '../provider-versions.js';
 
 describe('which provider versions Conduit supports', () => {
   it('reads the version each program prints', () => {
@@ -16,8 +16,14 @@ describe('which provider versions Conduit supports', () => {
     expect(judgeVersion('codex', '0.173.0')).toBe('tested');
   });
 
-  it('calls a version older than the oldest tested one too old, comparing each part as a number', () => {
-    expect(judgeVersion('claude', '2.1.334')).toBe('too-old');
+  it("supports Claude Code from its stable channel's version up to the recorded one", () => {
+    expect(OLDEST_VERSIONS.claude).toBe('2.1.332');
+    expect(judgeVersion('claude', '2.1.332')).toBe('tested');
+    expect(judgeVersion('claude', '2.1.334')).toBe('tested');
+  });
+
+  it('calls a version older than the oldest supported one too old, comparing each part as a number', () => {
+    expect(judgeVersion('claude', '2.1.331')).toBe('too-old');
     expect(judgeVersion('claude', '2.0.999')).toBe('too-old');
     expect(judgeVersion('claude', '1.9.400')).toBe('too-old');
     expect(judgeVersion('codex', '0.99.0')).toBe('too-old');
@@ -38,5 +44,10 @@ describe('which provider versions Conduit supports', () => {
     const recorded = JSON.parse(fs.readFileSync(file, 'utf8'));
     expect(TESTED_VERSIONS.claude).toBe(readVersion(recorded.claude.claudeCodeVersion));
     expect(TESTED_VERSIONS.codex).toBe(readVersion(recorded.codex.codexVersion));
+  });
+
+  it('never supports a version older than the oldest one it was checked with', () => {
+    expect(OLDEST_VERSIONS.codex).toBe(TESTED_VERSIONS.codex);
+    expect(judgeVersion('claude', OLDEST_VERSIONS.claude)).toBe('tested');
   });
 });

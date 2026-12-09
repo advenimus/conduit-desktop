@@ -60,7 +60,7 @@ describe.skipIf(process.platform === 'win32')('starting a terminal chat', () => 
     };
     const empty = installed('codex', '0.173.0');
     await expect(launchFrom(empty, {}, tokens)('claude-code')).rejects.toThrow('Claude Code is not installed on this computer.');
-    await expect(launchFrom(installed('claude', '2.0.1'), {}, tokens)('claude-code')).rejects.toThrow('Conduit needs Claude Code 2.1.335 or newer');
+    await expect(launchFrom(installed('claude', '2.0.1'), {}, tokens)('claude-code')).rejects.toThrow('Conduit needs Claude Code 2.1.332 or newer');
     expect(issued).toEqual([]);
   });
 });
