@@ -30,7 +30,8 @@ export interface RelayHealth {
 export interface RelayProcess {
   port: number;
   base: string;
-  pid: number;
+  /** Null for a relay this script did not start. */
+  pid: number | null;
   memory(): MemoryReading | null;
   logCounts(): Record<string, number>;
   health(): Promise<RelayHealth | null>;

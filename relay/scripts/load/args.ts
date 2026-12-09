@@ -21,6 +21,10 @@ export interface LoadArgs {
   refreshLeadSeconds: number;
   gcProbeSeconds: number;
   port: number;
+  /** An already running relay to aim at, instead of starting one. Never has a default. */
+  relayUrl: string | null;
+  fakeHost: string;
+  fakePort: number;
   out: string | null;
   relayEnv: Record<string, string>;
 }
@@ -42,6 +46,8 @@ export const USAGE = `node relay/scripts/load.ts [flags]
   --refresh-lead-seconds N  how long before expiry clients refresh             120
   --gc-probe-seconds N      relay forces a GC this often to read live heap (0 off)  60
   --port N                  relay port (0: a free one)                         0
+  --relay-url URL           aim at a relay that is already running (ws:// or wss://, ending in its base path) and start none
+  --fake-listen HOST:PORT   where the stand-in backend listens when using --relay-url   127.0.0.1:0
   --out DIR                 where samples.jsonl and summary.json go            a new temp folder
   --relay-env KEY=VALUE     set a relay setting (repeatable)
 `;
@@ -57,6 +63,26 @@ function whole(name: string, value: string, min: number, max = Number.MAX_SAFE_I
   const n = Number(value);
   if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${name} must be a number from ${min} to ${max}`);
   return n;
+}
+
+function relayUrlOf(text: string): string {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new Error(`--relay-url must be a ws:// or wss:// address, got "${text}"`);
+  }
+  if (url.protocol !== 'ws:' && url.protocol !== 'wss:') throw new Error('--relay-url must start with ws:// or wss://');
+  if (url.username || url.password || url.search || url.hash) throw new Error('--relay-url must not carry credentials, a query or a fragment');
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+}
+
+function listenOf(text: string): { host: string; port: number } {
+  const colon = text.lastIndexOf(':');
+  const host = text.slice(0, colon);
+  const port = Number(text.slice(colon + 1));
+  if (colon < 1 || !Number.isInteger(port) || port < 0 || port > 65_535) throw new Error(`--fake-listen wants HOST:PORT, got "${text}"`);
+  return { host, port };
 }
 
 export function parseLoadArgs(argv: string[]): LoadArgs {
@@ -78,6 +104,8 @@ export function parseLoadArgs(argv: string[]): LoadArgs {
       'refresh-lead-seconds': { type: 'string' },
       'gc-probe-seconds': { type: 'string' },
       port: { type: 'string' },
+      'relay-url': { type: 'string' },
+      'fake-listen': { type: 'string' },
       out: { type: 'string' },
       'relay-env': { type: 'string', multiple: true },
       help: { type: 'boolean' },
@@ -90,6 +118,15 @@ export function parseLoadArgs(argv: string[]): LoadArgs {
     if (eq < 1) throw new Error(`--relay-env wants KEY=VALUE, got "${entry}"`);
     relayEnv[entry.slice(0, eq)] = entry.slice(eq + 1);
   }
+  const relayUrl = values['relay-url'] === undefined ? null : relayUrlOf(values['relay-url']);
+  if (relayUrl) {
+    for (const flag of ['relay-env', 'port', 'gc-probe-seconds'] as const) {
+      if (values[flag] !== undefined) throw new Error(`--${flag} applies to a relay this script starts, so it cannot be used with --relay-url`);
+    }
+  } else if (values['fake-listen'] !== undefined) {
+    throw new Error('--fake-listen is only for --relay-url; without it the stand-in backend stays on loopback');
+  }
+  const fake = listenOf(values['fake-listen'] ?? '127.0.0.1:0');
   const jwtSeconds = whole('--jwt-seconds', values['jwt-seconds'] ?? '900', 60, 3600);
   const refreshLeadSeconds = whole('--refresh-lead-seconds', values['refresh-lead-seconds'] ?? '120', 10, 3600);
   if (jwtSeconds - refreshLeadSeconds < 40) throw new Error('--refresh-lead-seconds must leave at least 40 seconds of the token life');
@@ -109,6 +146,9 @@ export function parseLoadArgs(argv: string[]): LoadArgs {
     refreshLeadSeconds,
     gcProbeSeconds: whole('--gc-probe-seconds', values['gc-probe-seconds'] ?? '60', 0, 3600),
     port: whole('--port', values.port ?? '0', 0, 65_535),
+    relayUrl,
+    fakeHost: fake.host,
+    fakePort: fake.port,
     out: values.out ?? null,
     relayEnv,
   };
