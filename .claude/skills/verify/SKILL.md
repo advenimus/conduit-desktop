@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, scheduled, smoke, sync, terminals, trust; 166 scenarios, one pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 32 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, scheduled, smoke, sync, terminals, trust; 167 scenarios, one pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 32 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -132,6 +132,7 @@ not fail the run (unless `--strict`).
 - `offline-takeover-reconnect`: on Free, A's link is cut after its offline edits publish; B (its own drive folder, fed A's file) is offered a take-over because the server still sees A, takes it and has A's offline edits. A keeps working, unaware, until its link returns; its next heartbeat (about 30 s) shows "This vault is now open on ..." with "Your changes from this device were saved.", A soft-locks, reports its final save (row still displaced by B's take-over), and its shared file holds every edit, including one made after the take-over.
 - `cached-pro-offline`: a Pro user signs in once online on two devices, which then relaunch with the backend cut (cached auth mode). While a signed-out device holds the owner claim, the device with an 8-day-old cached tier and the one with a cache dated a day ahead get the one-device take-over dialog (limit 1, source `default`); the device with the normal cache opens with no prompt (limit -1, source `tier-cache`) and its edit reaches the online device, the only one with a server lease.
 - `team-vault-regression`: a Team user creates a team vault on A (identity key, `team_vault_create`), adds entries that reach `vault_entries`, and B (identity key recovered with the passphrase) opens it and gets them by team sync. No personal-sync lineage folder, sync lineage in the team vault file, running personal sync or `personal_vault_sessions` row appears for it; after "Lock Current Vault" both devices reopen the personal vault and its edits sync both ways.
+- `team-same-account-live`: a Team user has one team vault open on two devices of the same account. A's edit, B's new entry and folder, and B's delete each reach the other device in a few seconds, well under team sync's 5-minute reconcile (30 s limit; about 2.5 s each live). A's own edit coming back from the server leaves A's entry unchanged (same host and `updated_at`).
 - `import-export`: on Pro, `export_execute` writes a folder, a credential, an SSH entry using it and a web entry; the preview reads it and a wrong passphrase cannot. Imported into another vault that has an open same-field conflict on both devices, the entries arrive with new ids, the folder, the remapped credential and their secrets, sync to the other device, and the conflict stays open with both values.
 
 ## Prerequisites (the harness checks or fixes these itself)
@@ -170,7 +171,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-About 32 minutes for all 166 scenarios (a full run on 2026-12-08: 1897.9 s). Setup is
+About 32 minutes for all 167 scenarios (a full run on 2026-12-08: 1897.9 s). Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
 waits: the 30 s missing-file debounce, the idle lock's 30 s check, the 30 s heartbeat and 60 s
