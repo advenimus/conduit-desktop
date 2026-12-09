@@ -20,6 +20,10 @@ Run 2026-12-08 on the integration branch (`build/082-final-check`, merged the sa
 - Public docs on this branch described what the secret rule does not cover. Reworded as rules.
 - `docs/FEATURES.md` matched to the code; release notes `docs/releases/v0.19.0.md` written.
 
+## Linked
+
+- 028, the phone against a desktop with several vaults open: `028-ios-with-several-vaults.md` (no iOS fix needed).
+
 ## Still open
 
 - The Codex tool-call and saved-chat runs on the real program.

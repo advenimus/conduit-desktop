@@ -110,7 +110,7 @@ HITL:
 | [026](issues/026-vault-panel.md) | Vault panel | 2 | AFK | ready-for-agent | 014, 016, 025 |
 | [027](issues/027-tab-strip-and-open-sessions-list.md) | Tab strip and "Open sessions" list | 2 | AFK | ready-for-agent | 023, 025 |
 | [027a](issues/027a-ended-sessions-leave-the-open-sessions-list.md) | Ended sessions leave the Open sessions list | 2 | AFK | ready-for-agent | 027 |
-| [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | ready-for-agent | 016 |
+| [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | done, merged 2026-12-09 (both repos): findings/028-ios-with-several-vaults.md | 016 |
 | [029](issues/029-remove-the-six-other-terminal-agents.md) | Remove the six other terminal agents | 3 | AFK | ready-for-agent | None |
 | [030](issues/030-prefactor-move-every-stored-secret-caller-to-the-async-os-se.md) | Prefactor: move every stored-secret caller to the async OS secure-store API | 3 | AFK | ready-for-agent | None |
 | [030a](issues/030a-saved-unlock-store-meets-the-mutation-mark.md) | The saved unlock store meets the mutation mark | 3 | AFK | ready-for-agent | 030 |

@@ -25,7 +25,6 @@ How to read it:
 
 | ID | What it checks | Why here | Source | Status |
 |---|---|---|---|---|
-| 028 several vaults | The released-style phone app, signed in to an account whose desktop holds several personal and team vaults open: sync, leases and device slots behave; on Free, the phone taking one vault leaves the desktop's others open; findings written up for 082 | Simulator signed in to a local test account; the desktop side runs from the live harness. Never run: no findings file and no commits | `issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md` | open |
 | 101 push on simulators | The push live UI test passes on iPhone and iPad simulators (the other six live UI suites pass) | Simulators; failing since the real-phone test changes of 2026-12-08, cause being traced | `findings/101-run/`; iOS `ConduitiOSUITests/PushLiveUITests.swift` | open, being fixed |
 
 ## 3. Real iPad (the owner's iPad Air 11-inch M3, paired over Wi-Fi)
@@ -89,7 +88,7 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 ## Notes
 
 - 061 steps 1 to 5 are not listed. Ticket 102 answered them on a Developer ID build (the helper cannot read the app's Keychain item), so only step 6 stays, and it sits with 076 above.
-- 028 was never run (no findings, no commits); it is now in section 2. 083, 001 and 090 are built.
+- 028 ran on 2026-12-09 (see Done since). 083, 001 and 090 are built.
 - 071 is built on `build/071-vnc-frame-viewer` and not merged. It waits on the two VNC rows (macOS in section 1, Windows in section 5).
 
 ## Done since
@@ -101,3 +100,4 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 - 2026-12-09, this Mac: 101 pairing suite. 27 of 27 pass in 220 s.
 - 2026-12-09, this Mac: 101 iOS full mutation. Package 99.23 percent, app 100 percent; the one survivor noted harmless in the iOS `docs/MUTATION_TESTING.md`. Desktop covered by the 082 full run.
 - 2026-12-09, iPhone and iPad simulators: 101 live UI suites Pairing, Chats, Approval, HostStates, Rewind and scheduled, Columns all pass on both, with three app fixes (approval card names the password; iPad keyboard no longer flips Chats to two columns; a tap anywhere on an approval mode row picks it). Drivers in `findings/101-run/`.
+- 2026-12-09, iPhone simulator + live harness: 028 several vaults. Released iOS 1.2.1 and the integration branch both pass Pro 11/11, Free 14/14, Team 13/13; no iOS fix needed. It found a desktop team-sync delay for edits from the same account's other devices (fix in progress) and a take-over sheet whose buttons sit below the fold on iPhone (fix in progress). `findings/028-ios-with-several-vaults.md`
