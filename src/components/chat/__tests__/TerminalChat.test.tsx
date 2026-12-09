@@ -1,3 +1,4 @@
+import { chatStart } from "../../../lib/providerHelp";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -77,6 +78,22 @@ describe("a terminal chat", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Start a terminal chat instead" }));
     await waitFor(() => expect(screen.getByTestId("terminal")).toHaveTextContent("pty-2"));
     expect(invoke).toHaveBeenCalledWith("agent_terminal_create", expect.objectContaining({ engineType: "claude-code" }));
+  });
+
+  it("is not offered when the program is older than Conduit supports, since a terminal chat is refused the same way", async () => {
+    const refusal = chatStart("claude", "too-old", "2.1.300");
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_start") return { chatId: "chat-1" };
+      if (channel === "chat_send" && !refusal.allowed) throw new Error(refusal.message);
+      if (channel === "settings_get") return settings;
+      return undefined;
+    });
+    render(<ChatTab />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "hello" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+
+    expect(await screen.findByText(/or newer, and this computer has 2\.1\.300\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start a terminal chat instead" })).toBeNull();
   });
 
   it("is not offered while a normal chat is open", () => {
