@@ -28,14 +28,14 @@ How to read it:
 |---|---|---|---|---|
 | 097 D17 on a device | The service extension removes an answered question's notification on a real device (`simctl` pushes never run the extension). The extension now logs `<kind> push: N delivered, removed M stale` (subsystem `com.conduitapp.ios.notifications`) | `devicectl device sysdiagnose` failed on the iPad on 2026-12-09, locked or not; read the log live with Console.app on the Mac instead | `findings/097-run/README.md` | open |
 | 086 before first unlock | After a restart, with the device never unlocked, a push shows only its fixed text and fetches nothing | Keychain class `afterFirstUnlock` cannot be tested on a simulator. The owner skipped it on the phone | `findings/086-push-on-ios.md` lines 121-125 | open |
-| 094a approval key on hardware | The Secure Enclave key is made at pairing, signs only after Touch ID or passcode, and stops working when a new fingerprint is added | The simulator refuses this access control (error -1020). iPad uses Touch ID instead of Face ID, so only the Face ID prompt itself waits for an iPhone | `issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md` line 10; iOS repo `docs/MUTATION_TESTING.md` line 93 | open |
+| 094a approval key on hardware | The Secure Enclave key is made at pairing, signs only after Touch ID or passcode, and after a new fingerprint is added Touch ID no longer signs (the passcode still does, per the 094a access control) | The simulator refuses this access control (error -1020). iPad uses Touch ID instead of Face ID, so only the Face ID prompt itself waits for an iPhone | `issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md` line 10; iOS repo `docs/MUTATION_TESTING.md` line 93 | open |
 | 090 camera scan | The back camera reads a real desktop pairing QR code and pairs | The simulator has no camera (Debug builds use a paste field). No record found that the camera path was tried on a device | iOS repo `docs/FEATURES.md` line 86; `issues/090-pair-from-the-phone.md` | open |
 
 ## 4. Real iPhone only
 
 | ID | What it checks | Why here | Source | Status |
 |---|---|---|---|---|
-| 093 + 094a Face ID | Chats opens with Face ID, an always-ask answer asks Face ID, and enrolling another face ends the approval key | Only an iPhone has Face ID hardware; the simulator fakes the match and the iPad has Touch ID (assumed from the model, not read in a source) | iOS repo `docs/MUTATION_TESTING.md` line 93 ("need a check on a real iPhone") | open |
+| 093 + 094a Face ID | Chats opens with Face ID, an always-ask answer asks Face ID, and after enrolling another face, Face ID no longer signs (the passcode still does) | Only an iPhone has Face ID hardware; the simulator fakes the match and the iPad has Touch ID (assumed from the model, not read in a source) | iOS repo `docs/MUTATION_TESTING.md` line 93 ("need a check on a real iPhone") | open |
 | 084 + 085 real network | Pairing and the relay link work on cellular and survive a switch from Wi-Fi to cellular, through the real proxy | Needs a cellular radio (the iPad Air may be Wi-Fi only, assumed) and a relay the owner has deployed | `findings/084-lean-relay-check.md` line 157; `findings/085-handshake-library.md` line 163 | open |
 
 ## 5. Windows VM / Linux VM
