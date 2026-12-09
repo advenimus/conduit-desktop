@@ -47,6 +47,17 @@ export function ownKeyHelp(program: ProviderProgram, judgement: InstallJudgement
   return `${OWN_KEY[program]} ${PROGRAM_NAMES[program]} keeps the key; Conduit never sees it.`;
 }
 
+/** How the refusal of a version older than the oldest supported one begins. */
+const tooOldStart = (program: ProviderProgram) => `Conduit needs ${PROGRAM_NAMES[program]} ${OLDEST_VERSIONS[program]} or newer, and this computer has `;
+
+/**
+ * Whether a chat was refused because the program is older than Conduit supports. Errors cross the IPC
+ * boundary as text only, so the chat pane reads the refusal this module wrote.
+ */
+export function isVersionRefusal(message: string): boolean {
+  return (Object.keys(PROGRAM_NAMES) as ProviderProgram[]).some((program) => message.startsWith(tooOldStart(program)));
+}
+
 export function chatStart(program: ProviderProgram, judgement: InstallJudgement, version: string | null): ChatStart {
   const name = PROGRAM_NAMES[program];
   const tested = TESTED_VERSIONS[program];
@@ -56,7 +67,7 @@ export function chatStart(program: ProviderProgram, judgement: InstallJudgement,
     case 'too-old':
       return {
         allowed: false,
-        message: `Conduit needs ${name} ${OLDEST_VERSIONS[program]} or newer, and this computer has ${version}. To update, ${UPDATE[program]}, then start the chat again.`,
+        message: `${tooOldStart(program)}${version}. To update, ${UPDATE[program]}, then start the chat again.`,
       };
     case 'newer':
       return { allowed: true, note: `${name} ${version} is newer than the version Conduit was tested with (${tested}). If something in this chat looks wrong, this may be why.` };

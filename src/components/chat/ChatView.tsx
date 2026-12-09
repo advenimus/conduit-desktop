@@ -23,6 +23,7 @@ import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { unlockSection } from "../vault-panel/useVaultSections";
 import { usePausedVaultTrust } from "./usePausedVaultTrust";
+import { isVersionRefusal } from "../../lib/providerHelp";
 
 /** A personal vault asks for its password or Touch ID, a team vault for the device's team key. */
 function unlockPausedVault(vault: PausedVault): Promise<void> {
@@ -155,6 +156,8 @@ export default function ChatView() {
   }, [loadSaved, userId]);
 
   const startInTerminal = () => startTerminal(transcript.provider);
+  // A terminal chat is refused for the same version, so it is not offered then.
+  const versionRefused = sendError !== null && isVersionRefusal(sendError);
 
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0 && questions.length === 0;
@@ -213,9 +216,11 @@ export default function ChatView() {
                     <span className="text-meta text-ink-muted">Can reach</span>
                     <ChatReachPicker reach={transcript.reach} onChange={(reach) => void chooseReach(reach)} />
                   </div>
-                  <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
-                    Start in a terminal instead
-                  </Button>
+                  {!versionRefused && (
+                    <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
+                      Start in a terminal instead
+                    </Button>
+                  )}
                 </>
               )
             }
@@ -225,7 +230,7 @@ export default function ChatView() {
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
-      {sendError !== null && chatId === null && (
+      {sendError !== null && chatId === null && !versionRefused && (
         <div data-cv-chat-offer-terminal="" className="flex shrink-0 justify-center px-6 pb-1">
           <Button size="sm" icon="terminal" onClick={startInTerminal}>
             Start a terminal chat instead
