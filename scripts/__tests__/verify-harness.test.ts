@@ -109,7 +109,10 @@ describe('verify run.mjs suite selection', () => {
     expect(real.find((s) => s.id === 'real-providers')?.optIn).toBe(true);
     expect(runner.selectSuites(real, opts([])).map((s) => s.id)).not.toContain('real-providers');
     const named = runner.selectSuites(real, opts(['real-providers']))[0];
-    expect(named.scenarios.map((sc) => sc.id)).toEqual(['claude-reply', 'claude-tool-call', 'claude-saved', 'codex-reply', 'codex-tool-call', 'codex-saved']);
+    expect(named.scenarios.map((sc) => sc.id)).toEqual([
+      'claude-reply', 'claude-tool-call', 'claude-saved', 'codex-reply', 'codex-tool-call', 'codex-saved',
+      'claude-crash-continue', 'claude-version', 'claude-suspended-question',
+    ]);
   });
 
   it('hands --strict and --before to the scenario context', () => {
