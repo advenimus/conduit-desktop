@@ -9,7 +9,7 @@ import { OFFLINE_BADGE, OFFLINE_TEXT, deliverFile, leaseRowsOf, ownerClaimOf, se
 import { readDeviceSettings, waitForSetting, writeDeviceSettings } from '../lib/settings-file.mjs';
 import { clickInDialog } from '../lib/ui-forms.mjs';
 import { deviceUuid, withPrivateCopy } from '../lib/sync-files.mjs';
-import { TAKEOVER_TITLE, WAITING_TITLE, conflictCount, dialogDetails, displacedShown, listConflicts, unlockOutcome, useHereFromTakeover, waitForDisplaced, waitForEntry, waitForEntryInUi } from '../lib/sync-flows.mjs';
+import { TAKEOVER_TITLE, WAITING_TITLE, conflictCount, dialogDetails, displacedShown, entryById, listConflicts, unlockOutcome, useHereFromTakeover, waitForDisplaced, waitForEntry, waitForEntryInUi } from '../lib/sync-flows.mjs';
 import { activeVaultType, lineageDirs, lockFromVaultPanel, openTeamVaultInUi, recoverIdentityKey, serverTeamEntries, teamVaultFile } from '../lib/team-flows.mjs';
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { exportVault, importExport, previewExport } from '../lib/vault-transfer.mjs';
@@ -314,6 +314,52 @@ async function teamVaultRegression(ctx) {
   ctx.step('personal sync works both ways after using the team vault');
 }
 
+// ---------- R6: team vault edits between two devices of one account ----------
+
+// Team sync's full reconcile runs every 5 minutes; edits here must arrive by Realtime, far sooner.
+const TEAM_LIVE_MS = 30_000;
+
+async function teamVaultSameAccountLive(ctx) {
+  const { flows, ui } = ctx;
+  const user = await ctx.createUser('team');
+  const team = await ctx.createTeam(user);
+  const [a, b] = await Promise.all([ctx.launchDevice('r6a'), ctx.launchDevice('r6b')]);
+  await Promise.all([flows.signIn(a, user), flows.signIn(b, user)]);
+
+  const key = await ensureIdentityKey(a);
+  const tv = await createTeamVault(a, team, `R6 team ${ctx.run.shortId}`);
+  await openTeamVaultInUi(a, tv);
+  const e1 = await flows.addEntry(a, { name: 'r6 shared', host: '10.26.0.1', port: 22 });
+  await ctx.waitFor(async () => (await serverTeamEntries(tv.id)).some((r) => r.id === e1.id), { timeoutMs: CONVERGE_MS, intervalMs: 1_000, label: 'r6 shared in vault_entries' });
+  await recoverIdentityKey(b, key.recoveryPassphrase);
+  await openTeamVaultInUi(b, tv);
+  await waitForEntry(b, e1.id, (e) => e?.host === '10.26.0.1', { timeoutMs: CONVERGE_MS, label: 'r6 shared on opening the team vault' });
+  ctx.step(`team vault ${tv.id.slice(0, 8)} open on r6a and r6b, one account`);
+
+  let t0 = Date.now();
+  await flows.updateEntry(a, e1.id, { host: '10.26.0.2' });
+  const edited = await entryById(a, e1.id);
+  await waitForEntry(b, e1.id, (e) => e?.host === '10.26.0.2', { timeoutMs: TEAM_LIVE_MS, label: 'r6a\'s edit, live' });
+  ctx.step(`r6a's edit reached r6b in ${secondsSince(t0)} s`);
+
+  t0 = Date.now();
+  const e2 = await flows.addEntry(b, { name: 'r6 from b', host: '10.26.1.1', port: 22 });
+  const folder = await createFolder(b, 'R6 folder');
+  await waitForEntry(a, e2.id, (e) => e?.host === '10.26.1.1', { timeoutMs: TEAM_LIVE_MS, label: 'r6b\'s new entry, live' });
+  await ctx.waitFor(async () => (await ui.invoke(a, 'folder_list')).some((f) => f.id === folder.id), { timeoutMs: TEAM_LIVE_MS, intervalMs: 500, label: 'r6a: r6b\'s folder, live' });
+  ctx.step(`r6b's new entry and folder reached r6a in ${secondsSince(t0)} s`);
+
+  const afterEcho = await entryById(a, e1.id);
+  ctx.checkEqual([afterEcho.host, afterEcho.updated_at], [edited.host, edited.updated_at], 'r6a: its own edit came back from the server without changing the entry');
+
+  t0 = Date.now();
+  await flows.deleteEntry(b, e2.id);
+  await waitForEntry(a, e2.id, (e) => e === null, { timeoutMs: TEAM_LIVE_MS, label: 'r6b\'s delete, live' });
+  ctx.step(`r6b's delete reached r6a in ${secondsSince(t0)} s`);
+  await waitForEntryInUi(a, e1.name);
+  await ctx.shot(a, 'team-vault-live-same-account');
+}
+
 // ---------- R5: export and import ----------
 
 async function exportAndImport(ctx) {
@@ -376,6 +422,7 @@ export default {
     { id: 'offline-takeover-reconnect', title: 'Free: B takes over while A is offline; A learns it on reconnect, locks, and loses nothing', run: offlineTakeoverReconnect },
     { id: 'cached-pro-offline', title: 'Pro offline: the cached tier keeps multi-device use; an 8-day-old or future-dated cache falls back to limit 1', run: cachedProOffline },
     { id: 'team-vault-regression', title: 'Team vault syncs between two devices with no personal-sync state; personal sync still works', run: teamVaultRegression },
+    { id: 'team-same-account-live', title: 'Team vault: edits, new rows and deletes from another device of the same account arrive live', run: teamVaultSameAccountLive },
     { id: 'import-export', title: 'Export, then import into another vault: entries arrive on both devices; an open conflict stays open', run: exportAndImport },
   ],
 };

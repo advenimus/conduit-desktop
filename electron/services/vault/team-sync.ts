@@ -13,8 +13,9 @@ import { BrowserWindow } from 'electron';
 import type { ConduitDb } from '../backend/conduit-db.js';
 import { asPostgresPayload, type Subscription, watchRows } from '../backend/realtime.js';
 import { encrypt, decrypt } from './crypto.js';
-import { OfflineQueue } from './offline-queue.js';
-import type { ConduitVault, VaultMutation } from './vault.js';
+import { OfflineQueue, type QueuedMutation } from './offline-queue.js';
+import type { ConduitVault, EntryType, VaultMutation } from './vault.js';
+import { remoteRowAction, sameEntryContent, sameFolderContent, type TeamEntryContent, type TeamFolderContent } from './team-remote-row.js';
 import type { AuthService } from '../auth/auth-service.js';
 
 /** Debounce delay after last mutation before uploading (ms). */
@@ -73,6 +74,8 @@ export class TeamSyncService {
   private subscribeAttempt = 0;
   private offlineQueue = new OfflineQueue();
   private dirtySet = new Set<string>();
+  /** Keys of the upload batch now running, until each one's upload settles. */
+  private inFlight = new Set<string>();
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private reconcileTimer: ReturnType<typeof setInterval> | null = null;
   private backoffMs = 1000;
@@ -273,6 +276,7 @@ export class TeamSyncService {
     try {
       const items = Array.from(this.dirtySet);
       this.dirtySet.clear();
+      for (const key of items) this.inFlight.add(key);
 
       let hadError = false;
       for (const key of items) {
@@ -281,6 +285,7 @@ export class TeamSyncService {
         if (backoff && Date.now() < backoff.retryAfter) {
           // Re-add to dirty set so it gets picked up on next flush
           this.dirtySet.add(key);
+          this.inFlight.delete(key);
           hadError = true;
           continue;
         }
@@ -323,6 +328,8 @@ export class TeamSyncService {
             this.goOffline();
             break;
           }
+        } finally {
+          this.inFlight.delete(key);
         }
       }
 
@@ -340,6 +347,7 @@ export class TeamSyncService {
       console.error('[team-sync] Upload error:', msg);
       this.setState({ status: 'error', error: msg });
     } finally {
+      this.inFlight.clear();
       this.uploading = false;
     }
   }
@@ -500,6 +508,11 @@ export class TeamSyncService {
 
   // ---------- Download path (Realtime) ----------
 
+  private hasPendingLocalChange(type: QueuedMutation['entityType'], id: string): boolean {
+    const key = `${type}:${id}`;
+    return this.dirtySet.has(key) || this.inFlight.has(key) || this.offlineQueue.has(type, id);
+  }
+
   private closeChannel(): void {
     this.subscribeAttempt++;
     const channel = this.channel;
@@ -567,9 +580,6 @@ export class TeamSyncService {
     const record = (payload as { new?: Record<string, unknown> }).new;
     if (!record) return;
 
-    // Skip own changes
-    if (record.updated_by === this.userId) return;
-
     // Handle soft-delete
     if (record.deleted_at) {
       try {
@@ -581,89 +591,16 @@ export class TeamSyncService {
       return;
     }
 
-    // Decrypt sensitive fields
-    const password = record.password_encrypted
-      ? decrypt(Buffer.from(record.password_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const privateKey = record.private_key_encrypted
-      ? decrypt(Buffer.from(record.private_key_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const totpSecret = record.totp_secret_encrypted
-      ? decrypt(Buffer.from(record.totp_secret_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const config = record.config_encrypted
-      ? JSON.parse(decrypt(Buffer.from(record.config_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : {};
-    const tags = record.tags_encrypted
-      ? JSON.parse(decrypt(Buffer.from(record.tags_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : [];
-
-    // Upsert into local vault (without triggering another sync via mutation callback)
-    this.applyingRemoteChange = true;
-    try {
-      try {
-        this.vault.getEntryMeta(record.id as string);
-        // Exists — update
-        this.vault.updateEntry(record.id as string, {
-          name: record.name as string,
-          entry_type: record.entry_type as 'ssh' | 'rdp' | 'vnc' | 'web' | 'credential',
-          folder_id: (record.folder_id as string) ?? null,
-          parent_entry_id: (record.parent_entry_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          host: (record.host as string) ?? null,
-          port: (record.port as number) ?? null,
-          username: (record.username as string) ?? null,
-          domain: (record.domain as string) ?? null,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
-          notes: (record.notes as string) ?? null,
-          password,
-          private_key: privateKey,
-          totp_secret: totpSecret,
-          config,
-          tags,
-          is_favorite: record.is_favorite as boolean,
-        });
-      } catch {
-        // Doesn't exist — create
-        // Note: createEntry generates a new ID, but we need the cloud ID.
-        // We need to use the database directly for this.
-        const db = this.vault.getDatabase();
-        const key = this.vault.getEncryptionKey();
-
-        const passwordEnc = password ? encrypt(Buffer.from(password, 'utf-8'), key) : null;
-        const privateKeyEnc = privateKey ? encrypt(Buffer.from(privateKey, 'utf-8'), key) : null;
-        const totpSecretEnc = totpSecret ? encrypt(Buffer.from(totpSecret, 'utf-8'), key) : null;
-
-        db.insertEntry({
-          id: record.id as string,
-          name: record.name as string,
-          entry_type: record.entry_type as string,
-          folder_id: (record.folder_id as string) ?? null,
-          parent_entry_id: (record.parent_entry_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          host: (record.host as string) ?? null,
-          port: (record.port as number) ?? null,
-          credential_id: (record.credential_id as string) ?? null,
-          username: (record.username as string) ?? null,
-          password_encrypted: passwordEnc,
-          domain: (record.domain as string) ?? null,
-          private_key_encrypted: privateKeyEnc,
-          totp_secret_encrypted: totpSecretEnc,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
-          config: JSON.stringify(config),
-          tags: JSON.stringify(tags),
-          is_favorite: record.is_favorite ? 1 : 0,
-          notes: (record.notes as string) ?? null,
-          credential_type: (record.credential_type as string) ?? null,
-          created_at: (record.created_at as string) ?? new Date().toISOString(),
-          updated_at: (record.updated_at as string) ?? new Date().toISOString(),
-        });
-      }
-    } finally {
-      this.applyingRemoteChange = false;
-    }
+    const id = record.id as string;
+    const cloud = this.decodeCloudEntry(record);
+    const local = this.localEntryContent(id);
+    const action = remoteRowAction({
+      pendingLocalChange: this.hasPendingLocalChange('entry', id),
+      existsLocally: local !== null,
+      sameAsLocal: local !== null && sameEntryContent(local, cloud),
+    });
+    if (action === 'skip') return;
+    this.writeCloudEntry(record, cloud, action);
 
     this.notifyRenderer('vault:entry-changed', {
       id: record.id,
@@ -677,9 +614,6 @@ export class TeamSyncService {
     const record = (payload as { new?: Record<string, unknown> }).new;
     if (!record) return;
 
-    // Skip own changes
-    if (record.updated_by === this.userId) return;
-
     // Handle soft-delete
     if (record.deleted_at) {
       try {
@@ -691,29 +625,31 @@ export class TeamSyncService {
       return;
     }
 
-    // Upsert into local vault
+    const cloud: TeamFolderContent = {
+      name: record.name as string,
+      parent_id: (record.parent_id as string) ?? null,
+      sort_order: (record.sort_order as number) ?? 0,
+      icon: (record.icon as string) ?? null,
+      color: (record.color as string) ?? null,
+    };
+    const existing = this.vault.listFolders().find(f => f.id === record.id);
+    const action = remoteRowAction({
+      pendingLocalChange: this.hasPendingLocalChange('folder', record.id as string),
+      existsLocally: existing !== undefined,
+      sameAsLocal: existing !== undefined && sameFolderContent(existing, cloud),
+    });
+    if (action === 'skip') return;
+
     this.applyingRemoteChange = true;
     try {
-      const folders = this.vault.listFolders();
-      const existing = folders.find(f => f.id === record.id);
-      if (existing) {
-        this.vault.updateFolder(record.id as string, {
-          name: record.name as string,
-          parent_id: (record.parent_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
-        });
+      if (action === 'update') {
+        this.vault.updateFolder(record.id as string, cloud);
       } else {
         // Create with specific ID via database
         const db = this.vault.getDatabase();
         db.insertFolder({
           id: record.id as string,
-          name: record.name as string,
-          parent_id: (record.parent_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
+          ...cloud,
           created_at: (record.created_at as string) ?? new Date().toISOString(),
           updated_at: (record.updated_at as string) ?? new Date().toISOString(),
         });
@@ -735,9 +671,6 @@ export class TeamSyncService {
 
     const record = (payload as { new?: Record<string, unknown> }).new;
     if (!record) return;
-
-    // Skip own changes
-    if (record.changed_by === this.userId) return;
 
     // Handle soft-delete
     if (record.deleted_at) {
@@ -1031,86 +964,100 @@ export class TeamSyncService {
 
   private async mergeCloudEntry(cloudEntry: Record<string, unknown>): Promise<void> {
     if (!this.vault || !this.vek) return;
+    const cloud = this.decodeCloudEntry(cloudEntry);
+    let existing;
+    try {
+      existing = this.vault.getEntryMeta(cloudEntry.id as string);
+    } catch {
+      this.writeCloudEntry(cloudEntry, cloud, 'insert');
+      return;
+    }
+    // Last-write-wins
+    if (new Date(cloudEntry.updated_at as string) > new Date(existing.updated_at)) {
+      this.writeCloudEntry(cloudEntry, cloud, 'update');
+    }
+  }
 
-    // Decrypt sensitive fields
-    const password = cloudEntry.password_encrypted
-      ? decrypt(Buffer.from(cloudEntry.password_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const privateKey = cloudEntry.private_key_encrypted
-      ? decrypt(Buffer.from(cloudEntry.private_key_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const totpSecret = cloudEntry.totp_secret_encrypted
-      ? decrypt(Buffer.from(cloudEntry.totp_secret_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const config = cloudEntry.config_encrypted
-      ? JSON.parse(decrypt(Buffer.from(cloudEntry.config_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : {};
-    const tags = cloudEntry.tags_encrypted
-      ? JSON.parse(decrypt(Buffer.from(cloudEntry.tags_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : [];
+  private decodeCloudEntry(row: Record<string, unknown>): TeamEntryContent {
+    const vek = this.vek!;
+    const open = (field: unknown): string | null =>
+      field ? decrypt(Buffer.from(field as string, 'base64'), vek).toString('utf-8') : null;
+    const config = open(row.config_encrypted);
+    const tags = open(row.tags_encrypted);
+    return {
+      name: row.name as string,
+      entry_type: row.entry_type as string,
+      folder_id: (row.folder_id as string) ?? null,
+      parent_entry_id: (row.parent_entry_id as string) ?? null,
+      sort_order: (row.sort_order as number) ?? 0,
+      host: (row.host as string) ?? null,
+      port: (row.port as number) ?? null,
+      username: (row.username as string) ?? null,
+      domain: (row.domain as string) ?? null,
+      icon: (row.icon as string) ?? null,
+      color: (row.color as string) ?? null,
+      notes: (row.notes as string) ?? null,
+      password: open(row.password_encrypted),
+      private_key: open(row.private_key_encrypted),
+      totp_secret: open(row.totp_secret_encrypted),
+      config: config === null ? {} : JSON.parse(config),
+      tags: tags === null ? [] : JSON.parse(tags),
+      is_favorite: Boolean(row.is_favorite),
+    };
+  }
 
+  private localEntryContent(id: string): TeamEntryContent | null {
+    let e;
+    try {
+      e = this.vault!.getEntry(id);
+    } catch {
+      return null;
+    }
+    return {
+      name: e.name, entry_type: e.entry_type, folder_id: e.folder_id, parent_entry_id: e.parent_entry_id,
+      sort_order: e.sort_order, host: e.host, port: e.port, username: e.username, domain: e.domain,
+      icon: e.icon, color: e.color, notes: e.notes, password: e.password, private_key: e.private_key,
+      totp_secret: e.totp_secret, config: e.config, tags: e.tags, is_favorite: e.is_favorite,
+    };
+  }
+
+  /** Writes a cloud row into the local vault without it counting as a local change to upload. */
+  private writeCloudEntry(row: Record<string, unknown>, c: TeamEntryContent, action: 'insert' | 'update'): void {
+    const vault = this.vault!;
     this.applyingRemoteChange = true;
     try {
-      try {
-        const existing = this.vault.getEntryMeta(cloudEntry.id as string);
-        // Update if cloud is newer (last-write-wins)
-        if (new Date(cloudEntry.updated_at as string) > new Date(existing.updated_at)) {
-          this.vault.updateEntry(cloudEntry.id as string, {
-            name: cloudEntry.name as string,
-            entry_type: cloudEntry.entry_type as 'ssh' | 'rdp' | 'vnc' | 'web' | 'credential',
-            folder_id: (cloudEntry.folder_id as string) ?? null,
-            parent_entry_id: (cloudEntry.parent_entry_id as string) ?? null,
-            sort_order: (cloudEntry.sort_order as number) ?? 0,
-            host: (cloudEntry.host as string) ?? null,
-            port: (cloudEntry.port as number) ?? null,
-            username: (cloudEntry.username as string) ?? null,
-            domain: (cloudEntry.domain as string) ?? null,
-            icon: (cloudEntry.icon as string) ?? null,
-            color: (cloudEntry.color as string) ?? null,
-            notes: (cloudEntry.notes as string) ?? null,
-            password,
-            private_key: privateKey,
-            totp_secret: totpSecret,
-            config,
-            tags,
-            is_favorite: cloudEntry.is_favorite as boolean,
-          });
-        }
-      } catch {
-        // Entry doesn't exist locally — create via database for preserving cloud ID
-        const db = this.vault.getDatabase();
-        const key = this.vault.getEncryptionKey();
-
-        const passwordEnc = password ? encrypt(Buffer.from(password, 'utf-8'), key) : null;
-        const privateKeyEnc = privateKey ? encrypt(Buffer.from(privateKey, 'utf-8'), key) : null;
-        const totpSecretEnc = totpSecret ? encrypt(Buffer.from(totpSecret, 'utf-8'), key) : null;
-
-        db.insertEntry({
-          id: cloudEntry.id as string,
-          name: cloudEntry.name as string,
-          entry_type: cloudEntry.entry_type as string,
-          folder_id: (cloudEntry.folder_id as string) ?? null,
-          parent_entry_id: (cloudEntry.parent_entry_id as string) ?? null,
-          sort_order: (cloudEntry.sort_order as number) ?? 0,
-          host: (cloudEntry.host as string) ?? null,
-          port: (cloudEntry.port as number) ?? null,
-          credential_id: (cloudEntry.credential_id as string) ?? null,
-          username: (cloudEntry.username as string) ?? null,
-          password_encrypted: passwordEnc,
-          domain: (cloudEntry.domain as string) ?? null,
-          private_key_encrypted: privateKeyEnc,
-          totp_secret_encrypted: totpSecretEnc,
-          icon: (cloudEntry.icon as string) ?? null,
-          color: (cloudEntry.color as string) ?? null,
-          config: JSON.stringify(config),
-          tags: JSON.stringify(tags),
-          is_favorite: cloudEntry.is_favorite ? 1 : 0,
-          notes: (cloudEntry.notes as string) ?? null,
-          credential_type: (cloudEntry.credential_type as string) ?? null,
-          created_at: (cloudEntry.created_at as string) ?? new Date().toISOString(),
-          updated_at: (cloudEntry.updated_at as string) ?? new Date().toISOString(),
-        });
+      if (action === 'update') {
+        vault.updateEntry(row.id as string, { ...c, entry_type: c.entry_type as EntryType });
+        return;
       }
+      // createEntry would pick a new id; the cloud id must be kept.
+      const key = vault.getEncryptionKey();
+      const seal = (text: string | null) => (text ? encrypt(Buffer.from(text, 'utf-8'), key) : null);
+      vault.getDatabase().insertEntry({
+        id: row.id as string,
+        name: c.name,
+        entry_type: c.entry_type,
+        folder_id: c.folder_id,
+        parent_entry_id: c.parent_entry_id,
+        sort_order: c.sort_order,
+        host: c.host,
+        port: c.port,
+        credential_id: (row.credential_id as string) ?? null,
+        username: c.username,
+        password_encrypted: seal(c.password),
+        domain: c.domain,
+        private_key_encrypted: seal(c.private_key),
+        totp_secret_encrypted: seal(c.totp_secret),
+        icon: c.icon,
+        color: c.color,
+        config: JSON.stringify(c.config),
+        tags: JSON.stringify(c.tags),
+        is_favorite: c.is_favorite ? 1 : 0,
+        notes: c.notes,
+        credential_type: (row.credential_type as string) ?? null,
+        created_at: (row.created_at as string) ?? new Date().toISOString(),
+        updated_at: (row.updated_at as string) ?? new Date().toISOString(),
+      });
     } finally {
       this.applyingRemoteChange = false;
     }

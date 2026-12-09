@@ -163,6 +163,7 @@ export const securityParts = [
   'electron/services/agent-link/write-link.ts',
   'relay/src/lookup-credential.ts',
   'electron/services/remote/phone-push.ts',
+  'electron/services/vault/team-remote-row.ts',
 ];
 
 // Areas measured report-only. A whole-repo run is not supported: tests that read

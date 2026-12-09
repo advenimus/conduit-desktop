@@ -400,7 +400,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Device authorization**: Approve new devices from existing ones via device-to-device key transfer
 - **Team entity management**: Teams with admin/member roles, invitation system with accept/decline
 - **Team vaults**: Create and share encrypted vaults within a team (no shared password)
-- **Entry-level cloud sync**: Appwrite Realtime for live entry/folder updates across devices (rows reach only members of that team vault)
+- **Entry-level cloud sync**: Appwrite Realtime for live entry/folder updates across devices (rows reach only members of that team vault). Edits from the same account's other computers and phones arrive live too; a device's own writes coming back change nothing, and a row never replaces a local change still waiting to upload
 - **Offline mutation queue**: Queues changes when offline, flushes on reconnect (1000 op cap)
 - **Optimistic concurrency**: Version-checked writes with last-write-wins conflict resolution
 - **Full reconciliation**: Periodic 5-minute sync to catch missed Realtime events
