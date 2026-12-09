@@ -461,8 +461,8 @@ the command to sign in (`claude auth login`, `codex login`). The device keeps it
 its launcher gets `CV_REAL_PROVIDER_HOME`, and only starts of `claude` and `codex` then get the real
 `HOME`, so they find the sign-in in the keychain or `~/.codex`. A device cannot have both this and
 `CV_PROVIDER_STAND_INS`. Each start is recorded in `ctx.providerSpawns(d)` with `realHome: true`.
-Claude Code's session files for the device's chat folders are removed from `~/.claude/projects` when
-the scenario ends. The real program is usually newer than the version the stand-ins were recorded
+The session files the programs write for the device's chat folders (in `~/.claude/projects` and
+`~/.codex/sessions`) are removed when the scenario ends. The real program is usually newer than the version the stand-ins were recorded
 with, so the chat's one-time "newer than the version Conduit was tested with" note is allowed; any
 other note fails the scenario. Rewind is not covered: it reads Claude Code's sessions from the main
 process, which keeps the device's own home. Devices are `rp1` to `rp6`.

@@ -78,14 +78,30 @@ function realProgram(ctx, program) {
   return file;
 }
 
-/** Session files the real program writes for the device's chat folders, removed when the scenario ends. */
+/** Codex's session files (`~/.codex/sessions/<y>/<m>/<d>/*.jsonl`) changed since `since`. */
+function codexSessionsSince(since) {
+  const root = path.join(os.homedir(), '.codex', 'sessions');
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root, { recursive: true })
+    .map((rel) => path.join(root, String(rel)))
+    .filter((file) => file.endsWith('.jsonl') && fs.statSync(file).mtimeMs >= since);
+}
+
+/** Session files the real programs write for the device's chat folders, removed when the scenario ends. */
 function removeProviderLeftovers(ctx, device) {
-  const marker = device.root.replace(/[^A-Za-z0-9]/g, '-');
-  ctx.onClose(`remove ${device.name}'s Claude Code sessions`, () => {
+  const since = Date.now();
+  const roots = [device.root, fs.realpathSync(device.root)];
+  const markers = roots.map((r) => r.replace(/[^A-Za-z0-9]/g, '-'));
+  ctx.onClose(`remove ${device.name}'s provider sessions`, () => {
     const projects = path.join(os.homedir(), '.claude', 'projects');
-    if (!fs.existsSync(projects)) return;
-    for (const name of fs.readdirSync(projects)) {
-      if (name.includes(marker)) fs.rmSync(path.join(projects, name), { recursive: true, force: true });
+    if (fs.existsSync(projects)) {
+      for (const name of fs.readdirSync(projects)) {
+        if (markers.some((m) => name.includes(m))) fs.rmSync(path.join(projects, name), { recursive: true, force: true });
+      }
+    }
+    for (const file of codexSessionsSince(since)) {
+      const head = fs.readFileSync(file, 'utf8').split('\n', 1)[0];
+      if (roots.some((r) => head.includes(r))) fs.rmSync(file, { force: true });
     }
   });
 }
