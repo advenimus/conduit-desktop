@@ -4,12 +4,10 @@
 import fs from 'node:fs';
 import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
 import { agentSessionTokens } from '../agent-session-tokens.js';
-import { findInstall } from '../ai/providers/provider-check.js';
-import { noteOnce } from '../ai/providers/provider-help.js';
+import { installWithNoteOnce } from '../ai/providers/install-note.js';
 import { getChatInstructions } from '../ai/instructions.js';
 import { conduitMcpLaunch } from '../ai/conduit-mcp-launch.js';
 import { getEnvConfig, getSocketPath } from '../env-config.js';
-import { readSettings, writeSettings } from '../../ipc/settings.js';
 import { ClaudeChat, type ClaudeChatResume, type SavedClaudeLine } from './claude-chat.js';
 import { ChatToolApproval, type ChatToolApprovalDeps } from './chat-tool-approval.js';
 import { toolCallPasses } from './tool-call-passes.js';
@@ -29,14 +27,6 @@ export interface ClaudeChatFactoryOptions {
   approvals(chatId: string): Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
 }
 
-async function installWithNoteOnce() {
-  const install = await findInstall('claude');
-  const settings = readSettings();
-  const { note, shown } = noteOnce(install.chatStart, 'claude', install.version, settings.provider_version_notes_shown ?? []);
-  if (note) writeSettings({ ...settings, provider_version_notes_shown: shown });
-  return { ...install, note };
-}
-
 function chatFolder(dataDir: string, chatId: string): string {
   const dir = chatWorkFolder(dataDir, chatId);
   fs.mkdirSync(dir, { recursive: true });
@@ -47,7 +37,7 @@ function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event
   return new ClaudeChat(
     {
       query,
-      findInstall: installWithNoteOnce,
+      findInstall: () => installWithNoteOnce('claude'),
       conduitServer: (tokenEnv) => {
         const mcpPath = opts.mcpServerPath();
         if (!mcpPath) return null;

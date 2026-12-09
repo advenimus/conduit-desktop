@@ -205,6 +205,26 @@ describe('a Codex chat', () => {
     await expect(chat.send('again')).rejects.toThrow(/ended/);
   });
 
+  it('tells the first chat on a newer, untested Codex so, once', async () => {
+    const s = standIn(['two-chats-at-once']);
+    const home = tempDir('cv-codex-home-');
+    const env = { PATH: path.dirname(s.executable), HOME: home };
+    const note = 'Codex 0.174.0 is newer than the version Conduit was tested with (0.173.0).';
+    const host = new CodexChats({
+      install: async () => ({ ...(await findInstall('codex', { env, home, systemFolders: [] })), note }),
+      chatFolder: path.join(tempDir('cv-codex-data-'), 'codex-chat'),
+      conduitServer: (tokenEnv) => ({ command: 'node', args: [MCP_PATH], env: { CONDUIT_SOCKET_PATH: '/tmp/conduit-test.sock', ...tokenEnv } }),
+      tokens: new AgentSessionTokens(),
+    });
+    cleanups.push(() => host.dispose());
+    const first = recorder();
+    const second = recorder();
+    await host.start({ model: null, onEvent: first.onEvent });
+    await host.start({ model: null, onEvent: second.onEvent });
+    expect(first.events.filter((e) => e.type === 'notice')).toEqual([{ type: 'notice', text: note }]);
+    expect(second.events.filter((e) => e.type === 'notice')).toEqual([]);
+  });
+
   it('does not start without Codex, and says how to install it', async () => {
     const { host, chatFolder } = chats(null);
     await expect(host.start({ model: null, onEvent: () => {} })).rejects.toThrow(/Codex is not installed on this computer\. Install Codex/);
