@@ -336,6 +336,7 @@ webhook, team routes) are unaffected. `teams` has the same guard for its owner, 
 | `chat_cloud_sync_enabled` | bool | false | true | true |
 | `beta_features_enabled` | bool | false | false | true |
 | `scheduled_chats_enabled` | bool | false | true | true |
+| `pairing_enabled` | bool | false | true | true |
 | `is_per_seat` | bool | - | - | true |
 
 `password_history_limit` is not set on any live tier; `src/lib/tier.ts` falls back to 3 for Free and

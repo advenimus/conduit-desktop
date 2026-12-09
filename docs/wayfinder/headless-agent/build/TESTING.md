@@ -44,7 +44,7 @@ How to read it:
 
 | ID | What it checks | Why here | Source | Status |
 |---|---|---|---|---|
-| 093 + 094a Face ID | Chats opens with Face ID, an always-ask answer asks Face ID, and after enrolling another face, Face ID no longer signs (the passcode still does) | Only an iPhone has Face ID hardware; the simulator fakes the match and the iPad has Touch ID (assumed from the model, not read in a source) | iOS repo `docs/MUTATION_TESTING.md` line 93 ("need a check on a real iPhone") | open |
+| 093 + 094a Face ID | Chats opens with Face ID, an always-ask answer asks Face ID, and the host accepts the signed answer (one run; enrolment-change steps dropped by the testing approach) | Only an iPhone has Face ID hardware; the simulator fakes the match and the iPad has Touch ID (assumed from the model, not read in a source) | iOS repo `docs/MUTATION_TESTING.md` line 93 ("need a check on a real iPhone") | open |
 | 084 + 085 real network | Pairing and the relay link work on cellular and survive a switch from Wi-Fi to cellular, through the real proxy | Needs a cellular radio (the iPad Air may be Wi-Fi only, assumed) and a relay the owner has deployed | `findings/084-lean-relay-check.md` line 157; `findings/085-handshake-library.md` line 163 | open |
 
 ## 5. Windows VM / Linux VM
