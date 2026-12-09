@@ -29,7 +29,7 @@ export function remoteRowAction(facts: RemoteRowFacts): RemoteRowAction {
 /** True when, after `action`, the local copy holds the server row as it is now. */
 export function marksSeen(facts: RemoteRowFacts, action: RemoteRowAction): boolean {
   if (action === 'insert' || action === 'update') return true;
-  return action === 'skip' && !facts.pendingLocalChange && !facts.cloudDeleted && facts.existsLocally && facts.sameAsLocal;
+  return !facts.pendingLocalChange && !facts.cloudDeleted && facts.existsLocally && facts.sameAsLocal;
 }
 
 /** The server's updated_at of a row, as text, or null without one. */

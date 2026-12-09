@@ -8,8 +8,7 @@ const LINK_WORDS = ['network', 'fetch', 'timeout', 'econnrefused', 'enotfound', 
 
 export function isLinkFailure(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false;
-  const code = (err as { code?: unknown }).code;
-  if (typeof code === 'string' && LINK_CODES.has(code)) return true;
+  if (LINK_CODES.has(String((err as { code?: unknown }).code))) return true;
   if (!(err instanceof Error)) return false;
   const msg = err.message.toLowerCase();
   return LINK_WORDS.some((w) => msg.includes(w));
