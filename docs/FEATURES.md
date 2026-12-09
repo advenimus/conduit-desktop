@@ -1,7 +1,7 @@
 # Conduit Features
 
 > **Auto-maintained**: This document is updated whenever a new feature is implemented.
-> Last updated: 2026-09-29
+> Last updated: 2026-12-08
 
 ---
 
@@ -430,7 +430,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Admin onboarding card**: Dismissible sidebar prompt for team admins with no vaults, guiding first vault creation
 - **Empty state guidance**: Non-admin team members see helpful text explaining that admins create vaults; Team settings shows admin names to contact
 - **Network vault indicator**: Auto-detects vaults on network shares and shows a network icon in the vault switcher with tooltip
-- **Vault entry isolation**: Switching vaults fully isolates entries — sidebar shows only the active vault's entries, folders, and credentials
+- **Vault entry isolation**: each open vault keeps its own entries, folders and credentials in its own section of the Vaults panel; nothing moves or is looked up across vaults
 - **Vault context in dialogs**: Entry and folder creation/edit dialogs show which vault the item will be saved to (personal vault filename or team vault name with badge)
 - **Team vault empty state**: Fresh team vaults display a dedicated empty state with guidance text instead of the generic "No entries yet"
 - **Team vault tier skip**: Team vault entries are exempt from personal tier connection limits
@@ -595,6 +595,7 @@ bring their own agent subscription.
 - `vault_max_open_devices`: how many devices can have a personal vault open at once (Free = 1, Pro/Team = -1 unlimited). Team members get -1 server-side
 - `personal_sync`: `on` or `paused`. Server kill switch for the personal sync engine; `paused` stops merging and publishing and keeps every edit on the device
 - `shared_vaults`: multi-user shared vaults (Team only)
+- `scheduled_chats_enabled`: scheduled chats run on a timer (Pro + Team; team members always). The desktop asks `scheduled_runs_allowed` before each run; a refused run waits as "needs Pro or Team" and the scheduled chat is kept
 - `pairing_enabled`: phones paired to a desktop reach it through the relay (Pro + Team; team members always). The relay checks it on every connect and again while a link is open, and the desktop asks `pairing_allowed` before it serves a phone; pairings are kept when a plan lapses and work again on renewal
 - `is_team_member`: team membership flag (UI/team vault logic only)
 - Cached tier capabilities for offline mode
@@ -628,14 +629,11 @@ bring their own agent subscription.
   - Trial eligibility excludes team members and users already on Pro/Team tiers
   - App relaunch button on all plan change toasts for full state refresh
 - **Contextual upgrade nudges**: Tasteful upgrade prompts at natural friction points
-  - AI chat panel: full-panel split-layout gate showing Pro features when `aiChatEnabled` is false
-  - Engine selector: "Pro" badge on Claude Code/Codex buttons; clicking opens pricing page
   - Entry tree: inline banner when connection limit reached with upgrade CTA
   - Context menu: "Upgrade to Access" on locked entries opens pricing page (replaces toast)
   - Vault Hub: split-card Team Vaults upgrade section for signed-in non-team members
   - Vault switcher: compact "Upgrade to Teams" row for non-team members
   - Pro vault lock dialog: split layout with benefits column alongside lock info
-  - Settings AI tab: banner when AI features require Pro
   - All prompts hidden in local mode and for team members
   - Free → Pro CTAs open `/pricing`; Pro → Team CTAs open `/account`
 
@@ -665,6 +663,7 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 - **Knowledge base**: `kb_context` (what applies to an asset or folder), `kb_search`, `kb_read`, `kb_write` (create, rewrite or exact edits; saves at once for later review), `kb_log` (change log line), `kb_verify`, `kb_archive`, `kb_import_notes`, `kb_dismiss_migration`. `entry_info` adds a `knowledge` block with the articles that apply, a stale count and the notes-migration suggestion. The MCP server's instructions tell every agent to read knowledge first and write what it learns
 - **Secrets**: `secret_create` (prefer `generate`, so the value is made in Conduit), `secret_rotate` then `secret_commit` / `secret_discard` (stage a new value as `{{secret:<id>.pending}}`, keep the old one in password history), `secret_capture` (save a value shown in a terminal or web page straight into a secret), `secret_reveal` (asks the user)
 - **Secrets in notes and documents**: reads of notes, documents and knowledge articles show each `!!secret!!` as a numbered `[SECRET_n]` token, so the agent never sees the value. Conduit does this itself before the text leaves the app, for every program that connects to it, and knowledge search neither matches nor quotes a secret. Writes put tokens back as the stored secrets, so an agent can reword a line or move a section and keep its password. Writes are refused when they hold the old `[REDACTED]` marker, a token that is not in the current text, or a token placed inside `!!` markers. Write results report `secrets_removed`
+- **Scheduled chats**: `scheduled_chat_list` lists them; `scheduled_chat_create`, `scheduled_chat_update` and `scheduled_chat_delete` always ask the user, in every approval mode (see Scheduled Chats)
 - **Sync conflicts**: `entry_info` and `credential_read` return `has_conflict: true` while the item has an unresolved multi-device sync conflict; the values returned are the provisional ones. MCP writes, imports and autofill-selector saves replace only the provisional value, so an open conflict stays open for the user
 - **Naming the vault**: entry, credential, secret, SSH key and command tools, and `connection_open` with a stored credential or a ref, take `vault`: an open vault's id or name. With one vault open it may be left out. With several open, a call without it is refused (`VAULT_REQUIRED`) with the open vaults listed; a name two open vaults share is refused (`VAULT_AMBIGUOUS`); a vault that is not open (`VAULT_NOT_OPEN`) or is locked (`VAULT_LOCKED`) is refused; an entry that is not in the named vault (`NOT_FOUND`) or a session opened from another vault (`WRONG_VAULT`) is refused before anything is asked. An id is never looked up across vaults, since copies of a vault share entry ids. `entry_list`, `entry_search` and `credential_list` cover every open vault unless `vault` names one: each item carries its `vault` (`id`, `name`) and `skipped_vaults` lists open vaults that are locked. Reads and writes return the `vault` they used. The approval question, the secret typing rule, notes masking, the agent activity log and the team audit log all use the named vault, not the vault in front
 - **Documents and knowledge base name the vault**: `document_read`, `document_create`, `document_update` and every `kb_` tool take `vault` the same way, with the same refusals; an article or asset id is checked against the named vault, and so is the folder given to `kb_context` or `document_create`. `kb_search` covers every open vault unless `vault` names one (or it is about one asset, `entry_id`, which needs its vault): hits from all vaults are ranked together, each carries its `vault`, and `skipped_vaults` lists open vaults that are locked. Reads return the `vault` they read; writes return the `vault` they changed. Masking and restoring `[SECRET_n]` tokens in documents and articles use the named vault
@@ -679,8 +678,8 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 - **External agent approval mode** (Settings > AI, starts at Ask for changes on a fresh install and after the update): one mode covers every external agent and every terminal chat. Each call is classed Look, Act or Always-ask by the MCP tool it belongs to. Ask asks before Look and Act calls; Ask for changes runs Look calls and asks before Act calls; Full auto runs both. Always-ask actions (deleting an entry, revealing a secret) ask in every mode, and the secret typing rule still asks on its own in every mode. Closing a session or web tab the same agent opened is Look; closing anyone else's is Act. Questions pop up in Conduit's own approval dialog naming the agent, the tool, the session or entry, what the call would do and the vault, with Once or Deny (an external agent has no chat, so "This asset in this chat" is not offered). Deny returns `APPROVAL_DENIED` with the user's optional note. The agent waits with no time limit; if it disconnects or cancels the call, its question is taken down and nothing runs. After Once the call runs only if the vault the question named is still the open one. Changing the mode leaves waiting questions as they are and applies from the next call. While no vault is open, every external agent call is refused with `VAULT_LOCKED`. Native chats Conduit runs itself are not covered by this mode; terminal chats are
 - **Per-tool rate limiting**: Token-bucket limits sized per tool (e.g. screenshots 30/min, click/type 60/min, ssh_key_generate 6/min). Every registered tool has an explicit limit; nothing falls through to a generic default.
 - **Tier-aware gatekeeper**: IPC server only accepts connections when `mcp_enabled` is true (or in local mode). Socket file is removed on stop; defense-in-depth tier check on every IPC request.
-- **Secrets without exposure**: agents use your secrets without seeing them; a secret is only typed into the asset it belongs to, and anything else needs your OK. Agents get refs (`{{secret:<id>}}`, `{{cred:<id>[.username|.totp]}}`) instead of values. `terminal_execute`, `terminal_send_keys`, `rdp_type`, `vnc_type`, `website_type`, `website_fill_input` and `connection_open` swap refs for real values inside the app; `website_execute_js` refuses refs. Terminal screens, command output and page reads have vault secret values replaced with refs before the agent sees them (best effort: screenshots are not scrubbed, and a deliberately encoded value gets through)
-- **Secret typing rule**: a ref is typed with no question only into a session of the asset the secret belongs to (its own login, a secret in its notes, or the credential it signs in with), and for a web asset only while the page is on the site saved on the entry (same host and port; an `https` site never matches an `http` page). Anywhere else (a local shell, a server named in `connection_open`, `connection_open` with a stored `credential_id`, another asset, a page off the saved site) is an always-ask question in the approval dialog naming the agent, the secrets, where they would go and the vault: Once or Deny, in every approval mode. The agent waits for the answer. After Once nothing is typed if the destination, the open vault or the agent's connection changed meanwhile. An agent that controls a server could still read what is typed there, and a script an agent runs in a web page could read a secret typed into that page (details in `docs/KNOWLEDGE_BASE.md` 2.2)
+- **Secrets without exposure**: agents use your secrets without seeing them; a secret is only typed into the asset it belongs to, and anything else needs your OK. Agents get refs (`{{secret:<id>}}`, `{{cred:<id>[.username|.totp]}}`) instead of values. `terminal_execute`, `terminal_send_keys`, `rdp_type`, `vnc_type`, `website_type`, `website_fill_input` and `connection_open` swap refs for real values inside the app; `website_execute_js` refuses refs. Terminal screens, command output and page reads have vault secret values replaced with refs before the agent sees them. Screenshots are pictures and are not scrubbed, so a screenshot shows whatever is on screen
+- **Secret typing rule**: a ref is typed with no question only into a session of the asset the secret belongs to (its own login, a secret in its notes, or the credential it signs in with), and for a web asset only while the page is on the site saved on the entry (same host and port; an `https` site never matches an `http` page). Anywhere else (a local shell, a server named in `connection_open`, `connection_open` with a stored `credential_id`, another asset, a page off the saved site) is an always-ask question in the approval dialog naming the agent, the secrets, where they would go and the vault: Once or Deny, in every approval mode. The agent waits for the answer. After Once nothing is typed if the destination, the open vault or the agent's connection changed meanwhile
 - **Reveal approval**: `credential_read` with `reveal: true` asks the user in the approval dialog, naming the agent, the secret, its vault and the agent's reason. Allow once returns the plain value; Deny returns `APPROVAL_DENIED` with the user's optional note. The agent waits until the user answers: there is no time limit, and with no window open the question waits for the next one. Locking a vault, or locking or closing a team vault, denies every waiting question about that vault; questions about other open vaults keep waiting
 - **Agent activity** (Settings > Agent activity): every request an agent sends to Conduit's tools writes one record in the main process, whether it came through the MCP server or straight to the socket, and whatever stopped it (the "Allow external agents" switch, the plan, the approval mode, the user or an error). A record holds the time, the agent (an external agent's name is the one the program gives itself, shown as "(self-declared)"; an agent Conduit started shows "(started by Conduit)"), the chat (empty until chats exist), the tool, the vault and the entry or session, the result (Ran, Denied, Failed or Refused) and what allowed it (Once, This asset in this chat, the approval mode, or no approval needed). Secret values never reach a record: only the text of commands, typed text, addresses and searches is kept, after vault secret values and `!!secret!!` spans are scrubbed out, and typed text that is one lone word of 6 or more characters (it could be a password or a code) is left out, as is all text while no vault is open to scrub it. Error messages and replies are never kept, only the error code. Records are kept 90 days, only on this computer, encrypted (AES-256-GCM under a key sealed by the system keychain, Windows credential store or keyring), and never synced. The screen lists the newest first, 50 at a time, filterable by vault and agent; it shows only the signed-in account's records, and a locked vault's records are hidden until it is unlocked. If the system's secure storage is not available, activity is kept only until Conduit quits and the screen says so; if the saved log can no longer be opened, it is kept as it is and the screen offers to delete it and start a new log. A team vault change an agent makes (create, change, delete or reveal) also goes to the team audit log, tagged with the agent. The MCP process no longer writes its own `~/.config/conduit/audit.log`
 - Standalone operation fallback (MCP server stays alive if the main app's connection blips — reconnects on next request)
@@ -857,11 +856,24 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
   - A one-time migration, run before the first paint, moves their users to the new look and keeps the icons they saw: macOS keeps Phosphor, Windows keeps Fluent, Ubuntu keeps Tabler (Classic); Ubuntu's Yaru Orange becomes Ember and the other native schemes become Modern
   - Users of the old default (Ocean with the default theme) move to Modern with Lucide; any other universal scheme is kept
 
-### Behavior
-- Default shell (bash, zsh, fish, etc.)
-- Default AI engine: icon grid for Claude Code and Codex
-- Default working directory for agent sessions
-- Engine status indicators (available/unavailable with auth instructions)
+### Sessions
+- Terminal, SSH, RDP, VNC and Web pages; Terminal holds the default shell (bash, zsh, fish, etc.)
+
+### AI
+- Default AI engine for CLI agent terminals (Claude Code or Codex, each marked installed or not) and their default working directory
+- **Allow external agents** and the **External agent approval mode** (see MCP Server, Safety & Controls)
+- **Delete old chats** after a set time, and saved screenshots: kept encrypted on this computer for 30 days, can show anything that was on screen including secrets, with "Delete screenshots now" (see Native Chats)
+- MCP Server Setup and the agent terminal font size
+- **Providers on this computer**: Claude Code and Codex, each with where it is, its version against the tested one, and on "Check sign-in" how it is signed in, with one line on using your own API key in that program
+
+### Agent activity
+- Every agent request, newest first, filterable by vault and agent (see MCP Server, Safety & Controls)
+
+### Remotes
+- Pair a phone, and list or remove paired phones (see Phones as Remotes)
+
+### Team
+- Members, vaults and, for admins, the **Agent trust** switch (members see it read only; see Trusted Vaults)
 
 ### Mobile
 - **Mobile settings tab**: QR code for downloading Conduit on iPhone & iPad from the App Store
@@ -906,7 +918,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Replayable via "Getting Started" button in Help dialog
 
 ### Window Layout
-- **Three panes**: chats on the left, the open sessions and their tabs in the middle, vaults on the right. The chat list says "No chats yet" until chats arrive
+- **Three panes**: chats on the left, the open sessions and their tabs in the middle, vaults on the right. An account with no chats sees "No chats yet" in the chat list
 - **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. They unfold again when the window grows
 - **Hide and show**: Hide chats and Hide vaults sit in each pane's header, and the rail's own button hides both. Show chats then sits at the start of the first tab bar and Show vaults at the end. Cmd+B / Ctrl+B shows or hides vaults (in the rail it first switches to vaults)
 - **Vault panel width**: drag the vault panel's edge (or the rail's) wider or narrower, from 240px up to 560px, never squeezing the sessions below 480px
@@ -927,13 +939,13 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Context menu: open, edit, duplicate, copy host, move, delete
 - Inline folder creation
 - The vault menu (open a vault file, create a vault, team vaults, lock the vault in front) opens from the folder button in the header
-- A trust badge slot sits beside each vault's name, empty until trust arrives
+- A Trusted or Not trusted badge sits beside each open personal vault's name, and beside a team vault's when its team allows agent trust (see Trusted Vaults)
 - When the personal vault in front unlocks by itself at start on this computer, its padlock says so on hover ("Unlocks automatically on this computer")
 - **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars and the AI panel header, on the same bar color; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault menu shares the popup menu look (24px rows, 8px-radius panel)
 
 ### Tab Bar
 - Multi-session tabs
-- **Chat tab**: the open chat's tab is always first in the first pane, before Home and the session tabs. It cannot be closed or dragged away. Until chats run in the app it shows a placeholder. Split a session tab to the right to keep the chat beside it
+- **Chat tab**: the open chat's tab is always first in the first pane, before Home and the session tabs. It cannot be closed or dragged away. Split a session tab to the right to keep the chat beside it
 - **Agent mark**: a session tab an external agent opened shows a small robot mark; hover it for the agent's self-declared name
 - Close tab (Cmd+W)
 - Tab navigation: next (Cmd+Tab), previous (Cmd+Shift+Tab)
@@ -965,16 +977,21 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 ### Keyboard Shortcuts
 - Cmd+E / Ctrl+E: New entry
 - Cmd+Shift+N / Ctrl+Shift+N: New folder
+- Cmd+N / Ctrl+N: Quick Connect
+- Cmd+T / Ctrl+T: New local terminal
+- Cmd+Shift+A / Ctrl+Shift+A: New AI agent tab
 - Cmd+O / Ctrl+O: Open vault
-- Cmd+Shift+L / Ctrl+Shift+L: Lock vault
+- Cmd+Shift+L / Ctrl+Shift+L: Lock every open vault
+- Cmd+Shift+H / Ctrl+Shift+H: Home
+- F2: Rename selected; Delete (or Backspace on macOS): Delete selected
+- Cmd+\ / Ctrl+\: Split right; Cmd+Shift+\ / Ctrl+Shift+\: Split down
 - Cmd+S / Ctrl+S: Save vault
 - Cmd+, / Ctrl+,: Settings
 - Cmd+G / Ctrl+G: Password generator
 - F1: Help
 - Cmd+Shift+Space / Ctrl+Shift+Space: Credential Picker (global, works when app is in tray)
 - Cmd+W / Ctrl+W: Close tab
-- Cmd+B / Ctrl+B: Show or hide the sidebar
-- Cmd+Shift+B / Ctrl+Shift+B: Pin or unpin the sidebar
+- Cmd+B / Ctrl+B: Show or hide the vaults panel
 - Cmd+Tab / Ctrl+Tab: Next tab
 - Cmd+Shift+Tab / Ctrl+Shift+Tab: Previous tab
 
@@ -987,7 +1004,10 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - About
 - Help
 - Import (RDM)
-- MCP approval
+- MCP approval (external agents' questions, with Once or Deny)
+- Let agents use a vault (the trust warning) and the start prompt that unlocks trusted vaults (see Trusted Vaults)
+- Lock warning when chats use the vault ("Lock and pause N chats")
+- Pair a phone (see Phones as Remotes)
 - **Look**: every dialog shares one style (8px corners, 13px semibold title, footer buttons on the right) while keeping its width, content order and controls. Each dialog closes exactly as before: Escape, a click outside and the close button work only where they did
 
 ### Notifications & Indicators
@@ -1083,29 +1103,31 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### File
 - New Vault, Open Vault, New Entry, New Folder
-- Import > From Remote Desktop Manager...
-- Lock Vault, Rename Vault, Sign Out, Settings, Close/Quit
+- Export; Import > From Conduit Export... or From Remote Desktop Manager...
+- Vault Management: Save, Switch, Lock, Rename, Change Password
+- Sign Out, Settings, Close/Quit
 
 ### Edit
 - Undo, Redo, Cut, Copy, Paste, Select All
 
 ### View
-- Reload, Force Reload, Dev Tools, Zoom, Fullscreen
+- Home (Reload, Dev Tools, Zoom and Fullscreen in development builds)
 
 ### Tools
 - Password Generator
 - SSH Key Generator
+- Close All Sessions
 
 ### Window
 - Minimize, Zoom, Front (macOS), Close (Windows)
 
 ### Help
-- Conduit Help
+- Conduit Help, Getting Started, What's New
 - Submit a Bug: pre-filled system info, optional log file attachment, up to 5 screenshot attachments (5 MB each, png/jpg/gif/webp), sent to the server and emailed to support
 - Submit Feedback — lightweight suggestion/feature request form
 
 ### System Tray
-- **Close to tray/dock**: Clicking the close button (red X on macOS, X on Windows) hides the window instead of quitting — the app stays running in the system tray (Windows) or dock (macOS). Vault is automatically locked and all sessions closed on hide. Reopening from the dock, tray, or a second-instance launch requires vault re-unlock, except that a vault set to unlock automatically opens again by itself when it had opened automatically and was not locked before the window closed. Cmd+Q / tray Quit fully exits the app.
+- **Close to tray/dock**: Clicking the close button (red X on macOS, X on Windows) hides the window instead of quitting: the app stays running in the menu bar or system tray. Untrusted vaults lock and their sessions close on hide; trusted vaults stay open with their sessions (see Trusted Vaults). Reopening from the dock, tray, or a second-instance launch asks to unlock the vaults that locked, except that a vault set to unlock automatically opens again by itself when it had opened automatically and was not locked before the window closed. Cmd+Q / tray Quit fully exits the app.
 - **Running from the tray (macOS, Windows and Linux)**: chats keep running with the window closed, in trusted vaults (see Trusted Vaults). The menu bar icon shows the count of questions waiting on you (on Windows and Linux the count is in the icon's tooltip). Its menu lists only what is happening now: a **Needs you** section with each waiting question (the chat, or the external agent, and what it wants) and a **Working now** section with each chat working and how many sessions it has open; clicking a row opens the window on that chat (a question from an external agent opens Needs you). Below them: how many vaults are open (and how many locked), Show Conduit, New chat, Credential Picker, a **Start at login** checkbox, and **Quit Conduit**, which says what it will stop ("Stops 2 running chats and closes 3 sessions."). Windows and Linux menus have no section headers or second lines, so there the headers are plain lines, a row reads "<chat>: <detail>" and what Quit stops is the line above it. On Windows a left click shows the window and a right click opens the menu. Start at login uses the system login item on macOS and Windows and an entry in the desktop's autostart folder (`~/.config/autostart`) on Linux. On a Linux desktop that shows no tray icons (no status notifier host, for example GNOME without the AppIndicator extension), closing the window minimises it instead of hiding it, so it stays in the window list; vaults lock the same way
 - **Desktop notifications**: when an agent's question waits and the window is closed or not in front, a notification "<chat> needs your OK" says what it wants and in which vault. A normal question offers Once, Deny and Open chat (Open Conduit for an external agent); an always-ask question offers only "Open to answer", which opens its chat. The notification goes away once the question is answered anywhere. Nothing is approved or denied for lack of a window: the question waits until answered. Linux notifications have no buttons, so there a click opens the chat
 - **Credential Picker**: Tray popup window for quick credential access without opening the full app

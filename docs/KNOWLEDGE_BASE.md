@@ -137,10 +137,8 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     is refused.
   - After Once, nothing is typed if the destination, the open vault or the asking agent's
     connection changed while the question was open.
-  - Limits of the promise: an agent that controls a server could still read what is typed there
-    (for example by echoing it into a file). A script an agent runs in a web page
-    (`website_execute_js`) could read a secret just typed into that page. Output scrubbing is only
-    an accident guard: it does not cover screenshots, and an encoded value gets through.
+  - The rule decides where a secret may be typed. A secret typed into an asset is given to that
+    asset. Scrubbing covers text an agent reads, not screenshots.
   - See `docs/FEATURES.md` for the tool list.
 - Refs are never resolved inside notes or article bodies. Text keeps the ref.
 - **Agents and other programs, plaintext spans:** a `!!value!!` that is still stored as plaintext

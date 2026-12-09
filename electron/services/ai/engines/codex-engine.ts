@@ -10,6 +10,7 @@ import { agentSessionTokens } from '../../agent-session-tokens.js';
 import { findInstall } from '../providers/provider-check.js';
 import { CodexChats, type CodexChat, type CodexChatsDeps } from '../codex/codex-chats.js';
 import { conduitMcpLaunch } from '../conduit-mcp-launch.js';
+import { installWithNoteOnce } from '../providers/install-note.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import { ChatToolApproval, type ChatToolApprovalDeps } from '../../chats/chat-tool-approval.js';
 import { toolCallPasses } from '../../chats/tool-call-passes.js';
@@ -73,7 +74,7 @@ export function codexToolApproval(approvals: CodexChatApprovals): NonNullable<Co
  */
 export function appCodexChats(engineManager: Pick<EngineManager, 'getMcpServerPath'>, approvals?: CodexChatApprovals): CodexChats {
   return new CodexChats({
-    install: () => findInstall('codex'),
+    install: () => installWithNoteOnce('codex'),
     chatFolder: path.join(getDataDir(), CODEX_CHAT_FOLDER),
     conduitServer: (tokenEnv) => {
       const mcpPath = engineManager.getMcpServerPath();

@@ -21,6 +21,8 @@ export interface CodexInstall {
   path: string | null;
   env: Record<string, string>;
   chatStart: ChatStart;
+  /** Told to the next chat that opens: a newer, untested version, the first time it is used. */
+  note?: string;
 }
 
 export interface CodexChatsDeps {
@@ -161,6 +163,7 @@ export class CodexChat implements ProviderChat {
 export class CodexChats {
   private server: CodexAppServer | null = null;
   private starting: Promise<CodexAppServer> | null = null;
+  private pendingNote: string | null = null;
   private readonly open = new Set<CodexChat>();
   /** Chats between asking for the app-server and being open; the app-server stays up for them. */
   private opening = 0;
@@ -231,6 +234,10 @@ export class CodexChats {
       chat = opening;
       this.open.add(chat);
       if (opened.threadId !== known) onEvent({ type: 'conversation', id: opened.threadId, model });
+      if (this.pendingNote !== null) {
+        onEvent({ type: 'notice', text: this.pendingNote });
+        this.pendingNote = null;
+      }
       return { chat, turns: opened.turns };
     } finally {
       this.opening--;
@@ -256,6 +263,7 @@ export class CodexChats {
     const install = await this.deps.install();
     if (!install.chatStart.allowed) throw new Error(install.chatStart.message);
     if (install.path === null) throw new Error('Codex is not installed on this computer.');
+    this.pendingNote = install.note ?? null;
     fs.mkdirSync(this.deps.chatFolder, { recursive: true });
     const server = await CodexAppServer.start(install.path, install.env, this.deps.chatFolder);
     this.server = server;

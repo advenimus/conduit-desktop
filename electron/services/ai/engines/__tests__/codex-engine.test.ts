@@ -23,6 +23,7 @@ vi.mock('../../../env-config.js', () => ({
   getEnvConfig: () => ({ environment: 'preview' }),
   getDataDir: () => machine.dataDir,
 }));
+vi.mock('../../../../ipc/settings.js', () => ({ readSettings: () => ({}), writeSettings: () => {} }));
 vi.mock('../../providers/provider-check.js', async (original) => {
   const real = await original<typeof import('../../providers/provider-check.js')>();
   return { ...real, findInstall: (program: 'claude' | 'codex') => real.findInstall(program, { env: machine.env, home: machine.home, systemFolders: [] }) };
