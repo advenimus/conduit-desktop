@@ -232,6 +232,26 @@ APPWRITE_ENDPOINT=http://localhost:8085/v1 APPWRITE_PROJECT_ID=conduit-dev RELAY
 docker build -t conduit-relay relay/
 ```
 
+## Load script
+
+`relay/scripts/load.ts` runs the relay as its own Node process on a loopback port in front of the test fake of Appwrite (`relay/src/__tests__/fake-appwrite.ts`), then opens host and phone sockets in several load processes. It never contacts a real server or the local Appwrite stack. Each pair does the real frame shapes of `docs/PAIRING.md`: the phone sends a handshake start, the host answers, then both send transport frames at a set rate. Sessions refresh before they expire and the relay's own re-checks run, so the long run covers those paths too.
+
+```bash
+node relay/scripts/load.ts --pairs 1000 --duration 10m            # the 1,000 stream target, about 11,000 frames a second
+node relay/scripts/load.ts --pairs 500 --duration 2h --churn-pct-per-min 5 --jwt-seconds 300 --refresh-lead-seconds 60   # long run
+node relay/scripts/load.ts --help
+```
+
+It prints one row every `--sample` (sockets held, frames sent and received a second, host to phone p50/p95/p99 and max in ms, errors, relay RSS and heap, relay CPU, event-loop lag of the relay and of the load processes) and writes `samples.jsonl`, `summary.json` and `summary.md` to `--out` (a new temp folder by default). Defaults are the 084 spike's: 2 links per user, each host sends 10 frames a second of 1 KB, each phone 1 frame a second of 64 bytes. Latency is measured from the host's send to the phone's receive on one clock, from the end of the ramp on.
+
+- Memory is read from inside the relay (a preload in `relay/scripts/load/memory-probe.ts`). Every `--gc-probe-seconds` the relay process forces a garbage collection and records the live heap, so growth shows apart from collector noise. Growth figures are only meaningful for runs of half an hour or more.
+- `--churn-pct-per-min` drops and reconnects that share of pairs each minute, so join and leave paths are exercised. A reconnected pair starts its frame numbers again.
+- The event-loop figures subtract the sampling timer's own period, so an idle loop reads about 0.
+- Check `loadLag99` in the output: if the load processes lag more than a few ms, the numbers measure the load script, not the relay. Add `--workers`.
+- Settings of the relay under test come from `--relay-env KEY=VALUE`. The socket caps are raised to fit the run unless given.
+- The relay runs without a CPU limit here. The container figures in "Settings" (half a core) are checked against the relay CPU column: a run that stays under 50 percent fits.
+- The script starts its own relay, so a run on a production-sized machine copies this repo there and uses the same flags. It never calls a backend, so session-check load on Appwrite is a separate check.
+
 The live `pairing` suite starts the relay as a Node process against the local Appwrite for each
 scenario (`scripts/verify/lib/relay-service.mjs`). Behind the local stack's proxy the container works
 with the labels `traefik.enable=true`, `traefik.constraint-label-stack=appwrite`,
