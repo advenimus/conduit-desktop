@@ -64,6 +64,8 @@ export async function upsertVaultEntryVersioned(ctx: Ctx, engine: Engine, args: 
     credential_type: arg(args, 'credential_type', 'credential_type'),
     totp_secret_encrypted: arg(args, 'totp_secret_encrypted', 'totp_secret_encrypted'),
     updated_at: now,
+    // Older clients never send it: their writes keep the link as it was.
+    ...(args.p_credential_id === undefined ? {} : { credential_id: arg(args, 'credential_id', 'credential_id') }),
   };
 
   if (!current) {

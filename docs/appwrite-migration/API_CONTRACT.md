@@ -104,7 +104,7 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `vault_session_release` | `p_vault_key`, `p_device_id`, `p_lease_id`, `p_written_vv?`, `p_pending?` | null |
 | `vault_session_abandon` | `p_vault_key`, `p_device_id`, `p_target_device_id` | null |
 | `vault_owner_release` | `p_vault_key` | object |
-| `upsert_vault_entry_versioned` | the 23 `p_*` entry fields | `[{ success, current_version }]` |
+| `upsert_vault_entry_versioned` | the 23 `p_*` entry fields, plus `p_credential_id` (optional: left out, the entry keeps its linked credential) | `[{ success, current_version }]` |
 | `get_team_members_with_email` | `p_team_id` | rows with `user_email`, `user_display_name` |
 | `set_team_agent_trust` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_trust_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_trust_allowed` or `agent_trust_blocked` to `vault_audit_log` |
 | `relay_access` | none | `{ pairing_allowed, links: [{ id, host_id }] }`: the caller's plan gate for pairing and the links the relay may route (active, or pending and not expired). Used by the relay service |

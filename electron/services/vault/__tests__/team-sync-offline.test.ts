@@ -264,3 +264,57 @@ describe('team sync and a change the server refuses', () => {
     expect(vault.getEntry(a.id).host).toBe('10.0.0.9');
   });
 });
+
+describe('team sync and an entry\'s linked credential', () => {
+  it('uploads the linked credential and the credential type', async () => {
+    const cred = vault.createEntry({ name: 'admin', entry_type: 'credential', username: 'root', password: 'pw', credential_type: 'password' });
+    const ssh = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22, credential_id: cred.id });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(server.get('vault_entries', ssh.id)?.credential_id).toBe(cred.id);
+    expect(server.get('vault_entries', cred.id)?.credential_type).toBe('password');
+  });
+
+  it('applies a link and a credential type changed on another device', async () => {
+    const cred = vault.createEntry({ name: 'admin', entry_type: 'credential', username: 'root', password: 'pw' });
+    const ssh = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await sync.syncNow();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    server.put('vault_entries', { ...server.get('vault_entries', ssh.id)!, credential_id: cred.id, updated_at: server.serverNow() });
+    server.put('vault_entries', { ...server.get('vault_entries', cred.id)!, credential_type: 'ssh_key', updated_at: server.serverNow() });
+    await sync.syncNow();
+
+    expect(vault.getEntry(ssh.id).credential_id).toBe(cred.id);
+    expect(vault.getEntry(cred.id).credential_type).toBe('ssh_key');
+  });
+
+  it('brings in an entry and the credential it links to whatever order the server lists them', async () => {
+    const seed = vault.createEntry({ name: 'seed', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const row = server.get('vault_entries', seed.id)!;
+    const sshId = '6b1f0a52-3c1e-4c8e-9f50-0000000000b1';
+    const credId = '6b1f0a52-3c1e-4c8e-9f50-0000000000b2';
+    server.put('vault_entries', { ...row, id: sshId, name: 'web02', credential_id: credId });
+    server.put('vault_entries', { ...row, id: credId, name: 'shared admin', entry_type: 'credential', host: null, port: null });
+    await sync.syncNow();
+
+    expect(vault.getEntry(sshId).credential_id).toBe(credId);
+  });
+
+  it('links an entry once the credential it names arrives later', async () => {
+    const seed = vault.createEntry({ name: 'seed', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const row = server.get('vault_entries', seed.id)!;
+    const sshId = '6b1f0a52-3c1e-4c8e-9f50-0000000000c1';
+    const credId = '6b1f0a52-3c1e-4c8e-9f50-0000000000c2';
+    server.put('vault_entries', { ...row, id: sshId, name: 'web03', credential_id: credId });
+    await sync.syncNow();
+    expect(vault.getEntry(sshId).credential_id).toBeNull();
+
+    server.put('vault_entries', { ...row, id: credId, name: 'late admin', entry_type: 'credential', host: null, port: null });
+    await sync.syncNow();
+    expect(vault.getEntry(sshId).credential_id).toBe(credId);
+  });
+});

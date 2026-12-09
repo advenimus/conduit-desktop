@@ -58,11 +58,14 @@ export interface TeamEntryContent {
   config: Record<string, unknown>;
   tags: string[];
   is_favorite: boolean;
+  credential_id: string | null;
+  credential_type: string | null;
 }
 
 const ENTRY_SCALARS = [
   'name', 'entry_type', 'folder_id', 'parent_entry_id', 'sort_order', 'host', 'port', 'username',
   'domain', 'icon', 'color', 'notes', 'password', 'private_key', 'totp_secret', 'is_favorite',
+  'credential_id', 'credential_type',
 ] as const satisfies readonly (keyof TeamEntryContent)[];
 
 export function sameEntryContent(a: TeamEntryContent, b: TeamEntryContent): boolean {

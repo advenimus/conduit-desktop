@@ -49,7 +49,10 @@ export interface TeamSyncState {
  */
 const decryptFailedEntries = new Set<string>();
 
-/** Entries ordered so every parent_entry_id that is in the list comes before the entry using it. */
+/**
+ * Entries ordered so every parent_entry_id and credential_id that is in the list comes before the
+ * entry using it (both are local foreign keys).
+ */
 export function parentsFirst<T extends Record<string, unknown>>(entries: readonly T[]): T[] {
   const byId = new Map(entries.map((e) => [e.id as string, e]));
   const out: T[] = [];
@@ -58,8 +61,10 @@ export function parentsFirst<T extends Record<string, unknown>>(entries: readonl
     const id = e.id as string;
     if (placed.has(id) || seen.has(id)) return;
     seen.add(id);
-    const parent = typeof e.parent_entry_id === 'string' ? byId.get(e.parent_entry_id) : undefined;
-    if (parent) visit(parent, seen);
+    for (const ref of [e.parent_entry_id, e.credential_id]) {
+      const dep = typeof ref === 'string' ? byId.get(ref) : undefined;
+      if (dep) visit(dep, seen);
+    }
     placed.add(id);
     out.push(e);
   };
@@ -423,6 +428,7 @@ export class TeamSyncService {
       p_expected_version: 0, // For new entries, any version works; for existing, we accept last-write-wins
       p_updated_by: this.userId,
       p_credential_type: entry.credential_type ?? null,
+      p_credential_id: entry.credential_id ?? null,
     });
 
     if (error) {
@@ -658,13 +664,14 @@ export class TeamSyncService {
       seenMarker,
     };
     const action = remoteRowAction(facts);
+    let heldWhole = true;
     if (action === 'delete') {
       this.asRemote(() => this.vault!.deleteEntry(id));
       this.seenMarkers().drop('entry', id);
     } else if (action !== 'skip') {
-      this.writeCloudEntry(record, cloud!, action);
+      heldWhole = this.writeCloudEntry(record, cloud!, action);
     }
-    if (marksSeen(facts, action)) this.seenMarkers().set('entry', id, record.updated_at);
+    if (heldWhole && marksSeen(facts, action)) this.seenMarkers().set('entry', id, record.updated_at);
     if (action !== 'skip') this.dropRefused(`entry:${id}`);
     return action;
   }
@@ -987,6 +994,8 @@ export class TeamSyncService {
       config: config === null ? {} : JSON.parse(config),
       tags: tags === null ? [] : JSON.parse(tags),
       is_favorite: Boolean(row.is_favorite),
+      credential_id: (row.credential_id as string) ?? null,
+      credential_type: (row.credential_type as string) ?? null,
     };
   }
 
@@ -1002,12 +1011,19 @@ export class TeamSyncService {
       sort_order: e.sort_order, host: e.host, port: e.port, username: e.username, domain: e.domain,
       icon: e.icon, color: e.color, notes: e.notes, password: e.password, private_key: e.private_key,
       totp_secret: e.totp_secret, config: e.config, tags: e.tags, is_favorite: e.is_favorite,
+      credential_id: e.credential_id, credential_type: e.credential_type,
     };
   }
 
-  /** Writes a cloud row into the local vault without it counting as a local change to upload. */
-  private writeCloudEntry(row: Record<string, unknown>, c: TeamEntryContent, action: 'insert' | 'update'): void {
+  /**
+   * Writes a cloud row into the local vault without it counting as a local change to upload.
+   * Returns false when the local copy could not hold all of it: a linked credential that is not
+   * here yet is left out (the local link is a foreign key) and taken at a later pass.
+   */
+  private writeCloudEntry(row: Record<string, unknown>, cloud: TeamEntryContent, action: 'insert' | 'update'): boolean {
     const vault = this.vault!;
+    const linkHere = cloud.credential_id !== null && this.localEntryExists(cloud.credential_id);
+    const c = { ...cloud, credential_id: linkHere ? cloud.credential_id : null };
     this.asRemote(() => {
       if (action === 'update') {
         vault.updateEntry(row.id as string, { ...c, entry_type: c.entry_type as EntryType });
@@ -1025,7 +1041,7 @@ export class TeamSyncService {
         sort_order: c.sort_order,
         host: c.host,
         port: c.port,
-        credential_id: (row.credential_id as string) ?? null,
+        credential_id: c.credential_id,
         username: c.username,
         password_encrypted: seal(c.password),
         domain: c.domain,
@@ -1037,11 +1053,21 @@ export class TeamSyncService {
         tags: JSON.stringify(c.tags),
         is_favorite: c.is_favorite ? 1 : 0,
         notes: c.notes,
-        credential_type: (row.credential_type as string) ?? null,
+        credential_type: c.credential_type,
         created_at: (row.created_at as string) ?? new Date().toISOString(),
         updated_at: (row.updated_at as string) ?? new Date().toISOString(),
       });
     });
+    return c.credential_id === cloud.credential_id;
+  }
+
+  private localEntryExists(id: string): boolean {
+    try {
+      this.vault!.getEntryMeta(id);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // ---------- Offline / Reconnect ----------

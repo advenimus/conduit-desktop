@@ -160,6 +160,29 @@ describe('team hardening', () => {
     expect(e).toMatchObject({ updated_by: u('t11_e'), version: 2 });
   });
 
+  it('T11b: the RPC keeps an entry\'s linked credential, and an upsert without one leaves it as it was', async () => {
+    const w = await World.create();
+    await w.mkUser('t11b_a', 'team');
+    await w.mkTeam('t11b', 't11b_a');
+    await w.addMember('t11b', 't11b_a', 'admin');
+    await w.mkVault('t11b', 't11bv', 't11b_a');
+    await w.addVaultMember('t11bv', 't11b_a', 'admin');
+    const linked = (credential: string | null | undefined): ApiRequest => {
+      const req = upsertEntry('e1', 't11bv');
+      const args = (req.kind === 'rpc' ? req.args : undefined) ?? {};
+      if (credential !== undefined) args.p_credential_id = credential === null ? null : u(`entry:${credential}`);
+      return req;
+    };
+    const credentialOf = async () => (await w.rows('vault_entries'))[0]!.credential_id;
+
+    await w.ok('t11b_a', linked('cred'));
+    expect(await credentialOf()).toBe(u('entry:cred'));
+    await w.ok('t11b_a', linked(undefined));
+    expect(await credentialOf()).toBe(u('entry:cred'));
+    await w.ok('t11b_a', linked(null));
+    expect(await credentialOf()).toBeNull();
+  });
+
   it('T12: folder grants restrict the RPC', async () => {
     const w = await World.create();
     await w.mkUser('t12_a', 'team');

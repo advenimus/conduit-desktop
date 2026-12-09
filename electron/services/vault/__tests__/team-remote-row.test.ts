@@ -97,6 +97,8 @@ const entry: TeamEntryContent = {
   config: { a: 1, nested: { b: [1, 2] } },
   tags: ['x', 'y'],
   is_favorite: true,
+  credential_id: 'c1',
+  credential_type: 'password',
 };
 
 describe('sameEntryContent', () => {
@@ -123,6 +125,8 @@ describe('sameEntryContent', () => {
     ['config', { a: 2, nested: { b: [1, 2] } }],
     ['tags', ['x']],
     ['is_favorite', false],
+    ['credential_id', null],
+    ['credential_type', 'ssh_key'],
   ];
   it.each(changes)('fails when %s differs', (field, value) => {
     expect(sameEntryContent(entry, { ...entry, [field]: value })).toBe(false);
