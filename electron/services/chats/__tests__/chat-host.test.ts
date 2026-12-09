@@ -237,6 +237,13 @@ describe('the approval mode of a chat', () => {
     expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'full_auto' }, { type: 'user_message', text: 'hello' }]);
   });
 
+  it('keeps nothing of a chat closed before it said anything, such as one whose first message could not start it', async () => {
+    const { h, published } = withRules();
+    const id = h.start('claude', { approvalMode: 'full_auto' });
+    h.close(id);
+    expect(published).toEqual([]);
+  });
+
   it('starts in Ask when no mode was given', () => {
     const { h, rules } = withRules();
     expect(rules.modeOf(h.start('claude'))).toBe('ask');

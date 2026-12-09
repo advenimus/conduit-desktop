@@ -194,6 +194,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (get().paused !== null) return get().continueChat(text);
     set({ pending: text, sendError: null });
     let chatId = get().chatId;
+    let unstarted: ChatTranscript | null = null;
     if (!chatId) {
       const draft = get().draft;
       const stillShown = () => get().chatId === null && get().draft === draft;
@@ -205,7 +206,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return false;
       }
       if (approvalMode !== null) set({ lastMode: approvalMode });
-      const slot: ChatSlot = { transcript: newTranscript(provider, model, approvalMode, reach), pending: text, sendError: null };
+      unstarted = newTranscript(provider, model, approvalMode, reach);
+      const slot: ChatSlot = { transcript: unstarted, pending: text, sendError: null };
       const started = chatId;
       if (stillShown()) set({ chatId: started, ...slot });
       else set((s) => ({ parked: { ...s.parked, [started]: slot } }));
@@ -215,7 +217,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await invoke("chat_send", { chatId: target, text });
       return true;
     } catch (err) {
-      updateSlot(target, { sendError: errorText(err) });
+      if (unstarted) dropUnstarted(target, unstarted, errorText(err));
+      else updateSlot(target, { sendError: errorText(err) });
       return false;
     } finally {
       updateSlot(target, { pending: null });
@@ -440,6 +443,17 @@ function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
     const slot = s.parked[chatId];
     return slot ? { parked: { ...s.parked, [chatId]: { ...slot, ...change } } } : {};
   });
+}
+
+/**
+ * A chat whose first message could not start it (no usable Claude Code or Codex, for example) never
+ * began: it is closed, and the pane goes back to the new chat it was, with the reason shown.
+ */
+function dropUnstarted(chatId: string, draft: ChatTranscript, sendError: string): void {
+  invoke("chat_close", { chatId }).catch((err) => console.warn("[chat] could not close a chat that did not start:", err));
+  useChatStore.setState((s) =>
+    s.chatId === chatId ? { chatId: null, transcript: draft, sendError, pending: null } : { parked: without(s.parked, chatId) },
+  );
 }
 
 const isRunning = (slot: Pick<ChatSlot, "transcript" | "pending">) => slot.pending !== null || slot.transcript.running;

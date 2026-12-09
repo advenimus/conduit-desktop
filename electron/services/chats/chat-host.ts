@@ -263,10 +263,12 @@ export class ChatHost {
     }
     this.providers.set(chatId, provider);
     const publish = this.emitter(chatId, newTranscript(provider));
-    // The starting mode is recorded with the chat's first event, so a chat that never says anything is never saved.
+    // The starting mode is recorded with the chat's first event, so a chat that never says anything is never
+    // saved, nor is one closed before it did (its first message could not start it).
     const waiting: ChatEvent[] = [];
     let quiet = true;
     const emit = (event: ChatEvent) => {
+      if (quiet && !this.providers.has(chatId)) return;
       if (quiet) {
         quiet = false;
         waiting.splice(0).forEach(publish);
