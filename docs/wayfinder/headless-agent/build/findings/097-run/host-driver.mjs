@@ -7,8 +7,12 @@
 //   2. 100 s later a second question, which the test answers with Once under the notification
 //   3. 90 s after that, an always-ask question (a reveal), which only opens the chat
 //   4. one more question for the locked phone's press and hold once <dir>/locked exists (a simulator's
-//      test writes it; for a phone, phone-check.sh once the lock test started), answered at the host
-//      once the locked look was done
+//      test writes it and waits for <dir>/lock-sent; for a phone, phone-check.sh once the lock test
+//      started), answered at the host once the locked look was done
+//   On a simulator, 2 and 3 wait instead for the test to ask for them (<dir>/want-second and
+//   <dir>/want-always), and each "answered" push waits for <dir>/want-<step>-answered; <dir>/<name>-sent
+//   says a push went. A push that lands while a look is open goes into that look and never into
+//   Notification Centre's list, so the test asks only while no look is open.
 // On a simulator each push goes by simctl and Face ID matches while <dir>/face exists; on a phone the
 // host's own pushes go through the local server and APNs, and the handoff is written as the
 // TEST_RUNNER_ variables in <dir>/phone.env. Usage: host-driver.mjs <dir> [<simulator udid> | phone]
@@ -107,6 +111,19 @@ const lookupsQuiet = () => {
 /** After the first question: a second one for Once from the phone, then an always-ask one, then one for the locked phone. */
 const NEXT_QUESTION_MS = 100_000;
 const ALWAYS_ASK_AFTER_MS = 90_000;
+/** A phone's test cannot reach this Mac's files, so there the next question goes on a timer. */
+const due = (name, since, afterMs) => (simulator ? fs.existsSync(file(`want-${name}`)) : Date.now() - since >= afterMs);
+const sent = (name) => simulator && fs.writeFileSync(file(`${name}-sent`), '');
+const answeredPushes = new Map();
+const pushAnswered = (name, q) => simulator && answeredPushes.set(name, q.request_id);
+function sendWantedPushes() {
+  for (const [name, requestId] of answeredPushes) {
+    if (!fs.existsSync(file(`want-${name}`))) continue;
+    simPush('answered', requestId);
+    sent(name);
+    answeredPushes.delete(name);
+  }
+}
 const step = { first: null, firstAnsweredAt: 0, second: null, secondAnsweredAt: 0, always: null, alwaysAt: 0 };
 
 async function ask(call) {
@@ -121,7 +138,6 @@ const shell = () => agent.client.callTool({ name: 'local_shell_create', argument
 const waiting = async (q) => (await pendingQuestions(device)).some((x) => x.request_id === q.request_id);
 
 for (;;) {
-  const now = Date.now();
   if (!simulator && !fs.existsSync(file('paired')) && done.has('code') && (await phoneRegistered())) fs.writeFileSync(file('paired'), '');
   if (simulator && fs.existsSync(file('face'))) {
     try {
@@ -142,24 +158,29 @@ for (;;) {
     await ctx.ui.invoke(device, 'approval_respond', { request_id: step.first.request_id, choice: 'deny' });
     step.firstAnsweredAt = Date.now();
     log('answered the first question at the host');
-    if (simulator) simPush('answered', step.first.request_id);
+    pushAnswered('first-answered', step.first);
   }
-  if (step.firstAnsweredAt && !step.second && now - step.firstAnsweredAt >= NEXT_QUESTION_MS) step.second = await ask(shell);
+  if (step.firstAnsweredAt && !step.second && due('second', step.firstAnsweredAt, NEXT_QUESTION_MS)) {
+    step.second = await ask(shell);
+    sent('second');
+  }
   if (step.second && !step.secondAnsweredAt && !(await waiting(step.second))) {
     step.secondAnsweredAt = Date.now();
     const items = (await ctx.ui.invoke(device, 'agent_activity_list', { limit: 100 }).catch(() => null))?.page?.items ?? [];
     const fromPhone = items.filter((r) => r.tool === 'question.answer').map((r) => `${r.result}:${r.approval}`);
     log(`the second question was answered from the phone (action log: ${fromPhone.join(', ') || 'none read'})`);
-    if (simulator) simPush('answered', step.second.request_id);
+    pushAnswered('second-answered', step.second);
   }
-  if (step.secondAnsweredAt && !step.always && now - step.secondAnsweredAt >= ALWAYS_ASK_AFTER_MS) {
+  if (step.secondAnsweredAt && !step.always && due('always', step.secondAnsweredAt, ALWAYS_ASK_AFTER_MS)) {
     const cred = await ctx.flows.addEntry(device, { name: 'push 097 login', entry_type: 'credential', host: null, port: null, username: 'admin', password: 'push-097-not-a-secret' });
     step.always = await ask(() => agent.callToolRaw('credential_read', { credential_id: cred.id, reveal: true, purpose: 'push 097 always-ask' }));
     step.alwaysAt = Date.now();
+    sent('always');
   }
   const lockDue = fs.existsSync(file('locked')) && (simulator || step.alwaysAt);
   if (lockDue && !step.lock) {
     step.lock = await ask(shell);
+    sent('lock');
     lookupsQuiet();
     step.lookupsAtLock = lookups.count;
   }
@@ -167,8 +188,9 @@ for (;;) {
     step.lockAnswered = true;
     await ctx.ui.invoke(device, 'approval_respond', { request_id: step.lock.request_id, choice: 'deny' });
     log('answered the locked phone\'s question at the host');
-    if (simulator) simPush('answered', step.lock.request_id);
+    pushAnswered('lock-answered', step.lock);
   }
+  sendWantedPushes();
   if (fs.existsSync(file('stop'))) await finish(0);
   await new Promise((r) => setTimeout(r, 500));
 }
