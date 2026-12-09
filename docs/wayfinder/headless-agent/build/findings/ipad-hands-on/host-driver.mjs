@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // iPad hands-on tooling (not shipped): the desktop host for HandsOnLiveUITests in the iOS repo, run with
 // the live harness of this worktree. Starts a pro test user and a real host on the relay at
-// ws://127.0.0.1:8097/v1/relay with an outside program connected, puts the host's pair dialog on this
+// ws://127.0.0.1:$HANDS_ON_RELAY_PORT (default 8197)/v1/relay with an outside program connected, puts the host's pair dialog on this
 // Mac's main screen for the iPad's camera, writes the handoff, then takes each step once the test (or
 // run.sh) asks for it with a file in <dir>:
 //   want-always-1  an always-ask question (a credential reveal); logs how it ends
@@ -67,7 +67,7 @@ closeScenario = scoped.close;
 const ctx = scoped.ctx;
 const user = await ctx.createUser('pro');
 // CV_QUIET=0 gives the host a real window; the harness's default keeps it invisible.
-const device = await launchHost(ctx, 'hands-on', { url: 'ws://127.0.0.1:8097/v1/relay' }, user, {
+const device = await launchHost(ctx, 'hands-on', { url: `ws://127.0.0.1:${process.env.HANDS_ON_RELAY_PORT ?? '8197'}/v1/relay` }, user, {
   env: { CV_QUIET: '0' },
   settings: { external_agent_mode: 'ask_for_changes' },
 });

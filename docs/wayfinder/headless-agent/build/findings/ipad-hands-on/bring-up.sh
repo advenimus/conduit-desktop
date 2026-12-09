@@ -6,7 +6,7 @@ set -euo pipefail
 P="$(cd "$(dirname "$0")" && pwd)"
 R="$(cd "$P/../../../../../.." && pwd)"
 D="$1"
-PORT=8097
+PORT="${HANDS_ON_RELAY_PORT:-8197}"
 mkdir -p "$D" && chmod 700 "$D"
 ENV="/Volumes/SSD Storage/.conduit-dev/appwrite/conduit-dev.env"
 [ -f "$ENV" ] || ENV="$HOME/.conduit-dev/appwrite/conduit-dev.env"
@@ -27,7 +27,7 @@ if ! docker --context orbstack ps --format '{{.Names}}' | grep -qx ipad-hands-on
     -l 'traefik.http.services.ipad_hands_on_relay.loadbalancer.server.port=8080' \
     alpine/socat TCP-LISTEN:8080,fork,reuseaddr TCP:host.docker.internal:$PORT > /dev/null
 fi
-(cd "$R" && exec nohup node "$P/host-driver.mjs" "$D" > "$D/driver.log" 2>&1 < /dev/null) & echo $! > "$D/driver.pid"
+(cd "$R" && HANDS_ON_RELAY_PORT=$PORT exec nohup node "$P/host-driver.mjs" "$D" > "$D/driver.log" 2>&1 < /dev/null) & echo $! > "$D/driver.pid"
 # The driver puts a window on the Mac's screen; keep the display awake while it lives.
 caffeinate -d -w "$(cat "$D/driver.pid")" > /dev/null 2>&1 &
 until [ -f "$D/handoff.json" ] || ! kill -0 "$(cat "$D/driver.pid")" 2>/dev/null; do sleep 2; done

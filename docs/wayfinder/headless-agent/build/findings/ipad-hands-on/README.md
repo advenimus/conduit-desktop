@@ -6,7 +6,7 @@ section 3: 090 (camera scan), 094a (approval key on hardware) and 086 (before fi
 | File | What it is |
 |---|---|
 | `run.sh <step> [<udid>]` | One command per step: `up`, `scan`, `approve`, `approve-new-finger`, `bfu`, `lookups`, `down` |
-| `bring-up.sh <dir>` | Relay on port 8097 behind the local stack's proxy, then `host-driver.mjs` |
+| `bring-up.sh <dir>` | Relay on port 8197 (`HANDS_ON_RELAY_PORT` to change it) behind the local stack's proxy, then `host-driver.mjs` |
 | `host-driver.mjs <dir>` | A real host with an outside program connected; shows its pair dialog on this Mac's screen and acts on `want-<name>` files |
 | `signals.sh` | Turns the test's `conduit-signal <name>` log lines into files, and `need-<what>` into the owner's line |
 | `tear-down.sh <dir>` | Stops what `bring-up.sh` started |
