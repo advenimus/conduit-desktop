@@ -35,7 +35,7 @@ Closes the "101 relay local load" and "084 relay long run" rows of `build/TESTIN
 | Live heap after forced GC (MiB) | 23.1 first quarter, 23.5 last | 17.1 first quarter, 17.6 last |
 | Relay log lines | only `listening` and `stats` | `link-closed:1000` for each churned socket, `stats`; no other event |
 
-The 10 minute run's worst latency row (max 35.8 ms) is the last sample, taken as the run wound down; every earlier 10 second window had p99 under 6 ms.
+The 10 minute run's worst latency row (max 35.8 ms) is the last sample, taken as the run wound down; every earlier 10 second window had p99 under 5.2 ms and max under 28 ms.
 
 ### Memory curve, 2 hour run
 
@@ -54,7 +54,7 @@ Sampled every 30 s; every 15 minutes:
 | 120 | 156.1 | 22.7 | 17.6 | 1,000 |
 
 - RSS rose 142 to 153 MiB in the first 15 minutes (allocator and buffers warming up) and then 153 to 156 MiB over the next 105 minutes: a fitted slope of 1.5 MiB an hour after the first 10 percent. The live heap after a forced collection moved 0.3 MiB an hour (17.1 to 17.6 MiB over the quarters). Raw heap swings between 18 and 33 MiB with the collector and has no trend.
-- During those two hours the relay handled 6,000 socket closes (3,000 reconnecting pairs) and 29,645 refreshes, and its per-socket timers and re-checks fired about 240 times each, so a leak in join, leave, refresh or re-check would have shown. None did.
+- During those two hours the relay handled 6,000 socket closes (3,000 reconnecting pairs) and 29,645 refreshes, and every socket was re-checked against the backend about 24 times (57,417 account calls), so a leak in join, leave, refresh or re-check would have shown. None did.
 - The 10 minute run's fitted slope (8.8 MiB an hour) is not a growth figure: 10 minutes is too short, RSS moved 3 MiB (165 to 168).
 
 ## Verdict against the target
@@ -84,7 +84,7 @@ Sampled every 30 s; every 15 minutes:
 
 On the production-sized machine (8 cores, shared, 256 MB container limit as set for the relay), with the relay behind the real proxy and TLS, and a staging Appwrite project (never production):
 
-1. Copy this repo (or just `relay/`) to a shell on that machine, `npm ci` in `relay/`, and run the same two commands as above from there, with the load processes on a second machine if one is available, so TLS and the proxy are in the path. The script starts its own relay, so for a relay behind the real proxy point a copy of the load worker at it (flag for that is not built; ask if wanted).
+1. Copy this repo (or just `relay/`) to a shell on that machine, `npm ci` in `relay/`, and run the same two commands as above from there, with the load processes on a second machine if one is available, so the load crosses the network. Note the script starts its own relay on loopback and has no flag to aim at an already running relay behind the proxy and TLS; the proxy and TLS part needs that flag added first (small change to `relay/scripts/load.ts`), so decide before the owner step.
 2. Hold `--pairs 1000 --duration 30m` and read: sockets held, p95 and p99, relay and proxy CPU (`docker stats`), proxy memory, and the relay's memory against the 256 MB limit.
 3. Then the long run `--pairs 500 --duration 4h --churn-pct-per-min 5 --jwt-seconds 300 --refresh-lead-seconds 60` and compare live heap after GC and RSS to the curve above (about 17 MiB and 155 MiB here).
 4. Pass line: nothing lost, p95 under 15 ms, relay CPU under 50% of a core, RSS under 256 MB with margin, live heap flat.
