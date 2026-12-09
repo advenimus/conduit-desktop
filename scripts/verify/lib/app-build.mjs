@@ -59,19 +59,25 @@ export async function buildForRun(run) {
   return mainJs;
 }
 
+// A reload of the page drops the app's state (an open dialog, say), so nothing may cause one mid-run.
 // The dependency scan runs on every run (optimizeDeps.force): a kept cache skips it, so an import added
-// since the last run is first met mid-scenario, and Vite then reloads the page and drops the app's state.
-function writeViteConfig(run, port) {
+// since the last run is first met mid-scenario, and Vite then reloads the page. Nothing is watched
+// (watch null; mergeConfig skips nulls, so it is set after the merge): a change to the checkout during
+// a run, such as a merge, would reload the page too. The renderer stays as the run started, like the
+// main process compiled for it.
+export function writeViteConfig(run, port) {
   const file = path.join(run.runDir, 'vite.config.mjs');
   const cacheDir = path.join(VERIFY_DIR, 'vite-cache');
   fs.writeFileSync(file, `import { mergeConfig } from 'vite';
 import base from ${JSON.stringify(path.join(REPO, 'vite.config.ts'))};
 
-export default mergeConfig(base, {
+const config = mergeConfig(base, {
   cacheDir: ${JSON.stringify(cacheDir)},
   optimizeDeps: { force: true },
-  server: { port: ${port}, strictPort: true, watch: { ignored: ['**/.verify/**'] } },
+  server: { port: ${port}, strictPort: true },
 });
+config.server.watch = null;
+export default config;
 `);
   return file;
 }
