@@ -17,6 +17,7 @@ node scripts/verify/run.mjs lifecycle     # one suite
 node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
 node scripts/verify/run.mjs vnc           # the opt-in VNC suite (a TigerVNC container on OrbStack)
+node scripts/verify/run.mjs real-providers  # opt-in: chats on the real Claude Code and Codex (uses your plan)
 node scripts/verify/run.mjs restyle --only screens --strict
 node scripts/verify/run.mjs --help        # options and the opt-in suites
 ```
@@ -52,6 +53,7 @@ in all); each suite alone adds about 8 s of setup.
 | `trust` | 18 (16 run, 2 pending) | about 3 min | `verify-trust` | Trusted vaults and running from the tray. Runs today: closing the window to the tray keeps the app running and locks an untrusted vault, and the tray menu opens the window again; a restart keeps the data with the vault locked; the main process's clock moves, a sleep gap reports suspend and resume, and a restart keeps the moved time; a web page keeps running, is read and screenshotted with the window closed to the tray, and shows live again when the window reopens; trust is granted from Not trusted with the master password after a plain warning (a wrong one trusts nothing, nothing secret reaches the data folder), the Trusted badge shows and outlives a restart, and one click on it removes trust; with a trusted and an untrusted vault open, closing the window to the tray keeps the trusted vault open for an outside program and locks the untrusted one, and the window reopens with the trusted vault open, its badge shown and no unlock; with the idle lock on, the screen lock and then idle time each lock the untrusted vault and keep the trusted one; after a restart one prompt lists the trusted vaults (and no untrusted one), one Touch ID (answered by the launcher, never the OS) opens the two set up for it, the third opens with its password, closing the window to the tray and opening it again keeps them open and asks nothing again, and at the next start Not now opens nothing and an agent is told the vaults are locked.; a chat in a trusted vault keeps running with the window closed: the tray counts its question and lists it under Needs you, Quit says what it stops, Once from the notification lets the reply finish with the window still closed, and the chat's tray row opens the window on its question. With two signed-in team users on two devices: while the team admin has not allowed agent trust, the member's team vault offers no trust link, a grant is refused, and the server refuses the member's change and a direct row update from anyone; once the admin turns Agent trust on in Settings, Team, the member trusts the team vault from the plain warning with no password, and the switch and the grant reach the team audit log; when the admin turns it off, the member's trust ends, the badge goes and the vault locks when the window closes; trust ends on sign-out, on a master password change (on this computer and learned through sync on another), on a released vault or another account's vault whose grace ended, and after 30 days with no agent use, sleep included (the sign-out, password and rights checks need the local Appwrite). Pending: an agent working in a web session with the window closed, trust ending when the account leaves a team |
 | `auto-unlock-shots` (opt-in) | 2 | about 45 s | none | Screenshots of every automatic unlock control in light and dark, saved to `.verify/auto-unlock-shots/` |
 | `vnc` (opt-in) | 3 | about 40 s, plus building a small image the first time | none | VNC sessions held by the main process against a real Linux VNC server: TigerVNC with its default login types in an Alpine container on OrbStack (never Docker Desktop), bound to 127.0.0.1 with a test-only password, with `xev` logging every key and button the desktop receives; the container and image are removed when the scenario ends. A wrong password is refused in plain words when the session opens, the main process logs in with the server's screen size and gives screenshots, the window keeps its own viewer, the server going away ends the session, and with every window destroyed an agent types, presses a key, clicks and takes a screenshot that the desktop receives; with the window closed to the tray, a trusted vault and its VNC session stay open and an agent types, clicks and takes a screenshot there |
+| `real-providers` (opt-in) | 6 | a few minutes, depending on the provider | none | A few chats on the owner's real Claude Code and Codex instead of the stand-ins, for each provider: a reply streams in parts; a tool call (`entry_list`) asks in the chat and Once lets it run, and the reply uses its result; a chat is saved encrypted, is back after a quit and restart, and Continue carries it on with the conversation remembered. Uses the owner's own sign-in and a little of their plan (see Real providers below) |
 | `restyle` (opt-in) | 10 | about 6 min | none | Layout reference of the visual restyle: before and after composites, control inventories, geometry rules, the icon pack sheets (see below) |
 
 A suite with `optIn: true` runs only when it is named; `all` (the default) leaves it out. `--help` lists
@@ -428,7 +430,8 @@ Devices are `sc1` and up; new scenarios keep the `sc` prefix.
 
 ### Provider stand-ins (`lib/provider-stand-ins.mjs`, `lib/provider-redirect.mjs`)
 
-Chat scenarios never run the user's real Claude Code or Codex. `ctx.providerStandIns({claude: [...],
+Chat scenarios never run the user's real Claude Code or Codex (only the opt-in `real-providers` suite
+does, see below). `ctx.providerStandIns({claude: [...],
 codex: [...]})` writes the fake programs from `scripts/provider-stand-ins/` into a folder of the run,
 with the recordings named (see `docs/PROVIDER_STAND_INS.md` for the list and what each one shows).
 Launch the device with `env: standIns.env`: it sets `CV_PROVIDER_STAND_INS`, and the launcher then
@@ -440,6 +443,29 @@ left the recording (`diverged`). A device launched without `standIns.env` starts
 installed, so every chat scenario passes it. Code a scenario evaluates in the main process can import
 a module with `globalThis.__cvImport(url)`. The switch and `__cvImport` live in the launcher, never in
 the app's own code.
+
+### Real providers (opt-in, `lib/real-provider-scenarios.mjs`, `lib/real-provider-home.mjs`)
+
+The `real-providers` suite is the one place a device runs the owner's installed Claude Code and Codex.
+It is opt-in and never part of `all`, because every scenario uses the owner's own sign-in and some of
+their plan (each scenario sends one to three short messages). Run one provider with `--only`:
+
+```bash
+node scripts/verify/run.mjs real-providers --only claude-reply --only claude-tool-call --only claude-saved
+node scripts/verify/run.mjs real-providers --only codex-reply --only codex-tool-call --only codex-saved
+```
+
+Before launching, each scenario finds the program as the app does (PATH, then the installers' folders)
+and checks it is signed in (`claude auth status --json`, `codex login status`); if not, it fails with
+the command to sign in (`claude auth login`, `codex login`). The device keeps its own home and data;
+its launcher gets `CV_REAL_PROVIDER_HOME`, and only starts of `claude` and `codex` then get the real
+`HOME`, so they find the sign-in in the keychain or `~/.codex`. A device cannot have both this and
+`CV_PROVIDER_STAND_INS`. Each start is recorded in `ctx.providerSpawns(d)` with `realHome: true`.
+Claude Code's session files for the device's chat folders are removed from `~/.claude/projects` when
+the scenario ends. The real program is usually newer than the version the stand-ins were recorded
+with, so the chat's one-time "newer than the version Conduit was tested with" note is allowed; any
+other note fails the scenario. Rewind is not covered: it reads Claude Code's sessions from the main
+process, which keeps the device's own home. Devices are `rp1` to `rp6`.
 
 ### Chat scenarios (`lib/chat-guard.mjs`)
 

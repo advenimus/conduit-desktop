@@ -104,6 +104,14 @@ describe('verify run.mjs suite selection', () => {
     expect(restyle.scenarios.every((sc) => typeof sc.needsBackend === 'boolean')).toBe(true);
   });
 
+  it('runs chats on the real Claude Code and Codex only when the real-providers suite is named', async () => {
+    const real = await runner.loadSuites();
+    expect(real.find((s) => s.id === 'real-providers')?.optIn).toBe(true);
+    expect(runner.selectSuites(real, opts([])).map((s) => s.id)).not.toContain('real-providers');
+    const named = runner.selectSuites(real, opts(['real-providers']))[0];
+    expect(named.scenarios.map((sc) => sc.id)).toEqual(['claude-reply', 'claude-tool-call', 'claude-saved', 'codex-reply', 'codex-tool-call', 'codex-saved']);
+  });
+
   it('hands --strict and --before to the scenario context', () => {
     const step = () => {};
     expect(scenarioContext({ run: {}, env: {}, step, options: { strict: true, before: '/r' } }).ctx.options).toEqual({ strict: true, before: '/r' });

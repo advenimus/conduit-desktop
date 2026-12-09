@@ -1,7 +1,9 @@
 # Provider stand-ins
 
 Conduit's chats run on the user's own Claude Code (through the Claude Agent SDK) and Codex (through
-`codex app-server`). Tests and live suites never run the real programs. They run stand-ins: small
+`codex app-server`). Tests and live suites never run the real programs, except the opt-in
+`real-providers` live suite, which runs a few chats on the owner's real programs when named (see
+`scripts/verify/README.md`). They run stand-ins: small
 fake programs that replay streams recorded from the real ones. A stand-in never contacts a provider
 and never needs anyone's sign-in or plan.
 
