@@ -13,9 +13,6 @@ How to read it:
 | ID | What it checks | Why here | Source | Status |
 |---|---|---|---|---|
 | 071 + 059 VNC on macOS | Real login, picture, typing and clipboard against this Mac's Screen Sharing, from Electron. Then 071 can merge | Runs on this Mac; needs Screen Sharing on and a user password the owner supplies | `findings/059-vnc-in-the-main-process.md` lines 149-161; `issues/071-vnc-view-as-a-frame-viewer.md` | open |
-| 082 full verify | The whole `npm run verify` passes | Live harness runs here; the README says run it for the final check | `issues/082-desktop-final-integration-check.md` | open |
-| 082 full mutation | Full security-config mutation run reaches 80 percent | Needs a native arm64 shell on this Mac | `issues/082-desktop-final-integration-check.md` | open |
-| 082 real Claude | A few real chats with Claude Code on the signed-in test Mac | Claude Code is already signed in here (findings 031) | `issues/082-desktop-final-integration-check.md`; `findings/031-claude-provider-checks.md` line 17 | open |
 | 101 pairing suite | Live suite `pairing` passes on the final branches | Live harness runs here | `issues/101-phone-phase-final-integration-check.md` | open |
 | 101 full mutation, both repos | Stryker (desktop) and Muter (iOS) full runs meet 80 percent on the security parts | Native arm64 shell on this Mac | `issues/101-phone-phase-final-integration-check.md` | open |
 | 076 + 061 lock and sleep | The packaged app keeps working after screen lock and sleep; no Keychain prompt (061 step 6) | Runs here from the soak script; the owner must be at the Mac to unlock it | `findings/076-soaks.md` lines 123-139; `findings/061-keychain-gap-and-team-vaults.md` line 136 | open |
@@ -98,4 +95,7 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 
 ## Done since
 
-(empty)
+- 2026-12-08, this Mac: 082 full verify. 164 passed; the one failure was a harness helper, fixed, then 4 of 4 passes. One trust scenario still pending (needs a web entry opened by the user). `findings/082-final-check.md`
+- 2026-12-08, this Mac: 082 full mutation. 96.01 percent; every security part 80 percent or more. `docs/MUTATION_TESTING.md`
+- 2026-12-08, this Mac: 082 real Claude. Reply, tool call with Once, and restart then continue all pass on Claude Code 2.1.340. `findings/082-run/`
+- 2026-12-08, this Mac: 082 real Codex reply (one run, free plan). Pass on Codex 0.174.0; it found the missing version note, now fixed. Tool-call and saved-chat runs held for plan limits.

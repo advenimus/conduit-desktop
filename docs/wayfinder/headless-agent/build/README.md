@@ -168,7 +168,7 @@ HITL:
 | [079](issues/079-missed-runs-catch-up-once.md) | Missed runs catch up once | 5 | AFK | ready-for-agent | 064, 078 |
 | [080](issues/080-creating-or-changing-a-schedule-is-always-ask.md) | Creating or changing a schedule is always-ask | 5 | AFK | ready-for-agent | 038, 078 |
 | [081](issues/081-paid-plan-gate-for-scheduled-chats.md) | Paid plan gate for scheduled chats | 5 | AFK | ready-for-agent | 078 |
-| [082](issues/082-desktop-final-integration-check.md) | Desktop final integration check | 5 | HITL | ready-for-agent | 009, 010, 024, 028, 029, 041, 045, 048, 050, 051, 053, 054, 055, 065, 073, 074, 075, 076, 079, 080, 081 |
+| [082](issues/082-desktop-final-integration-check.md) | Desktop final integration check | 5 | HITL | done, merged 2026-12-08: findings/082-final-check.md (028 still to run; two Codex runs held for plan limits) | 009, 010, 024, 028, 029, 041, 045, 048, 050, 051, 053, 054, 055, 065, 073, 074, 075, 076, 079, 080, 081 |
 | [083](issues/083-set-up-ios-mutation-testing.md) | Set up iOS mutation testing | Phone | HITL | ready-for-agent | None |
 | [084](issues/084-spike-lean-relay-check.md) | Spike: lean relay check | Phone | HITL | ready-for-agent | None |
 | [085](issues/085-spike-noise-style-handshake-library-for-node-and-swift.md) | Spike: Noise-style handshake library for Node and Swift | Phone | AFK | ready-for-agent | None |
