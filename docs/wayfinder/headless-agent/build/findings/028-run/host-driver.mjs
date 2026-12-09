@@ -221,8 +221,8 @@ try {
     await ctx.shot(desk, 'paid-end');
     answer('desk-done');
     if (team) {
-      // The desktop's team sync drops Realtime rows written by its own account, so the phone's edit
-      // can only arrive with the periodic full reconcile (every 5 minutes). Measured, not required.
+      // Team sync applies Realtime rows whoever wrote them, so the phone's edit (same account) arrives
+      // within seconds; the wait allows up to one full reconcile (every 5 minutes). Measured, not required.
       const onDesk = await ctx.waitFor(async () => ((await entryNames(kT)).includes('Team phone') ? Date.now() : null), { timeoutMs: TEAM_RECONCILE_MS, intervalMs: 2_000, label: 'the desktop lists the team entry' }).catch(() => null);
       record(onDesk !== null, 'the phone\'s team vault edit reached the desktop\'s open team vault', { secondsAfterServer: onDesk && Math.round((onDesk - teamOnServerAt) / 1000), desktopLists: await entryNames(kT) }, { fatal: false });
     }
