@@ -21,6 +21,8 @@ export class FakeTeamServer {
   serverNow: () => string = () => new Date().toISOString();
   onChange: ((c: ServerChange) => void) | null = null;
   calls: { table: string; op: string; payload?: Row }[] = [];
+  /** Runs once, after the next entry write is stored (a stand-in for something happening mid-batch). */
+  afterNextWrite: (() => void) | null = null;
 
   live(table: string): Row[] {
     return [...this.tables.get(table)!.values()].filter((r) => r.deleted_at === null || r.deleted_at === undefined);
@@ -65,6 +67,9 @@ export class FakeTeamServer {
           updated_at: this.serverNow(),
           version: Number(prev?.version ?? 0) + 1,
         });
+        const after = this.afterNextWrite;
+        this.afterNextWrite = null;
+        after?.();
         return { data: [{ success: true, current_version: Number(prev?.version ?? 0) + 1 }], error: null };
       },
       from: (table: string) => new FakeQuery(this, table),

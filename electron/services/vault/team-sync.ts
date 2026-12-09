@@ -22,6 +22,7 @@ import {
   type RemoteRowAction, type RemoteRowFacts, type TeamEntryContent, type TeamFolderContent,
 } from './team-remote-row.js';
 import { SeenMarkers } from './team-seen-markers.js';
+import { PendingChanges, type PendingKind } from './team-pending-store.js';
 import type { AuthService } from '../auth/auth-service.js';
 
 /** Debounce delay after last mutation before uploading (ms). */
@@ -95,6 +96,7 @@ export class TeamSyncService {
   private reconciling = false;
   private applyingRemoteChange = false;
   private seen: SeenMarkers | null = null;
+  private pending: PendingChanges | null = null;
   private destroyed = false;
   private lastSubscribeLogAt = 0;
   /** Tracks per-item upload backoff state. */
@@ -131,9 +133,13 @@ export class TeamSyncService {
     this.userId = authState.user?.id ?? null;
     this.db = this.authService.getDb();
 
+    this.pending = new PendingChanges(vault.getDatabase().raw());
+    for (const { type, id } of this.pending.list()) this.dirtySet.add(`${type}:${id}`);
+
     this.subscribe();
     this.startReconcileTimer();
     this.setState({ status: 'syncing' });
+    if (skipInitialReconcile && this.dirtySet.size > 0) this.scheduleDebouncedUpload();
 
     if (!skipInitialReconcile) {
       // Initial full download
@@ -172,6 +178,7 @@ export class TeamSyncService {
 
     this.vault = null;
     this.seen = null;
+    this.pending = null;
     this.offlineQueue.clear();
     this.dirtySet.clear();
     this.uploadBackoff.clear();
@@ -186,6 +193,7 @@ export class TeamSyncService {
 
     for (const { type, id } of changedRows(mutation)) {
       const key = `${type}:${id}`;
+      this.pending?.add(type, id);
       // A new change gets its own first attempt, whatever the server said to the last one.
       this.uploadBackoff.delete(key);
       if (this.offlineQueue.isOffline) {
@@ -315,6 +323,7 @@ export class TeamSyncService {
           }
           // Clear backoff on success
           this.uploadBackoff.delete(key);
+          if (!this.dirtySet.has(key) && !this.offlineQueue.has(type as PendingKind, id)) this.pending?.remove(type as PendingKind, id);
         } catch (err) {
           if (isLinkFailure(err)) {
             // Not this item's fault: it and every item after it wait for the link.
@@ -366,6 +375,8 @@ export class TeamSyncService {
       this.inFlight.clear();
       this.uploading = false;
     }
+    // Changes made while this batch was going up.
+    if (!this.destroyed) this.uploadWaiting();
   }
 
   private async uploadEntry(entryId: string): Promise<void> {
@@ -374,8 +385,9 @@ export class TeamSyncService {
     let entry;
     try {
       entry = this.vault.getEntry(entryId);
-    } catch {
-      // Entry was deleted — mark as soft-deleted in cloud
+    } catch (err) {
+      // Only a row that is gone is a delete; a locked vault is not.
+      if (!isNotFound(err)) throw err;
       const { error } = await this.db
         .from('vault_entries')
         .update({ deleted_at: new Date().toISOString(), updated_by: this.userId })
@@ -481,14 +493,8 @@ export class TeamSyncService {
   private async uploadPasswordHistory(historyId: string): Promise<void> {
     if (!this.vault || !this.vek || !this.db || !this.teamVaultId) return;
 
-    let historyEntry;
-    try {
-      historyEntry = this.vault.getPasswordHistoryEntry(historyId);
-    } catch {
-      await this.softDeleteHistory(historyId);
-      return;
-    }
-
+    // Undefined for a missing row; it throws only when it cannot read (a locked vault).
+    const historyEntry = this.vault.getPasswordHistoryEntry(historyId);
     if (!historyEntry) {
       await this.softDeleteHistory(historyId);
       return;
@@ -536,7 +542,17 @@ export class TeamSyncService {
 
   /** The server's copy replaced a local change it had refused: stop retrying that change. */
   private dropRefused(key: string): void {
-    if (this.uploadBackoff.delete(key)) this.dirtySet.delete(key);
+    if (!this.uploadBackoff.delete(key)) return;
+    this.dirtySet.delete(key);
+    const sep = key.indexOf(':');
+    this.pending?.remove(key.slice(0, sep) as PendingKind, key.slice(sep + 1));
+  }
+
+  /** Schedules an upload when a change is waiting that is not backing off. */
+  private uploadWaiting(): void {
+    const now = Date.now();
+    const ready = [...this.dirtySet].some((key) => (this.uploadBackoff.get(key)?.retryAfter ?? 0) <= now);
+    if (ready && !this.offlineQueue.isOffline) this.scheduleDebouncedUpload();
   }
 
   private seenMarkers(): SeenMarkers {
@@ -922,6 +938,8 @@ export class TeamSyncService {
     } finally {
       this.reconciling = false;
     }
+    // A flush skipped while the reconcile ran, or changes it found to send.
+    if (!this.destroyed && this.vault) this.uploadWaiting();
   }
 
   /** Ids of rows soft-deleted on the server, or null when any list could not be read. */
@@ -1148,4 +1166,8 @@ function errorText(err: unknown): string {
     return (err as { message: string }).message;
   }
   return String(err);
+}
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith('Entry not found');
 }

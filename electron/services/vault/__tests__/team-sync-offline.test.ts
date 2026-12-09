@@ -367,3 +367,80 @@ describe('team sync and deletes that take other rows with them', () => {
     expect(server.get('vault_entries', child.id)).toMatchObject({ parent_entry_id: null, folder_id: folder.id, deleted_at: null });
   });
 });
+
+describe('team sync across a quit', () => {
+  const restart = async () => {
+    sync.stop();
+    vault.lock();
+    vault = new ConduitVault(path.join(dir, 'team.conduit'));
+    vault.unlock('pw');
+    const db = server.db();
+    sync = new TeamSyncService({
+      getAuthState: () => ({ user: { id: ME } }),
+      getDb: () => db,
+      getRealtimeOptions: () => ({ endpoint: 'http://localhost', projectId: 'p' }),
+    } as never);
+    vault.setOnMutation((m) => sync.onMutation(m));
+    sync.start(vault, vek, VAULT_ID);
+    await vi.advanceTimersByTimeAsync(5_000);
+  };
+
+  it('sends an edit that could not reach the server before the quit', async () => {
+    const a = vault.createEntry({ name: 'a', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    server.offline = true;
+    vault.updateEntry(a.id, { host: '10.0.0.2' });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    server.offline = false;
+    await restart();
+
+    expect(hostOnServer(a.id)).toBe('10.0.0.2');
+    expect(vault.getEntry(a.id).host).toBe('10.0.0.2');
+  });
+
+  it('sends an edit and a delete made just before the quit', async () => {
+    const a = vault.createEntry({ name: 'a', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    const b = vault.createEntry({ name: 'b', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vault.updateEntry(a.id, { host: '10.0.0.3' });
+    vault.deleteEntry(b.id);
+
+    await restart();
+
+    expect(hostOnServer(a.id)).toBe('10.0.0.3');
+    expect(server.get('vault_entries', b.id)?.deleted_at).not.toBeNull();
+  });
+
+  it('sends nothing again once a change reached the server', async () => {
+    const a = vault.createEntry({ name: 'a', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const sent = server.calls.length;
+
+    await restart();
+
+    expect(server.calls.length).toBe(sent);
+    expect(hostOnServer(a.id)).toBe('10.0.0.1');
+  });
+
+  it('keeps only ids and kinds of unsent changes in the vault file', async () => {
+    const a = vault.createEntry({ name: 'a', entry_type: 'ssh', host: '10.0.0.1', port: 22, password: 'hunter2-secret' });
+    const rows = vault.getDatabase().raw().prepare('SELECT * FROM vault_sync_pending').all();
+    expect(rows).toEqual([{ entity_type: 'entry', entity_id: a.id }]);
+  });
+});
+
+describe('team sync reading the vault to upload', () => {
+  it('never sends a delete for a row it could not read because the vault was locked', async () => {
+    const a = vault.createEntry({ name: 'a', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    const b = vault.createEntry({ name: 'b', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vault.updateEntry(a.id, { host: '10.0.0.2' });
+    vault.updateEntry(b.id, { host: '10.0.0.2' });
+    server.afterNextWrite = () => vault.lock();
+    await vi.advanceTimersByTimeAsync(5_000);
+    vault.unlock('pw');
+
+    expect([a.id, b.id].map((id) => server.get('vault_entries', id)?.deleted_at)).toEqual([null, null]);
+  });
+});
