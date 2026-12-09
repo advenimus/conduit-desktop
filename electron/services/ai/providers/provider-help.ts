@@ -1,8 +1,8 @@
 // What Conduit tells the user about their Claude Code or Codex install: help to install, update or sign
-// in, and whether a chat may start on the version found (the tested versions are
-// supported; an older one starts no chat; a newer one starts with a note).
+// in, and whether a chat may start on the version found (the oldest supported version up to the
+// tested one is supported; an older one starts no chat; a newer one starts with a note).
 
-import { TESTED_VERSIONS, type ProviderProgram, type VersionJudgement } from './provider-versions.js';
+import { OLDEST_VERSIONS, TESTED_VERSIONS, type ProviderProgram, type VersionJudgement } from './provider-versions.js';
 import type { SignIn } from './sign-in.js';
 
 /** missing: no copy found; otherwise the version judgement. */
@@ -27,9 +27,8 @@ const SIGN_IN: Record<ProviderProgram, string> = {
 };
 
 export function providerHelp(program: ProviderProgram, judgement: InstallJudgement, signIn: SignIn): string | null {
-  const tested = TESTED_VERSIONS[program];
   if (judgement === 'missing') return INSTALL[program];
-  if (judgement === 'too-old') return `Conduit needs ${PROGRAM_NAMES[program]} ${tested} or newer. To update, ${UPDATE[program]}.`;
+  if (judgement === 'too-old') return `Conduit needs ${PROGRAM_NAMES[program]} ${OLDEST_VERSIONS[program]} or newer. To update, ${UPDATE[program]}.`;
   if (signIn.state === 'signed-out') return SIGN_IN[program];
   return null;
 }
@@ -57,7 +56,7 @@ export function chatStart(program: ProviderProgram, judgement: InstallJudgement,
     case 'too-old':
       return {
         allowed: false,
-        message: `Conduit needs ${name} ${tested} or newer, and this computer has ${version}. To update, ${UPDATE[program]}, then start the chat again.`,
+        message: `Conduit needs ${name} ${OLDEST_VERSIONS[program]} or newer, and this computer has ${version}. To update, ${UPDATE[program]}, then start the chat again.`,
       };
     case 'newer':
       return { allowed: true, note: `${name} ${version} is newer than the version Conduit was tested with (${tested}). If something in this chat looks wrong, this may be why.` };

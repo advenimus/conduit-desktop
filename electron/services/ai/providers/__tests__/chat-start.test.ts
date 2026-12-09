@@ -26,14 +26,14 @@ describe('whether a chat may start on the version found', () => {
     expect((await findInstall('claude', machineWith('claude', '2.1.335 (Claude Code)'))).chatStart).toEqual({ allowed: true });
   });
 
-  it('refuses a version older than the oldest tested one, naming the version needed and how to update', async () => {
+  it('refuses a version older than the oldest supported one, naming the version needed and how to update', async () => {
     const claude = await checkProvider('claude', machineWith('claude', '2.1.300 (Claude Code)'));
     expect(claude.judgement).toBe('too-old');
     expect(claude.chatStart).toEqual({
       allowed: false,
-      message: 'Conduit needs Claude Code 2.1.335 or newer, and this computer has 2.1.300. To update, run `claude update` in a terminal, then start the chat again.',
+      message: 'Conduit needs Claude Code 2.1.332 or newer, and this computer has 2.1.300. To update, run `claude update` in a terminal, then start the chat again.',
     });
-    expect(claude.help).toBe('Conduit needs Claude Code 2.1.335 or newer. To update, run `claude update` in a terminal.');
+    expect(claude.help).toBe('Conduit needs Claude Code 2.1.332 or newer. To update, run `claude update` in a terminal.');
     const codex = await findInstall('codex', machineWith('codex', 'codex-cli 0.172.9'));
     expect(codex.chatStart).toMatchObject({ allowed: false, message: expect.stringMatching(/^Conduit needs Codex 0\.173\.0 or newer, and this computer has 0\.172\.9\./) });
   });

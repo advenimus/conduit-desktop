@@ -15,6 +15,7 @@ export interface ProviderStatus {
   path: string | null;
   version: string | null;
   testedVersion: string;
+  oldestVersion: string;
   judgement: InstallJudgement;
   signIn: ProviderSignIn;
   signInLabel: string;
@@ -32,7 +33,7 @@ export function versionLine(status: ProviderStatus): string {
     case "newer":
       return `Version ${status.version}, newer than the tested ${status.testedVersion}`;
     case "too-old":
-      return `Version ${status.version}, needs ${status.testedVersion} or newer`;
+      return `Version ${status.version}, needs ${status.oldestVersion} or newer`;
     case "unknown":
       return "Version could not be read";
   }

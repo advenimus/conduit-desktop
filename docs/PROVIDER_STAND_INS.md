@@ -130,7 +130,12 @@ Extra fields are allowed. Values are only compared for thread and turn ids and f
 
 ## The recordings
 
-Claude recordings were made with Claude Code 2.1.335 and Agent SDK 0.3.335 on a small model. Codex
+Claude recordings were made with Claude Code 2.1.335 and Agent SDK 0.3.335 on a small model. The
+oldest Claude Code a chat starts on (`OLDEST_VERSIONS` in `electron/services/ai/providers/provider-versions.ts`)
+follows Claude Code's own stable channel, which can be older than the recordings: it is 2.1.332, checked
+with the `real-providers` live suite (`CONDUIT_VERIFY_CLAUDE` pointed at a scratch install of that
+version). When the stable channel moves, run the Claude real-provider scenarios on its version before
+moving the floor; versions from the floor up to the recorded one count as tested. Codex
 recordings were made with `codex-cli 0.173.0` and a local stand-in model; every app-server message
 in them is real, only the model's words are canned. `signed-out` is the one Codex recording from the
 real provider.

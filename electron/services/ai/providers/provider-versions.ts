@@ -6,7 +6,16 @@ export const TESTED_VERSIONS: Record<ProviderProgram, string> = {
   codex: '0.173.0',
 };
 
-/** tested: a recorded version; too-old: no chat starts; newer: chats start with a note; unknown: unreadable. */
+/**
+ * The oldest versions a chat starts on. Claude Code's follows its own stable channel, checked with real
+ * chats, so a user on that channel can chat; Codex's is its recorded version.
+ */
+export const OLDEST_VERSIONS: Record<ProviderProgram, string> = {
+  claude: '2.1.332',
+  codex: '0.173.0',
+};
+
+/** tested: from the oldest supported version up to a recorded one; too-old: no chat starts; newer: chats start with a note; unknown: unreadable. */
 export type VersionJudgement = 'tested' | 'too-old' | 'newer' | 'unknown';
 
 export function readVersion(output: string): string | null {
@@ -24,7 +33,6 @@ function compare(a: string, b: string): number {
 
 export function judgeVersion(program: ProviderProgram, version: string | null): VersionJudgement {
   if (version === null) return 'unknown';
-  const order = compare(version, TESTED_VERSIONS[program]);
-  if (order < 0) return 'too-old';
-  return order === 0 ? 'tested' : 'newer';
+  if (compare(version, OLDEST_VERSIONS[program]) < 0) return 'too-old';
+  return compare(version, TESTED_VERSIONS[program]) > 0 ? 'newer' : 'tested';
 }

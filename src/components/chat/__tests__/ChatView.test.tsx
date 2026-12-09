@@ -123,6 +123,21 @@ describe("the chat in the Chat tab", () => {
     expect(box().value).toBe("hello");
   });
 
+  it("is still a new chat, not Ready, when its first message could not start it", async () => {
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_latest") return NOTHING_SAVED;
+      if (channel === "chat_start") return { chatId: "chat-1" };
+      if (channel === "chat_send") throw new Error("Conduit needs Claude Code 2.1.332 or newer, and this computer has 2.1.300.");
+      return undefined;
+    });
+    render(<ChatView />);
+    typeAndSend("hello");
+    expect(await screen.findByText(/Conduit needs Claude Code 2\.1\.332 or newer/)).toBeInTheDocument();
+    expect(status()).toBeUndefined();
+    expect(screen.getByRole("heading", { name: "New chat" })).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith("chat_close", { chatId: "chat-1" });
+  });
+
   it("ignores events of another chat", async () => {
     render(<ChatView />);
     typeAndSend("mine");
