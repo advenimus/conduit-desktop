@@ -133,10 +133,10 @@ question) with a key it makes for this pairing alone, after the user says the co
 - **The key.** ECDSA P-256, made in the phone's Secure Enclave. The private key never leaves the
   chip; the phone keeps only the blob the chip hands back, which no other device can use.
 - **Its access control.** `privateKeyUsage`, `biometryCurrentSet` or `devicePasscode`, protection
-  `whenPasscodeSetThisDeviceOnly`. Each signature needs a fresh Face ID check of the faces enrolled
-  when the key was made, or the passcode. A face enrolled later never satisfies it, so changing Face ID
-  does not quietly keep the key usable by a new face; the passcode still works (whoever knows it could
-  enrol a face anyway). No passcode, no key; removing the passcode destroys it. The phone asks Face ID
+  `whenPasscodeSetThisDeviceOnly`. Each signature needs a fresh Face ID or Touch ID check of the faces or fingers enrolled
+  when the key was made, or the passcode. A face or finger enrolled later never satisfies it, so changing the enrolled
+  biometrics does not quietly keep the key usable by a new face or finger; the passcode still works (whoever knows it could
+  enrol a face or finger anyway). No passcode, no key; removing the passcode destroys it. The phone asks for the biometric check
   only by using the key, never with a separate yes or no.
 - **On the wire.** `approvalKey` in the phone's confirm: the raw uncompressed point (`0x04`, x, y; 65
   bytes) as 130 lowercase hex digits. It travels only inside the encrypted pairing session. The host
@@ -145,8 +145,8 @@ question) with a key it makes for this pairing alone, after the user says the co
 - **Kept.** The host keeps it with the link in the sealed link store. A link paired before approval
   keys, or by a phone that could not make one, has none: its normal answers and its Deny work as
   before, and an always-ask allow is refused with "Pair again to approve this from your phone."
-- **Simulator.** The iOS simulator's Secure Enclave refuses any Face ID or passcode access control,
-  so a simulator build makes the key without one and asks Face ID itself right before it signs. That
+- **Simulator.** The iOS simulator's Secure Enclave refuses any biometric or passcode access control,
+  so a simulator build makes the key without one and asks the biometric check itself right before it signs. That
   step is compiled into simulator builds only (`scripts/check-approval-key-device.sh` in the iOS repo).
 
 ## Later sessions

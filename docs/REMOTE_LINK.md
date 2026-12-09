@@ -167,7 +167,7 @@ On the phone:
   Show Previews setting.
 - **Under the question it read**, press and hold offers buttons: a normal question its own Once and
   Deny, and Open chat (Open Conduit for a question outside a chat); an always-ask question only Open
-  chat, since allowing it needs the signed proof Face ID gives in the app (The approval key,
+  chat, since allowing it needs the signed proof Face ID or Touch ID gives in the app (The approval key,
   `docs/PAIRING.md`); a question no longer waiting, nothing. Once and Deny ask a locked phone to
   unlock first. The app answers them, never the extension: its own link to that host (joined for it
   even while Chats is closed) fetches the question afresh with `question.get` and answers with its
@@ -294,7 +294,7 @@ could not be sent the new chat is closed and the answer says why.
 ### `question.get`
 
 Arguments: `requestId`. Result: that one question, as in `needsYou`, with a fresh `offer`. The phone
-fetches it when it opens a question from a notification, and right before it asks for Face ID on an
+fetches it when it opens a question from a notification, and right before it asks for Face ID or Touch ID on an
 always-ask question. A question no longer waiting, or one the account cannot see, is answered
 `already_answered`.
 
@@ -484,7 +484,7 @@ only.
 ## Answering a question
 
 Normal questions take one tap on the phone. Always-ask questions (deleting an entry, revealing a
-secret, typing a secret outside its own asset, creating or changing a scheduled chat) need Face ID, or
+secret, typing a secret outside its own asset, creating or changing a scheduled chat) need Face ID or Touch ID, or
 the phone's passcode, each time.
 
 ### What binds an answer
@@ -548,7 +548,7 @@ the bytes, one good signature, the same signature against seven changed fields (
 the confirm that carries the key. Desktop tests replay it in Node and inside Electron's own Node; the
 phone replays it in its package tests.
 
-The phone asks for Face ID only through the key: signing is what asks (the key's access control),
+The phone asks for Face ID or Touch ID only through the key: signing is what asks (the key's access control),
 so there is no separate yes or no a changed app could skip. It fetches the question with
 `question.get` right before signing, so the two minutes cover the prompt.
 
@@ -563,13 +563,13 @@ wins.
 The host cannot see the phone's screen. It trusts the paired phone that:
 
 - its approval key is in the Secure Enclave with the access control in docs/PAIRING.md, so a
-  signature means Face ID or the passcode was just given on that phone;
+  signature means Face ID, Touch ID or the passcode was just given on that phone;
 - it showed the user the question it got with that offer, unchanged (`call` is opaque to the phone).
 
 So anyone holding the phone who knows its passcode can allow anything from it (accepted risk AR9 in
 the plan). What the host's checks rule out: an answer applied to another question or call than the
 one shown, an answer kept and sent later than the offer allows, an always-ask question allowed from
-the phone with no Face ID or passcode (even by a changed app, which cannot sign without the chip and
+the phone with no biometrics or passcode (even by a changed app, which cannot sign without the chip and
 the user), a signature reused for another offer, and the same answer acted on twice.
 
 ### Reveals
