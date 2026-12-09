@@ -452,7 +452,7 @@ describe('answering a question from the paired phone', () => {
     const w = await asked();
     const offer = w.offerOf('q-2');
     const bound = { requestId: 'q-2', call: 'tag-2', offer };
-    const notVerified = { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' };
+    const notVerified = { code: 'not_verified', message: 'Confirm it is you on your phone to allow this.' };
     expect(await w.ask('question.answer', { ...bound, choice: 'once' }, 'a')).toEqual([{ v: 1, re: 'a', ok: false, error: notVerified }]);
     expect(await w.ask('question.answer', { ...bound, choice: 'once', sig: signed(w.listedAs('q-1')) }, 'a2')).toEqual([{ v: 1, re: 'a2', ok: false, error: notVerified }]);
     expect(await w.ask('question.answer', { ...bound, choice: 'once', verified: 'biometry' }, 'a3')).toEqual([{ v: 1, re: 'a3', ok: false, error: notVerified }]);

@@ -127,7 +127,7 @@ export async function firstAnswerWins(ctx) {
   ctx.step('answered Deny on the phone first: the host was told it was already answered and the agent got the phone’s note');
 }
 
-const NOT_VERIFIED = { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' };
+const NOT_VERIFIED = { code: 'not_verified', message: 'Confirm it is you on your phone to allow this.' };
 
 export async function revealGoesToTheAgent(ctx) {
   const { device, session, agent, kept } = await hostWithPhone(ctx, 'pa32');

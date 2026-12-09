@@ -58,7 +58,7 @@ export function callTagOf(key: Buffer, question: Question): string {
 
 const NOT_THIS: RemoteError = { code: 'refused', message: 'That answer is not for this question.' };
 const EXPIRED: RemoteError = { code: 'expired', message: 'This question was shown too long ago. Open it again to answer.' };
-const NOT_VERIFIED: RemoteError = { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' };
+const NOT_VERIFIED: RemoteError = { code: 'not_verified', message: 'Confirm it is you on your phone to allow this.' };
 const PAIR_AGAIN: RemoteError = { code: 'not_verified', message: 'Pair again to approve this from your phone.' };
 
 export interface ApprovalOffersDeps {

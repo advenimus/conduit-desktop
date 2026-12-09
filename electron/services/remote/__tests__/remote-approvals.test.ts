@@ -121,7 +121,7 @@ describe('offers to answer a question from the phone', () => {
   it('lets an always-ask question be allowed only with the phone key’s signature over this offer, within two minutes', () => {
     const { store, clock } = offers();
     const offer = store.offer(asked({ kind: 'always_ask' }));
-    const notVerified = { ok: false, error: { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' } };
+    const notVerified = { ok: false, error: { code: 'not_verified', message: 'Confirm it is you on your phone to allow this.' } };
     expect(store.check(answer())).toEqual(notVerified);
     expect(store.check(answer({ sig: sign(offer, 'once') }))).toEqual({ ok: true, chatId: 'c1' });
     expect(store.check(answer({ answer: { choice: 'deny', note: null } }))).toEqual({ ok: true, chatId: 'c1' });
@@ -135,7 +135,7 @@ describe('offers to answer a question from the phone', () => {
     const { store } = offers();
     const first = store.offer(asked({ kind: 'always_ask' }));
     const second = store.offer(asked({ kind: 'always_ask' }));
-    const notVerified = { ok: false, error: { code: 'not_verified', message: 'Confirm with Face ID or the passcode to allow this.' } };
+    const notVerified = { ok: false, error: { code: 'not_verified', message: 'Confirm it is you on your phone to allow this.' } };
     const other = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
     for (const sig of [
       sign(second, 'once'),

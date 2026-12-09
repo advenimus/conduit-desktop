@@ -4,7 +4,7 @@ Status: built on `advenimus/auto-unlock`, 2026-09-29 (spec revised the same day 
 
 **Owner request.** "A way to store auth for vaults in system so that you can set a default vault and just open the app without the need for auth or unlock. A warning should be shown obviously. Think about good UI UX in doing this."
 
-**Scope.** Desktop only (macOS, Windows, Linux), personal and team vaults, every plan. iOS is out of scope: it already re-opens the vault with Face ID (`IOS/ConduitApp.swift:24-39`, cited in `docs/MULTI_DEVICE_SYNC.md` 6.3).
+**Scope.** Desktop only (macOS, Windows, Linux), personal and team vaults, every plan. iOS is out of scope: it already re-opens the vault with Face ID or Touch ID (`IOS/ConduitApp.swift:24-39`, cited in `docs/MULTI_DEVICE_SYNC.md` 6.3).
 
 **Path roots.** Paths are relative to this repository. `IOS` is the conduit-iOS-private repository.
 
