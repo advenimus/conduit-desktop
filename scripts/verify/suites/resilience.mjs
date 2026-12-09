@@ -13,7 +13,7 @@ import { TAKEOVER_TITLE, WAITING_TITLE, conflictCount, dialogDetails, displacedS
 import { activeVaultType, lineageDirs, lockFromVaultPanel, openTeamVaultInUi, recoverIdentityKey, serverTeamEntries, teamVaultFile } from '../lib/team-flows.mjs';
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { exportVault, importExport, previewExport } from '../lib/vault-transfer.mjs';
-import { createFolder } from '../lib/copy-flows.mjs';
+import { createFolder, deleteFolder } from '../lib/copy-flows.mjs';
 import { scratchDir, vaultAt, waitShared } from '../lib/scenario-helpers.mjs';
 import { storedEntry } from '../lib/stored-secrets.mjs';
 
@@ -388,6 +388,14 @@ async function teamVaultOffline(ctx) {
   await waitForEntry(a, linked.id, (x) => x?.credential_id === cred.id, { timeoutMs: TEAM_LIVE_MS, label: 'r7b\'s entry with its linked credential' });
   ctx.step('r7b\'s entry arrived on r7a with its linked credential');
 
+  const folder = await createFolder(a, 'R7 folder');
+  const inFolder = await flows.addEntry(a, { name: 'r7 in folder', host: '10.27.2.1', port: 22, folder_id: folder.id });
+  await waitForEntry(b, inFolder.id, (x) => x !== null, { timeoutMs: TEAM_LIVE_MS, label: 'the entry in r7a\'s folder' });
+  await deleteFolder(a, folder.id);
+  await waitForEntry(b, inFolder.id, (x) => x === null, { timeoutMs: TEAM_LIVE_MS, label: 'the entry of r7a\'s deleted folder gone' });
+  ctx.check(!(await serverTeamEntries(tv.id)).some((r) => r.id === inFolder.id), 'the deleted folder\'s entry is deleted on the server too');
+  ctx.step('r7a deleted a folder: its entry is gone on the server and on r7b');
+
   proxy.cut();
   const [one, two, three, four] = made;
   await flows.updateEntry(a, one.id, { host: '10.27.0.11' });
@@ -414,8 +422,21 @@ async function teamVaultOffline(ctx) {
   await waitForEntry(b, one.id, (x) => x?.host === '10.27.0.11', { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s offline edit on r7b' });
   await waitForEntry(b, three.id, (x) => x === null, { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s offline delete on r7b' });
   ctx.checkEqual((await entryById(a, linked.id))?.credential_id, cred.id, 'r7a: the entry still names its linked credential');
-  await waitForEntryInUi(a, one.name);
-  await ctx.shot(a, 'team-vault-after-offline');
+
+  proxy.cut();
+  await flows.updateEntry(a, two.id, { host: '10.27.0.22' });
+  await ctx.waitFor(async () => (await ui.invoke(a, 'team_vault_sync_state', { teamVaultId: tv.id }))?.status === 'offline', { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a: team sync offline again' });
+  ctx.checkEqual(await ctx.quitDevice(a), 'quit', 'r7a quit normally with an edit not yet on the server');
+  proxy.restore();
+  const a2 = await ctx.launchDevice('r7a', { env: proxy.env });
+  await ctx.waitFor(async () => (await ui.invoke(a2, 'auth_get_state'))?.isAuthenticated === true, { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a signed in after the relaunch' });
+  await openTeamVaultInUi(a2, tv);
+  await ctx.waitFor(async () => (await serverTeamEntries(tv.id)).find((r) => r.id === two.id)?.host === '10.27.0.22', { timeoutMs: TEAM_RECONNECT_MS, intervalMs: 1_000, label: 'r7a\'s edit from before the quit on the server' });
+  await waitForEntry(b, two.id, (x) => x?.host === '10.27.0.22', { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s edit from before the quit on r7b' });
+  ctx.checkEqual((await entryById(a2, two.id))?.host, '10.27.0.22', 'r7a kept its edit through the quit');
+  ctx.step('an edit made offline just before a quit reached the server after the relaunch');
+  await waitForEntryInUi(a2, one.name);
+  await ctx.shot(a2, 'team-vault-after-offline');
 }
 
 // ---------- R5: export and import ----------
@@ -481,7 +502,7 @@ export default {
     { id: 'cached-pro-offline', title: 'Pro offline: the cached tier keeps multi-device use; an 8-day-old or future-dated cache falls back to limit 1', run: cachedProOffline },
     { id: 'team-vault-regression', title: 'Team vault syncs between two devices with no personal-sync state; personal sync still works', run: teamVaultRegression },
     { id: 'team-same-account-live', title: 'Team vault: edits, new rows and deletes from another device of the same account arrive live', run: teamVaultSameAccountLive },
-    { id: 'team-offline', title: 'Team vault: edits and a delete made with the link cut reach the server after it returns; a delete made meanwhile on the other device arrives', run: teamVaultOffline },
+    { id: 'team-offline', title: 'Team vault: linked credentials and folder deletes sync; edits and a delete made with the link cut reach the server after it returns, and after a quit; a delete made meanwhile on the other device arrives', run: teamVaultOffline },
     { id: 'import-export', title: 'Export, then import into another vault: entries arrive on both devices; an open conflict stays open', run: exportAndImport },
   ],
 };
