@@ -88,6 +88,10 @@ Pairing a phone joined with eight parts, in a run limited to them with `--mutate
 | `electron/services/secrets/secret-scrubber.ts` | 72.97 | 19 | 1 |
 | `electron/ipc-server/vault-guard.ts` | 68.92 | 14 | 9 |
 
+## Last full run
+
+A full run of the security config before the 0.19.0 release (`npm run test:mutation -- --concurrency 4 --force`, 2026-12-08, 90 minutes on this Mac) scored 96.01 percent over the 162 security parts: 13,605 mutants, 13,056 killed, 3 timed out, 487 survived, 56 with no coverage. Every part is at 80 percent or more. The lowest are `electron/services/chats/chat-record.ts` (82.00: its survivors are the `true` values of the event type and provider maps, one more for each event type added since it joined, plus the checks noted above) and `electron/services/vault/team-key-store.ts` (82.52: the log texts, the error name and the checks noted above), then `secret-resolver.ts` 86.49, `sealed-lines.ts` 87.04, `app-sync-vaults.ts` 87.10 and `chat-images.ts` 87.13. The survivors of the two lowest parts were read again in this run and are all of the kinds already noted; the others were not re-read one by one.
+
 ## Incremental and full runs
 
 Both configs run incrementally by default. Stryker keeps the last results in `reports/mutation/<config>/stryker-incremental.json` and on the next run re-tests only mutants in code or tests that changed. The first run on a machine has no results file, so it tests everything.
