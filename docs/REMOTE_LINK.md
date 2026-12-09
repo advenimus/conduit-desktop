@@ -510,8 +510,8 @@ Every question the host shows the phone, in `chats.list` or `question.get`, carr
 3. The offer was made for this `requestId` and this `call` (`refused`).
 4. For an always-ask question allowed with any choice but `deny`: the link has the phone's approval
    key (`not_verified`, "Pair again to approve this from your phone.") and `sig` is its signature over
-   this offer as the host kept it and this choice (`not_verified`, "Confirm with Face ID or the
-   passcode to allow this."). A signature over another offer, question, link or choice, or by another
+   this offer as the host kept it and this choice (`not_verified`, "Confirm it is you on your
+   phone to allow this."). A signature over another offer, question, link or choice, or by another
    key, does not check.
 5. The question is still waiting under that id, the account can see it, and its tag now is `call`
    (`already_answered` when it is gone, `refused` when the tag differs).
