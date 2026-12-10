@@ -172,7 +172,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-About 32 minutes for all 170 scenarios (the last full run, on 2026-12-08 with 168 scenarios: 1897.9 s; the two newer chat scenarios add about a minute). Setup is
+About 32 minutes for all 170 scenarios (the last full run, on 2026-12-08 with 168 scenarios: 1897.9 s; the two newer chat scenarios are not timed in a full run yet). Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
 waits: the 30 s missing-file debounce, the idle lock's 30 s check, the 30 s heartbeat and 60 s
