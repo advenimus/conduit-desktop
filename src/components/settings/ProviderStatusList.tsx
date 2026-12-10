@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../../lib/electron";
 import { ENGINE_TYPES, type EngineType } from "../../lib/ai-harnesses";
-import { isReady, signInLine, versionLine, type ProviderStatus } from "../../lib/provider-status";
+import { headline, isReady, signInLine, versionLine, type ProviderStatus } from "../../lib/provider-status";
 import EngineLogo from "../ai/EngineLogo";
 import { Button, cx } from "../ui";
 import { HINT, SECTION_LABEL } from "./settings-styles";
@@ -15,6 +15,8 @@ function dotTone(status: ProviderStatus): string {
 
 function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderStatus }) {
   const signIn = signInLine(status);
+  const state = headline(status);
+  const hasDetails = status.judgement !== "missing" && (status.path !== null || status.version !== null);
   return (
     <div role="group" aria-label={status.name} data-cv-provider={status.program} className="flex items-start gap-3 py-2">
       <EngineLogo type={engine} size={16} className="mt-0.5 shrink-0 text-ink" />
@@ -22,12 +24,21 @@ function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderS
         <div className="flex items-center gap-2">
           <span className={cx("size-2 shrink-0 rounded-full", dotTone(status))} aria-hidden="true" />
           <span className="text-label font-semibold text-ink">{status.name}</span>
+          <span data-cv-provider-state={state.tone} className={cx("text-label", state.tone === "ok" ? "text-success" : state.tone === "warn" ? "text-warning" : "text-danger")}>{state.text}</span>
         </div>
-        <p className="text-meta text-ink-muted">{versionLine(status)}</p>
-        {status.path && <p className="truncate font-mono text-meta text-ink-faint" title={status.path}>{status.path}</p>}
         {signIn && <p className="text-meta text-ink-muted">{signIn}</p>}
         {status.help && <p className="mt-1 text-meta text-ink-secondary">{status.help}</p>}
-        {status.ownKeyHelp && <p className="mt-1 text-meta text-ink-faint">{status.ownKeyHelp}</p>}
+        {hasDetails && (
+          <details className="group mt-1 text-meta text-ink-muted">
+            <summary className="inline-block cursor-pointer list-none rounded text-ink-faint hover:text-ink-secondary">
+              <span className="underline decoration-dotted underline-offset-2 group-open:no-underline">Details</span>
+            </summary>
+            <p>{versionLine(status)}</p>
+            {status.path && <p className="truncate font-mono text-ink-faint" title={status.path}>{status.path}</p>}
+            {status.ownKeyHelp && <p className="mt-1 text-ink-faint">{status.ownKeyHelp}</p>}
+          </details>
+        )}
+        {!hasDetails && status.ownKeyHelp && <p className="mt-1 text-meta text-ink-faint">{status.ownKeyHelp}</p>}
       </div>
       {status.judgement === "missing" && (
         <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void invoke("engine_open_install_docs", { engineType: engine })}>

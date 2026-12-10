@@ -50,3 +50,12 @@ export function isReady(status: ProviderStatus): boolean {
   const signedIn = status.signIn.state === "signed-in" || status.signIn.state === "not-checked";
   return status.chatStart.allowed && status.judgement === "tested" && signedIn;
 }
+
+/** The first thing the user reads about a provider: whether it works, and the one thing to do when it does not. */
+export function headline(status: ProviderStatus): { text: string; tone: "ok" | "warn" | "bad" } {
+  if (status.judgement === "missing") return { text: "Not installed", tone: "bad" };
+  if (status.judgement === "too-old") return { text: "Needs an update", tone: "bad" };
+  if (!status.chatStart.allowed) return { text: "Needs attention", tone: "bad" };
+  if (status.signIn.state === "signed-out") return { text: "Needs attention: sign in", tone: "warn" };
+  return { text: "Ready", tone: "ok" };
+}

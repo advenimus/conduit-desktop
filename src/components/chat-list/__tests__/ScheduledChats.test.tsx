@@ -8,6 +8,8 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(
 vi.mock("../../common/Toast", () => ({ toast }));
 
 import ChatList from "../ChatList";
+import ChatListDialogs from "../ChatListDialogs";
+import { useChatListUiStore } from "../../../stores/chatListUiStore";
 import { useChatListStore } from "../../../stores/chatListStore";
 import { useChatStore } from "../../../stores/chatStore";
 import { useScheduledChatsStore } from "../../../stores/scheduledChatsStore";
@@ -62,6 +64,7 @@ beforeEach(() => {
   Object.values(toast).forEach((fn) => fn.mockReset());
   useChatStore.setState(initialChat, true);
   useChatListStore.setState(initialList, true);
+  useChatListUiStore.setState({ dialog: null, showScheduled: false, showArchived: false });
   useScheduledChatsStore.setState({ items: [] });
   useVaultStore.setState({ isUnlocked: true, openVaults: [{ id: "v-home", name: "Home", kind: "personal", unlocked: true }] } as never);
 });
@@ -69,7 +72,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 async function shownScheduled() {
-  render(<ChatList />);
+  render(<><ChatList /><ChatListDialogs /></>);
   await waitFor(() => expect(screen.getByRole("button", { name: /Scheduled/ })).toBeTruthy());
   fireEvent.click(screen.getByRole("button", { name: /Scheduled/ }));
   return screen.findByRole("region", { name: "Scheduled chats" });
@@ -88,15 +91,16 @@ describe("scheduled chats in the chat list", () => {
     expect(screen.getByRole("button", { name: /Scheduled/ }).textContent).toContain("1");
   });
 
-  it("says what a scheduled chat is when there are none", async () => {
+  it("says what a scheduled chat is when there are none, on the row that opens them too", async () => {
     list = [];
     const group = await shownScheduled();
+    expect(screen.getByRole("button", { name: /Scheduled/ }).textContent).toContain("Run chats on a timer");
     expect(within(group).getByText("No scheduled chats yet")).toBeInTheDocument();
     expect(within(group).getByText(/Run a chat on a timer, like a nightly check/)).toBeInTheDocument();
   });
 
   it("marks each run in the list as a scheduled run, where it shows as a normal chat", async () => {
-    render(<ChatList />);
+    render(<><ChatList /><ChatListDialogs /></>);
     const title = await screen.findByText("Check the backups on nas-01.");
     const entry = title.closest<HTMLElement>("[data-cv-chat-entry]")!;
     expect(entry.closest("[data-cv-chat-group]")?.getAttribute("data-cv-chat-group")).toBe("today");
@@ -105,14 +109,14 @@ describe("scheduled chats in the chat list", () => {
 
   it("notes in the list a run that ran late", async () => {
     ranLate = true;
-    render(<ChatList />);
+    render(<><ChatList /><ChatListDialogs /></>);
     const entry = (await screen.findByText("Check the backups on nas-01.")).closest<HTMLElement>("[data-cv-chat-entry]")!;
     expect(entry.querySelector("[data-cv-chat-ran-late]")).not.toBeNull();
     expect(entry.textContent).toContain("Ran late");
   });
 
   it("an on-time run has no late note", async () => {
-    render(<ChatList />);
+    render(<><ChatList /><ChatListDialogs /></>);
     const entry = (await screen.findByText("Check the backups on nas-01.")).closest<HTMLElement>("[data-cv-chat-entry]")!;
     expect(entry.querySelector("[data-cv-chat-ran-late]")).toBeNull();
     expect(entry.textContent).not.toContain("Ran late");
@@ -121,7 +125,7 @@ describe("scheduled chats in the chat list", () => {
   it("tells the user once when a run waits for an unlock, and not for a run that waits on the last one", async () => {
     const PATCH = "a1b2c3d4-3333-4a3c-9e55-2f0c1f6a7d10";
     list = [scheduled({ waiting: { on: "previous_run", chatId: RUN } }), scheduled({ id: PATCH, name: "Patch report", waiting: { on: "vaults", vaults: [{ id: "v-work", name: "Work" }] } })];
-    render(<ChatList />);
+    render(<><ChatList /><ChatListDialogs /></>);
     await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
     expect(toast.warning).toHaveBeenCalledWith("Patch report waits for an unlock", "Its run is due. Unlock Work in Conduit to start it.");
     await useScheduledChatsStore.getState().refresh();
@@ -212,6 +216,20 @@ describe("scheduled chats in the chat list", () => {
     expect(within(dialog).getByText("Say what the scheduled chat should do.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(within(dialog).getByLabelText("Instructions")).toHaveFocus();
+  });
+
+  it("keeps the dialog and its typed text when the list moves to another place in the shell", async () => {
+    const view = render(<><div data-place="pane"><ChatList /></div><ChatListDialogs /></>);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Scheduled/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Scheduled/ }));
+    fireEvent.click(within(await screen.findByRole("region", { name: "Scheduled chats" })).getByRole("button", { name: "New scheduled chat" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Weekly report" } });
+    view.rerender(<><div data-place="rail"><ChatList /></div><ChatListDialogs /></>);
+    await waitFor(() => expect(document.querySelector('[data-place="rail"] [data-cv-chat-list]')).not.toBeNull());
+    expect(document.querySelector('[data-place="pane"]')).toBeNull();
+    expect((within(screen.getByRole("dialog")).getByLabelText("Name") as HTMLInputElement).value).toBe("Weekly report");
+    expect(screen.getByRole("region", { name: "Scheduled chats" })).toBeTruthy();
   });
 
   it("marks the required fields", async () => {

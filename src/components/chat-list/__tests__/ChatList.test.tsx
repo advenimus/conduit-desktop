@@ -8,6 +8,8 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(
 vi.mock("../../common/Toast", () => ({ toast }));
 
 import ChatList from "../ChatList";
+import ChatListDialogs from "../ChatListDialogs";
+import { useChatListUiStore } from "../../../stores/chatListUiStore";
 import { useChatListStore } from "../../../stores/chatListStore";
 import { useChatStore } from "../../../stores/chatStore";
 import { useTerminalChatStore } from "../../../stores/terminalChatStore";
@@ -52,6 +54,7 @@ beforeEach(() => {
   Object.values(toast).forEach((fn) => fn.mockReset());
   useChatStore.setState(initialChat, true);
   useChatListStore.setState(initialList, true);
+  useChatListUiStore.setState({ dialog: null, showScheduled: false, showArchived: false });
   useTerminalChatStore.setState({ chats: [], openId: null });
   useVaultStore.setState({ isUnlocked: true });
   useSessionStore.getState().clearAll();
@@ -68,7 +71,7 @@ const groups = () =>
 const row = (title: string) => screen.getByText(title).closest<HTMLElement>("[data-cv-chat-entry]")!;
 
 async function shown() {
-  render(<ChatList />);
+  render(<><ChatList /><ChatListDialogs /></>);
   await waitFor(() => expect(document.querySelectorAll("[data-cv-chat-row]").length).toBeGreaterThan(0));
 }
 
@@ -228,7 +231,7 @@ describe("the chat list", () => {
 
   it("says there are no chats yet", async () => {
     saved = [];
-    render(<ChatList />);
+    render(<><ChatList /><ChatListDialogs /></>);
     expect(await screen.findByText("No chats yet")).toBeInTheDocument();
   });
 });

@@ -14,6 +14,7 @@ import { deviceAgentHelper, startServerWithoutNode } from '../lib/mcp.mjs';
 import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
 import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
+import { dialogSurvivesResize } from '../lib/chat-list-resize-scenario.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -21,7 +22,8 @@ const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${progr
 const startLine = (s) => `${s.program} ${s.args.join(' ')}`;
 
 function rowText(device, program) {
-  return device.page.evaluate((css) => document.querySelector(css)?.innerText ?? null, PROVIDER_ROW(program));
+  // textContent: the version and path sit in a closed Details fold.
+  return device.page.evaluate((css) => document.querySelector(css)?.textContent ?? null, PROVIDER_ROW(program));
 }
 
 /**
@@ -42,8 +44,8 @@ async function providerCheckOnStandIns(ctx) {
   await openSettings(device, 'ai/agent');
   await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Sign-in not checked yet'), { label: 'the install check in Settings, AI' });
   const installed = { claude: await rowText(device, 'claude'), codex: await rowText(device, 'codex') };
-  ctx.check(installed.claude.startsWith('Claude\n') && installed.claude.includes('Version 2.1.335, tested'), `Claude shows its tested version: ${JSON.stringify(installed.claude)}`);
-  ctx.check(installed.codex.startsWith('Codex\n') && installed.codex.includes('Version 0.173.0, tested'), `Codex shows its tested version: ${JSON.stringify(installed.codex)}`);
+  ctx.check(installed.claude.startsWith('ClaudeReady') && installed.claude.includes('Version 2.1.335, tested'), `Claude shows its tested version: ${JSON.stringify(installed.claude)}`);
+  ctx.check(installed.codex.startsWith('CodexReady') && installed.codex.includes('Version 0.173.0, tested'), `Codex shows its tested version: ${JSON.stringify(installed.codex)}`);
   const onOpening = new Set((await ctx.providerSpawns(device)).map(startLine));
   ctx.checkEqual([...onOpening].sort(), ['claude --version', 'codex --version'], 'opening Settings, AI only asked each program its version');
 
@@ -847,8 +849,11 @@ async function lockVaultInUse(ctx) {
   await ctx.ui.invoke(device, 'vault_create', { filePath: path.join(dir, 'Clinic.conduit'), masterPassword: PASSWORD });
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.waitForText(device, 'Chat with Claude');
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-header] button[data-cv-chat-reach]`);
   await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
+  await device.page.keyboard.press('Escape');
+  await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
   await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
 
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
@@ -1020,6 +1025,12 @@ export default {
       title: 'The chat header keeps every control inside the pane at any width, wrapping its settings to a second row when it is narrow',
       needsBackend: false,
       run: onProviderStandIns(headerFitsNarrowPane),
+    },
+    {
+      id: 'list-dialog-survives-resize',
+      title: 'A dialog opened from the chat list and its typed text survive the window crossing the width where the side panes fold into one rail',
+      needsBackend: false,
+      run: onProviderStandIns(dialogSurvivesResize),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],
