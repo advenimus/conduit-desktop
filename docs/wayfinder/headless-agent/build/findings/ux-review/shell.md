@@ -242,3 +242,29 @@ Suggested fix: sentences or a colon; one pass, then a lint rule for `—` in str
 8. S8 (rough): Scheduled chats hide in a collapsed footer row with an empty state that explains nothing.
 9. S9 (rough): session tabs lose their names at 1440, so three tabs look the same.
 10. S10 (rough): the AI settings tab is a 1229px flat page in a fixed 500px body, with the new approval controls below the fold.
+
+---
+
+## Fixed
+
+Branch `build/ux-fix-shell`. The driver ran again for these (dark, 1440x900, local Appwrite). After-screenshots sit beside this file.
+
+| Id | What changed | After |
+|---|---|---|
+| S1 | Settings, About, What's New and Feedback are hosted once and rendered on the Vault Hub too. The Hub has a Settings button in its top right corner. Test first: four tests in `src/App.test.tsx` failed on the old code. | [Settings opened from the Hub](shell-after-s01-hub-settings.png) |
+| S2 | The manifest leads with 0.19.0 and its picture. The picture is a real capture (`scripts/verify/capture-whatsnew-chat.mjs`): a chat in Ask mode, the message, the approval card. It stops on the card on purpose; the stand-in's canned reply that follows reads oddly. A test keeps the manifest's first entry equal to the app's version. | [What's New on 0.19.0](shell-after-s02-whats-new.png) |
+| S3 | One pattern for a Pro feature: a "Pro and Team" pill beside the title, the action off, one plain line ("Pairing a phone is part of Pro and Team.", "Cloud backup is part of Pro and Team."), no buy link. Shared in `PlanBadge` and `planCopy`. The plan is called Team, not Teams (Plan row, onboarding badge, team vault in-use dialog). Not done here: the Scheduled dialog's Free note (chat agent's file) and the Hub and vault menu "Upgrade to Teams" lines (vaults agent's files). | [Free, Paired phones](shell-after-s03-free-remotes.png), [Free, Backup](shell-after-s03-free-backup.png) |
+| S4 | One question for both entry points: "Sign out of Conduit? Open vaults lock and agents lose access to them. Chats that use those vaults pause until you sign in and unlock again." Buttons "Sign out" and "Stay signed in". | [from the panel](shell-after-s04-signout-panel.png), [from Settings](shell-after-s04-signout-settings.png) |
+| S6 | The robot button is "Agent terminal" with the tooltip "Run Claude Code or Codex in a terminal". The picker says which program the terminal runs, points at Settings, AI, and sends approval chats to the Chat tab. Opening the panel keeps the vault tree in front on the rail. | [AI panel open](shell-after-s06-ai-panel-reflow.png) |
+
+Also fixed, without a before and after picture: S10 (frame only: the body follows the window, 500 to 720px), S11 (sentence case, Account heading, Plan not Tier, switches for on and off in Sessions, "Close" on tabs with nothing to save, the Free-plan sentence only for Free), S12, S13, S14, S15 (warning text only), S16 (the two terminal font size labels), S17 (Agents first), S19 (Allow once in notifications, sentence case in the tray, shorter activity text and no seconds), S20 (the icon only; the Beta pill stays where it is), S21 (Discard changes question), S22.
+
+Not fixed, with the reason:
+
+- S17, identity key error: a harness artifact. The review sent the `conduit:team-vault-unlock` event straight to the app. Opening a team vault from the Hub and from the Vaults panel first reads `identity_key_exists` and opens the device setup dialog when there is no key (`VaultHub.tsx`, `open-team-vault.ts`).
+- S19, "(self-declared)": kept. It tells the user the name was claimed by the program, not checked by Conduit; the cards use it too. Tool ids in Agent activity stay bare, as decided for chat tool rows.
+- S19, "Start at login" in Settings, General: needs a new settings channel between the window and the main process, so it is a feature, not a wording fix. The tray still has it.
+- S21, focus ring and shortcut hint: done in the vaults branch (`shortcutLabel.ts`, the icon button ring).
+- S13, the onboarding videos still show the older look. They need a recapture, and the removed AI Assistant video is gone.
+- S11, Backup, Sync and AI headings: the live suites match their exact label text, so they were not renamed.
+- S15, "default off per entry": changes what the setting does.

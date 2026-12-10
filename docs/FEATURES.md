@@ -910,17 +910,18 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Onboarding
 - Tier-aware onboarding wizard for first-time authenticated users
-- Free tier: 5 steps (Welcome, Vault, Connections, Organization, MCP Tools)
-- Pro tier: 7 steps (adds AI Assistant, Multi-Device Sync)
-- Teams tier: 10 steps (adds Team Vaults, Permissions, Audit Trail)
-- Full-screen wizard with GIF placeholder areas, dot indicators, prev/next navigation
-- Skip option available at any point
+- Free tier: 7 steps (Welcome, Vault, Connections, Organization, MCP Tools, Chats and approvals, Trusted vaults)
+- Pro tier: 9 steps (adds Your phone, Multi-Device Sync)
+- Team tier: 12 steps (adds Team Vaults, Permissions, Audit Trail)
+- Full-screen wizard with a video or a quiet icon per step, dot indicators, prev/next navigation
+- Skip ends it at any point; Escape does nothing, so a stray key never ends the tour
 - Existing users see onboarding already completed (settings migration)
 - Replayable via "Getting Started" button in Help dialog
 
 ### Window Layout
 - **Three panes**: chats on the left, the open sessions and their tabs in the middle, vaults on the right. An account with no chats sees "No chats yet" in the chat list
-- **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. They unfold again when the window grows
+- **Agent terminal**: the robot button at the end of the tab strip is named "Agent terminal" (tooltip "Run Claude Code or Codex in a terminal"). It runs the real program in a pane; chats with approvals are the Chat tab
+- **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. When opening the agent terminal causes the fold, the rail shows Vaults first. They unfold again when the window grows
 - **Hide and show**: Hide chats and Hide vaults sit in each pane's header, and the rail's own button hides both. Show chats then sits at the start of the first tab bar and Show vaults at the end. Cmd+B / Ctrl+B shows or hides vaults (in the rail it first switches to vaults)
 - **Vault panel width**: drag the vault panel's edge (or the rail's) wider or narrower, from 240px up to 560px, never squeezing the sessions below 480px
   - The width, which panes are open and the rail's choice are remembered across restarts
@@ -1192,3 +1193,12 @@ macOS 15+ gates LAN access behind a privacy permission that is only evaluated wh
 - **Unique identity per build**: packaged Conduit and the npm Electron.app used in dev each get their own bundle id and a rewritten Mach-O `LC_UUID`, so they do not collide with stock Electron or with each other. Dev stamping runs from `postinstall` / `npm run stamp:electron` and signs the main executable with an Apple Development identity when one is in the keychain
 - Interface names are read from the system, never hardcoded; tunnel interfaces (VPN/utun) are excluded from the "is there a LAN" check
 - No-ops entirely on Windows and Linux
+
+### Shell and Settings polish (0.19)
+- **Vault Hub**: Settings, About, What's New and Feedback open from the Hub as well as from the main layout; the Hub has a Settings button in its top right corner
+- **Settings dialog**: the body is 70 percent of the window height, between 500px and 720px. A tab with nothing to save (Agent activity, Sync, Backup, Phone app, Paired phones, Team, Account, VNC) ends with one Close button; Save and Cancel come back as soon as any setting changed. Cancel or Escape after edits asks "Discard your changes?"
+- **Sign out**: from the Vaults panel and from Settings, Account, one dialog asks "Sign out of Conduit?", says open vaults lock, agents lose access and chats that use those vaults pause, with "Sign out" and "Stay signed in"
+- **Plan notes**: a Pro feature on Free shows a "Pro and Team" pill beside its title, its action off and one plain line, with no price or buy button. The plan is called Team
+- **Toasts**: the stack sits 48px above the bottom edge so it covers no footer row; a toast's timer waits while the window is not in front and gives at least 2 seconds after it returns; light mode toasts have a thin ring
+- **Sessions settings**: on and off settings are switches, each tab opens with a heading, and "Ignore certificate errors" carries a warning line
+- **Terminal font**: the preview shows icon glyphs only when a font is chosen; the AI tab's size is "Agent terminal font size"
