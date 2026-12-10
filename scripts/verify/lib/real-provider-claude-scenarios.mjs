@@ -128,7 +128,7 @@ export async function realCrashThenContinue(ctx, name) {
   await ctx.ui.clickText(again, 'Continue', { exact: true, selector: `${PAUSED} button` });
   const askedAgain = await waitForQuestion(ctx, again);
   ctx.step(`asked again: ${JSON.stringify(askedAgain.slice(0, 160))}`);
-  await ctx.ui.clickText(again, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.clickText(again, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
 
   const later = [];
   await ctx.ui.waitFor(async () => {
@@ -136,7 +136,7 @@ export async function realCrashThenContinue(ctx, name) {
     if (s?.question && !s.question.startsWith(askedAgain.slice(0, 40))) {
       later.push(s.question);
       if (later.length > 2) throw new CheckError('Check failed: the agent kept asking after Continue');
-      await ctx.ui.clickText(again, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+      await ctx.ui.clickText(again, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
       return false;
     }
     return s?.status === 'ready' && s.tools.some((t) => t.status === 'done' && /entry_list/.test(t.name));
@@ -250,7 +250,7 @@ export async function realSuspendedQuestion(ctx, name) {
   ctx.check(alive(claude.pid) && resumed.question !== null, 'after SIGCONT the same process lives and the question still waits');
 
   process.kill(claude.pid, 'SIGSTOP');
-  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await pause(ANSWERED_WHILE_STOPPED_MS);
   const answered = await chatState(device);
   ctx.check(!answered.tools.some((t) => t.status === 'done'), `nothing ran while Claude was stopped: ${JSON.stringify(answered.tools)}`);

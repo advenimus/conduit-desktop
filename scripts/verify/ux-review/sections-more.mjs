@@ -72,7 +72,7 @@ export const reach = {
     await rec.shot(d, 'reach-new-chat-one', 'New chat limited to one vault');
     await sendOnly(ctx, d, 'List the entries in Work.');
     await waitForCard(ctx, d);
-    await answer(ctx, d, 'Once');
+    await answer(ctx, d, 'Allow once');
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 1 && !(await chatState(d))?.card, { label: 'reply 1' });
     await sendOnly(ctx, d, 'List the entries in Clinic.');
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 2 && (await chatState(d))?.status === 'ready', { label: 'reply 2' });
@@ -118,7 +118,7 @@ export const paused = {
     await ctx.ui.clickText(restarted, 'Continue', { exact: true, selector: `${PAUSED} button` });
     await waitForCard(ctx, restarted);
     await rec.shot(restarted, 'paused-asked-again', 'After Continue: the question is asked again');
-    await answer(ctx, restarted, 'Once');
+    await answer(ctx, restarted, 'Allow once');
     await ctx.ui.waitFor(async () => (await chatState(restarted))?.status === 'ready', { label: 'ready again' });
     await rec.shot(restarted, 'paused-continued', 'After Continue: the Continue message in the chat');
   },

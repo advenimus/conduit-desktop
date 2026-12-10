@@ -77,8 +77,10 @@ describe("which vaults a chat can reach", () => {
     render(<ChatView />);
     fireEvent.click(box("All open vaults"));
     expect([box("Work"), box("Clinic")].map((b) => [b.checked, b.disabled])).toEqual([[true, false], [true, false]]);
+    expect(within(picker()).queryByText("A chat needs at least one vault.")).not.toBeInTheDocument();
     fireEvent.click(box("Clinic"));
     expect(box("Work").disabled).toBe(true);
+    expect(within(picker()).getByText("A chat needs at least one vault.")).toBeInTheDocument();
 
     send("check the backups");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", reach: ["lin-work"] }));

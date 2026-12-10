@@ -36,6 +36,11 @@ export default function ChatReachPicker({ reach, onChange }: { reach: VaultReach
           {row.open && openVaults.find((v) => v.id === row.id)?.unlocked === false && <Tag text="Locked" />}
         </Checkbox>
       ))}
+      {!all && ticked === 1 && rows.length > 1 && (
+        <p data-cv-chat-reach-last="" className="border-t border-divider px-3 py-1.5 text-meta text-ink-faint">
+          A chat needs at least one vault.
+        </p>
+      )}
     </div>
   );
 }

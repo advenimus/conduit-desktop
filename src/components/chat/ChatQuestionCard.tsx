@@ -5,7 +5,7 @@ import { Button, Callout, IconSlot, TextInput } from "../ui";
 import { QUESTION_TITLES, QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
 import { toolQuestionTitle } from "./toolActions";
 import { ScheduleRows, scheduleQuestionTitle } from "../ai/ScheduleInQuestion";
-import { THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, whyItAsked } from "../../lib/approvalModes";
+import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants, whyItAsked } from "../../lib/approvalModes";
 
 const ALWAYS_ASKS = "Always asks, in every approval mode.";
 
@@ -48,6 +48,7 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
   const [error, setError] = useState<string | null>(null);
   const noteId = useId();
   const always = question.kind === "always_ask";
+  const variants = answerVariants(always);
 
   const respond = async (answer: { choice: "once" | "asset_in_chat" } | { choice: "deny"; note: string }) => {
     setBusy(true);
@@ -101,16 +102,16 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant={always ? "secondary" : "primary"} size="sm" onClick={() => void respond({ choice: "once" })} loading={busy} disabled={busy}>
-            Once
+          <Button variant={variants.allow} size="sm" onClick={() => void respond({ choice: "once" })} loading={busy} disabled={busy}>
+            {ALLOW_ONCE_LABEL}
           </Button>
           {question.choices.includes("asset_in_chat") && (
             <Button variant="secondary" size="sm" title={THIS_ASSET_TOOLTIP} onClick={() => void respond({ choice: "asset_in_chat" })} disabled={busy}>
               {THIS_ASSET_LABEL}
             </Button>
           )}
-          <Button variant={always ? "primary" : "secondary"} size="sm" onClick={() => setNoting(true)} disabled={busy}>
-            Deny
+          <Button variant={variants.deny} size="sm" onClick={() => setNoting(true)} disabled={busy}>
+            {DENY_LABEL}
           </Button>
           {always && <span className="text-meta text-ink-faint">{ALWAYS_ASKS}</span>}
         </div>

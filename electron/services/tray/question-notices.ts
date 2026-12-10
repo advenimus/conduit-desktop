@@ -1,5 +1,5 @@
 // Desktop notifications for the questions agents raise while the window is closed or behind other
-// apps. A normal question can be answered right there with Once or Deny; an always-ask question only
+// apps. A normal question can be answered right there with Allow once or Deny; an always-ask question only
 // opens its chat. A notification goes away once its question is answered anywhere.
 
 import type { Answer, Question, QuestionNotifier } from '../approval-queue.js';
@@ -47,7 +47,7 @@ function noticeFor(question: Question, deps: QuestionNoticeDeps): { spec: Notice
     open,
   ];
   return {
-    spec: { title, body: what, actions: ['Once', 'Deny', question.chat ? 'Open chat' : 'Open Conduit'] },
+    spec: { title, body: what, actions: ['Allow once', 'Deny', question.chat ? 'Open chat' : 'Open Conduit'] },
     on: { action: (index) => byIndex[index]?.(), click: open },
   };
 }

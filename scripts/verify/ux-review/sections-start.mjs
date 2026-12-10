@@ -31,7 +31,7 @@ export const start = {
     await waitForCard(ctx, d);
     await rec.shot(d, 'claude-approval-card', 'Approval card for a tool call (always ask)');
     rec.note('claude-approval-header', await headerMetrics(d));
-    await answer(ctx, d, 'Once');
+    await answer(ctx, d, 'Allow once');
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 1 && (await chatState(d))?.status === 'ready', { label: 'first reply' });
     await rec.shot(d, 'claude-reply-tool-row', 'Reply with a finished tool call row');
     await d.page.evaluate((chat) => document.querySelectorAll(`${chat} details[data-cv-chat-tool]`).forEach((el) => (el.open = true)), CHAT);

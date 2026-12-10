@@ -3,6 +3,7 @@ import { Badge, Button, Callout, CountBadge, EmptyState, Tabs } from "../ui";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { askerLabel, quickAnswers } from "../../lib/needsYou";
+import { ALLOW_ONCE_LABEL, DENY_LABEL } from "../../lib/approvalModes";
 import { showChat } from "../../lib/showChat";
 import { titleOf } from "../chat/ChatQuestionCard";
 import type { Question } from "../ai/ApprovalQuestionBody";
@@ -49,10 +50,10 @@ function Answers({ question }: { question: Question }) {
           </Button>
         )}
         <Button variant="primary" size="sm" onClick={() => void respond({ choice: "once" })} loading={busy} disabled={busy}>
-          Once
+          {ALLOW_ONCE_LABEL}
         </Button>
         <Button variant="secondary" size="sm" onClick={() => void respond({ choice: "deny", note: null })} disabled={busy}>
-          Deny
+          {DENY_LABEL}
         </Button>
       </div>
       {error && <Callout tone="danger">{error}</Callout>}

@@ -34,7 +34,7 @@ export function wantOf(question: Question): string {
   return `${toolWords(detail.tool)}${target}${summary}`;
 }
 
-/** Once and Deny can be answered away from the chat; an always-ask question must be read in full first. */
+/** Allow once and Deny can be answered away from the chat; an always-ask question must be read in full first. */
 export function quickAnswers(question: Question): boolean {
   return question.kind === 'normal' && question.choices.includes('once') && question.choices.includes('deny');
 }

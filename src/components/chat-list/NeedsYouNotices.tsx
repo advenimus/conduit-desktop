@@ -10,6 +10,7 @@ import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { QUESTION_ANSWERED_EVENT, QUESTION_ASKED_EVENT, type Question } from "../ai/ApprovalDialog";
 import { titleOf } from "../chat/ChatQuestionCard";
 import { answerFromOutside } from "./NeedsYouView";
+import { ALLOW_ONCE_LABEL, DENY_LABEL } from "../../lib/approvalModes";
 
 /** The chat whose cards are on screen now: the Chat tab in front in some pane, showing a normal chat. */
 function shownChatId(): string | null {
@@ -25,8 +26,8 @@ function failed(err: unknown): void {
 function actionsFor(question: Question, chatId: string) {
   if (!quickAnswers(question)) return [{ label: "Open to answer", variant: "primary" as const, onClick: () => showChat(chatId) }];
   return [
-    { label: "Once", variant: "primary" as const, onClick: () => void answerFromOutside(question, { choice: "once" }).catch(failed) },
-    { label: "Deny", variant: "default" as const, onClick: () => void answerFromOutside(question, { choice: "deny", note: null }).catch(failed) },
+    { label: ALLOW_ONCE_LABEL, variant: "primary" as const, onClick: () => void answerFromOutside(question, { choice: "once" }).catch(failed) },
+    { label: DENY_LABEL, variant: "default" as const, onClick: () => void answerFromOutside(question, { choice: "deny", note: null }).catch(failed) },
     { label: "Open chat", variant: "default" as const, onClick: () => showChat(chatId) },
   ];
 }

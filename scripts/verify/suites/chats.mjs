@@ -266,7 +266,7 @@ async function toolCallAsks(ctx) {
   ctx.checkEqual(await toolOutputs(device), [JSON.stringify({ text: 'hello' }, null, 2)], 'the call has not run while the question waits');
   ctx.check(!(await ctx.ui.bodyText(device)).includes('Allow once'), 'the external agent dialog did not open');
   await ctx.shot(device, 'chat-question-waiting');
-  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await waitForReply(ctx, device, 1);
   ctx.checkEqual(await toolOutputs(device), ['echo: hello'], 'Once let the call run');
 
@@ -689,7 +689,7 @@ async function vaultReach(ctx) {
 
   const card = await sendAndWaitForQuestion(ctx, device, 'List the entries in Work.');
   ctx.check(/Vault\s+Work/.test(card.text) && !card.text.includes('Clinic'), `the question names only the vault in reach: ${JSON.stringify(card.text)}`);
-  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await waitForReply(ctx, device, 1);
 
   await ctx.ui.typeInto(device, MESSAGE_BOX, 'List the entries in Clinic.');
@@ -804,7 +804,7 @@ async function restartShowsPaused(ctx) {
   ctx.checkEqual(launches().length, 2, 'Continue started one Claude process');
   ctx.checkEqual(await textOf(restarted, PAUSED), null, 'the chat is no longer paused');
   await ctx.shot(restarted, 'chat-paused-asked-again');
-  await ctx.ui.clickText(restarted, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.clickText(restarted, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await ctx.ui.waitFor(async () => (await toolOutputs(restarted)).includes('echo: survives?') && (await chatState(restarted))?.status === 'ready', { label: 'the call run after Continue' });
   const after = await chatState(restarted);
   ctx.checkEqual(await toolStatuses(restarted), ['cut_off', 'done'], 'the old call stays cut off; the call asked again ran');
@@ -901,7 +901,7 @@ async function lockVaultInUse(ctx) {
   ctx.check(again.text.includes('survives?'), `the agent called again and was asked: ${JSON.stringify(again.text)}`);
   ctx.checkEqual(launches().length, 2, 'Continue started one Claude process');
   ctx.check((await ctx.ui.bodyText(device)).includes('Conduit told the agent the vault was locked'), 'the Continue message says Conduit told the agent');
-  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+  await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await ctx.ui.waitFor(async () => (await toolOutputs(device)).includes('echo: survives?') && (await chatState(device))?.status === 'ready', { label: 'the call run after Continue' });
   await ctx.shot(device, 'chat-continued-after-unlock');
 

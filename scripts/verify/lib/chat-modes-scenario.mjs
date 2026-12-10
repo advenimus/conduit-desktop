@@ -117,7 +117,7 @@ async function providerChatModes(ctx, provider) {
   // Ask: Look asks; "This asset" on a Look covers Looks only, so the Act on the same asset asks again.
   const look = await sendAndWaitForCard(ctx, device, 'Look at web-01.');
   ctx.checkEqual([look.question?.kind, look.question?.choices, look.question?.mode, look.question?.detail?.tool], ['normal', ASK_CHOICES, 'ask', 'entry_info'], 'in Ask a Look call asks, offering Once, This asset or Deny');
-  ctx.checkEqual(look.view.card.buttons, ['Once', 'This asset', 'Deny'], 'the card shows Once, This asset and Deny');
+  ctx.checkEqual(look.view.card.buttons, ['Allow once', 'This asset', 'Deny'], 'the card shows Once, This asset and Deny');
   ctx.check(look.view.card.text.includes('This chat is in Ask, so every action needs your OK.'), `the card says which mode asked: ${JSON.stringify(look.view.card.text)}`);
   ctx.checkEqual(look.view.bar, 'Waiting for your OK', 'a bar above the message box says a question waits');
   await ctx.ui.clickSelector(device, WAITING_BAR);
@@ -127,7 +127,7 @@ async function providerChatModes(ctx, provider) {
 
   const act = await sendAndWaitForCard(ctx, device, 'Note that web-01 is patched.');
   ctx.checkEqual([act.question?.detail?.tool, act.question?.choices], ['entry_update_notes', ASK_CHOICES], 'a change to the same asset still asks: This asset on a Look does not cover changes');
-  await answerCard(ctx, device, 'Once', 2);
+  await answerCard(ctx, device, 'Allow once', 2);
   await sendAsksNothing(ctx, device, 'Look at web-01 again.', 3);
   ctx.step('Ask: a Look asked; This asset covered the next Look on web-01, not the change');
 
@@ -145,7 +145,7 @@ async function providerChatModes(ctx, provider) {
   await sendAsksNothing(ctx, device, 'Note on app-01 that it runs by itself.', 7);
   const always = await sendAndWaitForCard(ctx, device, 'Delete the old credential.');
   ctx.checkEqual([always.question?.kind, always.question?.choices], ['always_ask', ['once', 'deny']], 'in Full auto an always-ask call still asks, Once or Deny only');
-  ctx.checkEqual(always.view.card.buttons, ['Once', 'Deny'], 'the always-ask card shows only Once and Deny');
+  ctx.checkEqual(always.view.card.buttons, ['Allow once', 'Deny'], 'the always-ask card shows only Once and Deny');
   await ctx.shot(device, `${provider.shotPrefix}chat-modes-full-auto-always-ask`);
   await ctx.ui.clickText(device, 'Deny', { exact: true, selector: `${CARD} button` });
   await answerCard(ctx, device, 'Deny', 8);

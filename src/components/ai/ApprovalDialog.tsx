@@ -3,6 +3,7 @@ import { invoke, listenSync } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { Button, Callout, Dialog, TextInput } from "../ui";
 
+import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
 import { QUESTION_TITLES, QuestionBody, type Choice, type Question } from "./ApprovalQuestionBody";
 
 export type { Choice, Question, RevealDetail, ToolCallDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
@@ -11,8 +12,8 @@ export const QUESTION_ASKED_EVENT = "mcp:approval_request";
 export const QUESTION_ANSWERED_EVENT = "mcp:approval_resolved";
 
 const CHOICE_LABELS: Record<Exclude<Choice, "deny">, string> = {
-  once: "Allow once",
-  asset_in_chat: "This asset in this chat",
+  once: ALLOW_ONCE_LABEL,
+  asset_in_chat: THIS_ASSET_LABEL,
 };
 
 /**
@@ -64,6 +65,7 @@ export default function ApprovalDialog() {
   };
 
   const allowChoices = current.choices.filter((c): c is Exclude<Choice, "deny"> => c !== "deny");
+  const variants = answerVariants(current.kind === "always_ask");
 
   return (
     <Dialog
@@ -79,13 +81,11 @@ export default function ApprovalDialog() {
       harnessLabel="Agent question"
       footer={
         <>
-          <Button onClick={() => void respond("deny")} disabled={busy}>
-            Deny
-          </Button>
           {allowChoices.map((choice) => (
             <Button
               key={choice}
-              variant={choice === "once" ? "primary" : undefined}
+              variant={choice === "once" ? variants.allow : "secondary"}
+              title={choice === "asset_in_chat" ? THIS_ASSET_TOOLTIP : undefined}
               onClick={() => void respond(choice)}
               loading={busy && choice === "once"}
               disabled={busy}
@@ -93,6 +93,9 @@ export default function ApprovalDialog() {
               {CHOICE_LABELS[choice]}
             </Button>
           ))}
+          <Button variant={variants.deny} onClick={() => void respond("deny")} disabled={busy}>
+            {DENY_LABEL}
+          </Button>
         </>
       }
     >
