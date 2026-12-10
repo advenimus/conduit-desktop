@@ -4,6 +4,7 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import { useAiStore } from "../../../stores/aiStore";
 import BackupManagerDialog from "../../vault/BackupManagerDialog";
 import { HINT } from "../settings-styles";
+import { FrontVaultNote } from "../FrontVaultNote";
 import { CloudBackupSection } from "./backup/CloudBackupSection";
 import { LocalBackupSection } from "./backup/LocalBackupSection";
 
@@ -21,6 +22,7 @@ export default function BackupTab() {
 
   return (
     <div className="space-y-4">
+      {isUnlocked && <FrontVaultNote prefix="Backups for" />}
       {isUnlocked ? (
         <LocalBackupSection />
       ) : (

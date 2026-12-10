@@ -27,6 +27,10 @@ interface VaultSectionProps {
   onTrust?: () => void;
   /** Ends trust at once, no password. */
   onRemoveTrust?: () => void;
+  /** Opens the vault's own settings (members, permissions, activity); team vaults only. */
+  onSettings?: () => void;
+  /** A team vault's sync state in words. A state that needs attention shows beside the vault's controls. */
+  sync?: { text: string; attention: boolean };
   /** The vault's tree; only drawn while it is open and expanded. */
   children?: ReactNode;
 }
@@ -76,7 +80,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, sync, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -132,6 +136,17 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         <div className="flex min-h-5 shrink-0 items-center gap-1">
           {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
           <TrustMark vault={vault} trusted={trusted} teamTrustAllowed={teamTrustAllowed} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />
+          {sync?.attention && <span className="text-meta text-warning">{sync.text}</span>}
+          {open && onSettings && (
+            <IconButton
+              data-cv-vault-settings=""
+              icon="settings"
+              size="sm"
+              label={`Vault settings: ${vault.name}`}
+              title={sync ? `Vault settings. ${sync.text}` : "Vault settings"}
+              onClick={onSettings}
+            />
+          )}
           {vault.state === "unavailable" && vault.lockedReason && (
             <span className="text-meta text-ink-faint">{SOFT_LOCK_TEXT[vault.lockedReason]}</span>
           )}

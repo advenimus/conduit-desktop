@@ -9,9 +9,10 @@ import { formatFileSize } from "../../SettingsHelpers";
 import { HINT, SECTION_LABEL } from "../../settings-styles";
 import { BackupToggleRow } from "./BackupToggleRow";
 import { errorText } from "../../../../lib/errorText";
+import { formatDateTime } from "../../../../lib/format";
 
 function statusText(state: LocalBackupState): string {
-  if (state.status === "backed-up" && state.lastBackedUpAt) return `Last backup: ${new Date(state.lastBackedUpAt).toLocaleString()}`;
+  if (state.status === "backed-up" && state.lastBackedUpAt) return `Last backup: ${formatDateTime(state.lastBackedUpAt)}`;
   if (state.status === "backing-up") return "Backing up...";
   if (state.status === "error") return `Error: ${state.error}`;
   return "No backups yet";
@@ -160,7 +161,7 @@ export function LocalBackupSection() {
                     <div className="min-w-0 flex-1">
                       <span data-cv-backup-name="" className="block truncate text-ink-secondary">{backup.name}</span>
                       <span data-cv-backup-meta="" className="text-meta text-ink-muted">
-                        {new Date(backup.created_at).toLocaleString()} - {formatFileSize(backup.size)}
+                        {formatDateTime(backup.created_at)} - {formatFileSize(backup.size)}
                       </span>
                     </div>
                     {confirmDelete === backup.fullPath ? (

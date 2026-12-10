@@ -1,3 +1,4 @@
+import { withShortcut } from "../../lib/shortcutLabel";
 import { useState, useRef, useEffect } from "react";
 import {
   CircleFilledIcon,
@@ -46,8 +47,7 @@ const typeIcons: Record<SessionType, React.ReactNode> = {
   chat: <MessageIcon size={16} />,
 };
 
-const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
-const HOME_TAB_TOOLTIP = IS_MAC ? "Home (Cmd+Shift+H)" : "Home (Ctrl+Shift+H)";
+const HOME_TAB_TOOLTIP = withShortcut("Home", { key: "h", shift: true });
 
 // Chromium reports line-based wheel deltas for some mice; a line is about one row of text.
 const WHEEL_LINE_PX = 16;

@@ -16,6 +16,7 @@ import {
 } from "../../lib/icons";
 import { Button, Card, EmptyState, SectionHeader } from "../ui";
 import { HINT } from "./settings-styles";
+import { formatDate } from "../../lib/format";
 
 const LIST = "divide-y divide-card-border rounded-md border border-card-border bg-well";
 
@@ -98,7 +99,7 @@ export default function TeamSettingsTab() {
                   {member.user_display_name ?? member.user_email ?? 'Unknown'}
                 </p>
                 <p className="text-meta text-ink-faint">
-                  {member.role} &middot; joined {new Date(member.joined_at).toLocaleDateString()}
+                  {member.role} &middot; joined {formatDate(member.joined_at)}
                 </p>
               </div>
             </div>

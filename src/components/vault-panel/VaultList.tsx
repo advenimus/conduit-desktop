@@ -24,6 +24,18 @@ async function removeTrustOf(vaultId: string, name: string): Promise<void> {
   }
 }
 
+const TEAM_SYNC_TEXT: Readonly<Record<string, { text: string; attention: boolean }>> = {
+  synced: { text: "Synced", attention: false },
+  syncing: { text: "Syncing", attention: false },
+  offline: { text: "Offline", attention: true },
+  error: { text: "Sync error", attention: true },
+};
+
+async function openTeamVaultSettings(vaultId: string): Promise<void> {
+  await bringToFront(vaultId);
+  document.dispatchEvent(new CustomEvent("conduit:vault-settings", { detail: { tab: "members" } }));
+}
+
 function treeVault(vault: PanelVault): TreeVault | undefined {
   // A vault not reported yet has no id to name: its tree acts on the vault in front, as before.
   if (vault.vaultId === null || isUnreportedId(vault.vaultId)) return undefined;
@@ -56,6 +68,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
   const status = useStartupVaultStore((s) => s.status);
   const trusted = useTrustStore((s) => s.trusted);
   const teamAllowed = useTrustStore((s) => s.teamAllowed);
+  const teamSyncStatus = useVaultStore((s) => s.teamSyncState?.status);
   const query = searchQuery.trim();
 
   if (query) {
@@ -109,6 +122,8 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             teamTrustAllowed={vault.kind === "team" && openId !== null && teamAllowed.includes(openId)}
             onTrust={openId === null ? undefined : () => useTrustStore.getState().ask({ vaultId: openId, name: vault.name, kind: vault.kind })}
             onRemoveTrust={trust === null ? undefined : () => void removeTrustOf(trust.vaultId, vault.name)}
+            onSettings={vault.kind === "team" && openId !== null ? () => void openTeamVaultSettings(openId) : undefined}
+            sync={vault.kind === "team" && vault.front && teamSyncStatus ? TEAM_SYNC_TEXT[teamSyncStatus] : undefined}
           >
             <EntryTree vault={treeVault(vault)} showFavoritesOnly={showFavoritesOnly} />
           </VaultSection>

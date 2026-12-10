@@ -1,5 +1,6 @@
 import { useShellStore } from "../../../stores/shellStore";
 import { IconButton } from "../../ui";
+import { withShortcut } from "../../../lib/shortcutLabel";
 
 /** Brings a hidden vault panel back; it sits at the tab strip's end, beside where the panel opens. */
 export default function ShowVaultsButton() {
@@ -10,7 +11,7 @@ export default function ShowVaultsButton() {
     <IconButton
       icon="shieldLock"
       label="Show vaults"
-      title="Show vaults (Ctrl+B)"
+      title={withShortcut("Show vaults", { key: "b" })}
       data-cv-sidebar-toggle=""
       aria-expanded={false}
       className="-ml-1 mr-2"

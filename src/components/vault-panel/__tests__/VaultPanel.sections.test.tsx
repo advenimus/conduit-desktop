@@ -207,6 +207,14 @@ describe("the Vaults panel with several vaults", () => {
     expect(asked).toHaveBeenCalledWith({ id: "tv-birch", name: "Birchwood Clinic" });
   });
 
+  it("names the vault in front on the header buttons, and says how many vaults the footer count covers", async () => {
+    await setup();
+    expect(screen.getByRole("button", { name: "New Entry" }).title).toBe("New Entry in Home lab (Ctrl+E)");
+    expect(screen.getByRole("button", { name: "New Folder" }).title).toBe("New Folder in Home lab (Ctrl+Shift+N)");
+    const footer = document.querySelector("[data-cv-sidebar-footer]") as HTMLElement;
+    expect(footer.textContent).toMatch(/\d+ items in \d+ vaults/);
+  });
+
   it("collapses a section and keeps it collapsed", async () => {
     await setup();
     fireEvent.click(sectionOf("Clients").querySelector("[data-cv-vault-toggle]")!);
