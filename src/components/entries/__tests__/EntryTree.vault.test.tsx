@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import EntryTree, { type TreeVault } from "../EntryTree";
 import { useEntryStore } from "../../../stores/entryStore";
@@ -14,6 +15,8 @@ vi.hoisted(() => {
 
 const showContextMenu = vi.fn();
 vi.mock("../../../utils/contextMenu", () => ({ showContextMenu: (...args: unknown[]) => showContextMenu(...args) }));
+const startChatAboutAsset = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../lib/startChatAboutAsset", async (real) => ({ ...(await real<object>()), startChatAboutAsset }));
 const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
 vi.mock("../../common/Toast", () => ({ toast }));
 
@@ -39,6 +42,7 @@ beforeEach(() => {
   showContextMenu.mockResolvedValue(null);
   Object.values(store).forEach((f) => f.mockClear());
   toast.info.mockClear();
+  startChatAboutAsset.mockClear();
   vi.stubGlobal("electron", { invoke: vi.fn(async (cmd: string) => (cmd === "ui_state_get" ? ["fb"] : null)), on: vi.fn(() => () => undefined) });
   useVaultStore.setState({
     openVaults: [
@@ -117,5 +121,36 @@ describe("a tree of a vault that is not in front", () => {
     expect(hit.querySelector("[data-cv-hit-vault]")?.textContent).toBe("Clients");
     rerender(<EntryTree vault={vaultB()} searchQuery="zzz" tagRows />);
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("Start a chat about this asset", () => {
+  type MenuItem = { id: string; label: string };
+  const menuOf = async (tree: ReactElement, name: string, choose: string | null = null): Promise<MenuItem[]> => {
+    showContextMenu.mockResolvedValue(choose);
+    render(tree);
+    await act(async () => {
+      fireEvent.contextMenu(screen.getByText(name));
+    });
+    const calls = showContextMenu.mock.calls;
+    return calls[calls.length - 1][2] as MenuItem[];
+  };
+
+  it("is offered on a connection of a vault's tree and starts a chat naming the asset and its vault", async () => {
+    const items = await menuOf(<EntryTree vault={vaultB()} />, "hd-files", "start_chat");
+    expect(items.find((i) => i.id === "start_chat")?.label).toBe("Start a Chat About This Asset");
+    expect(startChatAboutAsset).toHaveBeenCalledWith({ asset: { id: "b2", name: "hd-files", type: "ssh" }, vault: { id: "lin-B", name: "Clients" } });
+  });
+
+  it("is not offered on an entry that is not a connection", async () => {
+    useEntryStore.setState({ byVault: { "lin-B": { ...OTHER, entries: [entry("b3", "Runbook", { entry_type: "document" })] } } } as never);
+    const items = await menuOf(<EntryTree vault={vaultB()} />, "Runbook");
+    expect(items.map((i) => i.id)).not.toContain("start_chat");
+    expect(startChatAboutAsset).not.toHaveBeenCalled();
+  });
+
+  it("is not offered in a tree of no named vault", async () => {
+    const items = await menuOf(<EntryTree />, "nas-01");
+    expect(items.map((i) => i.id)).not.toContain("start_chat");
   });
 });

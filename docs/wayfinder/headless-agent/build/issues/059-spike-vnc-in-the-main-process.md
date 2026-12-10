@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: VNC login on macOS Screen Sharing and Windows
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
@@ -16,4 +16,4 @@
 - [x] Answer: Do frames arrive and does input work? (Linux yes; owner's check covers macOS and Windows.)
 - [x] Answer: Is the library, rewritten in October 2026, stable enough to adopt?
 - [x] Findings written up and linked from the tickets they gate: 069 (VNC connects and logs in from the main process).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

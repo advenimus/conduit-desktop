@@ -4,15 +4,15 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 1: Secret rule fix and external agent approval
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Live suite `approvals`: one smoke scenario passes.
-- [ ] Live suite `external-agents`: one smoke scenario passes.
-- [ ] The harness can connect a test MCP client as an external program and can answer a question shown in the app.
-- [ ] Both suites run fully isolated like the existing suites and are listed in the live harness readme.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Live suite `approvals`: one smoke scenario passes.
+- [x] Live suite `external-agents`: one smoke scenario passes.
+- [x] The harness can connect a test MCP client as an external program and can answer a question shown in the app.
+- [x] Both suites run fully isolated like the existing suites and are listed in the live harness readme.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

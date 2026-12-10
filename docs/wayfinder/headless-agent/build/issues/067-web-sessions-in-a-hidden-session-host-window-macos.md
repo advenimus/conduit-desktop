@@ -4,15 +4,17 @@
 
 **Blocked by:** 056 (Prefactor: one main window reference)
 
-**Status:** ready-for-agent
+**Status:** built; gap being closed (2026-12-09)
+
+**Left:** a live scenario where an agent web session works with the window closed.
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: background throttling is turned off at runtime after every load on each view and on the host; every capture has a timeout; hiding a view hands it back to the host window.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: background throttling is turned off at runtime after every load on each view and on the host; every capture has a timeout; hiding a view hands it back to the host window.
 - [ ] Live suite `chats`: an agent web session works with the window closed.
-- [ ] The host window outlives the main window.
-- [ ] A capture that fails with "surface not available" retries once through the DevTools screenshot.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] The host window outlives the main window.
+- [x] A capture that fails with "surface not available" retries once through the DevTools screenshot.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

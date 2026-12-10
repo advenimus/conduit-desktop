@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: Windows Hello check on a Windows machine
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
@@ -15,5 +15,5 @@
 - [ ] Answer: Can one Windows Hello prompt open several trusted vaults?
 - [ ] Answer: What do TPM prompts look like and when do they appear?
 - [ ] Answer: What does it take to replace the stub?
-- [ ] Findings written up and linked from the tickets they gate: 074 (Windows Hello start unlock).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Findings written up and linked from the tickets they gate: 074 (Windows Hello start unlock).
+- [x] Merged to the private integration branch, tests green, type check and build pass.

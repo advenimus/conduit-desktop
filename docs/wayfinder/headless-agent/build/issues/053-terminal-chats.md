@@ -4,7 +4,7 @@
 
 **Blocked by:** 007 (The "Allow external agents" switch), 008 (External agent approval mode and tool classes), 036 (Tracer: a Claude chat streams a reply)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
@@ -16,4 +16,4 @@
 - [x] Settings and the terminal chat's strip say plainly whether terminal chats need the switch on.
 - [x] Only Claude and Codex are offered.
 - [x] No session cards in a terminal chat.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

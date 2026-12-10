@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done (built 2026-12-03 on `build/102-agent-helper-signed`)
+**Status:** done (built and tested)
 
 ## How the helper is built
 

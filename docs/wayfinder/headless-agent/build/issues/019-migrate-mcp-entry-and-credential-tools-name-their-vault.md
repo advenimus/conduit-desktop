@@ -4,16 +4,16 @@
 
 **Blocked by:** 006 (Secret typing rule (the leak fix)), 013 (Expand: a set of open vaults beside the single vault)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] MCP: entry and credential tools carry the vault in the decided shape, in and out.
-- [ ] Unit: search covers every open vault; each hit names its vault; locked vaults are skipped and the result says so; a write names the vault it changed.
-- [ ] Live suite `mcp`: passes.
-- [ ] Tool descriptions and agent instructions change in this same ticket, so external agents never call these tools the old way in between.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (if this ticket touches the secret typing rule or the approval rules, those parts) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] MCP: entry and credential tools carry the vault in the decided shape, in and out.
+- [x] Unit: search covers every open vault; each hit names its vault; locked vaults are skipped and the result says so; a write names the vault it changed.
+- [x] Live suite `mcp`: passes.
+- [x] Tool descriptions and agent instructions change in this same ticket, so external agents never call these tools the old way in between.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (if this ticket touches the secret typing rule or the approval rules, those parts) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

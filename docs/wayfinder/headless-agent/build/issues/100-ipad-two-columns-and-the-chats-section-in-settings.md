@@ -4,12 +4,12 @@
 
 **Blocked by:** 093 (iOS Chats area behind Face ID or passcode)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] iOS package tests: the layout logic picks two columns in iPad landscape; the Settings section lists paired hosts.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] iOS package tests: the layout logic picks two columns in iPad landscape; the Settings section lists paired hosts.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

@@ -4,12 +4,12 @@
 
 **Blocked by:** 056 (Prefactor: one main window reference)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: a session opened with no window attaches to a window opened later and frames arrive.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: a session opened with no window attaches to a window opened later and frames arrive.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

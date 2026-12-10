@@ -4,7 +4,7 @@
 
 **Blocked by:** 027 (Tab strip and "Open sessions" list)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
@@ -21,4 +21,4 @@
 - [x] The features doc says a session that ends by itself leaves the list.
 - [x] Nothing from this ticket goes to a public branch.
 - [x] Mutation run (StrykerJS, security config) on the new security part (`electron/services/session-ends.ts`, added to `securityParts`) reaches 80 percent.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

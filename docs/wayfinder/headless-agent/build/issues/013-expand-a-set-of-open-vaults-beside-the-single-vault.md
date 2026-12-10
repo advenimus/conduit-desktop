@@ -4,7 +4,7 @@
 
 **Blocked by:** 011 (Characterisation tests for today's single-vault behaviour)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
@@ -12,8 +12,8 @@
 
 **Findings:** spike 012, [findings/012-heartbeat-and-release-with-several-vaults.md](../findings/012-heartbeat-and-release-with-several-vaults.md) (key the registry by vault key; never hold one vault key twice).
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: the registry holds several personal and several team vaults at once; each has its own lock reason; the old accessors return exactly what they did before.
-- [ ] Characterisation: every test from the characterisation ticket stays green.
-- [ ] No caller changes in this ticket.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: the registry holds several personal and several team vaults at once; each has its own lock reason; the old accessors return exactly what they did before.
+- [x] Characterisation: every test from the characterisation ticket stays green.
+- [x] No caller changes in this ticket.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

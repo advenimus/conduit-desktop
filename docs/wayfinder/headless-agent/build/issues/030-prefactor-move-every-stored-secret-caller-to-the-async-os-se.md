@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: each caller goes through the async API; values stored before the move still read back.
-- [ ] A guard test fails if a sync secure-store call returns.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: each caller goes through the async API; values stored before the move still read back.
+- [x] A guard test fails if a sync secure-store call returns.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

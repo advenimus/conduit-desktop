@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: relay run on a production-sized server
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -15,4 +15,4 @@
 - [x] Findings written up and linked from the tickets they gate: 088 (Relay service).
 
 **Findings:** [findings/084-lean-relay-check.md](../findings/084-lean-relay-check.md).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

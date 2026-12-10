@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
-- [ ] Tests written first
-- [ ] Unit tests: SSH and RDP open from ids; no IPC answer to the window holds a password, key or passphrase
-- [ ] Live check watches every message to the window during SSH and RDP opens and finds no secret
-- [ ] Security parts at 80 percent mutation
-- [ ] Live suites `terminals smoke mcp` pass
+- [x] Tests written first
+- [x] Unit tests: SSH and RDP open from ids; no IPC answer to the window holds a password, key or passphrase
+- [x] Live check watches every message to the window during SSH and RDP opens and finds no secret
+- [x] Security parts at 80 percent mutation
+- [x] Live suites `terminals smoke mcp` pass

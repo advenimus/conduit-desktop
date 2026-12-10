@@ -4,7 +4,7 @@
 
 **Blocked by:** 040 (Chats saved encrypted on the host)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
@@ -14,4 +14,4 @@
 - [x] Unit (fake clock): screenshots save encrypted with the chat; at 30 days they are dropped and newer ones kept; the chat text stays.
 - [x] The user is told about screenshots and secrets as the decision says.
 - [x] Mutation run (StrykerJS, security config) on the security parts touched here (chat storage encryption as it covers screenshots) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

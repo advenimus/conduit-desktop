@@ -4,13 +4,13 @@
 
 **Blocked by:** 013 (Expand: a set of open vaults beside the single vault)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: the store holds several open vaults; the old selectors return what they did before.
-- [ ] No screen changes in this ticket.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: the store holds several open vaults; the old selectors return what they did before.
+- [x] No screen changes in this ticket.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

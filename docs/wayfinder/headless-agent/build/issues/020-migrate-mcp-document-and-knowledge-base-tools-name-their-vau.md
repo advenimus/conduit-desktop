@@ -4,16 +4,16 @@
 
 **Blocked by:** 019 (Migrate: MCP entry and credential tools name their vault)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] MCP: document and knowledge base tools carry the vault in the decided shape.
-- [ ] Unit: reads cover every open vault and each hit names its vault; writes name the vault they changed.
-- [ ] Live suite `mcp`: passes.
-- [ ] Tool descriptions and agent instructions change in this same ticket.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (if this ticket touches the secret typing rule or the approval rules, those parts) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] MCP: document and knowledge base tools carry the vault in the decided shape.
+- [x] Unit: reads cover every open vault and each hit names its vault; writes name the vault they changed.
+- [x] Live suite `mcp`: passes.
+- [x] Tool descriptions and agent instructions change in this same ticket.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (if this ticket touches the secret typing rule or the approval rules, those parts) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

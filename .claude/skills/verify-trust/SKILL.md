@@ -28,8 +28,10 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `sleep-gap-counted` | runs | An 8 hour sleep keeps trust; waking after 30 days asleep ends it with no one asking. |
 | `close-to-tray-keeps-trusted-open` | runs | Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock. |
 | `screen-lock-keeps-trusted-open` | runs | With the idle lock on, the screen lock and idle time lock the untrusted vault and keep the trusted one open. |
-| `chats-run-with-window-closed` | pending | Chats keep running with the window closed. |
+| `chats-run-with-window-closed` | runs | Chats keep running with the window closed. |
 | `admin-blocks-trust-ends` | runs | A trusted team vault stays open with the window closed; when the team admin turns Agent trust off, the member's trust ends, the badge goes, and the vault locks the next time the window closes. Needs the local Appwrite. |
+| `web-session-window-closed` | runs | A web page the user opened keeps running, and is read and screenshotted, with the window closed to the tray; reopening shows the same page live. |
+| `agent-web-session-window-closed` | runs | An outside agent lists, reads and screenshots a web session opened from a trusted vault's web entry with the window closed to the tray: the vault stays open, the page waits in the hidden session host at full speed, and reopening shows the same page live. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
 that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario

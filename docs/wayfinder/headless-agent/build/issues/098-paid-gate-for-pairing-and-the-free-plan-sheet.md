@@ -4,7 +4,7 @@
 
 **Blocked by:** 089 (Pair a remote from the host), 093 (iOS Chats area behind Face ID or passcode)
 
-**Status:** ready-for-agent (server, relay and host side built; iOS plan sheet open, waits for 093)
+**Status:** done; owner or hardware step left: App Store wording check
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -16,4 +16,4 @@
 - [x] Server: pairing is refused on Free; lapsed pairings stop and resume on renewal. (`appwrite/tests/unit/relay-access.test.ts`, `pairing.test.ts`; live `pairing` `free-plan-cannot-pair`, `lapsed-plan-stops-and-resumes`.)
 - [x] Unit: the host stops serving a lapsed pairing. (`host-link.test.ts` "the paid gate on the host", `host-links.test.ts`, `pairing-gate.test.ts`, `pairing-plan.test.ts`.)
 - [x] iOS package tests: Free users get the plan sheet. (iOS branch `build/094-096-098-ios`, 2026-12-07: `ChatsPlanTests` (`pairing_enabled` or a team member), `ChatsHubTests` and `HostChatsModelTests` (relay `403`/`4403` and `plan_needed`); live: a real Free account sees the Chats row and the plan sheet, plain text, no link or price. The sheet's wording still needs the owner's App Store check.) Desktop: on Free, Pair a remote shows the plan message with only Close (no Start again), also for signed out and an unsafe key store (`RemotesTab.test.tsx`; live `pairing` `free-plan-cannot-pair`).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
