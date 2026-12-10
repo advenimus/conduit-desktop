@@ -91,12 +91,12 @@ export async function chatsRunWithWindowClosed(ctx) {
   ctx.check(row?.sublabel?.length > 0, `the row says what the agent wants: ${row?.sublabel}`);
   ctx.check(tray.items.some((i) => i.label === '1 vault open' && i.enabled === false), 'the menu says one vault is open');
   ctx.checkEqual(tray.items.find((i) => i.label === 'Quit Conduit')?.sublabel, 'Stops 1 running chat.', 'Quit says it stops the running chat');
-  ctx.checkEqual([asked.notice.title, asked.notice.actions], [`${FIRST} needs your OK`, ['Once', 'Deny', 'Open chat']], 'the notification offers Once, Deny and Open chat');
+  ctx.checkEqual([asked.notice.title, asked.notice.actions], [`${FIRST} needs your OK`, ['Allow once', 'Deny', 'Open chat']], 'the notification offers Allow once, Deny and Open chat');
   ctx.check(asked.notice.body.endsWith(`, in ${asked.question.vault.name}.`), `the notification names the vault: ${asked.notice.body}`);
   ctx.step('window closed: the chat asks, the tray counts 1 and lists it, a notification offers Once, Deny and Open chat');
 
 
-  await pressNotification(device, asked.index, 'Once');
+  await pressNotification(device, asked.index, 'Allow once');
   await waitForReply(ctx, device, 1);
   const after = await trayState(device);
   ctx.checkEqual([after.visible, after.title, after.menu.includes('Needs you'), await nothingWaits(device)], [false, '', false, true], 'answered from the notification: the reply finished with the window closed, nothing waits');
@@ -126,14 +126,14 @@ export async function answerFromNotification(ctx) {
   await closeToTray(device);
   await send(ctx, device, FIRST);
   const normal = await waitForQuestion(ctx, device, 'normal question');
-  ctx.checkEqual(normal.notice.actions, ['Once', 'Deny', 'Open chat'], 'a normal question offers Once, Deny and Open chat');
-  await pressNotification(device, normal.index, 'Once');
+  ctx.checkEqual(normal.notice.actions, ['Allow once', 'Deny', 'Open chat'], 'a normal question offers Allow once, Deny and Open chat');
+  await pressNotification(device, normal.index, 'Allow once');
   await waitForReply(ctx, device, 1);
   ctx.checkEqual(await nothingWaits(device), true, 'the question was answered from the notification');
 
   await send(ctx, device, 'Note that web-01 is patched.');
   const second = await waitForQuestion(ctx, device, 'second normal question');
-  await pressNotification(device, second.index, 'Once');
+  await pressNotification(device, second.index, 'Allow once');
   await waitForReply(ctx, device, 2);
   ctx.step('window closed: Once from the notifications answered both questions');
 
