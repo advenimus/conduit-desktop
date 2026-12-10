@@ -42,13 +42,13 @@ function world({ inFront = false } = {}) {
 }
 
 describe('desktop notifications for waiting questions', () => {
-  it('offers Once, Deny and Open chat on a normal question', () => {
+  it('offers Allow once, Deny and Open chat on a normal question', () => {
     const { notifier, shown } = world();
     notifier.asked(question());
     expect(shown.map((n) => n.spec)).toEqual([{
       title: 'Renew Birchwood certificate needs your OK',
       body: 'Terminal execute on bw-app01: certbot renew, in Birchwood Clinic.',
-      actions: ['Once', 'Deny', 'Open chat'],
+      actions: ['Allow once', 'Deny', 'Open chat'],
     }]);
   });
 
@@ -62,7 +62,7 @@ describe('desktop notifications for waiting questions', () => {
     }]);
   });
 
-  it('answers the question with Once or Deny from the notification', () => {
+  it('answers the question with Allow once or Deny from the notification', () => {
     const { notifier, shown, answers } = world();
     notifier.asked(question());
     notifier.asked(question({ request_id: 'q2' }));
@@ -86,7 +86,7 @@ describe('desktop notifications for waiting questions', () => {
     const { notifier, shown, opened } = world();
     notifier.asked(question({ chat: null, agent_name: 'Cursor', self_declared: true }));
     expect(shown[0].spec.title).toBe('Cursor (self-declared) needs your OK');
-    expect(shown[0].spec.actions).toEqual(['Once', 'Deny', 'Open Conduit']);
+    expect(shown[0].spec.actions).toEqual(['Allow once', 'Deny', 'Open Conduit']);
     shown[0].action(2);
     expect(opened).toEqual([{ kind: 'needs_you' }]);
   });

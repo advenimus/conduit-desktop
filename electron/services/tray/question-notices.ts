@@ -47,7 +47,7 @@ function noticeFor(question: Question, deps: QuestionNoticeDeps): { spec: Notice
     open,
   ];
   return {
-    spec: { title, body: what, actions: ['Once', 'Deny', question.chat ? 'Open chat' : 'Open Conduit'] },
+    spec: { title, body: what, actions: ['Allow once', 'Deny', question.chat ? 'Open chat' : 'Open Conduit'] },
     on: { action: (index) => byIndex[index]?.(), click: open },
   };
 }

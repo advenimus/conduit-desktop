@@ -48,7 +48,7 @@ export function trayMenu(
     { type: 'separator' },
     { label: 'Show Conduit', click: () => actions.showConduit() },
     { label: 'New chat', click: () => actions.newChat() },
-    { label: 'Credential Picker', accelerator: 'CmdOrCtrl+Shift+Space', click: () => actions.picker() },
+    { label: 'Credential picker', accelerator: 'CmdOrCtrl+Shift+Space', click: () => actions.picker() },
     { label: 'Start at login', type: 'checkbox', checked: startAtLogin, click: () => actions.setStartAtLogin(!startAtLogin) },
     { type: 'separator' },
     ...quitItems(status, actions, mac),

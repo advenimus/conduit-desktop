@@ -55,7 +55,7 @@ function ActivityRow({ record }: { record: ActivityRecord }) {
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate font-mono text-label text-ink">{record.tool}</span>
         <Badge tone={result.tone}>{result.label}</Badge>
-        <span className="shrink-0 text-meta text-ink-muted tabular-nums">{new Date(record.at).toLocaleString()}</span>
+        <span className="shrink-0 text-meta text-ink-muted tabular-nums">{new Date(record.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
       </div>
       <p data-cv-activity-agent="" className="truncate text-meta text-ink-secondary">
         {agentLabel(record.agent)} in {whereLabel(record)}
@@ -141,9 +141,8 @@ export default function AgentActivityTab() {
       <div>
         <h3 className={`${SECTION_LABEL} mb-1`}>Agent activity</h3>
         <p className={HINT}>
-          What AI agents did with Conduit's tools on this computer, kept for 90 days. It is stored encrypted on this
-          computer only and never synced. External agents name themselves, so their names are marked self-declared. What a
-          paired phone asked of this computer's chats is listed here too, under the phone's name.
+          What AI agents did with Conduit's tools on this computer. Kept encrypted on this computer for 90 days, never synced.
+          Programs outside Conduit name themselves, so their names are marked self-declared. Paired phones are listed too.
         </p>
       </div>
 

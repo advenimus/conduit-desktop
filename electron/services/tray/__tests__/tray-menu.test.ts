@@ -37,7 +37,7 @@ describe('the tray menu', () => {
       '---',
       ['normal', 'Show Conduit', null, true],
       ['normal', 'New chat', null, true],
-      ['normal', 'Credential Picker', null, true],
+      ['normal', 'Credential picker', null, true],
       ['checkbox', 'Start at login', null, true],
       '---',
       ['normal', 'Quit Conduit', 'Stops 2 running chats and closes 2 sessions.', true],
@@ -59,10 +59,10 @@ describe('the tray menu', () => {
     expect(a.open.mock.calls).toEqual([[{ kind: 'chat', chatId: 'c1' }], [{ kind: 'chat', chatId: 'c2' }]]);
   });
 
-  it('wires Show Conduit, New chat, Credential Picker and Quit', () => {
+  it('wires Show Conduit, New chat, Credential picker and Quit', () => {
     const a = actions();
     const items = trayMenu(QUIET, false, a);
-    for (const label of ['Show Conduit', 'New chat', 'Credential Picker', 'Quit Conduit']) click(item(items, label));
+    for (const label of ['Show Conduit', 'New chat', 'Credential picker', 'Quit Conduit']) click(item(items, label));
     expect([a.showConduit, a.newChat, a.picker, a.quit].map((f) => f.mock.calls.length)).toEqual([1, 1, 1, 1]);
   });
 
@@ -97,7 +97,7 @@ describe('the tray menu on Windows and Linux, which have no section headers or s
       '---',
       ['normal', 'Show Conduit', null, true],
       ['normal', 'New chat', null, true],
-      ['normal', 'Credential Picker', null, true],
+      ['normal', 'Credential picker', null, true],
       ['checkbox', 'Start at login', null, true],
       '---',
       ['normal', 'Stops 2 running chats and closes 2 sessions.', null, false],
