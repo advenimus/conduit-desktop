@@ -50,6 +50,7 @@ Private plan. Per D25, the build makes its best guess on UI and design calls; th
 | 2026-12-10 | Notifications and tray | Notification button "Allow once"; tray item "Credential picker" | The word Once alone on a banner lost its noun | `question-notices.ts`, `tray-menu.ts` |
 | 2026-12-10 | Show chats button | Uses the list icon, not the speech bubble the Chat tab has | Two identical icons did different things | `PaneTabBar.tsx` |
 | 2026-12-10 | What's New 0.19.0 picture | A 9 second loop of three real frames: new chat, the typed message, the approval card. Dark, 1440x900 from the provider stand-in, recaptured after the chat header fix | A real capture; it ends on the card | `release-notes/v0.19.0/demo.gif`, `capture-whatsnew-chat.mjs` |
+| 2026-12-10 | Scheduled dialog on Free | A "Pro and Team" pill and "Running scheduled chats is part of Pro and Team. You can set one up now; it is kept." at the top of the New scheduled chat dialog. The plan is called Team on the Hub and in the vault menu too ("Upgrade to Team") | The dialog let a Free user create one with no word until a warning line appeared later | `ScheduledChatDialog.tsx`, `VaultHub.tsx`, `VaultSwitcherMenu.tsx` |
 
 Screenshots: `findings/100-ipad-screenshots/` (approved 2026-12-09), the vault menu in `/Users/chris/Pictures/conduit-vault-menu/`.
 Screenshots for the 2026-12-10 chat top bar rows: `findings/chat-header-ui/`.
