@@ -1,5 +1,6 @@
 import type { EntryType, RdpEntryConfig, WebEntryConfig, WebEngineType, RdpGlobalDefaults, WebGlobalDefaults } from "../../../types/entry";
 import { WEB_ENGINE_OPTIONS } from "../../../lib/sessionOptions";
+import { hostsFilePath } from "../../../lib/hostsFile";
 import DefaultableCheckbox from "../DefaultableCheckbox";
 import DefaultableSelect from "../DefaultableSelect";
 import Field from "../Field";
@@ -48,7 +49,7 @@ export default function SecurityTab({
           label="Hostname (optional)"
           description={
             <>
-              To avoid 6-second connection delays with NLA, add this IP to <code className={CODE}>/etc/hosts</code> with a hostname.
+              To avoid 6-second connection delays with NLA, add this IP to <code className={CODE}>{hostsFilePath()}</code> with a hostname.
               <br />
               Example: <code className={CODE}>{host || "192.0.2.10"} windows-server.local</code>
             </>
@@ -68,7 +69,7 @@ export default function SecurityTab({
           !rdpConfig.hostname && (
           <Callout tone="warning" title="NLA with IP address causes 6-second delays">
             <strong>To fix:</strong> Add <code className={CODE}>{host} my-server.local</code> to{" "}
-            <code className={CODE}>/etc/hosts</code> and enter the hostname above.
+            <code className={CODE}>{hostsFilePath()}</code> and enter the hostname above.
           </Callout>
         )}
       </div>

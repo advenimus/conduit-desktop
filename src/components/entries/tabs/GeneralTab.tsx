@@ -19,6 +19,8 @@ interface GeneralTabProps {
   setCustomIcon: (v: string | null) => void;
   customColor: string | null;
   setCustomColor: (v: string | null) => void;
+  /** Why the name is not accepted, shown under the field. */
+  nameError?: string;
 }
 
 export default function GeneralTab({
@@ -36,6 +38,7 @@ export default function GeneralTab({
   setCustomIcon,
   customColor,
   setCustomColor,
+  nameError,
 }: GeneralTabProps) {
   const isConnection = entryType !== "credential" && entryType !== "document" && entryType !== "command";
 
@@ -44,7 +47,7 @@ export default function GeneralTab({
 
   return (
     <div className="space-y-4">
-      <Field label="Name" required>
+      <Field label="Name" required error={nameError}>
         <TextInput
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -84,8 +87,6 @@ export default function GeneralTab({
           setCustomIcon={setCustomIcon}
           customColor={customColor}
           setCustomColor={setCustomColor}
-          iconLabels={["Default Icon", "Custom Icon"]}
-          colorLabels={["Default Color", "Custom Color"]}
         />
       </Field>
     </div>
@@ -96,5 +97,8 @@ function namePlaceholder(entryType: EntryType, credentialType?: string | null): 
   if (credentialType === "rd_gateway") return "Office Gateway";
   if (entryType === "web") return "Google";
   if (entryType === "document") return "Meeting Notes";
+  if (entryType === "command") return "Restart service";
+  if (credentialType === "ssh_key") return "Deploy key";
+  if (entryType === "credential") return "Domain admin login";
   return "Production Server";
 }

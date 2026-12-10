@@ -2,6 +2,8 @@ import { Badge } from "../ui";
 import { LockIcon, UsersIcon } from "../../lib/icons";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
+import { useFrontVaultName } from "../vault-panel/useFrontVaultName";
+import { vaultFileName } from "../vault-panel/panel-vaults";
 
 /** "Saving to: <vault>" under the entry and folder dialog titles. */
 export function VaultContextStrip() {
@@ -10,7 +12,8 @@ export function VaultContextStrip() {
   const currentVaultPath = useVaultStore((s) => s.currentVaultPath);
   const teamVaultName = useTeamStore((s) => s.teamVaults.find((v) => v.id === teamVaultId)?.name);
   const isTeam = vaultType === "team";
-  const vaultName = isTeam ? teamVaultName ?? "Team Vault" : currentVaultPath?.split(/[/\\]/).pop() ?? "Personal Vault";
+  const panelName = useFrontVaultName();
+  const vaultName = panelName ?? (isTeam ? teamVaultName ?? "Team Vault" : currentVaultPath ? vaultFileName(currentVaultPath) : "Personal Vault");
 
   return (
     <div className="flex shrink-0 items-center gap-2 border-y border-divider px-4 py-2 text-label">

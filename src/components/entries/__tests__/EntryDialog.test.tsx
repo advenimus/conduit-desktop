@@ -43,14 +43,41 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("EntryDialog names", () => {
+  it("titles a password entry with the picker's name, not the stored type", () => {
+    render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="generic" />);
+    expect(heading().textContent).toBe("New Password Entry");
+    expect(panel().textContent).not.toMatch(/CREDENTIAL|WEB\b/);
+  });
+
+  it("keeps Create pressable with no name, and says a name is needed under the field", async () => {
+    render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="generic" />);
+    const create = screen.getByRole("button", { name: "Create" });
+    expect((create as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(create);
+    expect(await screen.findByText("Enter a name")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("Domain admin login"), { target: { value: "Backup login" } });
+    expect(screen.queryByText("Enter a name")).toBeNull();
+  });
+
+  it("suggests a name that fits the type", () => {
+    const { unmount } = render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="ssh_key" />);
+    expect(screen.getByPlaceholderText("Deploy key")).toBeTruthy();
+    unmount();
+    render(<EntryDialog onClose={vi.fn()} presetType="ssh" />);
+    expect(screen.getByPlaceholderText("Production Server")).toBeTruthy();
+  });
+});
+
 describe("EntryDialog type step", () => {
   it("is a Dialog titled New Entry at today's 448px width with the vault strip and the type chips", () => {
     render(<EntryDialog onClose={vi.fn()} />);
     expect(heading().textContent).toBe("New Entry");
     expect(panel().style.maxWidth).toBe("448px");
     expect(panel().textContent).toContain("Saving to:");
-    expect(panel().textContent).toContain("Acme Infrastructure.conduit");
-    expect(buttonTexts(panel())).toEqual(["", "SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH Key"]);
+    expect(panel().textContent).toContain("Saving to:Acme Infrastructure");
+    expect(panel().textContent).not.toContain(".conduit");
+    expect([...panel().querySelectorAll("button[aria-describedby]")].map((b) => b.getAttribute("aria-label"))).toEqual(["SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH Key"]);
     expect(panel().querySelector("form")).toBeNull();
   });
 
@@ -117,7 +144,7 @@ describe("EntryDialog form step", () => {
     expect(labelWithText("Domain").querySelector("input")?.getAttribute("placeholder")).toBe("DOMAIN");
     const appearance = [...panel().querySelectorAll("label")].find((l) => l.textContent === "Appearance");
     expect(appearance).toBeTruthy();
-    expect(buttonTexts(appearance!.parentElement!)).toEqual(["Default Icon", "Default Color"]);
+    expect(buttonTexts(appearance!.parentElement!)).toEqual(["Default icon", "Default color"]);
   });
 
   it("keeps the Credentials tab's controls in today's order", () => {
@@ -446,7 +473,7 @@ describe("EntryDialog with saved secrets", () => {
       has_password: true, has_private_key: false, has_totp: true,
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="w1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit WEB Entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit Web Entry"));
     tab("Credentials");
   }
 

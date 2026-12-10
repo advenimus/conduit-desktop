@@ -134,7 +134,7 @@ export default function TotpSection(props: TotpSectionProps) {
           </div>
           {showManual && (
             <div className="space-y-2">
-              <Field label="Secret Key (Base32)">
+              <Field label="Setup key (from the QR code page)">
                 <TextInput
                   value={typed}
                   onChange={(e) => setTyped(e.target.value.toUpperCase().replace(/\s/g, ""))}
@@ -142,10 +142,10 @@ export default function TotpSection(props: TotpSectionProps) {
                 />
               </Field>
               <div className="flex gap-2">
-                <Field label="Issuer" className="flex-1">
+                <Field label="Issuer (optional)" className="flex-1">
                   <TextInput value={totpIssuer ?? ""} onChange={(e) => props.setTotpIssuer?.(e.target.value)} />
                 </Field>
-                <Field label="Account" className="flex-1">
+                <Field label="Account (optional)" className="flex-1">
                   <TextInput value={totpLabel ?? ""} onChange={(e) => props.setTotpLabel?.(e.target.value)} />
                 </Field>
               </div>

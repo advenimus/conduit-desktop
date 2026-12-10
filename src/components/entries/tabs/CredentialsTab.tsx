@@ -92,7 +92,8 @@ export default function CredentialsTab({
   const isSshKey = entryType === "credential" && credentialType === "ssh_key";
   const showTotpSection = !isSshKey && !!totp.setTotpSecret;
   const showUsername = entryType !== "vnc";
-  const showPrivateKeyField = entryType === "ssh" || entryType === "credential";
+  // A plain password has no use for a key, but one that already holds a key keeps showing it.
+  const showPrivateKeyField = entryType === "ssh" || (entryType === "credential" && (credentialType === "ssh_key" || hasSecret(privateKey)));
   const showDomain = entryType === "credential";
 
   const handleCopyPublicKey = async () => {
@@ -109,7 +110,7 @@ export default function CredentialsTab({
   return (
     <div className="space-y-4">
       {showUsername && !isSshKey && (
-        <Field label={usernameRequired ? "Username *" : "Username"}>
+        <Field label="Username" required={usernameRequired}>
           <TextInput
             value={username}
             onChange={(e) => setUsername(e.target.value)}
