@@ -20,6 +20,12 @@ export function buttonMask(button: string | undefined): number {
   return button !== undefined && Object.hasOwn(BUTTON_MASK, button) ? BUTTON_MASK[button as VncButton] : BUTTON_MASK.left;
 }
 
+/** Browser `MouseEvent.buttons` (1 left, 2 right, 4 middle) as a VNC button mask (1 left, 2 middle, 4 right). */
+export function maskFromBrowserButtons(buttons: number): number {
+  const b = Number.isInteger(buttons) ? buttons : 0;
+  return (b & 1 ? BUTTON_MASK.left : 0) | (b & 4 ? BUTTON_MASK.middle : 0) | (b & 2 ? BUTTON_MASK.right : 0);
+}
+
 export function click(target: VncInputTarget, x: number, y: number, button: string | undefined, double = false): void {
   const mask = buttonMask(button);
   target.pointerEvent(x, y, 0);

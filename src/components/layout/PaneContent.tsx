@@ -132,6 +132,8 @@ export default function PaneContent({ paneId, isFocused }: PaneContentProps) {
           <VncView
             sessionId={session.id}
             isActive={isActive}
+            status={session.status}
+            connectionError={session.error}
             onClose={() => {
               useSessionStore.getState().closeSession(session.id);
             }}
