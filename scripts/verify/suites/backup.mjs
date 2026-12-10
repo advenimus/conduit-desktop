@@ -32,7 +32,7 @@ const UPLOAD_WAIT_MS = 45_000;
 const QUIET_MS = 15_000;
 const PLAN_MESSAGE = 'Cloud backup needs the Pro or Team plan.';
 const RESTORE_PLAN_MESSAGE = 'Cloud backup restore needs the Pro or Team plan.';
-const FREE_UPSELL = 'Upgrade to Pro or Team to back up your vault to the cloud.';
+const FREE_UPSELL = 'Cloud backup is part of Pro and Team.';
 const NEW_VAULT_TOAST = 'Backup restored as a new vault.';
 const ROLLED_BACK_TOAST = /^Rolled back \d+ changes?\.$/;
 

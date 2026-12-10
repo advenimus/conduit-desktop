@@ -6,7 +6,9 @@ import { cloudBackupNoticeText } from "./cloud-backup-notice";
 import { CloudIcon, CloudOffIcon } from "../../../../lib/icons";
 import { toast } from "../../../common/Toast";
 import BackupHistoryPanel from "../../../vault/BackupHistoryPanel";
-import { Badge, Button } from "../../../ui";
+import { Button } from "../../../ui";
+import { planNote } from "../../../../lib/planCopy";
+import PlanBadge from "../../PlanBadge";
 import { HINT } from "../../settings-styles";
 import { BackupToggleRow } from "./BackupToggleRow";
 import { errorText } from "../../../../lib/errorText";
@@ -96,7 +98,7 @@ export function CloudBackupSection({ allowed, onOpenManager }: CloudBackupSectio
       <BackupToggleRow
         icon={enabled ? <CloudIcon size={16} className="text-(--c-accent)" /> : <CloudOffIcon size={16} className="text-ink-muted" />}
         title="Cloud Backup"
-        aside={!allowed && <Badge data-cv-cloud-backup-badge="" tone="accent">Pro and Team</Badge>}
+        aside={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
         checked={enabled}
         disabled={syncing || !allowed}
         onChange={() => void toggle()}
@@ -133,7 +135,7 @@ export function CloudBackupSection({ allowed, onOpenManager }: CloudBackupSectio
       <p className={HINT}>
         {allowed
           ? "Your vault is encrypted before upload. Only you can read it. To use a vault on several devices, keep it in a synced folder."
-          : "Upgrade to Pro or Team to back up your vault to the cloud. It is encrypted before upload."}
+          : `${planNote("Cloud backup")} It is encrypted before upload.`}
       </p>
     </div>
   );

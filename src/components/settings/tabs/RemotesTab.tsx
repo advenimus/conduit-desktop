@@ -4,7 +4,10 @@ import { DeviceMobileIcon, QrcodeIcon } from "../../../lib/icons";
 import { asRemotes, REMOTES_CHANGED_EVENT, remoteDetail, remoteName, hostName, type Remote } from "../../../lib/remotes";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
+import { useAiStore } from "../../../stores/aiStore";
+import { planNote } from "../../../lib/planCopy";
 import { Button, Callout, Card, EmptyState, IconSlot, SectionHeader } from "../../ui";
+import PlanBadge from "../PlanBadge";
 import { HINT, SECTION_LABEL } from "../settings-styles";
 import PairRemoteDialog from "./PairRemoteDialog";
 
@@ -48,6 +51,7 @@ export default function RemotesTab() {
   const [remotes, setRemotes] = useState<Remote[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Remote | null>(null);
+  const planBlocksPairing = useAiStore((s) => s.tierCapabilities?.pairing_enabled === false);
 
   const load = useCallback(async () => {
     try {
@@ -77,28 +81,33 @@ export default function RemotesTab() {
   const here = remotes.filter((r) => r.thisHost);
   const elsewhere = remotes.filter((r) => !r.thisHost);
   const pairButton = (label: string, variant: "primary" | "secondary") => (
-    <Button variant={variant} onClick={() => setPairing(true)}>
+    <Button variant={variant} disabled={planBlocksPairing} onClick={() => setPairing(true)}>
       {label}
     </Button>
   );
 
   return (
     <div className="space-y-6">
-      <SectionHeader title="Remotes" description="A paired remote can read and answer this computer's chats." />
+      <SectionHeader
+        title="Paired phones"
+        description="A paired phone can read and answer this computer's chats."
+        actions={planBlocksPairing ? <PlanBadge /> : undefined}
+      />
       {error && <Callout tone="danger">{error}</Callout>}
       {here.length > 0 ? (
         <div className="space-y-3">
           <RemoteList title="On this computer" remotes={here} onRemove={setRemoving} />
-          {pairButton("Pair another remote", "secondary")}
+          {pairButton("Pair another phone", "secondary")}
         </div>
       ) : (
         <EmptyState
           icon={QrcodeIcon}
           title="Pair your phone with this computer"
           description="Open Conduit on your phone, signed in to the same account, and scan the code this computer shows."
-          action={pairButton("Pair a remote", "primary")}
+          action={pairButton("Pair your phone", "primary")}
         />
       )}
+      {planBlocksPairing && <p className={`text-center ${HINT}`}>{planNote("Pairing a phone")}</p>}
       <RemoteList title="On your other computers" remotes={elsewhere} onRemove={setRemoving} />
       {pairing && (
         <PairRemoteDialog

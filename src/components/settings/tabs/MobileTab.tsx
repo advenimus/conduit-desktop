@@ -1,4 +1,5 @@
 import { DeviceMobileIcon } from "../../../lib/icons";
+import { useAiStore } from "../../../stores/aiStore";
 import { SectionHeader } from "../../ui";
 import { HINT } from "../settings-styles";
 
@@ -41,9 +42,10 @@ function AppStoreQrCode({ className }: { className?: string }) {
 }
 
 export default function MobileTab() {
+  const oneDeviceAtATime = useAiStore((s) => s.tierCapabilities?.vault_max_open_devices === 1);
   return (
     <div className="space-y-6">
-      <SectionHeader title="Conduit Mobile" description="Access your vault on the go with Conduit for iOS and iPadOS." />
+      <SectionHeader title="Conduit for iPhone and iPad" description="Take your vaults with you, and answer your agent from your phone." />
 
       {/* App Store card */}
       <div className="overflow-hidden rounded-md border border-card-border">
@@ -72,7 +74,7 @@ export default function MobileTab() {
         <div className="flex items-start gap-2.5 border-t border-card-border px-4 py-3">
           <AppleIcon size={16} className="mt-0.5 shrink-0 text-ink-muted" />
           <p className={`leading-relaxed ${HINT}`}>
-            Keep your vault file in iCloud Drive, OneDrive, or Dropbox to use it on all your devices. Conduit merges the changes from each one. On the Free plan a vault can be open on one device at a time.
+            Keep your vault file in iCloud Drive, OneDrive, or Dropbox to use it on all your devices. Conduit merges the changes from each one.{oneDeviceAtATime && " On the Free plan a vault can be open on one device at a time."}
           </p>
         </div>
       </div>

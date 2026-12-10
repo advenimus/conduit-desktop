@@ -341,7 +341,7 @@ placeholder until the host side of the remote chat link exists.
   writes its rows through the app. `pairingRow(ctx, id)` reads one back as the service.
 - Pairing in the app: `launchHost(ctx, name, relay, user, {env})` launches a device that reaches
   `relay` (`CONDUIT_DEV_RELAY_URL`), signs it in and opens a new vault (Settings opens from the
-  workspace). `showPairingCode(device)` opens Settings, Remotes, Pair a remote and returns the QR
+  workspace). `showPairingCode(device)` opens Settings, Paired phones, Pair your phone and returns the QR
   code's text, read off the screen and decoded as a camera would. `pairDialogState(device)` gives
   `{phase, code, text}`; `waitForPairPhase(device, phase)`, `answerAtHost(device, match)` and
   `closePairDialog(device, label)` drive the dialog. `pairingFiles(device)` lists the device's

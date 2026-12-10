@@ -70,7 +70,7 @@ async function pairPart(ctx) {
     if (!(await d.page.evaluate(() => !!document.querySelector('[data-cv-settings]')))) await openSettings(d, 'remotes');
     await relay.stop();
     await sleep(500);
-    await clickText(d, 'Pair another remote', { exact: true });
+    await clickText(d, 'Pair another phone', { exact: true });
     await sleep(4000);
     log('offline pair text:', await text(d, 800));
     await rec.shot(d, 'normal', 'pair-relay-down');
@@ -89,7 +89,7 @@ async function freePart(ctx) {
       await sleep(700);
       await rec.shot(d, 'normal', `free-${tab.replace('/', '-')}`);
       if (tab === 'remotes') {
-        await clickText(d, 'Pair a remote', { exact: true });
+        await clickText(d, 'Pair your phone', { exact: true });
         await sleep(3500);
         log('free pair text:', await text(d, 800));
         await rec.shot(d, 'normal', 'free-pair-dialog');

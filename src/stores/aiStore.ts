@@ -10,6 +10,10 @@ export interface AiTierCapabilities {
   mcp_enabled: boolean;
   /** Whole-file cloud backup (Pro and Team). */
   cloud_sync_enabled: boolean;
+  /** Scheduled chats run (Pro and Team). Absent in local mode and on older caches. */
+  scheduled_chats_enabled?: boolean;
+  /** Paired phones are served (Pro and Team). Absent in local mode and on older caches. */
+  pairing_enabled?: boolean;
   /** Devices a personal vault can be open on at once (-1 unlimited); absent when the profile has none. */
   vault_max_open_devices?: number;
   /** Server kill switch for personal-vault sync. */

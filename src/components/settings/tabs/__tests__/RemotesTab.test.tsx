@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RemotesTab from "../RemotesTab";
+import { useAiStore, type AiTierCapabilities } from "../../../../stores/aiStore";
 import type { PairingView } from "../../../../lib/pairing";
 
 const invoke = vi.fn();
@@ -56,16 +57,53 @@ beforeEach(() => {
   });
 });
 
-describe("Settings, Remotes", () => {
+const CAPS: AiTierCapabilities = {
+  cli_agents_enabled: true,
+  mcp_enabled: true,
+  cloud_sync_enabled: false,
+  shared_vaults: false,
+  tier_name: "free",
+  tier_display_name: "Free",
+  is_team_member: false,
+};
+
+describe("Settings, Paired phones: the plan", () => {
+  it("marks the tab Pro and Team, disables Pair your phone and says why in plain words on a Free plan", () => {
+    useAiStore.setState({ tierCapabilities: { ...CAPS, pairing_enabled: false } });
+    render(<RemotesTab />);
+    expect(document.querySelector("[data-cv-plan-badge]")?.textContent).toBe("Pro and Team");
+    expect((screen.getByRole("button", { name: "Pair your phone" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Pairing a phone is part of Pro and Team.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /upgrade|trial|buy/i })).toBeNull();
+    useAiStore.setState({ tierCapabilities: null });
+  });
+
+  it("shows no plan note and an enabled button when the plan includes pairing", () => {
+    useAiStore.setState({ tierCapabilities: { ...CAPS, pairing_enabled: true } });
+    render(<RemotesTab />);
+    expect(document.querySelector("[data-cv-plan-badge]")).toBeNull();
+    expect((screen.getByRole("button", { name: "Pair your phone" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/part of Pro and Team/)).toBeNull();
+    useAiStore.setState({ tierCapabilities: null });
+  });
+
+  it("tells the user where to scan in the phone app", async () => {
+    render(<RemotesTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
+    expect(await screen.findByText("On your phone, open Conduit, go to Settings, Paired hosts, and scan this.")).toBeTruthy();
+  });
+});
+
+describe("Settings, Paired phones", () => {
   it("explains what a remote is and offers to pair one", () => {
     render(<RemotesTab />);
-    expect(screen.getByText("A paired remote can read and answer this computer's chats.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pair a remote" })).toBeTruthy();
+    expect(screen.getByText("A paired phone can read and answer this computer's chats.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pair your phone" })).toBeTruthy();
   });
 
   it("shows the QR code as a picture with the account and the time left, and cancels when closed", async () => {
     render(<RemotesTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     const img = (await screen.findByRole("img", { name: "Pairing code to scan with Conduit on your phone" })) as HTMLImageElement;
     expect(img.src.startsWith("data:image/svg+xml,")).toBe(true);
     expect(screen.getByText(/Signed in as sam@example\.test\. The code expires in 4:3\d\./)).toBeTruthy();
@@ -75,11 +113,11 @@ describe("Settings, Remotes", () => {
 
   it("asks to check the code, and sends the user's answer", async () => {
     render(<RemotesTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     await screen.findByRole("img");
     send({ phase: "comparing", code: "418 207", remoteName: "Sam's iPhone", hostConfirmed: false });
     expect(screen.getByText("418 207")).toBeTruthy();
-    expect(screen.getByText("Does Sam's iPhone show the same code?")).toBeTruthy();
+    expect(screen.getByText("Does Sam's iPhone show the same code? If not, choose They differ: someone may be in between.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Codes match" }));
     expect(invoke).toHaveBeenCalledWith("pairing_confirm", { match: true });
     send({ phase: "comparing", code: "418 207", remoteName: "Sam's iPhone", hostConfirmed: true });
@@ -89,17 +127,17 @@ describe("Settings, Remotes", () => {
 
   it("stops when the codes differ", async () => {
     render(<RemotesTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     await screen.findByRole("img");
     send({ phase: "comparing", code: "418 207", remoteName: null, hostConfirmed: false });
-    expect(screen.getByText("Does your phone show the same code?")).toBeTruthy();
+    expect(screen.getByText("Does your phone show the same code? If not, choose They differ: someone may be in between.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "They differ" }));
     expect(invoke).toHaveBeenCalledWith("pairing_confirm", { match: false });
   });
 
   it("says when the phone is paired, and closing then cancels nothing", async () => {
     render(<RemotesTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     await screen.findByRole("img");
     send({ phase: "paired", remoteName: "Sam's iPhone" });
     expect(screen.getByText("Sam's iPhone is paired")).toBeTruthy();
@@ -111,7 +149,7 @@ describe("Settings, Remotes", () => {
 
   it("shows why pairing stopped and lets the user start again", async () => {
     render(<RemotesTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     await screen.findByRole("img");
     send({ phase: "failed", reason: "expired", message: "The code expired. Start again for a new one." });
     expect(screen.getByText("The code expired. Start again for a new one.")).toBeTruthy();
@@ -122,7 +160,7 @@ describe("Settings, Remotes", () => {
   it("shows a refusal at the start, such as no safe key store", async () => {
     invoke.mockImplementation(async () => ({ phase: "failed", reason: "key-store", message: "This computer's key store can't keep pairing keys safe, so Conduit can't pair a phone here." }));
     render(<RemotesTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     expect(await screen.findByText(/key store can't keep pairing keys safe/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
   });
@@ -134,7 +172,7 @@ describe("Settings, Remotes", () => {
   ])("offers no Start again when starting again cannot help (%s)", async (reason, message) => {
     invoke.mockImplementation(async () => ({ phase: "failed", reason, message }));
     render(<RemotesTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Pair a remote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
     fireEvent.click(screen.getByText("Close", { selector: "button" }));
@@ -143,7 +181,7 @@ describe("Settings, Remotes", () => {
   });
 });
 
-describe("Settings, Remotes: the paired phones", () => {
+describe("Settings, Paired phones: the paired phones", () => {
   it("lists each phone paired to this computer with when it was paired and last used", async () => {
     listed = [
       remote("a", { lastUsedAt: NOW - 20 * 60_000 }),
@@ -161,7 +199,7 @@ describe("Settings, Remotes: the paired phones", () => {
       "Phone dPaired Nov 12, 2026. Last used Oct 2, 2026.Remove",
       "A phonePaired Nov 12, 2026. Not used yet.Remove",
     ]);
-    expect(screen.getByRole("button", { name: "Pair another remote" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pair another phone" })).toBeTruthy();
     expect(screen.queryByText("Pair your phone with this computer")).toBeNull();
   });
 
@@ -227,6 +265,6 @@ describe("Settings, Remotes: the paired phones", () => {
     });
     render(<RemotesTab />);
     expect(await screen.findByText("Couldn't load your paired phones. Check your connection and try again.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pair a remote" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pair your phone" })).toBeTruthy();
   });
 });

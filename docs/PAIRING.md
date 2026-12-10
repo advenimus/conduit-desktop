@@ -160,7 +160,7 @@ counter starts again with each session. The requests, answers and pushes of a se
 
 ## Removing a phone
 
-A paired phone is removed from its host (Settings, Remotes) or from any signed-in device of the same
+A paired phone is removed from its host (Settings, Paired phones) or from any signed-in device of the same
 account. Removal is for good: to use the phone again it is paired again, with fresh keys.
 
 1. The device calls `pairing_remove(p_id, p_device_name)` with the link id and its own name. The
@@ -196,7 +196,7 @@ the host is off. The handshake gives no such signal: a host without the link ans
 
 The host notes a phone's last use on the server (`pairing_touch`) when the phone opens a session or
 sends a request, at most once an hour per link, never per message. The server keeps the same limit, so
-a busy link writes the row at most once an hour. Settings, Remotes shows it as "Last used within the
+a busy link writes the row at most once an hour. Settings, Paired phones shows it as "Last used within the
 hour", then in hours, days, or the date.
 
 ## What each side keeps

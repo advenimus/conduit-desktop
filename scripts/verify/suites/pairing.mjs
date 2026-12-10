@@ -1,5 +1,5 @@
 // Phones paired to a host, run as remotes. Each scenario runs the real relay service against the
-// local Appwrite. Pairing scenarios run the app's own Pair a remote with the stand-in phone, and the
+// local Appwrite. Pairing scenarios run the app's own Pair your phone with the stand-in phone, and the
 // chat scenarios then use the phone's link to the host's chats; the relay-only scenarios write
 // pairing rows as the service and use a probe in the host device's main process. Checks still
 // pending wait for the changes that build them.

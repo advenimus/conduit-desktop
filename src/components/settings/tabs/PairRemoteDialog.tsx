@@ -70,7 +70,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
               className="size-48 rounded-md bg-white p-2"
               data-cv-pairing-qr=""
             />
-            <p className="text-body text-ink">Scan this with Conduit on your phone.</p>
+            <p className="text-body text-ink">On your phone, open Conduit, go to Settings, Paired hosts, and scan this.</p>
             <p className={HINT}>
               {email ? `Signed in as ${email}. ` : ""}The code expires in {left}.
             </p>
@@ -79,14 +79,14 @@ export default function PairRemoteDialog({ onClose }: Props) {
       case "comparing":
         return (
           <>
-            <p className="text-body text-ink">Check the code</p>
+            <p className="text-body text-ink">Check that both screens show this code</p>
             <p className="font-mono text-[40px] leading-[48px] font-semibold tracking-[0.2em] text-ink" data-cv-pairing-code="">
               {view.code}
             </p>
             <p className={HINT}>
               {view.hostConfirmed
                 ? "Waiting for your phone to confirm the code too."
-                : `Does ${view.remoteName ?? "your phone"} show the same code?`}
+                : `Does ${view.remoteName ?? "your phone"} show the same code? If not, choose They differ: someone may be in between.`}
             </p>
           </>
         );
@@ -134,7 +134,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
   })();
 
   return (
-    <Dialog open onClose={close} title="Pair a remote" size="sm" layer="stacked" footer={footer} data-cv-pair-remote="">
+    <Dialog open onClose={close} title="Pair your phone" size="sm" layer="stacked" footer={footer} data-cv-pair-remote="">
       <div className="flex flex-col items-center gap-3 py-2 text-center" data-cv-pairing-phase={view.phase}>
         {body}
       </div>

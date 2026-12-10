@@ -1,5 +1,5 @@
 // Removal scenarios of the pairing suite: the stand-in phone, paired in the app and holding a session
-// on its link, is removed in Settings, Remotes, at its host or on another signed-in computer of the
+// on its link, is removed in Settings, Paired phones, at its host or on another signed-in computer of the
 // same account. It must lose access at once, well inside the time the relay reuses an answer.
 
 import { userJwt } from './backend.mjs';
@@ -22,7 +22,7 @@ async function openSession(ctx, relay, user, kept) {
   return session;
 }
 
-/** The rows Settings, Remotes shows: each phone's id, the list it is in and its text. */
+/** The rows Settings, Paired phones shows: each phone's id, the list it is in and its text. */
 function remoteRows(device) {
   return withTimeout(
     device.page.evaluate(() =>
@@ -102,7 +102,7 @@ export async function removeFromTheHost(ctx) {
   ctx.checkEqual(mine.text.includes('Stand-in iPhone'), true, 'the row names the phone');
   ctx.checkEqual(typeof (await pairingRow(ctx, kept.link))?.last_used_at, 'string', 'the host noted the use on the server');
   await ctx.shot(host, 'remotes-list');
-  ctx.step('Settings, Remotes lists the phone with when it was paired and last used');
+  ctx.step('Settings, Paired phones lists the phone with when it was paired and last used');
 
   const before = sealedSize(host);
   const removedAt = Date.now();
