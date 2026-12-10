@@ -3,7 +3,7 @@ import { invoke } from "../../../lib/electron";
 import { useAuthStore } from "../../../stores/authStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { UserIcon } from "../../../lib/icons";
-import { Badge, Button, Callout, EmptyState } from "../../ui";
+import { Badge, Button, Callout, EmptyState, SectionHeader } from "../../ui";
 import SignOutConfirm from "../../auth/SignOutConfirm";
 import { HINT, SECTION_LABEL } from "../settings-styles";
 
@@ -18,6 +18,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
 
   return (
     <div className="space-y-4">
+      <SectionHeader title="Account" />
       {authMode === 'local' ? (
         <EmptyState
           icon={UserIcon}
@@ -47,7 +48,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
           </div>
           {profile?.display_name && (
             <div>
-              <label className={`${SECTION_LABEL} mb-1`}>Display Name</label>
+              <label className={`${SECTION_LABEL} mb-1`}>Display name</label>
               <p className="text-body text-ink-secondary">{profile.display_name}</p>
             </div>
           )}
@@ -64,7 +65,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
 
           {isTrialing && trialDaysRemaining >= 0 && (
             <div>
-              <label className={`${SECTION_LABEL} mb-1`}>Trial Status</label>
+              <label className={`${SECTION_LABEL} mb-1`}>Trial status</label>
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-body">
                   <span className="text-ink-secondary">{trialDaysRemaining} days remaining</span>

@@ -39,7 +39,7 @@ describe("Appearance tab, final form (spec 6.4)", () => {
     const order = ["icon-pack", "scheme", "mode", "scale"];
     expect([...document.querySelectorAll("[data-cv-appearance]")].map((el) => el.getAttribute("data-cv-appearance"))).toEqual(order);
     const labels = order.map((name) => section(name).querySelector("label") as HTMLLabelElement);
-    expect(labels.map((l) => l.textContent)).toEqual(["Icon pack", "Color Scheme", "Brightness", "UI Scale"]);
+    expect(labels.map((l) => l.textContent)).toEqual(["Icon pack", "Color scheme", "Brightness", "UI scale"]);
     for (const label of labels) expect(label.className).toContain("text-label font-semibold text-ink-secondary");
   });
 
