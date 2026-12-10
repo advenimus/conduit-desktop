@@ -30,7 +30,7 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
         <div className="flex-1" />
         <IconButton icon="chevronLeft" label="Hide chats and vaults" onClick={hideRail} />
       </PaneHeader>
-      <div className="shrink-0 p-2">
+      <div className="shrink-0 px-3 py-2">
         <SegmentedControl
           aria-label="Show in this panel"
           options={RAIL_VIEWS}

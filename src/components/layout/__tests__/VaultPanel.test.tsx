@@ -391,6 +391,13 @@ describe("VaultPanel body", () => {
     expect(input.value).toBe("");
   });
 
+  it("keeps the search field a full 12px in from both sides of the panel", () => {
+    setup();
+    const search = document.querySelector("[data-cv-sidebar-search]") as HTMLElement;
+    expect(search).toHaveClass("px-3");
+    expect(search).not.toHaveClass("px-2");
+  });
+
   it("orders the rows: header, the open sessions slot, search, vaults, footer", () => {
     setup();
     const panel = document.querySelector("[data-sidebar-panel]") as HTMLElement;

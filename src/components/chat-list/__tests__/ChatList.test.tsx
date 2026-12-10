@@ -118,6 +118,14 @@ describe("the chat list", () => {
     expect(row("Check the nightly backups").dataset.cvChatOpen).toBe("");
   });
 
+  it("keeps New chat and the search box a full 12px in from both sides of the pane", async () => {
+    await shown();
+    const head = screen.getByRole("textbox", { name: "Search chats" }).closest<HTMLElement>("[data-cv-chat-list-head]")!;
+    expect(head).toContainElement(screen.getByRole("button", { name: "New chat" }));
+    expect(head).toHaveClass("px-3");
+    expect(head).not.toHaveClass("px-2");
+  });
+
   it("New chat empties the Chat tab and shows it", async () => {
     useChatStore.setState({ chatId: BACKUPS });
     await shown();
