@@ -48,15 +48,14 @@ Every ticket in the table below is built and merged on the private integration b
 
 | Status | Tickets |
 |---|---|
-| done (built and tested) | 90 |
+| done (built and tested) | 91 |
 | done; owner or hardware step left | 18 |
-| built; gap being closed | 7 |
+| built; gap being closed | 6 |
 | built on its own branch, being brought onto integration | 1 |
 
 **Gaps being closed (today):**
 
 - 024: widen the guard test to `src/` and `mcp/`.
-- 028: a team edit made on the phone reaches the desktop live.
 - 029: one line in the features doc.
 - 043a: a test that an event with no effect returns the same transcript.
 - 054: a component test for the asset menu item that starts a chat.
@@ -108,7 +107,7 @@ Every ticket in the table below is built and merged on the private integration b
 | [026](issues/026-vault-panel.md) | Vault panel | 2 | AFK | done (built and tested) | 014, 016, 025 |
 | [027](issues/027-tab-strip-and-open-sessions-list.md) | Tab strip and "Open sessions" list | 2 | AFK | done (built and tested) | 023, 025 |
 | [027a](issues/027a-ended-sessions-leave-the-open-sessions-list.md) | Ended sessions leave the Open sessions list | 2 | AFK | done (built and tested) | 027 |
-| [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | built; gap being closed (2026-12-09) | 016 |
+| [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | done (built and tested) | 016 |
 | [029](issues/029-remove-the-six-other-terminal-agents.md) | Remove the six other terminal agents | 3 | AFK | built; gap being closed (2026-12-09) | None |
 | [030](issues/030-prefactor-move-every-stored-secret-caller-to-the-async-os-se.md) | Prefactor: move every stored-secret caller to the async OS secure-store API | 3 | AFK | done (built and tested) | None |
 | [030a](issues/030a-saved-unlock-store-meets-the-mutation-mark.md) | The saved unlock store meets the mutation mark | 3 | AFK | done (built and tested) | 030 |

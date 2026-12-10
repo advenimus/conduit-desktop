@@ -4,9 +4,7 @@
 
 **Blocked by:** 016 (Migrate: open several vaults at once (sync slot and leases))
 
-**Status:** built; gap being closed (2026-12-09)
-
-**Left:** a team edit made on the phone reaches the desktop live, not only at the next reconcile.
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
