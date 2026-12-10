@@ -636,7 +636,7 @@ bring their own agent subscription.
   - Entry tree: inline banner when connection limit reached with upgrade CTA
   - Context menu: "Upgrade to Access" on locked entries opens pricing page (replaces toast)
   - Vault Hub: split-card Team Vaults upgrade section for signed-in non-team members
-  - Vault switcher: compact "Upgrade to Teams" row for non-team members
+  - Vault switcher: compact "Upgrade to Team" row for non-team members
   - Pro vault lock dialog: split layout with benefits column alongside lock info
   - All prompts hidden in local mode and for team members
   - Free → Pro CTAs open `/pricing`; Pro → Team CTAs open `/account`

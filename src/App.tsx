@@ -6,6 +6,7 @@ import SplitContainer from "./components/layout/SplitContainer";
 import { ChatPanel } from "./components/ai";
 import { invoke } from "./lib/electron";
 import QuickConnect from "./components/connections/QuickConnect";
+import { useDialogOpen } from "./hooks/useDialogOpen";
 import SettingsDialog, { type SettingsTab } from "./components/settings/SettingsDialog";
 import CredentialManager from "./components/vault/CredentialManager";
 import UnlockDialog from "./components/vault/UnlockDialog";
@@ -86,11 +87,15 @@ import { routeZoomKey } from "./lib/zoomKeys";
 function NotificationStack() {
   const latestToasts = useRef<SerializedToast[]>([]);
   const latestUpdate = useRef<UpdateState | null>(null);
+  const dialogOpen = useDialogOpen();
+  const dialogOpenRef = useRef(dialogOpen);
+  dialogOpenRef.current = dialogOpen;
 
   const pushCombinedState = useCallback(() => {
     const state: OverlayState = {
       toasts: latestToasts.current,
       update: latestUpdate.current,
+      dialogOpen: dialogOpenRef.current,
     };
     console.log(`[overlay:push] toasts=${state.toasts.length} update=${!!state.update}`);
     window.electron.send("overlay:push-state", state);
@@ -110,6 +115,10 @@ function NotificationStack() {
       setPushUpdateState(() => {});
     };
   }, [pushCombinedState]);
+
+  useEffect(() => {
+    pushCombinedState();
+  }, [dialogOpen, pushCombinedState]);
 
   return (
     <>

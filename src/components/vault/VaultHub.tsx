@@ -245,10 +245,10 @@ export default function VaultHub() {
                       </div>
                       <div className="flex-1 px-4 py-4 flex flex-col items-center justify-center">
                         <span className="text-meta font-semibold text-ink-muted mb-3">
-                          Teams Plan
+                          Team plan
                         </span>
                         <Button variant="primary" onClick={() => invoke('auth_open_account')}>
-                          Upgrade to Teams &rarr;
+                          Upgrade to Team &rarr;
                         </Button>
                       </div>
                     </div>

@@ -5,6 +5,9 @@ import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../l
 import { WEEKDAYS } from "../../lib/scheduleLabels";
 import type { ApprovalMode, ChatProvider, VaultReach } from "../../lib/chatEvents";
 import type { ScheduledChat, ScheduledChatForm } from "../../stores/scheduledChatsStore";
+import { useAiStore } from "../../stores/aiStore";
+import { planNote } from "../../lib/planCopy";
+import PlanBadge from "../settings/PlanBadge";
 
 const NAME_MAX = 80;
 const HOURS_MAX = 24;
@@ -145,6 +148,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
+  const planBlocksRuns = useAiStore((s) => s.tierCapabilities?.scheduled_chats_enabled === false);
   const nameBox = useRef<HTMLInputElement>(null);
   const instructionsBox = useRef<HTMLTextAreaElement>(null);
   const set = (change: Partial<Draft>) => {
@@ -193,6 +197,12 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
       }
     >
       <div className="flex flex-col gap-3">
+        {planBlocksRuns && (
+          <div data-cv-scheduled-dialog-plan="" className="flex items-center gap-2">
+            <PlanBadge />
+            <p className="text-label text-ink-muted">{planNote("Running scheduled chats")} You can set one up now; it is kept.</p>
+          </div>
+        )}
         <FormField label="Name" required error={problems.name}>
           <TextInput ref={nameBox} aria-label="Name" aria-required value={draft.name} maxLength={NAME_MAX} autoFocus onChange={(e) => set({ name: e.target.value })} />
         </FormField>

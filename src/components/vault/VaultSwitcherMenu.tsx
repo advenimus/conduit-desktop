@@ -245,7 +245,7 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
                 invoke('auth_open_account');
               }}
             >
-              <span className="min-w-0 flex-1 truncate text-label">Upgrade to Teams for shared vaults</span>
+              <span className="min-w-0 flex-1 truncate text-label">Upgrade to Team for shared vaults</span>
               <ChevronRightIcon size={12} className="text-ink-faint flex-shrink-0" />
             </VaultMenuRow>
           )}

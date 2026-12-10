@@ -158,6 +158,15 @@ describe("App on the Vault Hub", () => {
     await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
   });
 
+  it("tells the toast overlay a dialog is open, so the stack moves off the dialog's footer buttons", async () => {
+    await renderHub();
+    const pushes = () => (window.electron.send as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([c]) => c === "overlay:push-state").map(([, s]) => (s as { dialogOpen?: boolean }).dialogOpen);
+    document.dispatchEvent(new CustomEvent("conduit:settings"));
+    await waitFor(() => expect(pushes().at(-1)).toBe(true));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(pushes().at(-1)).toBe(false));
+  });
+
   it("opens What's New and About", async () => {
     await renderHub();
     document.dispatchEvent(new CustomEvent("conduit:whats-new"));
