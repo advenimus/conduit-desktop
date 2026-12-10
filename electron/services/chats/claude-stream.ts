@@ -38,7 +38,7 @@ export class ClaudeStream {
         return this.toolResults(msg.message as { content?: unknown });
       case 'result': {
         const result = msg as unknown as Record<string, unknown>;
-        return [result.is_error ? { type: 'turn_ended', outcome: 'error', message: failure(result) } : { type: 'turn_ended', outcome: 'done' }];
+        return [result.is_error ? { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: failure(result) } : { type: 'turn_ended', outcome: 'done' }];
       }
       default:
         return [];

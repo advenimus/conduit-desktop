@@ -201,7 +201,7 @@ describe('a Codex chat\'s tool calls', () => {
     const call = (events.find((e) => e.type === 'tool_call') as { id: string }).id;
     await vi.waitFor(() => expect(events.filter((e) => e.type === 'question_taken_down')).toEqual([{ type: 'question_taken_down', id: call, reason: 'process_ended' }]));
     expect(events.filter((e) => e.type === 'question').map((e) => (e as { id: string }).id)).toEqual([call]);
-    expect(events).toContainEqual({ type: 'ended', message: 'Codex stopped.' });
+    expect(events).toContainEqual({ type: 'ended', message: 'Codex stopped working on this chat.' });
     expect(queue.listPending()).toEqual([]);
   });
 });

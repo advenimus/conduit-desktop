@@ -7,6 +7,9 @@ import { spawn } from 'node:child_process';
 import { answerServerRequest, type ServerRequestReply } from './codex-server-requests.js';
 import { chatSettings, CodexSettingsError, settingsProblems, type ConduitServer } from './codex-chat-settings.js';
 import { CodexRpc, CodexRpcError } from './codex-rpc.js';
+import { withDetails } from '../../chats/error-detail.js';
+import { signedOutChatMessage } from '../providers/provider-help.js';
+import { codexSignInFromAccount } from '../providers/sign-in.js';
 
 type Params = Record<string, unknown>;
 
@@ -38,6 +41,9 @@ export interface CodexTurn {
   /** The user's message that started the turn, as Codex got it; null when the answer did not carry it. */
   text: string | null;
 }
+
+const settingsRefusal = (refused: 'start' | 'continue'): string =>
+  `Codex did not accept the settings Conduit needs for a safe chat, so the chat did not ${refused}. Check Codex's own config for approval or sandbox settings, then send again.`;
 
 const record = (v: unknown): Params => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Params) : {});
 
@@ -145,6 +151,15 @@ export class CodexAppServer {
     this.rpc.close();
   }
 
+  /** Whether Codex has no login: a refusal of the settings is then really a sign-in problem. An unanswered check says no. */
+  private async signedOut(): Promise<boolean> {
+    try {
+      return codexSignInFromAccount(await this.rpc.request('account/read', { refreshToken: false })).state === 'signed-out';
+    } catch {
+      return false;
+    }
+  }
+
   private async userMcpServers(cwd: string): Promise<string[]> {
     const answer = record(await this.rpc.request('config/read', { includeLayers: false, cwd }));
     return Object.keys(record(record(answer.config).mcp_servers));
@@ -155,7 +170,8 @@ export class CodexAppServer {
     const answer = await this.rpc.request(method, { ...extra, ...params });
     const problems = settingsProblems(answer);
     if (problems.length > 0) {
-      throw new CodexSettingsError(`Codex did not take Conduit's settings for this chat, so the chat did not ${refused}: ${problems.join('; ')}.`);
+      if (await this.signedOut()) throw new CodexSettingsError(signedOutChatMessage('codex'));
+      throw new CodexSettingsError(withDetails(settingsRefusal(refused), problems.join('; ')));
     }
     return { threadId: String(record(record(answer).thread).id), serverName };
   }

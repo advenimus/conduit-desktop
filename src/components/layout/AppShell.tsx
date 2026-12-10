@@ -3,6 +3,7 @@ import { selectLeftPane, selectVaultsVisible, useShellStore } from "../../stores
 import ChatsPane from "./shell/ChatsPane";
 import SideRail from "./shell/SideRail";
 import VaultPane from "./shell/VaultPane";
+import ChatListDialogs from "../chat-list/ChatListDialogs";
 
 export type VaultPlacement = "pane" | "rail";
 
@@ -30,6 +31,7 @@ export default function AppShell({ middle, renderVaults }: AppShellProps) {
         {middle}
       </div>
       {left !== "rail" && <VaultPane vaults={renderVaults("pane")} />}
+      <ChatListDialogs />
     </div>
   );
 }

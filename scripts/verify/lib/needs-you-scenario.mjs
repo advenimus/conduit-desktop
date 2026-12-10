@@ -72,12 +72,12 @@ export async function answerFromNeedsYou(ctx) {
   // Once from the view resolves the card in the chat.
   const first = await sendAndWaitForQuestion(ctx, device, 'Look at web-01.');
   ctx.checkEqual([first.shown.count, first.shown.items[0].id, first.shown.card], [1, first.question.request_id, first.question.request_id], 'the waiting question is counted and listed in Needs you, the same one the chat card shows');
-  ctx.checkEqual(first.shown.items[0].buttons, ['Open', 'Once', 'Deny'], 'a normal question offers Open, Once and Deny in Needs you');
+  ctx.checkEqual(first.shown.items[0].buttons, ['Open', 'Allow once', 'Deny'], 'a normal question offers Open, Once and Deny in Needs you');
   ctx.check(first.shown.items[0].text.includes(first.question.vault.name), `the item names the vault: ${first.shown.items[0].text}`);
   // The new chat joins the list once it is saved, a moment after its first message.
   await ctx.ui.waitFor(async () => (await screen(device)).chatRow, { label: 'the chat that needs the user is in Working now, marked Needs you' });
   await ctx.shot(device, 'needs-you-normal');
-  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${ITEM} button` });
+  await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${ITEM} button` });
   await waitForReply(ctx, device, 1);
   const after = await screen(device);
   ctx.checkEqual([after.count, after.items, after.card, after.chatRow], [0, [], null, false], 'Once from Needs you answered the chat: the card, the item and the mark are gone');
@@ -85,7 +85,7 @@ export async function answerFromNeedsYou(ctx) {
 
   // The card answers first; the view lets the question go and a later answer is refused.
   const second = await sendAndWaitForQuestion(ctx, device, 'Note that web-01 is patched.');
-  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${CARD} button` });
+  await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${CARD} button` });
   await waitForReply(ctx, device, 2);
   ctx.checkEqual((await screen(device)).items, [], 'the card answered first: the question left Needs you');
   const late = await ctx.ui.invokeResult(device, 'approval_respond', { request_id: second.question.request_id, choice: 'deny' });

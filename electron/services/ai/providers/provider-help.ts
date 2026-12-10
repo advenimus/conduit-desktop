@@ -33,6 +33,12 @@ export function providerHelp(program: ProviderProgram, judgement: InstallJudgeme
   return null;
 }
 
+/** What a chat says when the program's own sign-in is gone: how to sign in, then to send again. */
+export function signedOutChatMessage(program: ProviderProgram): string {
+  const how = providerHelp(program, 'tested', { state: 'signed-out' })!.replace(/\.$/, '');
+  return `${PROGRAM_NAMES[program]} is not signed in, or its sign-in has ended. ${how}, then send the message again.`;
+}
+
 // Conduit never asks for, stores or passes on a provider key: the user signs the program itself in
 // with one, and the sign-in check then shows it as the active method.
 const OWN_KEY: Record<ProviderProgram, string> = {

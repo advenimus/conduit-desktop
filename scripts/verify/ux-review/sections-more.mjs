@@ -72,7 +72,7 @@ export const reach = {
     await rec.shot(d, 'reach-new-chat-one', 'New chat limited to one vault');
     await sendOnly(ctx, d, 'List the entries in Work.');
     await waitForCard(ctx, d);
-    await answer(ctx, d, 'Once');
+    await answer(ctx, d, 'Allow once');
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 1 && !(await chatState(d))?.card, { label: 'reply 1' });
     await sendOnly(ctx, d, 'List the entries in Clinic.');
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 2 && (await chatState(d))?.status === 'ready', { label: 'reply 2' });
@@ -118,7 +118,7 @@ export const paused = {
     await ctx.ui.clickText(restarted, 'Continue', { exact: true, selector: `${PAUSED} button` });
     await waitForCard(ctx, restarted);
     await rec.shot(restarted, 'paused-asked-again', 'After Continue: the question is asked again');
-    await answer(ctx, restarted, 'Once');
+    await answer(ctx, restarted, 'Allow once');
     await ctx.ui.waitFor(async () => (await chatState(restarted))?.status === 'ready', { label: 'ready again' });
     await rec.shot(restarted, 'paused-continued', 'After Continue: the Continue message in the chat');
   },
@@ -231,10 +231,10 @@ function shellStub(dir, name, versionLine) {
 
 async function errorChat(ctx, rec, d, prefix) {
   await openChatTab(ctx, d);
-  await rec.shot(d, `${prefix}-start`, 'Start view for this error case');
-  await sendOnly(ctx, d, 'Hello there');
-  await ctx.ui.sleep(1800);
-  await rec.shot(d, `${prefix}-after-send`, 'After sending a message');
+  await ctx.ui.sleep(2500);
+  await rec.shot(d, `${prefix}-start`, 'Start view for this error case, before anything is typed');
+  await ctx.ui.typeInto(d, MESSAGE_BOX, 'Hello there');
+  await rec.shot(d, `${prefix}-typed`, 'After typing a message: Send stays off with the reason in its tooltip');
 }
 
 export const errors = {
@@ -260,7 +260,7 @@ export const errors = {
     await ctx.quitDevice(d);
 
     // Codex signed out: the one recording from the real provider.
-    const signedOut = ctx.providerStandIns({ codex: ['signed-out'] });
+    const signedOut = ctx.providerStandIns({ codex: ['signed-out-at-start'] });
     d = await launchReviewDevice(ctx, rec, 'e3', signedOut);
     await openChatTab(ctx, d);
     await ctx.ui.clickText(d, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });

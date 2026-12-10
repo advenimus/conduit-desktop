@@ -385,7 +385,13 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: openedChat(deps, await deps.saved.read(chatIdOf(raw), deps.viewerId())) }));
   ipc.handle('chat_mark', async (_e, raw) => markChat(deps, raw));
   ipc.handle('chat_delete', async (_e, raw) => deleteChat(deps, raw));
-  ipc.handle('chat_search', async (_e, raw) => ({ chatIds: await deps.search.search(queryOf(raw), deps.viewerId()) }));
+  ipc.handle('chat_search', async (_e, raw) => {
+    const hits = await deps.search.hits(queryOf(raw), deps.viewerId());
+    return {
+      chatIds: hits.map((hit) => hit.chatId),
+      snippets: Object.fromEntries(hits.flatMap((hit) => (hit.snippet === null ? [] : [[hit.chatId, hit.snippet]]))),
+    };
+  });
   ipc.handle('chat_screenshots_count', async () => ({ count: await deps.saved.screenshotCount(deps.viewerId()) }));
   ipc.handle('chat_screenshots_delete', async () => ({ deleted: await deps.saved.deleteScreenshots(deps.viewerId()) }));
 }

@@ -8,7 +8,7 @@ import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { AI_HARNESSES } from "../../../lib/ai-harnesses";
-import { Button, IconButton, Select, SettingsRow, Slider, Switch, TextInput, cx } from "../../ui";
+import { Button, IconButton, SectionHeader, Select, SettingsRow, Slider, Switch, TextInput, cx } from "../../ui";
 import { CAPTION, HINT, SECTION_LABEL } from "../settings-styles";
 import type { ExternalAgentMode } from "../SettingsHelpers";
 
@@ -18,14 +18,23 @@ const EXTERNAL_AGENT_MODES: ReadonlyArray<{ value: ExternalAgentMode; label: str
   { value: "full_auto", label: "Full auto" },
 ];
 
-const EXTERNAL_AGENT_MODE_HELP =
-  "One mode for every external agent and every terminal chat. Ask: every action needs your OK, even looking. Ask for changes: looking is free, " +
-  "changes need your OK. Full auto: actions run without asking. Always-ask actions, like deleting an entry or revealing " +
-  "a secret, ask in every mode.";
+function ModeHelp() {
+  return (
+    <>
+      <span className="block">One mode for every external agent and every terminal chat.</span>
+      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+        <li>Ask: every action needs your OK, even looking.</li>
+        <li>Ask for changes: looking is free, changes need your OK.</li>
+        <li>Full auto: actions run without asking.</li>
+      </ul>
+      <span className="mt-1 block">Always-ask actions, like deleting an entry or revealing a secret, ask in every mode.</span>
+    </>
+  );
+}
 
 const ALLOW_EXTERNAL_AGENTS_HELP =
-  "While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode. " +
-  "Terminal chats work with this off, because Conduit starts them itself. Their actions still follow the external agent approval mode.";
+  "While on, any program running as you on this computer can use Conduit's tools, under the approval mode below. " +
+  "Terminal chats do not need this on.";
 
 const AUTO_DELETE_CHOICES: ReadonlyArray<{ days: number; label: string }> = [
   { days: 0, label: "Never" },
@@ -49,6 +58,70 @@ export default function AiTab({ settings, setSettings }: TabProps) {
 
   return (
     <div className="space-y-4">
+      <ProviderStatusList />
+
+      <section className="space-y-3">
+        <SectionHeader title="Chats" />
+      <SettingsRow title="Delete old chats" description={AUTO_DELETE_HELP} className="border-0 py-0">
+        <Select
+          aria-label="Delete old chats"
+          value={String(settings.chat_auto_delete_days ?? 0)}
+          onChange={(e) => setSettings({ ...settings, chat_auto_delete_days: Number(e.target.value) })}
+        >
+          {AUTO_DELETE_CHOICES.map((choice) => (
+            <option key={choice.days} value={String(choice.days)}>
+              {choice.label}
+            </option>
+          ))}
+        </Select>
+      </SettingsRow>
+
+      <ChatScreenshotsSetting />
+
+      </section>
+
+      <section className="space-y-3">
+        <SectionHeader title="External agents" description="Programs outside Conduit, and terminal chats, that use its tools." />
+      <SettingsRow
+        title="Allow external agents"
+        description={ALLOW_EXTERNAL_AGENTS_HELP}
+        toggle={
+          <Switch
+            label="Allow external agents"
+            checked={settings.allow_external_agents === true}
+            onChange={(on) => setSettings({ ...settings, allow_external_agents: on })}
+          />
+        }
+        className="border-0 py-0"
+      />
+
+      <SettingsRow
+        title="Approval mode for terminal chats and outside programs"
+        description={<ModeHelp />}
+        className="border-0 py-0"
+      >
+        <Select
+          aria-label="External agent approval mode"
+          value={settings.external_agent_mode ?? "ask_for_changes"}
+          onChange={(e) => setSettings({ ...settings, external_agent_mode: e.target.value as ExternalAgentMode })}
+        >
+          {EXTERNAL_AGENT_MODES.map((mode) => (
+            <option key={mode.value} value={mode.value}>
+              {mode.label}
+            </option>
+          ))}
+        </Select>
+      </SettingsRow>
+
+      {settings.allow_external_agents !== true && (
+        <p data-cv-external-agents-off="" className={HINT}>
+          Outside programs are turned off, so this mode applies to terminal chats only.
+        </p>
+      )}
+      </section>
+
+      <section className="space-y-4">
+        <SectionHeader title="AI panel" description="The panel that runs an agent in a terminal beside your sessions." />
       <div>
         <label className={`${SECTION_LABEL} mb-1`}>Default Engine</label>
         <div className="grid grid-cols-2 gap-2">
@@ -79,7 +152,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           })}
         </div>
         <p className={`mt-2 ${HINT}`}>
-          Engine selected by default when opening the AI panel. You can switch anytime in the chat header.
+          Used when you open the AI panel. A chat keeps the provider it started with, and a new chat starts on the one you used last.
         </p>
       </div>
 
@@ -107,53 +180,6 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           Starting directory for agent sessions.
         </p>
       </div>
-
-      <SettingsRow
-        title="Allow external agents"
-        description={ALLOW_EXTERNAL_AGENTS_HELP}
-        toggle={
-          <Switch
-            label="Allow external agents"
-            checked={settings.allow_external_agents === true}
-            onChange={(on) => setSettings({ ...settings, allow_external_agents: on })}
-          />
-        }
-        className="border-0 py-0"
-      />
-
-      <SettingsRow
-        title="External agent approval mode"
-        description={EXTERNAL_AGENT_MODE_HELP}
-        className="border-0 py-0"
-      >
-        <Select
-          aria-label="External agent approval mode"
-          value={settings.external_agent_mode ?? "ask_for_changes"}
-          onChange={(e) => setSettings({ ...settings, external_agent_mode: e.target.value as ExternalAgentMode })}
-        >
-          {EXTERNAL_AGENT_MODES.map((mode) => (
-            <option key={mode.value} value={mode.value}>
-              {mode.label}
-            </option>
-          ))}
-        </Select>
-      </SettingsRow>
-
-      <SettingsRow title="Delete old chats" description={AUTO_DELETE_HELP} className="border-0 py-0">
-        <Select
-          aria-label="Delete old chats"
-          value={String(settings.chat_auto_delete_days ?? 0)}
-          onChange={(e) => setSettings({ ...settings, chat_auto_delete_days: Number(e.target.value) })}
-        >
-          {AUTO_DELETE_CHOICES.map((choice) => (
-            <option key={choice.days} value={String(choice.days)}>
-              {choice.label}
-            </option>
-          ))}
-        </Select>
-      </SettingsRow>
-
-      <ChatScreenshotsSetting />
 
       <div className="flex items-center justify-between gap-4">
         <div>
@@ -186,7 +212,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
         />
       </div>
 
-      <ProviderStatusList />
+      </section>
 
       {showMcpSetup && <McpSetupDialog onClose={() => setShowMcpSetup(false)} />}
     </div>

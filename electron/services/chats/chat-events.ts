@@ -44,7 +44,8 @@ export type ChatEvent =
   | { type: 'tool_call'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; output: string; isError: boolean; images?: ChatImage[] }
   | { type: 'turn_ended'; outcome: 'done' }
-  | { type: 'turn_ended'; outcome: 'error'; message: string }
+  /** `message` is plain words for the user; `detail` is what the provider said, shown only on request. */
+  | { type: 'turn_ended'; outcome: 'error'; message: string; detail?: string }
   /** How the provider is signed in, for example "Claude subscription". */
   | { type: 'sign_in'; label: string }
   /** The model the chat runs on (null: the provider's default) and the ones it can change to. */
@@ -52,7 +53,7 @@ export type ChatEvent =
   /** A note for the user, for example that the provider version is newer than tested. */
   | { type: 'notice'; text: string }
   /** The provider process is gone; the chat takes no more messages. */
-  | { type: 'ended'; message?: string }
+  | { type: 'ended'; message?: string; detail?: string }
   /**
    * The provider's own id for this conversation (a Codex thread) and the model it runs on, so a saved
    * chat can continue on it after a restart. Not secret. The latest one counts.
@@ -137,7 +138,7 @@ export type AgentBlock =
 export type ChatMessage =
   | { role: 'user'; id: string; text: string; context?: string; messageId?: string }
   | { role: 'agent'; id: string; blocks: AgentBlock[] }
-  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string }
+  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string; detail?: string }
   /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
   | { role: 'part'; id: string; how: 'rewound' | 'switched_back'; at: number; hidden: ChatMessage[] };
 
@@ -224,6 +225,11 @@ function cutOff(t: ChatTranscript): ChatTranscript {
   return t.messages.some(waiting) ? { ...t, messages: t.messages.map(change) } : t;
 }
 
+/** An error note: the plain words, with what the provider said kept to show on request. */
+function errorNote(text: string, detail: string | undefined): Omit<Extract<ChatMessage, { role: 'note' }>, 'id'> {
+  return { role: 'note', tone: 'error', text, ...(detail ? { detail } : {}) };
+}
+
 /** The transcript after the event; once no reply runs, no call shows as running. */
 export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
   const next = foldEvent(t, event);
@@ -247,7 +253,7 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return withAgentBlocks(t, (blocks) => finishTool(blocks, event));
     case 'turn_ended': {
       const ended = { ...t, running: false };
-      return event.outcome === 'error' ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
+      return event.outcome === 'error' ? withMessage(ended, errorNote(event.message, event.detail)) : ended;
     }
     case 'sign_in':
       return { ...t, signIn: event.label };
@@ -261,7 +267,7 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return withMessage(t, { role: 'note', tone: 'info', text: event.text });
     case 'ended': {
       const ended = { ...t, running: false, ended: true };
-      return event.message ? withMessage(ended, { role: 'note', tone: 'error', text: event.message }) : ended;
+      return event.message ? withMessage(ended, errorNote(event.message, event.detail)) : ended;
     }
     case 'conversation':
       return t.continuable ? t : { ...t, continuable: true };

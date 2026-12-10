@@ -54,7 +54,7 @@ export interface ClaudeChatResume {
 }
 
 const NO_TOOLS = "Conduit's tools are not available right now, so the chat cannot start.";
-const STOPPED = 'Claude stopped. Start a new chat to go on.';
+const STOPPED = 'Claude stopped working on this chat.';
 const ENDED = 'This chat has ended. Start a new chat to go on.';
 const NOT_STARTED = 'The model can change once the chat has started.';
 const NOT_OFFERED = 'Claude does not offer that model in this chat.';
@@ -307,10 +307,10 @@ export class ClaudeChat implements ProviderChat {
           this.emit(event);
         }
       }
-      if (running === this.process) this.finish(this.closing ? undefined : STOPPED);
+      if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : STOPPED);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      if (running === this.process) this.finish(this.closing ? undefined : lastTurnFailed ? STOPPED : `Claude stopped: ${reason}`);
+      if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : STOPPED, reason);
     } finally {
       running.approval.end(this.closing ? 'chat_closed' : 'process_ended');
       running.input.close();
@@ -327,10 +327,10 @@ export class ClaudeChat implements ProviderChat {
     this.emit({ type: 'conversation', id: sessionId, model });
   }
 
-  private finish(message: string | undefined): void {
+  private finish(message: string | undefined, detail?: string): void {
     if (this.ended) return;
     this.ended = true;
     this.turnRunning = false;
-    this.emit(message ? { type: 'ended', message } : { type: 'ended' });
+    this.emit(message ? { type: 'ended', message, ...(detail ? { detail } : {}) } : { type: 'ended' });
   }
 }

@@ -7,6 +7,7 @@ import { AgentSessionTokens, AGENT_TOKEN_ENV } from '../../../agent-session-toke
 import { findInstall } from '../../providers/provider-check.js';
 import type { ChatEvent } from '../../../chats/chat-events.js';
 import { CodexChats, type CodexChat } from '../codex-chats.js';
+import { splitDetails } from '../../../chats/error-detail.js';
 
 interface CodexStandIn {
   dir: string;
@@ -182,17 +183,30 @@ describe('a Codex chat', () => {
     expect(s.state().diverged).toBeNull();
   });
 
-  it('does not start when Codex answers with settings other than Conduit\'s, here an AI reviewer from the user\'s config', async () => {
+  it('does not start when Codex answers with settings other than Conduit\'s, and says so in plain words with the detail kept apart', async () => {
     // The one recording from the real provider: its client sent no reviewer setting, and Codex 0.173
-    // answered with the reviewer from the user's own config.
-    const s = standIn(['signed-out']);
+    // answered with the reviewer from the user's own config. The account check then shows a login, so
+    // the refusal stands.
+    const s = standIn(['settings-refused-signed-in']);
     const tokens = new IssuedTokens();
     const { host } = chats(s, tokens);
-    await expect(host.start({ model: null, onEvent: () => {} })).rejects.toThrow(
-      'Codex did not take Conduit\'s settings for this chat, so the chat did not start: approvals go to "auto_review", not to you.',
-    );
+    const refused = await host.start({ model: null, onEvent: () => {} }).catch((err: Error) => err);
+    expect(splitDetails((refused as Error).message)).toEqual({
+      text: "Codex did not accept the settings Conduit needs for a safe chat, so the chat did not start. Check Codex's own config for approval or sandbox settings, then send again.",
+      detail: 'approvals go to "auto_review", not to you',
+    });
     expect(tokens.isValid(tokens.issued[0])).toBe(false);
     expect(clientRequests(s, 'turn/start')).toEqual([]);
+  });
+
+  it('says Codex is signed out, with how to sign in, when the settings are refused and the account has no login', async () => {
+    const s = standIn(['signed-out-at-start']);
+    const { host } = chats(s);
+    await expect(host.start({ model: null, onEvent: () => {} })).rejects.toThrow(
+      'Codex is not signed in, or its sign-in has ended. Sign in by running `codex login` in a terminal, then send the message again.',
+    );
+    expect(clientRequests(s, 'account/read')).toHaveLength(1);
+    expect(s.state().diverged).toBeNull();
   });
 
   it('ends when Codex stops', async () => {
@@ -201,7 +215,7 @@ describe('a Codex chat', () => {
     const { events, onEvent } = recorder();
     const chat = await host.start({ model: null, onEvent });
     await chat.send('SAY write a note');
-    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped.' });
+    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped working on this chat.' });
     await expect(chat.send('again')).rejects.toThrow(/ended/);
   });
 

@@ -72,12 +72,12 @@ beforeEach(() => {
 });
 
 describe("an in-app notice when an agent needs the user", () => {
-  it("shows when the asking chat is not on screen, with Once, Deny and Open chat", () => {
+  it("shows when the asking chat is not on screen, with Allow once, Deny and Open chat", () => {
     showChatTab("c2");
     render(<NeedsYouNotices />);
     ask(RUN);
     expect(toast.warning).toHaveBeenCalledWith("Check the disks needs you", expect.objectContaining({ message: "Run a command on web-01?", persistent: true }));
-    expect(shownActions().map((a) => a.label)).toEqual(["Once", "Deny", "Open chat"]);
+    expect(shownActions().map((a) => a.label)).toEqual(["Allow once", "Deny", "Open chat"]);
     shownActions()[0].onClick();
     expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q-run", choice: "once" });
     shownActions()[1].onClick();

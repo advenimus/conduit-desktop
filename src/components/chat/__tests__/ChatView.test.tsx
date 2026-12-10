@@ -13,6 +13,7 @@ vi.mock("../../../lib/electron", () => ({
   }),
 }));
 
+import { allInTranscript, inTranscript } from "./inTranscript";
 import ChatView from "../ChatView";
 import { startChatAbout, useChatStore } from "../../../stores/chatStore";
 import { useAuthStore } from "../../../stores/authStore";
@@ -58,7 +59,7 @@ describe("the chat in the Chat tab", () => {
 
     emit("chat-1", { type: "user_message", text: "Which hosts are down?" });
     emit("chat-1", { type: "text_delta", text: "None " });
-    expect(screen.getByText("Which hosts are down?")).toBeInTheDocument();
+    expect(await inTranscript("Which hosts are down?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     emit("chat-1", { type: "text_delta", text: "are down." });
     emit("chat-1", { type: "turn_ended", outcome: "done" });
@@ -81,9 +82,9 @@ describe("the chat in the Chat tab", () => {
     expect(screen.getByText("Claude is working")).toBeInTheDocument();
     expect(document.querySelector("[data-cv-chat-status]")?.getAttribute("data-cv-chat-status")).toBe("running");
     emit("chat-1", { type: "user_message", text: "Which hosts are down?" });
-    expect(screen.getAllByText("Which hosts are down?")).toHaveLength(1);
+    expect(allInTranscript("Which hosts are down?")).toHaveLength(1);
     await act(async () => sent());
-    expect(screen.getAllByText("Which hosts are down?")).toHaveLength(1);
+    expect(allInTranscript("Which hosts are down?")).toHaveLength(1);
   });
 
   it("starts a Codex chat when Codex is chosen, shown the same way", async () => {
@@ -152,7 +153,7 @@ describe("the chat in the Chat tab", () => {
   it("lets its controls wrap onto a second line instead of cutting one off, and keeps the model's label", () => {
     render(<ChatView />);
     const header = document.querySelector("[data-cv-chat-header]") as HTMLElement;
-    expect(header.className).toContain("flex-wrap");
+    expect(header.querySelector(".flex-wrap")).not.toBeNull();
     const model = header.querySelector("select[aria-label=\"Model\"]")!.parentElement as HTMLElement;
     expect(model.className).toContain("shrink-0");
     expect(model.className).toContain("min-w-28");
@@ -202,7 +203,7 @@ describe("saved chats in the Chat tab", () => {
   it("shows the newest saved chat after a restart, ended, with a turn cut short shown as stopped", async () => {
     savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "codex", events: savedEvents, skipped: 0, live: false } });
     render(<ChatView />);
-    expect(await screen.findByText("Remember APPLE")).toBeInTheDocument();
+    expect(await inTranscript("Remember APPLE")).toBeInTheDocument();
     expect(screen.getByText("Noted.")).toBeInTheDocument();
     expect(screen.getByText("Working on")).toBeInTheDocument();
     expect(status()).toBe("ended");
@@ -291,7 +292,7 @@ describe("saved chats in the Chat tab", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "fresh" }));
     emit("chat-1", { type: "user_message", text: "fresh" });
     await act(async () => answer({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents, skipped: 0, live: false } }));
-    expect(screen.getByText("fresh")).toBeInTheDocument();
+    expect(await inTranscript("fresh")).toBeInTheDocument();
     expect(screen.queryByText("Remember APPLE")).not.toBeInTheDocument();
   });
 
@@ -352,7 +353,7 @@ describe("saved chats in the Chat tab", () => {
   it("offers no Continue on a saved chat with no conversation to continue", async () => {
     savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: savedEvents, skipped: 0, live: false } });
     render(<ChatView />);
-    expect(await screen.findByText("Remember APPLE")).toBeInTheDocument();
+    expect(await inTranscript("Remember APPLE")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
   });
 
@@ -456,7 +457,7 @@ describe("a chat Conduit closed while it was working", () => {
   it("is not paused when it was not working, or has no conversation to carry on", async () => {
     savedLatest({ status: "saved", damaged: 0, chat: { chatId: SAVED_ID, provider: "claude", events: working.slice(1), skipped: 0, live: false } });
     render(<ChatView />);
-    expect(await screen.findByText("Set up the router VPN")).toBeInTheDocument();
+    expect(await inTranscript("Set up the router VPN")).toBeInTheDocument();
     expect(banner()).toBeNull();
     expect(status()).toBe("ended");
   });

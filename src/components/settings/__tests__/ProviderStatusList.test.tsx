@@ -65,6 +65,7 @@ describe("the provider status list in Settings, AI", () => {
     });
     render(<ProviderStatusList />);
     const claude = await screen.findByRole("group", { name: "Claude" });
+    expect(claude.querySelector("[data-cv-provider-state]")!.textContent).toBe("Needs an update");
     expect(within(claude).getByText("Version 2.1.300, needs 2.1.332 or newer")).toBeTruthy();
     expect(within(claude).getByText(/run `claude update`/)).toBeTruthy();
     expect(within(screen.getByRole("group", { name: "Codex" })).getByText("Version 0.180.0, newer than the tested 0.173.0")).toBeTruthy();
@@ -93,6 +94,23 @@ describe("the provider status list in Settings, AI", () => {
     const codex = await screen.findByRole("group", { name: "Codex" });
     expect(within(codex).getByText("Not signed in")).toBeTruthy();
     expect(within(codex).getByText("Sign in by running `codex login` in a terminal.")).toBeTruthy();
+  });
+
+  it("says first whether each provider works, and keeps the version and path behind Details", async () => {
+    invoke.mockResolvedValue({
+      "claude-code": status({ version: "2.1.341", judgement: "newer" }),
+      codex: { ...CODEX, signIn: { state: "signed-out" }, signInLabel: "Not signed in", help: "Sign in by running `codex login` in a terminal." },
+    });
+    render(<ProviderStatusList />);
+    const claude = await screen.findByRole("group", { name: "Claude" });
+    expect(claude.querySelector("[data-cv-provider-state]")!.textContent).toBe("Ready");
+    const details = claude.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")!.textContent).toBe("Details");
+    expect(details.textContent).toContain("Version 2.1.341, newer than the tested 2.1.335");
+    expect(details.textContent).toContain("/Users/sam/.local/bin/claude");
+    const codex = screen.getByRole("group", { name: "Codex" });
+    expect(codex.querySelector("[data-cv-provider-state]")!.textContent).toBe("Needs attention: sign in");
   });
 
   it("checks the install when it opens, and the sign-in only on request", async () => {

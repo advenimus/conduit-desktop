@@ -105,7 +105,8 @@ export function registerEngineHandlers(state: AppState): void {
 
   // Where each provider program is and its version against the tested one; with signIn, also how it
   // is signed in (that starts `claude auth status` and a short `codex app-server`, so only on request).
-  // Runs the user's programs, so only from Settings, AI, never at startup.
+  // Runs the user's programs: from Settings, AI, and, without the sign-in, from the empty chat that warns
+  // about a missing or too old program before anything is typed (`--version` only).
   ipcMain.handle('provider_status', async (_e, args?: { signIn?: boolean }) => {
     const signIn = args?.signIn === true;
     const statuses = await Promise.all(ENGINE_TYPES.map(async (type) => [type, await checkProvider(PROGRAMS[type], { signIn })] as const));

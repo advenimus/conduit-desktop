@@ -12,7 +12,7 @@ export function askerLabel(question: Question): string {
   return question.self_declared ? `${question.agent_name} (self-declared)` : question.agent_name;
 }
 
-/** Once and Deny can be answered away from the chat; an always-ask question must be read in full first. */
+/** Allow once and Deny can be answered away from the chat; an always-ask question must be read in full first. */
 export function quickAnswers(question: Question): boolean {
   return question.kind === "normal" && question.choices.includes("once") && question.choices.includes("deny");
 }

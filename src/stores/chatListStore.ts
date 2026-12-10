@@ -43,6 +43,8 @@ interface ChatListState {
   query: string;
   /** The ids of the saved chats that hold every word of the query; null while not searching. */
   matches: string[] | null;
+  /** For a match whose title does not hold the query, the words around it, by chat id. */
+  snippets: Record<string, string>;
   refresh: () => Promise<void>;
   search: (query: string) => Promise<void>;
   /**
@@ -62,6 +64,7 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
   setView: (view) => set({ view }),
   query: "",
   matches: null,
+  snippets: {},
 
   refresh: async () => {
     const asked = ++refreshes;
@@ -79,13 +82,13 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
   search: async (query) => {
     const asked = ++searches;
     if (query.trim() === "") {
-      set({ query: "", matches: null });
+      set({ query: "", matches: null, snippets: {} });
       return;
     }
     set({ query });
     try {
-      const { chatIds } = await invoke<{ chatIds: string[] }>("chat_search", { query });
-      if (asked === searches) set({ matches: chatIds });
+      const { chatIds, snippets } = await invoke<{ chatIds: string[]; snippets?: Record<string, string> }>("chat_search", { query });
+      if (asked === searches) set({ matches: chatIds, snippets: snippets ?? {} });
     } catch (err) {
       console.warn("[chat list] could not search the chats", err);
     }
