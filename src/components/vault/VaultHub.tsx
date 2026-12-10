@@ -23,7 +23,7 @@ export default function VaultHub() {
   const startupTeamIds = (startupVaultsOf(startupStatus) ?? []).flatMap((v) => (v.kind === "team" ? [v.teamVaultId] : []));
   const savedPaths = savedPathsOf(startupStatus);
   const { teamVaults, isLoading: teamLoading } = useTeamStore();
-  const { isTeamMember, authMode } = useAuthStore();
+  const { isTeamMember, authMode, user } = useAuthStore();
 
   const appIcon = useAppIcon();
   const isOffline = authMode === "cached";
@@ -138,7 +138,8 @@ export default function VaultHub() {
 
         <div className={`flex ${hasContent ? "min-h-[400px]" : ""}`}>
           <div
-            className={`flex flex-col items-center justify-center p-8 ${
+            data-cv-hub-column=""
+            className={`flex flex-col items-center justify-start p-8 ${
               hasContent ? "w-[260px] flex-shrink-0" : "w-full"
             }`}
           >
@@ -161,13 +162,29 @@ export default function VaultHub() {
                 Open Vault File
               </Button>
             </div>
+
+            <div className="mt-6 flex w-full min-w-0 flex-col items-center gap-1">
+              <Button variant="link" size="sm" icon="settings" onClick={() => document.dispatchEvent(new CustomEvent("conduit:settings"))}>
+                Settings
+              </Button>
+              {user && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="max-w-full truncate"
+                  onClick={() => document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "account" } }))}
+                >
+                  {user.email}
+                </Button>
+              )}
+            </div>
           </div>
 
           {hasContent && (
             <>
               <div className="w-px bg-divider my-6" />
 
-              <div className="flex-1 min-w-0 py-5 px-5 overflow-y-auto flex flex-col justify-center gap-5">
+              <div data-cv-hub-column="" className="flex-1 min-w-0 py-8 px-5 overflow-y-auto flex flex-col justify-start gap-5">
                 {showTeamSection && (
                   <div>
                     <SectionTitle icon="users" iconClassName="text-info">Team Vaults</SectionTitle>
@@ -254,6 +271,7 @@ export default function VaultHub() {
                             .pop()
                             ?.replace(".conduit", "") ?? vaultPath;
                         const parts = vaultPath.split(/[/\\]/);
+                        const file = parts[parts.length - 1] ?? vaultPath;
                         const dir =
                           parts.length > 1
                             ? parts.slice(0, -1).join("/")
@@ -266,7 +284,7 @@ export default function VaultHub() {
                             disabled={isLoading}
                             title={vaultPath}
                             leading={<RowTile icon="folderOpen" className="bg-well text-ink-muted" />}
-                            description={dir}
+                            description={dir ? `${file} in ${dir}` : file}
                             meta={
                               <>
                                 <PendingBadge vaultPath={vaultPath} />
