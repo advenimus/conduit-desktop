@@ -63,7 +63,6 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight" && !isLast) goTo(currentStep + 1);
       else if (e.key === "ArrowLeft" && !isFirst) goTo(currentStep - 1);
-      else if (e.key === "Escape") finish();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
@@ -104,9 +103,8 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-card-border rounded-lg">
-                      <Icon size={48} stroke={1.2} className="text-ink-faint mb-3" />
-                      <span className="text-label text-ink-faint">Animation coming soon</span>
+                    <div className="w-full h-full flex items-center justify-center">
+                      <Icon size={56} stroke={1.2} className="text-ink-faint" />
                     </div>
                   )}
                 </div>
@@ -145,8 +143,8 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
                     {step.minTier === "free"
                       ? "Included"
                       : step.minTier === "pro"
-                        ? "Pro Feature"
-                        : "Teams Feature"}
+                        ? "Pro feature"
+                        : "Team feature"}
                   </span>
                 </div>
 

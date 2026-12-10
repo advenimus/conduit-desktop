@@ -468,7 +468,7 @@ function ShowChatsButton() {
   const toggleChats = useShellStore((s) => s.toggleChats);
   return (
     <div className="cv-tabstrip-slot">
-      <IconButton icon="message" label="Show chats" data-cv-show-chats="" className="mx-1" onClick={toggleChats} />
+      <IconButton icon="list" label="Show chats" data-cv-show-chats="" className="mx-1" onClick={toggleChats} />
     </div>
   );
 }
