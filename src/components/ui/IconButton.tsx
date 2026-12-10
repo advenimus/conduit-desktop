@@ -42,6 +42,7 @@ export function IconButton({
   return (
     <button
       type={type}
+      data-cv-icon-button=""
       aria-label={label}
       title={disabled && disabledReason ? disabledReason : label}
       aria-pressed={pressed === undefined ? undefined : pressed}

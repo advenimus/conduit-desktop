@@ -13,10 +13,10 @@ interface AppearancePickersProps {
   setCustomIcon: (v: string | null) => void;
   customColor: string | null;
   setCustomColor: (v: string | null) => void;
-  /** Button texts: [default, custom]. */
-  iconLabels: readonly [string, string];
-  colorLabels: readonly [string, string];
 }
+
+const ICON_LABELS = ["Default icon", "Custom icon"] as const;
+const COLOR_LABELS = ["Default color", "Custom color"] as const;
 
 /** The Appearance row of the entry and folder forms: a preview tile, then the icon and color pickers. */
 export default function AppearancePickers({
@@ -26,8 +26,6 @@ export default function AppearancePickers({
   setCustomIcon,
   customColor,
   setCustomColor,
-  iconLabels,
-  colorLabels,
 }: AppearancePickersProps) {
   const [open, setOpen] = useState<"icon" | "color" | null>(null);
   const iconBtnRef = useRef<HTMLButtonElement>(null);
@@ -42,7 +40,7 @@ export default function AppearancePickers({
       </div>
 
       <Button ref={iconBtnRef} icon="icons" onClick={() => toggle("icon")}>
-        {customIcon ? iconLabels[1] : iconLabels[0]}
+        {customIcon ? ICON_LABELS[1] : ICON_LABELS[0]}
       </Button>
       {open === "icon" && (
         <IconPicker value={customIcon} onSelect={setCustomIcon} onClose={close} customColor={customColor} anchorRef={iconBtnRef} />
@@ -54,7 +52,7 @@ export default function AppearancePickers({
         ) : (
           <PaletteIcon size={16} className="shrink-0" />
         )}
-        {customColor ? colorLabels[1] : colorLabels[0]}
+        {customColor ? COLOR_LABELS[1] : COLOR_LABELS[0]}
       </Button>
       {open === "color" && <ColorPicker value={customColor} onSelect={setCustomColor} onClose={close} anchorRef={colorBtnRef} />}
     </div>

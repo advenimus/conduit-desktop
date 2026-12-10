@@ -12,6 +12,7 @@ import { vaultInvoke } from "../../lib/vaultInvoke";
 import { useVaultStore } from "../../stores/vaultStore";
 import { copyInMain } from "../../lib/entryLogin";
 import ConfirmDialog from "../common/ConfirmDialog";
+import { formatDateTime } from "../../lib/format";
 
 interface PasswordHistoryDialogProps {
   entryId: string;
@@ -119,7 +120,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
                 <div className="mb-2 flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-label text-ink-muted">
                     <ClockIcon size={12} compact className="text-ink-faint" />
-                    {new Date(entry.changed_at).toLocaleString()}
+                    {formatDateTime(entry.changed_at)}
                   </div>
                   <div className="flex items-center gap-0.5">
                     {entry.has_password && (
@@ -159,7 +160,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
       {restoring && (
         <ConfirmDialog
           title="Restore this password?"
-          message={`The password from ${new Date(restoring.changed_at).toLocaleString()} becomes the current password. The current one is kept in this history.`}
+          message={`The password from ${formatDateTime(restoring.changed_at)} becomes the current password. The current one is kept in this history.`}
           confirmLabel="Restore"
           onCancel={() => setRestoring(null)}
           onConfirm={() => {

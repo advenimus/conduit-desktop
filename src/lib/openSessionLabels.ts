@@ -4,7 +4,7 @@ import { vaultName } from "./startup-vault-copy";
 
 /** Who owns a session, as the list and the tab marks show it. External agents name themselves; a chat goes by its name. */
 export function openerLabel(openedBy: OpenSessionOpener): string {
-  if (openedBy.kind === "manual") return "Manual";
+  if (openedBy.kind === "manual") return "You";
   if (openedBy.kind === "chat") return openedBy.name.trim() || "New chat";
   return openedBy.name ? `${openedBy.name} (self-declared)` : "Unnamed agent";
 }

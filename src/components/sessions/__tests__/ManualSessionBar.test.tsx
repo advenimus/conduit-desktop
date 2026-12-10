@@ -34,7 +34,7 @@ beforeEach(() => {
 describe("the bar over a manual session", () => {
   it("says no chat owns it and starts a chat about its asset", () => {
     render(<ManualSessionBar sessionId="s-nas" />);
-    expect(screen.getByText("Manual session, opened by you.")).toBeInTheDocument();
+    expect(screen.getByText("Opened by you")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Start a chat about nas-01" }));
     expect(startChatAboutAsset).toHaveBeenCalledWith({ asset: { id: "e-1", name: "nas-01", type: "ssh" }, vault: { id: "lineage-1", name: "Work" } });
   });

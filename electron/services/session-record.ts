@@ -131,12 +131,13 @@ export class SessionRegistry {
   }
 }
 
-export function webSessionRecord(sessionId: string, url: string, origin: SessionOrigin, now = Date.now()): SessionRecord {
+/** A web page's session, named after the entry it was opened from, else after its host. */
+export function webSessionRecord(sessionId: string, url: string, origin: SessionOrigin, now = Date.now(), entryName: string | null = null): SessionRecord {
   let hostname = url;
   try { hostname = new URL(url).hostname; } catch { /* use raw url */ }
   return {
     session_id: sessionId,
-    name: `Web ${hostname}`,
+    name: entryName ?? `Web ${hostname}`,
     connection_type: 'web',
     host: url,
     port: null,

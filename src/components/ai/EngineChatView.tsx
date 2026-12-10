@@ -281,8 +281,8 @@ export default function EngineChatView({ showPicker, onPicked, currentEngineMode
             <PencilIcon size={12} />
             <span>
               Editing message{activeEngineType === 'claude-code'
-                ? ' \u2014 session context will reset from here'
-                : ' \u2014 conversation will restart from here'}
+                ? ': session context will reset from here'
+                : ': conversation will restart from here'}
             </span>
             <Button
               variant="link"

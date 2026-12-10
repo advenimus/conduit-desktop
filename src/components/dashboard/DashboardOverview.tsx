@@ -17,7 +17,7 @@ import WelcomeBlock from "./home/WelcomeBlock";
 import { countConnections } from "./home/entryDisplay";
 import { bumpHistoryVersion } from "./home/homeFeeds";
 import { useHomeSettings } from "./home/useHomeSettings";
-import { selectCredentialCount, selectEntries, selectFolders } from "./home/storeSelectors";
+import { selectEntries, selectFolders } from "./home/storeSelectors";
 
 /**
  * Home (docs/DASHBOARD.md 4): header, quick bar, then the cards; a hidden or empty card takes no
@@ -27,7 +27,6 @@ import { selectCredentialCount, selectEntries, selectFolders } from "./home/stor
 export default function DashboardOverview({ active = true }: { active?: boolean }) {
   const entries = useEntryStore(selectEntries);
   const folders = useEntryStore(selectFolders);
-  const credentialCount = useVaultStore(selectCredentialCount);
   const { settings, loaded } = useHomeSettings();
 
   if (entries.length === 0 && folders.length === 0) return <WelcomeBlock />;
@@ -40,7 +39,6 @@ export default function DashboardOverview({ active = true }: { active?: boolean 
       <div className="max-w-4xl w-full mx-auto p-6 space-y-6">
         <HomeHeader
           entryCount={entries.length}
-          credentialCount={credentialCount}
           folderCount={folders.length}
           onHistoryCleared={bumpHistoryVersion}
         />
@@ -62,12 +60,10 @@ export default function DashboardOverview({ active = true }: { active?: boolean 
 
 function HomeHeader({
   entryCount,
-  credentialCount,
   folderCount,
   onHistoryCleared,
 }: {
   entryCount: number;
-  credentialCount: number;
   folderCount: number;
   onHistoryCleared: () => void;
 }) {
@@ -78,9 +74,7 @@ function HomeHeader({
       <div className="min-w-0">
         <h1 className="text-title font-semibold text-ink">Welcome back{displayName ? `, ${displayName}` : ""}</h1>
         <p className="text-body text-ink-muted mt-1">
-          {entryCount} {entryCount === 1 ? "entry" : "entries"} &middot;{" "}
-          {credentialCount} {credentialCount === 1 ? "credential" : "credentials"} &middot;{" "}
-          {folderCount} {folderCount === 1 ? "folder" : "folders"}
+          {entryCount} {entryCount === 1 ? "entry" : "entries"} and {folderCount} {folderCount === 1 ? "folder" : "folders"}
         </p>
       </div>
       <CustomizeMenu onHistoryCleared={onHistoryCleared} />

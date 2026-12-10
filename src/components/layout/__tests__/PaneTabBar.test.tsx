@@ -184,16 +184,24 @@ describe("PaneTabBar tabs", () => {
   it("draws a dot for every status with today's tooltips", () => {
     const { tab } = setup();
     const dot = (id: string) => tab(id).children[3] as HTMLElement;
-    expect(dot("s-term").getAttribute("title")).toBe("connected");
+    expect(dot("s-term").getAttribute("title")).toBe("Connected");
     expect(dot("s-term").className).toContain("text-(--c-state-connected)");
-    expect(dot("s-doc").getAttribute("title")).toBe("connecting");
+    expect(dot("s-doc").getAttribute("title")).toBe("Connecting...");
     expect(dot("s-doc").className).toContain("text-(--c-state-connecting)");
     expect(dot("s-doc").className).toContain("animate-pulse");
     expect(dot("s-doc").className).toContain("motion-reduce:animate-none");
-    expect(dot("s-web").getAttribute("title")).toBe("connect ECONNREFUSED 127.0.0.1:1");
+    expect(dot("s-web").getAttribute("title")).toBe("Disconnected: connect ECONNREFUSED 127.0.0.1:1");
     expect(dot("s-web").className).toContain("text-(--c-state-error)");
     expect(dot("s-rdp").getAttribute("title")).toBe("Reconnecting...");
     for (const id of ["s-term", "s-doc", "s-web", "s-rdp"]) expect(dot(id).querySelector("svg")).not.toBeNull();
+  });
+
+  it("tells a disconnected tab from a connected one by its shape as well as its colour", () => {
+    const { tab } = setup();
+    const mark = (id: string) => tab(id).children[3] as HTMLElement;
+    expect(mark("s-web").getAttribute("data-cv-state")).toBe("disconnected");
+    expect(mark("s-term").getAttribute("data-cv-state")).toBe("connected");
+    expect(mark("s-web").innerHTML).not.toBe(mark("s-term").innerHTML);
   });
 
   it("draws no dot on Home, folder view and entry info tabs, but keeps their close button", () => {
@@ -204,10 +212,10 @@ describe("PaneTabBar tabs", () => {
       SESSIONS[0],
     ];
     const { tab } = setup({ sessions: pages, active: HOME_SESSION_ID });
-    for (const s of pages.slice(0, 3)) expect(tab(s.id).querySelector('[title="connected"]')).toBeNull();
+    for (const s of pages.slice(0, 3)) expect(tab(s.id).querySelector('[title="Connected"]')).toBeNull();
     expect(tab(folderViewSessionId("f1")).querySelector(".cv-tab-close")).not.toBeNull();
     expect(tab("dashboard::e1").querySelector(".cv-tab-close")).not.toBeNull();
-    expect(tab("s-term").querySelector('[title="connected"]')).not.toBeNull();
+    expect(tab("s-term").querySelector('[title="Connected"]')).not.toBeNull();
   });
 
   it("closes a tab from its close button without selecting it", () => {

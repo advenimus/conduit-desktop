@@ -5,6 +5,7 @@ import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
+import { useChatListStore } from "../../stores/chatListStore";
 import type { ApprovalMode, ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
@@ -17,7 +18,6 @@ import ChatWaitingBar from "./ChatWaitingBar";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
 import ChatReachChips from "./ChatReachChips";
-import ChatReachPicker from "./ChatReachPicker";
 import type { PausedVault, VaultReach } from "../../lib/chatEvents";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -69,6 +69,7 @@ function Status({ transcript, open, busy, needsYou, paused }: { transcript: Chat
 
 interface HeaderProps {
   transcript: ChatTranscript;
+  chatId: string | null;
   open: boolean;
   busy: boolean;
   needsYou: boolean;
@@ -81,12 +82,14 @@ interface HeaderProps {
   onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseProvider, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
+function Header({ transcript, chatId, open, busy, needsYou, paused, onNewChat, onChooseProvider, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
+  // The name the chat list gives it, so one chat has one name; the list has none until the first message.
+  const title = useChatListStore((s) => (chatId === null ? null : s.items.find((c) => c.chatId === chatId)?.title ?? null));
   const other = OTHER_PROVIDER[transcript.provider];
   return (
-    <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
-      <h1 className="text-body font-semibold text-ink">{open ? "Chat" : "New chat"}</h1>
+    <div data-cv-chat-header="" className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-divider px-4 py-1.5">
+      <h1 className="min-w-0 max-w-[40%] truncate text-body font-semibold text-ink" title={open && title ? title : undefined}>{open ? title ?? "Chat" : "New chat"}</h1>
       <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
       {open ? (
         <span
@@ -101,7 +104,7 @@ function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseP
         <Select
           data-cv-chat-provider-select=""
           aria-label="Provider"
-          wrapperClassName="w-fit! max-w-48"
+          wrapperClassName="w-fit! min-w-24 max-w-48 shrink-0"
           className="h-6 text-label"
           value={transcript.provider}
           onChange={(e) => onChooseProvider(e.target.value as ChatProvider)}
@@ -115,7 +118,7 @@ function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseP
       )}
       <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
       <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
-      <ChatReachChips reach={transcript.reach} editable={open && !transcript.ended} onChange={onChooseReach} />
+      <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={onChooseReach} />
       {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
       <span className="flex-1" />
       {open && transcript.messages.length > 0 && (
@@ -200,6 +203,7 @@ export default function ChatView() {
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
         transcript={transcript}
+        chatId={chatId}
         open={chatId !== null}
         busy={busy}
         needsYou={questions.length > 0}
@@ -231,10 +235,6 @@ export default function ChatView() {
                     value={transcript.provider}
                     onChange={chooseProvider}
                   />
-                  <div className="mt-2 flex flex-col items-center gap-1.5">
-                    <span className="text-meta text-ink-muted">Can reach</span>
-                    <ChatReachPicker reach={transcript.reach} onChange={(reach) => void chooseReach(reach)} />
-                  </div>
                   {!versionRefused && (
                     <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
                       Start in a terminal instead

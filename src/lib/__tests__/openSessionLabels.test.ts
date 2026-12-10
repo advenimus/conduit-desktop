@@ -6,8 +6,8 @@ const WORK: OpenVaultView = { id: "lineage-1", kind: "personal", name: null, tea
 const CLINIC: OpenVaultView = { id: "tv-1", kind: "team", name: "Birchwood Clinic", teamId: "org-1", unlocked: true, lockedReason: null };
 
 describe("openerLabel", () => {
-  it("says Manual for the user's own sessions", () => {
-    expect(openerLabel({ kind: "manual" })).toBe("Manual");
+  it("says You for the user's own sessions", () => {
+    expect(openerLabel({ kind: "manual" })).toBe("You");
   });
 
   it("marks an external agent's name as self-declared, since agents name themselves", () => {

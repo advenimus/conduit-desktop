@@ -680,10 +680,13 @@ async function vaultReach(ctx) {
   await ctx.ui.waitForText(device, 'Chat with Claude');
 
   ctx.checkEqual(await reachChips(device), ['All open vaults'], 'a new chat reaches all open vaults');
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-header] button[data-cv-chat-reach]`);
   ctx.check((await ctx.ui.bodyText(device)).includes('Includes vaults you open later'), 'New chat says all open vaults includes vaults opened later');
   await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   ctx.checkEqual(await reachChips(device), ['Work'], 'the header names the one vault the chat can reach');
+  await device.page.keyboard.press('Escape');
+  await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
   await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
   await ctx.shot(device, 'chat-reach-new-chat');
 

@@ -4,7 +4,7 @@ import { sleep } from '../lib/ui.mjs';
 export async function expandAll(d) {
   for (let i = 0; i < 6; i++) {
     const n = await d.page.evaluate(() => {
-      const closed = [...document.querySelectorAll('[data-sidebar-panel] [data-cv-tree-twistie]')].filter((t) => t.getAttribute('aria-label') === 'Expand');
+      const closed = [...document.querySelectorAll('[data-sidebar-panel] [role=treeitem][aria-expanded=false] [data-cv-tree-twistie]')];
       closed.forEach((t) => t.click());
       return closed.length;
     });

@@ -1,3 +1,4 @@
+import { shortcutLabel } from "../../../lib/shortcutLabel";
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { QUICK_SEARCH_LIMIT } from "../../../types/dashboard";
 import { useEntryStore } from "../../../stores/entryStore";
@@ -9,7 +10,6 @@ import { EntryIcon, FolderIcon, openHomeEntry, typeLabel } from "./entryDisplay"
 import { searchQuick, type QuickResult } from "./quickSearch";
 import { selectEntries, selectFolders } from "./storeSelectors";
 
-const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
 const CREATE_DISABLED_REASON = "View-only access";
 
 function openResult(result: QuickResult): void {
@@ -80,7 +80,7 @@ export default function QuickBar() {
         />
         <Button variant="primary" className="gap-2" onClick={() => document.dispatchEvent(new CustomEvent("conduit:quick-connect"))}>
           Quick Connect
-          <Kbd onFilled>{IS_MAC ? "⌘N" : "Ctrl+N"}</Kbd>
+          <Kbd onFilled>{shortcutLabel({ key: "n" })}</Kbd>
         </Button>
         <Button
           icon="plus"

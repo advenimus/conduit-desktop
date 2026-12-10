@@ -3,6 +3,7 @@ import type { CredentialType } from "../../types/credential";
 import type { EntryTabId } from "./entryDialogTabs";
 import { getTabCategories } from "./entryDialogTabs";
 import { getEntryIcon, getEntryColor } from "./entryIcons";
+import { entryTypeName } from "./EntryTypeStep";
 import { ShieldLockIcon } from "../../lib/icons";
 import { NavList, type NavEntry } from "../ui";
 
@@ -13,22 +14,11 @@ interface EntryDialogSidebarProps {
   credentialType?: CredentialType | null;
 }
 
-const TYPE_LABELS: Record<EntryType, string> = {
-  ssh: "SSH Session",
-  rdp: "RDP Session",
-  vnc: "VNC Session",
-  web: "Web Session",
-  credential: "Credential",
-  document: "Document",
-  command: "Command",
-};
-
 export default function EntryDialogSidebar({ entryType, activeTab, onTabChange, credentialType }: EntryDialogSidebarProps) {
   const isSshKey = entryType === "credential" && credentialType === "ssh_key";
-  const isGateway = entryType === "credential" && credentialType === "rd_gateway";
   const TypeIcon = isSshKey ? ShieldLockIcon : getEntryIcon(entryType, false, null, credentialType);
   const colorResult = isSshKey ? { className: "text-entry-sshkey", style: undefined } : getEntryColor(entryType, null, credentialType);
-  const label = isSshKey ? "SSH Key" : isGateway ? "RD Gateway" : TYPE_LABELS[entryType];
+  const label = entryTypeName(entryType, credentialType);
   const items: NavEntry[] = getTabCategories(entryType, credentialType).flatMap((category) => [
     { kind: "label" as const, id: `label-${category.label}`, label: category.label },
     ...category.tabs.map(({ id, label: tabLabel, icon }) => ({ id, label: tabLabel, icon })),

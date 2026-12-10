@@ -60,7 +60,7 @@ export default function EnginePicker({ onPick }: Props) {
         <div className="mb-5 text-center">
           <p className="mb-1 text-body font-semibold text-ink">Choose your AI agent</p>
           <p className="text-label text-ink-muted">
-            Conduit uses your local CLI agent. Pick which one to use — you can change this any time in Settings &gt; AI &gt; Agent.
+            Conduit uses your local CLI agent. Pick which one to use. You can change this any time in Settings &gt; AI &gt; Agent.
           </p>
         </div>
 

@@ -41,7 +41,7 @@ describe("FolderDialog", () => {
     expect(input.placeholder).toBe("My Servers");
     expect(document.activeElement).toBe(input);
     const appearance = [...panel().querySelectorAll("label")].find((l) => l.textContent === "Appearance")!;
-    expect([...appearance.parentElement!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Default", "Default"]);
+    expect([...appearance.parentElement!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Default icon", "Default color"]);
   });
 
   it("keeps today's close behavior: no Escape, no scrim click, the close button closes", () => {
