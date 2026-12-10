@@ -148,6 +148,7 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     const section = cv.pickClosest(label, scope(), S.cloudBackupSection)!;
     expect(section).toHaveAttribute("data-cv-cloud-backup-section");
     expect(cv.pickOne(scope(), S.cloudBackupBadge)?.textContent).toBe("Pro and Team");
+    expect(section.textContent).toContain("Cloud backup is part of Pro and Team. It is encrypted before upload.");
     const toggle = cv.pickOne(cv.pickClosest(label, scope(), S.toggleRow), S.toggle) as HTMLButtonElement;
     expect(toggle.disabled).toBe(true);
     expect(clickToggleInPage({ root: ROOT, label: "Cloud Backup" }, { ...cv, S })).toBe("disabled");

@@ -25,7 +25,7 @@ export async function pairPhone(ctx, relay, user, device, opts = {}) {
   await closePairDialog(device, 'Done');
   await cancelSettings(device);
   await phone.close();
-  ctx.step('paired the stand-in phone through Settings, Remotes');
+  ctx.step('paired the stand-in phone through Settings, Paired phones');
   return keptLink(phone, linked);
 }
 

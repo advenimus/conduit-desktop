@@ -45,7 +45,7 @@ async function firstRun(ctx, rec) {
     await sleep(900);
     if (i === 2 || i === total || i % 3 === 0) await rec.shot(d, 'normal', `onboarding-${i}`);
   }
-  await d.page.keyboard.press('Escape');
+  await clickText(d, 'Skip', { exact: true });
   await waitFor(async () => !(await bodyText(d)).includes('Welcome to Conduit') && !(await bodyText(d)).match(/\d+ of \d+/), { timeoutMs: 15_000, label: 'onboarding closed' });
   await sleep(1200);
   for (const size of Object.keys(SIZES)) {

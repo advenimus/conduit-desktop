@@ -4,7 +4,7 @@ import type { Settings } from "../SettingsHelpers";
 import type { RdpGlobalDefaults, RdpGlobalResolution } from "../../../types/entry";
 import { GLOBAL_RESOLUTION_OPTIONS, COLOR_DEPTH_OPTIONS, QUALITY_OPTIONS, SOUND_OPTIONS } from "../../../lib/sessionOptions";
 import { HARDCODED_RDP_DEFAULTS } from "../../../types/entry";
-import { Checkbox, FormField, Select, Slider } from "../../ui";
+import { FormField, SectionHeader, Select, SettingsRow, Slider, Switch } from "../../ui";
 import { CAPTION, HINT, SECTION_LABEL } from "../settings-styles";
 
 interface SessionRdpTabProps extends TabProps {
@@ -59,9 +59,7 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
   return (
     <div className="space-y-4">
-      <p className={HINT}>
-        Default settings for all RDP connections. Individual entries can override these.
-      </p>
+      <SectionHeader title="RDP" description="Defaults for all RDP connections. Individual entries can override these." />
 
       <FormField label="Resolution">
         <Select value={defaults.resolution} onChange={(e) => update({ resolution: e.target.value as RdpGlobalResolution })}>
@@ -73,7 +71,7 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <label htmlFor="rdp-display-scale" className={SECTION_LABEL}>Display Scale</label>
+          <label htmlFor="rdp-display-scale" className={SECTION_LABEL}>Display scale</label>
           <span className={CAPTION}>{scalePercent}%</span>
         </div>
         <Slider
@@ -92,7 +90,7 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
         </p>
       </div>
 
-      <FormField label="Color Depth">
+      <FormField label="Color depth">
         <Select value={defaults.colorDepth} onChange={(e) => update({ colorDepth: parseInt(e.target.value) as 32 | 24 | 16 | 15 })}>
           {COLOR_DEPTH_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -116,16 +114,19 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
         </Select>
       </FormField>
 
-      <div className="flex flex-col gap-3">
-        <Checkbox checked={defaults.enableHighDpi} onChange={(enableHighDpi) => update({ enableHighDpi })}>
-          High DPI (Retina)
-        </Checkbox>
-        <Checkbox checked={defaults.clipboard} onChange={(clipboard) => update({ clipboard })}>
-          Clipboard Sharing
-        </Checkbox>
-        <Checkbox checked={defaults.enableNla} onChange={(enableNla) => update({ enableNla })}>
-          NLA (Network Level Auth)
-        </Checkbox>
+      <div>
+        <SettingsRow
+          title="High DPI (Retina)"
+          toggle={<Switch checked={defaults.enableHighDpi} onChange={(enableHighDpi) => update({ enableHighDpi })} />}
+        />
+        <SettingsRow
+          title="Clipboard sharing"
+          toggle={<Switch checked={defaults.clipboard} onChange={(clipboard) => update({ clipboard })} />}
+        />
+        <SettingsRow
+          title="NLA (Network Level Authentication)"
+          toggle={<Switch checked={defaults.enableNla} onChange={(enableNla) => update({ enableNla })} />}
+        />
       </div>
     </div>
   );

@@ -43,13 +43,18 @@ export function switchSettingsTab(device, label) {
   return clickIn(device, label, SELECTORS.settingsNavButton, { scope: SETTINGS_ROOT, exact: true });
 }
 
-/** A page of status and actions (Backup, Sync, ...) with nothing to save ends in one Done button instead of Cancel and Save. */
+const DISCARD_QUESTION = 'Discard your changes?';
+
+/** A page of status and actions (Backup, Sync, ...) with nothing to save ends in one Done button instead of Cancel and Save; Cancel on edited settings asks first. */
 const footerLabels = (device) => device.page.evaluate((css) => [...document.querySelectorAll(css)].map((b) => b.textContent.trim()), `${SETTINGS_ROOT} ${SELECTORS.settingsFooterButton.hook}`);
 
 async function closeSettingsWith(device, label) {
   const labels = await footerLabels(device);
   const button = labels.includes(label) ? label : 'Done';
   await clickIn(device, button, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
+  if (button !== 'Save' && (await bodyText(device)).includes(DISCARD_QUESTION)) {
+    await clickText(device, 'Discard', { exact: true, selector: '[data-dialog-content] button' });
+  }
   await waitFor(async () => !(await settingsOpen(device)), { timeoutMs: 15_000, label: `${device.name}: Settings closed` });
 }
 

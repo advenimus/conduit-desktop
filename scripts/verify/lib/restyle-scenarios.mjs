@@ -81,10 +81,10 @@ async function signedInMode(ctx, mode, rs, { testSite }) {
   await rs.inventory(d, mode, screen('sidebar-signed-in'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'signed-in');
   await clickSelector(d, `${SIDEBAR} button[title="Sign Out"]`);
-  await waitForText(d, 'Confirm');
+  await waitForText(d, 'Sign out of Conduit?');
   await rs.shot(d, mode, '45-sidebar-sign-out-confirm');
   await rs.inventory(d, mode, screen('sidebar-sign-out-confirm'), { vaultDirs: dirs() });
-  await clickText(d, 'Cancel', { exact: true, selector: `${SIDEBAR} button` });
+  await clickText(d, 'Stay signed in', { exact: true });
 
   await startProTrial(ctx, user);
   await refreshProfile(d);

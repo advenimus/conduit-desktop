@@ -6,6 +6,7 @@ import SplitContainer from "./components/layout/SplitContainer";
 import { ChatPanel } from "./components/ai";
 import { invoke } from "./lib/electron";
 import QuickConnect from "./components/connections/QuickConnect";
+import { useDialogOpen } from "./hooks/useDialogOpen";
 import SettingsDialog, { type SettingsTab } from "./components/settings/SettingsDialog";
 import CredentialManager from "./components/vault/CredentialManager";
 import UnlockDialog from "./components/vault/UnlockDialog";
@@ -86,11 +87,15 @@ import { routeZoomKey } from "./lib/zoomKeys";
 function NotificationStack() {
   const latestToasts = useRef<SerializedToast[]>([]);
   const latestUpdate = useRef<UpdateState | null>(null);
+  const dialogOpen = useDialogOpen();
+  const dialogOpenRef = useRef(dialogOpen);
+  dialogOpenRef.current = dialogOpen;
 
   const pushCombinedState = useCallback(() => {
     const state: OverlayState = {
       toasts: latestToasts.current,
       update: latestUpdate.current,
+      dialogOpen: dialogOpenRef.current,
     };
     console.log(`[overlay:push] toasts=${state.toasts.length} update=${!!state.update}`);
     window.electron.send("overlay:push-state", state);
@@ -110,6 +115,10 @@ function NotificationStack() {
       setPushUpdateState(() => {});
     };
   }, [pushCombinedState]);
+
+  useEffect(() => {
+    pushCombinedState();
+  }, [dialogOpen, pushCombinedState]);
 
   return (
     <>
@@ -1028,6 +1037,41 @@ function App() {
       return <FullScreenSpinner text="Loading..." />;
     }
 
+    // Dialogs that need no open vault: the Hub and the main layout both host them, so Settings, About and What's New open from either.
+    const sharedDialogs = (
+      <>
+        {showSettings !== false && (
+          <SettingsDialog
+            initialTab={showSettings}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
+        {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
+        {showWhatsNew && (
+          <WhatsNewDialog
+            initialVersion={whatsNewVersion}
+            onClose={async () => {
+              setShowWhatsNew(false);
+              // Save current version as last_seen_whats_new_version
+              try {
+                const version = await invoke<string>('app_get_version');
+                const settings = await invoke<Record<string, unknown>>('settings_get');
+                await invoke('settings_save', {
+                  settings: { ...settings, last_seen_whats_new_version: version },
+                });
+              } catch {
+                // Best-effort save
+              }
+            }}
+          />
+        )}
+        {/* Feedback / Bug report dialog */}
+        {feedbackType && (
+          <FeedbackDialog type={feedbackType} onClose={() => setFeedbackType(null)} />
+        )}
+      </>
+    );
+
     // Vault Hub — full-screen landing page (stays until explicitly dismissed)
     if (showVaultHub) {
       return (
@@ -1085,6 +1129,7 @@ function App() {
             />
           )}
           <StartUnlockDialog />
+          {sharedDialogs}
           <SyncLayer />
         </div>
       );
@@ -1107,7 +1152,8 @@ function App() {
                     <IconButton
                       data-cv-ai-toggle=""
                       icon="robot"
-                      label="Toggle AI Panel"
+                      label="Agent terminal"
+                      title="Run Claude Code or Codex in a terminal"
                       pressed={showAiPanel}
                       className="mr-2"
                       onClick={() => setShowAiPanel(!showAiPanel)}
@@ -1142,14 +1188,9 @@ function App() {
         <StartupStatus />
 
         {/* Modals */}
+        {sharedDialogs}
         {showQuickConnect && (
           <QuickConnect onClose={() => setShowQuickConnect(false)} />
-        )}
-        {showSettings !== false && (
-          <SettingsDialog
-            initialTab={showSettings}
-            onClose={() => setShowSettings(false)}
-          />
         )}
         {showCredentials && (
           <CredentialManager onClose={() => setShowCredentials(false)} />
@@ -1210,25 +1251,6 @@ function App() {
           />
         )}
 
-        {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
-        {showWhatsNew && (
-          <WhatsNewDialog
-            initialVersion={whatsNewVersion}
-            onClose={async () => {
-              setShowWhatsNew(false);
-              // Save current version as last_seen_whats_new_version
-              try {
-                const version = await invoke<string>('app_get_version');
-                const settings = await invoke<Record<string, unknown>>('settings_get');
-                await invoke('settings_save', {
-                  settings: { ...settings, last_seen_whats_new_version: version },
-                });
-              } catch {
-                // Best-effort save
-              }
-            }}
-          />
-        )}
         {showPasswordGenerator && (
           <PasswordGeneratorDialog onClose={() => setShowPasswordGenerator(false)} />
         )}
@@ -1261,11 +1283,6 @@ function App() {
 
         {showChangePasswordDialog && (
           <ChangePasswordDialog onClose={() => setShowChangePasswordDialog(false)} />
-        )}
-
-        {/* Feedback / Bug report dialog */}
-        {feedbackType && (
-          <FeedbackDialog type={feedbackType} onClose={() => setFeedbackType(null)} />
         )}
 
         {/* Device setup for team vaults */}

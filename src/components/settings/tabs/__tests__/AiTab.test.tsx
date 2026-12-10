@@ -20,7 +20,7 @@ describe("AiTab", () => {
     useAiStore.setState({ engineAvailability: {} as never, checkEngineAvailability: async () => {} });
     render(<AiTab settings={{ default_engine: "claude-code", cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
     expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Chats", "External agents", "AI panel"]);
-    const order = ["Providers on this computer", "Chats", "Delete old chats", "External agents", "Allow external agents", "AI panel", "Default Engine", "Terminal Font Size"].map((t) => screen.getByText(t));
+    const order = ["Providers on this computer", "Chats", "Delete old chats", "External agents", "Allow external agents", "AI panel", "Default Engine", "Agent terminal font size"].map((t) => screen.getByText(t));
     order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   });
 

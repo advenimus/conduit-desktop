@@ -29,11 +29,15 @@ import { Button, Callout, Dialog, DialogFooter, DialogHeader } from "../ui";
 import type { ThemeChangeDetail } from "../../lib/appearance/useAppearance";
 import { mergeChangedSettings } from "./settings-merge";
 import { errorText } from "../../lib/errorText";
+import ConfirmDialog from "../common/ConfirmDialog";
 
 export type { SettingsTab } from "./SettingsHelpers";
 
 /** Today's max-w-3xl (spec 4.8, D-18). */
 const SETTINGS_WIDTH = 768;
+
+/** The body grows with the window, so a long tab shows more of itself on a tall screen. */
+const SETTINGS_BODY_HEIGHT = "h-[clamp(500px,70vh,720px)]";
 
 interface SettingsDialogProps {
   onClose: () => void;
@@ -90,6 +94,7 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
   const changed = originalSettingsRef.current !== null && JSON.stringify(settings) !== JSON.stringify(originalSettingsRef.current);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -139,6 +144,11 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
     }
     onClose();
   }, [onClose]);
+
+  const requestCancel = useCallback(() => {
+    if (changed) setConfirmDiscard(true);
+    else handleCancel();
+  }, [changed, handleCancel]);
 
   /** Immediately save the RDP display scale and reconnect active RDP sessions (used by display scale slider) */
   const handleApplyDisplayScale = useCallback(async (updatedSettings: Settings) => {
@@ -201,9 +211,9 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
   };
 
   return (
-    <Dialog open onClose={handleCancel} title="Settings" width={SETTINGS_WIDTH} layout="custom" data-cv-settings="">
+    <Dialog open onClose={requestCancel} title="Settings" width={SETTINGS_WIDTH} layout="custom" data-cv-settings="">
       <DialogHeader />
-      <div className="flex h-[500px] min-h-0 border-y border-divider">
+      <div data-cv-settings-body="" className={`flex min-h-0 border-y border-divider ${SETTINGS_BODY_HEIGHT}`}>
         <SettingsNav activeTab={activeTab} onTabChange={setActiveTab} />
         <div className="min-w-0 flex-1 overflow-y-auto p-4 text-body text-ink-secondary">
           {renderTab()}
@@ -216,12 +226,12 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
       </div>
       <DialogFooter divided>
         {FORMLESS_TABS.has(activeTab) && !changed ? (
-          <Button variant="primary" onClick={handleCancel}>
+          <Button variant="primary" onClick={requestCancel}>
             Done
           </Button>
         ) : (
           <>
-            <Button variant="secondary" onClick={handleCancel}>
+            <Button variant="secondary" onClick={requestCancel}>
               Cancel
             </Button>
             <Button variant="primary" onClick={handleSave} loading={isSaving} loadingLabel="Saving...">
@@ -230,6 +240,22 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
           </>
         )}
       </DialogFooter>
+      {confirmDiscard && (
+        <ConfirmDialog
+          title="Discard your changes?"
+          message="You changed settings here and have not saved them."
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          variant="danger"
+          layer="stacked"
+          closeOnEscape
+          onConfirm={() => {
+            setConfirmDiscard(false);
+            handleCancel();
+          }}
+          onCancel={() => setConfirmDiscard(false)}
+        />
+      )}
     </Dialog>
   );
 }

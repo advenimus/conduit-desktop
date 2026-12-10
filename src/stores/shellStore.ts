@@ -140,7 +140,11 @@ export const useShellStore = create<ShellState>((set, get) => {
     },
 
     setRightPanelWidth: (rightPanelWidth) => {
-      if (get().rightPanelWidth !== rightPanelWidth) set({ rightPanelWidth });
+      const before = get();
+      if (before.rightPanelWidth === rightPanelWidth) return;
+      // The AI panel is what takes the room, so the vault tree in use stays in front on the rail.
+      const foldedByPanel = !selectFolded(before) && selectFolded({ ...before, rightPanelWidth });
+      set({ rightPanelWidth, ...(foldedByPanel ? { railView: "vaults" as const } : {}) });
     },
 
     setMenuOpen: (menuOpen) => set({ menuOpen }),

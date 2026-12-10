@@ -2,8 +2,7 @@ import type { TabProps } from "../SettingsHelpers";
 import type { WebGlobalDefaults, WebEngineType } from "../../../types/entry";
 import { HARDCODED_WEB_DEFAULTS } from "../../../types/entry";
 import { WEB_ENGINE_OPTIONS } from "../../../lib/sessionOptions";
-import { Checkbox, FormField, Select } from "../../ui";
-import { HINT } from "../settings-styles";
+import { FormField, SectionHeader, Select, SettingsRow, Switch } from "../../ui";
 
 export default function SessionWebTab({ settings, setSettings }: TabProps) {
   const isWindows = navigator.userAgent.includes("Windows");
@@ -21,26 +20,23 @@ export default function SessionWebTab({ settings, setSettings }: TabProps) {
 
   return (
     <div className="space-y-4">
-      <p className={HINT}>
-        Default settings for all web sessions. Individual entries can override these.
-      </p>
+      <SectionHeader title="Web" description="Defaults for all web sessions. Individual entries can override these." />
 
       <div>
-        <Checkbox checked={defaults.autofillEnabled} onChange={(autofillEnabled) => update({ autofillEnabled })}>
-          Enable Autofill
-        </Checkbox>
-        <p className={`ml-[26px] mt-0.5 ${HINT}`}>
-          Show an autofill button in web sessions to fill login forms with entry credentials.
-        </p>
-      </div>
-
-      <div>
-        <Checkbox checked={defaults.ignoreCertErrors} onChange={(ignoreCertErrors) => update({ ignoreCertErrors })}>
-          Ignore Certificate Errors
-        </Checkbox>
-        <p className={`ml-[26px] mt-0.5 ${HINT}`}>
-          Trust self-signed or expired SSL certificates for all web sessions by default.
-        </p>
+        <SettingsRow
+          title="Enable autofill"
+          description="Show an autofill button in web sessions to fill login forms with entry credentials."
+          toggle={<Switch checked={defaults.autofillEnabled} onChange={(autofillEnabled) => update({ autofillEnabled })} />}
+        />
+        <SettingsRow
+          title="Ignore certificate errors"
+          description={
+            <span className="text-warning">
+              Only for sites you trust, like a lab router. Anyone on your network could read what you type.
+            </span>
+          }
+          toggle={<Switch checked={defaults.ignoreCertErrors} onChange={(ignoreCertErrors) => update({ ignoreCertErrors })} />}
+        />
       </div>
 
       {/* Browser Engine: Windows only */}

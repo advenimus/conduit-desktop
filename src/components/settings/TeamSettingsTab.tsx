@@ -81,6 +81,13 @@ export default function TeamSettingsTab() {
         </Card>
       </div>
 
+      <div>
+        <SectionHeader title="Agents" />
+        <Card>
+          <TeamAgentTrustSetting />
+        </Card>
+      </div>
+
       {/* Members */}
       <div>
         <SectionHeader title="Members" />
@@ -166,13 +173,6 @@ export default function TeamSettingsTab() {
             })()}
           </div>
         )}
-      </div>
-
-      <div>
-        <SectionHeader title="Agents" />
-        <Card>
-          <TeamAgentTrustSetting />
-        </Card>
       </div>
 
       {/* Actions */}

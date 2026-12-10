@@ -1,6 +1,6 @@
 // Plumbing of the pairing suite on the host side. Each scenario runs the real relay service
 // (lib/relay-service.mjs) against the local Appwrite. Pairing runs in the app itself: Settings,
-// Remotes, Pair a remote, with the QR code read off the screen. For the relay-only scenarios a
+// Remotes, Pair your phone, with the QR code read off the screen. For the relay-only scenarios a
 // probe opens a relay link from inside the device's main process (its own WebSocket with the
 // session header) and keeps the frames it receives, on a link the app itself does not serve.
 
@@ -160,10 +160,10 @@ async function scanQr(device) {
   return text;
 }
 
-/** Settings, Remotes, Pair a remote; returns the QR code's text as scanned off the screen. */
+/** Settings, Paired phones, Pair your phone; returns the QR code's text as scanned off the screen. */
 export async function showPairingCode(device) {
   await openSettings(device, 'remotes');
-  await clickText(device, 'Pair a remote', { exact: true });
+  await clickText(device, 'Pair your phone', { exact: true });
   await waitForPairPhase(device, 'showing');
   return scanQr(device);
 }

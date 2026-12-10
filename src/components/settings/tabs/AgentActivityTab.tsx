@@ -142,9 +142,8 @@ export default function AgentActivityTab() {
       <div>
         <h3 className={`${SECTION_LABEL} mb-1`}>Agent activity</h3>
         <p className={HINT}>
-          What AI agents did with Conduit's tools on this computer, kept for 90 days. It is stored encrypted on this
-          computer only and never synced. External agents name themselves, so their names are marked self-declared. What a
-          paired phone asked of this computer's chats is listed here too, under the phone's name.
+          What AI agents did with Conduit's tools on this computer. Kept encrypted on this computer for 90 days, never synced.
+          Programs outside Conduit name themselves, so their names are marked self-declared. Paired phones are listed too.
         </p>
       </div>
 

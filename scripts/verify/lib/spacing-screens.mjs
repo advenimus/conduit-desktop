@@ -179,7 +179,7 @@ async function panes(ctx, d, rec, env) {
   await rec.shot('split-panes-sidebar-hidden', 'Two panes, side bar hidden');
   await rec.shot('zoom-tabbars-sidebar-hidden', 'Zoom 1.5x: both tab bars, side bar hidden', { crop: tabbars });
   await setSidebar(d, 'docked');
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
+  await clickSelector(d, '[data-cv-ai-toggle]');
   await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
   await sleep(1_500);
   await rec.shot('ai-panel', 'AI panel open beside the panes');
@@ -187,7 +187,7 @@ async function panes(ctx, d, rec, env) {
   await waitForText(d, 'Codex');
   await rec.shot('ai-engine-menu', 'AI panel engine menu open');
   await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
+  await clickSelector(d, '[data-cv-ai-toggle]');
 }
 
 async function documentTab(ctx, d, rec, env) {

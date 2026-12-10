@@ -2,14 +2,13 @@ import welcomeVideo from "../../assets/onboarding/welcome.webm";
 import vaultVideo from "../../assets/onboarding/vault.webm";
 import connectionsVideo from "../../assets/onboarding/connections.webm";
 import organizeVideo from "../../assets/onboarding/organize.webm";
-import aiAssistantVideo from "../../assets/onboarding/ai-assistant.webm";
 import mcpToolsVideo from "../../assets/onboarding/mcp-tools.webm";
 import cloudSyncVideo from "../../assets/onboarding/cloud-sync.webm";
 import teamVaultsVideo from "../../assets/onboarding/team-vaults.webm";
 import permissionsVideo from "../../assets/onboarding/permissions.webm";
 import auditTrailVideo from "../../assets/onboarding/audit-trail.webm";
 import {
-  DevicesIcon, HistoryIcon, LockIcon, PlugIcon, RobotIcon, RocketIcon, ShieldLockIcon, StarFilledIcon, TerminalIcon, UsersIcon,
+  DeviceMobileIcon, DevicesIcon, HistoryIcon, LockIcon, MessageIcon, PlugIcon, RocketIcon, ShieldLockIcon, StarFilledIcon, TerminalIcon, UsersIcon,
 } from "../../lib/icons";
 import type { IconComponent } from "../../lib/icons";
 
@@ -28,7 +27,7 @@ export interface OnboardingStep {
 const TIER_ORDER: Record<TierLevel, number> = { free: 0, pro: 1, teams: 2 };
 
 const allSteps: OnboardingStep[] = [
-  // Free tier (5 steps)
+  // Free tier
   {
     id: "welcome",
     title: "Welcome to Conduit",
@@ -37,7 +36,7 @@ const allSteps: OnboardingStep[] = [
     details: [
       "Manage SSH, RDP, VNC, and web sessions in one place",
       "Zero-knowledge encryption keeps your data safe",
-      "Cross-platform support for macOS and Windows",
+      "Works on macOS, Windows and Linux",
       "Built-in tools like password and SSH key generators",
     ],
     icon: RocketIcon,
@@ -100,27 +99,53 @@ const allSteps: OnboardingStep[] = [
       "External AI agents execute commands on your connections",
       "Read screens, navigate RDP sessions, and transfer files",
       "Approval flow for sensitive actions, so you stay in control",
-      "Unix socket protocol for secure local communication",
+      "Programs outside Conduit stay off until you turn on Allow external agents in Settings, AI",
     ],
     icon: TerminalIcon,
     video: mcpToolsVideo,
     minTier: "free",
   },
 
-  // Pro tier (2 additional)
   {
-    id: "ai-assistant",
-    title: "AI Assistant",
+    id: "chats",
+    title: "Chats and approvals",
     description:
-      "Chat with an AI that understands your connections. Ask questions, run commands, and get context-aware help.",
+      "Talk to your own Claude Code or Codex in the Chat tab. It works with your vaults, and you decide what it may do.",
     details: [
-      "Context-aware: the AI sees your active session and connection details",
-      "Ask questions like \"what services are running on this server?\"",
-      "Get command suggestions and troubleshooting help in real-time",
-      "Multiple AI engine support with configurable providers",
+      "Ask: every action asks you first",
+      "Ask for changes: looking is free, changes ask you",
+      "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
+      "Every chat is saved, encrypted, on this computer",
     ],
-    icon: RobotIcon,
-    video: aiAssistantVideo,
+    icon: MessageIcon,
+    minTier: "free",
+  },
+  {
+    id: "trusted-vaults",
+    title: "Trusted vaults",
+    description:
+      "Choose a vault agents may keep using while the window is closed or the screen is locked. Every other vault still locks.",
+    details: [
+      "Trust a vault from its row in the Vaults panel",
+      "Signing out, or locking the vault yourself, ends the trust",
+      "It also ends on its own if no agent uses the vault for 30 days",
+    ],
+    icon: ShieldLockIcon,
+    minTier: "free",
+  },
+
+  // Pro tier
+  {
+    id: "your-phone",
+    title: "Your phone",
+    description:
+      "Pair your iPhone or iPad with a code, then read your chats and answer your agent from anywhere.",
+    details: [
+      "Pair in Settings, Paired phones, and scan the code in Conduit on your phone",
+      "Answer an agent's question from the phone, with Face ID for actions that always ask",
+      "The phone never sees your passwords and cannot take over a session",
+    ],
+    icon: DeviceMobileIcon,
     minTier: "pro",
   },
   {

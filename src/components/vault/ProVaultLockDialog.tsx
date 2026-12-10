@@ -28,7 +28,7 @@ function formatLockTime(iso: string): string {
 }
 
 /**
- * Shown when someone without the Teams plan opens a team vault that another person has open.
+ * Shown when someone without the Team plan opens a team vault that another person has open.
  * Personal vaults use the take-over dialog instead (components/sync/TakeoverDialog).
  */
 export default function ProVaultLockDialog({
@@ -55,7 +55,7 @@ export default function ProVaultLockDialog({
           <DialogHeader />
           <div className="px-4 space-y-4 text-body">
             <p className="text-ink-secondary">
-              Another person has this team vault open. Without the Teams plan, one person can use it at a time.
+              Another person has this team vault open. Without the Team plan, one person can use it at a time.
             </p>
 
             <div className="p-3 rounded-md bg-well border border-card-border space-y-1">
@@ -79,7 +79,7 @@ export default function ProVaultLockDialog({
         </div>
 
         <div className="w-[220px] bg-well border-l border-divider p-6 flex flex-col justify-center">
-          <span className="text-meta font-semibold text-ink-muted mb-4">Teams Plan</span>
+          <span className="text-meta font-semibold text-ink-muted mb-4">Team plan</span>
 
           <ul className="space-y-2.5 mb-5">
             {["Everyone on the team at once", "Shared team vaults", "Audit log"].map((benefit) => (
@@ -91,7 +91,7 @@ export default function ProVaultLockDialog({
           </ul>
 
           <Button variant="primary" icon="users" fullWidth onClick={onUpgrade}>
-            Upgrade to Teams
+            Upgrade to Team
           </Button>
         </div>
       </div>

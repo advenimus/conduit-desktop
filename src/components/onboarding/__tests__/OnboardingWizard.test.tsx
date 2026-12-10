@@ -114,3 +114,46 @@ describe("OnboardingWizard", () => {
     expect(label.className).not.toContain("uppercase");
   });
 });
+
+describe("OnboardingWizard for 0.19", () => {
+  const ids = (tier: "free" | "pro" | "teams") => getStepsForTier(tier).map((s) => s.id);
+  const text = (tier: "free" | "pro" | "teams") => getStepsForTier(tier).flatMap((s) => [s.title, s.description, ...s.details]).join("\n");
+
+  it("teaches chats and approvals and trusted vaults to everyone, and the phone to Pro and up", () => {
+    expect(ids("free")).toEqual(expect.arrayContaining(["chats", "trusted-vaults"]));
+    expect(ids("free")).not.toContain("your-phone");
+    expect(ids("pro")).toContain("your-phone");
+  });
+
+  it("no longer sells the old context-aware AI assistant, or talks about a socket protocol", () => {
+    expect(ids("teams")).not.toContain("ai-assistant");
+    expect(text("teams")).not.toMatch(/socket|Context-aware|Multiple AI engine/i);
+  });
+
+  it("names the three approval modes", () => {
+    const chats = getStepsForTier("free").find((s) => s.id === "chats")!;
+    expect(chats.details.join(" ")).toMatch(/Ask:.*Ask for changes:.*Full auto:/);
+  });
+
+  it("names Linux in the welcome step", () => {
+    expect(text("teams")).toMatch(/macOS, Windows and Linux/);
+  });
+
+  it("shows no 'coming soon' placeholder for a step without a video", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    for (let i = 0; i < freeSteps.findIndex((s) => s.id === "chats"); i++) {
+      fireEvent.click(button("Next"));
+      advance();
+    }
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Chats and approvals");
+    expect(screen.queryByText(/coming soon/i)).toBeNull();
+  });
+
+  it("does not end the tour when Escape is pressed", () => {
+    const onComplete = vi.fn();
+    render(<OnboardingWizard onComplete={onComplete} />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(invoke).not.toHaveBeenCalledWith("settings_save", expect.anything());
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+});

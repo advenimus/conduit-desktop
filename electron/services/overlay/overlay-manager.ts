@@ -22,6 +22,7 @@ interface OverlayState {
     progress: number;
     body?: string | null;
   } | null;
+  dialogOpen?: boolean;
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -33,6 +34,8 @@ const isMac = process.platform === 'darwin';
 const OVERLAY_WIDTH = 400;
 const OVERLAY_HEIGHT = 500;
 const OVERLAY_PADDING = 16;
+/** The toast stack sits above the side panel's footer rows, so the Settings button stays reachable. */
+const OVERLAY_FOOTER_CLEARANCE = 48;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type IpcHandler = (...args: any[]) => void;
@@ -154,8 +157,10 @@ export class OverlayManager {
   private computeOverlayBounds(): { x: number; y: number; width: number; height: number } {
     const contentBounds = this.mainWindow.getContentBounds();
     if (this.placement === 'cover') return contentBounds;
-    const x = contentBounds.x + contentBounds.width - OVERLAY_WIDTH - OVERLAY_PADDING;
-    const y = contentBounds.y + contentBounds.height - OVERLAY_HEIGHT - OVERLAY_PADDING;
+    const x = this.lastState.dialogOpen
+      ? contentBounds.x + OVERLAY_PADDING
+      : contentBounds.x + contentBounds.width - OVERLAY_WIDTH - OVERLAY_PADDING;
+    const y = contentBounds.y + contentBounds.height - OVERLAY_HEIGHT - OVERLAY_PADDING - OVERLAY_FOOTER_CLEARANCE;
     return { x, y, width: OVERLAY_WIDTH, height: OVERLAY_HEIGHT };
   }
 
@@ -271,6 +276,7 @@ export class OverlayManager {
 
     if (hasContent) {
       this.ensureOverlayWindow();
+      this.syncPosition();
       if (this.windowReady) {
         this.showOverlay();
       }

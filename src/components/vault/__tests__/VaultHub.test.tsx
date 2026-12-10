@@ -279,3 +279,14 @@ describe("VaultHub startup vault marks (docs/AUTO_UNLOCK.md 2.6)", () => {
     expect(invoke.mock.calls.some((c) => c[0] === "startup_vault_set")).toBe(false);
   });
 });
+
+describe("VaultHub team upsell", () => {
+  it("calls the plan Team, matching the plan's own name, for a signed-in non-member", async () => {
+    useAuthStore.setState({ authMode: "authenticated", isTeamMember: false });
+    render(<VaultHub />);
+    await nextTask();
+    expect(screen.getByText("Team plan")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Upgrade to Team/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Teams/)).toBeNull();
+  });
+});

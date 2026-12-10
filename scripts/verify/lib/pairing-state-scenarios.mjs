@@ -3,10 +3,9 @@
 // Free account that tries to pair.
 
 import { connectStandInRemote, relayAnswer } from './pairing-remote.mjs';
-import { HOST_VAULT_PASSWORD, launchHost, pairingFiles, pairingRow, relayHealth, startScenarioRelay, waitForPairPhase } from './pairing-flows.mjs';
+import { HOST_VAULT_PASSWORD, launchHost, pairingFiles, pairingRow, relayHealth, startScenarioRelay } from './pairing-flows.mjs';
 import { openSession, pairPhone } from './pairing-chat-scenarios.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
-import { clickText } from './ui.mjs';
 import { openSettings } from './settings-flows.mjs';
 import { userJwt } from './backend.mjs';
 
@@ -112,13 +111,22 @@ export async function freePlanCannotPair(ctx) {
   const user = await ctx.createUser('free');
   const device = await launchHost(ctx, 'pa43', relay, user);
   await openSettings(device, 'remotes');
-  await clickText(device, 'Pair a remote', { exact: true });
-  const shown = await waitForPairPhase(device, 'failed');
-  ctx.check(shown.text.includes('Pairing a phone is part of Pro and Team.'), `the dialog says pairing is part of Pro and Team: ${JSON.stringify(shown.text)}`);
-  ctx.check(!/https?:|buy|\$/i.test(shown.text), 'the dialog shows no link, price or buy wording');
-  ctx.check(!shown.text.includes('Start again'), 'the dialog offers no Start again, which cannot change the plan');
+  const plan = await device.page.evaluate(() => {
+    const button = [...document.querySelectorAll('[data-cv-settings] button')].find((b) => b.textContent?.trim() === 'Pair your phone');
+    return {
+      badge: document.querySelector('[data-cv-settings] [data-cv-plan-badge]')?.textContent ?? null,
+      disabled: button?.disabled ?? null,
+      text: document.querySelector('[data-cv-settings]')?.innerText ?? '',
+    };
+  });
+  ctx.checkEqual([plan.badge, plan.disabled], ['Pro and Team', true], 'the Paired phones tab carries the plan pill and its button is off');
+  ctx.check(plan.text.includes('Pairing a phone is part of Pro and Team.'), `the tab says pairing is part of Pro and Team: ${JSON.stringify(plan.text)}`);
+  ctx.check(!/https?:|buy|upgrade|\$/i.test(plan.text.split('Pairing a phone is part of')[1] ?? ''), 'the plan note shows no link, price or buy wording');
+  const refused = await ctx.ui.invoke(device, 'pairing_start');
+  ctx.checkEqual([refused.phase, refused.reason], ['failed', 'plan'], 'the host itself refuses to pair on Free');
+  ctx.check(refused.message.includes('Pairing a phone is part of Pro and Team.'), `the refusal says pairing is part of Pro and Team: ${JSON.stringify(refused.message)}`);
   ctx.checkEqual(await ctx.rows('pairings', { user_id: user.id }), [], 'no pairing was recorded');
   ctx.checkEqual(pairingFiles(device).map((f) => f.name).filter((name) => name !== HOST_ID_FILE), [], 'the host kept no link keys, only its own host id');
   await ctx.shot(device, 'free-plan-pair');
-  ctx.step('on Free the host refuses to pair and says pairing is part of Pro and Team');
+  ctx.step('on Free the tab is badged and its button off, and the host refuses to pair');
 }

@@ -195,7 +195,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
 
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <label htmlFor="ai-terminal-font-size" className={SECTION_LABEL}>Terminal Font Size</label>
+          <label htmlFor="ai-terminal-font-size" className={SECTION_LABEL}>Agent terminal font size</label>
           <span className={CAPTION}>{settings.cli_font_size}px</span>
         </div>
         <Slider

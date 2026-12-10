@@ -85,6 +85,15 @@ export const toast = {
 };
 
 const MAX_VISIBLE = 5;
+const DEFAULT_DURATION_MS = 5000;
+/** A toast that waited out an absence stays at least this long after the window comes back. */
+const MIN_SHOWN_AFTER_RETURN_MS = 2000;
+
+interface DismissClock {
+  remaining: number;
+  /** When the running timer started; null while paused. */
+  startedAt: number | null;
+}
 
 /** Serialize toasts for IPC to the overlay window */
 function serializeToasts(toasts: ToastItem[]): SerializedToast[] {
@@ -129,6 +138,8 @@ export function setPushOverlayState(fn: (toasts: SerializedToast[]) => void): vo
 export function ToastController() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const clocksRef = useRef<Map<string, DismissClock>>(new Map());
+  const inFrontRef = useRef(true);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -145,6 +156,7 @@ export function ToastController() {
       clearTimeout(existing);
       timersRef.current.delete(id);
     }
+    clocksRef.current.delete(id);
 
     // Start exit animation
     setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)));
@@ -169,6 +181,46 @@ export function ToastController() {
     timersRef.current.set(`anim:${id}`, animTimer);
   }, []);
 
+  // The window's own focus decides: a toast raised while the user is in another app waits for them.
+  const startClock = useCallback((id: string, ms: number) => {
+    if (!inFrontRef.current) {
+      clocksRef.current.set(id, { remaining: ms, startedAt: null });
+      return;
+    }
+    clocksRef.current.set(id, { remaining: ms, startedAt: Date.now() });
+    timersRef.current.set(id, setTimeout(() => {
+      timersRef.current.delete(id);
+      dismiss(id);
+    }, ms));
+  }, [dismiss]);
+
+  useEffect(() => {
+    const away = () => {
+      inFrontRef.current = false;
+      const now = Date.now();
+      for (const [id, clock] of clocksRef.current) {
+        if (clock.startedAt === null) continue;
+        clearTimeout(timersRef.current.get(id));
+        timersRef.current.delete(id);
+        clock.remaining = Math.max(0, clock.remaining - (now - clock.startedAt));
+        clock.startedAt = null;
+      }
+    };
+    const back = () => {
+      inFrontRef.current = true;
+      for (const [id, clock] of [...clocksRef.current]) {
+        if (clock.startedAt !== null) continue;
+        startClock(id, Math.max(clock.remaining, MIN_SHOWN_AFTER_RETURN_MS));
+      }
+    };
+    window.addEventListener("blur", away);
+    window.addEventListener("focus", back);
+    return () => {
+      window.removeEventListener("blur", away);
+      window.removeEventListener("focus", back);
+    };
+  }, [startClock]);
+
   const add = useCallback((input: ToastInput): string => {
     const id = crypto.randomUUID();
     const { duration, ...rest } = input;
@@ -192,16 +244,11 @@ export function ToastController() {
     }
 
     if (!input.persistent) {
-      const ms = duration ?? 5000;
-      const timer = setTimeout(() => {
-        timersRef.current.delete(id);
-        dismiss(id);
-      }, ms);
-      timersRef.current.set(id, timer);
+      startClock(id, duration ?? DEFAULT_DURATION_MS);
     }
 
     return id;
-  }, [dismiss]);
+  }, [dismiss, startClock]);
 
   const update = useCallback((id: string, partial: Partial<Pick<ToastItem, "title" | "message" | "progress" | "actions">>) => {
     setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, ...partial } : t)));

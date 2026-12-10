@@ -28,6 +28,7 @@ describe("OverlayToast", () => {
     expect(card.className).toContain("bg-overlay");
     expect(card.className).toContain("border-overlay-border");
     expect(card.className).toContain("shadow-overlay");
+    expect(card.className).toContain("ring-black/10");
     expect(card.className).not.toMatch(/border-l-/);
     const icon = card.querySelector("svg") as SVGElement;
     expect(icon.getAttribute("class")).toContain(color);

@@ -42,7 +42,7 @@ function world({ inFront = false } = {}) {
 }
 
 describe('desktop notifications for waiting questions', () => {
-  it('offers Once, Deny and Open chat on a normal question', () => {
+  it('offers Allow once, Deny and Open chat on a normal question', () => {
     const { notifier, shown } = world();
     notifier.asked(question());
     expect(shown.map((n) => n.spec)).toEqual([{
@@ -62,7 +62,7 @@ describe('desktop notifications for waiting questions', () => {
     }]);
   });
 
-  it('answers the question with Once or Deny from the notification', () => {
+  it('answers the question with Allow once or Deny from the notification', () => {
     const { notifier, shown, answers } = world();
     notifier.asked(question());
     notifier.asked(question({ request_id: 'q2' }));

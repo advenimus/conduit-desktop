@@ -85,7 +85,7 @@ describe("App main layout and banners", () => {
   it("starts with the 2px accent line on bg-accent", async () => {
     stubElectron("local", { replies: OPEN_VAULT });
     renderApp();
-    await screen.findByTitle("Toggle AI Panel");
+    await screen.findByLabelText("Agent terminal");
     const line = document.querySelector("[data-cv-accent-line]") as HTMLElement;
     expect(line).not.toBeNull();
     expect(line.className).toContain("h-[2px]");
@@ -96,10 +96,11 @@ describe("App main layout and banners", () => {
   it("renders the AI toggle as a pressed-state IconButton that opens the panel", async () => {
     stubElectron("local", { replies: OPEN_VAULT });
     renderApp();
-    const toggle = await screen.findByTitle("Toggle AI Panel");
+    const toggle = await screen.findByLabelText("Agent terminal");
     expect(toggle.tagName).toBe("BUTTON");
     expect(toggle.hasAttribute("data-cv-ai-toggle")).toBe(true);
-    expect(toggle.getAttribute("aria-label")).toBe("Toggle AI Panel");
+    expect(toggle.getAttribute("aria-label")).toBe("Agent terminal");
+    expect(toggle.title).toBe("Run Claude Code or Codex in a terminal");
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
 
     const panel = document.querySelector("[data-cv-ai-panel]") as HTMLElement;
@@ -118,7 +119,7 @@ describe("App main layout and banners", () => {
   it("shows the centered offline banner without role=status and with its Reconnect button in cached mode", async () => {
     stubElectron("cached", { replies: OPEN_VAULT });
     renderApp();
-    await screen.findByTitle("Toggle AI Panel");
+    await screen.findByLabelText("Agent terminal");
     const text = screen.getByText("Working offline. Using cached features.");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
@@ -135,5 +136,46 @@ describe("App main layout and banners", () => {
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
+  });
+});
+
+describe("App on the Vault Hub", () => {
+  async function renderHub(): Promise<void> {
+    stubElectron("local", { replies: { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [] } });
+    renderApp();
+    await screen.findByRole("button", { name: "New Vault" });
+  }
+
+  it("opens Settings from the conduit:settings event", async () => {
+    await renderHub();
+    document.dispatchEvent(new CustomEvent("conduit:settings"));
+    await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
+  });
+
+  it("opens Settings on the AI tab from the external agents notice event", async () => {
+    await renderHub();
+    document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "ai/agent" } }));
+    await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
+  });
+
+  it("tells the toast overlay a dialog is open, so the stack moves off the dialog's footer buttons", async () => {
+    await renderHub();
+    const pushes = () => (window.electron.send as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([c]) => c === "overlay:push-state").map(([, s]) => (s as { dialogOpen?: boolean }).dialogOpen);
+    document.dispatchEvent(new CustomEvent("conduit:settings"));
+    await waitFor(() => expect(pushes()[pushes().length - 1]).toBe(true));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(pushes()[pushes().length - 1]).toBe(false));
+  });
+
+  it("opens What's New and About", async () => {
+    await renderHub();
+    document.dispatchEvent(new CustomEvent("conduit:whats-new"));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /what.s new/i })).toBeInTheDocument());
+  });
+
+  it("opens Settings from the Hub's own Settings button", async () => {
+    await renderHub();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
   });
 });

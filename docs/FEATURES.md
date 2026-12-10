@@ -561,11 +561,11 @@ bring their own agent subscription.
 - Terminal chats are not saved by Conduit and cannot be rewound
 
 ### Phones as Remotes (pairing)
-- Settings, Remotes, **Pair a remote** shows a QR code that is good for five minutes. Conduit on the phone, signed in to the same account, scans it
+- Settings, Paired phones, **Pair your phone** shows a QR code that is good for five minutes. Conduit on the phone, signed in to the same account, scans it
 - Both sides then show the same 6-digit code. The user confirms it on the phone and on the computer; "They differ" on either side stops the pairing and nothing is kept
 - Each pairing makes fresh keys for that link alone (never the account's shared key). The computer keeps them sealed by the system key store, outside every vault, so the link works while vaults are locked. On a computer whose key store does not protect secrets, pairing is refused and the user is told why
 - The pairing is recorded on the account (`pairings`), so a phone can later be removed from any signed-in device. A paired phone does not use a device slot
-- Pairing is part of Pro and Team. On Free, Pair a remote says so in plain words with only Close: no link, price or Start again (the same for a signed-out account or a key store that cannot keep secrets, which starting again cannot change). The link runs through the relay (`docs/RELAY.md`) with end-to-end encryption; the protocol and its test vectors are in `docs/PAIRING.md`
+- Pairing is part of Pro and Team. On Free, the Paired phones tab shows the same "Pro and Team" pill as Cloud Backup, its Pair your phone button is off, and one line says "Pairing a phone is part of Pro and Team." with no link, price or buy button. If the dialog is still reached (a plan that changed while the app was open), it says so in plain words with only Close; the same for a signed-out account or a key store that cannot keep secrets, which starting again cannot change. The link runs through the relay (`docs/RELAY.md`) with end-to-end encryption; the protocol and its test vectors are in `docs/PAIRING.md`
 - While signed in, the computer keeps the link to each phone paired to that account open by itself, and comes back after the relay drops. Over it a paired phone lists the computer's chats (with what each is doing and the questions waiting), reads a chat a page at a time, watches it as it goes, sends a message (continuing a saved chat that is not open), and starts a new chat with its approval mode and the vaults it reaches (`docs/REMOTE_LINK.md`)
 - A phone goes through the same rules as the user at the computer: a new chat is checked as New chat checks it, and the agent's actions are asked about, refused or allowed by the chat's mode, the always-ask actions, the secret rule and the vault reach as usual. The phone sees chats as they are saved, scrubbed of secret values, never a password. It cannot take over a session or change a schedule over this link
 - A paired phone answers the questions agents ask: a normal question with one tap (Once, This asset in this chat where offered, or Deny with a note), an always-ask question only with a signature from a key the phone made in its Secure Enclave at pairing, which signs only after Face ID, Touch ID or the passcode; the computer checks the signature against the key it kept for that phone and that exact offer. A phone paired before these keys is asked to pair again to allow an always-ask question (its other answers still work). Each answer is bound to the question, the exact call and an offer that expires (10 minutes, 2 for always-ask); the computer checks all three and then answers through the same path as its own window, so the first answer from any screen or device wins and a late one is told "Already answered". A reveal allowed from the phone goes to the agent, never to the phone
@@ -575,7 +575,7 @@ bring their own agent subscription.
 - Each request from a phone is in Settings, Agent activity under the phone's name, marked "paired phone", and an answered question with its choice ("Allowed once", "Denied by you")
 - The computer tells its phones its state: when a vault trusted on it is locked (after a restart, until someone unlocks it there) it says it needs an unlock and which vaults, refuses a new chat from the phone until then, and tells open sessions as soon as a vault opens or locks. A phone paired to several computers asks each for a short summary (its state and every question waiting) to show one Needs you section across them. The relay tells a phone that joins while its computer is away when it last saw that computer, from memory only (`docs/REMOTE_LINK.md`, Host states)
 - When the account's plan no longer includes pairing, the computer stops serving its phones too (it checks the plan at most once a minute, and the plan it last read when offline): every request is answered "plan needed" so the phone can show its plan sheet, and watches end. Pairings are kept and work again on renewal
-- Settings, Remotes lists every phone paired to the account: those of this computer first, then "On your other computers" with the computer's name, each with when it was paired and when it was last used ("Last used within the hour", in hours, days, or the date; noted at most once an hour, never per message)
+- Settings, Paired phones lists every phone paired to the account: those of this computer first, then "On your other computers" with the computer's name, each with when it was paired and when it was last used ("Last used within the hour", in hours, days, or the date; noted at most once an hour, never per message)
 - **Remove** on any row, after a confirm, removes the phone from this computer or from another computer of the account. It loses access at once: the server ends the pairing and records when and from which device, the relay closes the phone's open link and refuses it from then on, and the host drops the link and its sealed keys. A host that was off when its phone was removed drops it before it ever opens the link again
 - Pushes to a paired phone, through the server: "Your agent needs you" when a question starts waiting, "Your agent replied" when a turn ends after a message the phone sent, "Your agent is done" when a scheduled run's turn ends. Only these three texts are ever shown; a push names no host, chat or work, only ids. Once a question is answered anywhere its notification is replaced quietly (or taken away where the phone's build may filter). The phone picks which of the three it wants (Settings, Chat notifications). Press and hold on a question's notification fetches it afresh from its computer, through the relay with a credential for that one pairing (never the account's session), and shows it, or "Already answered". Under it a normal question offers Allow once, Deny and Open chat (the phone unlocks first for Once and Deny, and the app answers on its own link), an always-ask question only Open chat; a tap opens its chat (`docs/REMOTE_LINK.md`, Pushes to the phone)
 
@@ -587,7 +587,7 @@ bring their own agent subscription.
 - Configurable terminal font size
 - Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code and Codex read as a new line)
 - Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) open in the default app, with folders opening in Finder or Explorer. Scripts and apps (`.app`, `.sh`, `.command`, `.exe` and similar) are revealed in the file manager instead of run. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
-- Cmd/Ctrl + and - change the font size of just the focused agent pane (8 to 32 pt) and Cmd/Ctrl+0 returns it to the Terminal Font Size setting; the size survives an engine switch in that pane. With focus outside the agent panes the keys zoom the whole app as before (dev builds only, the zoom items live in the dev View menu)
+- Cmd/Ctrl + and - change the font size of just the focused agent pane (8 to 32 pt) and Cmd/Ctrl+0 returns it to the Agent terminal font size setting (Settings, AI); the size survives an engine switch in that pane. With focus outside the agent panes the keys zoom the whole app as before (dev builds only, the zoom items live in the dev View menu)
 - MCP tool access: the agent connects to Conduit via the MCP server. Settings > AI includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
 - Managed agent directories get a project MCP config pointing at the running build's socket: `.mcp.json` for both Claude Code and Codex, plus `.codex/config.toml` for Codex (Codex loads it once the folder is trusted, and it overrides any global `conduit` entry)
 
@@ -636,7 +636,7 @@ bring their own agent subscription.
   - Entry tree: inline banner when connection limit reached with upgrade CTA
   - Context menu: "Upgrade to Access" on locked entries opens pricing page (replaces toast)
   - Vault Hub: split-card Team Vaults upgrade section for signed-in non-team members
-  - Vault switcher: compact "Upgrade to Teams" row for non-team members
+  - Vault switcher: compact "Upgrade to Team" row for non-team members
   - Pro vault lock dialog: split layout with benefits column alongside lock info
   - All prompts hidden in local mode and for team members
   - Free → Pro CTAs open `/pricing`; Pro → Team CTAs open `/account`
@@ -913,17 +913,18 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Onboarding
 - Tier-aware onboarding wizard for first-time authenticated users
-- Free tier: 5 steps (Welcome, Vault, Connections, Organization, MCP Tools)
-- Pro tier: 7 steps (adds AI Assistant, Multi-Device Sync)
-- Teams tier: 10 steps (adds Team Vaults, Permissions, Audit Trail)
-- Full-screen wizard with GIF placeholder areas, dot indicators, prev/next navigation
-- Skip option available at any point
+- Free tier: 7 steps (Welcome, Vault, Connections, Organization, MCP Tools, Chats and approvals, Trusted vaults)
+- Pro tier: 9 steps (adds Your phone, Multi-Device Sync)
+- Team tier: 12 steps (adds Team Vaults, Permissions, Audit Trail)
+- Full-screen wizard with a video or a quiet icon per step, dot indicators, prev/next navigation
+- Skip ends it at any point; Escape does nothing, so a stray key never ends the tour
 - Existing users see onboarding already completed (settings migration)
 - Replayable via "Getting Started" button in Help dialog
 
 ### Window Layout
 - **Three panes**: chats on the left, the open sessions and their tabs in the middle, vaults on the right. An account with no chats sees "No chats yet" in the chat list
-- **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. They unfold again when the window grows
+- **Agent terminal**: the robot button at the end of the tab strip is named "Agent terminal" (tooltip "Run Claude Code or Codex in a terminal"). It runs the real program in a pane; chats with approvals are the Chat tab
+- **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. When opening the agent terminal causes the fold, the rail shows Vaults first. They unfold again when the window grows
 - **Hide and show**: Hide chats and Hide vaults sit in each pane's header, and the rail's own button hides both. Show chats then sits at the start of the first tab bar and Show vaults at the end. Cmd+B / Ctrl+B shows or hides vaults (in the rail it first switches to vaults)
 - **Vault panel width**: drag the vault panel's edge (or the rail's) wider or narrower, from 240px up to 560px, never squeezing the sessions below 480px
   - The width, which panes are open and the rail's choice are remembered across restarts
@@ -1195,3 +1196,12 @@ macOS 15+ gates LAN access behind a privacy permission that is only evaluated wh
 - **Unique identity per build**: packaged Conduit and the npm Electron.app used in dev each get their own bundle id and a rewritten Mach-O `LC_UUID`, so they do not collide with stock Electron or with each other. Dev stamping runs from `postinstall` / `npm run stamp:electron` and signs the main executable with an Apple Development identity when one is in the keychain
 - Interface names are read from the system, never hardcoded; tunnel interfaces (VPN/utun) are excluded from the "is there a LAN" check
 - No-ops entirely on Windows and Linux
+
+### Shell and Settings polish (0.19)
+- **Vault Hub**: Settings, About, What's New and Feedback open from the Hub as well as from the main layout; the Hub's own Settings button opens it too
+- **Settings dialog**: the body is 70 percent of the window height, between 500px and 720px. A tab with nothing to save (Agent activity, Sync, Backup, Phone app, Paired phones, Team, Account, VNC) ends with one Done button; Save and Cancel come back as soon as any setting changed. Cancel or Escape after edits asks "Discard your changes?"
+- **Sign out**: from the Vaults panel and from Settings, Account, one dialog asks "Sign out of Conduit?", says open vaults lock, agents lose access and chats that use those vaults pause, with "Sign out" and "Stay signed in"
+- **Plan notes**: a Pro feature on Free shows a "Pro and Team" pill beside its title, its action off and one plain line, with no price or buy button. The plan is called Team
+- **Toasts**: the stack sits 48px above the bottom edge so it covers no footer row, and moves to the bottom-left while any dialog is open so it never covers the dialog's buttons; a toast's timer waits while the window is not in front and gives at least 2 seconds after it returns; light mode toasts have a thin ring
+- **Sessions settings**: on and off settings are switches, each tab opens with a heading, and "Ignore certificate errors" carries a warning line
+- **Terminal font**: the preview shows icon glyphs only when a font is chosen; the AI tab's size is "Agent terminal font size"

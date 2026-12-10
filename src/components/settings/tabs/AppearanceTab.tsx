@@ -60,7 +60,7 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
       />
 
       <div data-cv-appearance="scheme">
-        <label id="appearance-scheme-label" className={`${SECTION_LABEL} mb-2`}>Color Scheme</label>
+        <label id="appearance-scheme-label" className={`${SECTION_LABEL} mb-2`}>Color scheme</label>
         <ChoiceGroup
           aria-labelledby="appearance-scheme-label"
           value={settings.color_scheme}
@@ -95,7 +95,7 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
 
         <div data-cv-appearance="scale" className="flex-1">
           <div className="mb-1 flex items-center justify-between">
-            <label htmlFor="appearance-ui-scale" className={SECTION_LABEL}>UI Scale</label>
+            <label htmlFor="appearance-ui-scale" className={SECTION_LABEL}>UI scale</label>
             <div className="flex items-center gap-2">
               <span className={CAPTION}>{Math.round(scale * 100)}%</span>
               {scale !== 1 && (

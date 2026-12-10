@@ -1,7 +1,7 @@
 import type { TabProps } from "../SettingsHelpers";
 import type { SshGlobalDefaults, SshAuthMethod } from "../../../types/entry";
 import { HARDCODED_SSH_DEFAULTS } from "../../../types/entry";
-import { SegmentedControl, type SegmentOption } from "../../ui";
+import { SectionHeader, SegmentedControl, type SegmentOption } from "../../ui";
 import { HINT, SECTION_LABEL } from "../settings-styles";
 
 const AUTH_METHOD_OPTIONS: ReadonlyArray<SegmentOption<SshAuthMethod>> = [
@@ -21,13 +21,11 @@ export default function SessionSshTab({ settings, setSettings }: TabProps) {
 
   return (
     <div className="space-y-4">
-      <p className={HINT}>
-        Default settings for SSH connections. Individual entries or credentials can override these.
-      </p>
+      <SectionHeader title="SSH" description="Defaults for SSH connections. Individual entries or credentials can override these." />
 
       <div>
         <label id="ssh-auth-method-label" className={`${SECTION_LABEL} mb-1`}>
-          Auth Method When Key Present
+          Auth method when a key is present
         </label>
         <p className={`mb-2 ${HINT}`}>
           When a credential has both an SSH key and a password, which method to use by default.

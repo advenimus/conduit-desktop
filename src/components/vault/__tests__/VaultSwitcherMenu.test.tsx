@@ -162,3 +162,12 @@ describe("VaultSwitcherMenu keyboard", () => {
     expect(document.activeElement).toBe(items[0]);
   });
 });
+
+describe("VaultSwitcherMenu for someone not on the Team plan", () => {
+  it("offers to upgrade to Team, the plan's name, not Teams", () => {
+    useAuthStore.setState({ authMode: "authenticated", isTeamMember: false });
+    render(menu());
+    expect(screen.getByText("Upgrade to Team for shared vaults")).toBeInTheDocument();
+    expect(screen.queryByText(/Teams/)).toBeNull();
+  });
+});
