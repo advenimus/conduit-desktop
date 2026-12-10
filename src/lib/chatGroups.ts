@@ -17,6 +17,8 @@ export interface ChatListEntry {
   scheduled?: boolean;
   /** A run of a scheduled chat that started well after its run time. */
   ranLate?: boolean;
+  /** While searching: the words around the match, when the title does not hold it. */
+  snippet?: string;
 }
 
 export type ChatGroupId = "working" | "pinned" | "today" | "yesterday" | "earlier" | "archived";

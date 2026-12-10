@@ -11,6 +11,19 @@ function harnessControl(labelText: string): Element | null {
   return label?.querySelector("input, textarea, select") ?? null;
 }
 
+describe("FormField required", () => {
+  it("marks the label with CSS only, so the label text stays what it is", () => {
+    render(
+      <FormField label="Name" required>
+        <TextInput />
+      </FormField>,
+    );
+    const label = screen.getByText("Name");
+    expect(label.textContent).toBe("Name");
+    expect(label.className).toContain("after:content-['*']");
+  });
+});
+
 describe("FormField", () => {
   it("nests the control inside the label after a first span that holds the label text", () => {
     render(

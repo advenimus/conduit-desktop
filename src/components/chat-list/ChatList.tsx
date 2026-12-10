@@ -70,12 +70,12 @@ function useActions(setRenaming: (e: ChatListEntry) => void, setDeleting: (e: Ch
   }, [setRenaming, setDeleting, setArchiving]);
 }
 
-function Group({ group, openId, now, actions }: { group: ChatGroup; openId: string | null; now: number; actions: ChatRowActions }) {
+function Group({ group, openId, now, actions, query }: { group: ChatGroup; openId: string | null; now: number; actions: ChatRowActions; query: string | null }) {
   return (
     <section data-cv-chat-group={group.id} aria-label={group.label} className="pb-1.5">
       <h2 className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted">{group.label}</h2>
       {group.chats.map((entry) => (
-        <ChatRow key={entry.id} entry={entry} open={entry.id === openId} now={now} actions={actions} />
+        <ChatRow key={entry.id} entry={entry} open={entry.id === openId} now={now} actions={actions} query={query} />
       ))}
     </section>
   );
@@ -139,6 +139,7 @@ export default function ChatList() {
   const [text, setText] = useSearchBox();
   const items = useChatListStore((s) => s.items);
   const matches = useChatListStore((s) => s.matches);
+  const snippets = useChatListStore((s) => s.snippets);
   const query = useChatListStore((s) => s.query);
   const runningHere = useChatStore(selectRunningHere);
   const openChatId = useChatStore((s) => s.chatId);
@@ -158,7 +159,7 @@ export default function ChatList() {
   const setView = useChatListStore((s) => s.setView);
 
   const searching = matches !== null && text.trim() !== "";
-  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches } : null, waitingChatIds(questions));
+  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches, snippets } : null, waitingChatIds(questions));
   const now = Date.now();
   const groups = groupChats(entries, now);
   const archivedCount = items.filter((i) => i.archived).length;
@@ -206,7 +207,7 @@ export default function ChatList() {
       {view === "needs_you" && <NeedsYouView questions={questions} />}
       <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
         {shownGroups.map((group) => (
-          <Group key={group.id} group={group} openId={openId} now={now} actions={actions} />
+          <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} />
         ))}
         {showScheduled && !searching && <ScheduledChats items={scheduled} now={now} openRun={(chatId) => actions.open({ id: chatId, kind: "native" } as ChatListEntry)} />}
         {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-label text-ink-muted">No chats match</p>}

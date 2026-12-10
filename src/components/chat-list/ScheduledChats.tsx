@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Button, IconButton, ListRow, Menu, MenuItem, MenuSeparator, Popover, cx } from "../ui";
+import { Button, EmptyState, IconButton, ListRow, Menu, MenuItem, MenuSeparator, Popover, cx } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
@@ -39,15 +39,6 @@ function PlanLine() {
 }
 
 const stateOf = (chat: ScheduledChat, now: number) => (chat.waiting ? waitingLabel(chat.waiting) : nextRunLabel(chat.nextRunAt, now));
-
-function Meta({ chat, now }: { chat: ScheduledChat; now: number }) {
-  const state = stateOf(chat, now);
-  return (
-    <span className="truncate">
-      {timingLabel(chat.timing)}. <span className={cx(chat.waiting && "text-warning")}>{state}</span>
-    </span>
-  );
-}
 
 function RowMenu({ chat, onEdit, onDelete }: { chat: ScheduledChat; onEdit: () => void; onDelete: () => void }) {
   const anchor = useRef<HTMLButtonElement>(null);
@@ -106,11 +97,15 @@ export default function ScheduledChats({ items, now, openRun }: ScheduledChatsPr
     <section data-cv-scheduled="" aria-label="Scheduled chats" className="pb-1.5">
       <h2 className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted">Scheduled</h2>
       {items.some((chat) => chat.waiting?.on === "plan") && <PlanLine />}
+      {items.length === 0 && (
+        <EmptyState icon="calendar" title="No scheduled chats yet" description="Run a chat on a timer, like a nightly check. Each run shows up in your chat list." className="px-3 py-3!" />
+      )}
       {items.map((chat) => (
         <div key={chat.id} data-cv-scheduled-chat={chat.id} data-cv-scheduled-paused={chat.paused ? "" : undefined}>
           <ListRow
             leading={<EngineLogo type={ENGINE_TYPES[chat.provider]} size={13} />}
-            description={<Meta chat={chat} now={now} />}
+            description={timingLabel(chat.timing)}
+            detail={<span className={cx(chat.waiting && "text-warning")}>{stateOf(chat, now)}</span>}
             trailing={
               <>
                 <IconButton size="sm" icon="playerPlay" label="Run now" onClick={() => void runNow(chat)} />

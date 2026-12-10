@@ -8,13 +8,13 @@ function Tag({ text }: { text: string }) {
 }
 
 /** "All open vaults", or the vaults ticked: what a chat can reach, for New chat and the header chips. */
-export default function ChatReachPicker({ reach, onChange }: { reach: VaultReach; onChange: (reach: VaultReach) => void }) {
+export default function ChatReachPicker({ reach, onChange, className = "w-72" }: { reach: VaultReach; onChange: (reach: VaultReach) => void; className?: string }) {
   const openVaults = useVaultStore((s) => s.openVaults);
   const rows = reachRows(reach, openVaults);
   const all = reach.kind === "all";
   const ticked = rows.filter((r) => r.checked).length;
   return (
-    <div data-cv-chat-reach-picker="" className="flex w-72 flex-col rounded border border-card-border text-left">
+    <div data-cv-chat-reach-picker="" className={`flex flex-col rounded border border-card-border text-left ${className}`}>
       <Checkbox
         className="border-b border-divider px-3 py-2"
         checked={all}

@@ -83,7 +83,16 @@ describe("scheduled chats in the chat list", () => {
     const row = within(group).getByText("Backup check").closest<HTMLElement>("[data-cv-scheduled-chat]")!;
     expect(row.textContent).toContain("Every day at 9:00 AM");
     expect(row.textContent).toContain("Next run today at 9:00 AM");
+    const lines = [...row.querySelectorAll("button > span:nth-child(2) > span")].map((l) => l.textContent);
+    expect(lines).toEqual(["Backup check", "Every day at 9:00 AM", "Next run today at 9:00 AM"]);
     expect(screen.getByRole("button", { name: /Scheduled/ }).textContent).toContain("1");
+  });
+
+  it("says what a scheduled chat is when there are none", async () => {
+    list = [];
+    const group = await shownScheduled();
+    expect(within(group).getByText("No scheduled chats yet")).toBeInTheDocument();
+    expect(within(group).getByText(/Run a chat on a timer, like a nightly check/)).toBeInTheDocument();
   });
 
   it("marks each run in the list as a scheduled run, where it shows as a normal chat", async () => {
@@ -187,9 +196,35 @@ describe("scheduled chats in the chat list", () => {
     expect(calls("scheduled_create")[0]).toMatchObject({ timing: { kind: "hours", every: 6 } });
   });
 
+  it("marks the field that is missing, next to it, and clears the mark when it is fixed", async () => {
+    const group = await shownScheduled();
+    fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    const name = within(dialog).getByLabelText("Name");
+    expect(within(dialog).getByText("Name the scheduled chat.")).toBeTruthy();
+    expect(within(dialog).getByText("Say what the scheduled chat should do.")).toBeTruthy();
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(name).toHaveFocus();
+    expect(calls("scheduled_create")).toEqual([]);
+    fireEvent.change(name, { target: { value: "Empty" } });
+    expect(within(dialog).queryByText("Name the scheduled chat.")).toBeNull();
+    expect(within(dialog).getByText("Say what the scheduled chat should do.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(within(dialog).getByLabelText("Instructions")).toHaveFocus();
+  });
+
+  it("marks the required fields", async () => {
+    const group = await shownScheduled();
+    fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Name")).toHaveAttribute("aria-required", "true");
+    expect(within(dialog).getByLabelText("Instructions")).toHaveAttribute("aria-required", "true");
+  });
+
   it("shows the main process's message when a setup is refused, keeping the dialog open", async () => {
     invoke.mockImplementation(async (channel: string) => {
-      if (channel === "scheduled_create") throw new Error("Say what the scheduled chat should do.");
+      if (channel === "scheduled_create") throw new Error("The instructions are longer than 4000 characters.");
       if (channel === "scheduled_list") return { scheduled: [] };
       if (channel === "chat_list") return { status: "saved", damaged: 0, chats: [] };
       return undefined;
@@ -197,9 +232,10 @@ describe("scheduled chats in the chat list", () => {
     const group = await shownScheduled();
     fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Empty" } });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Long" } });
+    fireEvent.change(within(dialog).getByLabelText("Instructions"), { target: { value: "Do it." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
-    expect(await within(dialog).findByText("Say what the scheduled chat should do.")).toBeTruthy();
+    expect(await within(dialog).findByText("The instructions are longer than 4000 characters.")).toBeTruthy();
   });
 
   it("edits a scheduled chat from its row, starting from what it has", async () => {

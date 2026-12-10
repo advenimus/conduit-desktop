@@ -5,6 +5,8 @@ export interface FormFieldProps extends Omit<ComponentPropsWithRef<"div">, "chil
   children: ReactNode;
   description?: ReactNode;
   error?: ReactNode;
+  /** Marks the label with an asterisk, drawn by CSS so the label's own text stays what a reader and the harness match. */
+  required?: boolean;
 }
 
 interface DescribableProps {
@@ -28,7 +30,7 @@ function describe(control: ReactNode, ids: readonly string[], invalid: boolean):
  * description and the error sit after the label, so they describe the control (aria-describedby) instead
  * of joining its name, and the error <p> is not invalid content inside a <label>.
  */
-export function FormField({ label, children, description, error, className, ...rest }: FormFieldProps) {
+export function FormField({ label, children, description, error, required, className, ...rest }: FormFieldProps) {
   const id = useId();
   const descriptionId = description ? `${id}-description` : null;
   const errorId = error ? `${id}-error` : null;
@@ -36,7 +38,7 @@ export function FormField({ label, children, description, error, className, ...r
   return (
     <div className={className} {...rest}>
       <label className="block">
-        <span className="mb-1 block text-label font-semibold text-ink-secondary">{label}</span>
+        <span className={required ? "mb-1 block text-label font-semibold text-ink-secondary after:ml-0.5 after:text-danger after:content-['*']" : "mb-1 block text-label font-semibold text-ink-secondary"}>{label}</span>
         {describe(children, ids, Boolean(error))}
       </label>
       {description && (

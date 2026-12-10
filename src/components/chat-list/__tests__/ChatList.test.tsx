@@ -157,6 +157,16 @@ describe("the chat list", () => {
     expect(invoke).toHaveBeenCalledWith("chat_mark", { chatId: PRINTER, name: "Harbor printer move" });
   });
 
+  it("lists everything it can do in More, as the hover buttons do", async () => {
+    await shown();
+    fireEvent.click(within(row("Move the printer share")).getByRole("button", { name: "More" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Pin", "Archive", "Rename", "Delete"]);
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Pin" })));
+    expect(invoke).toHaveBeenCalledWith("chat_mark", { chatId: PRINTER, pinned: true });
+    fireEvent.click(within(row("Renew the clinic certificate")).getByRole("button", { name: "More" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Unpin", "Archive", "Rename", "Delete"]);
+  });
+
   it("deletes a chat after a confirm that says the provider's own history is kept", async () => {
     useChatStore.setState({ chatId: PRINTER });
     await shown();
@@ -189,6 +199,21 @@ describe("the chat list", () => {
     await waitFor(() => expect(groups()).toEqual([["working", ["Claude Code in a terminal"]]]));
     fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "nothing like it" } });
     expect(await screen.findByText("No chats match")).toBeInTheDocument();
+  });
+
+  it("shows where a word matched, in bold, when the title does not hold it", async () => {
+    invoke.mockImplementation(async (channel: string, args?: Record<string, unknown>) => {
+      if (channel === "chat_list") return { status: "saved", damaged: 0, chats: saved };
+      if (channel === "chat_search") return { chatIds: [PRINTER, BACKUPS], snippets: { [PRINTER]: "…the toner is low and the Printer needs paper" } };
+      return args === undefined ? undefined : undefined;
+    });
+    await shown();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "printer" } });
+    await waitFor(() => expect(document.querySelector("[data-cv-chat-row] strong")).not.toBeNull());
+    const printer = row("Move the printer share");
+    expect(printer.textContent).toContain("the toner is low and the Printer needs paper");
+    expect([...printer.querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["Printer"]);
+    expect(row("Check the nightly backups").querySelector("strong")).toBeNull();
   });
 
   it("looks again when a chat takes a message or ends a reply", async () => {
