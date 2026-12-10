@@ -24,8 +24,8 @@ const EXTERNAL_AGENT_MODE_HELP =
   "a secret, ask in every mode.";
 
 const ALLOW_EXTERNAL_AGENTS_HELP =
-  "While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode. " +
-  "Terminal chats work with this off, because Conduit starts them itself. Their actions still follow the external agent approval mode.";
+  "While on, any program running as you on this computer can use Conduit's tools, under the approval mode below. " +
+  "Terminal chats do not need this on.";
 
 const AUTO_DELETE_CHOICES: ReadonlyArray<{ days: number; label: string }> = [
   { days: 0, label: "Never" },
@@ -49,6 +49,8 @@ export default function AiTab({ settings, setSettings }: TabProps) {
 
   return (
     <div className="space-y-4">
+      <ProviderStatusList />
+
       <div>
         <label className={`${SECTION_LABEL} mb-1`}>Default Engine</label>
         <div className="grid grid-cols-2 gap-2">
@@ -79,7 +81,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           })}
         </div>
         <p className={`mt-2 ${HINT}`}>
-          Engine selected by default when opening the AI panel. You can switch anytime in the chat header.
+          Used when you open the AI panel. A chat keeps the provider it started with, and a new chat starts on the one you used last.
         </p>
       </div>
 
@@ -185,8 +187,6 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           marks={["10px", "", "24px"]}
         />
       </div>
-
-      <ProviderStatusList />
 
       {showMcpSetup && <McpSetupDialog onClose={() => setShowMcpSetup(false)} />}
     </div>

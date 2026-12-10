@@ -239,6 +239,10 @@ export default function ChatView() {
     setContinuing(true);
     return continueChat(text).finally(() => setContinuing(false));
   };
+  // The banner says why the chat paused, so the note the pause left in the transcript waits until it is gone.
+  const lastMessage = transcript.messages[transcript.messages.length - 1];
+  const shownTranscript: ChatTranscript =
+    paused?.lock && lastMessage?.role === "note" && lastMessage.tone === "info" ? { ...transcript, messages: transcript.messages.slice(0, -1) } : transcript;
   const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; a saved one that ended is read only.
   const actions: ChatRewindActions | undefined =
@@ -289,7 +293,7 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages transcript={transcript} pending={pending} footer={cards} actions={actions} />
+          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}

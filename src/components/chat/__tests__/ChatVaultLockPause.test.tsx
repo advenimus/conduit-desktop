@@ -60,11 +60,11 @@ beforeEach(() => {
 });
 
 describe("a chat a vault lock paused", () => {
-  it("shows it paused at once: why, the note where it stopped, and Unlock while the vault is locked", async () => {
+  it("shows it paused at once: why, in the banner only, and Unlock while the vault is locked", async () => {
     await runningChat();
     emit("chat-1", PAUSED);
     expect(status()).toBe("paused");
-    expect(screen.getByText("Work was locked, so this chat paused. The session to hd-dc01 closed.")).toBeInTheDocument();
+    expect(screen.queryByText("Work was locked, so this chat paused. The session to hd-dc01 closed.")).toBeNull();
     expect(bannerText()).toContain("Paused because Work is locked");
     expect(bannerText()).toContain("The session to hd-dc01 closed. The agent will be told and can open a new one.");
     expect(bannerText()).toContain("Unlock Work to carry on.");

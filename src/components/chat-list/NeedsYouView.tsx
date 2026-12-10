@@ -69,13 +69,13 @@ function WaitingQuestion({ question }: { question: Question }) {
       aria-label={`${askerLabel(question)}: ${titleOf(question)}`}
       className="flex flex-col gap-1.5 rounded-lg border border-warning-border bg-warning-bg px-2.5 py-2 text-label"
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate font-semibold text-ink" title={askerLabel(question)}>
-          {askerLabel(question)}
-        </span>
+      <div className="flex min-w-0 items-start gap-1.5">
+        <p className="min-w-0 flex-1 break-words font-semibold text-ink">{titleOf(question)}</p>
         {always && <Badge tone="warning">Always asks</Badge>}
       </div>
-      <p className="break-words text-ink">{titleOf(question)}</p>
+      <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
+        {askerLabel(question)}
+      </p>
       <p className="text-meta text-ink-faint">
         Vault <span className="text-ink-secondary">{question.vault.name}</span>
       </p>
