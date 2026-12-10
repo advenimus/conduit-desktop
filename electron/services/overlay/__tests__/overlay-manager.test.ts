@@ -163,7 +163,7 @@ describe('OverlayManager', () => {
     manage(main);
     electron.ipcMain.emit('overlay:push-state', { sender: main.webContents }, toastState('t1'));
     expect(electron.overlays).toHaveLength(1);
-    expect(electron.overlays[0].bounds).toEqual({ x: 100 + 1280 - 400 - 16, y: 50 + 800 - 500 - 16, width: 400, height: 500 });
+    expect(electron.overlays[0].bounds).toEqual({ x: 100 + 1280 - 400 - 16, y: 50 + 800 - 500 - 16 - 48, width: 400, height: 500 });
   });
 
   it("covers the credential picker with the picker's own overlay and shows its toasts there", () => {
