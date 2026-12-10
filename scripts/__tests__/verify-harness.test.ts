@@ -305,7 +305,7 @@ describe('the agent suites', () => {
 });
 
 describe('the trust suite', () => {
-  it('runs its plumbing and clock checks without the backend, its account and team checks against it, and lists every trusted vault check still to build as pending', async () => {
+  it('runs its plumbing and clock checks without the backend, its account and team checks against it, with no check left pending', async () => {
     const real = await runner.loadSuites();
     const suite = real.find((s) => s.id === 'trust');
     expect(suite?.optIn).toBeUndefined();
@@ -328,11 +328,9 @@ describe('the trust suite', () => {
       ['chats-run-with-window-closed', false],
       ['admin-blocks-trust-ends', undefined],
       ['web-session-window-closed', false],
+      ['agent-web-session-window-closed', false],
     ]);
-    expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([
-      'agent-web-session-window-closed',
-    ]);
-    expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
+    expect(scenarios.filter((sc) => sc.pending)).toEqual([]);
   });
 });
 

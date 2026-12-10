@@ -23,11 +23,11 @@ export async function counterPage(ctx, label) {
 
 /**
  * Opens `url` as a web session through the calls the app's web tab makes (create, then the view at
- * the tab's bounds). Tabs show only with a vault open, and today closing the window locks every
- * vault and closes every session, so the tab itself is left out. Returns the session id.
+ * the tab's bounds). The tab itself is left out. With `vaultId` and `entryId` the session is the
+ * one opened from that vault's web entry. Returns the session id.
  */
-export async function openWebSession(device, url) {
-  const sessionId = await invoke(device, 'web_session_create', { url });
+export async function openWebSession(device, url, { vaultId, entryId } = {}) {
+  const sessionId = await invoke(device, 'web_session_create', { url, vaultId, entryId });
   await invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
   return sessionId;
 }
