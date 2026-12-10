@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Footage for the 0.19 What's New picture: a Chat tab on the provider stand-in in the Acme demo vault,
-// the user's message, the approval card, and the reply after Once. Real frames of the real app at
+// the user's message and the approval card. Real frames of the real app at
 // 1440x900 (scale 2); nothing is drawn. Never touches real vaults, accounts or providers.
 // Usage: node scripts/verify/capture-whatsnew-chat.mjs --out <dir>
 
@@ -49,10 +49,6 @@ async function run(ctx, rec) {
   await ctx.ui.clickSelector(d, SEND);
   await ctx.ui.waitFor(async () => d.page.evaluate((card) => document.querySelector(card) !== null, CARD), { label: 'the approval card' });
   await shot('approval', 'The approval card: Once, This asset or Deny');
-  await ctx.ui.clickText(d, 'Once', { exact: true, selector: `${CARD} button` });
-  await ctx.ui.waitFor(async () => d.page.evaluate((chat) => document.querySelectorAll(`${chat} [data-cv-chat-agent]`).length === 1 && document.querySelector(`${chat} [data-cv-chat-status]`)?.getAttribute('data-cv-chat-status') === 'ready', CHAT), { label: 'the reply' });
-  await shot('reply', 'The reply after Once');
-  if (standIns.claude.state().diverged !== null) throw new Error('the chat did not match the recording');
   await ctx.quitDevice(d);
 }
 

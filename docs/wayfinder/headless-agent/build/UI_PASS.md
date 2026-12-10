@@ -49,7 +49,7 @@ Private plan. Per D25, the build makes its best guess on UI and design calls; th
 | 2026-12-10 | Toasts | The stack sits 48px higher, over no footer row; timers wait while the window is not in front and give at least 2 seconds after it returns; a thin ring in light mode | Toasts covered the Settings gear and expired unseen | `overlay-manager.ts`, `Toast.tsx`, `ToastCard.tsx` |
 | 2026-12-10 | Notifications and tray | Notification button "Allow once"; tray item "Credential picker" | The word Once alone on a banner lost its noun | `question-notices.ts`, `tray-menu.ts` |
 | 2026-12-10 | Show chats button | Uses the list icon, not the speech bubble the Chat tab has | Two identical icons did different things | `PaneTabBar.tsx` |
-| 2026-12-10 | What's New 0.19.0 picture | A 9 second loop of three real frames: new chat, the typed message, the approval card. Dark, 1440x900 from the provider stand-in | A real capture; the stand-in's canned reply is left out | `release-notes/v0.19.0/demo.gif`, `capture-whatsnew-chat.mjs` |
+| 2026-12-10 | What's New 0.19.0 picture | A 9 second loop of three real frames: new chat, the typed message, the approval card. Dark, 1440x900 from the provider stand-in, recaptured after the chat header fix | A real capture; it ends on the card | `release-notes/v0.19.0/demo.gif`, `capture-whatsnew-chat.mjs` |
 
 Screenshots: `findings/100-ipad-screenshots/` (approved 2026-12-09), the vault menu in `/Users/chris/Pictures/conduit-vault-menu/`.
 Screenshots for the 2026-12-10 chat top bar rows: `findings/chat-header-ui/`.
