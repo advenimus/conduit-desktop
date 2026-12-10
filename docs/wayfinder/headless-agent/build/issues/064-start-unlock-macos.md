@@ -4,7 +4,7 @@
 
 **Blocked by:** 063 (Grant and remove trust)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
@@ -12,11 +12,11 @@
 
 **Findings:** check 061, [findings/061-keychain-gap-and-team-vaults.md](../findings/061-keychain-gap-and-team-vaults.md) (Touch ID reuses Quick Unlock's `.bio.enc` entries and is app logic only, a convenience rather than protection against programs running as the user; open each vault from its own entry and add no new sealed file).
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: one prompt lists every trusted vault; one Touch ID opens all that have it; the rest ask for their password; skipping leaves chats waiting.
-- [ ] Live suite `trust`: start unlock after a restart.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (trusted vault unlock) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: one prompt lists every trusted vault; one Touch ID opens all that have it; the rest ask for their password; skipping leaves chats waiting.
+- [x] Live suite `trust`: start unlock after a restart.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (trusted vault unlock) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
 
 ## How start unlock works, and what 065, 066, 072 and 074 should know
 

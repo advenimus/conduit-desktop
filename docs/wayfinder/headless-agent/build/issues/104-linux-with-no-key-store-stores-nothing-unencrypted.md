@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: Linux VM check with the beta
 
 - [x] Tests written first, simulating a Linux computer with no key store on this Mac
 - [x] Nothing secret is written unencrypted; existing unencrypted copies are removed at the next start

@@ -4,7 +4,9 @@
 
 **Blocked by:** 069 (VNC connects and logs in from the main process)
 
-**Status:** ready-for-agent
+**Status:** built on build/071-vnc-frame-viewer, being brought onto integration
+
+**Left:** rebase onto the integration branch and merge.
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 

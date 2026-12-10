@@ -4,7 +4,7 @@
 
 **Blocked by:** 093 (iOS Chats area behind Face ID or passcode)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -17,4 +17,4 @@
 - [x] iOS package tests: always-ask needs Face ID or passcode; a reveal shows nothing on the phone. (iOS branch `build/094-096-098-ios`, built 2026-12-07: `QuestionAnswersTests` (one tap bound to call and offer, Deny with its note, an always-ask allow only through the signed `QuestionApproval`, `expired` fetched again once, Already answered, nothing of a reveal's reply kept), `QuestionApprovalTests`, `ChatsWordingTests`. Live: two real hosts, Once allowed on one and Deny with a note on the other from the phone's Needs you across hosts.)
 - [x] Live suite `pairing`: approve from the stand-in remote. (`approve-from-the-remote`, `first-answer-wins`, `reveal-goes-to-the-agent`.)
 - [x] Mutation run (StrykerJS, security config) on the security parts touched here (remote approval binding and the Face ID gate) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason. (Host side met, see `docs/MUTATION_TESTING.md`; iOS: Muter on `QuestionAnswers`, `QuestionApproval`, `ChatsHub`, `HostLink`, see the iOS repo's `docs/MUTATION_TESTING.md`.)
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

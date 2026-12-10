@@ -4,15 +4,15 @@
 
 **Blocked by:** 065 (Trust-ending triggers), 073 (Team admin control of agent trust)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: a read for this account that no longer lists the trusted team vault ends its trust and, with the window closed, locks it; with the window shown it stays open.
-- [ ] Unit: a read not done yet, a failed read, a reply that is not a list, rows for another account, and an older read finishing after a newer one end nothing.
-- [ ] Live suite `trust`, scenario `ends-on-leaving-team` (no longer pending): the admin removes the member; the member's trust ends and the vault locks with the window closed.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (`team-trust-policy.ts`, `team-trust.ts`) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: a read for this account that no longer lists the trusted team vault ends its trust and, with the window closed, locks it; with the window shown it stays open.
+- [x] Unit: a read not done yet, a failed read, a reply that is not a list, rows for another account, and an older read finishing after a newer one end nothing.
+- [x] Live suite `trust`, scenario `ends-on-leaving-team` (no longer pending): the admin removes the member; the member's trust ends and the vault locks with the window closed.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (`team-trust-policy.ts`, `team-trust.ts`) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

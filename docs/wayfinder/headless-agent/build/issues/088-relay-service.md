@@ -4,7 +4,7 @@
 
 **Blocked by:** 084 (Spike: lean relay check)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -14,7 +14,7 @@
 
 **Findings:** [findings/085-handshake-library.md](../findings/085-handshake-library.md) ("What tickets 088 to 092 must do"). Short answer: forward binary frames of up to 65,544 bytes unchanged and never log a body; route by account, host and link id; refuse removed links; rate-limit handshake starts (frame type 1), because the first handshake message can be replayed; keep no frames across connections.
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Server: no valid session, no connection; an expired session is re-checked; frames pass unchanged between one user's remote and host and never cross users.
-- [ ] Unit: the desktop side reconnects after a dropped link.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Server: no valid session, no connection; an expired session is re-checked; frames pass unchanged between one user's remote and host and never cross users.
+- [x] Unit: the desktop side reconnects after a dropped link.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: the terminal agent list holds only Claude and Codex; a saved setting naming a removed agent falls back cleanly.
-- [ ] The features doc no longer lists the removed agents.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: the terminal agent list holds only Claude and Codex; a saved setting naming a removed agent falls back cleanly.
+- [x] The features doc no longer lists the removed agents.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

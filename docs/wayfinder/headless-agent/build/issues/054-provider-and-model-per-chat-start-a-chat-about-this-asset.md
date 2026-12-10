@@ -4,12 +4,12 @@
 
 **Blocked by:** 027 (Tab strip and "Open sessions" list), 044 (Codex chats stream a reply)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: the provider cannot change inside a chat; the model can; a new chat can carry a summary; "Start a chat about this asset" starts a chat with that asset in context.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: the provider cannot change inside a chat; the model can; a new chat can carry a summary; "Start a chat about this asset" starts a chat with that asset in context.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

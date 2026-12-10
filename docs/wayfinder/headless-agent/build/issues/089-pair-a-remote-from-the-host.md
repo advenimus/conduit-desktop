@@ -4,7 +4,7 @@
 
 **Blocked by:** 085 (Spike: Noise-style handshake library for Node and Swift), 087 (Live suite skeleton: pairing), 088 (Relay service)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -18,4 +18,4 @@
 - [x] Live suite `pairing`: pair the stand-in remote.
 - [x] A paired phone does not use up a device slot.
 - [x] Mutation run (StrykerJS, security config) on the security parts touched here (pairing and its encryption) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

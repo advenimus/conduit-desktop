@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: Windows machine checklist
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
@@ -17,4 +17,4 @@
 - [ ] Answer: Do the tray and start at login work?
 - [ ] Answer: How strong is key storage, given any same-user process can read it?
 - [x] Findings written up and linked from the tickets they gate: 075 (Windows and Linux running without a window).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 089 (Pair a remote from the host)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -16,4 +16,4 @@
 - [x] Unit: each remote request maps to the host's chat actions; requests from an unpaired link are refused.
 - [x] Live suite `pairing`: the stand-in remote reads a chat and sends a message.
 - [x] A remote can never take over a session by hand.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

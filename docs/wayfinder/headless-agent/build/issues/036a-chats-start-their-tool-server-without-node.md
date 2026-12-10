@@ -4,7 +4,7 @@
 
 **Blocked by:** 036 (Tracer: a Claude chat streams a reply), 044 (Codex chats stream a reply)
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: Windows and Linux packaged build runs
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
@@ -41,4 +41,7 @@ Trade-off on the `runAsNode` fuse (`docs/AUTO_UNLOCK.md` 6.0, owner decision 10.
 - [x] `runAsNode` stays on, and `electron-builder.yml` and `docs/AUTO_UNLOCK.md` 6.0 say why and what turning it off would need.
 - [ ] Windows and Linux packaged builds: not run (the live harness runs on macOS only). The old Claude Code engine ran `process.execPath` with `ELECTRON_RUN_AS_NODE` in packaged builds on every OS, so this is expected to work there.
 - [x] Nothing from this ticket goes to a public branch.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
+
+
+**Note (2026-12-09):** the "`runAsNode` stays on" and `ELECTRON_RUN_AS_NODE` parts of this ticket were replaced on purpose on 2026-12-03 by ticket 102: the app no longer runs as plain Node, and chats start their tool server through the agent helper.

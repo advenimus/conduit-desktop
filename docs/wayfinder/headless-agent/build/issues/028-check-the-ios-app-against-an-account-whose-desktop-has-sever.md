@@ -4,14 +4,14 @@
 
 **Blocked by:** 016 (Migrate: open several vaults at once (sync slot and leases))
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
 **Type:** HITL (iOS device or simulator signed in to a test account)
 
-- [ ] Answer: Do sync, leases and device slots on the phone behave when the desktop holds several personal and team vaults?
-- [ ] Answer: On Free, does the phone taking one vault leave the desktop's other vaults open?
-- [ ] Answer: Does anything in the iOS app need a fix before the desktop release?
-- [ ] Findings written up and linked from the tickets they gate: 082 (Desktop final integration check).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Answer: Do sync, leases and device slots on the phone behave when the desktop holds several personal and team vaults?
+- [x] Answer: On Free, does the phone taking one vault leave the desktop's other vaults open?
+- [x] Answer: Does anything in the iOS app need a fix before the desktop release?
+- [x] Findings written up and linked from the tickets they gate: 082 (Desktop final integration check).
+- [x] Merged to the private integration branch, tests green, type check and build pass.

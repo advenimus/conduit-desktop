@@ -4,13 +4,13 @@
 
 **Blocked by:** 027 (Tab strip and "Open sessions" list), 036 (Tracer: a Claude chat streams a reply)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: a card appears when an agent opens a session; Take over pauses the agent on that session; Hand back resumes it; the bar shows who is driving.
-- [ ] Take over always opens the full tab.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: a card appears when an agent opens a session; Take over pauses the agent on that session; Hand back resumes it; the bar shows who is driving.
+- [x] Take over always opens the full tab.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

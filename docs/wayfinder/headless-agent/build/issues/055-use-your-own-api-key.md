@@ -4,12 +4,12 @@
 
 **Blocked by:** 035 (Claude install check and sign-in method), 044 (Codex chats stream a reply)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: with the option on, the agent's environment uses the chosen method and the active method is shown; with it off, a stray key still never reaches the agent.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: with the option on, the agent's environment uses the chosen method and the active method is shown; with it off, a stray key still never reaches the agent.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 093 (iOS Chats area behind Face ID or passcode)
 
-**Status:** ready-for-agent (host and relay side built; iOS side open, waits for 093)
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -19,4 +19,4 @@
 - [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [x] iOS package tests: each host state shows as stated; Needs you gathers questions across hosts. (iOS branch `build/094-096-098-ios`, 2026-12-07: `ChatsHubTests` (Needs you across hosts with host names, last seen the later of the relay's and the phone's own, a removed pairing dropped and told once on `4404` or `404`, plan needed), `HostChatsModelTests` (locked vaults, plan needed), `HostLinkTests`, `RelayPolicyTests` (`lastSeenAt`); app `ChatsStoreTests` (Keychain item deleted once, notice kept until seen, only the signed-in account's links). Live: Needs you across two real hosts; the removed screen seen live for pairings a relay no longer knew. Needs unlock, offline and removal from another computer are covered by package tests only: the live run stopped at a test-side step before them.)
 - [x] Unit: the host reports "needs unlock" after a restart until someone unlocks. (`host-state.test.ts`, `remote-chats.test.ts`; live `pairing` `host-needs-unlock-after-restart`, `host-off-shows-last-seen`.)
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

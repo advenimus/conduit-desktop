@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
@@ -17,4 +17,4 @@
 - [x] Answer: Does the five-device cap still count devices, not vaults?
 - [x] Answer: Is any server change needed?
 - [x] Findings written up and linked from the tickets they gate: 016 (Migrate: open several vaults at once (sync slot and leases)).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

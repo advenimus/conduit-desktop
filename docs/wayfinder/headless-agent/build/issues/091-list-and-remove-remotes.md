@@ -4,7 +4,7 @@
 
 **Blocked by:** 090 (Pair from the phone)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -23,5 +23,5 @@ link, means removed; a phone that removes a pairing calls `pairing_remove`, then
 - [x] Server: a removed pairing is refused at once.
 - [x] Unit: the host list shows last used.
 - [x] Live suite `pairing`: remove from the host and from another device.
-- [ ] iOS: the "removed" screen once, then the host is dropped (with the iOS tickets).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] iOS: the "removed" screen once, then the host is dropped (with the iOS tickets).
+- [x] Merged to the private integration branch, tests green, type check and build pass.

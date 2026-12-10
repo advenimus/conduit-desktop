@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -12,8 +12,8 @@
 
 **Findings:** [086-push-on-ios.md](../findings/086-push-on-ios.md)
 
-- [ ] Answer: Can the notification extension fetch the question from the host with the pairing keys, within its memory and time limits, and how does it get the keys?
-- [ ] Answer: Do APNs sandbox pushes arrive through Appwrite Messaging?
-- [ ] Answer: How does iOS Realtime behave through background and foreground?
-- [ ] Findings written up and linked from the tickets they gate: 097 (Push with press and hold).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Answer: Can the notification extension fetch the question from the host with the pairing keys, within its memory and time limits, and how does it get the keys?
+- [x] Answer: Do APNs sandbox pushes arrive through Appwrite Messaging?
+- [x] Answer: How does iOS Realtime behave through background and foreground?
+- [x] Findings written up and linked from the tickets they gate: 097 (Push with press and hold).
+- [x] Merged to the private integration branch, tests green, type check and build pass.

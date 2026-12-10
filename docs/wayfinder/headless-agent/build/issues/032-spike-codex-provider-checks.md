@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
@@ -18,4 +18,4 @@
 - [x] Answer: What is the real tool timeout (docs say 60 s, source says 300 s)?
 - [x] Answer: What memory and CPU do five chats in parallel use?
 - [x] Findings written up and linked from the tickets they gate: 033 (Provider stand-ins).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

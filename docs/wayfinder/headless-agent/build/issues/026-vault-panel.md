@@ -4,14 +4,14 @@
 
 **Blocked by:** 014 (Expand: the renderer vault store holds several open vaults), 016 (Migrate: open several vaults at once (sync slot and leases)), 025 (New shell layout)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: one section per vault; locked vaults greyed with Unlock; each search hit names its vault; results say when locked vaults were skipped.
-- [ ] Live suite `smoke`: passes.
-- [ ] Several personal vaults each get their own section.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: one section per vault; locked vaults greyed with Unlock; each search hit names its vault; results say when locked vaults were skipped.
+- [x] Live suite `smoke`: passes.
+- [x] Several personal vaults each get their own section.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

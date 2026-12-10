@@ -4,20 +4,20 @@
 
 **Blocked by:** 006 (Secret typing rule (the leak fix))
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 1: Secret rule fix and external agent approval
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Before any fix: a test at the socket request handler shows a raw value coming back from `EntryGetInfo`, and fails for that reason.
-- [ ] Before any fix: list every request type that returns notes, descriptions, knowledge text, document content, custom fields or history, in personal and team vaults, and record which ones send inline secrets raw.
-- [ ] Unit, at the socket request handler: `EntryGetInfo` notes, `EntryGetDocument` content and `KbRead` content show tokens; `KbSearch` neither matches a secret value nor quotes one in a snippet; text with no inline secrets is unchanged.
-- [ ] Unit, at the socket request handler: `EntryUpdateNotes`, `DocumentUpdate`, `KbWrite` (updating an article) and `KbImportNotes` put kept tokens back as the stored values, also when the id is a session id; a token the stored text does not have is refused and nothing is saved; a write to a missing entry reports its own error.
-- [ ] One masking module, in the main process. The MCP process passes text and tokens through and keeps no copy of it.
-- [ ] Live suite `mcp`, scenario `notes-secrets`, still passes through the MCP binary.
-- [ ] The knowledge base doc says what leaves over the socket without changing the stored format; the features doc says Conduit masks the text itself for every program that connects.
-- [ ] Nothing from this ticket goes to a public branch.
-- [ ] Mutation run (StrykerJS, security config) on the new security parts (the masking module and its request guard, added to `securityParts`) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Before any fix: a test at the socket request handler shows a raw value coming back from `EntryGetInfo`, and fails for that reason.
+- [x] Before any fix: list every request type that returns notes, descriptions, knowledge text, document content, custom fields or history, in personal and team vaults, and record which ones send inline secrets raw.
+- [x] Unit, at the socket request handler: `EntryGetInfo` notes, `EntryGetDocument` content and `KbRead` content show tokens; `KbSearch` neither matches a secret value nor quotes one in a snippet; text with no inline secrets is unchanged.
+- [x] Unit, at the socket request handler: `EntryUpdateNotes`, `DocumentUpdate`, `KbWrite` (updating an article) and `KbImportNotes` put kept tokens back as the stored values, also when the id is a session id; a token the stored text does not have is refused and nothing is saved; a write to a missing entry reports its own error.
+- [x] One masking module, in the main process. The MCP process passes text and tokens through and keeps no copy of it.
+- [x] Live suite `mcp`, scenario `notes-secrets`, still passes through the MCP binary.
+- [x] The knowledge base doc says what leaves over the socket without changing the stored format; the features doc says Conduit masks the text itself for every program that connects.
+- [x] Nothing from this ticket goes to a public branch.
+- [x] Mutation run (StrykerJS, security config) on the new security parts (the masking module and its request guard, added to `securityParts`) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

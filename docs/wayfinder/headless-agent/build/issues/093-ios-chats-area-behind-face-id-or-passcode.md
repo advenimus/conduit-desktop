@@ -4,16 +4,16 @@
 
 **Blocked by:** 083 (Set up iOS mutation testing), 090 (Pair from the phone), 092 (Host side of the remote chat link)
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: Face ID check on a real iPhone
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] iOS package tests: Face ID or passcode is asked after the app was away more than about a minute and not for every message; the three views list the right chats; one host skips the host list.
-- [ ] Reached from a Chats row on the vault list and a Chats button in the tab strip.
-- [ ] The phone's own vaults stay locked.
-- [ ] Chats logic lives in packages so Muter reaches it; views stay thin.
-- [ ] Mutation run (Muter) on the security parts touched here (the Face ID gate) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] iOS package tests: Face ID or passcode is asked after the app was away more than about a minute and not for every message; the three views list the right chats; one host skips the host list.
+- [x] Reached from a Chats row on the vault list and a Chats button in the tab strip.
+- [x] The phone's own vaults stay locked.
+- [x] Chats logic lives in packages so Muter reaches it; views stay thin.
+- [x] Mutation run (Muter) on the security parts touched here (the Face ID gate) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

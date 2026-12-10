@@ -6,7 +6,7 @@
 
 **Findings:** [086-push-on-ios.md](../findings/086-push-on-ios.md). Before building, settle: how the extensions get a relay credential (the JWT), the one-socket-per-side clash with the app's own link, and that Appwrite's APNs sender never sets `mutable-content` or a collapse id.
 
-**Status:** built on 2026-12-08 (desktop `build/097-push`, iOS `build/097-push`), waiting for review.
+**Status:** done; owner or hardware step left: production push setup and TestFlight check
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -15,7 +15,7 @@
 - [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green. (Mostly; the app glue tests in `ChatsStoreTests` came right after the code.)
 - [x] Server: push texts are only the three fixed messages. (`appwrite/tests/unit/push-notification.test.ts`, `push.test.ts`; the phone's service extension also enforces them, `PushNoteTests`.)
 - [x] iOS package tests: press and hold fetches the question; an answered one shows "Already answered". (`NotificationLookTests`, `HostLinkLookupTests`; on the simulator and on the owner's phone by `PushLiveUITests`.)
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
 
 ## How it was built (D24, decided by default on 2026-12-08)
 

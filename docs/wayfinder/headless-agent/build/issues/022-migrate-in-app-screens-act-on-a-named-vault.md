@@ -4,14 +4,14 @@
 
 **Blocked by:** 014 (Expand: the renderer vault store holds several open vaults)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 2: Multi-vault app and the new layout
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: each screen acts on the vault it names when two vaults are open.
-- [ ] Live suite `resilience`: passes.
-- [ ] Import asks which vault to import into when more than one is open.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: each screen acts on the vault it names when two vaults are open.
+- [x] Live suite `resilience`: passes.
+- [x] Import asks which vault to import into when more than one is open.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
