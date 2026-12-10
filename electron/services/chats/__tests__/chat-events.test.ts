@@ -213,3 +213,27 @@ describe('the effort a chat shows', () => {
     expect(applyChatEvents(newTranscript('claude'), t).effort).toBe('max');
   });
 });
+
+describe('the model a saved chat shows', () => {
+  it('comes back from the conversation event of a chat that never listed models, as a Codex chat never does', () => {
+    const t = applyChatEvents(newTranscript('codex'), [
+      { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' },
+      { type: 'user_message', text: 'hi' },
+      { type: 'turn_ended', outcome: 'done' },
+    ]);
+    expect(t.model).toBe('gpt-6-luna');
+    expect(t.modelChoices).toEqual([]);
+  });
+
+  it('follows the latest conversation event, and is the default when it names none', () => {
+    const named = applyChatEvent(newTranscript('claude'), { type: 'conversation', id: 's-1', model: 'haiku' });
+    expect(named.model).toBe('haiku');
+    expect(applyChatEvent(named, { type: 'conversation', id: 's-2', model: null }).model).toBeNull();
+  });
+
+  it('keeps the list a Claude chat was offered', () => {
+    const listed = applyChatEvent(newTranscript('claude'), { type: 'model', current: null, choices: [{ value: 'haiku', label: 'Haiku' }] });
+    const t = applyChatEvent(listed, { type: 'conversation', id: 's-1', model: 'haiku' });
+    expect([t.model, t.modelChoices]).toEqual(['haiku', [{ value: 'haiku', label: 'Haiku' }]]);
+  });
+});
