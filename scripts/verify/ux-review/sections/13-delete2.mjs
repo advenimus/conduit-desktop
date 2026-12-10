@@ -1,0 +1,22 @@
+import { shot } from '../shotlib.mjs';
+import { pickMenuItem } from '../tools2.mjs';
+import { openMenu } from '../../lib/restyle-flows.mjs';
+import { rightClick } from '../../lib/restyle-data.mjs';
+import { sleep } from '../../lib/ui.mjs';
+const pick = (d, l) => pickMenuItem(d, l).catch((e) => { if (!/closed/.test(e.message)) throw e; });
+const dialog = (d) => d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText ?? null);
+export default async (h) => {
+  const { d } = h;
+  const out = {};
+  await d.page.evaluate(() => { const s = document.querySelector('[data-sidebar-panel] .overflow-x-auto'); if (s) s.scrollLeft = 0; });
+  await openMenu(d, () => rightClick(d, '[data-sidebar-panel]', 'Archive 2025Archive', { x: 1230 }));
+  await pick(d, 'Delete');
+  await sleep(500);
+  out.confirmEmpty = await dialog(d);
+  await shot(h, 'folder-delete-confirm-empty');
+  await d.page.evaluate(() => [...document.querySelectorAll('[data-dialog-content] button')].find((b) => b.innerText.trim() === 'Delete')?.click());
+  await sleep(900);
+  await shot(h, 'folder-deleted');
+  out.panel = await d.page.evaluate(() => document.querySelector('[data-sidebar-panel]').innerText.slice(0, 200));
+  return out;
+};
