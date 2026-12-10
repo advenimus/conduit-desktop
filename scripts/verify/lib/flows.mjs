@@ -99,9 +99,12 @@ export function waitForUnlockOutcome(device, { timeoutMs = UNLOCK_TIMEOUT_MS } =
     if (dialogs.length > 0) {
       // `text` was read before the dialog check and can predate both the dialog and the hub leaving: a
       // dialog the open vault raises right after unlocking (such as Syncing paused) is not an outcome.
+      // The unlock form closes only after the open call returns, so the Hub can still show beside it; a
+      // vault that sync_get_state already names has finished opening, so its dialog is not an outcome.
       const fresh = await bodyText(device, { timeoutMs: 10_000 });
-      if (!fresh.includes(HUB_TEXT) && (await invoke(device, 'vault_is_unlocked', undefined, { timeoutMs: 10_000 }))) {
-        return (await readSyncState(device))?.vault ? { outcome: 'unlocked' } : null;
+      if (await invoke(device, 'vault_is_unlocked', undefined, { timeoutMs: 10_000 })) {
+        if ((await readSyncState(device))?.vault) return { outcome: 'unlocked' };
+        if (!fresh.includes(HUB_TEXT)) return null;
       }
       return { outcome: 'dialog', dialogs, text: fresh };
     }
