@@ -43,8 +43,19 @@ export function switchSettingsTab(device, label) {
   return clickIn(device, label, SELECTORS.settingsNavButton, { scope: SETTINGS_ROOT, exact: true });
 }
 
+const DISCARD_QUESTION = 'Discard your changes?';
+
+/**
+ * A tab with nothing to save has one Close button instead of Cancel and Save, and Cancel on edited
+ * settings asks "Discard your changes?" first; both ways end with Settings closed.
+ */
 async function closeSettingsWith(device, label) {
-  await clickIn(device, label, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
+  const buttons = await evaluateIn(device, ({ scope, p }, cv) => cv.find(scope, p).map((el) => el.textContent?.trim()), { scope: SETTINGS_ROOT, p: SELECTORS.settingsFooterButton }, { label: 'read the Settings footer' });
+  const clicked = buttons.includes(label) ? label : 'Close';
+  await clickIn(device, clicked, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
+  if (clicked !== 'Save' && (await bodyText(device)).includes(DISCARD_QUESTION)) {
+    await clickText(device, 'Discard', { exact: true, selector: '[data-dialog-content] button' });
+  }
   await waitFor(async () => !(await settingsOpen(device)), { timeoutMs: 15_000, label: `${device.name}: Settings closed` });
 }
 
