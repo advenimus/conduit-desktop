@@ -1,6 +1,7 @@
 import { withShortcut } from "../../lib/shortcutLabel";
 import { useState, useRef, useEffect } from "react";
 import {
+  AlertTriangleIcon,
   CircleFilledIcon,
   TerminalIcon,
   DesktopIcon,
@@ -28,6 +29,7 @@ import { openDashboardForEntry } from "../../lib/openDashboard";
 import { dashboardViewOf, isHomeSession, isPinnedTab } from "../../lib/dashboardSessions";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { openerLabel } from "../../lib/openSessionLabels";
+import { sessionStatusText } from "../../lib/sessionStatus";
 import { AI_HARNESSES } from "../../lib/ai-harnesses";
 import { IconButton, cx } from "../ui";
 import BetaPill from "../common/BetaPill";
@@ -485,9 +487,9 @@ function AgentMark({ sessionId }: { sessionId: string }) {
 }
 
 function statusTitle(session: Session): string {
-  if (session.status === "disconnected" && session.error) return connectionErrorText(session.error);
   if (session.metadata?.reconnecting) return "Reconnecting...";
-  return session.status;
+  const text = sessionStatusText(session);
+  return session.status === "disconnected" && session.error ? `${text}: ${connectionErrorText(session.error)}` : text;
 }
 
 function StatusDot({ session }: { session: Session }) {
@@ -498,8 +500,8 @@ function StatusDot({ session }: { session: Session }) {
         ? "text-(--c-state-connecting) animate-pulse motion-reduce:animate-none"
         : "text-(--c-state-error)";
   return (
-    <span className={cx("flex", tone)} title={statusTitle(session)}>
-      <CircleFilledIcon size={12} />
+    <span data-cv-state={session.status} className={cx("flex", tone)} title={statusTitle(session)}>
+      {session.status === "disconnected" ? <AlertTriangleIcon size={12} /> : <CircleFilledIcon size={12} />}
     </span>
   );
 }

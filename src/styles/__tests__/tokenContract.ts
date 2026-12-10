@@ -35,7 +35,7 @@ export const COLOR_TOKENS: readonly string[] = [
 export const LAYOUT_TOKENS: Readonly<Record<string, string>> = {
   "--c-tabstrip-h": "38px",
   "--c-tab-h": "28px",
-  "--c-tab-min-w": "78px",
+  "--c-tab-min-w": "128px",
   "--c-list-inset": "4px",
   "--c-banner-h": "26px",
   "--c-part-title-h": "32px",

@@ -10,6 +10,8 @@
   .cv-tab { position: relative; flex: 0 1 auto; min-width: var(--c-tab-min-w); display: flex; align-items: center;
             gap: 6px; box-sizing: border-box; height: var(--c-tab-h); padding: 0 4px 0 10px;
             font: 400 13px/18px var(--c-font-ui); color: var(--c-tab-fg); cursor: pointer; user-select: none; }
+  /* A tab keeps room for about six letters beside its icon, dot and close; a longer row scrolls. Home and the chat never shrink. */
+  .cv-tab[data-cv-home-tab], .cv-tab[data-cv-chat-tab] { flex: none; min-width: 0; }
   .cv-tab > * { flex: none; }
   .cv-tab > .cv-tab-label, .cv-tab > .cv-tab-rename { flex: 0 1 auto; min-width: 0; max-width: 140px; }
   .cv-tab > :not(.cv-tab-fill) { position: relative; z-index: 1; }
