@@ -162,9 +162,9 @@ describe("App on the Vault Hub", () => {
     await renderHub();
     const pushes = () => (window.electron.send as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([c]) => c === "overlay:push-state").map(([, s]) => (s as { dialogOpen?: boolean }).dialogOpen);
     document.dispatchEvent(new CustomEvent("conduit:settings"));
-    await waitFor(() => expect(pushes().at(-1)).toBe(true));
+    await waitFor(() => expect(pushes()[pushes().length - 1]).toBe(true));
     fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(pushes().at(-1)).toBe(false));
+    await waitFor(() => expect(pushes()[pushes().length - 1]).toBe(false));
   });
 
   it("opens What's New and About", async () => {
