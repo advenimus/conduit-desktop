@@ -222,7 +222,7 @@ describe("VaultPanel header", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show favorites only" }));
     expect(screen.getByRole("button", { name: "Show all entries" })).toBeTruthy();
     fireEvent.click(switcher);
-    expect(screen.getByText("Lock Current Vault")).toBeTruthy();
+    expect(screen.getByText(`Lock ${LONG_NAME}`)).toBeTruthy();
     fireEvent.click(switcher);
 
     expect(events).toEqual(["conduit:new-folder"]);
@@ -356,22 +356,30 @@ describe("VaultPanel create menus", () => {
 });
 
 describe("VaultPanel vault switcher menu", () => {
-  it("opens from the header's vault button, under it at its right edge, with today's rows as buttons", () => {
+  it("opens from the header's vault button in a popover with its rows as buttons", () => {
     setup();
     fireEvent.click(switcherButton());
-    const menu = header().querySelector("[data-context-menu]") as HTMLElement;
-    expect(menu.className).toContain("w-[280px]");
-    expect(menu.className).toContain("right-0");
-    expect(menu.className).toContain("bg-overlay");
+    const menu = document.body.querySelector("[data-context-menu]") as HTMLElement;
+    const panel = menu.parentElement as HTMLElement;
+    expect(panel.className).toContain("w-[320px]");
+    expect(panel.className).toContain("bg-overlay");
     expect(menu.textContent).toContain("Personal Vaults");
     expect(menu.className).not.toContain("uppercase");
     expect(buttonsIn(menu).map((b) => b.textContent?.trim())).toEqual([
       "Acme Infrastructure",
       "New Vault...",
       "Open Vault File...",
-      "Lock Current Vault",
-      "Switch Vault...",
+      "Lock Acme Infrastructure",
     ]);
+  });
+
+  it("closes on Escape and gives focus back to the vault button", async () => {
+    setup();
+    fireEvent.click(switcherButton());
+    expect(document.body.querySelector("[data-context-menu]")).not.toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(switcherButton().getAttribute("aria-expanded")).toBe("false"));
+    await waitFor(() => expect(document.activeElement).toBe(switcherButton()));
   });
 });
 

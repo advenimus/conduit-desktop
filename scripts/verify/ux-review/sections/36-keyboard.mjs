@@ -1,6 +1,6 @@
 import { shot } from '../shotlib.mjs';
 import { sleep } from '../../lib/ui.mjs';
-const menuOpen = (d) => d.page.evaluate(() => document.body.innerText.includes('Lock Current Vault'));
+const menuOpen = (d) => d.page.evaluate(() => document.body.innerText.includes('Open Vault File'));
 const focusInfo = (d) => d.page.evaluate(() => {
   const e = document.activeElement;
   if (!e) return null;

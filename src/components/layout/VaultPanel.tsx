@@ -50,7 +50,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showVaultMenu, setShowVaultMenu] = useState(false);
-  const vaultMenuRef = useRef<HTMLDivElement>(null);
+  const vaultMenuButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollTopRef = useRef(0);
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -131,22 +131,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     invoke("ui_state_set", { key: "favorites-filter", value: next }).catch(() => {});
   };
 
-  // Close vault menu on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        vaultMenuRef.current &&
-        !vaultMenuRef.current.contains(e.target as Node)
-      ) {
-        setShowVaultMenu(false);
-      }
-    };
-    if (showVaultMenu) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showVaultMenu]);
-
   const runSelectedCreate = (selected: string | null) => {
     const action = parseCreateAction(selected);
     if (action) runCreateAction(action, null);
@@ -185,8 +169,9 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const trialTone = TRIAL_TONES[trialUrgency === "urgent" || trialUrgency === "moderate" ? trialUrgency : "none"];
 
   const vaultMenu = (
-    <div className="relative" ref={vaultMenuRef}>
+    <>
       <IconButton
+        ref={vaultMenuButtonRef}
         data-cv-vault-switcher=""
         icon="folderOpen"
         label="Open or create a vault"
@@ -194,8 +179,8 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         aria-expanded={showVaultMenu}
         onClick={() => setShowVaultMenu(!showVaultMenu)}
       />
-      {showVaultMenu && <VaultSwitcherMenu align="right" onClose={() => setShowVaultMenu(false)} />}
-    </div>
+      <VaultSwitcherMenu anchorRef={vaultMenuButtonRef} open={showVaultMenu} onClose={() => setShowVaultMenu(false)} />
+    </>
   );
 
   return (

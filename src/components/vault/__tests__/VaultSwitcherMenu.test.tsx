@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef } from "react";
 import VaultSwitcherMenu from "../VaultSwitcherMenu";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useAuthStore } from "../../../stores/authStore";
@@ -44,7 +45,17 @@ function listenFor(type: string) {
   return spy;
 }
 
-const menu = () => <VaultSwitcherMenu onClose={vi.fn()} />;
+function Harness({ onClose = vi.fn() }: { onClose?: () => void }) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={anchor}>menu button</button>
+      <VaultSwitcherMenu anchorRef={anchor} open onClose={onClose} />
+    </>
+  );
+}
+
+const menu = () => <Harness />;
 
 const HOME = "/v/Home.conduit";
 const personalView = (id: string, path: string, unlocked = true) => ({ id, kind: "personal" as const, name: null, teamId: null, path, unlocked, lockedReason: null });
@@ -59,9 +70,11 @@ describe("VaultSwitcherMenu with several vaults open", () => {
     });
   }
 
-  it("marks every open vault as open", () => {
+  it("marks every open vault as open, the one in front too, and says what the number on a team vault counts", () => {
     setOpen();
     render(menu());
+    expect(screen.getByRole("menuitem", { name: /Work.*Open/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /Ops.*3 members/ })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /Home.*Open/ })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /Ops.*Open/ })).toBeTruthy();
   });
@@ -73,7 +86,7 @@ describe("VaultSwitcherMenu with several vaults open", () => {
     const onTeamVaultUnlock = listenFor("conduit:team-vault-unlock");
     useVaultStore.setState({ activateVault, lockVault });
     invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
-    render(<VaultSwitcherMenu onClose={vi.fn()} />);
+    render(menu());
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /Ops/ }));
     });
@@ -89,7 +102,7 @@ describe("VaultSwitcherMenu with several vaults open", () => {
     const onTeamVaultUnlock = listenFor("conduit:team-vault-unlock");
     useVaultStore.setState({ lockVault, lockOneVault });
     invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
-    render(<VaultSwitcherMenu onClose={vi.fn()} />);
+    render(menu());
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /Ops/ }));
     });
@@ -99,14 +112,15 @@ describe("VaultSwitcherMenu with several vaults open", () => {
     expect(lockOneVault).not.toHaveBeenCalled();
   });
 
-  it("Lock Current Vault locks only the vault in front", async () => {
+  it("names the vault it locks, and locks only the vault in front", async () => {
     setOpen();
     const lockOneVault = vi.fn(async () => {});
     const lockVault = vi.fn(async () => {});
     useVaultStore.setState({ lockOneVault, lockVault });
     render(menu());
+    expect(screen.queryByRole("menuitem", { name: /Switch Vault/ })).toBeNull();
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem", { name: "Lock Current Vault" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Lock Work" }));
     });
     expect(lockOneVault).toHaveBeenCalledWith("L-work");
     expect(lockVault).not.toHaveBeenCalled();
@@ -116,7 +130,7 @@ describe("VaultSwitcherMenu with several vaults open", () => {
 describe("VaultSwitcherMenu right-click (docs/AUTO_UNLOCK.md 2.6)", () => {
   it("the current vault's row has the same startup menu as the Hub", async () => {
     render(menu());
-    fireEvent.contextMenu(screen.getByRole("menuitem", { name: /Work/ }));
+    fireEvent.contextMenu(screen.getByRole("menuitem", { name: /^Work/ }));
     await nextTask();
     expect(menuLabels).toEqual(["Stop Opening at Startup", "Turn Off Automatic Unlock", "Remove from Recents", "Copy Path"]);
   });
@@ -126,5 +140,25 @@ describe("VaultSwitcherMenu right-click (docs/AUTO_UNLOCK.md 2.6)", () => {
     fireEvent.contextMenu(screen.getByRole("menuitem", { name: /Ops/ }));
     await nextTask();
     expect(menuLabels).toEqual(["Open at Startup"]);
+  });
+});
+
+
+describe("VaultSwitcherMenu keyboard", () => {
+  it("closes on Escape", () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("takes focus on its first item and moves with the arrow keys", () => {
+    render(menu());
+    const items = screen.getAllByRole("menuitem");
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[0]);
   });
 });
