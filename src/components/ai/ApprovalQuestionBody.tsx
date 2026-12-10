@@ -88,10 +88,10 @@ function RevealBody({ question, detail }: { question: Question; detail: RevealDe
         <span className="font-semibold">{question.vault.name}</span>.
       </p>
       <div className="rounded-md border border-card-border bg-well px-3 py-2">
-        <p className="text-label text-ink-faint">Reason it gave</p>
+        <p className="text-label text-ink-secondary">Reason it gave</p>
         <p className="text-body text-ink allow-select">{detail.purpose}</p>
       </div>
-      <p className="text-body text-ink-muted">
+      <p className="text-body text-ink-secondary">
         Agents can type this secret into its own asset without seeing it. Allow only if the value itself must be shown. The agent waits
         until you answer.
       </p>
@@ -110,7 +110,7 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
       </p>
       <div className="space-y-2 rounded-md border border-card-border bg-well px-3 py-2">
         <div>
-          <p className="text-label text-ink-faint">Secrets</p>
+          <p className="text-label text-ink-secondary">Secrets</p>
           <ul className="text-body text-ink">
             {detail.secrets.map((secret) => (
               <li key={`${secret.target_id}-${secret.part}`}>{secretLabel(secret)}</li>
@@ -118,14 +118,14 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
           </ul>
         </div>
         <div>
-          <p className="text-label text-ink-faint">Typed into</p>
+          <p className="text-label text-ink-secondary">Typed into</p>
           <p className="text-body text-ink allow-select">{destination.name}</p>
           {destination.address && destination.address !== destination.name && (
-            <p className="text-label break-all text-ink-muted allow-select">{destination.address}</p>
+            <p className="text-label break-all text-ink-secondary allow-select">{destination.address}</p>
           )}
         </div>
       </div>
-      <p className="text-body text-ink-muted">
+      <p className="text-body text-ink-secondary">
         Secrets are typed without asking only into the asset they belong to. Whoever controls this destination,
         including the agent, could read what is typed there. The agent waits until you answer.
       </p>
@@ -143,7 +143,7 @@ function ScheduleCallBody({ question, schedule }: { question: Question; schedule
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-card-border bg-well px-3 py-2 text-label">
         <ScheduleRows schedule={schedule} />
       </dl>
-      <p className="text-body text-ink-muted">This action always asks, in every approval mode. The agent waits until you answer.</p>
+      <p className="text-body text-ink-secondary">This action always asks, in every approval mode. The agent waits until you answer.</p>
     </>
   );
 }
@@ -164,11 +164,11 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
       </p>
       {detail.summary && (
         <div className="rounded-md border border-card-border bg-well px-3 py-2">
-          <p className="text-label text-ink-faint">What it would do</p>
+          <p className="text-label text-ink-secondary">What it would do</p>
           <p className="text-body break-all whitespace-pre-wrap text-ink allow-select">{detail.summary}</p>
         </div>
       )}
-      <p className="text-body text-ink-muted">
+      <p className="text-body text-ink-secondary">
         {question.kind === "always_ask"
           ? "This action always asks, in every approval mode."
           : "The external agent approval mode asks before this action. You can change the mode in Settings, under AI."}{" "}

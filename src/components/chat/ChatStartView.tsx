@@ -1,7 +1,6 @@
 import { Button, EmptyState, SegmentedControl, type SegmentOption } from "../ui";
-import ChatReachPicker from "./ChatReachPicker";
 import ProviderNotice, { providerBlock } from "./ProviderNotice";
-import type { ChatProvider, VaultReach } from "../../lib/chatEvents";
+import type { ChatProvider } from "../../lib/chatEvents";
 import type { ProviderStatus } from "../../lib/provider-status";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -12,10 +11,9 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
 
 const EXAMPLES = ["List my SSH hosts", "Open a host and check its disk space", "Find the login for my router"] as const;
 
-/** What the empty chat shows: who answers, what it can reach, a warning if the program is not ready, and things to ask. */
-export default function ChatStartView({ provider, reach, carried, status, checking, canStartTerminal, onCheckAgain, onChooseProvider, onChooseReach, onExample, onStartTerminal }: {
+/** What the empty chat shows: who answers, a warning if the program is not ready, and things to ask. */
+export default function ChatStartView({ provider, carried, status, checking, canStartTerminal, onCheckAgain, onChooseProvider, onExample, onStartTerminal }: {
   provider: ChatProvider;
-  reach: VaultReach;
   /** The provider is the one the last chat used, not one picked. */
   carried: boolean;
   status: ProviderStatus | null;
@@ -23,7 +21,6 @@ export default function ChatStartView({ provider, reach, carried, status, checki
   canStartTerminal: boolean;
   onCheckAgain: () => void;
   onChooseProvider: (provider: ChatProvider) => void;
-  onChooseReach: (reach: VaultReach) => void;
   onExample: (text: string) => void;
   onStartTerminal: () => void;
 }) {
@@ -50,10 +47,6 @@ export default function ChatStartView({ provider, reach, carried, status, checki
                 {example}
               </Button>
             ))}
-          </div>
-          <div className="mt-2 flex flex-col items-center gap-1.5">
-            <span className="text-meta text-ink-muted">Can reach</span>
-            <ChatReachPicker reach={reach} onChange={onChooseReach} />
           </div>
           {canStartTerminal && !blocked && (
             <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={onStartTerminal}>

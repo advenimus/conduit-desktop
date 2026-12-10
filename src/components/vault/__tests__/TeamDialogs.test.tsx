@@ -302,7 +302,7 @@ describe("CredentialForm", () => {
     await show(<CredentialForm onClose={onClose} onSaved={vi.fn()} />);
     expect(title()).toBe("New Credential");
     const labels = Array.from(dialog().querySelectorAll("span.mb-1.font-semibold")).map((el) => el.textContent?.trim());
-    expect(labels).toEqual(["Name *", "Type", "Username", "Password", "Domain", "Private Key", "Tags"]);
+    expect(labels).toEqual(["Name*", "Type", "Username", "Password", "Domain", "Private Key", "Tags"]);
     expect(within(screen.getByRole("radiogroup", { name: "Type" })).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Generic", "SSH Key"]);
     expect(screen.getByText("One-Time Password (TOTP)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Import QR Code" })).toBeInTheDocument();

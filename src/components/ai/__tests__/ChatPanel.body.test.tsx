@@ -122,7 +122,7 @@ describe("ChatPanel body (spec 3.7, R3-AI)", () => {
     useAiStore.setState({ engineMessages: [message("u1", "user", "Hello there")] });
     await renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
-    expect(screen.getByText(/Editing message — session context will reset from here/)).toBeInTheDocument();
+    expect(screen.getByText(/Editing message: session context will reset from here/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Edit your message...")).toHaveValue("Hello there");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText(/Editing message/)).toBeNull();

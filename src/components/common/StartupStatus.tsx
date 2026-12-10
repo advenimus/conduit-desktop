@@ -98,7 +98,7 @@ export default function StartupStatus() {
       {/* Detail (build output line) */}
       {isBuilding && current.detail && (
         <span className="hidden truncate text-ink-faint sm:inline">
-          — {current.detail}
+          : {current.detail}
         </span>
       )}
 

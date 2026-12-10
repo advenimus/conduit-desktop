@@ -84,6 +84,38 @@ describe("VaultHub (spec 3.11)", () => {
     expect(acme.className).toContain("h-row-2line");
   });
 
+  it("names the vault file under each recent vault, not only its folder", async () => {
+    useVaultStore.setState({ recentVaults: [ACME] });
+    render(<VaultHub />);
+    await nextTask();
+    expect((rowButton(ACME) as HTMLButtonElement).textContent).toContain("Acme Infrastructure.conduit in /tmp/vaults");
+  });
+
+  it("starts both columns at the top of the card, so their first lines line up", async () => {
+    useVaultStore.setState({ recentVaults: [ACME] });
+    const { container } = render(<VaultHub />);
+    await nextTask();
+    const columns = container.querySelectorAll("[data-cv-hub-column]");
+    expect(columns).toHaveLength(2);
+    for (const column of columns) {
+      expect(column.className).not.toContain("justify-center");
+      expect(column.className).toContain("justify-start");
+    }
+  });
+
+  it("reaches Settings and the signed-in account from the hub", async () => {
+    useAuthStore.setState({ authMode: "authenticated", user: { id: "u1", email: "ops@example.com" } } as never);
+    const opened: unknown[] = [];
+    const listener = (e: Event) => opened.push((e as CustomEvent).detail ?? null);
+    document.addEventListener("conduit:settings", listener);
+    render(<VaultHub />);
+    await nextTask();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "ops@example.com" }));
+    document.removeEventListener("conduit:settings", listener);
+    expect(opened).toEqual([null, { tab: "account" }]);
+  });
+
   it("shows the pending badge and the fingerprint in the row's meta, visible without hover", async () => {
     useVaultStore.setState({ recentVaults: [ACME] });
     useSyncStore.setState({ state: pendingState(ACME) });

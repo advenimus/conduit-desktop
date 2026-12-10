@@ -32,18 +32,18 @@ export function mayBeLocalNetworkBlock(raw: string): boolean {
 }
 
 const patterns: [RegExp, string][] = [
-  [/All configured authentication methods failed/i, "Authentication failed — check your username, password, or SSH key"],
-  [/getaddrinfo ENOTFOUND/i, "Host not found — check the hostname or IP address"],
-  [/connect ECONNREFUSED/i, "Connection refused — the service may not be running on this port"],
-  [/connect ETIMEDOUT|Timed out/i, "Connection timed out — check hostname and network connectivity"],
-  [/EHOSTUNREACH/i, "Host unreachable — check network connectivity"],
-  [/VNC authentication failed/i, "VNC authentication failed — check your password"],
+  [/All configured authentication methods failed/i, "Authentication failed. Check your username, password, or SSH key."],
+  [/getaddrinfo ENOTFOUND/i, "Host not found. Check the hostname or IP address."],
+  [/connect ECONNREFUSED/i, "Connection refused. The service may not be running on this port."],
+  [/connect ETIMEDOUT|Timed out/i, "Connection timed out. Check the hostname and network connectivity."],
+  [/EHOSTUNREACH/i, "Host unreachable. Check network connectivity."],
+  [/VNC authentication failed/i, "VNC authentication failed. Check your password."],
   [/ECONNRESET/i, "Connection was reset by the remote host"],
-  [/EPIPE|Broken pipe/i, "Connection lost — the remote host closed the connection"],
-  [/ERR_ADDRESS_UNREACHABLE/i, "Host unreachable — check the IP address and network connectivity"],
-  [/ERR_CONNECTION_TIMED_OUT/i, "Connection timed out — check hostname and network connectivity"],
-  [/ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED/i, "Could not reach the host — check the URL and network connectivity"],
-  [/ERR_INTERNET_DISCONNECTED/i, "No internet connection — check your network"],
+  [/EPIPE|Broken pipe/i, "Connection lost. The remote host closed the connection."],
+  [/ERR_ADDRESS_UNREACHABLE/i, "Host unreachable. Check the IP address and network connectivity."],
+  [/ERR_CONNECTION_TIMED_OUT/i, "Connection timed out. Check the hostname and network connectivity."],
+  [/ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED/i, "Could not reach the host. Check the URL and network connectivity."],
+  [/ERR_INTERNET_DISCONNECTED/i, "No internet connection. Check your network."],
 ];
 
 /**

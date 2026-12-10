@@ -308,6 +308,49 @@ Keep these as they are:
 - Dark mode is consistent with light and passes contrast almost everywhere (V16 lists the exceptions).
 - At 1024 wide the Chats and Vaults panels fold into one rail with a Chats and Vaults switch, and dialogs still fit.
 
+## Fixed
+
+Branch `build/ux-fix-vaults`. After screenshots were taken by rerunning the review driver on this branch (sections `50` to `57`), named `vaults-fixed-vNN-*`. Dark runs are marked. Findings with no screenshot are covered by the tests named in the commit.
+
+| Id | Commit | After |
+|---|---|---|
+| V1 | 10c2a5bb | ![tree](vaults-fixed-v01-tree-long-names-light-1440.png) ![dark](vaults-fixed-v01-tree-long-names-dark-1440.png) ![two vaults](vaults-fixed-v01-v04-v08-two-vaults-light-1440.png). The list is 287 of 287 px wide, Lock and Trusted sit inside the panel, long names end in an ellipsis |
+| V2 | 10c2a5bb | ![keyboard](vaults-fixed-v02-keyboard-focus-light-1440.png). One tab stop per tree, arrows, Home, End, Enter, F2 and Space work |
+| V3 | 306cf560, e5f22840 | ![asset chat](vaults-fixed-v03-asset-chat-reach-light-1440.png). The new chat reaches only "Northwind Infrastructure"; "Can reach" shows once, in the top bar |
+| V4 | 66a2680a | ![two vaults](vaults-fixed-v01-v04-v08-two-vaults-light-1440.png) ![sync page](vaults-fixed-v13-settings-sync-light-1440.png) ![backup page](vaults-fixed-v13-settings-backup-light-1440.png) |
+| V5 | ec05e9d3 | ![tabs](vaults-fixed-v05-tab-strip-light-1440.png). Tabs keep 128 px; a disconnected tab shows a triangle |
+| V6 | 217172f5 | ![list](vaults-fixed-v06-open-sessions-names-light-1440.png) ![bar](vaults-fixed-v06-web-session-bar-light-1440.png). A web entry's session is named after the entry in main (electron `web_session_create`) |
+| V7 | 4b0e48bf | ![menu](vaults-fixed-v07-vault-menu-light-1440.png). Escape closes it and returns focus, ArrowDown works, "Lock Northwind Infrastructure" |
+| V8 | 66a2680a | ![team vault gear](vaults-fixed-v01-v04-v08-two-vaults-light-1440.png). The bar is gone; the gear is in the vault's section |
+| V9 | 811b7f34 | ![picker](vaults-fixed-v09-type-picker-light-1440.png) |
+| V10 | e1580ac3 | ![home](vaults-fixed-v10-home-counts-light-1440.png). "9 entries and 5 folders", tiles add up to 9 |
+| V11 | 45a51b44 | "Move to..." is in the entry and folder menus (native menu, so no page screenshot); tests drive it |
+| V12 | e5f22840 | ![1440](vaults-fixed-v12-chat-header-light-1440.png) ![1024](vaults-fixed-v12-chat-header-light-1024.png). The model keeps its label at 1024 and the bar wraps |
+| V13 | b4674f9e | ![sync](vaults-fixed-v13-settings-sync-light-1440.png): one Done button |
+| V14 | 811b7f34 | ![title](vaults-fixed-v14-v15-v28-new-password-light-1440.png): "New Password Entry" |
+| V15 | 811b7f34 | same screenshot: Create stays pressable, "Enter a name" under the field, "Domain admin login" placeholder |
+| V16 | 257b959f | ![dark fields](vaults-fixed-v16-dark-editor-inputs-dark-1440.png) ![Trusted dark](vaults-fixed-v16-trusted-badge-dark-1440.png). Dark field edge 3.26 to 1 (was 1.31), light 3.49 to 1; Trusted text 9.8 to 1 (was 2.94). Every scheme and mode is gated in `tokens-cascade.test.ts` |
+| V17 | 7ff6f030 | 41 strings in src; `noEmDashes.test.ts` fails on any new one in text shown to people |
+| V18 | 811b7f34 | ![totp](vaults-fixed-v18-totp-form-light-1440.png). The dialog is a fixed 640 px tall (no jump at 640 before and after the form opens) |
+| V19 | 811b7f34 | ![folder dialog](vaults-fixed-v19-folder-dialog-light-1440.png) |
+| V20 | 66a2680a | "Last backup: Dec 10, 2026, 9:04 AM" in ![backup](vaults-fixed-v13-settings-backup-light-1440.png) |
+| V21 | 995263dc | ![hub](vaults-fixed-v21-hub-light-1440.png) |
+| V22 | 10c2a5bb | ![rename](vaults-fixed-v22-inline-rename-light-1440.png). The rename already kept the arrow, icon and indent; the review's capture was the sideways scroll of V1 |
+| V23 | 66a2680a | Tips read "New Entry in Northwind Shared Operations (⌘E)" |
+| V24 | 9c4adaa6 | Partly: "asset" became "entry" in the entry menu. Title Case in menus and buttons stays: live suites click several of them by exact text |
+| V25 | 426a0193 | 2 px ring inside the edge of icon-only buttons |
+| V26 | skipped | The switch is named: its row's label points at it, and `TeamAgentTrustSetting.test.tsx` finds it by the name "Agent trust". The review looked for an `aria-label` attribute only |
+| V27 | 42f4b833 | Folder and multi-delete confirms say items come back from Recently deleted when the vault syncs |
+| V28 | 811b7f34 | ![required](vaults-fixed-v28-required-marker-light-1440.png) |
+
+### From the shell review (shell.md)
+
+| Id | Commit | After |
+|---|---|---|
+| S5 | see `git log` for "Agents ask first" | The untrusted state is a bordered button reading "Agents ask first", its tip says this is the safe default and what a click does. The live `trust` suite passes with the new label |
+| S9 | ec05e9d3 | Same cause and fix as V5: tabs keep 128 px, the pinned Chat and Home tabs never shrink, the strip scrolls. Chat and Home were left with their labels, and no fade edges were added |
+| S18 | 7ff6f030, plus the two strings in `electron/ipc/command.ts` | Same sweep as V17; `EnginePicker.tsx` is left to the shell fixer's rewrite (C24 and S6 cover the same line) |
+
 ## Reproducing
 
 `node scripts/verify/ux-review/repl.mjs --mode light|dark --size normal|small --user pro|team --cmd <dir>` launches one device. Write a file holding a section path (for example `sections/31-team-data.mjs`) as `<dir>/<name>.run` to run it, and `<dir>/quit` to stop. Take the shared live lock first. Output lands in `.verify/ux-review/<mode>-<size>/`.

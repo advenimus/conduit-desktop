@@ -12,7 +12,7 @@ const ALWAYS_ASKS = "Always asks, in every approval mode.";
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-ink-faint">{label}</dt>
+      <dt className="text-ink-secondary">{label}</dt>
       <dd className="min-w-0 break-words text-ink allow-select">{children}</dd>
     </>
   );
@@ -113,7 +113,7 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
           <Button variant={variants.deny} size="sm" onClick={() => setNoting(true)} disabled={busy}>
             {DENY_LABEL}
           </Button>
-          {always && <span className="text-meta text-ink-faint">{ALWAYS_ASKS}</span>}
+          {always && <span className="text-meta text-ink-secondary">{ALWAYS_ASKS}</span>}
         </div>
       )}
       {error && <Callout tone="danger">{error}</Callout>}

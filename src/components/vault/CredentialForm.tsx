@@ -280,13 +280,7 @@ export default function CredentialForm({
         <div className="p-4 text-center text-ink-muted">Loading...</div>
       ) : (
         <>
-          <FormField
-            label={
-              <>
-                Name <span className="text-danger">*</span>
-              </>
-            }
-          >
+          <FormField label="Name" required>
             <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="" autoFocus />
           </FormField>
 
@@ -392,7 +386,7 @@ export default function CredentialForm({
 
               {showTotpManual && !totpActive && (
                 <div className="space-y-2">
-                  <FormField label="Secret Key (Base32)">
+                  <FormField label="Setup key (from the QR code page)">
                     <TextInput
                       value={totpSecret.typed}
                       onChange={(e) => setTotpSecret(typeSecret(totpSecret, e.target.value.toUpperCase().replace(/\s/g, "")))}
@@ -401,10 +395,10 @@ export default function CredentialForm({
                     />
                   </FormField>
                   <div className="flex gap-2">
-                    <FormField label="Issuer" className="flex-1">
+                    <FormField label="Issuer (optional)" className="flex-1">
                       <TextInput value={totpIssuer} onChange={(e) => setTotpIssuer(e.target.value)} placeholder="" />
                     </FormField>
-                    <FormField label="Account" className="flex-1">
+                    <FormField label="Account (optional)" className="flex-1">
                       <TextInput value={totpLabel} onChange={(e) => setTotpLabel(e.target.value)} placeholder="" />
                     </FormField>
                   </div>

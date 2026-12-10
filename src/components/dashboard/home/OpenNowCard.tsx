@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { CircleFilledIcon } from "../../../lib/icons";
 import { isPinnedTab } from "../../../lib/dashboardSessions";
+import { sessionStatusText } from "../../../lib/sessionStatus";
 import { focusSession } from "../../../lib/focusSession";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useSessionStore, type Session, type SessionType } from "../../../stores/sessionStore";
@@ -26,11 +27,7 @@ const DOT_TONE: Readonly<Record<Session["status"], string>> = {
   disconnected: "text-(--c-state-error)",
 };
 
-export function sessionStatusText(session: Session): string {
-  if (session.status === "connected") return "Connected";
-  if (session.status === "disconnected") return "Disconnected";
-  return session.metadata?.reconnecting ? "Reconnecting..." : "Connecting...";
-}
+export { sessionStatusText };
 
 export function isOpenNowSession(session: Session): boolean {
   return !isPinnedTab(session.id) && session.type !== "dashboard" && session.type !== "document" && session.type !== "chat";

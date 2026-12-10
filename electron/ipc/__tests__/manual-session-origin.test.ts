@@ -216,13 +216,14 @@ describe('sessions the user opens record their vault, entry and Manual', () => {
     await invoke('web_session_create', { url: 'https://router.lan/login', vaultId: 'lin-A', entryId: 'e-site' });
 
     expect(origins()).toEqual([['web-1', { vault: PERSONAL, entryId: 'e-site', openedBy: MANUAL }]]);
-    expect(state.mcpConnections.get('web-1')?.name).toBe('Web router.lan');
+    expect(state.mcpConnections.get('web-1')?.name).toBe('Router admin');
   });
 
   it('a quick-connect web session records no vault and no entry', async () => {
     await invoke('web_session_create', { url: 'https://router.lan/login' });
 
     expect(origins()).toEqual([['web-1', { vault: null, entryId: null, openedBy: MANUAL }]]);
+    expect(state.mcpConnections.get('web-1')?.name).toBe('Web router.lan');
   });
 
   it('a command entry the user runs records its vault and is recorded until it exits', async () => {

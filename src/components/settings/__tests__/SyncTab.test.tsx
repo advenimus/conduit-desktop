@@ -30,6 +30,8 @@ vi.mock("../../../stores/tierStore", () => ({ useTierStore: (select: (s: unknown
 vi.mock("../../sync/SyncDevicesList", () => ({ default: () => <div>devices</div> }));
 vi.mock("../../sync/SyncNoticeList", () => ({ default: () => null }));
 
+vi.mock("../../vault-panel/useFrontVaultName", () => ({ useFrontVaultName: () => "Northwind Infrastructure" }));
+
 import SyncTab from "../tabs/SyncTab";
 
 function syncState(killSwitch: boolean) {
@@ -53,7 +55,7 @@ beforeEach(() => {
 describe("Settings > Sync hooks (B4, B7, B36, B37)", () => {
   it("names its sections with h3 and exposes status, detail and plan through their hooks", () => {
     render(<div data-cv-settings=""><SyncTab /></div>);
-    expect([...root().querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Multi-device sync", "This vault", "Devices"]);
+    expect([...root().querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Multi-device sync", "Vault: Northwind Infrastructure", "Devices"]);
 
     const status = cv.pickOne(root(), S.syncStatus);
     expect(status).toHaveAttribute("data-cv-sync-status");

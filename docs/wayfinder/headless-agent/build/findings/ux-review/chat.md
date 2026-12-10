@@ -215,7 +215,7 @@ Branch `build/ux-fix-chat`. Fixed: C1 to C23 (C16 in part, C5 in part). C24 belo
 | C16 | Done in part: the helper text and the closing note wrap in a narrow card. Not done: the wrapped terminal preview ("ag / ent") is the real terminal, which is as narrow as the pane it opened in, so scaling the preview cannot fix it | `chat-fixed-c01-header-wraps-split-small-dark.png` |
 | C17 | The Waiting for your OK bar shows only while a waiting card is out of view | `chat-fixed-c04-allow-once-card-normal-dark.png` |
 | C18 | "A chat needs at least one vault." under the picker when one is left | none |
-| C19 | The header reach chip shows only once a chat started; the title is a size larger; three example prompts fill the box | `chat-fixed-c02-claude-missing-normal-dark.png` |
+| C19 | The empty chat no longer repeats "Can reach" (the header holds it); the title is a size larger; three example prompts fill the box | `chat-fixed-c02-claude-missing-normal-dark.png` |
 | C20 | Search shows the words around a match with the query in bold, when the title does not hold it | none |
 | C21 | The close button sits on the title line when the header has a description; the vault picker fills the width | `chat-fixed-c03-schedule-validation-small-light.png` |
 | C22 | While the paused banner shows, the transcript note is held back | none |

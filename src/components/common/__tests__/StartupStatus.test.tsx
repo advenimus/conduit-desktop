@@ -51,7 +51,7 @@ describe("StartupStatus", () => {
     expect(el.className).toContain("bg-shell");
     expect(screen.getByText("FreeRDP Helper:").className).toContain("text-ink-muted");
     expect(screen.getByText("Building FreeRDP helper").className).toContain("text-ink-secondary");
-    expect(screen.getByText("— cc -o helper").className).toContain("text-ink-faint");
+    expect(screen.getByText(": cc -o helper").className).toContain("text-ink-faint");
     expect(el.querySelector(".animate-indeterminate")?.className).toContain("bg-(--c-progress)");
     expect(el.querySelector("svg")?.getAttribute("class")).toContain("text-info");
   });

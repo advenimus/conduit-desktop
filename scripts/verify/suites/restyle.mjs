@@ -127,7 +127,7 @@ async function sidebarBody(ctx, d, mode, rs) {
   await inv(rs, d, mode, 'main-sidebar-local-mode', dirs);
   await rs.check(d, mode, 'sidebar-docked', { webSession: true });
   await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
-  await waitForText(d, 'Lock Current Vault');
+  await waitForText(d, 'Open Vault File');
   await rs.shot(d, mode, '21-vault-switcher-menu');
   await inv(rs, d, mode, 'vault-switcher-menu-open', dirs);
   await rs.check(d, mode, 'vault-switcher-menu', { webSession: true });
@@ -146,7 +146,7 @@ async function sidebarBody(ctx, d, mode, rs) {
 }
 
 async function closeVaultMenu(ctx, d) {
-  const open = async () => (await ctx.ui.bodyText(d)).includes('Lock Current Vault');
+  const open = async () => (await ctx.ui.bodyText(d)).includes('Open Vault File');
   await ctx.ui.pressKey(d, 'Escape');
   if (await open()) await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
   await waitFor(async () => !(await open()), { timeoutMs: 10_000, label: `${d.name}: vault menu closed` });

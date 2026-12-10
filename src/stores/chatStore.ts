@@ -485,7 +485,11 @@ export function parseRunningHere(key: string): Map<string, boolean> {
  */
 export async function startChatAbout(target: AssetTarget): Promise<void> {
   await useChatStore.getState().newChat();
-  useChatStore.setState({ context: { kind: "asset", ...target } });
+  // Asking about one asset does not hand the agent every open vault, a team vault included.
+  useChatStore.setState((s) => ({
+    context: { kind: "asset", ...target },
+    transcript: { ...s.transcript, reach: { kind: "chosen", vaults: [{ id: target.vault.id, name: target.vault.name }] } },
+  }));
 }
 
 /** Feeds the store from the main process; call once while the chat pane is mounted. */

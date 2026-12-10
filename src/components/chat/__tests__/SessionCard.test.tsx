@@ -72,7 +72,7 @@ describe("SessionCard", () => {
     useOpenSessionsStore.setState({ sessions: [{ ...DC, openedBy: { kind: "manual" } }] });
     render(<SessionCard sessionId="s-dc" />);
     expect(card()?.dataset.cvSessionCard).toBe("manual");
-    expect(card()?.textContent).toContain("Manual session");
+    expect(card()?.textContent).toContain("Opened by you");
     expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open in tab" })).toBeTruthy();
   });

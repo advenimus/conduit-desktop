@@ -204,7 +204,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     const fileLabel = progress.totalFiles > 1
       ? `File ${progress.fileIndex + 1}/${progress.totalFiles}`
       : undefined;
-    const leftLabel = fileLabel ? `${fileLabel} — ${dirLabel}` : dirLabel;
+    const leftLabel = fileLabel ? `${fileLabel}: ${dirLabel}` : dirLabel;
 
     const title = progress.direction === "download"
       ? "Downloading from remote"
@@ -825,7 +825,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
       <SessionStatePanel className="h-full w-full">
         <div className="mb-2 text-title">RDP Session Active</div>
         <div className="mb-1 text-body text-ink-faint">Connected via FreeRDP (external window)</div>
-        <div className="text-label text-ink-faint">Server requires NLA — using xfreerdp subprocess</div>
+        <div className="text-label text-ink-faint">Server requires NLA. Using xfreerdp subprocess.</div>
         {onClose && (
           <Button className="mt-4" onClick={onClose}>
             Disconnect

@@ -5,7 +5,6 @@ import { Badge, Button, Callout, IconButton, SearchInput, cx } from "../ui";
 import VaultList from "../vault-panel/VaultList";
 import { bringToFront } from "../vault-panel/useVaultSections";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
-import VaultContextBar from "./VaultContextBar";
 import OpenSessionsList from "./shell/OpenSessionsList";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
 import { useEntryStore } from "../../stores/entryStore";
@@ -24,6 +23,8 @@ import CloudSyncIndicator from "../vault/CloudSyncIndicator";
 import TeamSyncIndicator from "../vault/TeamSyncIndicator";
 import PersonalSyncIndicator from "../sync/PersonalSyncIndicator";
 import { showContextMenu } from "../../utils/contextMenu";
+import { useFrontVaultName, useOpenVaultCount } from "../vault-panel/useFrontVaultName";
+import { withShortcut } from "../../lib/shortcutLabel";
 import { blankAreaMenu, headerCreateMenu, parseCreateAction, runCreateAction } from "../entries/createMenu";
 
 const CREATE_DISABLED_REASON = "View-only access";
@@ -49,11 +50,13 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showVaultMenu, setShowVaultMenu] = useState(false);
-  const vaultMenuRef = useRef<HTMLDivElement>(null);
+  const vaultMenuButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollTopRef = useRef(0);
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const counts = useEntryStore(useShallow(countAcrossVaults));
+  const frontVaultName = useFrontVaultName();
+  const openVaultCount = useOpenVaultCount();
   const isUnlocked = useVaultStore((s) => s.isUnlocked);
   const showVaults = useShellStore((s) => s.showVaults);
   const toggleVaults = useShellStore((s) => s.toggleVaults);
@@ -128,22 +131,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     invoke("ui_state_set", { key: "favorites-filter", value: next }).catch(() => {});
   };
 
-  // Close vault menu on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        vaultMenuRef.current &&
-        !vaultMenuRef.current.contains(e.target as Node)
-      ) {
-        setShowVaultMenu(false);
-      }
-    };
-    if (showVaultMenu) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showVaultMenu]);
-
   const runSelectedCreate = (selected: string | null) => {
     const action = parseCreateAction(selected);
     if (action) runCreateAction(action, null);
@@ -176,11 +163,15 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
 
   const { totalItems, favoriteCount } = counts;
 
+  // With several vaults open the buttons act on the one in front, so their tips name it.
+  const createTarget = openVaultCount > 1 && frontVaultName ? ` in ${frontVaultName}` : "";
+
   const trialTone = TRIAL_TONES[trialUrgency === "urgent" || trialUrgency === "moderate" ? trialUrgency : "none"];
 
   const vaultMenu = (
-    <div className="relative" ref={vaultMenuRef}>
+    <>
       <IconButton
+        ref={vaultMenuButtonRef}
         data-cv-vault-switcher=""
         icon="folderOpen"
         label="Open or create a vault"
@@ -188,8 +179,8 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         aria-expanded={showVaultMenu}
         onClick={() => setShowVaultMenu(!showVaultMenu)}
       />
-      {showVaultMenu && <VaultSwitcherMenu align="right" onClose={() => setShowVaultMenu(false)} />}
-    </div>
+      <VaultSwitcherMenu anchorRef={vaultMenuButtonRef} open={showVaultMenu} onClose={() => setShowVaultMenu(false)} />
+    </>
   );
 
   return (
@@ -212,7 +203,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           <IconButton
             icon="plus"
             label="New Entry"
-            title={isCreateDisabled ? CREATE_DISABLED_REASON : "New Entry (Ctrl+E)"}
+            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New Entry${createTarget}`, { key: "e" })}
             disabled={isCreateDisabled}
             disabledReason={CREATE_DISABLED_REASON}
             aria-haspopup="menu"
@@ -221,13 +212,13 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           <IconButton
             icon="folderPlus"
             label="New Folder"
-            title={isCreateDisabled ? CREATE_DISABLED_REASON : "New Folder (Ctrl+Shift+N)"}
+            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New Folder${createTarget}`, { key: "n", shift: true })}
             disabled={isCreateDisabled}
             disabledReason={CREATE_DISABLED_REASON}
             onClick={handleNewFolder}
           />
           {vaultMenu}
-          {inPane && <IconButton icon="chevronRight" label="Hide vaults" title="Hide vaults (Ctrl+B)" onClick={toggleVaults} />}
+          {inPane && <IconButton icon="chevronRight" label="Hide vaults" title={withShortcut("Hide vaults", { key: "b" })} onClick={toggleVaults} />}
         </div>
       </div>
 
@@ -235,9 +226,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
       <div data-cv-open-sessions-slot="" className="contents">
         <OpenSessionsList />
       </div>
-
-      {/* Team vault context bar */}
-      <VaultContextBar />
 
       {/* Admin onboarding card */}
       {showTeamOnboarding && (
@@ -312,11 +300,9 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         }}
         data-cv-sidebar-tree=""
         onContextMenu={handleTreeContextMenu}
-        className="flex-1 overflow-y-auto overflow-x-auto px-1 scrollbar-autohide"
+        className="flex-1 overflow-y-auto overflow-x-hidden px-1 scrollbar-autohide"
       >
-        <div className="min-w-fit">
-          <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
-        </div>
+        <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
       </div>
 
       {/* Trial promotion / status */}
@@ -339,7 +325,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         <div className={cx("mx-2 mb-2 flex h-7 items-center gap-2 rounded-md border px-2 text-label font-semibold", trialTone.box)}>
           <ClockIcon size={16} className={cx("shrink-0", trialTone.icon)} />
           <span className="truncate">
-            Pro Trial — {trialDaysRemaining} {trialDaysRemaining === 1 ? 'day' : 'days'} left
+            Pro Trial: {trialDaysRemaining} {trialDaysRemaining === 1 ? 'day' : 'days'} left
           </span>
         </div>
       )}
@@ -350,7 +336,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
             <span className="text-meta text-ink-faint tabular-nums whitespace-nowrap">
               {showFavoritesOnly
                 ? `${favoriteCount} ${favoriteCount === 1 ? "favorite" : "favorites"}`
-                : `${totalItems} ${totalItems === 1 ? "item" : "items"}`}
+                : `${totalItems} ${totalItems === 1 ? "item" : "items"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
             </span>
             <PersonalSyncIndicator />
             <CloudSyncIndicator />
@@ -359,7 +345,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           <div className="flex shrink-0 items-center gap-1">
             <IconButton icon="home" label="Home" onClick={openHome} />
             <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
-            <IconButton icon="settings" label="Settings" title="Settings (Ctrl+,)" onClick={handleSettings} />
+            <IconButton icon="settings" label="Settings" title={withShortcut("Settings", { key: "," })} onClick={handleSettings} />
           </div>
         </div>
         {user ? (

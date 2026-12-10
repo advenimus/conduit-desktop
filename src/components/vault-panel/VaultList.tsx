@@ -24,11 +24,28 @@ async function removeTrustOf(vaultId: string, name: string): Promise<void> {
   }
 }
 
+const TEAM_SYNC_TEXT: Readonly<Record<string, { text: string; attention: boolean }>> = {
+  synced: { text: "Synced", attention: false },
+  syncing: { text: "Syncing", attention: false },
+  offline: { text: "Offline", attention: true },
+  error: { text: "Sync error", attention: true },
+};
+
+async function openTeamVaultSettings(vaultId: string): Promise<void> {
+  await bringToFront(vaultId);
+  document.dispatchEvent(new CustomEvent("conduit:vault-settings", { detail: { tab: "members" } }));
+}
+
 function treeVault(vault: PanelVault): TreeVault | undefined {
   // A vault not reported yet has no id to name: its tree acts on the vault in front, as before.
   if (vault.vaultId === null || isUnreportedId(vault.vaultId)) return undefined;
   const id = vault.vaultId;
   return { id, kind: vault.kind, front: vault.front, expandKey: expandKeyOf(vault), name: vault.name, activate: () => bringToFront(id) };
+}
+
+function bringToFrontFrom(target: EventTarget, vault: PanelVault): void {
+  const inTree = (target as Element).closest?.("[data-cv-vault-body], [data-cv-vault-hits]");
+  if (inTree && vault.vaultId && !vault.front && !isUnreportedId(vault.vaultId)) void bringToFront(vault.vaultId);
 }
 
 /** Every open vault's entries, for the search; the front vault's come from the lists today's screens read. */
@@ -51,6 +68,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
   const status = useStartupVaultStore((s) => s.status);
   const trusted = useTrustStore((s) => s.trusted);
   const teamAllowed = useTrustStore((s) => s.teamAllowed);
+  const teamSyncStatus = useVaultStore((s) => s.teamSyncState?.status);
   const query = searchQuery.trim();
 
   if (query) {
@@ -62,7 +80,9 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
           {found.searched === 1 ? "Results from 1 open vault" : `Results from ${found.searched} open vaults`}
         </div>
         {found.results.map(({ vault }) => (
-          <EntryTree key={vault.key} vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows />
+          <div key={vault.key} data-cv-vault-hits="" onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}>
+            <EntryTree vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows />
+          </div>
         ))}
         {found.results.length === 0 && <div className="px-2 py-2 text-body text-ink-faint">No match in open vaults.</div>}
         {note && (
@@ -87,11 +107,9 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
         return (
         <div
           key={vault.key}
-          // Working in a vault brings it to front, so the screens that show one vault follow.
-          onPointerDownCapture={(e) => {
-            const inTree = (e.target as Element).closest?.("[data-cv-vault-body]");
-            if (inTree && vault.vaultId && !vault.front && !isUnreportedId(vault.vaultId)) void bringToFront(vault.vaultId);
-          }}
+          // Working in a vault, with the pointer or the keyboard, brings it to front, so the screens that show one vault follow.
+          onPointerDownCapture={(e) => bringToFrontFrom(e.target, vault)}
+          onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}
         >
           <VaultSection
             vault={vault}
@@ -104,6 +122,8 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             teamTrustAllowed={vault.kind === "team" && openId !== null && teamAllowed.includes(openId)}
             onTrust={openId === null ? undefined : () => useTrustStore.getState().ask({ vaultId: openId, name: vault.name, kind: vault.kind })}
             onRemoveTrust={trust === null ? undefined : () => void removeTrustOf(trust.vaultId, vault.name)}
+            onSettings={vault.kind === "team" && openId !== null ? () => void openTeamVaultSettings(openId) : undefined}
+            sync={vault.kind === "team" && vault.front && teamSyncStatus ? TEAM_SYNC_TEXT[teamSyncStatus] : undefined}
           >
             <EntryTree vault={treeVault(vault)} showFavoritesOnly={showFavoritesOnly} />
           </VaultSection>

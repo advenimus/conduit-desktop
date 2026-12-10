@@ -215,7 +215,7 @@ describe("a chat about an asset", () => {
     act(() => void startChatAbout(NAS));
     expect(await screen.findByText("About nas-01 in Personal")).toBeInTheDocument();
     await typeAndSend("Why is the pool degraded?");
-    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", context: { kind: "asset", ...NAS } });
+    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", context: { kind: "asset", ...NAS }, reach: [NAS.vault.id] });
     expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "Why is the pool degraded?" });
 
     emit("chat-1", { type: "user_message", text: "Why is the pool degraded?", context: "About nas-01 in Personal" });

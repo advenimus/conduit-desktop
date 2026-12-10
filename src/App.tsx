@@ -133,7 +133,7 @@ function OfflineBanner() {
       className="shrink-0"
       actions={[{ label: "Reconnect", onClick: () => void useAuthStore.getState().tryReauthenticate() }]}
     >
-      Working offline — using cached features
+      Working offline. Using cached features.
     </Banner>
   );
 }

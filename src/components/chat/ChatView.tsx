@@ -142,7 +142,7 @@ function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, on
           )}
           <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
           <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
-          {open && <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={onChooseReach} />}
+          <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={onChooseReach} />
           {transcript.signIn && (
             <span data-cv-chat-sign-in="" className="hidden shrink-0 whitespace-nowrap text-meta text-ink-faint @[64rem]:inline">
               Signed in with {transcript.signIn}
@@ -278,14 +278,12 @@ export default function ChatView() {
           isNew ? (
             <ChatStartView
               provider={transcript.provider}
-              reach={transcript.reach}
               carried={providerCarried}
               status={providerStatus(installs, transcript.provider)}
               checking={checkingInstalls}
               canStartTerminal={!versionRefused}
               onCheckAgain={() => void checkInstalls()}
               onChooseProvider={chooseProvider}
-              onChooseReach={(reach) => void chooseReach(reach)}
               onExample={fillDraft}
               onStartTerminal={startInTerminal}
             />

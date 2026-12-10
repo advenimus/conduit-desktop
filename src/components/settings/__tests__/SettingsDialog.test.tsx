@@ -11,9 +11,11 @@ interface TabProps {
   onApplyDisplayScale?: (settings: Settings) => void;
 }
 
+vi.mock("../tabs/SyncTab", () => ({ default: () => <p>sync status</p> }));
 vi.mock("../SettingsNav", () => ({
   default: ({ onTabChange }: { onTabChange: (tab: string) => void }) => (
     <nav>
+      <button onClick={() => onTabChange("sync")}>nav sync</button>
       <button onClick={() => onTabChange("appearance")}>nav appearance</button>
       <button onClick={() => onTabChange("sessions/rdp")}>nav rdp</button>
     </nav>
@@ -102,6 +104,34 @@ describe("SettingsDialog display scale", () => {
     expect(final.icon_pack).toBe("hugeicons");
     expect(final.color_scheme).toBe("ember");
     expect(final.session_defaults_rdp).toEqual({ displayScale: 1.5 });
+  });
+});
+
+describe("SettingsDialog footer on a page with nothing to save", () => {
+  const footerButtons = () => [...(screen.getByRole("dialog").lastElementChild as HTMLElement).querySelectorAll("button")].map((b) => b.textContent);
+
+  it("shows one Done button on a page of status and actions, which closes without saving", async () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog onClose={onClose} initialTab="sync" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    expect(footerButtons()).toEqual(["Done"]);
+    fireEvent.click(screen.getByText("Done"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(savedSettings()).toHaveLength(0);
+  });
+
+  it("keeps Cancel and Save on a page with settings", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    expect(footerButtons()).toEqual(["Cancel", "Save"]);
+  });
+
+  it("keeps Cancel and Save on a status page while a change made on another page is waiting", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    fireEvent.click(screen.getByText("preview hugeicons"));
+    fireEvent.click(screen.getByText("nav sync"));
+    expect(footerButtons()).toEqual(["Cancel", "Save"]);
   });
 });
 

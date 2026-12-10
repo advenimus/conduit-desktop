@@ -13,7 +13,7 @@ function toCardProgress(progress: NonNullable<SerializedToast["progress"]>): Toa
   return {
     percent,
     leftLabel,
-    rightLabel: `${rightLabel ?? ""}${speed ? ` — ${speed}` : ""}`,
+    rightLabel: [rightLabel, speed].filter(Boolean).join(", "),
   };
 }
 

@@ -4,7 +4,7 @@ import { Button, Callout, Dialog, FormField, IconButton, IconSlot, TextInput, ty
 
 const TRUST_BADGES: ReadonlyArray<{ icon: IconSource; text: string }> = [
   { icon: "shield", text: "AES-256-GCM encrypted" },
-  { icon: "lock", text: "Zero-knowledge — we cannot access your data" },
+  { icon: "lock", text: "Zero-knowledge: we cannot access your data" },
   { icon: "server", text: "Backed by enterprise-grade AWS infrastructure" },
   { icon: "key", text: "Your master password never leaves this device" },
 ];

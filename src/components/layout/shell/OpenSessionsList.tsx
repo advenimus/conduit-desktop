@@ -1,6 +1,7 @@
 import { MessageIcon, RobotIcon, StackIcon, TerminalIcon } from "../../../lib/icons";
 import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useSessionStore } from "../../../stores/sessionStore";
 import { getEntryColor, getEntryIcon } from "../../entries/entryIcons";
 import { focusSession } from "../../../lib/focusSession";
 import { openerLabel, sessionVaultLabel } from "../../../lib/openSessionLabels";
@@ -34,7 +35,10 @@ export default function OpenSessionsList() {
   const sessions = useOpenSessionsStore((s) => s.sessions);
   const openVaults = useVaultStore((s) => s.openVaults);
   const chats = useChatListStore((s) => s.items);
+  const tabs = useSessionStore((s) => s.sessions);
   if (sessions.length === 0) return null;
+  // A session shows under its tab's name when a tab shows it, so it has one name wherever it appears.
+  const nameOf = (session: OpenSession) => tabs.find((t) => t.id === session.sessionId)?.title || session.name;
   // A chat's own name now, which may have changed since it opened the session.
   const ownerOf = (session: OpenSession) => {
     const opener = session.openedBy;
@@ -52,21 +56,22 @@ export default function OpenSessionsList() {
       <ul>
         {sessions.map((session) => {
           const vault = sessionVaultLabel(session.vault, openVaults);
+          const name = nameOf(session);
           const owner = ownerOf(session);
           const byAgent = session.openedBy.kind === "external_agent";
           const byChat = session.openedBy.kind === "chat";
-          const opened = byChat ? `Opened by the chat "${owner}"; click to open the chat` : byAgent ? `Opened by ${owner}` : "Manual session, opened by you";
+          const opened = byChat ? `Opened by the chat "${owner}"; click to open the chat` : byAgent ? `Opened by ${owner}` : "Opened by you";
           return (
             <li key={session.sessionId}>
               <button
                 type="button"
                 data-cv-open-session={session.sessionId}
-                title={`${session.name} in ${vault}. ${opened}.`}
+                title={`${name} in ${vault}. ${opened}.`}
                 className="flex h-row w-full items-center gap-1.5 rounded px-1.5 text-left text-body text-ink-secondary hover:bg-hover"
                 onClick={() => bringForward(session)}
               >
                 <SessionIcon connectionType={session.connectionType} />
-                <span className="max-w-[50%] shrink-0 truncate text-ink">{session.name}</span>
+                <span className="max-w-[50%] shrink-0 truncate text-ink">{name}</span>
                 <span className="min-w-0 flex-1 truncate text-meta text-ink-muted">{vault}</span>
                 <span className="flex min-w-0 max-w-[40%] shrink-0 items-center gap-1 text-meta text-ink-muted">
                   {byAgent && <RobotIcon size={12} className="shrink-0" />}

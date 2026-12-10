@@ -54,6 +54,9 @@ async function saveChangedSettings(edited: Settings, original: Settings | null):
   await invoke("settings_save", { settings: mergeChangedSettings(fresh, original, edited) });
 }
 
+/** Pages of status and actions: everything on them acts at once, so there is nothing for Save to write. */
+const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "backup", "sync", "mobile", "remotes", "team", "account"]);
+
 // Only the RDP defaults: an icon pack, scheme or theme being previewed stays unsaved, so Cancel still reverts it.
 async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<void> {
   const fresh = await invoke<Settings>("settings_get");
@@ -84,6 +87,7 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
     external_agent_mode: "ask_for_changes",
   });
   const originalSettingsRef = useRef<Settings | null>(null);
+  const changed = originalSettingsRef.current !== null && JSON.stringify(settings) !== JSON.stringify(originalSettingsRef.current);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -211,12 +215,20 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
         </div>
       </div>
       <DialogFooter divided>
-        <Button variant="secondary" onClick={handleCancel}>
-          Cancel
-        </Button>
-        <Button variant="primary" onClick={handleSave} loading={isSaving} loadingLabel="Saving...">
-          Save
-        </Button>
+        {FORMLESS_TABS.has(activeTab) && !changed ? (
+          <Button variant="primary" onClick={handleCancel}>
+            Done
+          </Button>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={handleCancel}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={handleSave} loading={isSaving} loadingLabel="Saving...">
+              Save
+            </Button>
+          </>
+        )}
       </DialogFooter>
     </Dialog>
   );

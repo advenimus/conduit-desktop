@@ -51,7 +51,7 @@ const allSteps: OnboardingStep[] = [
       "Everything is stored in an encrypted vault secured by your master password. Your credentials never leave your device unencrypted.",
     details: [
       "AES-256-GCM encryption derived from your master password",
-      "Vault files are portable — move or back them up freely",
+      "Vault files are portable, so you can move or back them up freely",
       "Multiple vaults for separating work and personal credentials",
       "Auto-lock after inactivity to protect unattended sessions",
     ],
@@ -69,7 +69,7 @@ const allSteps: OnboardingStep[] = [
       "RDP with clipboard sync, drive redirection, and dynamic resize",
       "VNC for screen sharing with multiple encoding support",
       "Web sessions for browser-based admin panels and dashboards",
-      "Credentials auto-fill on connect — no copy-pasting passwords",
+      "Credentials auto-fill on connect, so there is no copy-pasting of passwords",
     ],
     icon: PlugIcon,
     video: connectionsVideo,
@@ -114,7 +114,7 @@ const allSteps: OnboardingStep[] = [
     description:
       "Chat with an AI that understands your connections. Ask questions, run commands, and get context-aware help.",
     details: [
-      "Context-aware — the AI sees your active session and connection details",
+      "Context-aware: the AI sees your active session and connection details",
       "Ask questions like \"what services are running on this server?\"",
       "Get command suggestions and troubleshooting help in real-time",
       "Multiple AI engine support with configurable providers",
@@ -144,12 +144,12 @@ const allSteps: OnboardingStep[] = [
     id: "team-vaults",
     title: "Team Vaults",
     description:
-      "Share encrypted vaults with your team. Each member gets their own encryption key — no shared passwords needed.",
+      "Share encrypted vaults with your team. Each member gets their own encryption key, so no shared passwords are needed.",
     details: [
-      "Invite team members by email — they join with their own device key",
-      "Zero-knowledge key exchange — credentials are never exposed in transit",
+      "Invite team members by email. They join with their own device key",
+      "Zero-knowledge key exchange: credentials are never exposed in transit",
       "Per-member encryption means revoking access is instant and complete",
-      "Team and personal vaults coexist — switch between them freely",
+      "Team and personal vaults coexist, and you can switch between them freely",
     ],
     icon: UsersIcon,
     video: teamVaultsVideo,
@@ -163,7 +163,7 @@ const allSteps: OnboardingStep[] = [
     details: [
       "Three roles: Admin (full control), Editor (modify), Viewer (read-only)",
       "Folder-level permissions for granular access control",
-      "Permissions can only restrict — never escalate beyond a member's vault role",
+      "Permissions can only restrict. They never go beyond a member's vault role",
       "Admins manage membership, roles, and vault-wide settings",
     ],
     icon: LockIcon,
