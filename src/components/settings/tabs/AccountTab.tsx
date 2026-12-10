@@ -4,6 +4,7 @@ import { useAuthStore } from "../../../stores/authStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { UserIcon } from "../../../lib/icons";
 import { Badge, Button, Callout, EmptyState } from "../../ui";
+import SignOutConfirm from "../../auth/SignOutConfirm";
 import { HINT, SECTION_LABEL } from "../settings-styles";
 
 interface AccountTabProps {
@@ -51,7 +52,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
             </div>
           )}
           <div>
-            <label className={`${SECTION_LABEL} mb-1`}>Tier</label>
+            <label className={`${SECTION_LABEL} mb-1`}>Plan</label>
             <div className="flex items-center gap-2">
               <span className="text-body text-ink-secondary">
                 {profile?.tier?.display_name ?? 'Free'}
@@ -101,26 +102,18 @@ export default function AccountTab({ onClose }: AccountTabProps) {
           )}
 
           <div className="border-t border-divider pt-4">
-            {showSignOutConfirm ? (
-              <div className="flex items-center gap-2">
-                <span className="text-body text-ink-muted">Sign out?</span>
-                <Button
-                  variant="danger"
-                  onClick={async () => {
-                    await signOut();
-                    onClose();
-                  }}
-                >
-                  Confirm
-                </Button>
-                <Button variant="ghost" onClick={() => setShowSignOutConfirm(false)}>
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <Button variant="ghost-danger" className="-ml-3" onClick={() => setShowSignOutConfirm(true)}>
-                Sign Out
-              </Button>
+            <Button variant="ghost-danger" className="-ml-3" onClick={() => setShowSignOutConfirm(true)}>
+              Sign Out
+            </Button>
+            {showSignOutConfirm && (
+              <SignOutConfirm
+                layer="stacked"
+                onCancel={() => setShowSignOutConfirm(false)}
+                onConfirm={async () => {
+                  await signOut();
+                  onClose();
+                }}
+              />
             )}
           </div>
         </>

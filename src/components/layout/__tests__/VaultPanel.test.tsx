@@ -457,7 +457,7 @@ describe("VaultPanel footer", () => {
     expect(review.hasAttribute("data-cv-review-button")).toBe(true);
   });
 
-  it("signed in: row 2 holds the email, then Sign Out, which asks to Confirm or Cancel", () => {
+  it("signed in: row 2 holds the email, then Sign Out, which asks what it does before signing out", () => {
     setup({ signedIn: "authenticated" });
     const row2 = footer().children[1] as HTMLElement;
     expect(row2.className).toContain("border-t");
@@ -468,16 +468,19 @@ describe("VaultPanel footer", () => {
     expect(within(row2).queryByText("offline")).toBeNull();
 
     fireEvent.click(within(row2).getByRole("button", { name: "Sign Out" }));
-    expect(buttonsIn(row2).map((b) => b.textContent?.trim())).toEqual(["ops@example.com", "Confirm", "Cancel"]);
-    fireEvent.click(within(row2).getByRole("button", { name: "Cancel" }));
-    expect(within(row2).getByRole("button", { name: "Sign Out" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sign out of Conduit?" })).toBeTruthy();
+    expect(screen.getByText(/Open vaults lock and agents lose access/)).toBeTruthy();
+    expect(buttonsIn(row2).map((b) => b.title || b.textContent?.trim())).toEqual(["Account Settings", "Sign Out"]);
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    expect(screen.queryByRole("heading", { name: "Sign out of Conduit?" })).toBeNull();
+    expect(useAuthStore.getState().signOut).not.toHaveBeenCalled();
   });
 
-  it("signs out after Confirm", async () => {
+  it("signs out after Sign out is chosen in the question", async () => {
     setup({ signedIn: "authenticated" });
     fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     });
     expect(useAuthStore.getState().signOut).toHaveBeenCalledTimes(1);
   });

@@ -8,6 +8,7 @@ import { TeamInvitationBanner } from "./TeamInvitationBanner";
 import VaultContextBar from "./VaultContextBar";
 import OpenSessionsList from "./shell/OpenSessionsList";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
+import SignOutConfirm from "../auth/SignOutConfirm";
 import { useEntryStore } from "../../stores/entryStore";
 import type { VaultEntriesShape } from "../../stores/vault-entries";
 import { isUnreportedId } from "../../stores/open-vault-list";
@@ -379,21 +380,12 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
                 </Badge>
               )}
             </div>
-            {showSignOutConfirm ? (
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={async () => { setShowSignOutConfirm(false); await signOut(); }}
-                >
-                  Confirm
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setShowSignOutConfirm(false)}>
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <IconButton icon="logout" tone="danger" label="Sign Out" onClick={() => setShowSignOutConfirm(true)} />
+            <IconButton icon="logout" tone="danger" label="Sign Out" onClick={() => setShowSignOutConfirm(true)} />
+            {showSignOutConfirm && (
+              <SignOutConfirm
+                onCancel={() => setShowSignOutConfirm(false)}
+                onConfirm={async () => { setShowSignOutConfirm(false); await signOut(); }}
+              />
             )}
           </div>
         ) : authMode === 'local' ? (
