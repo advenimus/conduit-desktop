@@ -4,9 +4,7 @@
 
 **Blocked by:** 043 (Restart recovery)
 
-**Status:** built; gap being closed (2026-12-09)
-
-**Left:** a test that an event with no effect returns the same transcript.
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
@@ -14,7 +12,7 @@
 
 - [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
 - [x] Before any fix: a reducer test shows a call with no result still running after its reply ended, and fails for that reason.
-- [ ] Unit, at the reducer (`applyChatEvent`): a call with no result reads cut off after `turn_ended` (done or error), after a Codex `interrupted` turn, after `ended` (with its question taken down), inside a rewound part and in the part a switch back leaves behind; a call stays running while its reply is live, and a result that comes still marks it done or error; an event that changes nothing returns the same transcript. Left: the identity check (an event that changes nothing returns the same transcript) has no test yet.
+- [x] Unit, at the reducer (`applyChatEvent`): a call with no result reads cut off after `turn_ended` (done or error), after a Codex `interrupted` turn, after `ended` (with its question taken down), inside a rewound part and in the part a switch back leaves behind; a call stays running while its reply is live, and a result that comes still marks it done or error; an event that changes nothing returns the same transcript.
 - [x] Unit, in the Chat tab: a reopened saved chat that Conduit closed mid-reply (paused) shows the waiting call as "Did not finish" and no spinner; a saved chat still running here keeps its call spinning.
 - [x] The rewind dialog still says a cut-off call "may not have finished".
 - [x] The saved record is unchanged: no new event, no rewrite of old files.

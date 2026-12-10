@@ -2,7 +2,7 @@
 
 Private plan. Do not push, publish or open issues from this folder. The repo is public, and this plan describes an unfixed secret leak.
 
-101 tickets in six phases, built from the approved breakdown of 2026-12-02 and the [spec](../chat-first-agent-rework.md). Updated the same day for the owner's switch decision: one "Allow external agents" setting, off by default, replaces approving each program (see the addendum in [External agents](../issues/14-outside-agents-under-the-new-trust-model.md)). The identification spike and the Windows and Linux identification ticket were removed and later tickets renumbered. Terms follow the [glossary](../../../GLOSSARY.md).
+116 tickets in six phases, built from the approved breakdown of 2026-12-02 and the [spec](../chat-first-agent-rework.md). Updated the same day for the owner's switch decision: one "Allow external agents" setting, off by default, replaces approving each program (see the addendum in [External agents](../issues/14-outside-agents-under-the-new-trust-model.md)). The identification spike and the Windows and Linux identification ticket were removed and later tickets renumbered. Terms follow the [glossary](../../../GLOSSARY.md).
 
 ## How to read the tickets
 
@@ -34,13 +34,13 @@ Test layers named in the criteria:
 
 | Phase | Tickets | Count |
 |---|---|---|
-| Phase 1: Secret rule fix and external agent approval | 001 to 010 | 10 |
-| Phase 2: Multi-vault app and the new layout | 011 to 028 | 18 |
-| Phase 3: Native Claude and Codex chats | 029 to 055 | 27 |
-| Phase 4: Trusted vaults and running from the tray | 056 to 076 | 21 |
+| Phase 1: Secret rule fix and external agent approval | 001 to 010, with 006a and 006b | 12 |
+| Phase 2: Multi-vault app and the new layout | 011 to 028, with 015a, 015b and 027a | 21 |
+| Phase 3: Native Claude and Codex chats | 029 to 055, with 030a, 036a and 043a | 30 |
+| Phase 4: Trusted vaults and running from the tray | 056 to 076 and 102 to 105, with 065a | 26 |
 | Phase 5: Scheduled chats | 077 to 082 | 6 |
-| Phone phase: Relay service, pairing, iOS Chats, push | 083 to 101 | 19 |
-| Total | | 101 |
+| Phone phase: Relay service, pairing, iOS Chats, push | 083 to 101, with 088b and 094a | 21 |
+| Total | | 116 |
 
 ## Where the build stands (2026-12-09)
 
@@ -48,17 +48,13 @@ Every ticket in the table below is built and merged on the private integration b
 
 | Status | Tickets |
 |---|---|
-| done (built and tested) | 91 |
+| done (built and tested) | 95 |
 | done; owner or hardware step left | 18 |
-| built; gap being closed | 6 |
+| built; gap being closed | 2 |
 | built on its own branch, being brought onto integration | 1 |
 
 **Gaps being closed (today):**
 
-- 024: widen the guard test to `src/` and `mcp/`.
-- 029: one line in the features doc.
-- 043a: a test that an event with no effect returns the same transcript.
-- 054: a component test for the asset menu item that starts a chat.
 - 067: a live scenario for an agent web session with the window closed.
 - 071: rebase the VNC frame viewer onto the integration branch and merge.
 - 095: a test that session pictures cannot be saved or shared.
@@ -102,13 +98,13 @@ Every ticket in the table below is built and merged on the private integration b
 | [021](issues/021-migrate-mcp-session-tools-name-their-vault.md) | Migrate: MCP session tools name their vault | 2 | AFK | done (built and tested) | 019 |
 | [022](issues/022-migrate-in-app-screens-act-on-a-named-vault.md) | Migrate: in-app screens act on a named vault | 2 | AFK | done (built and tested) | 014 |
 | [023](issues/023-migrate-manual-sessions-record-their-vault.md) | Migrate: manual sessions record their vault | 2 | AFK | done (built and tested) | 002, 014 |
-| [024](issues/024-contract-remove-the-single-active-vault.md) | Contract: remove the single active vault | 2 | AFK | built; gap being closed (2026-12-09) | 015, 016, 017, 018, 019, 020, 021, 022, 023 |
+| [024](issues/024-contract-remove-the-single-active-vault.md) | Contract: remove the single active vault | 2 | AFK | done (built and tested) | 015, 016, 017, 018, 019, 020, 021, 022, 023 |
 | [025](issues/025-new-shell-layout.md) | New shell layout | 2 | AFK | done (built and tested) | None |
 | [026](issues/026-vault-panel.md) | Vault panel | 2 | AFK | done (built and tested) | 014, 016, 025 |
 | [027](issues/027-tab-strip-and-open-sessions-list.md) | Tab strip and "Open sessions" list | 2 | AFK | done (built and tested) | 023, 025 |
 | [027a](issues/027a-ended-sessions-leave-the-open-sessions-list.md) | Ended sessions leave the Open sessions list | 2 | AFK | done (built and tested) | 027 |
 | [028](issues/028-check-the-ios-app-against-an-account-whose-desktop-has-sever.md) | Check: the iOS app against an account whose desktop has several vaults open | 2 | HITL | done (built and tested) | 016 |
-| [029](issues/029-remove-the-six-other-terminal-agents.md) | Remove the six other terminal agents | 3 | AFK | built; gap being closed (2026-12-09) | None |
+| [029](issues/029-remove-the-six-other-terminal-agents.md) | Remove the six other terminal agents | 3 | AFK | done (built and tested) | None |
 | [030](issues/030-prefactor-move-every-stored-secret-caller-to-the-async-os-se.md) | Prefactor: move every stored-secret caller to the async OS secure-store API | 3 | AFK | done (built and tested) | None |
 | [030a](issues/030a-saved-unlock-store-meets-the-mutation-mark.md) | The saved unlock store meets the mutation mark | 3 | AFK | done (built and tested) | 030 |
 | [031](issues/031-spike-claude-provider-checks.md) | Spike: Claude provider checks | 3 | HITL | done (built and tested) | None |
@@ -125,7 +121,7 @@ Every ticket in the table below is built and merged on the private integration b
 | [041](issues/041-screenshots-in-saved-chats-and-the-30-day-drop.md) | Screenshots in saved chats and the 30-day drop | 3 | AFK | done (built and tested) | 040 |
 | [042](issues/042-chat-list.md) | Chat list | 3 | AFK | done (built and tested) | 040 |
 | [043](issues/043-restart-recovery.md) | Restart recovery | 3 | AFK | done (built and tested) | 038, 040 |
-| [043a](issues/043a-cut-off-tool-calls-stop-spinning.md) | Cut-off tool calls stop spinning | 3 | AFK | built; gap being closed (2026-12-09) | 043 |
+| [043a](issues/043a-cut-off-tool-calls-stop-spinning.md) | Cut-off tool calls stop spinning | 3 | AFK | done (built and tested) | 043 |
 | [044](issues/044-codex-chats-stream-a-reply.md) | Codex chats stream a reply | 3 | AFK | done (built and tested) | 033, 034, 035 |
 | [045](issues/045-codex-approvals.md) | Codex approvals | 3 | AFK | done (built and tested) | 038, 044 |
 | [046](issues/046-codex-chats-saved-and-resumed.md) | Codex chats saved and resumed | 3 | AFK | done (built and tested) | 040, 044 |
@@ -136,7 +132,7 @@ Every ticket in the table below is built and merged on the private integration b
 | [051](issues/051-vault-reach-per-chat.md) | Vault reach per chat | 3 | AFK | done (built and tested) | 026, 036 |
 | [052](issues/052-locking-a-vault-that-chats-are-using.md) | Locking a vault that chats are using | 3 | AFK | done (built and tested) | 015, 016, 043 |
 | [053](issues/053-terminal-chats.md) | Terminal chats | 3 | AFK | done (built and tested) | 007, 008, 036 |
-| [054](issues/054-provider-and-model-per-chat-start-a-chat-about-this-asset.md) | Provider and model per chat; "Start a chat about this asset" | 3 | AFK | built; gap being closed (2026-12-09) | 027, 044 |
+| [054](issues/054-provider-and-model-per-chat-start-a-chat-about-this-asset.md) | Provider and model per chat; "Start a chat about this asset" | 3 | AFK | done (built and tested) | 027, 044 |
 | [055](issues/055-use-your-own-api-key.md) | Use your own API key | 3 | AFK | done (built and tested) | 035, 044 |
 | [056](issues/056-prefactor-one-main-window-reference.md) | Prefactor: one main window reference | 4 | AFK | done (built and tested) | None |
 | [057](issues/057-spike-windows-without-a-window.md) | Spike: Windows without a window | 4 | HITL | done; owner or hardware step left: Windows machine checklist | None |
