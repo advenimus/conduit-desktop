@@ -36,7 +36,8 @@ describe("EnginePicker", () => {
   it("keeps its texts and one card per agent, in order", () => {
     render(<EnginePicker onPick={() => {}} />);
     expect(screen.getByText("Choose your AI agent")).toBeInTheDocument();
-    expect(screen.getByText(/Conduit uses your local CLI agent\./)).toBeInTheDocument();
+    expect(screen.getByText("For a chat with approvals, use the Chat tab instead.")).toBeInTheDocument();
+    expect(screen.getByText(/This terminal runs your own Claude Code or Codex\. Pick one\. You can change it any time in Settings, AI\./)).toBeInTheDocument();
     const names = AI_HARNESSES.map((h) => screen.getByText(h.name));
     for (let i = 1; i < names.length; i++) {
       expect(names[i - 1].compareDocumentPosition(names[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

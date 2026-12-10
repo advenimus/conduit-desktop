@@ -1145,7 +1145,8 @@ function App() {
                     <IconButton
                       data-cv-ai-toggle=""
                       icon="robot"
-                      label="Toggle AI Panel"
+                      label="Agent terminal"
+                      title="Run Claude Code or Codex in a terminal"
                       pressed={showAiPanel}
                       className="mr-2"
                       onClick={() => setShowAiPanel(!showAiPanel)}

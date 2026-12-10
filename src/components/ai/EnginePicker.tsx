@@ -60,8 +60,9 @@ export default function EnginePicker({ onPick }: Props) {
         <div className="mb-5 text-center">
           <p className="mb-1 text-body font-semibold text-ink">Choose your AI agent</p>
           <p className="text-label text-ink-muted">
-            Conduit uses your local CLI agent. Pick which one to use — you can change this any time in Settings &gt; AI &gt; Agent.
+            This terminal runs your own Claude Code or Codex. Pick one. You can change it any time in Settings, AI.
           </p>
+          <p className="mt-1 text-label text-ink-muted">For a chat with approvals, use the Chat tab instead.</p>
         </div>
 
         <div className="mb-4 space-y-2">

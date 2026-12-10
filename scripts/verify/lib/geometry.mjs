@@ -117,7 +117,7 @@ export function ruleG5(h) {
     if (!last || !last.contains(bar.querySelector('[data-cv-new-tab]')) || !h.near(h.rect(last).right, r.right)) problems.push('+ is not in the last slot at the right edge');
     parts.push(h.part('tab bar', problems.length === 0 ? 'pass' : 'fail', problems.join(', ')));
   }
-  if (h.all('button[title="Toggle AI Panel"]').length > 0 || h.all('[data-cv-ai-toggle]').length > 0) {
+  if (h.all('[data-cv-ai-toggle]').length > 0) {
     const toggles = h.all('[data-cv-ai-toggle]');
     if (toggles.length === 0) parts.push(h.part('AI toggle', 'pending', 'no [data-cv-ai-toggle]'));
     else {

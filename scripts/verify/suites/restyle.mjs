@@ -168,12 +168,12 @@ async function tabsBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '10-zoom-tabbars-split', { crop: tabbarCrop(d) });
   await inv(rs, d, mode, 'web-session-toolbar', dirs);
   await rs.check(d, mode, 'split-sidebar-docked', { webSession: true });
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
+  await clickSelector(d, '[data-cv-ai-toggle]');
   await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
   await inv(rs, d, mode, 'main-tabbars-split-ai-open', dirs);
   await rs.check(d, mode, 'split-ai-open', { webSession: true });
   await twelveTabs(ctx, d, mode, rs);
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
+  await clickSelector(d, '[data-cv-ai-toggle]');
   await selectEntry(d, ids.db);
   await focusPane(d, 'left');
   await openHome(d);
@@ -220,7 +220,7 @@ async function twelveTabs(ctx, d, mode, rs) {
 
 async function aiBody(ctx, d, mode, rs) {
   await referenceMain(d, { siteUrl: (await testSite(ctx)).url });
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
+  await clickSelector(d, '[data-cv-ai-toggle]');
   await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
   await sleep(2_500);
   await rs.shot(d, mode, '18-ai-panel-open');

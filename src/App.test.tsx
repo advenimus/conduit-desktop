@@ -85,7 +85,7 @@ describe("App main layout and banners", () => {
   it("starts with the 2px accent line on bg-accent", async () => {
     stubElectron("local", { replies: OPEN_VAULT });
     renderApp();
-    await screen.findByTitle("Toggle AI Panel");
+    await screen.findByLabelText("Agent terminal");
     const line = document.querySelector("[data-cv-accent-line]") as HTMLElement;
     expect(line).not.toBeNull();
     expect(line.className).toContain("h-[2px]");
@@ -96,10 +96,11 @@ describe("App main layout and banners", () => {
   it("renders the AI toggle as a pressed-state IconButton that opens the panel", async () => {
     stubElectron("local", { replies: OPEN_VAULT });
     renderApp();
-    const toggle = await screen.findByTitle("Toggle AI Panel");
+    const toggle = await screen.findByLabelText("Agent terminal");
     expect(toggle.tagName).toBe("BUTTON");
     expect(toggle.hasAttribute("data-cv-ai-toggle")).toBe(true);
-    expect(toggle.getAttribute("aria-label")).toBe("Toggle AI Panel");
+    expect(toggle.getAttribute("aria-label")).toBe("Agent terminal");
+    expect(toggle.title).toBe("Run Claude Code or Codex in a terminal");
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
 
     const panel = document.querySelector("[data-cv-ai-panel]") as HTMLElement;
@@ -118,7 +119,7 @@ describe("App main layout and banners", () => {
   it("shows the centered offline banner without role=status and with its Reconnect button in cached mode", async () => {
     stubElectron("cached", { replies: OPEN_VAULT });
     renderApp();
-    await screen.findByTitle("Toggle AI Panel");
+    await screen.findByLabelText("Agent terminal");
     const text = screen.getByText("Working offline — using cached features");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
