@@ -185,6 +185,14 @@ describe('scheduled chats an agent sets up, once the user allowed it', () => {
     expect([chat.name, chat.paused, chat.model]).toEqual(['Renamed', true, 'opus']);
   });
 
+  it("keeps the effort the user set in the app when the agent changes other parts, and shows no effort to the agent", async () => {
+    const { send, scheduler, id } = await withOne();
+    const { name, instructions, provider, model, approvalMode, reach, timing } = scheduler.list()[0];
+    await scheduler.update(id, { name, instructions, provider, model, effort: 'high', approvalMode, reach, timing });
+    await send('ScheduledChatUpdate', { scheduled_chat_id: id, name: 'Renamed', provider: 'codex' });
+    expect(scheduler.list().map((c) => [c.name, c.provider, c.effort])).toEqual([['Renamed', 'codex', 'high']]);
+  });
+
   it('reads only an id of the length Conduit gives, and answers unknown requests as such', async () => {
     const { send } = await withOne();
     const byId = (scheduled_chat_id: string) => send('ScheduledChatDelete', { scheduled_chat_id }).then((a) => (a.payload as { code: string }).code);

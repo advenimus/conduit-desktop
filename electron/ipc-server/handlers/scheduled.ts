@@ -96,6 +96,7 @@ function setupOf(payload: Payload, current: ScheduledChatView | null, deps: Sche
     instructions: pick('instructions', current?.instructions),
     provider: pick('provider', current?.provider),
     model: pick('model', current?.model ?? null),
+    effort: current?.effort ?? null,
     approvalMode: pick('approval_mode', current?.approvalMode),
     reach: reach.ok,
     timing: pick('timing', current?.timing),

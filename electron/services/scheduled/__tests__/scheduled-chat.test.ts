@@ -10,6 +10,7 @@ const input = {
   instructions: 'Check last night’s backups on nas-01.',
   provider: 'claude',
   model: null,
+  effort: null,
   approvalMode: 'ask',
   reach: ['v-home'],
   timing: { kind: 'daily', hour: 9, minute: 0 },
@@ -22,6 +23,7 @@ describe('scheduledInput', () => {
       instructions: 'Check last night’s backups on nas-01.',
       provider: 'claude',
       model: null,
+      effort: null,
       approvalMode: 'ask',
       reach: { kind: 'chosen', vaults: [{ id: 'v-home', name: 'Home' }] },
       timing: { kind: 'daily', hour: 9, minute: 0 },
@@ -74,6 +76,17 @@ describe('scheduledInput', () => {
     expect(() => scheduledInput({ ...input, ...change }, nameOf, NOW)).toThrow('No model was named.');
   });
 
+  it('reads the effort of a scheduled chat, and the default when none is named', () => {
+    expect(scheduledInput({ ...input, effort: 'high' }, nameOf, NOW).effort).toBe('high');
+    expect(scheduledInput({ ...input, provider: 'codex', effort: 'max' }, nameOf, NOW).effort).toBe('max');
+    const { effort: _none, ...without } = input;
+    expect(scheduledInput(without, nameOf, NOW).effort).toBeNull();
+  });
+
+  it.each(['', 'ultra', 'HIGH', 5, {}])('refuses the effort %j', (effort) => {
+    expect(() => scheduledInput({ ...input, effort }, nameOf, NOW)).toThrow('That effort is not offered.');
+  });
+
   it('refuses a request that is not an object', () => {
     expect(() => scheduledInput(null, nameOf, NOW)).toThrow('Name the scheduled chat.');
   });
@@ -86,6 +99,7 @@ const saved: ScheduledChat = {
   instructions: 'Check the backups.',
   provider: 'codex',
   model: null,
+  effort: null,
   approvalMode: 'full_auto',
   reach: { kind: 'chosen', vaults: [{ id: 'v-home', name: 'Home' }] },
   timing: { kind: 'weekly', weekday: 1, hour: 7, minute: 30 },
@@ -130,6 +144,13 @@ describe('readScheduledChat', () => {
   it('reads names and instructions right at their longest, and a start at time zero', () => {
     const longest = { ...saved, name: 'n'.repeat(80), instructions: 'i'.repeat(INSTRUCTIONS_MAX), createdAt: 0, since: 0 };
     expect(readScheduledChat(longest)).toEqual(longest);
+  });
+
+  it('reads the effort it was saved with, and the default for one saved before efforts or with an effort it does not know', () => {
+    expect(readScheduledChat({ ...saved, effort: 'xhigh' })?.effort).toBe('xhigh');
+    const { effort: _none, ...older } = saved;
+    expect(readScheduledChat(older)?.effort).toBeNull();
+    expect(readScheduledChat({ ...saved, effort: 'ultra' })?.effort).toBeNull();
   });
 
   it('reads a damaged reach as no vault, never more', () => {

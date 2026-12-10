@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { applyChatEvent, applyChatEvents, newTranscript, type ChatEvent, type ChatEventEnvelope, type ChatProvider, type ChatTranscript } from './chat-events.js';
 import { contextLabel, withContext, type ChatContext } from './chat-context.js';
 import { keepsModel } from './chat-models.js';
+import { keepsEffort, type ChatEffort } from './chat-effort.js';
 import { rewindPlan, type RewindPlan } from './rewind-plan.js';
 import { shownMessageIndex } from './chat-rewind.js';
 import { chatLines, type ChatLines } from './chat-lines.js';
@@ -41,6 +42,8 @@ export interface ProviderChat {
   readonly running: boolean;
   /** Changes the model for the next replies; absent when the provider keeps a chat on the model it started with. */
   setModel?(model: string): Promise<void>;
+  /** Changes the effort for the next replies; null goes back to the provider's default. Absent when the provider keeps a chat at the effort it started with. */
+  setEffort?(effort: ChatEffort | null): Promise<void>;
   /**
    * Makes the agent remember only what came before the user's message `messageId`, keeping what it
    * remembered so far as the hidden part `part`, to switch back to. Absent when the provider cannot rewind.
@@ -84,6 +87,8 @@ const NO_REWIND_OPTIONS: ChatHostOptions = {
 export interface ProviderChatOptions {
   /** The model to start on; null leaves the choice to the provider. */
   model: string | null;
+  /** The effort to start at; absent or null leaves the choice to the provider. */
+  effort?: ChatEffort | null;
 }
 
 export type ProviderChatFactory = (chatId: string, emit: (event: ChatEvent) => void, options: ProviderChatOptions) => ProviderChat;
@@ -92,6 +97,8 @@ export type ProviderChatFactory = (chatId: string, emit: (event: ChatEvent) => v
 export interface ProviderChatResume {
   conversationId: string;
   model: string | null;
+  /** The effort it was last at; absent: the provider's default. */
+  effort?: ChatEffort;
   /** The saved chat's lines: what the agent remembers now and what each hidden part keeps. */
   lines?: ChatLines;
   /** The chat's first message as the user wrote it, which names the chat in its questions. */
@@ -104,6 +111,8 @@ export type ProviderChatResumer = (chatId: string, emit: (event: ChatEvent) => v
 export interface ChatStartOptions {
   /** The model to start on; absent or null leaves the choice to the provider. */
   model?: string | null;
+  /** The effort to start at; absent or null leaves the choice to the provider. */
+  effort?: ChatEffort | null;
   /** Told to the chat ahead of the user's first message. */
   context?: ChatContext;
   /** The approval mode the chat starts in; absent: Ask, the mode that asks most. */
@@ -280,8 +289,9 @@ export class ChatHost {
     this.options.reaches?.begin(chatId, reach);
     this.reachRecorders.set(chatId, record);
     if (reach.kind === 'chosen') record({ type: 'vault_reach', reach });
+    if (options.effort) record({ type: 'effort', current: options.effort });
     if (options.run) record({ type: 'scheduled_run', schedule_id: options.run.scheduleId, due: options.run.due, ...(options.run.late ? { late: true } : {}) });
-    this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null }));
+    this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null, effort: options.effort ?? null }));
     return chatId;
   }
 
@@ -385,6 +395,12 @@ export class ChatHost {
     const chat = this.open(chatId);
     if (!chat.setModel) throw new Error(keepsModel(this.providerOf(chatId)));
     await chat.setModel(model);
+  }
+
+  async setEffort(chatId: string, effort: ChatEffort | null): Promise<void> {
+    const chat = this.open(chatId);
+    if (!chat.setEffort) throw new Error(keepsEffort(this.providerOf(chatId)));
+    await chat.setEffort(effort);
   }
 
   async send(chatId: string, text: string): Promise<void> {

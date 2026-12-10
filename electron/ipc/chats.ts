@@ -10,6 +10,7 @@ import type { ChatHost, ChatStartOptions } from '../services/chats/chat-host.js'
 import type { RewindPlan } from '../services/chats/rewind-plan.js';
 import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
+import { readEffort, readLevel, type ChatEffort } from '../services/chats/chat-effort.js';
 import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
 import { appSavedChats, openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { NAME_MAX, type ChatMarks, type ChatMarksChange } from '../services/chats/chat-marks.js';
@@ -29,7 +30,7 @@ import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
@@ -118,6 +119,17 @@ function modelOf(raw: unknown): string {
   return model;
 }
 
+/** The effort a chat start names, or null for the provider's default; one the provider and model do not take throws. */
+function startEffortOf(raw: unknown, provider: ChatProvider, model: string | null): ChatEffort | null {
+  return readEffort(provider, field(raw, 'effort'), model);
+}
+
+/** The effort a change names: a level, or null for the default. The chat itself checks it against its model. */
+function changedEffortOf(raw: unknown): ChatEffort | null {
+  if (field(raw, 'effort') === undefined) throw new Error('Name an effort, or null for the default.');
+  return readLevel(field(raw, 'effort'));
+}
+
 const NO_REACH = 'Vault reach cannot be set here.';
 
 function reachOf(raw: unknown, deps: ChatIpcDeps, current: VaultReach | null): VaultReach {
@@ -140,6 +152,8 @@ function startOptionsOf(raw: unknown, deps: ChatIpcDeps): ChatStartOptions {
   options.approvalMode = field(raw, 'approvalMode') === undefined ? savedChatMode(deps.lastApprovalMode()) : approvalModeOf(raw, 'approvalMode');
   if (field(raw, 'reach') !== undefined) options.reach = reachOf(raw, deps, null);
   if (field(raw, 'model') !== undefined && field(raw, 'model') !== null) options.model = modelOf(raw);
+  const effort = startEffortOf(raw, providerOf(raw), options.model ?? null);
+  if (effort !== null) options.effort = effort;
   if (field(raw, 'context') !== undefined && field(raw, 'context') !== null) options.context = parseChatContext(field(raw, 'context'));
   return options;
 }
@@ -365,6 +379,10 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_set_model', async (_e, raw) => {
     const chatId = chatIdOf(raw);
     await deps.host.setModel(chatId, modelOf(raw));
+  });
+  ipc.handle('chat_set_effort', async (_e, raw) => {
+    const chatId = chatIdOf(raw);
+    await deps.host.setEffort(chatId, changedEffortOf(raw));
   });
   ipc.handle('chat_send', async (_e, raw) => sendToChat(deps, raw));
   ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));

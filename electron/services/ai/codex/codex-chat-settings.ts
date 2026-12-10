@@ -6,6 +6,7 @@
 // settings this list does not cancel.
 
 import { TOOL_CLASSES, type ToolClass } from '../tool-classes.js';
+import { defaultEffort, type ChatEffort } from '../../chats/chat-effort.js';
 
 export interface ConduitServer {
   command: string;
@@ -18,6 +19,8 @@ export interface ChatSettingsInput {
   cwd: string;
   /** null leaves the choice to Codex. */
   model: string | null;
+  /** null: medium, Conduit's default. */
+  effort?: ChatEffort | null;
   /** The names of the user's own MCP servers, from config/read. */
   userMcpServers: readonly string[];
   /** Conduit's MCP server for this chat, or null when Conduit's tools are not available. */
@@ -42,8 +45,6 @@ export const CONDUIT_SERVER_NAME = 'conduit_app';
 /** Long enough for a tool that waits on the user inside Conduit; Codex's own default is 300 seconds. */
 export const TOOL_TIMEOUT_SEC = 3600;
 
-export const REASONING_EFFORT = 'medium';
-
 const BUILT_IN_TOOLS_OFF = {
   'features.shell_tool': false,
   'features.unified_exec': false,
@@ -63,7 +64,6 @@ const USER_CONFIG_OFF = {
   'features.apps': false,
   notify: [],
   'skills.include_instructions': false,
-  model_reasoning_effort: REASONING_EFFORT,
 } as const;
 
 /** How Codex treats a call of a tool of each class before it runs it. */
@@ -94,8 +94,8 @@ function freeServerName(taken: ReadonlySet<string>): string {
   return `${CONDUIT_SERVER_NAME}_${n}`;
 }
 
-export function chatSettings({ cwd, model, userMcpServers, conduitServer }: ChatSettingsInput): ChatSettings {
-  const config: Record<string, unknown> = { ...BUILT_IN_TOOLS_OFF, ...USER_CONFIG_OFF };
+export function chatSettings({ cwd, model, effort, userMcpServers, conduitServer }: ChatSettingsInput): ChatSettings {
+  const config: Record<string, unknown> = { ...BUILT_IN_TOOLS_OFF, ...USER_CONFIG_OFF, model_reasoning_effort: effort ?? defaultEffort('codex') };
   for (const name of userMcpServers) {
     if (!PLAIN_NAME.test(name)) {
       throw new CodexSettingsError(

@@ -346,6 +346,7 @@ describe('the chats suite', () => {
       ['codex-reply', false],
       ['tool-call-asks', false],
       ['model-per-chat', false],
+      ['effort-per-chat', false],
       ['saved-across-restart', false],
       ['codex-saved-across-restart', false],
       ['two-chats-at-once', false],

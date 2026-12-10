@@ -11,10 +11,12 @@ import { applyLineEvent, NO_LINES, type AgentLine, type ChatLines } from './chat
 import { usableConversation } from './chat-record.js';
 import { chatName } from './chat-name.js';
 import type { ChatRef } from '../request-caller.js';
+import { readEffort, type ChatEffort } from './chat-effort.js';
 
 /** One Codex thread open for a chat; `turnIds` maps the id of each message it sent to its Codex turn. */
 export interface CodexThreadChat extends ProviderChat {
   readonly threadId: string;
+  setEffort(effort: ChatEffort | null): Promise<void>;
   readonly turnIds: ReadonlyMap<string, string>;
 }
 
@@ -25,6 +27,7 @@ interface CodexTurnInfo {
 
 interface OpenOptions {
   model: string | null;
+  effort: ChatEffort | null;
   onEvent: (event: ChatEvent) => void;
   /** The chat the thread belongs to, as its questions name it. */
   chat: () => ChatRef;
@@ -60,6 +63,7 @@ class CodexLinesChat implements ProviderChat {
     private readonly model: string | null,
     private readonly chatId: string,
     private lines: ChatLines = NO_LINES,
+    private effort: ChatEffort | null = null,
   ) {}
 
   private readonly chatRef = (): ChatRef => ({ id: this.chatId, name: chatName('codex', this.firstMessage ?? this.lines.current.messages[0]?.text ?? null) });
@@ -77,6 +81,17 @@ class CodexLinesChat implements ProviderChat {
 
   async interrupt(): Promise<void> {
     await this.chat?.interrupt();
+  }
+
+  /** Changes the effort for the next replies: the open thread takes it with its next turn, and a thread opened later opens at it. */
+  async setEffort(effort: ChatEffort | null): Promise<void> {
+    if (this.closed) throw new Error(CLOSED);
+    readEffort('codex', effort, this.model);
+    this.effort = effort;
+    await this.chat?.setEffort(effort);
+    this.onEvent({ type: 'effort', current: effort });
+    const id = this.chat?.threadId ?? usableConversation(this.lines.current)?.conversationId;
+    if (id) this.onEvent({ type: 'conversation', id, model: this.model, ...(effort ? { effort } : {}) });
   }
 
   close(): void {
@@ -170,7 +185,7 @@ class CodexLinesChat implements ProviderChat {
     const held: ChatEvent[] = [];
     let counts = false;
     const onEvent = (event: ChatEvent) => (counts ? this.onEvent(event) : held.push(event));
-    const { chat } = await this.opener.fork({ threadId: conversation.conversationId, lastTurnId, model: conversation.model, onEvent, chat: this.chatRef });
+    const { chat } = await this.opener.fork({ threadId: conversation.conversationId, lastTurnId, model: conversation.model, effort: this.effort, onEvent, chat: this.chatRef });
     try {
       const latest = [...hidden.messages].reverse().map((m) => this.turnOf(m.id)).find((turn) => turn !== null);
       const kept = await this.opener.listTurns(conversation.conversationId);
@@ -203,8 +218,8 @@ class CodexLinesChat implements ProviderChat {
   private async openLine(): Promise<CodexThreadChat> {
     const line = this.lines.current;
     const conversation = usableConversation(line);
-    if (!conversation) return this.opener.start({ model: this.model, onEvent: this.onEvent, chat: this.chatRef });
-    const { chat, turns } = await this.opener.resume({ threadId: conversation.conversationId, model: conversation.model, onEvent: this.onEvent, chat: this.chatRef });
+    if (!conversation) return this.opener.start({ model: this.model, effort: this.effort, onEvent: this.onEvent, chat: this.chatRef });
+    const { chat, turns } = await this.opener.resume({ threadId: conversation.conversationId, model: conversation.model, effort: this.effort, onEvent: this.onEvent, chat: this.chatRef });
     this.learnTurns(line, turns);
     return chat;
   }
@@ -225,14 +240,14 @@ class CodexLinesChat implements ProviderChat {
 }
 
 export function codexChatFactory(chats: CodexChatOpener): ProviderChatFactory {
-  return (chatId, emit, { model }) => new CodexLinesChat(chats, emit, model, chatId);
+  return (chatId, emit, { model, effort }) => new CodexLinesChat(chats, emit, model, chatId, NO_LINES, effort ?? null);
 }
 
 /** A saved Codex chat opens its thread again at once, so a refusal shows before the user types. */
 export function codexChatResumer(chats: CodexChatOpener): ProviderChatResumer {
-  return async (chatId, emit, { conversationId, model, lines = NO_LINES }) => {
-    const current = { ...lines.current, conversation: { id: conversationId, model } };
-    const chat = new CodexLinesChat(chats, emit, model, chatId, { ...lines, current });
+  return async (chatId, emit, { conversationId, model, effort, lines = NO_LINES }) => {
+    const current = { ...lines.current, conversation: { id: conversationId, model, ...(effort ? { effort } : {}) } };
+    const chat = new CodexLinesChat(chats, emit, model, chatId, { ...lines, current }, effort ?? null);
     await chat.open();
     return chat;
   };

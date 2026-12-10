@@ -26,6 +26,7 @@ function setup(over: Partial<ScheduledChatSetup> = {}): ScheduledChatSetup {
     instructions: 'Check the backups on nas-01.',
     provider: 'claude',
     model: null,
+    effort: null,
     approvalMode: 'full_auto',
     reach: { kind: 'chosen', vaults: [HOME] },
     timing: { kind: 'daily', hour: 9, minute: 0 },
@@ -130,6 +131,7 @@ describe('runs on a timer', () => {
     expect(run.provider).toBe('claude');
     expect(run.options).toEqual({
       model: null,
+      effort: null,
       approvalMode: 'full_auto',
       reach: { kind: 'chosen', vaults: [HOME] },
       context: { kind: 'scheduled', name: 'Backup check' },
@@ -183,6 +185,16 @@ describe('runs on a timer', () => {
       ['codex', 'ask', 'gpt-5', 'all'],
       ['claude', 'full_auto', null, 'chosen'],
     ]);
+    scheduler.stop();
+  });
+
+  it('starts each run at the effort of its own scheduled chat', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup({ name: 'High', effort: 'high' }));
+    await scheduler.create(setup({ name: 'Default', provider: 'codex' }));
+    await pass(HOUR);
+    expect(w.started.map((s) => [s.provider, s.options.effort])).toEqual([['claude', 'high'], ['codex', null]]);
     scheduler.stop();
   });
 

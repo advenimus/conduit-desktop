@@ -36,6 +36,8 @@ function measureHeader(device, width) {
         newChat: pick('button[aria-label="New chat"]'),
         continueIn: pick('[data-cv-chat-continue-in]'),
         mode: pick('[data-cv-chat-mode]'),
+        model: pick('[data-cv-chat-model]'),
+        effort: pick('[data-cv-chat-effort]'),
       });
     })));
   }, { chat: CHAT, width });
@@ -61,6 +63,7 @@ export async function headerFitsNarrowPane(ctx) {
     ctx.checkEqual(m.outside, [], `at ${width}px no header control is past the pane's edge`);
     ctx.check(!m.scrolls, `at ${width}px the header does not scroll sideways`);
     ctx.check(m.newChat?.inside === true && m.continueIn?.inside === true && m.mode?.inside === true, `at ${width}px New chat, Continue in and the approval mode are inside the pane: ${JSON.stringify(m)}`);
+    ctx.check(m.effort?.inside === true && m.effort.shown, `at ${width}px the effort picker is shown and inside the pane: ${JSON.stringify(m.effort)}`);
     if (width === WIDTHS[0]) await ctx.shot(device, 'chat-header-narrow');
   }
   ctx.step(`the header fits at every width: ${seen.join(', ')}`);

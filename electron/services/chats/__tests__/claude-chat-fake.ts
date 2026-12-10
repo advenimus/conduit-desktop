@@ -17,6 +17,8 @@ export interface FakeQuery {
   interrupted: number;
   /** The models the chat asked Claude to switch to. */
   modelsSet: Array<string | undefined>;
+  /** The flag settings the chat applied to Claude Code, in order. */
+  flagSettings: Array<Record<string, unknown>>;
   query: (args: Recorded) => unknown;
 }
 
@@ -29,6 +31,7 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
     closed: 0,
     interrupted: 0,
     modelsSet: [],
+    flagSettings: [],
     emit: (msg) => push({ value: msg, done: false }),
     finish: (error) => push(error ?? { value: undefined, done: true }),
     async prompts() {
@@ -64,6 +67,7 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
         interrupt: async () => { fake.interrupted += 1; },
         supportedModels: async () => models,
         setModel: async (model?: string) => { fake.modelsSet.push(model); },
+        applyFlagSettings: async (settings: Record<string, unknown>) => { fake.flagSettings.push(settings); },
       };
     },
   };

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forkSession, getSessionMessages, query, type Query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { ClaudeChat } from '../claude-chat.js';
 import { applyChatEvents, newTranscript, type ChatEvent } from '../chat-events.js';
+import type { ChatEffort } from '../chat-effort.js';
 import { findInstall } from '../../ai/providers/provider-check.js';
 import { AgentSessionTokens } from '../../agent-session-tokens.js';
 import { ApprovalQueue } from '../../approval-queue.js';
@@ -18,7 +19,7 @@ import { ChatApprovals } from '../chat-approvals.js';
 import type { ApprovalMode } from '../../ai/approval-mode.js';
 import type { ToolClass } from '../../ai/tool-classes.js';
 
-interface ClaudeStandIn { executable: string; configDir: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[] }> }; close(): void }
+interface ClaudeStandIn { executable: string; configDir: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[]; subtype?: string; settings?: unknown }> }; close(): void }
 const { createClaudeStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
   createClaudeStandIn(opts: { tapes: string[] }): ClaudeStandIn;
 };
@@ -70,7 +71,7 @@ function assetOf(input: Record<string, unknown>): string | null {
   return typeof id === 'string' ? `entry:${id}` : null;
 }
 
-function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
+function startChat(tapes: string[], mode: ApprovalMode = 'ask', effort: ChatEffort | null = null) {
   const standIn = createClaudeStandIn({ tapes });
   cleanups.push(() => standIn.close());
   vi.stubEnv('CLAUDE_CONFIG_DIR', standIn.configDir);
@@ -95,6 +96,7 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
       sessions: { fork: forkSession, messages: getSessionMessages },
       instructions: 'You are an agent inside Conduit.',
       chatId: 'chat-1',
+      effort,
       toolApproval: (token, chatRef, record) =>
         new ChatToolApproval({
           chat: chatRef,
@@ -139,6 +141,29 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask') {
   };
   return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, rules, question, workDir };
 }
+
+describe('the effort of a Claude chat (provider stand-ins)', () => {
+  it("starts Claude Code with --effort when one was picked, and changes it between replies through the SDK's flag settings", async () => {
+    const { chat, standIn, events, turn } = startChat(['fork-rewind'], 'ask', 'high');
+    await turn('Remember the word APPLE. Reply ok.');
+    const [launch] = standIn.state().log.filter((l) => l.kind === 'launch');
+    expect(parseLaunchArgs(launch.args!).get('effort')).toBe('high');
+
+    await chat.setEffort('max');
+    await turn('Remember the word BANANA. Reply ok.');
+    expect(standIn.state().log.filter((l) => l.kind === 'control' && l.subtype === 'apply_flag_settings').map((l) => l.settings)).toEqual([{ effortLevel: 'max' }]);
+    expect(standIn.state().log.filter((l) => l.kind === 'launch')).toHaveLength(1);
+    expect(applyChatEvents(newTranscript('claude'), events).effort).toBe('max');
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('passes no --effort when none was picked', async () => {
+    const { standIn, turn } = startChat(['fork-rewind']);
+    await turn('Remember the word APPLE. Reply ok.');
+    const [launch] = standIn.state().log.filter((l) => l.kind === 'launch');
+    expect(parseLaunchArgs(launch.args!).has('effort')).toBe(false);
+  });
+});
 
 describe('a Claude chat streams its replies (provider stand-ins)', () => {
   it('answers each sent message in order from one Claude process, with only Conduit tools', async () => {

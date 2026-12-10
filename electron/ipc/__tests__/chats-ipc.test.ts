@@ -26,10 +26,11 @@ const NOW = Date.UTC(2026, 11, 3, 12);
 
 function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore: ReturnType<typeof fakeSecureStore> } } = {}) {
   const host = {
-    start: vi.fn(() => 'chat-1'),
+    start: vi.fn((_provider: string, _options: unknown) => 'chat-1'),
     send: vi.fn(async () => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
+    setEffort: vi.fn(async () => {}),
     setApprovalMode: vi.fn(),
     setReach: vi.fn(),
     isOpen: vi.fn((id: string) => id === NEWER),
@@ -190,6 +191,40 @@ describe('chat IPC', () => {
     const { host, ipc } = setup();
     await ipc.invoke('chat_set_model', { chatId: 'chat-1', model: 'haiku' });
     expect(host.setModel).toHaveBeenCalledWith('chat-1', 'haiku');
+  });
+
+  it('starts a chat at a chosen effort, and with none when none is named', async () => {
+    const { host, ipc } = setup();
+    await ipc.invoke('chat_start', { provider: 'claude', effort: 'xhigh' });
+    await ipc.invoke('chat_start', { provider: 'claude', effort: null });
+    await ipc.invoke('chat_start', { provider: 'codex', model: 'gpt-6-luna', effort: 'max' });
+    expect(host.start.mock.calls.map(([provider, options]) => [provider, (options as { effort?: string }).effort])).toEqual([
+      ['claude', 'xhigh'],
+      ['claude', undefined],
+      ['codex', 'max'],
+    ]);
+  });
+
+  it('changes the effort of a chat, or back to the default with null', async () => {
+    const { host, ipc } = setup();
+    await ipc.invoke('chat_set_effort', { chatId: 'chat-1', effort: 'low' });
+    await ipc.invoke('chat_set_effort', { chatId: 'chat-1', effort: null });
+    expect(host.setEffort.mock.calls).toEqual([['chat-1', 'low'], ['chat-1', null]]);
+  });
+
+  it.each(['', 'ultra', 'HIGH', 7, {}, ['low']])('refuses the effort %j', async (effort) => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_start', { provider: 'claude', effort })).rejects.toThrow('That effort is not offered.');
+    await expect(ipc.invoke('chat_set_effort', { chatId: 'chat-1', effort })).rejects.toThrow('That effort is not offered.');
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.setEffort).not.toHaveBeenCalled();
+  });
+
+  it('refuses a change that names no effort, and a start whose model cannot take the effort', async () => {
+    const { host, ipc } = setup();
+    await expect(ipc.invoke('chat_set_effort', { chatId: 'chat-1' })).rejects.toThrow('Name an effort, or null for the default.');
+    expect(host.setEffort).not.toHaveBeenCalled();
+    await expect(ipc.invoke('chat_start', { provider: 'claude', model: 'opus', effort: 'ultra' })).rejects.toThrow('That effort is not offered.');
   });
 
   it('refuses a model or context that is not well formed', async () => {

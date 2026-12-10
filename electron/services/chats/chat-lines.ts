@@ -13,7 +13,7 @@ export interface LineMessage {
 
 export interface AgentLine {
   /** The provider conversation the line is on, as its latest `conversation` event named it; null before one is named. */
-  readonly conversation: { readonly id: unknown; readonly model: unknown } | null;
+  readonly conversation: { readonly id: unknown; readonly model: unknown; readonly effort?: unknown } | null;
   readonly messages: readonly LineMessage[];
 }
 
@@ -29,7 +29,7 @@ export function applyLineEvent(lines: ChatLines, event: ChatEvent): ChatLines {
   const { current, hidden } = lines;
   switch (event.type) {
     case 'conversation':
-      return { current: { ...current, conversation: { id: event.id, model: event.model } }, hidden };
+      return { current: { ...current, conversation: { id: event.id, model: event.model, ...(event.effort ? { effort: event.effort } : {}) } }, hidden };
     case 'user_message':
       return { current: { ...current, messages: [...current.messages, { id: event.id ?? null, text: event.text }] }, hidden };
     case 'rewound': {

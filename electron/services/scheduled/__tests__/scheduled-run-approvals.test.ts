@@ -50,6 +50,7 @@ async function firstRun(approvalMode: ApprovalMode) {
     instructions: 'Patch the web servers.',
     provider: 'claude',
     model: null,
+    effort: null,
     approvalMode,
     reach: { kind: 'all' },
     timing: { kind: 'hours', every: 1, from: START },

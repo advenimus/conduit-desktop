@@ -3,6 +3,7 @@
 // renderer applies them with applyChatEvent. Pure: no Node or DOM imports, so both sides share it.
 
 import type { ApprovalMode } from '../ai/approval-mode-name.js';
+import type { ChatEffort } from './chat-effort.js';
 import { rewound, switchedBack } from './chat-rewind.js';
 import { ALL_OPEN_VAULTS, readReach, type VaultReach } from './vault-reach.js';
 import { pausedLine } from './vault-pause-note.js';
@@ -21,6 +22,8 @@ export interface ModelChoice {
   value: string;
   label: string;
   description?: string;
+  /** The efforts the model accepts, when its provider listed them; empty: none. Absent: not known. */
+  efforts?: readonly ChatEffort[];
 }
 
 export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
@@ -50,15 +53,18 @@ export type ChatEvent =
   | { type: 'sign_in'; label: string }
   /** The model the chat runs on (null: the provider's default) and the ones it can change to. */
   | { type: 'model'; current: string | null; choices: ModelChoice[] }
+  /** The effort the chat runs at (null: the provider's default), when it starts and whenever it changes. */
+  | { type: 'effort'; current: ChatEffort | null }
   /** A note for the user, for example that the provider version is newer than tested. */
   | { type: 'notice'; text: string }
   /** The provider process is gone; the chat takes no more messages. */
   | { type: 'ended'; message?: string; detail?: string }
   /**
-   * The provider's own id for this conversation (a Codex thread) and the model it runs on, so a saved
-   * chat can continue on it after a restart. Not secret. The latest one counts.
+   * The provider's own id for this conversation (a Codex thread), the model it runs on and the effort
+   * it runs at (absent: the provider's default), so a saved chat can continue on them after a
+   * restart. Not secret. The latest one counts.
    */
-  | { type: 'conversation'; id: string; model: string | null }
+  | { type: 'conversation'; id: string; model: string | null; effort?: ChatEffort }
   /**
    * A tool call waits for the user's answer. `id` is the tool call's id; the tool, its input and the
    * vault are kept so the question can be asked again after a restart. The card itself comes from
@@ -156,6 +162,8 @@ export interface ChatTranscript {
   model: string | null;
   /** The models it can change to; empty while the provider has not listed any. */
   modelChoices: ModelChoice[];
+  /** The effort the chat runs at; null: the provider's default. */
+  effort: ChatEffort | null;
   /** The chat's approval mode; null for a chat saved before chats had one. */
   approvalMode: ApprovalMode | null;
   /** Which open vaults the chat can reach. */
@@ -167,8 +175,9 @@ export function newTranscript(
   model: string | null = null,
   approvalMode: ApprovalMode | null = null,
   reach: VaultReach = ALL_OPEN_VAULTS,
+  effort: ChatEffort | null = null,
 ): ChatTranscript {
-  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], approvalMode, reach };
+  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], effort, approvalMode, reach };
 }
 
 /** The next free message id; after a rewind cut the list short, the ids of the messages kept stay unique. */
@@ -259,6 +268,8 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return { ...t, signIn: event.label };
     case 'model':
       return { ...t, model: event.current, modelChoices: event.choices };
+    case 'effort':
+      return { ...t, effort: event.current };
     case 'approval_mode':
       return { ...t, approvalMode: event.mode };
     case 'vault_reach':

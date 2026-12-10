@@ -13,6 +13,12 @@ describe('the lines of a saved chat', () => {
     expect(lines.hidden.size).toBe(0);
   });
 
+  it("keeps the effort the latest conversation named with the line, and none when it named none", () => {
+    const withEffort: ChatEvent = { type: 'conversation', id: 'thread-a', model: null, effort: 'max' };
+    expect(chatLines([withEffort]).current.conversation).toEqual({ id: 'thread-a', model: null, effort: 'max' });
+    expect(chatLines([withEffort, conversation('thread-a')]).current.conversation).toEqual({ id: 'thread-a', model: null });
+  });
+
   it('after a rewind keeps the whole line behind the part, and goes on with the messages before the point on the conversation named next', () => {
     const lines = chatLines([conversation('thread-a'), said('m1'), said('m2'), said('m3'), { type: 'rewound', id: 'p1', messageId: 'm2', at: 1 }, conversation('thread-b'), said('m4')]);
     expect(lines.hidden.get('p1')).toEqual({ conversation: { id: 'thread-a', model: null }, messages: [said('m1'), said('m2'), said('m3')].map(asLine) });

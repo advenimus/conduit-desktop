@@ -10,6 +10,7 @@ import { CodexRpc, CodexRpcError } from './codex-rpc.js';
 import { withDetails } from '../../chats/error-detail.js';
 import { signedOutChatMessage } from '../providers/provider-help.js';
 import { codexSignInFromAccount } from '../providers/sign-in.js';
+import type { ChatEffort } from '../../chats/chat-effort.js';
 
 type Params = Record<string, unknown>;
 
@@ -32,6 +33,7 @@ export interface OpenedThread {
 export interface ThreadSetup {
   cwd: string;
   model: string | null;
+  effort?: ChatEffort | null;
   conduitServer: ConduitServer | null;
 }
 
@@ -138,8 +140,9 @@ export class CodexAppServer {
     return turns.map((t) => ({ id: String(record(t).id), status: String(record(t).status), text: userText(record(t).items) }));
   }
 
-  async startTurn(threadId: string, text: string): Promise<string> {
-    const answer = record(await this.rpc.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }] }));
+  /** `effort` overrides the thread's reasoning effort for this turn and the ones after it. */
+  async startTurn(threadId: string, text: string, effort?: ChatEffort): Promise<string> {
+    const answer = record(await this.rpc.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], ...(effort ? { effort } : {}) }));
     return String(record(answer.turn).id);
   }
 

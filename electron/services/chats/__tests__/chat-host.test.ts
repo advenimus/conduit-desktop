@@ -35,15 +35,19 @@ class FakeChat implements ProviderChat {
 
 class FakeModelChat extends FakeChat {
   models: string[] = [];
+  efforts: Array<string | null> = [];
   async setModel(model: string) {
     this.models.push(model);
+  }
+  async setEffort(effort: string | null) {
+    this.efforts.push(effort);
   }
 }
 
 function host() {
   const made: FakeChat[] = [];
   const published: ChatEventEnvelope[] = [];
-  const startedWith: Array<{ model: string | null }> = [];
+  const startedWith: Array<{ model: string | null; effort?: string | null }> = [];
   let n = 0;
   const h = new ChatHost(
     {
@@ -194,7 +198,7 @@ describe('the provider and model of a chat', () => {
     const { h, startedWith } = host();
     h.start('codex', { model: 'gpt-6-luna' });
     h.start('claude');
-    expect(startedWith).toEqual([{ model: 'gpt-6-luna' }, { model: null }]);
+    expect(startedWith).toEqual([{ model: 'gpt-6-luna', effort: null }, { model: null, effort: null }]);
   });
 
   it('changes the model inside a chat whose provider allows it', async () => {
@@ -208,6 +212,49 @@ describe('the provider and model of a chat', () => {
     const { h } = host();
     const id = h.start('codex');
     await expect(h.setModel(id, 'gpt-6.1-sol')).rejects.toThrow('A Codex chat keeps the model it started with. Start a new chat to use another model.');
+  });
+});
+
+describe('the effort of a chat', () => {
+  it('starts the chat at the effort chosen, or the provider default when none was', () => {
+    const { h, startedWith } = host();
+    h.start('codex', { effort: 'high' });
+    h.start('claude', { model: 'opus', effort: 'max' });
+    h.start('claude');
+    expect(startedWith).toEqual([{ model: null, effort: 'high' }, { model: 'opus', effort: 'max' }, { model: null, effort: null }]);
+  });
+
+  it("records the effort a chat starts at with its first event, so a saved chat shows it", async () => {
+    const { h, published } = host();
+    const id = h.start('claude', { effort: 'xhigh' });
+    expect(published).toEqual([]);
+    await h.send(id, 'hello');
+    expect(published.map((p) => p.event)).toEqual([{ type: 'effort', current: 'xhigh' }, { type: 'user_message', text: 'hello' }]);
+  });
+
+  it('records nothing for a chat on the default effort', async () => {
+    const { h, published } = host();
+    await h.send(h.start('claude'), 'hello');
+    expect(published.map((p) => p.event.type)).toEqual(['user_message']);
+  });
+
+  it('changes the effort inside a chat whose provider allows it', async () => {
+    const { h, made } = host();
+    const id = h.start('claude');
+    await h.setEffort(id, 'low');
+    await h.setEffort(id, null);
+    expect((made[0] as FakeModelChat).efforts).toEqual(['low', null]);
+  });
+
+  it('says a chat keeps the effort it started with when its provider cannot change it', async () => {
+    const { h } = host();
+    const id = h.start('codex');
+    await expect(h.setEffort(id, 'low')).rejects.toThrow('A Codex chat keeps the effort it started with. Start a new chat to use another effort.');
+  });
+
+  it('refuses an effort for a chat that is not open', async () => {
+    const { h } = host();
+    await expect(h.setEffort('nope', 'low')).rejects.toThrow();
   });
 });
 

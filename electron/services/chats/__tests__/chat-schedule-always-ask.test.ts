@@ -35,7 +35,7 @@ async function setUp(mode: ApprovalMode) {
     plan: { runsAllowed: async () => true },
   });
   schedulers.push(scheduler);
-  const existing = await scheduler.create({ name: 'Nightly', instructions: 'x', provider: 'claude', model: null, approvalMode: 'ask', reach: { kind: 'all' }, timing: { kind: 'daily', hour: 1, minute: 0 } });
+  const existing = await scheduler.create({ name: 'Nightly', instructions: 'x', provider: 'claude', model: null, effort: null, approvalMode: 'ask', reach: { kind: 'all' }, timing: { kind: 'daily', hour: 1, minute: 0 } });
   const state = { openVaults: registry, mcpConnections: new SessionRegistry(), sessionDrivers: { isTakenOver: () => false }, scheduledChats: scheduler } as unknown as ToolCallState;
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();

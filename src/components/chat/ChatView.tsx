@@ -6,12 +6,14 @@ import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ApprovalMode, ChatProvider, ChatTranscript } from "../../lib/chatEvents";
+import type { ChatEffort } from "../../lib/chatContext";
 import ChatComposer from "./ChatComposer";
 import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
 import RewindDialog from "./RewindDialog";
 import { toast } from "../common/Toast";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelControl from "./ChatModelControl";
+import ChatEffortControl from "./ChatEffortControl";
 import ChatContextChip from "./ChatContextChip";
 import ChatWaitingBar from "./ChatWaitingBar";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
@@ -84,13 +86,14 @@ interface HeaderProps {
   onRename: () => void;
   onChooseProvider: (provider: ChatProvider) => void;
   onChooseModel: (model: string | null) => void;
+  onChooseEffort: (effort: ChatEffort | null) => void;
   onChooseMode: (mode: ApprovalMode) => void;
   onContinueIn: (provider: ChatProvider) => void;
   onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
 /** Under about 800px the settings drop to a second row (the @[50rem] classes), so no control is pushed past the pane's edge. */
-function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, onRename, onChooseProvider, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
+function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, onRename, onChooseProvider, onChooseModel, onChooseEffort, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
@@ -141,6 +144,7 @@ function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, on
             </Select>
           )}
           <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
+          <ChatEffortControl transcript={transcript} started={open} onChoose={onChooseEffort} />
           <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
           <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={onChooseReach} />
           {transcript.signIn && (
@@ -180,6 +184,7 @@ export default function ChatView() {
   // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const chooseModel = useChatStore((s) => s.chooseModel);
+  const chooseEffort = useChatStore((s) => s.chooseEffort);
   const chooseMode = useChatStore((s) => s.chooseApprovalMode);
   const continueIn = useChatStore((s) => s.continueIn);
   const continueChat = useChatStore((s) => s.continueChat);
@@ -267,6 +272,7 @@ export default function ChatView() {
         onRename={() => setRenamingChat(true)}
         onChooseProvider={chooseProvider}
         onChooseModel={(model) => void chooseModel(model)}
+        onChooseEffort={(effort) => void chooseEffort(effort)}
         onChooseMode={(mode) => void chooseMode(mode)}
         onContinueIn={(provider) => void continueIn(provider)}
         onChooseReach={chooseReach}

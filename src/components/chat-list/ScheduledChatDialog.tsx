@@ -4,6 +4,7 @@ import ChatReachPicker from "../chat/ChatReachPicker";
 import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
 import { WEEKDAYS } from "../../lib/scheduleLabels";
 import type { ApprovalMode, ChatProvider, VaultReach } from "../../lib/chatEvents";
+import { defaultEffort, effortLabel, effortsFor, type ChatEffort } from "../../lib/chatContext";
 import type { ScheduledChat, ScheduledChatForm } from "../../stores/scheduledChatsStore";
 import { useAiStore } from "../../stores/aiStore";
 import { planNote } from "../../lib/planCopy";
@@ -28,6 +29,7 @@ interface Draft {
   name: string;
   instructions: string;
   provider: ChatProvider;
+  effort: ChatEffort | null;
   approvalMode: ApprovalMode;
   reach: VaultReach;
   repeats: Repeats;
@@ -40,7 +42,7 @@ interface Draft {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function draftOf(chat: ScheduledChat | null): Draft {
-  const blank: Draft = { name: "", instructions: "", provider: "claude", approvalMode: "ask_for_changes", reach: { kind: "all" }, repeats: "daily", time: "09:00", weekday: 1, day: 1, every: 6 };
+  const blank: Draft = { name: "", instructions: "", provider: "claude", effort: null, approvalMode: "ask_for_changes", reach: { kind: "all" }, repeats: "daily", time: "09:00", weekday: 1, day: 1, every: 6 };
   if (!chat) return blank;
   const t = chat.timing;
   const timed = t.kind === "hours" ? {} : { time: `${pad(t.hour)}:${pad(t.minute)}` };
@@ -50,6 +52,7 @@ function draftOf(chat: ScheduledChat | null): Draft {
     name: chat.name,
     instructions: chat.instructions,
     provider: chat.provider,
+    effort: chat.effort,
     approvalMode: chat.approvalMode,
     reach: chat.reach,
     repeats: t.kind,
@@ -73,6 +76,7 @@ function formOf(d: Draft, model: string | null): ScheduledChatForm {
     instructions: d.instructions,
     provider: d.provider,
     model,
+    effort: d.effort,
     approvalMode: d.approvalMode,
     reach: d.reach.kind === "all" ? "all" : d.reach.vaults.map((v) => v.id),
     timing: timingOf(d),
@@ -211,11 +215,25 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
         </FormField>
         <WhenFields draft={draft} set={set} />
         <div className="flex gap-2">
-          <FormField label="Agent" className="w-32">
+          <FormField label="Agent" className="w-28">
             <Select aria-label="Agent" value={draft.provider} onChange={(e) => set({ provider: e.target.value as ChatProvider })}>
               {PROVIDERS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField label="Effort" className="w-32">
+            <Select
+              aria-label="Effort"
+              value={draft.effort ?? defaultEffort(draft.provider) ?? ""}
+              onChange={(e) => set({ effort: e.target.value === "" ? null : (e.target.value as ChatEffort) })}
+            >
+              {defaultEffort(draft.provider) === null && <option value="">Default</option>}
+              {effortsFor(draft.provider, chat?.model ?? null, []).map((level) => (
+                <option key={level} value={level}>
+                  {effortLabel(level)}
                 </option>
               ))}
             </Select>
