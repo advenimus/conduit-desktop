@@ -15,6 +15,7 @@ import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
 import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
 import { dialogSurvivesResize } from '../lib/chat-list-resize-scenario.mjs';
+import { windowNeverSlides } from '../lib/window-clamp-scenario.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -1031,6 +1032,12 @@ export default {
       title: 'A dialog opened from the chat list and its typed text survive the window crossing the width where the side panes fold into one rail',
       needsBackend: false,
       run: onProviderStandIns(dialogSurvivesResize),
+    },
+    {
+      id: 'window-never-slides',
+      title: 'With a chat open beside a live session, a box that outgrows the shell does not make the window scroll by wheel, script or focus',
+      needsBackend: false,
+      run: onProviderStandIns(windowNeverSlides),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

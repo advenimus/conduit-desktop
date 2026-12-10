@@ -18,7 +18,9 @@ export default function ChatsPane() {
         <BetaPill className="mx-1" />
         <IconButton icon="chevronLeft" label="Hide chats" onClick={toggleChats} />
       </PaneHeader>
-      <ChatList />
+      <div className="flex min-h-0 flex-1 flex-col pt-2">
+        <ChatList />
+      </div>
     </aside>
   );
 }

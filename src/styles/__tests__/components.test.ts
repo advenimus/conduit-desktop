@@ -84,6 +84,14 @@ describe("resize handles (spec 3.5 to 3.7)", () => {
   });
 });
 
+describe("the app shell is exactly the window", () => {
+  it("never scrolls or rubber-bands as a whole, and a box that outgrows it is cut off", () => {
+    expect(declsOf("html:has([data-cv-app-shell])")).toMatchObject({ overflow: "hidden", "overscroll-behavior": "none" });
+    expect(declsOf("html:has([data-cv-app-shell]) body")).toMatchObject({ overflow: "hidden", "overscroll-behavior": "none" });
+    expect(declsOf("[data-cv-app-shell]")).toMatchObject({ overflow: "clip" });
+  });
+});
+
 describe("unified title bar (macOS)", () => {
   const css = readRepoFile("src", "styles", "components", "titlebar.css");
 

@@ -1136,7 +1136,7 @@ function App() {
     }
 
     return (
-      <div className="flex flex-col h-screen bg-editor text-ink">
+      <div data-cv-app-shell="" className="flex flex-col h-screen bg-editor text-ink">
         <div data-cv-accent-line className="h-[2px] shrink-0 bg-accent" />
         <div data-cv-top-banners="" className="contents">
           {authMode === 'cached' && <OfflineBanner />}
