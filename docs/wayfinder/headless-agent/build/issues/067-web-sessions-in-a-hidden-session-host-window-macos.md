@@ -4,9 +4,8 @@
 
 **Blocked by:** 056 (Prefactor: one main window reference)
 
-**Status:** built; gap being closed (2026-12-09)
+**Status:** done (built and tested)
 
-**Left:** a live scenario where an agent web session works with the window closed.
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 

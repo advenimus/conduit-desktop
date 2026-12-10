@@ -4,9 +4,8 @@
 
 **Blocked by:** 069 (VNC connects and logs in from the main process)
 
-**Status:** built on build/071-vnc-frame-viewer, being brought onto integration
+**Status:** done; owner or hardware step left: macOS Screen Sharing and Windows VNC check before the beta
 
-**Left:** rebase onto the integration branch and merge.
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 

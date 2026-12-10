@@ -4,9 +4,8 @@
 
 **Blocked by:** 093 (iOS Chats area behind Face ID or passcode)
 
-**Status:** built; gap being closed (2026-12-09)
+**Status:** done (built and tested)
 
-**Left:** a test that session pictures cannot be saved or shared.
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 

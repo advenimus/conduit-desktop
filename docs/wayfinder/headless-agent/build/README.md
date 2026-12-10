@@ -44,22 +44,16 @@ Test layers named in the criteria:
 
 ## Where the build stands (2026-12-09)
 
-Every ticket in the table below is built and merged on the private integration branch, except 071, which is built on its own branch. A fresh audit of the code, tests and findings on 2026-12-09 gave this count:
+Every ticket in the table below is built and merged on the private integration branch. A fresh audit of the code, tests and findings on 2026-12-09 gave this count:
 
 | Status | Tickets |
 |---|---|
-| done (built and tested) | 95 |
-| done; owner or hardware step left | 18 |
-| built; gap being closed | 2 |
-| built on its own branch, being brought onto integration | 1 |
+| done (built and tested) | 97 |
+| done; owner or hardware step left | 19 |
 
-**Gaps being closed (today):**
+**Gaps closed on 2026-12-09:** 024, 028, 029, 043a, 054, 067 (the agent web session scenario; no live scenario is pending now), 071 (merged; the window no longer holds the VNC password) and 095 (a test that session pictures cannot leave the app).
 
-- 067: a live scenario for an agent web session with the window closed.
-- 071: rebase the VNC frame viewer onto the integration branch and merge.
-- 095: a test that session pictures cannot be saved or shared.
-
-**Waits on the owner or on hardware:** 007, 036a, 057, 058, 059, 060, 061, 074, 075, 076, 082, 084, 093, 094a, 097, 098, 101 and 104. The step for each is in its status in the table. The owner's steps, in order, are in [RELEASE_STEPS.md](RELEASE_STEPS.md). What is still to run on the Mac, the simulators, a real iPad or iPhone, and Windows and Linux machines is in [TESTING.md](TESTING.md).
+**Waits on the owner or on hardware:** 007, 036a, 057, 058, 059, 060, 061, 071 (the macOS Screen Sharing and Windows VNC check, before the beta), 074, 075, 076, 082, 084, 093, 094a, 097, 098, 101 and 104. The step for each is in its status in the table. The owner's steps, in order, are in [RELEASE_STEPS.md](RELEASE_STEPS.md). What is still to run on the Mac, the simulators, a real iPad or iPhone, and Windows and Linux machines is in [TESTING.md](TESTING.md).
 
 **How to read the ticked boxes:**
 
@@ -146,11 +140,11 @@ Every ticket in the table below is built and merged on the private integration b
 | [065](issues/065-trust-ending-triggers.md) | Trust-ending triggers | 4 | AFK | done (built and tested) | 063 |
 | [065a](issues/065a-leaving-a-team-ends-trust.md) | Leaving a team ends trust | 4 | AFK | done (built and tested) | 065, 073 |
 | [066](issues/066-trusted-vaults-stay-open-on-window-close-and-screen-lock.md) | Trusted vaults stay open on window close and screen lock | 4 | AFK | done (built and tested) | 015, 056, 061, 063 |
-| [067](issues/067-web-sessions-in-a-hidden-session-host-window-macos.md) | Web sessions in a hidden session host window (macOS) | 4 | AFK | built; gap being closed (2026-12-09) | 056 |
+| [067](issues/067-web-sessions-in-a-hidden-session-host-window-macos.md) | Web sessions in a hidden session host window (macOS) | 4 | AFK | done (built and tested) | 056 |
 | [068](issues/068-agent-rdp-sessions-attach-to-a-window-opened-later.md) | Agent RDP sessions attach to a window opened later | 4 | AFK | done (built and tested) | 056 |
 | [069](issues/069-vnc-connects-and-logs-in-from-the-main-process.md) | VNC connects and logs in from the main process | 4 | AFK | done (built and tested) | 059 |
 | [070](issues/070-agent-vnc-tools-work-with-no-view.md) | Agent VNC tools work with no view | 4 | AFK | done (built and tested) | 069 |
-| [071](issues/071-vnc-view-as-a-frame-viewer.md) | VNC view as a frame viewer | 4 | AFK | built on build/071-vnc-frame-viewer, being brought onto integration | 069 |
+| [071](issues/071-vnc-view-as-a-frame-viewer.md) | VNC view as a frame viewer | 4 | AFK | done; owner or hardware step left: macOS Screen Sharing and Windows VNC check before the beta | 069 |
 | [072](issues/072-running-from-the-tray-macos.md) | Running from the tray (macOS) | 4 | AFK | done (built and tested) | 039, 066 |
 | [073](issues/073-team-admin-control-of-agent-trust.md) | Team admin control of agent trust | 4 | AFK | done (built and tested) | 063 |
 | [074](issues/074-windows-hello-start-unlock.md) | Windows Hello start unlock | 4 | HITL | done; owner or hardware step left: Windows Hello start unlock on a Windows machine | 060, 064 |
@@ -175,7 +169,7 @@ Every ticket in the table below is built and merged on the private integration b
 | [092](issues/092-host-side-of-the-remote-chat-link.md) | Host side of the remote chat link | Phone | AFK | done (built and tested) | 089 |
 | [093](issues/093-ios-chats-area-behind-face-id-or-passcode.md) | iOS Chats area behind Face ID or passcode | Phone | AFK | done; owner or hardware step left: Face ID check on a real iPhone | 083, 090, 092 |
 | [094](issues/094-approve-from-the-phone.md) | Approve from the phone | Phone | AFK | done (built and tested) | 093 |
-| [095](issues/095-rewind-and-session-pictures-on-the-phone.md) | Rewind and session pictures on the phone | Phone | AFK | built; gap being closed (2026-12-09) | 093 |
+| [095](issues/095-rewind-and-session-pictures-on-the-phone.md) | Rewind and session pictures on the phone | Phone | AFK | done (built and tested) | 093 |
 | [096](issues/096-host-states-and-several-hosts-on-the-phone.md) | Host states and several hosts on the phone | Phone | AFK | done (built and tested) | 093 |
 | [097](issues/097-push-with-press-and-hold.md) | Push with press and hold | Phone | HITL | done; owner or hardware step left: production push setup and TestFlight check | 086, 094 |
 | [098](issues/098-paid-gate-for-pairing-and-the-free-plan-sheet.md) | Paid gate for pairing and the Free plan sheet | Phone | HITL | done; owner or hardware step left: App Store wording check | 089, 093 |
