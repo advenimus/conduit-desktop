@@ -9,8 +9,9 @@ import {
   sanitizeFontFamily,
 } from "../../../lib/terminalFont";
 
-// Plain text, then Powerline, Git, folder and Linux icons from the Nerd Font private use area.
-const PREVIEW_TEXT = "~/conduit $ ls -la  0O 1lI {} =>      ";
+const PREVIEW_TEXT = "~/conduit $ ls -la  0O 1lI {} =>";
+// Powerline, Git, folder and Linux icons from the Nerd Font private use area. The built-in fonts lack them, so only a chosen font shows them.
+const PREVIEW_ICONS = "      ";
 
 const BROWSE_MESSAGES = {
   unsupported: "Conduit can't list fonts here. Type the font name instead.",
@@ -69,7 +70,7 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
   return (
     <div className="space-y-2">
       <FormField
-        label="Font Family"
+        label="Font family"
         description="Any installed font, such as a Nerd Font. Leave empty for the built-in fonts, which are also used for anything the font lacks."
         error={fieldError(value, safe, found)}
       >
@@ -90,8 +91,8 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
         </datalist>
       )}
       <div className="flex items-center gap-3">
-        <Button size="sm" onClick={browse} loading={browsing} loadingLabel="Listing Fonts...">
-          Browse Installed Fonts
+        <Button size="sm" onClick={browse} loading={browsing} loadingLabel="Listing fonts...">
+          Browse installed fonts
         </Button>
         {browseMessage && <span className={HINT}>{browseMessage}</span>}
       </div>
@@ -101,7 +102,7 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
         className="overflow-hidden whitespace-pre rounded-md border border-card-border bg-well px-3 py-2 text-body text-ink"
         style={{ fontFamily: buildTerminalFontStack(safe) }}
       >
-        {PREVIEW_TEXT}
+        {safe ? PREVIEW_TEXT + PREVIEW_ICONS : PREVIEW_TEXT}
       </div>
     </div>
   );
