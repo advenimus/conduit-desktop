@@ -343,6 +343,14 @@ Branch `build/ux-fix-vaults`. After screenshots were taken by rerunning the revi
 | V27 | 42f4b833 | Folder and multi-delete confirms say items come back from Recently deleted when the vault syncs |
 | V28 | 811b7f34 | ![required](vaults-fixed-v28-required-marker-light-1440.png) |
 
+### From the shell review (shell.md)
+
+| Id | Commit | After |
+|---|---|---|
+| S5 | see `git log` for "Agents ask first" | The untrusted state is a bordered button reading "Agents ask first", its tip says this is the safe default and what a click does. The live `trust` suite passes with the new label |
+| S9 | ec05e9d3 | Same cause and fix as V5: tabs keep 128 px, the pinned Chat and Home tabs never shrink, the strip scrolls. Chat and Home were left with their labels, and no fade edges were added |
+| S18 | 7ff6f030, plus the two strings in `electron/ipc/command.ts` | Same sweep as V17; `EnginePicker.tsx` is left to the shell fixer's rewrite (C24 and S6 cover the same line) |
+
 ## Reproducing
 
 `node scripts/verify/ux-review/repl.mjs --mode light|dark --size normal|small --user pro|team --cmd <dir>` launches one device. Write a file holding a section path (for example `sections/31-team-data.mjs`) as `<dir>/<name>.run` to run it, and `<dir>/quit` to stop. Take the shared live lock first. Output lands in `.verify/ux-review/<mode>-<size>/`.

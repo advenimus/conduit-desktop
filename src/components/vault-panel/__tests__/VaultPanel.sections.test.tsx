@@ -157,7 +157,7 @@ describe("the Vaults panel with several vaults", () => {
   it("asks for the master password from Not trusted, and ends trust in one click on the badge", async () => {
     useTrustStore.setState({ trusted: [{ vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2, accountId: null, usedAt: null }], asking: null });
     await setup();
-    fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Not trusted" }));
+    fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Agents ask first" }));
     expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-clients", name: "Clients", kind: "personal" });
     await act(async () => {
       fireEvent.click(within(sectionOf("Old servers")).getByRole("button", { name: /^Trusted/ }));
@@ -170,7 +170,7 @@ describe("the Vaults panel with several vaults", () => {
     useTrustStore.setState({ trusted: [], asking: null, teamAllowed: ["tv-north"] });
     await setup();
     expect(sectionOf("Northwind IT").querySelector("[data-cv-vault-trust]")!.getAttribute("data-cv-vault-trust")).toBe("untrusted");
-    fireEvent.click(within(sectionOf("Northwind IT")).getByRole("button", { name: "Not trusted" }));
+    fireEvent.click(within(sectionOf("Northwind IT")).getByRole("button", { name: "Agents ask first" }));
     expect(useTrustStore.getState().asking).toEqual({ vaultId: "tv-north", name: "Northwind IT", kind: "team" });
     useTrustStore.setState({ trusted: [], asking: null, teamAllowed: [] });
   });

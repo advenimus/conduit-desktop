@@ -36,7 +36,7 @@ interface VaultSectionProps {
 }
 
 const TRUSTED_TITLE = "Trusted: agents may use this vault without asking you to unlock it. Click to stop trusting it.";
-const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault. Click to trust it.";
+const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault, which is the safe default. Click to let agents use it without asking.";
 
 interface TrustMarkProps {
   vault: PanelVault;
@@ -46,7 +46,7 @@ interface TrustMarkProps {
   onRemoveTrust?: () => void;
 }
 
-/** Trusted shows on every trusted vault; Not trusted only where trust can be granted now (an open personal vault, or a team vault its admin allows). */
+/** Trusted shows on every trusted vault; "Agents ask first" only where trust can be granted now (an open personal vault, or a team vault its admin allows). */
 function TrustMark({ vault, trusted, teamTrustAllowed, onTrust, onRemoveTrust }: TrustMarkProps) {
   if (trusted) {
     return (
@@ -68,8 +68,8 @@ function TrustMark({ vault, trusted, teamTrustAllowed, onTrust, onRemoveTrust }:
   if (!grantable || vault.state !== "open" || !onTrust) return <span data-cv-vault-trust="" className="contents" />;
   return (
     <span data-cv-vault-trust="untrusted" className="contents">
-      <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="rounded px-0.5 text-meta text-ink-faint hover:text-ink-secondary hover:underline">
-        Not trusted
+      <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="inline-flex h-4 items-center rounded border border-card-border px-1 text-badge text-ink-secondary hover:bg-hover">
+        Agents ask first
       </button>
     </span>
   );
