@@ -338,6 +338,10 @@ describe("global rules (spec 2.7, 2.8)", () => {
     expect(base).not.toMatch(/outline:\s*none/);
   });
 
+  it("an icon-only button gets a 2px ring, drawn inside its edge so no strip clips it", () => {
+    expect(base).toMatch(/\[data-cv-icon-button\]:focus-visible\s*\{\s*outline-width: 2px;\s*outline-offset: -2px;/s);
+  });
+
   it("scrollbars are 8px with token colors", () => {
     expect(base).toMatch(/::-webkit-scrollbar\s*\{\s*width: 8px;\s*height: 8px;/);
     expect(base).toContain("var(--c-scrollbar-thumb)");
