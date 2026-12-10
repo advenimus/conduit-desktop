@@ -104,7 +104,7 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <Icon size={56} stroke={1.2} className="text-ink-faint" />
+                      <Icon size={48} stroke={1.2} className="text-ink-faint" />
                     </div>
                   )}
                 </div>
