@@ -90,7 +90,7 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 
 ## Notes
 
-- Gaps noted, not built: iOS has no credential picker; iOS team vaults do not refresh while open; on iPhone SE with a synced vault, Switch Vault and Lock Vault sit on page 2 of the vault menu; team entries left under folders deleted before 2026-12-09 stay live on the server (needs an owner-approved cleanup).
+- Gaps noted: iOS has no credential picker (a new feature, left for later). Fixed 2026-12-09: iOS team vaults now refresh while open; Switch Vault and Lock Vault lead the vault menu on every iPhone; iOS folder delete (team and personal) matches the desktop. Still open: team entries left under folders deleted before 2026-12-09 stay live on the server (needs an owner-approved cleanup).
 
 - 061 steps 1 to 5 are not listed. Ticket 102 answered them on a Developer ID build (the helper cannot read the app's Keychain item), so only step 6 stays, and it sits with 076 above.
 - 028 ran on 2026-12-09 (see Done since). 083, 001 and 090 are built.
