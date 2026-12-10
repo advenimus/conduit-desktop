@@ -43,8 +43,13 @@ export function switchSettingsTab(device, label) {
   return clickIn(device, label, SELECTORS.settingsNavButton, { scope: SETTINGS_ROOT, exact: true });
 }
 
+/** A page of status and actions (Backup, Sync, ...) with nothing to save ends in one Done button instead of Cancel and Save. */
+const footerLabels = (device) => device.page.evaluate((css) => [...document.querySelectorAll(css)].map((b) => b.textContent.trim()), `${SETTINGS_ROOT} ${SELECTORS.settingsFooterButton.hook}`);
+
 async function closeSettingsWith(device, label) {
-  await clickIn(device, label, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
+  const labels = await footerLabels(device);
+  const button = labels.includes(label) ? label : 'Done';
+  await clickIn(device, button, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
   await waitFor(async () => !(await settingsOpen(device)), { timeoutMs: 15_000, label: `${device.name}: Settings closed` });
 }
 
