@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import EntryTree from "../EntryTree";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useSyncStore } from "../../../stores/syncStore";
@@ -532,5 +532,48 @@ describe("EntryTree delete confirmation", () => {
     useSyncStore.setState({ state: null } as never);
     const dialog = await askToDelete("Production");
     expect(dialog.textContent).not.toContain("Recently deleted");
+  });
+});
+
+describe("EntryTree move to", () => {
+  it("offers Move to... on an entry and a folder an editor can change, and not on a viewer's menu", async () => {
+    setup();
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect((await menuFor("web-01")).map((i) => i.id)).toContain("move_to");
+    expect((await menuFor("Production")).map((i) => i.id)).toContain("move_to");
+  });
+
+  it("leaves it off for a team viewer", async () => {
+    setup({ vaultType: "team", role: "viewer" });
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect((await menuFor("Production")).map((i) => i.id)).not.toContain("move_to");
+  });
+
+  it("moves an entry to the folder picked from the dialog, like a drag onto that folder", async () => {
+    setup();
+    const moveEntries = vi.fn(async () => ({ moved: 1, failed: 0 }));
+    useEntryStore.setState({ moveEntries } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    await menuFor("Runbook", "move_to");
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Databases/ }));
+    await waitFor(() => expect(moveEntries).toHaveBeenCalledWith(["e3"], { folder_id: "f2" }, undefined));
+  });
+
+  it("moves a folder to the top level, and will not offer the folder itself or where it is now", async () => {
+    setup();
+    const moveFolders = vi.fn(async () => ({ moved: 1, failed: 0 }));
+    useEntryStore.setState({ moveFolders } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    await menuFor("Databases", "move_to");
+    const dialog = await screen.findByRole("dialog");
+    expect((within(dialog).getByRole("button", { name: /Databases/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: /Production/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: /Top level/ }));
+    await waitFor(() => expect(moveFolders).toHaveBeenCalledWith(["f2"], null, undefined));
   });
 });

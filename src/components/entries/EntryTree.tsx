@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
 import { lockedConnectionIds, useTierStore } from "../../stores/tierStore";
 import { useShallow } from "zustand/react/shallow";
-import { dragData, parseDragData } from "./treeDrag";
+import { dragData, parseDragData, type DraggedItem } from "./treeDrag";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { useSyncStore } from "../../stores/syncStore";
@@ -28,6 +28,7 @@ import type { EntryType, EntryMeta, FolderData } from "../../types/entry";
 import { LockIcon, StarFilledIcon, UsersIcon } from "../../lib/icons";
 import { TREE_INDENT_PX, TreeRow, cx } from "../ui";
 import { treeKeyAction, visibleRows, type NavRow } from "./treeNav";
+import MoveToDialog from "./MoveToDialog";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface TreeNode {
@@ -218,6 +219,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
   const [dragOverRoot, setDragOverRoot] = useState(false);
   const [credPickerEntryId, setCredPickerEntryId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [moving, setMoving] = useState<TreeNode | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const renamedRef = useRef<string | null>(null);
 
@@ -452,21 +454,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
    * - target is an entry → set parent_entry_id on dropped entries; folders cannot
    *   be nested under entries (those drops are skipped)
    */
-  const handleDrop = useCallback(async (e: React.DragEvent, targetId: string | null) => {
-    e.preventDefault();
-    setDragOverFolderId(null);
-    setDragOverRoot(false);
-
-    const data = e.dataTransfer.getData("application/conduit-node");
-    if (!data) return;
-
-    const dragged = parseDragData(data);
-    if (dragged === null) return;
-    if (dragged.vaultId !== (vault?.id ?? null)) {
-      toast.info(MOVE_ACROSS_VAULTS_MESSAGE);
-      return;
-    }
-    const items = dragged.items;
+  const moveItems = useCallback(async (items: readonly DraggedItem[], targetId: string | null) => {
     // Team roles are known for the vault in front only.
     await toFront();
 
@@ -567,7 +555,24 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         return next;
       });
     }
-  }, [folders, entries, vault, toFront, vaultType, getEffectiveRole, moveEntries, moveFolders, setExpandedFolders, showFavoritesOnly, vaultId]);
+  }, [folders, entries, toFront, vaultType, getEffectiveRole, moveEntries, moveFolders, setExpandedFolders, showFavoritesOnly, vaultId]);
+
+  const handleDrop = useCallback(async (e: React.DragEvent, targetId: string | null) => {
+    e.preventDefault();
+    setDragOverFolderId(null);
+    setDragOverRoot(false);
+
+    const data = e.dataTransfer.getData("application/conduit-node");
+    if (!data) return;
+
+    const dragged = parseDragData(data);
+    if (dragged === null) return;
+    if (dragged.vaultId !== (vault?.id ?? null)) {
+      toast.info(MOVE_ACROSS_VAULTS_MESSAGE);
+      return;
+    }
+    await moveItems(dragged.items, targetId);
+  }, [vault?.id, moveItems]);
 
   const handleContextMenu = useCallback(async (e: MenuPoint, node: TreeNode) => {
     e.preventDefault();
@@ -619,6 +624,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         items.push({ id: "sep1", label: "", type: "separator" });
         items.push({ id: "edit_folder", label: "Edit Folder", icon: "pencil" });
         items.push({ id: "rename", label: "Rename", icon: "textCursor" });
+        items.push({ id: "move_to", label: "Move to...", icon: "folderOpen" });
       }
       if (vaultType === "team" && canManagePerms()) {
         items.push({ id: "sep_perms", label: "", type: "separator" });
@@ -692,6 +698,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         items.push({ id: "favorite", label: entry?.is_favorite ? "Unfavorite" : "Favorite", icon: entry?.is_favorite ? "starFilled" : "star" });
         if (canEdit) {
           items.push({ id: "rename", label: "Rename", icon: "textCursor" });
+          items.push({ id: "move_to", label: "Move to...", icon: "folderOpen" });
           items.push({ id: "duplicate", label: "Duplicate", icon: "copy" });
           items.push({ id: "new_article", label: "Add Knowledge Article", icon: "notes" });
           items.push({ id: "sep_new", label: "", type: "separator" });
@@ -772,6 +779,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         break;
       case "rename":
         startRename(node);
+        break;
+      case "move_to":
+        setMoving(node);
         break;
       case "duplicate":
         duplicateEntry(node.id);
@@ -1304,6 +1314,17 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
             setCredPickerEntryId(null);
           }}
           onClose={() => setCredPickerEntryId(null)}
+        />
+      )}
+
+      {moving && (
+        <MoveToDialog
+          title={`Move ${moving.name}`}
+          folders={folders}
+          excluded={new Set(moving.kind === "folder" ? [moving.id] : [])}
+          currentId={moving.kind === "folder" ? (folders.find((f) => f.id === moving.id)?.parent_id ?? null) : (entries.find((en) => en.id === moving.id)?.folder_id ?? null)}
+          onPick={(folderId) => void moveItems([{ id: moving.id, kind: moving.kind }], folderId)}
+          onClose={() => setMoving(null)}
         />
       )}
 
