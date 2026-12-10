@@ -32,6 +32,8 @@ vi.mock("../../../lib/electron", () => ({ listen: vi.fn(async () => () => {}) })
 vi.mock("../../vault/BackupHistoryPanel", () => ({ default: () => null }));
 vi.mock("../../vault/BackupManagerDialog", () => ({ default: () => null }));
 
+vi.mock("../../vault-panel/useFrontVaultName", () => ({ useFrontVaultName: () => "Northwind Infrastructure" }));
+
 import BackupTab from "../tabs/BackupTab";
 
 const BACKUPS = [
@@ -83,6 +85,17 @@ beforeEach(() => {
   vault.state = vaultState(false);
   auth.state = { user: null, authMode: "local" };
   tier.cloud = false;
+});
+
+describe("Settings > Backup names its vault", () => {
+  it("says which vault the backups are for, and writes the date with the month spelled out", () => {
+    vault.state = vaultState(true);
+    renderTab();
+    expect(scope().querySelector("[data-cv-settings-vault]")?.textContent).toBe("Backups for Northwind Infrastructure");
+    const status = screen.getByText(/^Last backup:/).textContent!;
+    expect(status).toMatch(/Sep 28, 2026/);
+    expect(status).not.toMatch(/\d+\/\d+\/\d+/);
+  });
 });
 
 describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {

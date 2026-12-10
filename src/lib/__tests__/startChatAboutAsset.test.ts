@@ -1,7 +1,7 @@
 /** "Start a chat about this asset" from a manual session or the asset's menu: a new chat in the Chat tab. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const invoke = vi.hoisted(() => vi.fn(async () => undefined));
+const invoke = vi.hoisted(() => vi.fn(async (_cmd?: string): Promise<unknown> => undefined));
 vi.mock("../electron", () => ({ invoke, listen: vi.fn(), listenSync: vi.fn(() => () => undefined) }));
 
 import { isAsset, startChatAboutAsset } from "../startChatAboutAsset";
@@ -28,6 +28,24 @@ describe("start a chat about this asset", () => {
     await startChatAboutAsset(NAS);
     expect(useChatStore.getState().context).toEqual({ kind: "asset", ...NAS });
     expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
+  });
+
+  it("limits the new chat's reach to the asset's own vault, not every open vault", async () => {
+    await startChatAboutAsset(NAS);
+    expect(useChatStore.getState().transcript.reach).toEqual({ kind: "chosen", vaults: [{ id: "v-1", name: "Personal" }] });
+  });
+
+  it("starts the chat on the main side with only that vault in reach", async () => {
+    invoke.mockImplementation(async (cmd?: string) => (cmd === "chat_start" ? { chatId: "chat-9" } : undefined));
+    await startChatAboutAsset(NAS);
+    await useChatStore.getState().send("why is it slow?");
+    expect(invoke).toHaveBeenCalledWith("chat_start", expect.objectContaining({ reach: ["v-1"], context: { kind: "asset", ...NAS } }));
+  });
+
+  it("keeps a team vault out of a chat about an asset in a personal vault", async () => {
+    await startChatAboutAsset(NAS);
+    const reach = useChatStore.getState().transcript.reach;
+    expect(reach.kind === "chosen" && reach.vaults.map((v) => v.id)).toEqual(["v-1"]);
   });
 
   it("starts the new chat beside one that is still working, which keeps running", async () => {

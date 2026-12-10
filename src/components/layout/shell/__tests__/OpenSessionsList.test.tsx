@@ -70,10 +70,23 @@ describe("Open sessions list", () => {
     const { rows, getByRole } = setup([NAS, DC, PORTAL]);
     expect(getByRole("region", { name: "Open sessions" })).toBeTruthy();
     expect(rows().map((r) => r.textContent)).toEqual([
-      expect.stringMatching(/nas-01.*Work.*Manual/),
+      expect.stringMatching(/nas-01.*Work.*You/),
       expect.stringMatching(/hd-dc01.*Birchwood Clinic.*Claude Code \(self-declared\)/),
       expect.stringMatching(/Web portal\.example.*No vault.*Unnamed agent/),
     ]);
+  });
+
+  it("names a session as its tab does, so one session has one name", () => {
+    const shell: OpenSession = { sessionId: "s-term", name: "Local Shell", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "manual" }, takenOver: false };
+    useSessionStore.setState({ sessions: [{ id: "s-term", type: "local_shell", title: "Terminal", status: "connected" }] });
+    const { row } = setup([shell]);
+    expect(row("s-term").textContent).toContain("Terminal");
+    expect(row("s-term").textContent).not.toContain("Local Shell");
+  });
+
+  it("keeps the session's own name when no tab shows it", () => {
+    const { row } = setup([PORTAL]);
+    expect(row("s-web").textContent).toContain("Web portal.example");
   });
 
   it("shows how many sessions are open, and nothing at all when none is", () => {

@@ -11,7 +11,6 @@ import CredentialManager from "./components/vault/CredentialManager";
 import UnlockDialog from "./components/vault/UnlockDialog";
 import CloudRestoreDialog from "./components/vault/CloudRestoreDialog";
 import VaultHub from "./components/vault/VaultHub";
-import HubSettingsButton from "./components/vault/HubSettingsButton";
 import EntryDialog from "./components/entries/EntryDialog";
 import FolderDialog from "./components/entries/FolderDialog";
 import { readNewEntryRequest } from "./components/entries/createMenu";
@@ -134,7 +133,7 @@ function OfflineBanner() {
       className="shrink-0"
       actions={[{ label: "Reconnect", onClick: () => void useAuthStore.getState().tryReauthenticate() }]}
     >
-      Working offline — using cached features
+      Working offline. Using cached features.
     </Banner>
   );
 }
@@ -1067,11 +1066,10 @@ function App() {
     // Vault Hub — full-screen landing page (stays until explicitly dismissed)
     if (showVaultHub) {
       return (
-        <div className="relative flex flex-col h-screen bg-editor text-ink">
+        <div className="flex flex-col h-screen bg-editor text-ink">
           <div data-cv-top-banners="" className="contents">
             {authMode === 'cached' && <OfflineBanner />}
           </div>
-          <HubSettingsButton />
           <VaultHub />
           {/* Overlay dialogs that can appear on top of hub */}
           {showUnlockDialog && (

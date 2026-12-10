@@ -29,10 +29,26 @@ describe("a vault section's trust", () => {
     expect(onTrust).not.toHaveBeenCalled();
   });
 
-  it("offers Not trusted on an open personal vault, which asks to trust it", () => {
+  it("draws the Trusted badge in the text-safe accent, which keeps its contrast in light and dark", () => {
+    draw(HOME, true);
+    const badge = screen.getByRole("button", { name: /^Trusted/ });
+    expect(badge.className).toContain("text-link");
+    expect(badge.className).toContain("border-link");
+    expect(badge.className).not.toMatch(/\b(text|border)-accent\b/);
+  });
+
+  it("draws the untrusted state as a bordered button that says what agents do, not as a warning", () => {
+    draw(HOME, false);
+    const button = screen.getByRole("button", { name: "Agents ask first" });
+    expect(button.className).toContain("border");
+    expect(button.getAttribute("title")).toMatch(/safe default/);
+    expect(screen.queryByText(/Not trusted/)).toBeNull();
+  });
+
+  it("offers Agents ask first on an open personal vault, which asks to trust it", () => {
     const { slot, onTrust } = draw(HOME, false);
     expect(slot.getAttribute("data-cv-vault-trust")).toBe("untrusted");
-    fireEvent.click(screen.getByRole("button", { name: "Not trusted" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agents ask first" }));
     expect(onTrust).toHaveBeenCalledTimes(1);
   });
 
@@ -60,7 +76,7 @@ describe("a vault section's trust", () => {
     const north: PanelVault = { ...HOME, key: "tv-1", vaultId: "tv-1", kind: "team", path: null, teamVaultId: "tv-1", name: "Northwind" };
     const { slot, onTrust } = draw(north, false, true);
     expect(slot.getAttribute("data-cv-vault-trust")).toBe("untrusted");
-    fireEvent.click(screen.getByRole("button", { name: "Not trusted" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agents ask first" }));
     expect(onTrust).toHaveBeenCalledTimes(1);
     document.body.innerHTML = "";
     expect(draw({ ...north, vaultId: null, state: "locked" }, false, true).slot.textContent).toBe("");

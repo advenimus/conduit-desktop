@@ -12,9 +12,10 @@ import PlanBadge from "../../PlanBadge";
 import { HINT } from "../../settings-styles";
 import { BackupToggleRow } from "./BackupToggleRow";
 import { errorText } from "../../../../lib/errorText";
+import { formatDateTime } from "../../../../lib/format";
 
 function statusText(state: CloudSyncState): string {
-  if (state.status === "synced" && state.lastSyncedAt) return `Last backup: ${new Date(state.lastSyncedAt).toLocaleString()}`;
+  if (state.status === "synced" && state.lastSyncedAt) return `Last backup: ${formatDateTime(state.lastSyncedAt)}`;
   if (state.status === "syncing") return "Backing up...";
   if (state.status === "error") return `Error: ${state.error}`;
   return "No cloud backup yet";

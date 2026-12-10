@@ -52,6 +52,11 @@
     outline: 1px solid var(--c-focus);
     outline-offset: -1px;
   }
+  /* An icon-only button is small, so its ring is 2px, still inside the edge. */
+  [data-cv-icon-button]:focus-visible {
+    outline-width: 2px;
+    outline-offset: -2px;
+  }
   /* Choice cards too: the checked card's border is the accent, which the inset ring would cover exactly. */
   :where([data-cv-text-button], input[type="checkbox"], input[type="radio"], [data-cv-choice]):focus-visible {
     outline-offset: 2px;

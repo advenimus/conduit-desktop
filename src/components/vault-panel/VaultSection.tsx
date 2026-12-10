@@ -27,12 +27,16 @@ interface VaultSectionProps {
   onTrust?: () => void;
   /** Ends trust at once, no password. */
   onRemoveTrust?: () => void;
+  /** Opens the vault's own settings (members, permissions, activity); team vaults only. */
+  onSettings?: () => void;
+  /** A team vault's sync state in words. A state that needs attention shows beside the vault's controls. */
+  sync?: { text: string; attention: boolean };
   /** The vault's tree; only drawn while it is open and expanded. */
   children?: ReactNode;
 }
 
 const TRUSTED_TITLE = "Trusted: agents may use this vault without asking you to unlock it. Click to stop trusting it.";
-const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault. Click to trust it.";
+const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault, which is the safe default. Click to let agents use it without asking.";
 
 interface TrustMarkProps {
   vault: PanelVault;
@@ -42,7 +46,7 @@ interface TrustMarkProps {
   onRemoveTrust?: () => void;
 }
 
-/** Trusted shows on every trusted vault; Not trusted only where trust can be granted now (an open personal vault, or a team vault its admin allows). */
+/** Trusted shows on every trusted vault; "Agents ask first" only where trust can be granted now (an open personal vault, or a team vault its admin allows). */
 function TrustMark({ vault, trusted, teamTrustAllowed, onTrust, onRemoveTrust }: TrustMarkProps) {
   if (trusted) {
     return (
@@ -52,7 +56,7 @@ function TrustMark({ vault, trusted, teamTrustAllowed, onTrust, onRemoveTrust }:
           title={TRUSTED_TITLE}
           aria-label="Trusted. Click to stop trusting this vault."
           onClick={onRemoveTrust}
-          className="inline-flex h-4 items-center gap-1 rounded border border-accent px-1 text-badge font-semibold text-accent hover:bg-hover"
+          className="inline-flex h-4 items-center gap-1 rounded border border-link px-1 text-badge font-semibold text-link hover:bg-hover"
         >
           <IconSlot icon="shieldCheck" size={12} compact className="shrink-0" />
           Trusted
@@ -64,8 +68,8 @@ function TrustMark({ vault, trusted, teamTrustAllowed, onTrust, onRemoveTrust }:
   if (!grantable || vault.state !== "open" || !onTrust) return <span data-cv-vault-trust="" className="contents" />;
   return (
     <span data-cv-vault-trust="untrusted" className="contents">
-      <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="rounded px-0.5 text-meta text-ink-faint hover:text-ink-secondary hover:underline">
-        Not trusted
+      <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="inline-flex h-4 items-center rounded border border-card-border px-1 text-badge text-ink-secondary hover:bg-hover">
+        Agents ask first
       </button>
     </span>
   );
@@ -76,7 +80,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, sync, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -132,6 +136,17 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         <div className="flex min-h-5 shrink-0 items-center gap-1">
           {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
           <TrustMark vault={vault} trusted={trusted} teamTrustAllowed={teamTrustAllowed} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />
+          {sync?.attention && <span className="text-meta text-warning">{sync.text}</span>}
+          {open && onSettings && (
+            <IconButton
+              data-cv-vault-settings=""
+              icon="settings"
+              size="sm"
+              label={`Vault settings: ${vault.name}`}
+              title={sync ? `Vault settings. ${sync.text}` : "Vault settings"}
+              onClick={onSettings}
+            />
+          )}
           {vault.state === "unavailable" && vault.lockedReason && (
             <span className="text-meta text-ink-faint">{SOFT_LOCK_TEXT[vault.lockedReason]}</span>
           )}

@@ -120,7 +120,7 @@ describe("App main layout and banners", () => {
     stubElectron("cached", { replies: OPEN_VAULT });
     renderApp();
     await screen.findByLabelText("Agent terminal");
-    const text = screen.getByText("Working offline — using cached features");
+    const text = screen.getByText("Working offline. Using cached features.");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
     expect(banner.className).toContain("justify-center");
@@ -132,7 +132,7 @@ describe("App main layout and banners", () => {
   it("shows the same offline banner over the vault hub in cached mode", async () => {
     stubElectron("cached");
     renderApp();
-    const text = await screen.findByText("Working offline — using cached features");
+    const text = await screen.findByText("Working offline. Using cached features.");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
@@ -164,7 +164,7 @@ describe("App on the Vault Hub", () => {
     await waitFor(() => expect(screen.getByRole("dialog", { name: /what.s new/i })).toBeInTheDocument());
   });
 
-  it("has a Settings button in the Hub corner", async () => {
+  it("opens Settings from the Hub's own Settings button", async () => {
     await renderHub();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());

@@ -96,8 +96,6 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
             setCustomIcon={setCustomIcon}
             customColor={customColor}
             setCustomColor={setCustomColor}
-            iconLabels={["Default", "Custom"]}
-            colorLabels={["Default", "Custom"]}
           />
         </Field>
       </DialogBody>

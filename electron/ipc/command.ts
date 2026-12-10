@@ -44,9 +44,9 @@ export function registerCommandHandlers(): void {
             domain: cred.domain ?? undefined,
           };
         } else if (cred?.username) {
-          throw new Error('Credential is missing a password — required for Run As User');
+          throw new Error('Credential is missing a password. It is required for Run As User');
         } else {
-          throw new Error('No credential configured — set one in the Credentials tab or switch to "Current user" mode');
+          throw new Error('No credential configured. Set one in the Credentials tab or switch to "Current user" mode');
         }
       }
 

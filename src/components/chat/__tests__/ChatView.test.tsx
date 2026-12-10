@@ -16,6 +16,7 @@ vi.mock("../../../lib/electron", () => ({
 import ChatView from "../ChatView";
 import { startChatAbout, useChatStore } from "../../../stores/chatStore";
 import { useAuthStore } from "../../../stores/authStore";
+import { useChatListStore } from "../../../stores/chatListStore";
 import type { AuthUser } from "../../../types/auth";
 
 const initial = useChatStore.getState();
@@ -136,6 +137,25 @@ describe("the chat in the Chat tab", () => {
     expect(status()).toBeUndefined();
     expect(screen.getByRole("heading", { name: "New chat" })).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith("chat_close", { chatId: "chat-1" });
+  });
+
+  it("names an open chat as the chat list does, and keeps Chat until the list has a name", async () => {
+    render(<ChatView />);
+    typeAndSend("hello");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_start", expect.anything()));
+    expect(await screen.findByRole("heading", { name: "Chat" })).toBeInTheDocument();
+    act(() => useChatListStore.setState({ items: [{ chatId: "chat-1", provider: "claude", title: "Patch the web servers", createdAt: 1, updatedAt: 1, pinned: false, archived: false, live: true, running: false, paused: false }] }));
+    expect(screen.getByRole("heading", { name: "Patch the web servers" })).toBeInTheDocument();
+    act(() => useChatListStore.setState({ items: [] }));
+  });
+
+  it("lets its controls wrap onto a second line instead of cutting one off, and keeps the model's label", () => {
+    render(<ChatView />);
+    const header = document.querySelector("[data-cv-chat-header]") as HTMLElement;
+    expect(header.className).toContain("flex-wrap");
+    const model = header.querySelector("select[aria-label=\"Model\"]")!.parentElement as HTMLElement;
+    expect(model.className).toContain("shrink-0");
+    expect(model.className).toContain("min-w-28");
   });
 
   it("ignores events of another chat", async () => {

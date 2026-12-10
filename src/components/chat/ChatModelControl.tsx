@@ -25,7 +25,7 @@ function Picker({ value, choices, defaultLabel, disabled, onChange }: {
     <Select
       data-cv-chat-model=""
       aria-label="Model"
-      wrapperClassName="w-fit! max-w-48"
+      wrapperClassName="w-fit! min-w-28 max-w-48 shrink-0"
       className="h-6 text-label"
       value={value}
       disabled={disabled}

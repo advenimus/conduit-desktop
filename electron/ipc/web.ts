@@ -77,7 +77,7 @@ export function registerWebHandlers(): void {
     const opening = openingManualSession(state, { vaultId, entryId });
     const sessionId = state.webManager.createSession(url, userAgent, ignoreCertErrors, entryId, engine);
 
-    state.mcpConnections.register(webSessionRecord(sessionId, url, opening.origin));
+    state.mcpConnections.register(webSessionRecord(sessionId, url, opening.origin, Date.now(), opening.entryName));
 
     return sessionId;
   });

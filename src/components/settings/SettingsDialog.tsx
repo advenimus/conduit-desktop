@@ -39,18 +39,6 @@ const SETTINGS_WIDTH = 768;
 /** The body grows with the window, so a long tab shows more of itself on a tall screen. */
 const SETTINGS_BODY_HEIGHT = "h-[clamp(500px,70vh,720px)]";
 
-/** Tabs that act at once or only show information: they have nothing for Save to write. */
-const NO_FORM_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>([
-  "sessions/vnc",
-  "ai/activity",
-  "backup",
-  "sync",
-  "mobile",
-  "remotes",
-  "team",
-  "account",
-]);
-
 interface SettingsDialogProps {
   onClose: () => void;
   initialTab?: SettingsTab;
@@ -69,6 +57,9 @@ async function saveChangedSettings(edited: Settings, original: Settings | null):
   const fresh = await invoke<Settings>("settings_get");
   await invoke("settings_save", { settings: mergeChangedSettings(fresh, original, edited) });
 }
+
+/** Pages of status and actions: everything on them acts at once, so there is nothing for Save to write. */
+const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "backup", "sync", "mobile", "remotes", "team", "account"]);
 
 // Only the RDP defaults: an icon pack, scheme or theme being previewed stays unsaved, so Cancel still reverts it.
 async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<void> {
@@ -100,6 +91,7 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
     external_agent_mode: "ask_for_changes",
   });
   const originalSettingsRef = useRef<Settings | null>(null);
+  const changed = originalSettingsRef.current !== null && JSON.stringify(settings) !== JSON.stringify(originalSettingsRef.current);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -153,12 +145,10 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
     onClose();
   }, [onClose]);
 
-  const hasEdits = originalSettingsRef.current !== null && JSON.stringify(settings) !== JSON.stringify(originalSettingsRef.current);
-
   const requestCancel = useCallback(() => {
-    if (hasEdits) setConfirmDiscard(true);
+    if (changed) setConfirmDiscard(true);
     else handleCancel();
-  }, [hasEdits, handleCancel]);
+  }, [changed, handleCancel]);
 
   /** Immediately save the RDP display scale and reconnect active RDP sessions (used by display scale slider) */
   const handleApplyDisplayScale = useCallback(async (updatedSettings: Settings) => {
@@ -220,8 +210,6 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
     }
   };
 
-  const showSave = !NO_FORM_TABS.has(activeTab) || hasEdits;
-
   return (
     <Dialog open onClose={requestCancel} title="Settings" width={SETTINGS_WIDTH} layout="custom" data-cv-settings="">
       <DialogHeader />
@@ -237,7 +225,11 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
         </div>
       </div>
       <DialogFooter divided>
-        {showSave ? (
+        {FORMLESS_TABS.has(activeTab) && !changed ? (
+          <Button variant="primary" onClick={requestCancel}>
+            Done
+          </Button>
+        ) : (
           <>
             <Button variant="secondary" onClick={requestCancel}>
               Cancel
@@ -246,10 +238,6 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
               Save
             </Button>
           </>
-        ) : (
-          <Button variant="primary" onClick={requestCancel}>
-            Close
-          </Button>
         )}
       </DialogFooter>
       {confirmDiscard && (

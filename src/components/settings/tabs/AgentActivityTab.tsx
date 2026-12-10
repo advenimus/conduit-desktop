@@ -4,6 +4,7 @@ import { HistoryIcon } from "../../../lib/icons";
 import { toast } from "../../common/Toast";
 import { Badge, Button, Callout, EmptyState, Select, type BadgeTone } from "../../ui";
 import { HINT, SECTION_LABEL } from "../settings-styles";
+import { formatDateTime } from "../../../lib/format";
 import type {
   ActivityApproval,
   ActivityRecord,
@@ -55,7 +56,7 @@ function ActivityRow({ record }: { record: ActivityRecord }) {
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate font-mono text-label text-ink">{record.tool}</span>
         <Badge tone={result.tone}>{result.label}</Badge>
-        <span className="shrink-0 text-meta text-ink-muted tabular-nums">{new Date(record.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
+        <span className="shrink-0 text-meta text-ink-muted tabular-nums">{formatDateTime(record.at)}</span>
       </div>
       <p data-cv-activity-agent="" className="truncate text-meta text-ink-secondary">
         {agentLabel(record.agent)} in {whereLabel(record)}

@@ -8,6 +8,7 @@ import { ResultSummary, WorkingState } from "./TransferStates";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import ImportTargetField from "../import/ImportTargetField";
 import { useImportTarget } from "../import/importTarget";
+import { formatDate } from "../../lib/format";
 
 interface FolderTreeItem {
   id: string;
@@ -212,7 +213,7 @@ export default function VaultImportDialog({ onClose }: Props) {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-ink-muted">Exported</span>
-              <span>{new Date(preview.exported_at).toLocaleDateString()}</span>
+              <span>{formatDate(preview.exported_at)}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-ink-muted">Scope</span>

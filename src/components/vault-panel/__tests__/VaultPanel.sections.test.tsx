@@ -157,7 +157,7 @@ describe("the Vaults panel with several vaults", () => {
   it("asks for the master password from Not trusted, and ends trust in one click on the badge", async () => {
     useTrustStore.setState({ trusted: [{ vaultId: "lin-old", kind: "personal", path: "/v/Old servers.conduit", grantedAt: 2, accountId: null, usedAt: null }], asking: null });
     await setup();
-    fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Not trusted" }));
+    fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "Agents ask first" }));
     expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-clients", name: "Clients", kind: "personal" });
     await act(async () => {
       fireEvent.click(within(sectionOf("Old servers")).getByRole("button", { name: /^Trusted/ }));
@@ -170,7 +170,7 @@ describe("the Vaults panel with several vaults", () => {
     useTrustStore.setState({ trusted: [], asking: null, teamAllowed: ["tv-north"] });
     await setup();
     expect(sectionOf("Northwind IT").querySelector("[data-cv-vault-trust]")!.getAttribute("data-cv-vault-trust")).toBe("untrusted");
-    fireEvent.click(within(sectionOf("Northwind IT")).getByRole("button", { name: "Not trusted" }));
+    fireEvent.click(within(sectionOf("Northwind IT")).getByRole("button", { name: "Agents ask first" }));
     expect(useTrustStore.getState().asking).toEqual({ vaultId: "tv-north", name: "Northwind IT", kind: "team" });
     useTrustStore.setState({ trusted: [], asking: null, teamAllowed: [] });
   });
@@ -207,6 +207,14 @@ describe("the Vaults panel with several vaults", () => {
     expect(asked).toHaveBeenCalledWith({ id: "tv-birch", name: "Birchwood Clinic" });
   });
 
+  it("names the vault in front on the header buttons, and says how many vaults the footer count covers", async () => {
+    await setup();
+    expect(screen.getByRole("button", { name: "New Entry" }).title).toBe("New Entry in Home lab (Ctrl+E)");
+    expect(screen.getByRole("button", { name: "New Folder" }).title).toBe("New Folder in Home lab (Ctrl+Shift+N)");
+    const footer = document.querySelector("[data-cv-sidebar-footer]") as HTMLElement;
+    expect(footer.textContent).toMatch(/\d+ items in \d+ vaults/);
+  });
+
   it("collapses a section and keeps it collapsed", async () => {
     await setup();
     fireEvent.click(sectionOf("Clients").querySelector("[data-cv-vault-toggle]")!);
@@ -220,6 +228,22 @@ describe("the Vaults panel with several vaults", () => {
       fireEvent.pointerDown(within(sectionOf("Clients")).getByText("nas-backup"));
     });
     expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-clients" }]);
+  });
+
+  it("brings a vault to front when the keyboard moves into its tree", async () => {
+    await setup();
+    await act(async () => {
+      within(sectionOf("Clients")).getAllByRole("treeitem")[0].focus();
+    });
+    expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-clients" }]);
+  });
+
+  it("fits the panel however long a name is: the list never scrolls sideways", async () => {
+    await setup();
+    const list = document.querySelector("[data-cv-sidebar-tree]") as HTMLElement;
+    expect(list.className).not.toContain("overflow-x-auto");
+    expect(list.className).toContain("overflow-x-hidden");
+    expect(list.firstElementChild?.className ?? "").not.toContain("min-w-fit");
   });
 });
 

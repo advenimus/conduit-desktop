@@ -21,7 +21,7 @@ export default function ManualSessionBar({ sessionId }: { sessionId: string }) {
     <div data-cv-manual-session-bar="" className="flex h-8 w-full shrink-0 items-center gap-2 border-b border-divider bg-editor px-3 text-label">
       <span className="truncate font-semibold text-ink">{record.name}</span>
       <span className="shrink-0 text-ink-faint">{TYPE_NAMES[record.connectionType]} in {vaultName}</span>
-      <span className="truncate text-ink-faint">Manual session, opened by you.</span>
+      <span className="truncate text-ink-faint">Opened by you</span>
       <span className="flex-1" />
       <Button size="sm" variant="secondary" icon="messageChatbot" data-cv-start-chat-about="" onClick={() => void startChatAboutAsset(target)}>
         Start a chat about {record.name}

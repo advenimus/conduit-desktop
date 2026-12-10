@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import VaultPanel from "../VaultPanel";
 import { useAuthStore } from "../../../stores/authStore";
 import { useEntryStore } from "../../../stores/entryStore";
@@ -222,7 +222,7 @@ describe("VaultPanel header", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show favorites only" }));
     expect(screen.getByRole("button", { name: "Show all entries" })).toBeTruthy();
     fireEvent.click(switcher);
-    expect(screen.getByText("Lock Current Vault")).toBeTruthy();
+    expect(screen.getByText(`Lock ${LONG_NAME}`)).toBeTruthy();
     fireEvent.click(switcher);
 
     expect(events).toEqual(["conduit:new-folder"]);
@@ -356,22 +356,30 @@ describe("VaultPanel create menus", () => {
 });
 
 describe("VaultPanel vault switcher menu", () => {
-  it("opens from the header's vault button, under it at its right edge, with today's rows as buttons", () => {
+  it("opens from the header's vault button in a popover with its rows as buttons", () => {
     setup();
     fireEvent.click(switcherButton());
-    const menu = header().querySelector("[data-context-menu]") as HTMLElement;
-    expect(menu.className).toContain("w-[280px]");
-    expect(menu.className).toContain("right-0");
-    expect(menu.className).toContain("bg-overlay");
+    const menu = document.body.querySelector("[data-context-menu]") as HTMLElement;
+    const panel = menu.parentElement as HTMLElement;
+    expect(panel.className).toContain("w-[320px]");
+    expect(panel.className).toContain("bg-overlay");
     expect(menu.textContent).toContain("Personal Vaults");
     expect(menu.className).not.toContain("uppercase");
     expect(buttonsIn(menu).map((b) => b.textContent?.trim())).toEqual([
       "Acme Infrastructure",
       "New Vault...",
       "Open Vault File...",
-      "Lock Current Vault",
-      "Switch Vault...",
+      "Lock Acme Infrastructure",
     ]);
+  });
+
+  it("closes on Escape and gives focus back to the vault button", async () => {
+    setup();
+    fireEvent.click(switcherButton());
+    expect(document.body.querySelector("[data-context-menu]")).not.toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(switcherButton().getAttribute("aria-expanded")).toBe("false"));
+    await waitFor(() => expect(document.activeElement).toBe(switcherButton()));
   });
 });
 
@@ -424,7 +432,7 @@ describe("VaultPanel footer", () => {
     expect(row1.className).toContain("h-8");
     expect(row1.firstElementChild?.firstElementChild?.textContent).toBe("3 items");
     expect(buttonsIn(row1).map(describeButton)).toEqual([
-      { aria: "Sync: Up to date", title: expect.stringContaining("Up to date"), text: undefined, pressed: undefined },
+      { aria: "Sync for Acme Infrastructure: Up to date", title: expect.stringContaining("Up to date"), text: undefined, pressed: undefined },
       { title: "Home", aria: "Home", text: undefined, pressed: undefined },
       { title: "Knowledge", aria: "Knowledge", text: undefined, pressed: undefined },
       { title: "Settings (Ctrl+,)", aria: "Settings", text: undefined, pressed: undefined },
@@ -444,7 +452,7 @@ describe("VaultPanel footer", () => {
     const tabs: unknown[] = [];
     const record = (e: Event) => tabs.push((e as CustomEvent).detail);
     document.addEventListener("conduit:settings", record);
-    fireEvent.click(screen.getByRole("button", { name: "Sync: Up to date" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sync for Acme Infrastructure: Up to date" }));
     document.removeEventListener("conduit:settings", record);
     expect(tabs).toEqual([{ tab: "sync" }]);
   });
@@ -497,7 +505,7 @@ describe("VaultPanel footer", () => {
 });
 
 describe("VaultPanel team vault", () => {
-  it("marks the team vault's section with the team edge, tint and tag, and shows the team context bar", () => {
+  it("marks the team vault's section with the team edge, tint and tag, and puts the vault's settings in its own section", () => {
     setup({ team: "editor", signedIn: "authenticated" });
     expect(section().className).toContain("border-l-team-border-strong");
     expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).toContain("bg-team");
@@ -505,17 +513,22 @@ describe("VaultPanel team vault", () => {
     expect(within(section()).getByText("Team")).toBeTruthy();
     expect(sectionToggle().title).toBe("Acme Team Vault");
 
-    const bar = header().nextElementSibling!.nextElementSibling as HTMLElement;
-    expect(bar.className).toContain("h-section");
-    expect(bar.className).toContain("bg-team");
-    expect(within(bar).getByTitle("Synced").tagName).toBe("SPAN");
-    expect(within(bar).getByText("Team")).toBeTruthy();
-    const settings = within(bar).getByRole("button", { name: "Vault settings" });
-    expect(settings.title).toBe("Vault settings");
+    const settings = within(section()).getByRole("button", { name: "Vault settings: Acme Team Vault" });
+    expect(settings.title).toBe("Vault settings. Synced");
+    expect(header().nextElementSibling!.nextElementSibling?.className ?? "").not.toContain("h-section");
 
-    const teamSync = within(footer()).getByTitle(/^Team vault synced/);
+    const teamSync = within(footer()).getByTitle(/^Acme Team Vault: Team vault synced/);
     expect(teamSync.tagName).toBe("DIV");
     expect(teamSync.className).toContain("text-info");
+  });
+
+  it("opens the team vault's settings from its section", async () => {
+    setup({ team: "editor", signedIn: "authenticated" });
+    const opened = vi.fn();
+    document.addEventListener("conduit:vault-settings", opened);
+    fireEvent.click(within(section()).getByRole("button", { name: "Vault settings: Acme Team Vault" }));
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+    document.removeEventListener("conduit:vault-settings", opened);
   });
 });
 
@@ -540,7 +553,7 @@ describe("VaultPanel cards", () => {
 
   it("shows the trial strip above the footer with the day count and the tone", () => {
     setup({ signedIn: "authenticated", trial: { days: 5, urgency: "none" } });
-    const strip = screen.getByText("Pro Trial — 5 days left").parentElement as HTMLElement;
+    const strip = screen.getByText("Pro Trial: 5 days left").parentElement as HTMLElement;
     expect(strip.className).toContain("h-7");
     expect(strip.className).toContain("bg-info-bg");
     expect(strip.nextElementSibling).toBe(footer());
@@ -548,7 +561,7 @@ describe("VaultPanel cards", () => {
 
   it("colors an urgent trial strip as danger and says 1 day", () => {
     setup({ signedIn: "authenticated", trial: { days: 1, urgency: "urgent" } });
-    const strip = screen.getByText("Pro Trial — 1 day left").parentElement as HTMLElement;
+    const strip = screen.getByText("Pro Trial: 1 day left").parentElement as HTMLElement;
     expect(strip.className).toContain("text-danger");
     expect(strip.className).toContain("bg-danger-bg");
   });

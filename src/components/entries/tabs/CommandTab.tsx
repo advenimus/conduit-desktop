@@ -81,7 +81,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
           </p>
           <Radio value="current">Current user</Radio>
           <p className="-mt-1 ml-6 text-meta text-ink-muted">
-            No credential needed — runs as the logged-in user
+            No credential needed. Runs as the logged-in user.
           </p>
         </RadioGroup>
       </Field>

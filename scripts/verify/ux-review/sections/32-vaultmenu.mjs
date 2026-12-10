@@ -9,7 +9,7 @@ export default async (h) => {
   await shot(h, 'vault-menu');
   await d.page.keyboard.press('Escape');
   await sleep(400);
-  await d.page.evaluate(() => document.querySelector('[data-sidebar-panel] button[aria-label="Vault settings"]').click());
+  await d.page.evaluate(() => document.querySelector('[data-sidebar-panel] button[aria-label^="Vault settings"]').click());
   await sleep(1200);
   out.settings = await d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText?.slice(0, 900) ?? null);
   await shot(h, 'team-vault-settings');

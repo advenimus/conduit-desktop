@@ -138,7 +138,7 @@ describe("Start a chat about this asset", () => {
 
   it("is offered on a connection of a vault's tree and starts a chat naming the asset and its vault", async () => {
     const items = await menuOf(<EntryTree vault={vaultB()} />, "hd-files", "start_chat");
-    expect(items.find((i) => i.id === "start_chat")?.label).toBe("Start a Chat About This Asset");
+    expect(items.find((i) => i.id === "start_chat")?.label).toBe("Start a Chat About This Entry");
     expect(startChatAboutAsset).toHaveBeenCalledWith({ asset: { id: "b2", name: "hd-files", type: "ssh" }, vault: { id: "lin-B", name: "Clients" } });
   });
 

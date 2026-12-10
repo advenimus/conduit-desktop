@@ -11,9 +11,11 @@ interface TabProps {
   onApplyDisplayScale?: (settings: Settings) => void;
 }
 
+vi.mock("../tabs/SyncTab", () => ({ default: () => <p>sync status</p> }));
 vi.mock("../SettingsNav", () => ({
   default: ({ onTabChange }: { onTabChange: (tab: string) => void }) => (
     <nav>
+      <button onClick={() => onTabChange("sync")}>nav sync</button>
       <button onClick={() => onTabChange("appearance")}>nav appearance</button>
       <button onClick={() => onTabChange("sessions/rdp")}>nav rdp</button>
     </nav>
@@ -108,6 +110,34 @@ describe("SettingsDialog display scale", () => {
   });
 });
 
+describe("SettingsDialog footer on a page with nothing to save", () => {
+  const footerButtons = () => [...(screen.getByRole("dialog").lastElementChild as HTMLElement).querySelectorAll("button")].map((b) => b.textContent);
+
+  it("shows one Done button on a page of status and actions, which closes without saving", async () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog onClose={onClose} initialTab="sync" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    expect(footerButtons()).toEqual(["Done"]);
+    fireEvent.click(screen.getByText("Done"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(savedSettings()).toHaveLength(0);
+  });
+
+  it("keeps Cancel and Save on a page with settings", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    expect(footerButtons()).toEqual(["Cancel", "Save"]);
+  });
+
+  it("keeps Cancel and Save on a status page while a change made on another page is waiting", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    fireEvent.click(screen.getByText("preview hugeicons"));
+    fireEvent.click(screen.getByText("nav sync"));
+    expect(footerButtons()).toEqual(["Cancel", "Save"]);
+  });
+});
+
 describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)", () => {
   function themeEvents(): { detail: unknown[]; stop: () => void } {
     const detail: unknown[] = [];
@@ -191,12 +221,12 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     expect(savedSettings()).toHaveLength(0);
   });
 
-  it("a tab with nothing to save ends with one Close button, and Save comes back once something changed", async () => {
+  it("a tab with nothing to save ends with one Done button, and Save comes back once something changed", async () => {
     const onClose = vi.fn();
     render(<SettingsDialog onClose={onClose} initialTab="account" />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
     const footer = screen.getByRole("dialog").lastElementChild as HTMLElement;
-    expect([...footer.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Close"]);
+    expect([...footer.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Done"]);
     fireEvent.click(footer.querySelector("button")!);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

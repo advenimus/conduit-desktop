@@ -59,9 +59,18 @@ beforeEach(() => {
 });
 
 describe("which vaults a chat can reach", () => {
+  const openReach = () => fireEvent.click(screen.getByRole("button", { name: /^Can reach:/ }));
+
+  it("shows the choice once, in the header, and not again in the empty chat", () => {
+    render(<ChatView />);
+    expect(screen.getAllByText("Can reach")).toHaveLength(1);
+    expect(picker()).toBeNull();
+  });
+
   it("reaches all open vaults by default, and says that includes vaults opened later", async () => {
     render(<ChatView />);
     expect(reachChips()).toEqual(["All open vaults"]);
+    openReach();
     expect(header().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Includes vaults you open later");
     expect(box("All open vaults").checked).toBe(true);
     expect(within(picker()).getByText("Includes vaults you open later")).toBeInTheDocument();
@@ -73,6 +82,7 @@ describe("which vaults a chat can reach", () => {
 
   it("starts limited to the vaults the user leaves ticked, and the header names them", async () => {
     render(<ChatView />);
+    openReach();
     fireEvent.click(box("All open vaults"));
     expect([box("Work"), box("Clinic")].map((b) => [b.checked, b.disabled])).toEqual([[true, false], [true, false]]);
     fireEvent.click(box("Clinic"));
@@ -126,6 +136,7 @@ describe("which vaults a chat can reach", () => {
   it("lets a Codex chat choose its vaults as a Claude chat does", () => {
     render(<ChatView />);
     act(() => useChatStore.getState().chooseProvider("codex"));
+    openReach();
     expect(box("All open vaults").disabled).toBe(false);
     expect(within(picker()).queryByText(/for now/)).toBeNull();
   });

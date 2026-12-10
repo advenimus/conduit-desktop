@@ -139,7 +139,7 @@ describe("DashboardOverview (Home)", () => {
   it("keeps the welcome heading with the first name and the counts line, with Customize on the right", async () => {
     await setup();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Welcome back, Chris");
-    expect(screen.getByText("5 entries · 1 credential · 2 folders")).toHaveClass("text-body", "text-ink-muted");
+    expect(screen.getByText("5 entries and 2 folders")).toHaveClass("text-body", "text-ink-muted");
     const customize = screen.getByRole("button", { name: "Customize" });
     expect(customize).toHaveClass("h-control-sm");
   });
@@ -195,7 +195,7 @@ describe("DashboardOverview (Home)", () => {
     expect(within(favorites).getAllByRole("button", { name: "View info" })).toHaveLength(2);
   });
 
-  it("draws the vault status rows as list rows in sentence case and shows only the overview tiles with entries", async () => {
+  it("draws the vault status rows as list rows in sentence case and shows a tile for every type that has entries", async () => {
     await setup({ maxConnections: 3, trialDays: 2 });
     const status = card("Vault status");
     const local = within(status).getByText("Local backup");
@@ -208,8 +208,9 @@ describe("DashboardOverview (Home)", () => {
     const overview = card("Overview");
     expect(overview.querySelector(".grid-cols-3")).not.toBeNull();
     const tiles = [...overview.querySelectorAll("[data-cv-type-tiles] > div")].map((t) => t.textContent);
-    expect(tiles).toEqual(["1SSH", "1Web", "1Command"]);
-    for (const gone of ["1 credential", "1 document", "2 folders"]) expect(within(overview).queryByText(gone)).toBeNull();
+    expect(tiles).toEqual(["1SSH", "1Web", "1Command", "1Document", "1Credential"]);
+    const counted = tiles.reduce((sum, t) => sum + Number.parseInt(t, 10), 0);
+    expect(screen.getByText(`${counted} entries and 2 folders`)).toBeInTheDocument();
   });
 
   it("shows the welcome block for an empty vault", async () => {
@@ -232,7 +233,7 @@ describe("DashboardOverview (Home)", () => {
 
     act(() => useEntryStore.setState({ entries: ENTRIES.map((e) => ({ ...e, tags: null })), folders: null } as never));
     await act(async () => undefined);
-    expect(screen.getByText("5 entries · 0 credentials · 0 folders")).toBeInTheDocument();
+    expect(screen.getByText("5 entries and 0 folders")).toBeInTheDocument();
     expect(card("Overview")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "web" } });
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["web-01SSH"]);

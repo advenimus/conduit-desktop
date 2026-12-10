@@ -11,6 +11,7 @@ export { Textarea, type TextareaProps } from "./Textarea";
 export { PasswordInput, type PasswordInputProps } from "./PasswordInput";
 export { SearchInput, type SearchInputProps } from "./SearchInput";
 export { FormField, type FormFieldProps } from "./FormField";
+export { RequiredMark } from "./RequiredMark";
 export { Select, type SelectProps } from "./Select";
 
 export { Checkbox, type CheckboxProps } from "./Checkbox";

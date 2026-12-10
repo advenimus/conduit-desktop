@@ -45,15 +45,14 @@ export function switchSettingsTab(device, label) {
 
 const DISCARD_QUESTION = 'Discard your changes?';
 
-/**
- * A tab with nothing to save has one Close button instead of Cancel and Save, and Cancel on edited
- * settings asks "Discard your changes?" first; both ways end with Settings closed.
- */
+/** A page of status and actions (Backup, Sync, ...) with nothing to save ends in one Done button instead of Cancel and Save; Cancel on edited settings asks first. */
+const footerLabels = (device) => device.page.evaluate((css) => [...document.querySelectorAll(css)].map((b) => b.textContent.trim()), `${SETTINGS_ROOT} ${SELECTORS.settingsFooterButton.hook}`);
+
 async function closeSettingsWith(device, label) {
-  const buttons = await evaluateIn(device, ({ scope, p }, cv) => cv.find(scope, p).map((el) => el.textContent?.trim()), { scope: SETTINGS_ROOT, p: SELECTORS.settingsFooterButton }, { label: 'read the Settings footer' });
-  const clicked = buttons.includes(label) ? label : 'Close';
-  await clickIn(device, clicked, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
-  if (clicked !== 'Save' && (await bodyText(device)).includes(DISCARD_QUESTION)) {
+  const labels = await footerLabels(device);
+  const button = labels.includes(label) ? label : 'Done';
+  await clickIn(device, button, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
+  if (button !== 'Save' && (await bodyText(device)).includes(DISCARD_QUESTION)) {
     await clickText(device, 'Discard', { exact: true, selector: '[data-dialog-content] button' });
   }
   await waitFor(async () => !(await settingsOpen(device)), { timeoutMs: 15_000, label: `${device.name}: Settings closed` });

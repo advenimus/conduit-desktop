@@ -40,7 +40,7 @@ export function scheduleQuestionTitle(schedule: ScheduleInQuestion): string {
 function Row({ label, changed, children }: { label: string; changed: boolean; children: ReactNode }) {
   return (
     <>
-      <dt className="text-ink-faint">{label}</dt>
+      <dt className="text-ink-secondary">{label}</dt>
       <dd className="min-w-0 break-words text-ink allow-select">
         {children}
         {changed && (

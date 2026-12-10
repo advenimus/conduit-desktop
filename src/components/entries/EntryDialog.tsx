@@ -11,7 +11,7 @@ import { RD_GATEWAY_CREDENTIAL_TYPE, type RdGatewayConfig } from "../../lib/rdpG
 import { Button, Dialog, DialogFooter, DialogHeader, type DialogLayer } from "../ui";
 import CredentialPicker from "../vault/CredentialPicker";
 import EntryDialogSidebar from "./EntryDialogSidebar";
-import EntryTypeStep, { type TypeOption } from "./EntryTypeStep";
+import EntryTypeStep, { entryTypeName, type TypeOption } from "./EntryTypeStep";
 import { VaultContextStrip, ViewOnlyNotice } from "./VaultContextStrip";
 import type { EntryTabId } from "./entryDialogTabs";
 import { getDefaultTabId } from "./entryDialogTabs";
@@ -301,6 +301,7 @@ export default function EntryDialog({
   };
 
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [nameMissing, setNameMissing] = useState(false);
 
   const loginFields = () =>
     isGateway
@@ -332,7 +333,12 @@ export default function EntryDialog({
   });
 
   const handleSubmit = async () => {
-    if (!entryType || !name.trim()) return;
+    if (!entryType) return;
+    if (!name.trim()) {
+      setNameMissing(true);
+      setActiveTab("general");
+      return;
+    }
 
     // SSH entries require a username (unless a linked credential provides one)
     if (entryType === 'ssh' && !username.trim() && !credentialId) {
@@ -397,7 +403,7 @@ export default function EntryDialog({
     );
   }
 
-  const typeLabel = credentialType === "ssh_key" ? "SSH Key" : isGateway ? "RD Gateway" : entryType === "document" ? "Document" : entryType === "command" ? "Command" : entryType?.toUpperCase();
+  const typeLabel = entryType ? entryTypeName(entryType, credentialType) : "";
   const title = step === "type" ? "New Entry" : `${isEditing ? "Edit" : "New"} ${typeLabel} Entry`;
   const showForm = step === "form" && entryType != null;
 
@@ -411,7 +417,8 @@ export default function EntryDialog({
             entryType={entryType}
             credentialType={credentialType}
             name={name}
-            setName={setName}
+            setName={(v) => { setName(v); setNameMissing(false); }}
+            nameError={nameMissing ? "Enter a name" : undefined}
             host={host}
             setHost={setHost}
             port={port}
@@ -570,7 +577,7 @@ export default function EntryDialog({
         closeOnEscape={false}
         layout="custom"
         onSubmit={showForm ? () => void handleSubmit() : undefined}
-        className={showForm ? "min-h-[min(600px,80vh)]" : undefined}
+        className={showForm ? "h-[min(640px,80vh)]" : undefined}
         style={{ maxHeight: "80vh" }}
       >
         <DialogHeader />
@@ -612,7 +619,7 @@ export default function EntryDialog({
             <Button
               type="submit"
               variant="primary"
-              disabled={!name.trim() || isViewerInTeamVault}
+              disabled={isViewerInTeamVault}
               loading={isSubmitting}
               loadingLabel={isEditing ? "Saving..." : "Creating..."}
             >

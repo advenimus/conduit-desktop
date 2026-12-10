@@ -55,7 +55,7 @@ export default function WebAutofillBar({
               </span>
             ) : null,
           )}
-          {!hasAny && <span className="text-ink-faint">No selectors picked — skip all to cancel</span>}
+          {!hasAny && <span className="text-ink-faint">No selectors picked. Skip all to cancel.</span>}
         </span>
         <Button
           size="sm"
