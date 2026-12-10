@@ -94,6 +94,10 @@ interface ChatState {
   chooseApprovalMode: (mode: ApprovalMode) => Promise<void>;
   /** Text to put back in the message box, after a rewind; `key` changes each time. */
   refill: { text: string; key: number } | null;
+  /** Puts text in the message box, for an example the user picked. */
+  fillDraft: (text: string) => void;
+  /** The empty chat opened on the provider the last chat used, not on one the user picked. */
+  providerCarried: boolean;
   /** What rewinding the open chat to before its message would change. */
   rewindPlan: (messageId: string) => Promise<RewindPlan>;
   /** Rewinds the open chat to before its message; its text goes back in the box. Rejects with a message for the user. */
@@ -169,6 +173,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   activity: 0,
   lastMode: null,
   refill: null,
+  providerCarried: false,
+  fillDraft: (text) => set((s) => ({ refill: { text, key: (s.refill?.key ?? 0) + 1 } })),
 
   rewindPlan: async (messageId) => {
     const chatId = get().chatId;
@@ -226,7 +232,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   chooseProvider: (provider) => {
-    if (get().chatId === null) set((s) => ({ transcript: newTranscript(provider, null, s.transcript.approvalMode), sendError: null }));
+    if (get().chatId === null) set((s) => ({ transcript: newTranscript(provider, null, s.transcript.approvalMode), sendError: null, providerCarried: false }));
   },
 
   loadLastMode: async () => {
@@ -283,6 +289,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       parked: parkShown(s),
       chatId: null,
       transcript: newTranscript(s.transcript.provider, null, s.lastMode),
+      providerCarried: s.chatId !== null || s.providerCarried,
       context: null,
       pending: null,
       sendError: null,

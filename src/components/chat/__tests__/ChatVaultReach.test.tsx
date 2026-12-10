@@ -61,14 +61,16 @@ beforeEach(() => {
 describe("which vaults a chat can reach", () => {
   it("reaches all open vaults by default, and says that includes vaults opened later", async () => {
     render(<ChatView />);
-    expect(reachChips()).toEqual(["All open vaults"]);
-    expect(header().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Includes vaults you open later");
+    expect(reachChips()).toEqual([]);
     expect(box("All open vaults").checked).toBe(true);
     expect(within(picker()).getByText("Includes vaults you open later")).toBeInTheDocument();
     expect([box("Work"), box("Clinic")].map((b) => [b.checked, b.disabled])).toEqual([[true, true], [true, true]]);
 
     send("hi");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude" }));
+    emit("chat-1", { type: "user_message", text: "hi" });
+    expect(reachChips()).toEqual(["All open vaults"]);
+    expect(header().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Includes vaults you open later");
   });
 
   it("starts limited to the vaults the user leaves ticked, and the header names them", async () => {
@@ -76,11 +78,12 @@ describe("which vaults a chat can reach", () => {
     fireEvent.click(box("All open vaults"));
     expect([box("Work"), box("Clinic")].map((b) => [b.checked, b.disabled])).toEqual([[true, false], [true, false]]);
     fireEvent.click(box("Clinic"));
-    expect(reachChips()).toEqual(["Work"]);
     expect(box("Work").disabled).toBe(true);
 
     send("check the backups");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", reach: ["lin-work"] }));
+    emit("chat-1", { type: "user_message", text: "check the backups" });
+    expect(reachChips()).toEqual(["Work"]);
   });
 
   it("changes an open chat's reach from the chips in its header", async () => {
