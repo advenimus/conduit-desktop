@@ -36,7 +36,7 @@
           "category": "improvement"
         }
       ],
-      "hasMedia": false
+      "hasMedia": true
     },
     {
       "version": "0.18.3",

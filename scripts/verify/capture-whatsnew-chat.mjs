@@ -29,7 +29,9 @@ function outDirOf(argv) {
   return path.resolve(argv[at + 1]);
 }
 
-const scene = onProviderStandIns(async (ctx, rec) => {
+const scene = (ctx, rec) => onProviderStandIns((guardedCtx) => run(guardedCtx, rec))(ctx);
+
+async function run(ctx, rec) {
   const standIns = ctx.providerStandIns({ claude: ['chat-modes'] });
   const d = await launchPromoDevice(ctx, 'wn1', 'dark', { env: standIns.env });
   await enterLocalMode(d);
@@ -52,7 +54,7 @@ const scene = onProviderStandIns(async (ctx, rec) => {
   await shot('reply', 'The reply after Once');
   if (standIns.claude.state().diverged !== null) throw new Error('the chat did not match the recording');
   await ctx.quitDevice(d);
-});
+}
 
 async function main() {
   const out = outDirOf(process.argv.slice(2));
