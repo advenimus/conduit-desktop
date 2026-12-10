@@ -463,7 +463,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       case 'commands': {
         const available = ENGINE_SLASH_COMMANDS.filter((c) => c.engines.includes(engineType));
         const lines = available.map((c) =>
-          `\`/${c.command}\` — ${c.description}`
+          `\`/${c.command}\`: ${c.description}`
         );
         addEngineSystemMessage('**Available Commands**\n\n' + lines.join('\n'));
         return true;

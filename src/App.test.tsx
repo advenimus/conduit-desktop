@@ -119,7 +119,7 @@ describe("App main layout and banners", () => {
     stubElectron("cached", { replies: OPEN_VAULT });
     renderApp();
     await screen.findByTitle("Toggle AI Panel");
-    const text = screen.getByText("Working offline — using cached features");
+    const text = screen.getByText("Working offline. Using cached features.");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
     expect(banner.className).toContain("justify-center");
@@ -131,7 +131,7 @@ describe("App main layout and banners", () => {
   it("shows the same offline banner over the vault hub in cached mode", async () => {
     stubElectron("cached");
     renderApp();
-    const text = await screen.findByText("Working offline — using cached features");
+    const text = await screen.findByText("Working offline. Using cached features.");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();

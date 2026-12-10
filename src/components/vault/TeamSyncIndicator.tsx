@@ -63,7 +63,7 @@ export default function TeamSyncIndicator() {
         {syncFailures > 0 && (
           <div
             className="flex size-toolbar shrink-0 items-center justify-center text-warning"
-            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync — will retry automatically`}
+            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync. They will retry automatically.`}
           >
             <AlertTriangleIcon size={12} />
           </div>
@@ -103,7 +103,7 @@ export default function TeamSyncIndicator() {
         {syncFailures > 0 && (
           <span
             className="text-badge text-warning"
-            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync — will retry automatically`}
+            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync. They will retry automatically.`}
           >
             {syncFailures}
           </span>

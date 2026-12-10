@@ -404,7 +404,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
   const handleDoubleClick = useCallback((node: TreeNode) => {
     if (node.kind === "entry" && node.entryType !== "credential") {
       if (isEntryLocked(node.id)) {
-        toast.error("This entry is locked — upgrade your plan to access it");
+        toast.error("This entry is locked. Upgrade your plan to access it.");
         return;
       }
       // Double-click opens just this entry; clear multi-selection
@@ -533,7 +533,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       toast.info(`${skipped} item${skipped > 1 ? "s" : ""} skipped (circular reference or insufficient permissions)`);
     }
     if (folderOnEntryRejected > 0) {
-      toast.info(`${folderOnEntryRejected} folder${folderOnEntryRejected > 1 ? "s" : ""} skipped — folders cannot be nested under entries`);
+      toast.info(`${folderOnEntryRejected} folder${folderOnEntryRejected > 1 ? "s" : ""} skipped. Folders cannot be nested under entries.`);
     }
 
     // Resolve the target for entries and folders separately.
@@ -1190,7 +1190,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         {searchQuery
           ? "No matching entries"
           : showFavoritesOnly
-            ? "No favorites yet — right-click an entry to add one"
+            ? "No favorites yet. Right-click an entry to add one."
             : "No entries yet. Right-click here or use + above to add one."}
       </div>
     );
