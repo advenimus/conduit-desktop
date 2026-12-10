@@ -86,27 +86,26 @@ describe("EntryTree rows", () => {
       expect(row.className).toMatch(/\bh-row\b/);
       expect(row.className).toContain("gap-1.5");
       expect(row.className).toContain("text-body");
-      expect(row.style.paddingLeft).toBe(`${4 + depth * 12}px`);
+      expect(row.style.paddingLeft).toBe(depth === 0 ? "calc(4px)" : `calc(${4 + depth * 12}px)`);
     }
   });
 
-  it("gives folders a named 16px twistie button with the harness hook and leaves a 16px spacer on leaf rows", async () => {
+  it("gives folders a 16px twistie with the harness hook, out of the tab order, and leaves the same slot on leaf rows", async () => {
     setup({ expanded: ["f1"] });
     render(<EntryTree />);
     await screen.findByText("Databases");
-    const twistie = rowOf("Production").querySelector("button") as HTMLButtonElement;
+    const production = rowOf("Production");
+    const twistie = production.querySelector("[data-cv-tree-twistie]") as HTMLElement;
     expect(twistie.className).toContain("size-4");
-    expect(twistie.hasAttribute("data-cv-tree-twistie")).toBe(true);
-    expect(twistie.getAttribute("aria-label")).toBe("Collapse");
-    expect(twistie.title).toBe("Collapse");
+    expect(twistie.getAttribute("aria-hidden")).toBe("true");
     expect(twistie.querySelector("svg")?.getAttribute("width")).toBe("16");
-    const closed = rowOf("Databases").querySelector("button") as HTMLButtonElement;
-    expect(closed.getAttribute("aria-label")).toBe("Expand");
-    expect(closed.title).toBe("Expand");
-
+    expect(production.querySelector("button")).toBeNull();
+    expect(production.getAttribute("aria-expanded")).toBe("true");
+    expect(rowOf("Databases").getAttribute("aria-expanded")).toBe("false");
     const leaf = rowOf("Runbook");
     expect(leaf.querySelector("button")).toBeNull();
-    expect(leaf.querySelector(":scope > span.size-4")).not.toBeNull();
+    expect(leaf.hasAttribute("aria-expanded")).toBe(false);
+    expect(leaf.querySelector("[data-cv-tree-twistie]")?.querySelector("svg")).toBeNull();
   });
 
   it("draws an indent guide per ancestor level at 12px + 12px steps, hidden until the tree is hovered", async () => {
@@ -162,7 +161,7 @@ describe("EntryTree rows", () => {
     expect(input.className).toContain("text-body");
     expect(input.className).toContain("bg-input");
     expect(input.className).toContain("border-(--c-focus)");
-    expect(input.className).toContain("flex-1");
+    expect(input.className).toContain("w-full");
     fireEvent.change(input, { target: { value: "Runbook 2" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(useEntryStore.getState().updateEntry).toHaveBeenCalledWith("e3", { name: "Runbook 2" }, undefined);
@@ -379,5 +378,130 @@ describe("EntryTree create items", () => {
     useEntryStore.setState({ entries: [], folders: [] } as never);
     render(<EntryTree />);
     expect(await screen.findByText("Right-click here or use + above to add your first connection or credential.")).toBeTruthy();
+  });
+});
+
+describe("EntryTree keyboard", () => {
+  const rowsInTabOrder = () => screen.getAllByRole("treeitem").filter((r) => r.tabIndex === 0);
+
+  it("is one labelled tree with a single tab stop on the first row", async () => {
+    setup();
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    const tree = screen.getByRole("tree");
+    expect(tree.getAttribute("aria-label")).toBeTruthy();
+    expect(screen.getAllByRole("treeitem").map((r) => r.getAttribute("aria-level"))).toEqual(["1", "2", "3", "2", "1", "1"]);
+    expect(rowsInTabOrder().map((r) => r.textContent)).toEqual(["Production"]);
+    expect(tree.querySelectorAll("button, a, input").length).toBe(0);
+  });
+
+  it("moves focus and the selection with the arrow keys, and the tab stop follows", async () => {
+    setup();
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    const production = rowOf("Production");
+    production.focus();
+    fireEvent.keyDown(production, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rowOf("Databases"));
+    expect(useEntryStore.getState().selectedEntryId).toBe("f2");
+    expect(rowsInTabOrder()).toEqual([rowOf("Databases")]);
+    fireEvent.keyDown(rowOf("Databases"), { key: "End" });
+    expect(document.activeElement).toBe(rowOf("Locked Box"));
+    fireEvent.keyDown(rowOf("Locked Box"), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(rowOf("Runbook"));
+  });
+
+  it("closes a folder with Left, opens it with Right and steps to the parent", async () => {
+    setup();
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    fireEvent.keyDown(rowOf("Databases"), { key: "ArrowLeft" });
+    await waitFor(() => expect(screen.queryByText("db-01")).toBeNull());
+    expect(rowOf("Databases").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.keyDown(rowOf("Databases"), { key: "ArrowRight" });
+    await screen.findByText("db-01");
+    fireEvent.keyDown(rowOf("db-01"), { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(rowOf("Databases"));
+  });
+
+  it("opens the selected entry with Enter", async () => {
+    setup();
+    const openEntry = vi.fn();
+    useEntryStore.setState({ openEntry } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    fireEvent.keyDown(rowOf("db-01"), { key: "Enter" });
+    expect(openEntry).toHaveBeenCalledWith("e2", undefined);
+  });
+
+  it("renames with F2 and gives focus back to the row when the rename ends", async () => {
+    setup();
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    rowOf("Runbook").focus();
+    fireEvent.keyDown(rowOf("Runbook"), { key: "F2" });
+    const input = (await screen.findByDisplayValue("Runbook")) as HTMLInputElement;
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByDisplayValue("Runbook")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(rowOf("Runbook")));
+  });
+
+  it("does not rename a team entry the person may only view", async () => {
+    setup({ vaultType: "team", role: "viewer" });
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    fireEvent.keyDown(rowOf("Runbook"), { key: "F2" });
+    expect(screen.queryByDisplayValue("Runbook")).toBeNull();
+  });
+
+  it("opens the same menu as a right click from Space, the menu key and Shift+F10", async () => {
+    setup();
+    showContextMenu.mockResolvedValue(null);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    const row = rowOf("web-01");
+    fireEvent.keyDown(row, { key: " " });
+    await waitFor(() => expect(showContextMenu).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(row, { key: "ContextMenu" });
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    await waitFor(() => expect(showContextMenu).toHaveBeenCalledTimes(3));
+    const items = showContextMenu.mock.calls[0][2] as MenuItem[];
+    expect(items.map((i) => i.id)).toContain("view_info");
+  });
+
+  it("walks search results as one flat list", async () => {
+    setup();
+    render(<EntryTree searchQuery="01" />);
+    await screen.findByText("db-01");
+    const items = screen.getAllByRole("treeitem");
+    expect(items.map((r) => r.textContent)).toEqual(["web-01", "db-01"]);
+    items[0].focus();
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+  });
+});
+
+describe("EntryTree long names", () => {
+  const LONG = "Customers and Managed Service Clients and Their Many Long Winded Sub Accounts";
+
+  it("keeps a long name on one line inside the row and shows it in full on hover", async () => {
+    setup();
+    useEntryStore.setState({ folders: [{ id: "f9", name: LONG, parent_id: null, sort_order: 0 }] as unknown as FolderData[], entries: [] } as never);
+    render(<EntryTree />);
+    const name = await screen.findByText(LONG);
+    expect(name.className).toContain("truncate");
+    expect(name.className).toContain("min-w-0");
+    expect(name.title).toBe(LONG);
+    const row = rowOf(LONG);
+    expect(row.className).toContain("min-w-0");
+    expect(row.className).toContain("whitespace-nowrap");
+  });
+
+  it("keeps the vault tag and the star beside a truncated name", async () => {
+    setup();
+    useEntryStore.setState({ entries: [{ ...ENTRIES[0], name: LONG }] as unknown as EntryMeta[] } as never);
+    render(<EntryTree />);
+    const name = await screen.findByText(LONG);
+    expect(name.nextElementSibling?.getAttribute("class")).toContain("flex-shrink-0");
   });
 });

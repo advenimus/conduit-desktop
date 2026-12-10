@@ -312,11 +312,9 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         }}
         data-cv-sidebar-tree=""
         onContextMenu={handleTreeContextMenu}
-        className="flex-1 overflow-y-auto overflow-x-auto px-1 scrollbar-autohide"
+        className="flex-1 overflow-y-auto overflow-x-hidden px-1 scrollbar-autohide"
       >
-        <div className="min-w-fit">
-          <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
-        </div>
+        <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
       </div>
 
       {/* Trial promotion / status */}

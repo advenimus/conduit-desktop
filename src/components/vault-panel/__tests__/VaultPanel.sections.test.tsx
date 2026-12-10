@@ -221,6 +221,22 @@ describe("the Vaults panel with several vaults", () => {
     });
     expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-clients" }]);
   });
+
+  it("brings a vault to front when the keyboard moves into its tree", async () => {
+    await setup();
+    await act(async () => {
+      within(sectionOf("Clients")).getAllByRole("treeitem")[0].focus();
+    });
+    expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-clients" }]);
+  });
+
+  it("fits the panel however long a name is: the list never scrolls sideways", async () => {
+    await setup();
+    const list = document.querySelector("[data-cv-sidebar-tree]") as HTMLElement;
+    expect(list.className).not.toContain("overflow-x-auto");
+    expect(list.className).toContain("overflow-x-hidden");
+    expect(list.firstElementChild?.className ?? "").not.toContain("min-w-fit");
+  });
 });
 
 describe("one search over every open vault", () => {

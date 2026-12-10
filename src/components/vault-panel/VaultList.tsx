@@ -31,6 +31,11 @@ function treeVault(vault: PanelVault): TreeVault | undefined {
   return { id, kind: vault.kind, front: vault.front, expandKey: expandKeyOf(vault), name: vault.name, activate: () => bringToFront(id) };
 }
 
+function bringToFrontFrom(target: EventTarget, vault: PanelVault): void {
+  const inTree = (target as Element).closest?.("[data-cv-vault-body], [data-cv-vault-hits]");
+  if (inTree && vault.vaultId && !vault.front && !isUnreportedId(vault.vaultId)) void bringToFront(vault.vaultId);
+}
+
 /** Every open vault's entries, for the search; the front vault's come from the lists today's screens read. */
 function useEntriesOf(): (vaultId: string) => readonly EntryMeta[] {
   const frontId = useVaultStore((s) => s.activeVaultId);
@@ -62,7 +67,9 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
           {found.searched === 1 ? "Results from 1 open vault" : `Results from ${found.searched} open vaults`}
         </div>
         {found.results.map(({ vault }) => (
-          <EntryTree key={vault.key} vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows />
+          <div key={vault.key} data-cv-vault-hits="" onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}>
+            <EntryTree vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows />
+          </div>
         ))}
         {found.results.length === 0 && <div className="px-2 py-2 text-body text-ink-faint">No match in open vaults.</div>}
         {note && (
@@ -87,11 +94,9 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
         return (
         <div
           key={vault.key}
-          // Working in a vault brings it to front, so the screens that show one vault follow.
-          onPointerDownCapture={(e) => {
-            const inTree = (e.target as Element).closest?.("[data-cv-vault-body]");
-            if (inTree && vault.vaultId && !vault.front && !isUnreportedId(vault.vaultId)) void bringToFront(vault.vaultId);
-          }}
+          // Working in a vault, with the pointer or the keyboard, brings it to front, so the screens that show one vault follow.
+          onPointerDownCapture={(e) => bringToFrontFrom(e.target, vault)}
+          onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}
         >
           <VaultSection
             vault={vault}

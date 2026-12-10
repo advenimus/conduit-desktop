@@ -23,10 +23,9 @@ import { openDashboardForEntry, openFolderView } from "../../lib/openDashboard";
 import UpgradeBanner from "../upgrade/UpgradeBanner";
 import CredentialPicker from "../vault/CredentialPicker";
 import type { EntryType, EntryMeta, FolderData } from "../../types/entry";
-import {
-  ChevronDownIcon, ChevronRightIcon, LockIcon, StarFilledIcon, UsersIcon
-} from "../../lib/icons";
-import { TREE_INDENT_PX, cx } from "../ui";
+import { LockIcon, StarFilledIcon, UsersIcon } from "../../lib/icons";
+import { TREE_INDENT_PX, TreeRow, cx } from "../ui";
+import { treeKeyAction, visibleRows, type NavRow } from "./treeNav";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface TreeNode {
@@ -69,19 +68,14 @@ interface EntryTreeProps {
   tagRows?: boolean;
 }
 
+type MenuPoint = Pick<React.MouseEvent, "clientX" | "clientY" | "preventDefault" | "stopPropagation">;
+
 const MOVE_ACROSS_VAULTS_MESSAGE = "Entries move only within their own vault.";
 
 /** Row inset and indent per tree level (spec 3.6, 4.14). */
 const ROW_INSET_PX = 4;
 /** The first indent guide runs through the middle of a top-level row's 16px twistie. */
 const GUIDE_OFFSET_PX = ROW_INSET_PX + 8;
-
-function rowStateClass(isDragOver: boolean, isLocked: boolean, isSelected: boolean): string {
-  if (isDragOver) return "bg-(--c-drop-bg) outline outline-1 -outline-offset-1 outline-accent text-ink-secondary";
-  if (isLocked) return "opacity-60 text-ink-faint";
-  if (isSelected) return "bg-selected text-ink";
-  return "hover:bg-hover text-ink-secondary";
-}
 
 /** One 1px line per ancestor level, shown while the tree is hovered or focused. */
 function IndentGuides({ depth }: { depth: number }) {
@@ -99,6 +93,10 @@ function IndentGuides({ depth }: { depth: number }) {
       ))}
     </>
   );
+}
+
+function rowElement(root: HTMLElement | null, id: string): HTMLElement | null {
+  return Array.from(root?.querySelectorAll<HTMLElement>("[data-node-id]") ?? []).find((el) => el.dataset.nodeId === id) ?? null;
 }
 
 function saveExpandedFolders(folders: Set<string>, favoritesMode: boolean, vid: string | null): void {
@@ -213,6 +211,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
   const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
   const [dragOverRoot, setDragOverRoot] = useState(false);
   const [credPickerEntryId, setCredPickerEntryId] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
+  const renamedRef = useRef<string | null>(null);
 
   const connectionCount = useMemo(() => entries.filter((e) => e.entry_type !== 'credential' && e.entry_type !== 'document').length, [entries]);
 
@@ -242,6 +243,13 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     if (renamingId && renameInputRef.current) {
       renameInputRef.current.focus();
       renameInputRef.current.select();
+    }
+    // The input is gone when a rename ends: keyboard focus goes back to the row that was renamed.
+    if (renamingId) renamedRef.current = renamingId;
+    else if (renamedRef.current) {
+      const row = rowElement(treeRef.current, renamedRef.current);
+      if (row && (document.activeElement === document.body || !document.activeElement)) row.focus();
+      renamedRef.current = null;
     }
   }, [renamingId]);
 
@@ -555,7 +563,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     }
   }, [folders, entries, vault, toFront, vaultType, getEffectiveRole, moveEntries, moveFolders, setExpandedFolders, showFavoritesOnly, vaultId]);
 
-  const handleContextMenu = useCallback(async (e: React.MouseEvent, node: TreeNode) => {
+  const handleContextMenu = useCallback(async (e: MenuPoint, node: TreeNode) => {
     e.preventDefault();
     e.stopPropagation();
 
@@ -920,11 +928,85 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     return rootNodes;
   }, [entries, folders, searchQuery, showFavoritesOnly]);
 
+  const navRows: NavRow[] = isFlatMode
+    ? (tree as FolderGroup[]).flatMap((group) => group.entries.map((node) => ({ id: node.id, parentId: null, expandable: false, expanded: false })))
+    : visibleRows(tree as TreeNode[], expandedFolders, isExpandableNode);
+  const tabStopId = navRows.some((row) => row.id === focusedId) ? focusedId : (navRows[0]?.id ?? null);
+
+  const findNode = (id: string): TreeNode | undefined => {
+    const groups = isFlatMode ? (tree as FolderGroup[]).map((g) => g.entries) : [tree as TreeNode[]];
+    const search = (nodes: TreeNode[]): TreeNode | undefined => {
+      for (const node of nodes) {
+        if (node.id === id) return node;
+        const inside = node.children && search(node.children);
+        if (inside) return inside;
+      }
+      return undefined;
+    };
+    for (const nodes of groups) {
+      const found = search(nodes);
+      if (found) return found;
+    }
+    return undefined;
+  };
+
+  const canEditNode = (node: TreeNode): boolean => {
+    if (node.kind === "entry" && isEntryLocked(node.id)) return false;
+    if (vaultType !== "team") return true;
+    const folderId = node.kind === "folder" ? node.id : (entries.find((en) => en.id === node.id)?.folder_id ?? undefined);
+    const role = getEffectiveRole(folderId) ?? "viewer";
+    return role === "admin" || role === "editor";
+  };
+
+  const focusRow = (id: string) => {
+    setFocusedId(id);
+    setSelectedEntry(id);
+    rowElement(treeRef.current, id)?.focus();
+  };
+
+  const handleTreeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.tagName === "INPUT") return;
+    const rowEl = target.closest<HTMLElement>("[data-node-id]");
+    const id = rowEl?.dataset.nodeId;
+    if (!rowEl || !id) return;
+    const action = treeKeyAction(e, navRows, id);
+    if (!action) return;
+    e.preventDefault();
+    const node = findNode(id);
+    switch (action.type) {
+      case "focus":
+        focusRow(action.id);
+        break;
+      case "expand":
+      case "collapse":
+        toggleFolder(id);
+        break;
+      case "activate":
+        if (!node) break;
+        setSelectedEntry(id);
+        if (node.kind === "folder") toggleFolder(id);
+        else if (node.entryType !== "credential") handleDoubleClick(node);
+        else openDashboardForEntry(id);
+        break;
+      case "menu": {
+        if (!node) break;
+        const rect = rowEl.getBoundingClientRect();
+        void handleContextMenu({ clientX: rect.left + 24, clientY: rect.bottom, preventDefault: () => undefined, stopPropagation: () => undefined }, node);
+        break;
+      }
+      case "rename":
+        if (node && canEditNode(node)) startRename(node);
+        break;
+    }
+  };
+
   const renderGroup = (group: FolderGroup) => {
     if (group.entries.length === 0) return null;
     return (
-      <div key={group.path} className="mt-2 first:mt-0">
+      <div key={group.path} role="group" aria-label={group.path === "/" ? "Root" : group.path} className="mt-2 first:mt-0">
         <div
+          aria-hidden="true"
           className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted"
           title={group.path === "/" ? "Root" : group.path}
         >
@@ -935,12 +1017,15 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     );
   };
 
+  function isExpandableNode(node: TreeNode): boolean {
+    return node.kind === "folder" || (node.children?.length ?? 0) > 0;
+  }
+
   const renderNode = (node: TreeNode, depth: number = 0) => {
     const isFolder = node.kind === "folder";
-    const hasChildren = (node.children?.length ?? 0) > 0;
     // Folders are always expandable (so empty folders still show a chevron);
     // entries are expandable only when they actually contain nested children.
-    const isExpandable = isFolder || hasChildren;
+    const isExpandable = isExpandableNode(node);
     const isExpanded = expandedFolders.has(node.id);
     const isSelected = isSelectedHere(node.id);
     const isRenaming = renamingId === node.id;
@@ -951,15 +1036,29 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     const Icon = getEntryIcon(iconType as EntryType | "folder", isExpanded, node.customIcon, node.credentialType);
     const colorResult = getEntryColor(iconType as EntryType | "folder", node.customColor, node.credentialType);
 
+    const stateClass = isDragOver
+      ? "bg-(--c-drop-bg)! outline outline-1 -outline-offset-1 outline-accent text-ink-secondary!"
+      : isLocked && !isSelected
+        ? "opacity-60 text-ink-faint!"
+        : "";
+
     return (
       <div key={node.id}>
-        <div
+        <TreeRow
+          depth={depth}
+          expanded={isExpandable ? isExpanded : undefined}
+          onToggle={() => {
+            setSelectedEntry(node.id);
+            toggleFolder(node.id);
+          }}
+          selected={isSelected}
+          leading={<Icon size={16} className={`flex-shrink-0 ${colorResult.className ?? ""}`} style={colorResult.style} />}
+          guides={<IndentGuides depth={depth} />}
+          data-node-id={node.id}
           data-selected={isSelected ? "" : undefined}
-          className={cx(
-            "relative flex h-row items-center gap-1.5 rounded pr-2 text-body whitespace-nowrap cursor-pointer",
-            rowStateClass(isDragOver, isLocked, isSelected),
-          )}
-          style={{ paddingLeft: ROW_INSET_PX + depth * TREE_INDENT_PX }}
+          tabIndex={node.id === tabStopId ? 0 : -1}
+          className={cx("cursor-pointer whitespace-nowrap", stateClass)}
+          onFocus={() => setFocusedId(node.id)}
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey) {
               // Ctrl/Cmd+Click: toggle selection without toggling expand
@@ -1017,29 +1116,11 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
             handleDrop(e, node.id);
           }}
         >
-          <IndentGuides depth={depth} />
-          {isExpandable ? (
-            <button
-              type="button"
-              data-cv-tree-twistie=""
-              aria-label={isExpanded ? "Collapse" : "Expand"}
-              title={isExpanded ? "Collapse" : "Expand"}
-              className="flex size-4 shrink-0 items-center justify-center text-ink-muted"
-            >
-              {isExpanded ? (
-                <ChevronDownIcon size={16} />
-              ) : (
-                <ChevronRightIcon size={16} />
-              )}
-            </button>
-          ) : (
-            <span className="size-4 shrink-0" />
-          )}
-          <Icon size={16} className={`flex-shrink-0 ${colorResult.className ?? ""}`} style={colorResult.style} />
           {isRenaming ? (
             <input
               ref={renameInputRef}
-              className="h-5 min-w-0 flex-1 rounded-[2px] border border-(--c-focus) bg-input px-1 text-body text-ink outline-hidden"
+              aria-label={`Rename ${node.name}`}
+              className="block h-5 w-full min-w-0 rounded-[2px] border border-(--c-focus) bg-input px-1 text-body text-ink outline-hidden"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               onKeyDown={(e) => {
@@ -1050,8 +1131,8 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <span className="flex items-center gap-1.5">
-              {node.name}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 truncate" title={node.name}>{node.name}</span>
               {vaultType === "personal" && isFront && <ConflictDot tbl={isFolder ? 2 : 1} rowId={node.id} />}
               {isLocked && (
                 <LockIcon size={12} className="text-ink-faint flex-shrink-0" />
@@ -1068,16 +1149,16 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
               )}
               <KnowledgeBadge info={knowledgeCounts.get(node.id)} />
               {tagRows && vault && (
-                <span data-cv-hit-vault="" title={`In ${vault.name}`} className="max-w-40 truncate rounded bg-hover px-1.5 text-meta text-ink-muted">
+                <span data-cv-hit-vault="" title={`In ${vault.name}`} className="max-w-40 shrink-0 truncate rounded bg-hover px-1.5 text-meta text-ink-muted">
                   {vault.name}
                 </span>
               )}
             </span>
           )}
-        </div>
+        </TreeRow>
 
         {isExpandable && isExpanded && node.children && node.children.length > 0 && (
-          <div>
+          <div role="group">
             {node.children.map((child) => renderNode(child, depth + 1))}
           </div>
         )}
@@ -1111,7 +1192,12 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
   return (
     <div
+      ref={treeRef}
+      role="tree"
+      aria-label={vault ? `${vault.name} entries` : "Entries"}
+      aria-multiselectable="true"
       className="group/tree py-1"
+      onKeyDown={handleTreeKeyDown}
       onClick={(e) => {
         // Click on empty tree area: clear selection
         if (e.target === e.currentTarget) {
