@@ -13,6 +13,7 @@ import { restartDevice } from '../lib/trust-flows.mjs';
 import { deviceAgentHelper, startServerWithoutNode } from '../lib/mcp.mjs';
 import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
+import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -36,7 +37,7 @@ async function providerCheckOnStandIns(ctx) {
 
   const found = await ctx.ui.invoke(device, 'engine_check_availability');
   ctx.checkEqual(found, { 'claude-code': true, codex: true }, 'the app finds Claude and Codex');
-  ctx.checkEqual(await ctx.providerSpawns(device), [], 'finding the programs started neither of them');
+  ctx.check((await ctx.providerSpawns(device)).every((s) => s.args.join(' ') === '--version'), 'finding the programs only asked each for its version, which the empty chat does to warn before anything is typed');
 
   await openSettings(device, 'ai/agent');
   await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Sign-in not checked yet'), { label: 'the install check in Settings, AI' });
@@ -264,7 +265,7 @@ async function toolCallAsks(ctx) {
   ctx.check(first.text.includes('Use echo?') && /Vault\s+Vault/.test(first.text) && first.text.includes('hello'), `the card names the tool, the vault and what it would do: ${JSON.stringify(first.text)}`);
   ctx.checkEqual((await chatState(device)).status, 'needs-you', 'the chat header says it needs you');
   ctx.checkEqual(await toolOutputs(device), [JSON.stringify({ text: 'hello' }, null, 2)], 'the call has not run while the question waits');
-  ctx.check(!(await ctx.ui.bodyText(device)).includes('Allow once'), 'the external agent dialog did not open');
+  ctx.check((await device.page.$('[role="dialog"]')) === null, 'the external agent dialog did not open');
   await ctx.shot(device, 'chat-question-waiting');
   await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await waitForReply(ctx, device, 1);
@@ -679,16 +680,18 @@ async function vaultReach(ctx) {
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.waitForText(device, 'Chat with Claude');
 
-  ctx.checkEqual(await reachChips(device), ['All open vaults'], 'a new chat reaches all open vaults');
+  ctx.checkEqual(await reachChips(device), [], 'a new chat shows no reach chips in its header, its picker holds the reach');
+  const pickerAll = await device.page.evaluate((picker) => document.querySelector(`${picker} input[type=checkbox]`)?.checked ?? null, REACH_PICKER);
+  ctx.checkEqual(pickerAll, true, 'a new chat reaches all open vaults');
   ctx.check((await ctx.ui.bodyText(device)).includes('Includes vaults you open later'), 'New chat says all open vaults includes vaults opened later');
   await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
-  ctx.checkEqual(await reachChips(device), ['Work'], 'the header names the one vault the chat can reach');
   await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
   await ctx.shot(device, 'chat-reach-new-chat');
 
   const card = await sendAndWaitForQuestion(ctx, device, 'List the entries in Work.');
   ctx.check(/Vault\s+Work/.test(card.text) && !card.text.includes('Clinic'), `the question names only the vault in reach: ${JSON.stringify(card.text)}`);
+  ctx.checkEqual(await reachChips(device), ['Work'], 'once the chat started, the header names the one vault it can reach');
   await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await waitForReply(ctx, device, 1);
 
@@ -872,7 +875,7 @@ async function lockVaultInUse(ctx) {
   ctx.checkEqual(await questionCard(device), null, 'the question about Work was taken down');
   ctx.checkEqual(await pendingQuestions(device), [], 'nothing waits in the approval queue');
   ctx.checkEqual((await chatState(device)).status, 'paused', 'the chat header says Paused');
-  ctx.check((await chatState(device)).notes.some((n) => n.startsWith('Work was locked, so this chat paused.')), 'the chat says where it paused');
+  ctx.check(!(await chatState(device)).notes.some((n) => n.startsWith('Work was locked, so this chat paused.')), 'the paused banner says where it paused, so the transcript holds no second note');
   await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'chat_list')).chats.find((c) => c.chatId === chatId)?.paused === true, { label: 'the chat listed as paused' });
   const row = await ctx.ui.waitFor(async () => {
     const found = (await chatList(device)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.id === chatId);
@@ -1009,6 +1012,12 @@ export default {
       title: 'Locking a vault a chat uses warns, closes its sessions and pauses the chat; reopening it lets the chat carry on',
       needsBackend: false,
       run: onProviderStandIns(lockVaultInUse),
+    },
+    {
+      id: 'header-fits-narrow-pane',
+      title: 'The chat header keeps every control inside the pane at any width, wrapping its settings to a second row when it is narrow',
+      needsBackend: false,
+      run: onProviderStandIns(headerFitsNarrowPane),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

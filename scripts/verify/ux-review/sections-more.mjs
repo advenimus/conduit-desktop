@@ -231,10 +231,10 @@ function shellStub(dir, name, versionLine) {
 
 async function errorChat(ctx, rec, d, prefix) {
   await openChatTab(ctx, d);
-  await rec.shot(d, `${prefix}-start`, 'Start view for this error case');
-  await sendOnly(ctx, d, 'Hello there');
-  await ctx.ui.sleep(1800);
-  await rec.shot(d, `${prefix}-after-send`, 'After sending a message');
+  await ctx.ui.sleep(2500);
+  await rec.shot(d, `${prefix}-start`, 'Start view for this error case, before anything is typed');
+  await ctx.ui.typeInto(d, MESSAGE_BOX, 'Hello there');
+  await rec.shot(d, `${prefix}-typed`, 'After typing a message: Send stays off with the reason in its tooltip');
 }
 
 export const errors = {
@@ -260,7 +260,7 @@ export const errors = {
     await ctx.quitDevice(d);
 
     // Codex signed out: the one recording from the real provider.
-    const signedOut = ctx.providerStandIns({ codex: ['signed-out'] });
+    const signedOut = ctx.providerStandIns({ codex: ['signed-out-at-start'] });
     d = await launchReviewDevice(ctx, rec, 'e3', signedOut);
     await openChatTab(ctx, d);
     await ctx.ui.clickText(d, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });

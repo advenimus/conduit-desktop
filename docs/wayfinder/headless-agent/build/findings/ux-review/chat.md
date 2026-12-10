@@ -190,3 +190,35 @@ node scripts/verify/ux-review/chat-review.mjs --size normal,small --mode dark,li
 ```
 
 Section ids: start, modes, list, rewind, sessions, reach, paused, paused-lock, scheduled, settings, errors, terminal. Screenshots and index files go to `.verify/ux-review-chat/` (not committed).
+
+## Fixed
+
+Branch `build/ux-fix-chat`. Fixed: C1 to C23 (C16 in part, C5 in part). C24 belongs to the vaults fix branch. The after-screenshots were taken by the same driver on the provider stand-ins (dark, 1440x900 and 1024x700; light where noted). Every broken and confusing finding has one.
+
+| Id | What changed | After |
+|---|---|---|
+| C1 | The header is a container-query layout: one row from about 800px of pane, else the title, status, Continue in and New chat stay on the first row and model, mode and reach wrap to a second (and third) row. The live scenario `chats/header-fits-narrow-pane` narrows the pane to 340, 440, 600, 760 and 1000px and measures every header control against the pane edge; it fails on the old header | `chat-fixed-c01-header-wraps-split-small-dark.png`, `chat-fixed-c01-header-split-normal-dark.png` |
+| C2 | The empty chat asks `provider_status` (Settings' own check, `--version` only) and shows a warning Callout under the Claude and Codex switch for a missing or too old program, with Install steps and Check again. Send is off with the reason as its tooltip, and the terminal chat link is hidden. Backticks show as code | `chat-fixed-c02-claude-missing-normal-dark.png`, `chat-fixed-c02-claude-too-old-normal-light.png` |
+| C3 | Required fields carry an asterisk, errors show under their field, clear as it is fixed, and the first problem takes focus. The Callout is for server errors only | `chat-fixed-c03-schedule-validation-small-light.png` |
+| C4 | One name (Allow once) and one emphasis rule in the chat card, Needs you, the in-window notice, the desktop notification and the external agent dialog: a normal question leads with Allow once, an always-ask one leads with Deny. The asset answer is "This asset" in both card and dialog | `chat-fixed-c04-allow-once-card-normal-dark.png`, `chat-fixed-c04-needs-you-normal-dark.png` |
+| C5 | Providers on this computer lead the tab. The Default Engine line now says what it drives. The external agents text is two plain sentences. Not done: the review says there is no AI panel; there is one (`Toggle AI Panel`, `ChatPanel` reads `default_engine`), so the setting is not renamed "Default for new chats", which would be false. A new chat follows the last chat's provider (C23) | `chat-fixed-c05-settings-ai-top-normal-dark.png` |
+| C6 | A failed turn or a stopped chat says one plain line ("Claude could not finish this reply.", "Claude stopped working on this chat.") and keeps the provider's text behind Details. A turn that failed no longer adds a second "stopped" line. The next step is the Continue button and the box text | `chat-fixed-c06-ended-error-normal-dark.png` |
+| C7 | Part right, part not: with the real Conduit settings a signed-out Codex already ends the turn with the sign-in message (the old screenshot replayed a recording whose client sent no reviewer setting). The settings refusal now asks Codex's account first and says "Codex is not signed in..." when there is no login, and otherwise says in plain words that Codex did not accept the settings, with the raw problems behind Details | `chat-fixed-c07-codex-signed-out-normal-dark.png` |
+| C8 | A scheduled row shows the timing and the next run on their own lines; an empty group says what a scheduled chat is | `chat-fixed-c08-scheduled-row-small-dark.png`, `chat-fixed-c08-scheduled-empty-normal-dark.png` |
+| C9 | `max-w-[80%]` moved from the bubble to its row | none (a layout fix) |
+| C10 | The sign-in text shows only from 1024px of pane and is in the provider pill's tooltip otherwise; the controls wrap instead of shrinking to fragments | see C1 |
+| C11 | The header shows the chat's name (the user's name, else its first message); click it to rename. Needs you leads each item with the question and shows the chat's name under it | `chat-fixed-c04-allow-once-card-normal-dark.png` |
+| C12 | The More menu lists Pin, Archive, Rename and Delete | none |
+| C13 | A failed or refused tool call shows its first line in danger colour on the row | none |
+| C14 | The disabled Rewind icon stays hidden until the row is hovered | none |
+| C15 | The terminal chat note is a Callout with one sentence and a "What is different?" list | none |
+| C16 | Done in part: the helper text and the closing note wrap in a narrow card. Not done: the wrapped terminal preview ("ag / ent") is the real terminal, which is as narrow as the pane it opened in, so scaling the preview cannot fix it | `chat-fixed-c01-header-wraps-split-small-dark.png` |
+| C17 | The Waiting for your OK bar shows only while a waiting card is out of view | `chat-fixed-c04-allow-once-card-normal-dark.png` |
+| C18 | "A chat needs at least one vault." under the picker when one is left | none |
+| C19 | The header reach chip shows only once a chat started; the title is a size larger; three example prompts fill the box | `chat-fixed-c02-claude-missing-normal-dark.png` |
+| C20 | Search shows the words around a match with the query in bold, when the title does not hold it | none |
+| C21 | The close button sits on the title line when the header has a description; the vault picker fills the width | `chat-fixed-c03-schedule-validation-small-light.png` |
+| C22 | While the paused banner shows, the transcript note is held back | none |
+| C23 | "Starting with Codex, like your last chat." under the title when the provider came from the last chat | none |
+
+Checks: `npx tsc --noEmit` (root and electron), `npm run lint`, `npx vitest run src`, the electron tests for chats, Codex and tray, and the live `chats`, `scheduled`, `approvals` and `external-agents` suites, plus `trust --only chats-run-with-window-closed`, all passing.

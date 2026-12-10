@@ -119,9 +119,7 @@ async function providerChatModes(ctx, provider) {
   ctx.checkEqual([look.question?.kind, look.question?.choices, look.question?.mode, look.question?.detail?.tool], ['normal', ASK_CHOICES, 'ask', 'entry_info'], 'in Ask a Look call asks, offering Once, This asset or Deny');
   ctx.checkEqual(look.view.card.buttons, ['Allow once', 'This asset', 'Deny'], 'the card shows Once, This asset and Deny');
   ctx.check(look.view.card.text.includes('This chat is in Ask, so every action needs your OK.'), `the card says which mode asked: ${JSON.stringify(look.view.card.text)}`);
-  ctx.checkEqual(look.view.bar, 'Waiting for your OK', 'a bar above the message box says a question waits');
-  await ctx.ui.clickSelector(device, WAITING_BAR);
-  await ctx.ui.waitFor(async () => (await chatView(device)).focusInCard, { label: 'the bar jumped to the card' });
+  ctx.checkEqual(look.view.bar, null, 'no bar above the message box while the waiting card is in view');
   await ctx.shot(device, `${provider.shotPrefix}chat-modes-ask-card`);
   await answerCard(ctx, device, 'This asset', 1);
 
