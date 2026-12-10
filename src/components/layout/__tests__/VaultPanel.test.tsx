@@ -406,6 +406,11 @@ describe("VaultPanel body", () => {
     expect(search).not.toHaveClass("px-2");
   });
 
+  it("keeps 8px between its header and whatever sits under it, the search field or the open sessions", () => {
+    setup();
+    expect(header()).toHaveClass("mb-2");
+  });
+
   it("orders the rows: header, the open sessions slot, search, vaults, footer", () => {
     setup();
     const panel = document.querySelector("[data-sidebar-panel]") as HTMLElement;

@@ -29,6 +29,17 @@
     user-select: none;
   }
 
+  /* The shell is exactly the window. A box that outgrows it is cut off, and the window itself never scrolls
+     or rubber-bands: clip, unlike hidden, also refuses the scroll that focus() and scrollIntoView() make. */
+  html:has([data-cv-app-shell]),
+  html:has([data-cv-app-shell]) body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  [data-cv-app-shell] {
+    overflow: clip;
+  }
+
   [data-os="macos"] body {
     -webkit-font-smoothing: antialiased;
   }

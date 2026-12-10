@@ -190,7 +190,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         data-cv-sidebar-header
         data-cv-pane-header={inPane ? "" : undefined}
         data-cv-titlebar={inPane ? "" : undefined}
-        className={cx("flex shrink-0 items-center gap-0.5 px-1", inPane ? "h-tabstrip" : "h-8")}
+        className={cx("mb-2 flex shrink-0 items-center gap-0.5 px-1", inPane ? "h-tabstrip" : "h-8")}
       >
         <span className="min-w-0 flex-1 truncate px-1.5 text-body font-semibold text-ink">{inPane && "Vaults"}</span>
         <div className="flex shrink-0 items-center gap-1">
