@@ -109,6 +109,43 @@ describe('a Codex chat', () => {
     expect(chat.threadId).toMatch(/\S/);
   });
 
+  it('opens its thread at the effort picked, names it with the conversation, and at medium when none was', async () => {
+    const s = standIn(['stream-reply', 'stream-reply']);
+    const picked = recorder();
+    const high = await chats(s).host.start({ model: 'gpt-6-luna', effort: 'high', onEvent: picked.onEvent });
+    expect(picked.events).toEqual([{ type: 'conversation', id: high.threadId, model: 'gpt-6-luna', effort: 'high' }]);
+    const plain = recorder();
+    const medium = await chats(s).host.start({ model: null, onEvent: plain.onEvent });
+    expect(plain.events).toEqual([{ type: 'conversation', id: medium.threadId, model: null }]);
+    const configs = clientRequests(s, 'thread/start').map((e) => e.params.config.model_reasoning_effort);
+    expect(configs).toEqual(['high', 'medium']);
+  });
+
+  it('sends a changed effort with the next turns, and none until it changes', async () => {
+    const s = standIn(['resume-part1'], ['conduit']);
+    const { host } = chats(s);
+    const chat = await host.start({ model: null, onEvent: () => {} });
+    await chat.send('SAY first answer');
+    await chat.setEffort('max');
+    await chat.send('SAY second answer');
+    const [first, second] = clientRequests(s, 'turn/start').map((e) => e.params);
+    expect('effort' in first).toBe(false);
+    expect(second.effort).toBe('max');
+  });
+
+  it('resumes a thread at the effort the chat was saved at', async () => {
+    const s = standIn(['resume-part1', 'resume-part2'], ['conduit']);
+    const first = chats(s);
+    const chat: CodexChat = await first.host.start({ model: null, effort: 'low', onEvent: () => {} });
+    await chat.send('SAY first answer');
+    await chat.send('SAY second answer');
+    const threadId = chat.threadId;
+    await first.host.dispose();
+    const second = chats(s);
+    await second.host.resume({ threadId, model: null, effort: 'xhigh', onEvent: () => {} });
+    expect(clientRequests(s, 'thread/resume')[0].params.config.model_reasoning_effort).toBe('xhigh');
+  });
+
   it('runs with the built-in tools removed, the user\'s own config cancelled and Conduit\'s tools attached under a name of its own', async () => {
     const s = standIn(['stream-reply'], ['conduit', 'tmux']);
     const { host, chatFolder } = chats(s);

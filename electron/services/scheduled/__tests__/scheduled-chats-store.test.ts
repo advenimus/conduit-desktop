@@ -14,6 +14,7 @@ const chat: ScheduledChat = {
   instructions: 'Check the backups on nas-01.',
   provider: 'claude',
   model: null,
+  effort: null,
   approvalMode: 'ask',
   reach: { kind: 'all' },
   timing: { kind: 'daily', hour: 9, minute: 0 },

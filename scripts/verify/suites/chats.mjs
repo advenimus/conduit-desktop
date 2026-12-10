@@ -343,6 +343,79 @@ async function modelPerChat(ctx) {
   ctx.step('a Claude chat changed model mid-chat; a Codex chat started on its chosen model with the summary');
 }
 
+const EFFORT = `${CHAT} select[aria-label="Effort"]`;
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+function effortState(device) {
+  return device.page.evaluate((css) => {
+    const el = document.querySelector(css);
+    return el ? { value: el.value, options: [...el.options].map((o) => o.value), disabled: el.disabled } : null;
+  }, EFFORT);
+}
+
+/** The value of `flag` (`--flag value` or `--flag=value`) on the command line of the stand-in's first launch; null when the flag is not there. */
+function launchFlag(standIn, flag) {
+  const [launch] = standIn.state().log.filter((l) => l.kind === 'launch');
+  const args = launch?.args ?? [];
+  const at = args.findIndex((a) => a === flag || a.startsWith(`${flag}=`));
+  if (at === -1) return null;
+  return args[at].includes('=') ? args[at].slice(flag.length + 1) : args[at + 1];
+}
+
+/**
+ * The effort of a chat is picked beside the model before the first message and changes between replies.
+ * A Claude chat starts Claude Code with `--effort` and changes it in the same process; a Codex chat opens
+ * its thread at the effort and sends a change with the next turn; a saved chat shows its last effort after a restart.
+ */
+async function effortPerChat(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['resume-part1'], codexUserMcpServers: ['conduit'] });
+  const device = await openChatTab(ctx, 'ch32', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  ctx.checkEqual(await effortState(device), { value: '', options: ['', ...EFFORT_LEVELS], disabled: false }, 'a new Claude chat offers Claude Code\'s own default and every level');
+  await selectOption(device, EFFORT, 'high');
+  await ctx.shot(device, 'chat-effort-picked');
+  await sendInChat(ctx, device, APPLE, 1);
+  ctx.checkEqual(launchFlag(standIns.claude, '--effort'), 'high', 'Claude Code was started at the effort picked before the first message');
+  ctx.checkEqual((await effortState(device))?.value, 'high', 'the started chat shows the effort it runs at');
+  ctx.check((await effortState(device))?.disabled === false, 'a started Claude chat can change its effort between replies');
+
+  await selectOption(device, EFFORT, 'max');
+  await ctx.ui.waitFor(() => standIns.claude.state().log.some((l) => l.kind === 'control' && l.subtype === 'apply_flag_settings'), { label: 'the effort change reaching Claude Code' });
+  const changes = standIns.claude.state().log.filter((l) => l.kind === 'control' && l.subtype === 'apply_flag_settings').map((l) => l.settings);
+  ctx.checkEqual(changes, [{ effortLevel: 'max' }], 'Claude Code was told the new effort');
+  await sendInChat(ctx, device, BANANA, 2);
+  ctx.checkEqual((await effortState(device))?.value, 'max', 'the chat shows the effort it changed to');
+  ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'the effort changed in the same Claude process');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
+
+  const restarted = await restartDevice(ctx, device, { env: standIns.env });
+  await ctx.flows.waitForScreen(restarted, 'hub');
+  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch32'), PASSWORD, { expect: 'unlocked' });
+  await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitFor(async () => (await chatState(restarted))?.agent.length === 2, { label: 'the saved chat in the Chat tab' });
+  ctx.checkEqual(await effortState(restarted), { value: 'max', options: ['', ...EFFORT_LEVELS], disabled: true }, 'after a restart the saved chat shows the effort it last ran at, and cannot change it while it is not running');
+  await ctx.shot(restarted, 'chat-effort-after-restart');
+  const latest = await ctx.ui.invoke(restarted, 'chat_saved_latest');
+  ctx.checkEqual(latest.chat?.events.filter((e) => e.type === 'effort').map((e) => e.current), ['high', 'max'], 'the saved chat holds each effort it ran at');
+  ctx.checkEqual(latest.chat?.events.filter((e) => e.type === 'conversation').at(-1)?.effort, 'max', 'its conversation names the effort Continue resumes at');
+
+  await ctx.ui.clickText(restarted, 'New chat', { exact: true, selector: `${LIST} button` });
+  await ctx.ui.clickText(restarted, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(restarted, 'Chat with Codex');
+  ctx.checkEqual(await effortState(restarted), { value: 'medium', options: EFFORT_LEVELS, disabled: false }, 'a new Codex chat runs on medium and offers no default of its own');
+  await selectOption(restarted, EFFORT, 'xhigh');
+  await sendInChat(ctx, restarted, 'SAY first answer', 1);
+  await selectOption(restarted, EFFORT, 'low');
+  await sendInChat(ctx, restarted, 'SAY second answer', 2);
+  const log = standIns.codex.state().log;
+  ctx.checkEqual(log.filter((e) => e.method === 'thread/start').map((e) => e.params.config.model_reasoning_effort), ['xhigh'], 'the Codex thread opened at the effort picked before the first message');
+  ctx.checkEqual(log.filter((e) => e.method === 'turn/start').map((e) => e.params.effort ?? null), [null, 'low'], 'the changed effort went with the next turn, and none went before it');
+  ctx.checkEqual((await effortState(restarted))?.value, 'low', 'the Codex chat shows the effort it changed to');
+  await ctx.shot(restarted, 'codex-effort-changed');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
+  ctx.step('a Claude chat started at high and changed to max in one process, and came back after a restart; a Codex chat started at xhigh and changed to low');
+}
+
 const SAVED_DIR = ['chats', 'saved'];
 
 function savedFiles(device) {
@@ -959,6 +1032,12 @@ export default {
       title: 'A Claude chat changes model mid-chat; switching to Codex starts a new chat on a chosen model that carries a summary',
       needsBackend: false,
       run: onProviderStandIns(modelPerChat),
+    },
+    {
+      id: 'effort-per-chat',
+      title: 'A chat picks its effort before the first message and changes it between replies, for Claude and Codex, and a saved chat shows its last effort',
+      needsBackend: false,
+      run: onProviderStandIns(effortPerChat),
     },
     {
       id: 'saved-across-restart',

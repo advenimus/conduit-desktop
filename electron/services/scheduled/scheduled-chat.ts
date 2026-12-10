@@ -3,6 +3,7 @@
 
 import type { ChatProvider } from '../chats/chat-events.js';
 import { isChatId } from '../chats/chat-record.js';
+import { readEffort, usableEffort } from '../chats/chat-effort.js';
 import { chosenReach, readReach, type VaultReach } from '../chats/vault-reach.js';
 import { savedMode, type ApprovalMode } from '../ai/approval-mode.js';
 import { readTiming, type ScheduleTiming } from './schedule-timing.js';
@@ -57,6 +58,7 @@ export function scheduledInput(raw: unknown, vaultName: (vaultId: string) => str
     instructions,
     provider: r.provider as ChatProvider,
     model,
+    effort: readEffort(r.provider as ChatProvider, r.effort, model),
     approvalMode: r.approvalMode,
     reach: chosenReach(r.reach, vaultName),
     timing: timingOf(r.timing, now),
@@ -83,6 +85,7 @@ export function readScheduledChat(raw: unknown): ScheduledChat | null {
     instructions: r.instructions as string,
     provider: r.provider as ChatProvider,
     model: r.model,
+    effort: usableEffort(r.effort),
     approvalMode: r.approvalMode,
     reach: readReach(r.reach),
     timing,

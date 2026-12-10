@@ -57,6 +57,19 @@ describe('scheduled chat IPC', () => {
     scheduler.stop();
   });
 
+  it('creates and changes a scheduled chat at the effort the user picks, and saves it', async () => {
+    const { ipc, scheduler } = setup();
+    await scheduler.start();
+    const { scheduled } = (await ipc.invoke('scheduled_create', { ...setupFields, effort: 'xhigh' })) as { scheduled: { id: string; effort: string | null } };
+    expect(scheduled.effort).toBe('xhigh');
+    const changed = (await ipc.invoke('scheduled_update', { ...setupFields, id: scheduled.id, provider: 'codex', effort: 'low' })) as { scheduled: { effort: string | null } };
+    expect(changed.scheduled.effort).toBe('low');
+    const again = (await ipc.invoke('scheduled_update', { ...setupFields, id: scheduled.id, effort: null })) as { scheduled: { effort: string | null } };
+    expect(again.scheduled.effort).toBeNull();
+    await expect(ipc.invoke('scheduled_create', { ...setupFields, effort: 'ultra' })).rejects.toThrow('That effort is not offered.');
+    scheduler.stop();
+  });
+
   it('refuses a setup that is not complete, with a message for the user', async () => {
     const { ipc } = setup();
     await expect(ipc.invoke('scheduled_create', { ...setupFields, instructions: '' })).rejects.toThrow('Say what the scheduled chat should do.');

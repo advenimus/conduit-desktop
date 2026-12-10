@@ -50,6 +50,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     send: vi.fn(async (_chatId: string, _text: string) => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
+    setEffort: vi.fn(async () => {}),
     setApprovalMode: vi.fn(),
     setReach: vi.fn(),
     isOpen: vi.fn((id: string) => id === RUNNING || id === 'new-chat'),

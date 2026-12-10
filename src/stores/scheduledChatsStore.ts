@@ -3,6 +3,7 @@ import { invoke, listenSync, type UnlistenFn } from "../lib/electron";
 import { SCHEDULED_CHANGED_EVENT, type ScheduledChatView } from "../../electron/services/scheduled/scheduled-view";
 import type { ScheduleTiming } from "../../electron/services/scheduled/schedule-timing";
 import type { ApprovalMode, ChatProvider } from "../lib/chatEvents";
+import type { ChatEffort } from "../lib/chatContext";
 import { unlockWaitText, waitsOnUnlock } from "../../electron/services/scheduled/run-notes";
 import { toast } from "../components/common/Toast";
 
@@ -14,6 +15,7 @@ export interface ScheduledChatForm {
   instructions: string;
   provider: ChatProvider;
   model: string | null;
+  effort: ChatEffort | null;
   approvalMode: ApprovalMode;
   reach: "all" | string[];
   timing: ScheduleTiming | { kind: "hours"; every: number };

@@ -45,6 +45,14 @@ describe('Codex chat settings', () => {
     });
   });
 
+  it('run on medium unless an effort was picked, and on the effort picked otherwise', () => {
+    expect(settings().params.config.model_reasoning_effort).toBe('medium');
+    expect(settings({ effort: null }).params.config.model_reasoning_effort).toBe('medium');
+    for (const effort of ['low', 'medium', 'high', 'xhigh', 'max'] as const) {
+      expect(settings({ effort }).params.config.model_reasoning_effort).toBe(effort);
+    }
+  });
+
   it('pass the model the user picked', () => {
     expect(settings({ model: 'gpt-6-luna' }).params.model).toBe('gpt-6-luna');
   });

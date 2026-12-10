@@ -16,6 +16,7 @@ import { chatEventsFor } from './codex-chat-events.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import type { ProviderChat } from '../../chats/chat-host.js';
 import type { ConduitServer } from './codex-chat-settings.js';
+import { defaultEffort, type ChatEffort } from '../../chats/chat-effort.js';
 
 export interface CodexInstall {
   path: string | null;
@@ -39,6 +40,8 @@ export interface CodexChatsDeps {
 
 export interface ChatOptions {
   model: string | null;
+  /** The effort the thread opens at; absent or null: medium. */
+  effort?: ChatEffort | null;
   onEvent: (event: ChatEvent) => void;
   /** The chat the thread belongs to, as its questions name it; absent: its tool calls are said no to. */
   chat?: () => ChatRef;
@@ -57,6 +60,8 @@ interface RunningTurn {
 export class CodexChat implements ProviderChat {
   private turn: RunningTurn | null = null;
   private ended = false;
+  /** The effort picked after the thread opened, sent with each turn from then on; null while the thread's own stands. */
+  private turnEffort: ChatEffort | null = null;
   /** The Codex turn of each message this chat sent, by the message's id; a fork keeps these turn ids. */
   readonly turnIds = new Map<string, string>();
   private readonly unlisten: () => void;
@@ -92,7 +97,7 @@ export class CodexChat implements ProviderChat {
     const id = randomUUID();
     this.emit({ type: 'user_message', text, id });
     try {
-      turn.id = await this.server.startTurn(this.threadId, text);
+      turn.id = await this.server.startTurn(this.threadId, text, this.turnEffort ?? undefined);
       this.turnIds.set(id, turn.id);
       if (turn.stopAsked && this.turn === turn) await this.server.interruptTurn(this.threadId, turn.id);
     } catch (err) {
@@ -102,6 +107,11 @@ export class CodexChat implements ProviderChat {
       }
     }
     await finished;
+  }
+
+  /** Changes the effort for the next replies; null is Codex's default for Conduit's chats, medium. */
+  async setEffort(effort: ChatEffort | null): Promise<void> {
+    this.turnEffort = effort ?? defaultEffort('codex');
   }
 
   /** Stops the running reply, if any. */
@@ -199,7 +209,7 @@ export class CodexChats {
   }
 
   private async openChat(
-    { model, onEvent, chat: chatRef }: ChatOptions,
+    { model, effort = null, onEvent, chat: chatRef }: ChatOptions,
     /** The thread the chat is already saved on; any other thread is named to the chat. */
     known: string | null,
     open: (server: CodexAppServer, setup: ThreadSetup) => Promise<OpenedThread & { turns: CodexTurn[] }>,
@@ -213,7 +223,7 @@ export class CodexChats {
       const approver = chatRef && this.deps.toolApproval ? this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], chatRef, onEvent) : null;
       let opened: OpenedThread & { turns: CodexTurn[] };
       try {
-        opened = await open(running, { cwd: this.deps.chatFolder, model, conduitServer: this.deps.conduitServer(launch.env) });
+        opened = await open(running, { cwd: this.deps.chatFolder, model, effort, conduitServer: this.deps.conduitServer(launch.env) });
       } catch (err) {
         approver?.end('process_ended');
         launch.release();
@@ -233,7 +243,7 @@ export class CodexChats {
       );
       chat = opening;
       this.open.add(chat);
-      if (opened.threadId !== known) onEvent({ type: 'conversation', id: opened.threadId, model });
+      if (opened.threadId !== known) onEvent({ type: 'conversation', id: opened.threadId, model, ...(effort ? { effort } : {}) });
       if (this.pendingNote !== null) {
         onEvent({ type: 'notice', text: this.pendingNote });
         this.pendingNote = null;

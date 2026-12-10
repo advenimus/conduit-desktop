@@ -195,3 +195,21 @@ describe('the approval mode a chat shows', () => {
     expect(applyChatEvents(t, [{ type: 'switched_back', id: 'part-1', at: 2 }]).approvalMode).toBe('full_auto');
   });
 });
+
+describe('the effort a chat shows', () => {
+  it('starts on the effort it was given, and on the default otherwise', () => {
+    expect(newTranscript('claude').effort).toBeNull();
+    expect(newTranscript('codex', null, null, undefined, 'high').effort).toBe('high');
+  });
+
+  it('follows the effort event, and goes back to the default on null', () => {
+    const high = applyChatEvent(newTranscript('claude'), { type: 'effort', current: 'high' });
+    expect(high.effort).toBe('high');
+    expect(applyChatEvent(high, { type: 'effort', current: null }).effort).toBeNull();
+  });
+
+  it('keeps the effort across the events that follow', () => {
+    const t = [{ type: 'effort', current: 'max' }, { type: 'user_message', text: 'hi' }, { type: 'turn_ended', outcome: 'done' }] as ChatEvent[];
+    expect(applyChatEvents(newTranscript('claude'), t).effort).toBe('max');
+  });
+});

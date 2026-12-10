@@ -106,6 +106,23 @@ describe('where a saved chat continues', () => {
     expect(resumePoint(events)).toEqual({ conversationId: 'thread-2', model: 'gpt-6-luna' });
   });
 
+  it('continues at the effort the latest conversation named, and at the default when it named none', () => {
+    const at = (effort: unknown) => ({ ...conversation('thread-1', 'gpt-6-luna'), effort }) as ChatEvent;
+    expect(resumePoint([at('xhigh')])).toEqual({ conversationId: 'thread-1', model: 'gpt-6-luna', effort: 'xhigh' });
+    expect(resumePoint([at('xhigh'), conversation('thread-1', 'gpt-6-luna') as ChatEvent])).toEqual({ conversationId: 'thread-1', model: 'gpt-6-luna' });
+  });
+
+  it('reads an effort it does not know as the default, and still continues', () => {
+    for (const bad of ['ultra', 4, '', 'HIGH']) {
+      expect(resumePoint([{ ...conversation('thread-1'), effort: bad } as ChatEvent])).toEqual({ conversationId: 'thread-1', model: null });
+    }
+  });
+
+  it('saves the effort event like any event', () => {
+    const event = { type: 'effort', current: 'high' };
+    expect(parseChatLine(line({ k: 'e', at: 3, event }))).toEqual({ k: 'e', at: 3, event });
+  });
+
   it('takes a conversation id as long as the longest one allowed', () => {
     expect(resumePoint([conversation('t'.repeat(200)) as ChatEvent])).toEqual({ conversationId: 't'.repeat(200), model: null });
   });

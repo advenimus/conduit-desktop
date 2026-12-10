@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
 import type { ChatEvent } from '../chat-events.js';
+import type { ChatEffort } from '../chat-effort.js';
 import { chatLines } from '../chat-lines.js';
 
 class FakeCodexChat {
@@ -12,6 +13,10 @@ class FakeCodexChat {
   running = false;
   readonly threadId = 'thread-1';
   readonly turnIds = new Map<string, string>();
+  efforts: Array<string | null> = [];
+  async setEffort(effort: string | null) {
+    this.efforts.push(effort);
+  }
   async send(text: string) {
     this.sent.push(text);
   }
@@ -23,9 +28,9 @@ class FakeCodexChat {
   }
 }
 
-function setup(fail: Error | null = null, model: string | null = null) {
+function setup(fail: Error | null = null, model: string | null = null, effort: ChatEffort | null = null) {
   const opened: FakeCodexChat[] = [];
-  const asked: Array<{ model: string | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }> = [];
+  const asked: Array<{ model: string | null; effort?: ChatEffort | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }> = [];
   let release!: () => void;
   let gate: Promise<void> | null = null;
   const unused = async (): Promise<never> => {
@@ -35,7 +40,7 @@ function setup(fail: Error | null = null, model: string | null = null) {
     resume: unused,
     fork: unused,
     listTurns: unused,
-    start: async (options: { model: string | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }) => {
+    start: async (options: { model: string | null; effort?: ChatEffort | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }) => {
       asked.push(options);
       if (gate) await gate;
       if (fail) throw fail;
@@ -45,7 +50,7 @@ function setup(fail: Error | null = null, model: string | null = null) {
     },
   };
   const events: ChatEvent[] = [];
-  const chat = codexChatFactory(chats)('chat-1', (e) => events.push(e), { model });
+  const chat = codexChatFactory(chats)('chat-1', (e) => events.push(e), { model, effort });
   const hold = () => {
     gate = new Promise<void>((r) => (release = r));
     return () => release();
@@ -118,6 +123,84 @@ describe('a Codex chat in the chat host', () => {
     const { chat, asked } = setup(null, 'gpt-6-luna');
     await chat.send('hello');
     expect(asked[0].model).toBe('gpt-6-luna');
+  });
+});
+
+describe('the effort of a Codex chat', () => {
+  it('opens its thread at the effort chosen when the chat started', async () => {
+    const { chat, asked } = setup(null, null, 'xhigh');
+    await chat.send('hello');
+    expect(asked[0].effort).toBe('xhigh');
+  });
+
+  it('tells its open thread a changed effort, and says so', async () => {
+    const { chat, opened, events } = setup();
+    await chat.send('hello');
+    await chat.setEffort!('max');
+    expect(opened[0].efforts).toEqual(['max']);
+    expect(events).toEqual([{ type: 'effort', current: 'max' }, { type: 'conversation', id: 'thread-1', model: null, effort: 'max' }]);
+  });
+
+  it('opens a thread that was not open yet at the changed effort', async () => {
+    const { chat, asked } = setup();
+    await chat.setEffort!('low');
+    await chat.send('hello');
+    expect(asked[0].effort).toBe('low');
+  });
+
+  it('goes back to the default when asked for it', async () => {
+    const { chat, opened, events } = setup(null, null, 'high');
+    await chat.send('hello');
+    await chat.setEffort!(null);
+    expect(opened[0].efforts).toEqual([null]);
+    expect(events).toContainEqual({ type: 'effort', current: null });
+  });
+
+  it("takes only an effort the chat's model accepts", async () => {
+    const { chat, opened } = setup();
+    await chat.send('hello');
+    await expect(chat.setEffort!('ultra' as never)).rejects.toThrow('That effort is not offered.');
+    expect(opened[0].efforts).toEqual([]);
+  });
+
+  it('resumes its saved thread at the effort it was saved at', async () => {
+    const asked: Array<{ effort?: ChatEffort | null }> = [];
+    const unused = async (): Promise<never> => {
+      throw new Error('not in this test');
+    };
+    await codexChatResumer({
+      start: unused,
+      fork: unused,
+      listTurns: unused,
+      resume: async (options) => {
+        asked.push(options);
+        return { chat: new FakeCodexChat(), turns: [] };
+      },
+    })('chat-1', () => {}, { conversationId: 'thread-1', model: null, effort: 'high' });
+    expect(asked).toEqual([expect.objectContaining({ effort: 'high' })]);
+  });
+
+  it('keeps the effort chosen when a rewind forks the thread', async () => {
+    const saved: ChatEvent[] = [
+      { type: 'conversation', id: 'thread-a', model: null },
+      { type: 'user_message', id: 'm1', text: 'one' },
+      { type: 'user_message', id: 'm2', text: 'two' },
+    ];
+    const forks: Array<{ effort?: ChatEffort | null }> = [];
+    const chat = await codexChatResumer({
+      start: async () => {
+        throw new Error('not in this test');
+      },
+      resume: async () => ({ chat: new FakeCodexChat(), turns: [{ id: 'turn-2', text: 'two' }, { id: 'turn-1', text: 'one' }] }),
+      fork: async (options) => {
+        forks.push(options);
+        return { chat: new FakeCodexChat(), turns: [] };
+      },
+      listTurns: async () => [{ id: 'turn-2', text: 'two' }, { id: 'turn-1', text: 'one' }],
+    })('chat-1', () => {}, { conversationId: 'thread-a', model: null, effort: 'low', lines: chatLines(saved) });
+    await chat.setEffort!('max');
+    await chat.rewind!('m2', 'p1');
+    expect(forks[0].effort).toBe('max');
   });
 });
 

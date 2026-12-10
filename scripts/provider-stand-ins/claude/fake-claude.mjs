@@ -24,6 +24,8 @@ const REFUSAL = "The user doesn't want to take this action right now. STOP what 
 const HOOK_TIMED_OUT = 'did not respond before its timeout';
 const DEFAULT_HOOK_TIMEOUT_S = 600;
 const EXIT_DIVERGED = 3;
+/** What the installed Claude Code lists for each current model; the stand-in's one model takes all of them. */
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 const argv = process.argv.slice(2);
 const stateAt = argv.indexOf('--stand-in-state');
@@ -133,6 +135,10 @@ async function answerControl(msg) {
     log({ kind: 'control', subtype });
     return peer.respond(msg.request_id, {});
   }
+  if (subtype === 'apply_flag_settings') {
+    log({ kind: 'control', subtype, settings: msg.request.settings ?? {} });
+    return peer.respond(msg.request_id, {});
+  }
   log({ kind: 'control', subtype, refused: true });
   return peer.respondError(msg.request_id, `The Claude stand-in does not replay "${subtype}"`);
 }
@@ -185,7 +191,7 @@ class Chat {
       agents: [],
       output_style: 'default',
       available_output_styles: ['default'],
-      models: [{ value: model, displayName: model, description: 'Recorded model' }],
+      models: [{ value: model, displayName: model, description: 'Recorded model', supportsEffort: true, supportedEffortLevels: EFFORT_LEVELS }],
       account,
       ...(this.init.hooks ? { hooks_applied: true } : {}),
       hook_on_failure_supported: true,

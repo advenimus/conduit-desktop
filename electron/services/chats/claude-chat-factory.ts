@@ -17,6 +17,7 @@ import { restartAnswers } from './restart-answers.js';
 import { NO_LINES, type AgentLine } from './chat-lines.js';
 import { usableConversation } from './chat-record.js';
 import type { ChatEvent } from './chat-events.js';
+import type { ChatEffort } from './chat-effort.js';
 import type { ProviderChatFactory, ProviderChatResumer } from './chat-host.js';
 
 export interface ClaudeChatFactoryOptions {
@@ -33,7 +34,7 @@ function chatFolder(dataDir: string, chatId: string): string {
   return dir;
 }
 
-function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event: ChatEvent) => void, model: string | null, resume?: ClaudeChatResume): ClaudeChat {
+function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event: ChatEvent) => void, model: string | null, effort: ChatEffort | null, resume?: ClaudeChatResume): ClaudeChat {
   return new ClaudeChat(
     {
       query,
@@ -65,6 +66,7 @@ function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event
           restart: restartAnswers,
         }),
       model,
+      effort,
       ...(resume ? { resume } : {}),
     },
     emit,
@@ -72,7 +74,7 @@ function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event
 }
 
 export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatFactory {
-  return (chatId, emit, { model }) => claudeChat(opts, chatId, emit, model);
+  return (chatId, emit, { model, effort }) => claudeChat(opts, chatId, emit, model, effort ?? null);
 }
 
 const savedLine = (line: AgentLine): SavedClaudeLine => ({
@@ -86,10 +88,10 @@ const savedLine = (line: AgentLine): SavedClaudeLine => ({
  * come back too, so it can switch back to them.
  */
 export function claudeChatResumer(opts: ClaudeChatFactoryOptions): ProviderChatResumer {
-  return async (chatId, emit, { conversationId, model, lines = NO_LINES, firstMessage = null }) => {
+  return async (chatId, emit, { conversationId, model, effort = null, lines = NO_LINES, firstMessage = null }) => {
     const hidden = new Map([...lines.hidden].map(([part, line]) => [part, savedLine(line)]));
     const current = { ...savedLine(lines.current), sessionId: conversationId };
-    const chat = claudeChat(opts, chatId, emit, model, { current, hidden, firstMessage });
+    const chat = claudeChat(opts, chatId, emit, model, effort, { current, hidden, firstMessage });
     await chat.open();
     return chat;
   };

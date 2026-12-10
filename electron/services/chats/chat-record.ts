@@ -4,6 +4,7 @@
 
 import type { ChatEvent, ChatProvider } from './chat-events.js';
 import { chatLines, type AgentLine } from './chat-lines.js';
+import { usableEffort, type ChatEffort } from './chat-effort.js';
 
 export interface SavedChatHeader {
   readonly chatId: string;
@@ -25,6 +26,7 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   turn_ended: true,
   sign_in: true,
   model: true,
+  effort: true,
   notice: true,
   ended: true,
   question: true,
@@ -48,19 +50,20 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
 const CONVERSATION_ID_MAX = 200;
 
 /** A conversation a line names, when its shape is usable; null otherwise. */
-export function usableConversation(line: AgentLine): { conversationId: string; model: string | null } | null {
+export function usableConversation(line: AgentLine): { conversationId: string; model: string | null; effort?: ChatEffort } | null {
   if (!line.conversation) return null;
-  const { id, model } = line.conversation;
+  const { id, model, effort } = line.conversation;
   if (typeof id !== 'string' || id === '' || id.length > CONVERSATION_ID_MAX) return null;
   if (model !== null && typeof model !== 'string') return null;
-  return { conversationId: id, model };
+  const level = usableEffort(effort);
+  return { conversationId: id, model, ...(level ? { effort: level } : {}) };
 }
 
 /**
  * Where a saved chat continues: the conversation of the line the agent remembers now (after a rewind,
  * the one named after it), or null when that line named none usable.
  */
-export function resumePoint(events: readonly ChatEvent[]): { conversationId: string; model: string | null } | null {
+export function resumePoint(events: readonly ChatEvent[]): { conversationId: string; model: string | null; effort?: ChatEffort } | null {
   return usableConversation(chatLines(events).current);
 }
 

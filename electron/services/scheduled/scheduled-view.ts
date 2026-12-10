@@ -2,6 +2,7 @@
 // only, with no Node or DOM imports, so the main process and the renderer share them.
 
 import type { ChatProvider } from '../chats/chat-events.js';
+import type { ChatEffort } from '../chats/chat-effort.js';
 import type { ReachVault, VaultReach } from '../chats/vault-reach.js';
 import type { ApprovalMode } from '../ai/approval-mode-name.js';
 import type { ScheduleTiming } from './schedule-timing.js';
@@ -16,6 +17,8 @@ export interface ScheduledChatSetup {
   readonly provider: ChatProvider;
   /** null leaves the choice to the provider. */
   readonly model: string | null;
+  /** null leaves the choice to the provider. */
+  readonly effort: ChatEffort | null;
   readonly approvalMode: ApprovalMode;
   readonly reach: VaultReach;
   readonly timing: ScheduleTiming;

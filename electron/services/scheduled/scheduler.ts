@@ -203,6 +203,7 @@ export class Scheduler {
   private async fire(chat: ScheduledChat, due: number, since: number): Promise<string> {
     const chatId = this.deps.host.start(chat.provider, {
       model: chat.model,
+      effort: chat.effort,
       approvalMode: chat.approvalMode,
       reach: chat.reach,
       context: { kind: 'scheduled', name: chat.name },

@@ -12,6 +12,7 @@ import type { ChatStart } from '../ai/providers/provider-help.js';
 import { ClaudeStartupSignIn } from '../ai/providers/claude-startup-sign-in.js';
 import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
 import type { ChatEvent, ModelChoice } from './chat-events.js';
+import { effortsFor, EFFORT_LEVELS, readEffort, type ChatEffort } from './chat-effort.js';
 import { ClaudeStream } from './claude-stream.js';
 import { InputQueue } from './input-queue.js';
 import type { ProviderChat } from './chat-host.js';
@@ -36,6 +37,8 @@ export interface ClaudeChatDeps {
   toolApproval(token: string, chat: () => ChatRef, emit: (event: ChatEvent) => void): ChatToolApproval;
   /** The model to start on; absent or null leaves the choice to Claude Code. */
   model?: string | null;
+  /** The effort to start at; absent or null leaves the choice to Claude Code. */
+  effort?: ChatEffort | null;
   /** A saved chat carrying on: the sessions its lines are on, and its first message. */
   resume?: ClaudeChatResume;
 }
@@ -88,26 +91,28 @@ export class ClaudeChat implements ProviderChat {
   private closing = false;
   private firstMessage: string | null = null;
   private model: string | null;
+  private effort: ChatEffort | null;
   /** The models the chat's own Claude Code listed when it started. */
   private choices: ModelChoice[] = [];
   /** The line the agent remembers now; the next process resumes it. */
   private line: Line = { sessionId: null, ids: new Map() };
   /** The lines of the chat's hidden parts, to switch back to. */
   private readonly hidden = new Map<string, Line>();
-  /** The session and model last recorded as the chat's conversation. */
-  private recorded: { sessionId: string | null; model: string | null } = { sessionId: null, model: null };
+  /** The session, model and effort last recorded as the chat's conversation. */
+  private recorded: { sessionId: string | null; model: string | null; effort: ChatEffort | null } = { sessionId: null, model: null, effort: null };
 
   constructor(
     private readonly deps: ClaudeChatDeps,
     private readonly emit: (event: ChatEvent) => void,
   ) {
     this.model = deps.model ?? null;
+    this.effort = deps.effort ?? null;
     const resume = deps.resume;
     if (!resume) return;
     this.line = lineOf(resume.current);
     for (const [part, line] of resume.hidden) this.hidden.set(part, lineOf(line));
     this.firstMessage = resume.firstMessage;
-    this.recorded = { sessionId: resume.current.sessionId, model: this.model };
+    this.recorded = { sessionId: resume.current.sessionId, model: this.model, effort: this.effort };
   }
 
   /** Starts the chat's Claude process with no message, so a refusal shows before the user types. */
@@ -206,8 +211,24 @@ export class ClaudeChat implements ProviderChat {
     if (!this.choices.some((c) => c.value === model)) throw new Error(NOT_OFFERED);
     await this.process?.query.setModel(model);
     this.model = model;
+    const dropEffort = this.effort !== null && !effortsFor('claude', model, this.choices).includes(this.effort);
+    if (dropEffort) {
+      await this.process?.query.applyFlagSettings({ effortLevel: null });
+      this.effort = null;
+    }
     this.recordConversation();
     this.emit({ type: 'model', current: model, choices: this.choices });
+    if (dropEffort) this.emit({ type: 'effort', current: null });
+  }
+
+  /** Changes the effort for the next replies, to one the chat's model takes; null goes back to Claude Code's own. A stopped process starts at it. */
+  async setEffort(effort: ChatEffort | null): Promise<void> {
+    if (this.ended) throw new Error(ENDED);
+    readEffort('claude', effort, this.model, this.choices);
+    await this.process?.query.applyFlagSettings({ effortLevel: effort });
+    this.effort = effort;
+    this.recordConversation();
+    this.emit({ type: 'effort', current: effort });
   }
 
   async interrupt(): Promise<void> {
@@ -269,6 +290,7 @@ export class ClaudeChat implements ProviderChat {
       includePartialMessages: true,
       systemPrompt: this.deps.instructions,
       ...(this.model !== null ? { model: this.model } : {}),
+      ...(this.effort !== null ? { effort: this.effort } : {}),
       ...(this.line.sessionId !== null ? { resume: this.line.sessionId } : {}),
     };
   }
@@ -283,7 +305,12 @@ export class ClaudeChat implements ProviderChat {
     // The list comes from the start-up answer of the chat's own process: no settings, no extra request.
     running.query.supportedModels().then(
       (models) => {
-        this.choices = models.map((m) => ({ value: m.value, label: m.displayName, description: m.description }));
+        this.choices = models.map((m) => ({
+          value: m.value,
+          label: m.displayName,
+          description: m.description,
+          efforts: m.supportsEffort ? (m.supportedEffortLevels ?? EFFORT_LEVELS).filter((e) => EFFORT_LEVELS.includes(e)) : [],
+        }));
         if (this.choices.length > 0) this.emit({ type: 'model', current: this.model, choices: this.choices });
       },
       (err) => console.warn('[claude-chat] Claude Code did not list its models:', err),
@@ -318,13 +345,13 @@ export class ClaudeChat implements ProviderChat {
     }
   }
 
-  /** Records the session the agent remembers now and its model as the chat's conversation, when either changed, so a saved chat continues on them. */
+  /** Records the session the agent remembers now, its model and effort as the chat's conversation, when any changed, so a saved chat continues on them. */
   private recordConversation(): void {
     const { sessionId } = this.line;
-    const { model } = this;
-    if (sessionId === null || (sessionId === this.recorded.sessionId && model === this.recorded.model)) return;
-    this.recorded = { sessionId, model };
-    this.emit({ type: 'conversation', id: sessionId, model });
+    const { model, effort } = this;
+    if (sessionId === null || (sessionId === this.recorded.sessionId && model === this.recorded.model && effort === this.recorded.effort)) return;
+    this.recorded = { sessionId, model, effort };
+    this.emit({ type: 'conversation', id: sessionId, model, ...(effort !== null ? { effort } : {}) });
   }
 
   private finish(message: string | undefined, detail?: string): void {

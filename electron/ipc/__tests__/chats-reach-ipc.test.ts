@@ -25,6 +25,7 @@ function setup() {
     send: vi.fn(async () => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
+    setEffort: vi.fn(async () => {}),
     setApprovalMode: vi.fn(),
     setReach: vi.fn((chatId: string, reach: VaultReach) => {
       reaches.set(chatId, reach);

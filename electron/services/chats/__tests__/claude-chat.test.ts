@@ -381,8 +381,8 @@ describe('the model of a Claude chat', () => {
     { value: 'haiku', displayName: 'Haiku', description: 'Fastest' },
   ];
   const CHOICES = [
-    { value: 'default', label: 'Default (recommended)', description: 'The best model for most tasks' },
-    { value: 'haiku', label: 'Haiku', description: 'Fastest' },
+    { value: 'default', label: 'Default (recommended)', description: 'The best model for most tasks', efforts: [] },
+    { value: 'haiku', label: 'Haiku', description: 'Fastest', efforts: [] },
   ];
 
   async function started() {
@@ -538,9 +538,113 @@ describe('an idle Claude chat', () => {
     await settle();
     chat.suspend();
     await chat.setModel('haiku');
-    expect(events.at(-1)).toEqual({ type: 'model', current: 'haiku', choices: [{ value: 'haiku', label: 'Haiku', description: 'Fastest' }] });
+    expect(events.at(-1)).toEqual({ type: 'model', current: 'haiku', choices: [{ value: 'haiku', label: 'Haiku', description: 'Fastest', efforts: [] }] });
     await chat.send('two');
     expect(fake.calls[1].options.model).toBe('haiku');
     await expect(chat.setModel('gpt-6-luna')).rejects.toThrow('Claude does not offer that model in this chat.');
+  });
+});
+
+describe('the effort of a Claude chat', () => {
+  const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const MODELS = [
+    { value: 'default', displayName: 'Default (recommended)', description: 'Best', supportsEffort: true, supportedEffortLevels: ALL },
+    { value: 'claude-opus-4-6', displayName: 'Opus 4.6', description: 'Older', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'max'] },
+    { value: 'claude-haiku-4-5-20251001', displayName: 'Haiku 4.5', description: 'Small' },
+  ];
+  const result = { type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 's-1' };
+
+  async function started(over: Partial<ClaudeChatDeps> = {}) {
+    const fake = fakeQuery({}, MODELS);
+    const { chat, events } = chatWith(fake, over);
+    await chat.send('hello');
+    fake.emit(result);
+    await settle();
+    return { fake, chat, events };
+  }
+
+  it('starts Claude Code on the effort picked before the first message, and on its own default otherwise', async () => {
+    const chosen = fakeQuery();
+    await chatWith(chosen, { effort: 'high' }).chat.send('hello');
+    expect(chosen.calls[0].options.effort).toBe('high');
+    const plain = fakeQuery();
+    await chatWith(plain).chat.send('hello');
+    expect('effort' in plain.calls[0].options).toBe(false);
+    const nulled = fakeQuery();
+    await chatWith(nulled, { effort: null }).chat.send('hello');
+    expect('effort' in nulled.calls[0].options).toBe(false);
+  });
+
+  it("lists the efforts each model takes, from the chat's own Claude Code", async () => {
+    const { events } = await started();
+    const model = events.find((e) => e.type === 'model');
+    expect(model && model.type === 'model' && model.choices.map((c) => [c.value, c.efforts])).toEqual([
+      ['default', ALL],
+      ['claude-opus-4-6', ['low', 'medium', 'high', 'max']],
+      ['claude-haiku-4-5-20251001', []],
+    ]);
+  });
+
+  it('changes the effort for the next replies in the same process and says so', async () => {
+    const { fake, chat, events } = await started();
+    await chat.setEffort('xhigh');
+    expect(fake.flagSettings).toEqual([{ effortLevel: 'xhigh' }]);
+    expect(events.at(-1)).toEqual({ type: 'effort', current: 'xhigh' });
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it("sends Claude Code's own default again when the user picks Default", async () => {
+    const { fake, chat, events } = await started({ effort: 'low' });
+    await chat.setEffort(null);
+    expect(fake.flagSettings).toEqual([{ effortLevel: null }]);
+    expect(events.at(-1)).toEqual({ type: 'effort', current: null });
+  });
+
+  it("takes only an effort the chat's model accepts", async () => {
+    const { fake, chat } = await started({ model: 'claude-opus-4-6' });
+    await expect(chat.setEffort('xhigh')).rejects.toThrow('That effort is not offered.');
+    await expect(chat.setEffort('ultra' as never)).rejects.toThrow('That effort is not offered.');
+    expect(fake.flagSettings).toEqual([]);
+  });
+
+  it("records the effort with the chat's conversation, so a saved chat continues at it", async () => {
+    const { chat, events } = await started({ effort: 'high' });
+    expect(events.filter((e) => e.type === 'conversation')).toEqual([{ type: 'conversation', id: 's-1', model: null, effort: 'high' }]);
+    await chat.setEffort('max');
+    expect(resumePoint(events)).toEqual({ conversationId: 's-1', model: null, effort: 'max' });
+    await chat.setEffort(null);
+    expect(resumePoint(events)).toEqual({ conversationId: 's-1', model: null });
+  });
+
+  it('goes back to the default when the model changes to one that does not take the effort', async () => {
+    const { fake, chat, events } = await started({ effort: 'xhigh' });
+    await chat.setModel('claude-opus-4-6');
+    expect(fake.flagSettings).toEqual([{ effortLevel: null }]);
+    expect(events.filter((e) => e.type === 'effort')).toEqual([{ type: 'effort', current: null }]);
+    expect(resumePoint(events)).toEqual({ conversationId: 's-1', model: 'claude-opus-4-6' });
+  });
+
+  it('keeps the effort when the new model takes it', async () => {
+    const { fake, chat, events } = await started({ effort: 'high' });
+    await chat.setModel('claude-opus-4-6');
+    expect(fake.flagSettings).toEqual([]);
+    expect(events.some((e) => e.type === 'effort')).toBe(false);
+  });
+
+  it('changes the effort while stopped, for the next reply', async () => {
+    const { fake, chat, events } = await started();
+    chat.suspend();
+    await chat.setEffort('low');
+    expect(events.at(-1)).toEqual({ type: 'effort', current: 'low' });
+    await chat.send('two');
+    expect(fake.calls[1].options.effort).toBe('low');
+    expect(fake.flagSettings).toEqual([]);
+  });
+
+  it('continues a saved chat at the effort it was saved with', async () => {
+    const fake = fakeQuery();
+    const { chat } = chatWith(fake, { effort: 'max', resume: { current: { sessionId: 's-1', messageIds: [] }, firstMessage: null, hidden: new Map() } });
+    await chat.open();
+    expect(fake.calls[0].options).toMatchObject({ resume: 's-1', effort: 'max' });
   });
 });
