@@ -47,6 +47,13 @@ describe('the session record follows sessions that end', () => {
   });
 });
 
+describe('a web session record', () => {
+  it('is named after the host when nothing else names it, and by the entry when it was opened from one', () => {
+    expect(webSessionRecord('web-1', 'https://127.0.0.1:8443/status', origin).name).toBe('Web 127.0.0.1');
+    expect(webSessionRecord('web-1', 'https://127.0.0.1:8443/status', origin, Date.now(), 'Intranet Status').name).toBe('Intranet Status');
+  });
+});
+
 describe('SessionRegistry job count', () => {
   it('counts terminal, RDP and VNC sessions as jobs but not web pages or command runs, which are counted as sessions elsewhere', () => {
     const registry = new SessionRegistry();

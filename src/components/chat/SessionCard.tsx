@@ -37,7 +37,7 @@ function stateOf(session: OpenSession | undefined): CardState {
 function Who({ state }: { state: CardState }) {
   if (state === "closed") return <><IconSlot icon="close" size={12} />Closed</>;
   if (state === "user") return <><IconSlot icon="keyboard" size={12} />You have control</>;
-  if (state === "manual") return <>Manual session</>;
+  if (state === "manual") return <>Opened by you</>;
   return (
     <>
       <span className="size-1.5 rounded-full bg-success" aria-hidden />
