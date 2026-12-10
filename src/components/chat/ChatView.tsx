@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, EmptyState, IconButton, IconSlot, SegmentedControl, Spinner, type SegmentOption } from "../ui";
+import { Button, EmptyState, IconButton, IconSlot, SegmentedControl, Select, Spinner, type SegmentOption } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
@@ -74,27 +74,45 @@ interface HeaderProps {
   needsYou: boolean;
   paused: boolean;
   onNewChat: () => void;
+  onChooseProvider: (provider: ChatProvider) => void;
   onChooseModel: (model: string | null) => void;
   onChooseMode: (mode: ApprovalMode) => void;
   onContinueIn: (provider: ChatProvider) => void;
   onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
+function Header({ transcript, open, busy, needsYou, paused, onNewChat, onChooseProvider, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
   const other = OTHER_PROVIDER[transcript.provider];
   return (
     <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
       <h1 className="text-body font-semibold text-ink">{open ? "Chat" : "New chat"}</h1>
       <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
-      <span
-        data-cv-chat-provider=""
-        title="The provider is fixed for this chat. Start a new chat to switch."
-        className="flex h-6 items-center gap-1.5 rounded border border-card-border px-2 text-label text-ink-secondary"
-      >
-        <EngineLogo type={ENGINE_TYPES[transcript.provider]} size={13} />
-        {name}
-      </span>
+      {open ? (
+        <span
+          data-cv-chat-provider=""
+          title={`Start a new chat to use ${PROVIDER_NAMES[other]}`}
+          className="flex h-6 items-center gap-1.5 rounded border border-card-border px-2 text-label text-ink-secondary"
+        >
+          <EngineLogo type={ENGINE_TYPES[transcript.provider]} size={13} />
+          {name}
+        </span>
+      ) : (
+        <Select
+          data-cv-chat-provider-select=""
+          aria-label="Provider"
+          wrapperClassName="w-fit! max-w-48"
+          className="h-6 text-label"
+          value={transcript.provider}
+          onChange={(e) => onChooseProvider(e.target.value as ChatProvider)}
+        >
+          {PROVIDER_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </Select>
+      )}
       <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
       <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
       <ChatReachChips reach={transcript.reach} editable={open && !transcript.ended} onChange={onChooseReach} />
@@ -187,6 +205,7 @@ export default function ChatView() {
         needsYou={questions.length > 0}
         paused={paused !== null}
         onNewChat={() => void newChat()}
+        onChooseProvider={chooseProvider}
         onChooseModel={(model) => void chooseModel(model)}
         onChooseMode={(mode) => void chooseMode(mode)}
         onContinueIn={(provider) => void continueIn(provider)}

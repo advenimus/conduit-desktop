@@ -269,7 +269,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
       <TeamInvitationBanner />
 
       {/* Search */}
-      <div data-cv-sidebar-search className="px-2 pb-2">
+      <div data-cv-sidebar-search className="px-3 pb-2">
         <SearchInput
           ref={searchInputRef}
           placeholder="Search all open vaults"

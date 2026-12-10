@@ -1,6 +1,6 @@
 import { Select } from "../ui";
 import type { ChatTranscript, ModelChoice } from "../../lib/chatEvents";
-import { CODEX_MODEL_CHOICES, keepsModel, modelChangesInChat } from "../../lib/chatContext";
+import { keepsModel, modelChangesInChat, startingModelChoices } from "../../lib/chatContext";
 
 const DEFAULT_LABELS = { claude: "Default model", codex: "Codex default" } as const;
 const CLAUDE_WAITS = "The model can change once Claude Code has started, after your first message.";
@@ -25,7 +25,7 @@ function Picker({ value, choices, defaultLabel, disabled, onChange }: {
     <Select
       data-cv-chat-model=""
       aria-label="Model"
-      wrapperClassName="w-auto max-w-48"
+      wrapperClassName="w-fit! max-w-48"
       className="h-6 text-label"
       value={value}
       disabled={disabled}
@@ -41,9 +41,20 @@ function Picker({ value, choices, defaultLabel, disabled, onChange }: {
   );
 }
 
+function labelOf(provider: ChatTranscript["provider"], model: string | null): string {
+  if (model === null) return DEFAULT_LABELS[provider];
+  return startingModelChoices(provider).find((c) => c.value === model)?.label ?? model;
+}
+
+/** The live list, with a model picked before the chat started kept in it when Claude Code does not name it. */
+function withPicked(choices: readonly ModelChoice[], provider: ChatTranscript["provider"], model: string | null): readonly ModelChoice[] {
+  if (model === null || choices.some((c) => c.value === model)) return choices;
+  return [{ value: model, label: labelOf(provider, model) }, ...choices];
+}
+
 /**
- * The chat's model in its header. A Claude chat changes model from the list its own Claude Code gave;
- * a Codex chat picks one before it starts and keeps it.
+ * The chat's model in its header. A new chat picks its model before the first message; a started Claude
+ * chat changes it from the list its own Claude Code gave, and a Codex chat keeps the one it started with.
  */
 export default function ChatModelControl({ transcript, started, onChoose }: {
   transcript: ChatTranscript;
@@ -51,12 +62,11 @@ export default function ChatModelControl({ transcript, started, onChoose }: {
   onChoose: (model: string | null) => void;
 }) {
   const { provider, model, modelChoices } = transcript;
-  if (!modelChangesInChat(provider)) {
-    if (started) return <Fixed text={model ?? DEFAULT_LABELS[provider]} title={keepsModel(provider)} />;
-    return <Picker value={model ?? ""} choices={CODEX_MODEL_CHOICES} defaultLabel={DEFAULT_LABELS[provider]} disabled={false} onChange={onChoose} />;
-  }
-  if (modelChoices.length === 0) return <Fixed text={DEFAULT_LABELS[provider]} title={CLAUDE_WAITS} />;
-  const hasDefault = modelChoices.some((c) => c.value === "default");
+  if (!started) return <Picker value={model ?? ""} choices={startingModelChoices(provider)} defaultLabel={DEFAULT_LABELS[provider]} disabled={false} onChange={onChoose} />;
+  if (!modelChangesInChat(provider)) return <Fixed text={labelOf(provider, model)} title={keepsModel(provider)} />;
+  if (modelChoices.length === 0) return <Fixed text={labelOf(provider, model)} title={CLAUDE_WAITS} />;
+  const choices = withPicked(modelChoices, provider, model);
+  const hasDefault = choices.some((c) => c.value === "default");
   const value = model ?? (hasDefault ? "default" : "");
-  return <Picker value={value} choices={modelChoices} defaultLabel={hasDefault ? null : DEFAULT_LABELS[provider]} disabled={transcript.ended} onChange={onChoose} />;
+  return <Picker value={value} choices={choices} defaultLabel={hasDefault ? null : DEFAULT_LABELS[provider]} disabled={transcript.ended} onChange={onChoose} />;
 }

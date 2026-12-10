@@ -85,6 +85,54 @@ describe("the provider of a chat", () => {
   });
 });
 
+describe("the provider in the chat's top bar", () => {
+  const provider = () => screen.queryByRole("combobox", { name: "Provider" }) as HTMLSelectElement | null;
+  const chip = () => document.querySelector("[data-cv-chat-header] [data-cv-chat-provider]");
+
+  it("is chosen from the top bar of a new chat, with the start view following", () => {
+    render(<ChatView />);
+    expect(provider()!.value).toBe("claude");
+    expect(chip()).toBeNull();
+    fireEvent.change(provider()!, { target: { value: "codex" } });
+    expect(useChatStore.getState().transcript.provider).toBe("codex");
+    expect(screen.getByText("Chat with Codex")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Codex" })).toBeChecked();
+    expect([...model()!.options].map((o) => o.value)).toEqual(["", "gpt-6-luna", "gpt-6.1-sol"]);
+  });
+
+  it("follows the start view's choice and clears a model picked for the other provider", () => {
+    render(<ChatView />);
+    fireEvent.change(model()!, { target: { value: "sonnet" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(provider()!.value).toBe("codex");
+    expect(model()!.value).toBe("");
+  });
+
+  it("starts the chat on the provider chosen in the top bar", async () => {
+    render(<ChatView />);
+    fireEvent.change(provider()!, { target: { value: "codex" } });
+    await typeAndSend("hello");
+    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex" });
+  });
+
+  it("is shown as fixed once the chat has started, saying where to use the other provider", async () => {
+    render(<ChatView />);
+    await typeAndSend("hello");
+    emit("chat-1", { type: "user_message", text: "hello" });
+    expect(provider()).toBeNull();
+    expect(chip()).toHaveTextContent("Claude");
+    expect(chip()).toHaveAttribute("title", "Start a new chat to use Codex");
+  });
+
+  it("names Claude as the other provider in a Codex chat", async () => {
+    render(<ChatView />);
+    fireEvent.change(provider()!, { target: { value: "codex" } });
+    await typeAndSend("hello");
+    emit("chat-1", { type: "user_message", text: "hello" });
+    expect(chip()).toHaveAttribute("title", "Start a new chat to use Claude");
+  });
+});
+
 describe("the model of a Codex chat", () => {
   it("is chosen before the chat starts and then kept", async () => {
     render(<ChatView />);
@@ -101,10 +149,37 @@ describe("the model of a Codex chat", () => {
 });
 
 describe("the model of a Claude chat", () => {
+  it("is chosen before the chat starts and the first message uses it", async () => {
+    render(<ChatView />);
+    expect([...model()!.options].map((o) => o.value)).toEqual(["", "opus", "sonnet", "haiku"]);
+    expect(model()!.value).toBe("");
+    fireEvent.change(model()!, { target: { value: "sonnet" } });
+    await typeAndSend("hello");
+    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", model: "sonnet" });
+    emit("chat-1", { type: "user_message", text: "hello" });
+    expect(model()).toBeNull();
+    expect(screen.getByTitle("The model can change once Claude Code has started, after your first message.")).toHaveTextContent("Sonnet");
+  });
+
+  it("starts on the provider's default when no model is picked", async () => {
+    render(<ChatView />);
+    await typeAndSend("hello");
+    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude" });
+  });
+
+  it("keeps showing the picked model when the live list does not name it", async () => {
+    render(<ChatView />);
+    fireEvent.change(model()!, { target: { value: "opus" } });
+    await typeAndSend("hello");
+    emit("chat-1", { type: "user_message", text: "hello" });
+    emit("chat-1", { type: "model", current: "opus", choices: [{ value: "default", label: "Default (recommended)" }, { value: "haiku", label: "Haiku" }] });
+    expect(model()!.value).toBe("opus");
+    expect(screen.getByRole("option", { name: "Opus" })).toBeInTheDocument();
+  });
+
   it("can change once Claude Code has listed its models", async () => {
     render(<ChatView />);
-    expect(model()).toBeNull();
-    expect(screen.getByText("Default model")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Default model" })).toBeInTheDocument();
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
     emit("chat-1", {

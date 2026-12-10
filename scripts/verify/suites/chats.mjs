@@ -296,17 +296,23 @@ function modelState(device) {
 }
 
 /**
- * A Claude chat offers the models its own Claude Code listed at start and changes model between
- * replies in the same process; a Codex chat takes its model before the first message and keeps it.
+ * A new chat picks its model before the first message; a started Claude chat offers the models its
+ * own Claude Code listed and changes model between replies in the same process, and a Codex chat keeps its model.
  */
 async function modelPerChat(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['stream-reply'] });
   const device = await openChatTab(ctx, 'ch5', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
-  ctx.checkEqual(await modelState(device), null, 'a Claude chat offers no model list before it starts');
+  ctx.checkEqual(await modelState(device), { value: '', options: ['', 'opus', 'sonnet', 'haiku'] }, 'a new Claude chat offers Claude Code\'s model names before its first message');
+
+  const PROVIDER = `${CHAT} select[aria-label="Provider"]`;
+  await selectOption(device, PROVIDER, 'codex');
+  ctx.checkEqual((await modelState(device))?.options, ['', 'gpt-6-luna', 'gpt-6.1-sol'], 'the top bar of a new chat switches the provider to Codex and its models');
+  await selectOption(device, PROVIDER, 'claude');
+  ctx.checkEqual((await modelState(device))?.options, ['', 'opus', 'sonnet', 'haiku'], 'and back to Claude');
 
   await sendInChat(ctx, device, 'Remember the word APPLE. Reply ok.', 1);
-  await ctx.ui.waitFor(async () => (await modelState(device)) !== null, { label: 'the model list of the Claude chat' });
+  await ctx.ui.waitFor(async () => (await modelState(device))?.options.includes('claude-haiku-5-5') === true, { label: 'the model list of the Claude chat' });
   ctx.checkEqual(await modelState(device), { value: '', options: ['', 'claude-haiku-5-5'] }, 'the chat offers the default and the model its Claude Code listed');
   await selectOption(device, MODEL, 'claude-haiku-5-5');
   await ctx.ui.waitFor(() => standIns.claude.state().log.some((l) => l.kind === 'control' && l.subtype === 'set_model'), { label: 'the model change reaching Claude Code' });
