@@ -7,6 +7,8 @@ import { useShallow } from "zustand/react/shallow";
 import { dragData, parseDragData } from "./treeDrag";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
+import { useSyncStore } from "../../stores/syncStore";
+import { activeStatus } from "../../stores/sync-reducers";
 import { useAuthStore } from "../../stores/authStore";
 import { invoke } from "../../lib/electron";
 import { getEntryIcon, getEntryColor } from "./entryIcons";
@@ -69,6 +71,8 @@ interface EntryTreeProps {
 }
 
 type MenuPoint = Pick<React.MouseEvent, "clientX" | "clientY" | "preventDefault" | "stopPropagation">;
+
+const RESTORE_HINT = "You can bring them back from Recently deleted in Settings, Sync.";
 
 const MOVE_ACROSS_VAULTS_MESSAGE = "Entries move only within their own vault.";
 
@@ -198,6 +202,8 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       : null;
   const vaultId = vault ? vault.expandKey : frontKey;
 
+  // Only the vault in front has a sync engine, and its deletions wait in Recently deleted.
+  const canRestoreDeleted = useSyncStore((s) => activeStatus(s.state) !== null) && vaultType === "personal" && isFront;
   const getEffectiveRole = useTeamStore((s) => s.getEffectiveRole);
   const canManagePerms = useTeamStore((s) => s.canManagePermissions);
 
@@ -1258,7 +1264,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
           ).length;
           const totalItems = descendantFolderIds.size + childEntryCount;
           message = totalItems > 0
-            ? `This folder contains ${totalItems} item${totalItems !== 1 ? "s" : ""}. Are you sure you want to delete "${deleteConfirm.node.name}" and all its contents?`
+            ? `This folder contains ${totalItems} item${totalItems !== 1 ? "s" : ""}. Are you sure you want to delete "${deleteConfirm.node.name}" and all its contents?${canRestoreDeleted ? ` ${RESTORE_HINT}` : ""}`
             : `Are you sure you want to delete the folder "${deleteConfirm.node.name}"?`;
         } else if (deleteConfirm.node.credentialType === RD_GATEWAY_CREDENTIAL_TYPE) {
           message = gatewayDeleteMessage(deleteConfirm.node.name, gatewayUsageCount(entries, deleteConfirm.node.id));
@@ -1280,7 +1286,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       {multiDeleteConfirm && (
         <ConfirmDialog
           title="Delete Selected Items"
-          message={`Are you sure you want to delete ${multiDeleteConfirm.count} selected items? This cannot be undone.`}
+          message={`Are you sure you want to delete ${multiDeleteConfirm.count} selected items? ${canRestoreDeleted ? RESTORE_HINT : "This cannot be undone."}`}
           confirmLabel={`Delete ${multiDeleteConfirm.count} Items`}
           variant="danger"
           onConfirm={confirmMultiDelete}

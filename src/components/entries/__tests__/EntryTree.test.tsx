@@ -505,3 +505,32 @@ describe("EntryTree long names", () => {
     expect(name.nextElementSibling?.getAttribute("class")).toContain("flex-shrink-0");
   });
 });
+
+describe("EntryTree delete confirmation", () => {
+  const SYNC_ON = { softLocked: false, killSwitch: false, deviceLimit: null, vault: { shared: false }, status: { kind: "up-to-date", lastSyncedMs: 1, conflictCount: 0, sessionBadge: null, prompts: [] } };
+
+  async function askToDelete(name: string) {
+    showContextMenu.mockResolvedValue("delete");
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    await act(async () => {
+      fireEvent.contextMenu(rowOf(name));
+    });
+    return screen.findByRole("dialog");
+  }
+
+  it("says a deleted folder can be brought back from Recently deleted when the vault syncs", async () => {
+    setup();
+    useSyncStore.setState({ state: SYNC_ON } as never);
+    const dialog = await askToDelete("Production");
+    expect(dialog.textContent).toContain("You can bring them back from Recently deleted in Settings, Sync.");
+    useSyncStore.setState({ state: null } as never);
+  });
+
+  it("says nothing about getting an item back when nothing keeps it", async () => {
+    setup();
+    useSyncStore.setState({ state: null } as never);
+    const dialog = await askToDelete("Production");
+    expect(dialog.textContent).not.toContain("Recently deleted");
+  });
+});
