@@ -56,7 +56,7 @@ function TrustMark({ vault, trusted, teamTrustAllowed, onTrust, onRemoveTrust }:
           title={TRUSTED_TITLE}
           aria-label="Trusted. Click to stop trusting this vault."
           onClick={onRemoveTrust}
-          className="inline-flex h-4 items-center gap-1 rounded border border-accent px-1 text-badge font-semibold text-accent hover:bg-hover"
+          className="inline-flex h-4 items-center gap-1 rounded border border-link px-1 text-badge font-semibold text-link hover:bg-hover"
         >
           <IconSlot icon="shieldCheck" size={12} compact className="shrink-0" />
           Trusted

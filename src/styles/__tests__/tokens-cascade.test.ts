@@ -182,6 +182,8 @@ function gatesFor(r: TokenResolver): Gate[] {
   add("warning on warning-bg", c("warning"), c("warning-bg"), 4.5);
   add("success on success-bg", c("success"), c("success-bg"), 4.5);
   add("info on info-bg", c("info"), c("info-bg"), 3);
+  // Quiet text inside a callout or a question card sits on the tint, not on the surface.
+  for (const tone of ["danger", "warning", "success", "info"]) add(`ink-secondary on ${tone}-bg`, c("ink-secondary"), c(`${tone}-bg`), 4.5);
   // 4. text inside a selected row
   const selectedRow = composite(c("selected"), c("sidebar"));
   add("ink on selected", c("ink"), selectedRow, 4.5);
@@ -210,6 +212,11 @@ function gatesFor(r: TokenResolver): Gate[] {
     add(`checkbox-border on ${s}`, c("checkbox-border"), c(s), 3);
   }
   add("checkbox-border on checkbox-bg", c("checkbox-border"), composite(c("checkbox-bg"), c("overlay")), 3);
+  // The edge of a text field or a select is what shows where to click, so it needs 3:1 against the surface it sits on.
+  for (const s of surfaces) {
+    add(`input-border on ${s}`, c("input-border"), c(s), 3);
+    add(`dropdown-border on ${s}`, c("dropdown-border"), c(s), 3);
+  }
   // Roving controls (Tabs, NavList, SegmentedControl, ListRow) put the focus ring on the selected item.
   for (const s of ["overlay", "sidebar"]) {
     add(`focus on selected over ${s}`, c("focus"), composite(c("selected"), c(s)), 3);

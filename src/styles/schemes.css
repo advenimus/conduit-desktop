@@ -26,10 +26,10 @@
   --c-tab-underline: #0ea5e9;
   --c-input-bg: #191a1b;
   --c-input-fg: #bfbfbf;
-  --c-input-border: #333536;
+  --c-input-border: #707070;
   --c-input-placeholder: #8c8c8c;
   --c-dropdown-bg: #191a1b;
-  --c-dropdown-border: #333536;
+  --c-dropdown-border: #707070;
   --c-checkbox-bg: #242526;
   --c-checkbox-border: #707070;
   --c-checkbox-fg: #8c8c8c;
@@ -84,10 +84,10 @@
   --c-tab-underline: #000000;
   --c-input-bg: #ffffff;
   --c-input-fg: #202020;
-  --c-input-border: #d8d8d866;
+  --c-input-border: #868686;
   --c-input-placeholder: #6b6b6b;
   --c-dropdown-bg: #ffffff;
-  --c-dropdown-border: #d8d8d8;
+  --c-dropdown-border: #868686;
   --c-checkbox-bg: #eaeaea;
   --c-checkbox-border: #868686;
   --c-checkbox-fg: #606060;

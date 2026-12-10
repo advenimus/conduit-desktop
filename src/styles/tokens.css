@@ -153,10 +153,10 @@
   --c-tab-underline: var(--c-accent);
   --c-input-bg: var(--c-well);
   --c-input-fg: var(--c-ink);
-  --c-input-border: var(--c-control-border);
+  --c-input-border: var(--c-checkbox-border);
   --c-input-placeholder: var(--c-ink-faint);
   --c-dropdown-bg: var(--c-input-bg);
-  --c-dropdown-border: var(--c-control-border);
+  --c-dropdown-border: var(--c-checkbox-border);
   --c-checkbox-bg: var(--c-input-bg);
   --c-checkbox-border: var(--c-ink-muted);
   --c-checkbox-fg: var(--c-ink);
@@ -259,10 +259,10 @@
   --c-tab-underline: var(--c-ink);
   --c-input-bg: var(--c-editor);
   --c-input-fg: var(--c-ink);
-  --c-input-border: var(--c-control-border);
+  --c-input-border: var(--c-checkbox-border);
   --c-input-placeholder: var(--c-ink-faint);
   --c-dropdown-bg: var(--c-input-bg);
-  --c-dropdown-border: var(--c-control-border);
+  --c-dropdown-border: var(--c-checkbox-border);
   --c-checkbox-bg: var(--c-well);
   --c-checkbox-border: var(--c-ink-muted);
   --c-checkbox-fg: var(--c-ink);

@@ -29,6 +29,14 @@ describe("a vault section's trust", () => {
     expect(onTrust).not.toHaveBeenCalled();
   });
 
+  it("draws the Trusted badge in the text-safe accent, which keeps its contrast in light and dark", () => {
+    draw(HOME, true);
+    const badge = screen.getByRole("button", { name: /^Trusted/ });
+    expect(badge.className).toContain("text-link");
+    expect(badge.className).toContain("border-link");
+    expect(badge.className).not.toMatch(/\b(text|border)-accent\b/);
+  });
+
   it("offers Not trusted on an open personal vault, which asks to trust it", () => {
     const { slot, onTrust } = draw(HOME, false);
     expect(slot.getAttribute("data-cv-vault-trust")).toBe("untrusted");
