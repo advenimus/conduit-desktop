@@ -671,7 +671,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
             });
           }
           items.push({ id: "open_with", label: "Open With", icon: "ellipsis", children: openWithChildren });
-          if (vault && isAsset(node.entryType)) items.push({ id: "start_chat", label: "Start a Chat About This Asset", icon: "messageChatbot" });
+          if (vault && isAsset(node.entryType)) items.push({ id: "start_chat", label: "Start a Chat About This Entry", icon: "messageChatbot" });
         }
         items.push({ id: "view_info", label: "View Info", icon: "infoCircle" });
         items.push({ id: "sep0", label: "", type: "separator" });
