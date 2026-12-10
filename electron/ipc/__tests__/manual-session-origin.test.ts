@@ -94,7 +94,7 @@ function fakeState() {
     },
     vncManager: {
       create: async () => void connects.push('vnc'),
-      connect: async () => ({ wsUrl: 'ws://x' }),
+      connect: async () => undefined,
       getOrThrow: () => ({ getInfo: () => ({}) }),
     },
     webManager: {

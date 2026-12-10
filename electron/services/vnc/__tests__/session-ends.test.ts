@@ -8,15 +8,6 @@ vi.mock('electron', () => ({
     getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) } }],
   },
 }));
-vi.mock('../ws-bridge.js', () => ({
-  VncWsBridgeManager: class {
-    async create(sessionId: string) {
-      return { wsUrl: `ws://127.0.0.1/${sessionId}` };
-    }
-    destroy() {}
-    destroyAll() {}
-  },
-}));
 
 const { VncSessionManager } = await import('../session.js');
 

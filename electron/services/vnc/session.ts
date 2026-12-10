@@ -1,15 +1,17 @@
 /**
  * VNC session lifecycle management.
  *
- * The main process holds each session's VNC connection (rfb2): it logs in, keeps the current
- * picture with or without a view, and the session ends when that connection ends. The window's
- * noVNC view is a second, shared viewer of the same screen through a WebSocket-to-TCP bridge.
- * Agent tools act on the main-process connection, so they need no view.
+ * The main process holds each session's one VNC connection (rfb2): it logs in, keeps the current
+ * picture with or without a view, and the session ends when that connection ends. The window's tab
+ * draws the frames sent from here, and the user's keys, pointer and clipboard come back to the same
+ * connection, as agent tools do. The login never goes to the window.
  */
 
-import { BrowserWindow } from 'electron';
-import { VncWsBridgeManager, type WsBridge } from './ws-bridge.js';
+import { BrowserWindow, clipboard } from 'electron';
 import { VncConnection } from './connection.js';
+import type { Area } from './frame-areas.js';
+import { VncKeyboard, keyPlatform, type DomKey, type KeysymEvent } from './keyboard.js';
+import { clipboardCall } from '../rdp/clipboard-files.js';
 import type { VncConfig } from './login.js';
 import * as input from './input.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
@@ -21,6 +23,12 @@ export type VncSessionState =
   | 'connecting'
   | 'connected'
   | 'disconnecting';
+
+/** The window a VNC session sends its frames to. */
+export interface VncWindow {
+  isDestroyed(): boolean;
+  webContents: { send(channel: string, ...args: unknown[]): void };
+}
 
 export interface VncSessionInfo {
   id: string;
@@ -37,14 +45,18 @@ export class VncSession {
   private _config: VncConfig;
   private _state: VncSessionState = 'disconnected';
   private _connection: VncConnection | null = null;
-  private _bridge: WsBridge | null = null;
-  private _wsUrl: string | null = null;
   private readonly onEnded: () => void;
+  private readonly getWindow: () => VncWindow | null;
+  private readonly keyboard = new VncKeyboard(keyPlatform(process.platform));
+  /** The clipboard text last sent to or taken from the server, so neither side hears it back. */
+  private lastClipboard: string | null = null;
+  private clipboardQueue: Promise<void> = Promise.resolve();
 
   /** onEnded: the server or the network ended the session's connection. */
-  constructor(id: string, config: VncConfig, onEnded: () => void = () => {}) {
+  constructor(id: string, config: VncConfig, getWindow: () => VncWindow | null = () => null, onEnded: () => void = () => {}) {
     this.id = id;
     this._config = config;
+    this.getWindow = getWindow;
     this.onEnded = onEnded;
   }
 
@@ -64,24 +76,13 @@ export class VncSession {
     return this._state === 'connected';
   }
 
-  get wsUrl(): string | null {
-    return this._wsUrl;
-  }
-
-  get config(): VncConfig {
-    return this._config;
-  }
-
   /** The main-process connection; null until logged in. */
   get connection(): VncConnection | null {
     return this._connection;
   }
 
-  /**
-   * Logs in from the main process, then opens the bridge the window's viewer connects through.
-   * Rejects with a plain message when the login fails.
-   */
-  async connect(bridgeManager: VncWsBridgeManager): Promise<{ wsUrl: string }> {
+  /** Logs in from the main process; rejects with a plain message when the login fails. */
+  async connect(): Promise<void> {
     if (this._state !== 'disconnected') {
       throw new Error(`Cannot connect: session is ${this._state}`);
     }
@@ -90,17 +91,14 @@ export class VncSession {
 
     try {
       this._connection = await VncConnection.open(this._config, (message) => this.serverEnded(message));
-      this._bridge = await bridgeManager.create(this.id, this._config.host, this._config.port);
-      this._wsUrl = this._bridge.wsUrl;
+      this._connection.onScreenChange((areas) => this.sendAreas(areas));
+      this._connection.client.on('clipboard', (text) => this.serverClipboard(text));
       this._state = 'connected';
       console.log(`[VNC] Session ${this.id} connected: ${this.width}x${this.height} ${this._connection.client.name}`);
-      return { wsUrl: this._wsUrl };
     } catch (err) {
       void this._connection?.close();
       this._connection = null;
       this._state = 'disconnected';
-      this._bridge = null;
-      this._wsUrl = null;
       throw err;
     }
   }
@@ -121,14 +119,38 @@ export class VncSession {
     this.onEnded();
   }
 
-  /** Close the connection and tear down the bridge. */
-  disconnect(bridgeManager: VncWsBridgeManager): void {
+  disconnect(): void {
     this._state = 'disconnecting';
-    bridgeManager.destroy(this.id);
     void this._connection?.close();
-    this._bridge = null;
-    this._wsUrl = null;
     this._state = 'disconnected';
+  }
+
+  // ── Frames for the window's tab ──
+
+  /** Read at every send: the window can open, close or be recreated while the session runs. */
+  private liveWindow(): VncWindow | null {
+    const win = this.getWindow();
+    return win && !win.isDestroyed() ? win : null;
+  }
+
+  private sendAreas(areas: readonly Area[]): void {
+    const win = this.liveWindow();
+    const connection = this._connection;
+    if (!win || !connection) return;
+    win.webContents.send('vnc:frame', {
+      sessionId: this.id,
+      // The screen size, so the tab sizes its canvas before drawing regions into it.
+      width: connection.width,
+      height: connection.height,
+      regions: areas.map((area) => ({ ...area, data: connection.rgba(area) })),
+    });
+  }
+
+  /** The whole current picture, for a tab that opens or comes back into view. */
+  sendFullFrame(): void {
+    const connection = this._connection;
+    if (!connection || !connection.frame()) return;
+    this.sendAreas([{ x: 0, y: 0, width: connection.width, height: connection.height }]);
   }
 
   getInfo(): VncSessionInfo {
@@ -191,6 +213,72 @@ export class VncSession {
   sendKey(key: string, modifiers: readonly string[] = [], action: input.KeyAction = 'press'): void {
     input.sendKey(this.live().client, key, modifiers, action);
   }
+
+  // ── The user's own input from the tab ──
+
+  private sendKeysyms(events: readonly KeysymEvent[]): void {
+    const { client } = this.live();
+    for (const e of events) client.keyEvent(e.keysym, e.down);
+  }
+
+  keyDown(key: DomKey): void {
+    this.live();
+    this.sendKeysyms(this.keyboard.keyDown(key));
+  }
+
+  keyUp(key: DomKey): void {
+    this.live();
+    this.sendKeysyms(this.keyboard.keyUp(key));
+  }
+
+  /** Lets every key the user holds go, as when the tab loses focus. */
+  releaseKeys(): void {
+    const released = this.keyboard.releaseAll();
+    if (released.length > 0 && this.isConnected) this.sendKeysyms(released);
+  }
+
+  /** The pointer at a framebuffer position, with the browser's `buttons` held. */
+  pointer(x: number, y: number, browserButtons: number): void {
+    const c = this.live();
+    const p = this.at(c, x, y);
+    c.client.pointerEvent(p.x, p.y, input.maskFromBrowserButtons(browserButtons));
+  }
+
+  // ── Clipboard both ways ──
+
+  /** Sends this computer's clipboard text to the server, unless the server already has it. */
+  syncClipboard(): Promise<void> {
+    return this.queueClipboard(async () => {
+      const text = await clipboardCall(async () => clipboard.readText());
+      this.pushClipboard(text);
+    });
+  }
+
+  /** Sends text the user pasted into the tab. */
+  sendClipboard(text: string): Promise<void> {
+    return this.queueClipboard(async () => this.pushClipboard(text));
+  }
+
+  private queueClipboard(op: () => Promise<void>): Promise<void> {
+    this.live();
+    this.clipboardQueue = this.clipboardQueue
+      .then(op)
+      .catch((err) => console.error(`[VNC] Session ${this.id} clipboard sync failed:`, err));
+    return this.clipboardQueue;
+  }
+
+  private pushClipboard(text: string): void {
+    if (!text || text === this.lastClipboard || !this.isConnected || !this._connection) return;
+    this.lastClipboard = text;
+    this._connection.client.updateClipboard(text);
+  }
+
+  private serverClipboard(text: string): void {
+    if (text === this.lastClipboard) return;
+    this.lastClipboard = text;
+    void this.queueClipboard(() => clipboardCall(async () => clipboard.writeText(text)));
+    this.liveWindow()?.webContents.send('vnc:clipboard', { sessionId: this.id });
+  }
 }
 
 // ── Session Manager ───────────────────────────────────────────────────
@@ -198,11 +286,8 @@ export class VncSession {
 export class VncSessionManager implements EndsSessions {
   private _sessions: Map<string, VncSession> = new Map();
   private readonly ends = new SessionEnds();
-  private _bridgeManager = new VncWsBridgeManager();
 
-  get bridgeManager(): VncWsBridgeManager {
-    return this._bridgeManager;
-  }
+  constructor(private readonly getWindow: () => VncWindow | null = () => null) {}
 
   get(id: string): VncSession | undefined {
     return this._sessions.get(id);
@@ -218,7 +303,7 @@ export class VncSessionManager implements EndsSessions {
     if (this._sessions.has(id)) {
       throw new Error(`VNC session already exists: ${id}`);
     }
-    const session: VncSession = new VncSession(id, config, () => this.ended(id, session));
+    const session: VncSession = new VncSession(id, config, this.getWindow, () => this.ended(id, session));
     this._sessions.set(id, session);
     return session;
   }
@@ -234,10 +319,10 @@ export class VncSessionManager implements EndsSessions {
   }
 
   /** A session whose login fails is dropped, so its id can be opened again. */
-  async connect(id: string): Promise<{ wsUrl: string }> {
+  async connect(id: string): Promise<void> {
     const session = this.getOrThrow(id);
     try {
-      return await session.connect(this._bridgeManager);
+      await session.connect();
     } catch (err) {
       if (this._sessions.get(id) === session) this._sessions.delete(id);
       throw err;
@@ -247,7 +332,7 @@ export class VncSessionManager implements EndsSessions {
   disconnect(id: string): void {
     const session = this._sessions.get(id);
     if (session) {
-      session.disconnect(this._bridgeManager);
+      session.disconnect();
       this.ended(id, session);
       this._sessions.delete(id);
     }
@@ -257,7 +342,6 @@ export class VncSessionManager implements EndsSessions {
     for (const [id] of this._sessions) {
       this.disconnect(id);
     }
-    this._bridgeManager.destroyAll();
   }
 
   list(): VncSessionInfo[] {
