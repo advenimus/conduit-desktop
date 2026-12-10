@@ -45,7 +45,7 @@ export const modes = {
 
     await sendOnly(ctx, d, 'Note that web-01 is patched.');
     await waitForCard(ctx, d);
-    await answer(ctx, d, 'Once');
+    await answer(ctx, d, 'Allow once');
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 2 && !(await chatState(d))?.card, { label: 'reply 2' });
     await quiet(ctx, d, 'Look at web-01 again.', 3);
 

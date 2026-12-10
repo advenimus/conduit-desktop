@@ -146,13 +146,13 @@ describe('the reply as chat events', () => {
     expect(events.at(-1)).toEqual({ type: 'tool_result', id: 'toolu_2', output: '{"width":1024}', isError: false, images: [{ kind: 'image', mediaType: 'image/jpeg', data: 'AAAA' }] });
   });
 
-  it('ends a turn that failed with the reason', async () => {
+  it('ends a turn that failed in plain words, with the reason kept as detail', async () => {
     const fake = fakeQuery();
     const { chat, events } = chatWith(fake);
     await chat.send('hi');
     fake.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['Prompt is too long'], session_id: 's-1' });
     await settle();
-    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Prompt is too long' });
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: 'Prompt is too long' });
   });
 });
 
@@ -198,7 +198,7 @@ describe("the chat's start and end", () => {
     await chat.send('hi');
     fake.finish(new Error('Claude Code process terminated by signal SIGKILL'));
     await settle();
-    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Claude stopped: Claude Code process terminated by signal SIGKILL' });
+    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Claude stopped working on this chat.', detail: 'Claude Code process terminated by signal SIGKILL' });
     expect(released).toEqual(['token-1']);
     expect(chat.running).toBe(false);
     await expect(chat.send('again')).rejects.toThrow(/ended/);
@@ -213,8 +213,8 @@ describe("the chat's start and end", () => {
     fake.finish(new Error('Claude Code returned an error result: Prompt is too long'));
     await settle();
     expect(events.slice(-2)).toEqual([
-      { type: 'turn_ended', outcome: 'error', message: 'Prompt is too long' },
-      { type: 'ended', message: 'Claude stopped. Start a new chat to go on.' },
+      { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: 'Prompt is too long' },
+      { type: 'ended' },
     ]);
   });
 

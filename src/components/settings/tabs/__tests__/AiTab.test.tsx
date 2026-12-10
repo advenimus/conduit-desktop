@@ -6,6 +6,34 @@ import { useAiStore } from "../../../../stores/aiStore";
 vi.mock("../../../../lib/electron", () => ({ invoke: vi.fn(async () => null) }));
 
 describe("AiTab", () => {
+  it("leads with the providers on this computer, and says what the default engine is for", () => {
+    useAiStore.setState({ engineAvailability: {} as never, checkEngineAvailability: async () => {} });
+    render(<AiTab settings={{ default_engine: "claude-code", cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
+    const providers = screen.getByText("Providers on this computer");
+    const engine = screen.getByText("Default Engine");
+    expect(providers.compareDocumentPosition(engine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/Used when you open the AI panel\. A chat keeps the provider it started with/)).toBeTruthy();
+    expect(screen.queryByText(/switch anytime in the chat header/)).toBeNull();
+  });
+
+  it("groups the tab under Chats, External agents and AI panel headings, with the providers first", () => {
+    useAiStore.setState({ engineAvailability: {} as never, checkEngineAvailability: async () => {} });
+    render(<AiTab settings={{ default_engine: "claude-code", cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
+    expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Chats", "External agents", "AI panel"]);
+    const order = ["Providers on this computer", "Chats", "Delete old chats", "External agents", "Allow external agents", "AI panel", "Default Engine", "Terminal Font Size"].map((t) => screen.getByText(t));
+    order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+  });
+
+  it("names the approval mode for what it governs, lists the three modes, and says it applies to terminal chats only while outside programs are off", () => {
+    useAiStore.setState({ engineAvailability: {} as never, checkEngineAvailability: async () => {} });
+    const { rerender } = render(<AiTab settings={{ default_engine: "claude-code", cli_font_size: 14, allow_external_agents: false } as never} setSettings={() => {}} onClose={() => {}} />);
+    expect(screen.getByText("Approval mode for terminal chats and outside programs")).toBeTruthy();
+    expect(screen.getByText("Ask for changes: looking is free, changes need your OK.")).toBeTruthy();
+    expect(screen.getByText("Outside programs are turned off, so this mode applies to terminal chats only.")).toBeTruthy();
+    rerender(<AiTab settings={{ default_engine: "claude-code", cli_font_size: 14, allow_external_agents: true } as never} setSettings={() => {}} onClose={() => {}} />);
+    expect(screen.queryByText(/Outside programs are turned off/)).toBeNull();
+  });
+
   it("shows no MCP tool call counter or limit", () => {
     useAiStore.setState({
       tierCapabilities: { mcp_enabled: true, mcp_daily_quota: -1 } as never,
@@ -28,13 +56,13 @@ describe("AiTab", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(
       screen.getByText(
-        "While on, any program running as you on this computer can use Conduit's tools under the external agent approval mode.",
+        "While on, any program running as you on this computer can use Conduit's tools, under the approval mode below.",
         { exact: false },
       ),
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Terminal chats work with this off, because Conduit starts them itself. Their actions still follow the external agent approval mode.",
+        "Terminal chats do not need this on.",
         { exact: false },
       ),
     ).toBeTruthy();

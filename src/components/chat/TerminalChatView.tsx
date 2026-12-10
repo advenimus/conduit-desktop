@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangleIcon } from "../../lib/icons";
 import { invoke } from "../../lib/electron";
-import { Button, IconSlot, Spinner } from "../ui";
+import { Button, Callout, IconSlot, Spinner } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import TerminalView from "../sessions/TerminalView";
 import { useAgentTerminal } from "../ai/useAgentTerminal";
@@ -52,7 +52,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
 
   return (
     <div data-cv-chat="" data-cv-terminal-chat={paneId} hidden={hidden} className="flex h-full w-full min-w-0 flex-col bg-editor">
-      <div data-cv-chat-header="" className="flex min-h-11 shrink-0 items-center gap-2 border-b border-divider px-4 py-1.5">
+      <div data-cv-chat-header="" className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-divider px-4 py-1.5">
         <IconSlot icon="terminal" size={16} className="text-ink-muted" />
         <h1 className="text-body font-semibold text-ink">Terminal chat</h1>
         <span
@@ -68,18 +68,19 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
           Open as a normal chat
         </Button>
       </div>
-      <div data-cv-terminal-chat-strip="" className="shrink-0 space-y-1 border-b border-divider px-4 py-2 text-meta text-ink-muted">
-        <ul aria-label="What a terminal chat lacks" className="flex flex-wrap gap-x-4 gap-y-1">
-          {lacks(name).map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-        {mode && (
-          <p>
-            Works with "Allow external agents" off. Its actions follow the external agent approval mode: {mode}.
-          </p>
-        )}
-      </div>
+      <Callout data-cv-terminal-chat-strip="" tone="info" size="sm" className="mx-4 my-2 shrink-0">
+        <details className="group">
+          <summary className="cursor-pointer list-none">
+            {mode ? `Works with "Allow external agents" off. Its actions follow the external agent approval mode: ${mode}.` : `${name} runs in its own terminal.`}{" "}
+            <span className="whitespace-nowrap text-link hover:underline group-open:hidden">What is different?</span>
+          </summary>
+          <ul aria-label="What a terminal chat lacks" className="mt-1.5 list-disc space-y-0.5 pl-4">
+            {lacks(name).map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </details>
+      </Callout>
       <div className="min-h-0 flex-1 bg-editor">
         {loading && (
           <div className="flex h-full items-center justify-center gap-2 text-label text-ink-muted">

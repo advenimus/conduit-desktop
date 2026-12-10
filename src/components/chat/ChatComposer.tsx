@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "../ui";
+import { splitDetails } from "../../lib/errorDetail";
+import ErrorDetails from "./ErrorDetails";
+import WithCode from "./WithCode";
 
 interface Props {
   placeholder: string;
@@ -9,13 +12,15 @@ interface Props {
   /** What the box says once the chat ended. */
   endedText?: string;
   error: string | null;
+  /** Why Send is off before the user has tried, for example no Claude Code on this computer. */
+  blockedReason?: string | null;
   /** Sends the text; resolves false when it failed, so the text stays in the box. */
   onSend: (text: string) => Promise<boolean>;
   /** Text put back in the box, for example after a rewind; each new `key` replaces what is there. */
   refill?: { text: string; key: number } | null;
 }
 
-export default function ChatComposer({ placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, onSend, refill }: Props) {
+export default function ChatComposer({ placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, refill }: Props) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   // Only a new key puts text back, so the same refill never overwrites what the user typed since.
@@ -26,7 +31,8 @@ export default function ChatComposer({ placeholder, busy, ended, endedText = "Th
     setText(refill.text);
     input.current?.focus();
   }, [refill]);
-  const canSend = text.trim() !== "" && !busy && !ended;
+  const failure = error ? splitDetails(error) : null;
+  const canSend = text.trim() !== "" && !busy && !ended && blockedReason === null;
 
   const send = async () => {
     if (!canSend) return;
@@ -38,10 +44,13 @@ export default function ChatComposer({ placeholder, busy, ended, endedText = "Th
   return (
     <div data-cv-chat-composer="" className="shrink-0 px-6 pb-4">
       <div className="mx-auto max-w-[712px]">
-        {error && (
-          <p role="alert" className="mb-2 text-label text-danger">
-            {error}
-          </p>
+        {failure && (
+          <div className="mb-2">
+            <p role="alert" className="text-label text-danger">
+              <WithCode text={failure.text} />
+            </p>
+            {failure.detail && <ErrorDetails detail={failure.detail} />}
+          </div>
         )}
         <div className="rounded-lg border border-input-border bg-input focus-within:border-accent">
           <textarea
@@ -63,7 +72,7 @@ export default function ChatComposer({ placeholder, busy, ended, endedText = "Th
           <div className="flex items-center gap-2 px-2 pb-1.5 pl-3">
             <span className="text-meta text-ink-faint">Enter to send, Shift+Enter for a new line</span>
             <span className="flex-1" />
-            <IconButton icon="arrowUp" label="Send" onClick={() => void send()} disabled={!canSend} />
+            <IconButton icon="arrowUp" label="Send" onClick={() => void send()} disabled={!canSend} disabledReason={blockedReason ?? undefined} />
           </div>
         </div>
       </div>

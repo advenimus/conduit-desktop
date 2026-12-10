@@ -8,6 +8,8 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(
 vi.mock("../../common/Toast", () => ({ toast }));
 
 import ChatList from "../ChatList";
+import ChatListDialogs from "../ChatListDialogs";
+import { useChatListUiStore } from "../../../stores/chatListUiStore";
 import { useChatListStore } from "../../../stores/chatListStore";
 import { useChatStore } from "../../../stores/chatStore";
 import { useTerminalChatStore } from "../../../stores/terminalChatStore";
@@ -52,6 +54,7 @@ beforeEach(() => {
   Object.values(toast).forEach((fn) => fn.mockReset());
   useChatStore.setState(initialChat, true);
   useChatListStore.setState(initialList, true);
+  useChatListUiStore.setState({ dialog: null, showScheduled: false, showArchived: false });
   useTerminalChatStore.setState({ chats: [], openId: null });
   useVaultStore.setState({ isUnlocked: true });
   useSessionStore.getState().clearAll();
@@ -68,7 +71,7 @@ const groups = () =>
 const row = (title: string) => screen.getByText(title).closest<HTMLElement>("[data-cv-chat-entry]")!;
 
 async function shown() {
-  render(<ChatList />);
+  render(<><ChatList /><ChatListDialogs /></>);
   await waitFor(() => expect(document.querySelectorAll("[data-cv-chat-row]").length).toBeGreaterThan(0));
 }
 
@@ -157,6 +160,16 @@ describe("the chat list", () => {
     expect(invoke).toHaveBeenCalledWith("chat_mark", { chatId: PRINTER, name: "Harbor printer move" });
   });
 
+  it("lists everything it can do in More, as the hover buttons do", async () => {
+    await shown();
+    fireEvent.click(within(row("Move the printer share")).getByRole("button", { name: "More" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Pin", "Archive", "Rename", "Delete"]);
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Pin" })));
+    expect(invoke).toHaveBeenCalledWith("chat_mark", { chatId: PRINTER, pinned: true });
+    fireEvent.click(within(row("Renew the clinic certificate")).getByRole("button", { name: "More" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Unpin", "Archive", "Rename", "Delete"]);
+  });
+
   it("deletes a chat after a confirm that says the provider's own history is kept", async () => {
     useChatStore.setState({ chatId: PRINTER });
     await shown();
@@ -191,6 +204,21 @@ describe("the chat list", () => {
     expect(await screen.findByText("No chats match")).toBeInTheDocument();
   });
 
+  it("shows where a word matched, in bold, when the title does not hold it", async () => {
+    invoke.mockImplementation(async (channel: string, args?: Record<string, unknown>) => {
+      if (channel === "chat_list") return { status: "saved", damaged: 0, chats: saved };
+      if (channel === "chat_search") return { chatIds: [PRINTER, BACKUPS], snippets: { [PRINTER]: "…the toner is low and the Printer needs paper" } };
+      return args === undefined ? undefined : undefined;
+    });
+    await shown();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "printer" } });
+    await waitFor(() => expect(document.querySelector("[data-cv-chat-row] strong")).not.toBeNull());
+    const printer = row("Move the printer share");
+    expect(printer.textContent).toContain("the toner is low and the Printer needs paper");
+    expect([...printer.querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["Printer"]);
+    expect(row("Check the nightly backups").querySelector("strong")).toBeNull();
+  });
+
   it("looks again when a chat takes a message or ends a reply", async () => {
     await shown();
     const lists = () => invoke.mock.calls.filter(([c]) => c === "chat_list").length;
@@ -203,7 +231,7 @@ describe("the chat list", () => {
 
   it("says there are no chats yet", async () => {
     saved = [];
-    render(<ChatList />);
+    render(<><ChatList /><ChatListDialogs /></>);
     expect(await screen.findByText("No chats yet")).toBeInTheDocument();
   });
 });

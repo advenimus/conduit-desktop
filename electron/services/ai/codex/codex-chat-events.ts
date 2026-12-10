@@ -1,7 +1,7 @@
 // What a Codex chat shows for each notification Codex sends about its thread, in the chat events
 // shared by Claude and Codex chats.
 
-import { providerHelp } from '../providers/provider-help.js';
+import { signedOutChatMessage } from '../providers/provider-help.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import { withImages } from '../../chats/chat-images.js';
 
@@ -34,11 +34,11 @@ function turnEnded(turn: Params | null): ChatEvent {
     return {
       type: 'turn_ended',
       outcome: 'error',
-      message: `Codex is not signed in, or its sign-in has ended. ${providerHelp('codex', 'tested', { state: 'signed-out' })?.replace(/\.$/, '')}, then send the message again.`,
+      message: signedOutChatMessage('codex'),
     };
   }
   const why = text(error?.message);
-  return { type: 'turn_ended', outcome: 'error', message: why ? `Codex could not finish the reply: ${why}` : 'Codex could not finish the reply.' };
+  return { type: 'turn_ended', outcome: 'error', message: 'Codex could not finish this reply.', ...(why ? { detail: why } : {}) };
 }
 
 /** The chat events for one notification on the chat's thread; [] when the chat shows nothing for it. */

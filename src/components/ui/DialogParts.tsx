@@ -86,7 +86,9 @@ export function DialogHeader({ title, subtitle, description, icon, tone, hideClo
         </div>
       )}
       {children}
-      {!noClose && ctx?.onClose && <IconButton icon="close" label="Close" onClick={ctx.onClose} />}
+      {!noClose && ctx?.onClose && (
+        <IconButton icon="close" label="Close" onClick={ctx.onClose} className={shownSubtitle == null && shownDescription == null ? undefined : "-mt-1 self-start"} />
+      )}
     </div>
   );
 }

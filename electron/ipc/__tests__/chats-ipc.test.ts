@@ -405,7 +405,7 @@ describe('the chat list over IPC', () => {
     const { ipc, saved } = setup();
     await savedChat(saved, OLDER, 'check the backups');
     await savedChat(saved, NEWER, 'move the printer');
-    expect(await ipc.invoke('chat_search', { query: 'printer' })).toEqual({ chatIds: [NEWER] });
+    expect(await ipc.invoke('chat_search', { query: 'printer' })).toMatchObject({ chatIds: [NEWER] });
     await expect(ipc.invoke('chat_search', { query: 7 })).rejects.toThrow(/search/);
   });
 

@@ -39,7 +39,7 @@ beforeEach(() => {
 });
 
 describe("ApprovalDialog", () => {
-  it("shows who asks for what, in which vault and why, and sends Once", async () => {
+  it("shows who asks for what, in which vault and why, and sends Allow once", async () => {
     render(<ApprovalDialog />);
     ask();
     expect(screen.getByText("Claude Code")).toBeInTheDocument();
@@ -51,17 +51,27 @@ describe("ApprovalDialog", () => {
     await waitFor(() => expect(screen.queryByText("Local admin on web-01")).not.toBeInTheDocument());
   });
 
-  it("offers only Once or Deny on an always-ask question", () => {
+  it("offers only Allow once or Deny on an always-ask question", () => {
     render(<ApprovalDialog />);
     ask();
     const buttons = screen.getAllByRole("button").map((b) => b.textContent);
-    expect(buttons).toEqual(["Deny", "Allow once"]);
+    expect(buttons).toEqual(["Allow once", "Deny"]);
   });
 
-  it("offers This asset in this chat on a normal question", async () => {
+  it("leads with Allow once on a normal question and with Deny on an always-ask one, as the chat card does", () => {
+    render(<ApprovalDialog />);
+    ask({ ...REVEAL, kind: "normal" });
+    const primary = () => screen.getAllByRole("button").filter((b) => b.className.includes("bg-btn-primary")).map((b) => b.textContent);
+    expect(primary()).toEqual(["Allow once"]);
+    act(() => listeners.get(QUESTION_ANSWERED_EVENT)!({ payload: { request_id: "r1" } }));
+    ask();
+    expect(primary()).toEqual(["Deny"]);
+  });
+
+  it("offers This asset on a normal question", async () => {
     render(<ApprovalDialog />);
     ask({ ...REVEAL, kind: "normal", choices: ["once", "asset_in_chat", "deny"] });
-    fireEvent.click(screen.getByRole("button", { name: "This asset in this chat" }));
+    fireEvent.click(screen.getByRole("button", { name: "This asset" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "r1", choice: "asset_in_chat" }));
   });
 
@@ -111,7 +121,7 @@ describe("ApprovalDialog", () => {
       expect(screen.getByText("Local Shell")).toBeInTheDocument();
       expect(screen.getByText("Work")).toBeInTheDocument();
       expect(screen.getByText(/could read what is typed/i)).toBeInTheDocument();
-      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Deny", "Allow once"]);
+      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
     });
 
     it("shows the address of a new connection or a web page", () => {
@@ -139,7 +149,7 @@ describe("ApprovalDialog", () => {
       detail: { type: "tool_call", tool: "terminal_execute", tool_class: "act", target: "SSH web-01", summary: "systemctl restart nginx" },
     };
 
-    it("names the agent, the tool, what it acts on, the vault and what it would do, with Once or Deny", async () => {
+    it("names the agent, the tool, what it acts on, the vault and what it would do, with Allow once or Deny", async () => {
       render(<ApprovalDialog />);
       ask(TOOL_CALL);
       expect(screen.getByText("Allow an external agent's action?")).toBeInTheDocument();
@@ -149,7 +159,7 @@ describe("ApprovalDialog", () => {
       expect(screen.getByText("Work")).toBeInTheDocument();
       expect(screen.getByText("systemctl restart nginx")).toBeInTheDocument();
       expect(screen.getByText(/The external agent approval mode asks before this action/)).toBeInTheDocument();
-      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Deny", "Allow once"]);
+      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
       fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
       await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "x1", choice: "once" }));
     });

@@ -193,7 +193,7 @@ async function terminalChatGated(ctx) {
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.clickText(device, 'Start in a terminal instead', { exact: true });
   const sessionId = await ctx.ui.waitFor(() => terminalSession(device), { label: 'the terminal chat runs its program' });
-  const strip = await device.page.evaluate((css) => document.querySelector(`${css} [data-cv-terminal-chat-strip]`)?.innerText ?? '', TERMINAL_CHAT);
+  const strip = await device.page.evaluate((css) => document.querySelector(`${css} [data-cv-terminal-chat-strip]`)?.textContent ?? '', TERMINAL_CHAT);
   ctx.check(strip.includes('No rewind') && strip.includes('No session cards'), `the strip lists what a terminal chat lacks: ${JSON.stringify(strip)}`);
   ctx.check(strip.includes('Works with "Allow external agents" off. Its actions follow the external agent approval mode: Ask for changes.'), 'the strip says it works with the switch off, under the external agent approval mode');
 

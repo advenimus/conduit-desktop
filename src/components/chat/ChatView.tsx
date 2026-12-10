@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { Button, EmptyState, IconButton, IconSlot, SegmentedControl, Select, Spinner, type SegmentOption } from "../ui";
+import { Button, EmptyState, IconButton, IconSlot, Select, Spinner, type SegmentOption } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
-import { useChatListStore } from "../../stores/chatListStore";
 import type { ApprovalMode, ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
@@ -18,6 +17,12 @@ import ChatWaitingBar from "./ChatWaitingBar";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
 import ChatReachChips from "./ChatReachChips";
+import ChatStartView from "./ChatStartView";
+import { providerBlock } from "./ProviderNotice";
+import { RenameChatDialog } from "../chat-list/ChatDialogs";
+import { useChatListStore } from "../../stores/chatListStore";
+import { providerStatus, useProviderStatusStore } from "../../stores/providerStatusStore";
+import { chatName } from "../../lib/chatName";
 import type { PausedVault, VaultReach } from "../../lib/chatEvents";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -69,12 +74,14 @@ function Status({ transcript, open, busy, needsYou, paused }: { transcript: Chat
 
 interface HeaderProps {
   transcript: ChatTranscript;
-  chatId: string | null;
   open: boolean;
+  /** The chat's name: the user's own, else its first message; "New chat" before one starts. */
+  title: string;
   busy: boolean;
   needsYou: boolean;
   paused: boolean;
   onNewChat: () => void;
+  onRename: () => void;
   onChooseProvider: (provider: ChatProvider) => void;
   onChooseModel: (model: string | null) => void;
   onChooseMode: (mode: ApprovalMode) => void;
@@ -82,56 +89,80 @@ interface HeaderProps {
   onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-function Header({ transcript, chatId, open, busy, needsYou, paused, onNewChat, onChooseProvider, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
+/** Under about 800px the settings drop to a second row (the @[50rem] classes), so no control is pushed past the pane's edge. */
+function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, onRename, onChooseProvider, onChooseModel, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
   const name = PROVIDER_NAMES[transcript.provider];
-  // The name the chat list gives it, so one chat has one name; the list has none until the first message.
-  const title = useChatListStore((s) => (chatId === null ? null : s.items.find((c) => c.chatId === chatId)?.title ?? null));
   const other = OTHER_PROVIDER[transcript.provider];
   return (
-    <div data-cv-chat-header="" className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-divider px-4 py-1.5">
-      <h1 className="min-w-0 max-w-[40%] truncate text-body font-semibold text-ink" title={open && title ? title : undefined}>{open ? title ?? "Chat" : "New chat"}</h1>
-      <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
-      {open ? (
-        <span
-          data-cv-chat-provider=""
-          title={`Start a new chat to use ${PROVIDER_NAMES[other]}`}
-          className="flex h-6 items-center gap-1.5 rounded border border-card-border px-2 text-label text-ink-secondary"
-        >
-          <EngineLogo type={ENGINE_TYPES[transcript.provider]} size={13} />
-          {name}
-        </span>
-      ) : (
-        <Select
-          data-cv-chat-provider-select=""
-          aria-label="Provider"
-          wrapperClassName="w-fit! min-w-24 max-w-48 shrink-0"
-          className="h-6 text-label"
-          value={transcript.provider}
-          onChange={(e) => onChooseProvider(e.target.value as ChatProvider)}
-        >
-          {PROVIDER_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </Select>
-      )}
-      <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
-      <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
-      <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={onChooseReach} />
-      {transcript.signIn && <span data-cv-chat-sign-in="" className="truncate text-meta text-ink-faint">Signed in with {transcript.signIn}</span>}
-      <span className="flex-1" />
-      {open && transcript.messages.length > 0 && (
-        <IconButton
-          data-cv-chat-continue-in={other}
-          icon="arrowsExchange"
-          label={`Continue in ${PROVIDER_NAMES[other]}`}
-          onClick={() => onContinueIn(other)}
-          disabled={busy}
-          disabledReason="Wait for the reply to finish"
-        />
-      )}
-      <IconButton icon="plus" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
+    <div data-cv-chat-header="" className="@container shrink-0 border-b border-divider">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-1.5">
+        <div className="order-1 flex min-w-0 flex-1 basis-0 items-center gap-2 @[50rem]:max-w-[16rem] @[50rem]:flex-none @[50rem]:basis-auto">
+          <h1 className="min-w-0 text-body font-semibold text-ink">
+            {open ? (
+              <button
+                type="button"
+                data-cv-chat-title=""
+                title="Rename this chat"
+                onClick={onRename}
+                className="block max-w-full truncate rounded text-left hover:text-accent"
+              >
+                {title}
+              </button>
+            ) : (
+              <span className="block truncate">{title}</span>
+            )}
+          </h1>
+          <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
+        </div>
+        <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-2 @[50rem]:order-2 @[50rem]:w-auto @[50rem]:flex-1">
+          {open ? (
+            <span
+              data-cv-chat-provider=""
+              title={transcript.signIn ? `Signed in with ${transcript.signIn}. Start a new chat to use ${PROVIDER_NAMES[other]}` : `Start a new chat to use ${PROVIDER_NAMES[other]}`}
+              className="flex h-6 shrink-0 items-center gap-1.5 rounded border border-card-border px-2 text-label text-ink-secondary"
+            >
+              <EngineLogo type={ENGINE_TYPES[transcript.provider]} size={13} />
+              {name}
+            </span>
+          ) : (
+            <Select
+              data-cv-chat-provider-select=""
+              aria-label="Provider"
+              wrapperClassName="w-fit! max-w-48"
+              className="h-6 text-label"
+              value={transcript.provider}
+              onChange={(e) => onChooseProvider(e.target.value as ChatProvider)}
+            >
+              {PROVIDER_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          )}
+          <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
+          <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
+          <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={onChooseReach} />
+          {transcript.signIn && (
+            <span data-cv-chat-sign-in="" className="hidden shrink-0 whitespace-nowrap text-meta text-ink-faint @[64rem]:inline">
+              Signed in with {transcript.signIn}
+            </span>
+          )}
+        </div>
+        <div className="order-2 ml-auto flex shrink-0 items-center @[50rem]:order-3 @[50rem]:ml-0">
+          {open && transcript.messages.length > 0 && (
+            <IconButton
+              data-cv-chat-continue-in={other}
+              icon="arrowsExchange"
+              label={`Continue in ${PROVIDER_NAMES[other]}`}
+              onClick={() => onContinueIn(other)}
+              disabled={busy}
+              disabledReason="Wait for the reply to finish"
+            />
+          )}
+          <IconButton icon="plus" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -180,14 +211,38 @@ export default function ChatView() {
   // A terminal chat is refused for the same version, so it is not offered then.
   const versionRefused = sendError !== null && isVersionRefusal(sendError);
 
+  const installs = useProviderStatusStore((s) => s.statuses);
+  const checkingInstalls = useProviderStatusStore((s) => s.checking);
+  const checkInstalls = useProviderStatusStore((s) => s.check);
+  const fillDraft = useChatStore((s) => s.fillDraft);
+  const providerCarried = useChatStore((s) => s.providerCarried);
+  const listedTitle = useChatListStore((s) => s.items.find((i) => i.chatId === chatId)?.title ?? null);
+  const [renaming, setRenamingChat] = useState(false);
+
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0 && questions.length === 0;
+  const isNew = chatId === null;
+  useEffect(() => {
+    if (isNew && empty) void checkInstalls();
+  }, [isNew, empty, transcript.provider, checkInstalls]);
+  const blocked = isNew ? providerBlock(transcript.provider, providerStatus(installs, transcript.provider)) : null;
+  const firstMessage = transcript.messages.find((m) => m.role === "user");
+  const title = isNew ? "New chat" : listedTitle ?? (firstMessage?.role === "user" ? chatName(transcript.provider, firstMessage.text) : "Chat");
+  const renameChat = (next: string) => {
+    setRenamingChat(false);
+    if (chatId === null || next === title) return;
+    useChatListStore.getState().mark(chatId, { name: next }).catch((err) => toast.error("Could not rename the chat", err instanceof Error ? err.message : String(err)));
+  };
   const busy = pending !== null || transcript.running;
   const canContinue = chatId !== null && transcript.ended && transcript.continuable && paused === null;
   const carryOn = (text?: string) => {
     setContinuing(true);
     return continueChat(text).finally(() => setContinuing(false));
   };
+  // The banner says why the chat paused, so the note the pause left in the transcript waits until it is gone.
+  const lastMessage = transcript.messages[transcript.messages.length - 1];
+  const shownTranscript: ChatTranscript =
+    paused?.lock && lastMessage?.role === "note" && lastMessage.tone === "info" ? { ...transcript, messages: transcript.messages.slice(0, -1) } : transcript;
   const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; a saved one that ended is read only.
   const actions: ChatRewindActions | undefined =
@@ -203,12 +258,13 @@ export default function ChatView() {
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
         transcript={transcript}
-        chatId={chatId}
         open={chatId !== null}
+        title={title}
         busy={busy}
         needsYou={questions.length > 0}
         paused={paused !== null}
         onNewChat={() => void newChat()}
+        onRename={() => setRenamingChat(true)}
         onChooseProvider={chooseProvider}
         onChooseModel={(model) => void chooseModel(model)}
         onChooseMode={(mode) => void chooseMode(mode)}
@@ -219,33 +275,23 @@ export default function ChatView() {
       <SavedChatsNotice />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
-          <EmptyState
-            icon="messageChatbot"
-            title={`Chat with ${name}`}
-            description={`${name} runs on your own install and can use only Conduit's tools.`}
-            className="h-full justify-center px-6"
-            action={
-              chatId === null && (
-                <>
-                  <SegmentedControl
-                    data-cv-chat-provider-choice=""
-                    aria-label="Provider"
-                    className="mt-2"
-                    options={PROVIDER_OPTIONS}
-                    value={transcript.provider}
-                    onChange={chooseProvider}
-                  />
-                  {!versionRefused && (
-                    <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={startInTerminal}>
-                      Start in a terminal instead
-                    </Button>
-                  )}
-                </>
-              )
-            }
-          />
+          isNew ? (
+            <ChatStartView
+              provider={transcript.provider}
+              carried={providerCarried}
+              status={providerStatus(installs, transcript.provider)}
+              checking={checkingInstalls}
+              canStartTerminal={!versionRefused}
+              onCheckAgain={() => void checkInstalls()}
+              onChooseProvider={chooseProvider}
+              onExample={fillDraft}
+              onStartTerminal={startInTerminal}
+            />
+          ) : (
+            <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
+          )
         ) : (
-          <ChatMessages transcript={transcript} pending={pending} footer={cards} actions={actions} />
+          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
@@ -280,9 +326,11 @@ export default function ChatView() {
         ended={transcript.ended && paused === null}
         endedText={canContinue ? "Continue the chat to send a message." : undefined}
         error={sendError}
+        blockedReason={blocked?.title ?? null}
         onSend={(text) => (paused ? carryOn(text) : send(text))}
         refill={refill}
       />
+      {renaming && chatId !== null && <RenameChatDialog entry={{ title }} onRename={renameChat} onCancel={() => setRenamingChat(false)} />}
       {rewinding && <RewindDialog messageId={rewinding.messageId} text={rewinding.text} onClose={() => setRewinding(null)} />}
     </div>
   );

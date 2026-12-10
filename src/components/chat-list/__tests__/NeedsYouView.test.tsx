@@ -128,14 +128,27 @@ describe("the Needs you view", () => {
     expect(within(itemFor("q-outside")).getByText("some program (self-declared)")).toBeInTheDocument();
   });
 
-  it("answers a normal question with Once, and the answer anywhere takes it off the list", async () => {
+  it("leads each item with the question and keeps the chat's name as a small line under it", async () => {
+    pending = [RUN];
+    await shown();
+    await waitFor(() => expect(needsTab()).toHaveTextContent("Needs you1"));
+    fireEvent.click(needsTab());
+    const item = itemFor("q-run");
+    const question = within(item).getByText("Run a command on web-01?");
+    const chat = within(item).getByText("Check the disks");
+    expect(question.className).toContain("font-semibold");
+    expect(chat.className).not.toContain("font-semibold");
+    expect(question.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("answers a normal question with Allow once, and the answer anywhere takes it off the list", async () => {
     pending = [RUN];
     await shown();
     await waitFor(() => expect(needsTab()).toHaveTextContent("Needs you1"));
     fireEvent.click(needsTab());
     const run = within(itemFor("q-run"));
-    expect(run.getAllByRole("button").map((b) => b.textContent)).toEqual(["Open", "Once", "Deny"]);
-    await act(async () => fireEvent.click(run.getByRole("button", { name: "Once" })));
+    expect(run.getAllByRole("button").map((b) => b.textContent)).toEqual(["Open", "Allow once", "Deny"]);
+    await act(async () => fireEvent.click(run.getByRole("button", { name: "Allow once" })));
     expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q-run", choice: "once" });
     answered("q-run");
     expect(waiting()).toEqual([]);
@@ -159,7 +172,7 @@ describe("the Needs you view", () => {
     invoke.mockImplementationOnce(async () => {
       throw new Error("This question was already answered");
     });
-    await act(async () => fireEvent.click(within(itemFor("q-run")).getByRole("button", { name: "Once" })));
+    await act(async () => fireEvent.click(within(itemFor("q-run")).getByRole("button", { name: "Allow once" })));
     expect(within(itemFor("q-run")).getByText("This question was already answered")).toBeInTheDocument();
   });
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Callout, Dialog, FormField, Select, TextInput, Textarea } from "../ui";
 import ChatReachPicker from "../chat/ChatReachPicker";
 import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
@@ -76,6 +76,18 @@ function formOf(d: Draft, model: string | null): ScheduledChatForm {
   };
 }
 
+interface Problems {
+  name?: string;
+  instructions?: string;
+}
+
+function problemsOf(d: Draft): Problems {
+  return {
+    ...(d.name.trim() === "" ? { name: "Name the scheduled chat." } : {}),
+    ...(d.instructions.trim() === "" ? { instructions: "Say what the scheduled chat should do." } : {}),
+  };
+}
+
 function WhenFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft>) => void }) {
   return (
     <div className="flex gap-2">
@@ -131,10 +143,20 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
 }) {
   const [draft, setDraft] = useState(() => draftOf(chat));
   const [error, setError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
-  const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
+  const nameBox = useRef<HTMLInputElement>(null);
+  const instructionsBox = useRef<HTMLTextAreaElement>(null);
+  const set = (change: Partial<Draft>) => {
+    setDraft((d) => ({ ...d, ...change }));
+    setProblems((p) => ({ ...p, ...(change.name !== undefined ? { name: undefined } : {}), ...(change.instructions !== undefined ? { instructions: undefined } : {}) }));
+  };
 
   const save = async () => {
+    const found = problemsOf(draft);
+    setProblems(found);
+    if (found.name) return void nameBox.current?.focus();
+    if (found.instructions) return void instructionsBox.current?.focus();
     setSaving(true);
     setError(null);
     try {
@@ -171,11 +193,11 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
       }
     >
       <div className="flex flex-col gap-3">
-        <FormField label="Name">
-          <TextInput aria-label="Name" value={draft.name} maxLength={NAME_MAX} autoFocus onChange={(e) => set({ name: e.target.value })} />
+        <FormField label="Name" required error={problems.name}>
+          <TextInput ref={nameBox} aria-label="Name" aria-required value={draft.name} maxLength={NAME_MAX} autoFocus onChange={(e) => set({ name: e.target.value })} />
         </FormField>
-        <FormField label="Instructions" description="Sent to the agent as the first message of each run.">
-          <Textarea aria-label="Instructions" rows={4} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
+        <FormField label="Instructions" required description="Sent to the agent as the first message of each run." error={problems.instructions}>
+          <Textarea ref={instructionsBox} aria-label="Instructions" aria-required rows={4} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
         </FormField>
         <WhenFields draft={draft} set={set} />
         <div className="flex gap-2">
@@ -200,7 +222,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
         </div>
         <div>
           <span className="mb-1 block text-label font-semibold text-ink-secondary">Can reach</span>
-          <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} />
+          <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} className="w-full" />
         </div>
         {error && <Callout tone="danger">{error}</Callout>}
       </div>

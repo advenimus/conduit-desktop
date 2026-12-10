@@ -58,10 +58,10 @@ describe("a question from the chat's agent", () => {
     expect(screen.getByText("Needs you")).toBeInTheDocument();
   });
 
-  it("sends Once", async () => {
+  it("sends Allow once", async () => {
     render(<ChatView />);
     ask(RUN);
-    fireEvent.click(within(card()).getByRole("button", { name: "Once" }));
+    fireEvent.click(within(card()).getByRole("button", { name: "Allow once" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q1", choice: "once" }));
   });
 
@@ -95,16 +95,25 @@ describe("a question from the chat's agent", () => {
     expect(screen.queryByRole("group", { name: "Approval request" })).not.toBeInTheDocument();
   });
 
-  it("offers only Once or Deny on an always-ask action and says it always asks", () => {
+  it("leads with Allow once on a normal question and with Deny on an always-ask one, as the window dialog does", () => {
+    render(<ChatView />);
+    ask(RUN);
+    const primary = (group: HTMLElement) => within(group).getAllByRole("button").filter((b) => b.className.includes("bg-btn-primary")).map((b) => b.textContent);
+    expect(primary(card())).toEqual(["Allow once"]);
+    ask({ ...RUN, request_id: "q2", kind: "always_ask", detail: { ...RUN.detail, tool: "credential_delete", tool_class: "always-ask", target: "Old admin", summary: null } });
+    expect(primary(screen.getByRole("group", { name: "Approval request, always asks" }))).toEqual(["Deny"]);
+  });
+
+  it("offers only Allow once or Deny on an always-ask action and says it always asks", () => {
     render(<ChatView />);
     ask({ ...RUN, kind: "always_ask", detail: { ...RUN.detail, tool: "credential_delete", tool_class: "always-ask", target: "Old admin", summary: null } });
     const shown = within(screen.getByRole("group", { name: "Approval request, always asks" }));
     expect(shown.getByRole("heading", { name: "Delete the credential Old admin?" })).toBeInTheDocument();
-    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Once", "Deny"]);
+    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
     expect(shown.getByText(/Always asks, in every approval mode/)).toBeInTheDocument();
   });
 
-  it("shows a scheduled chat the agent would set up: what it does, when, its vaults and its mode, with Once or Deny only", () => {
+  it("shows a scheduled chat the agent would set up: what it does, when, its vaults and its mode, with Allow once or Deny only", () => {
     render(<ChatView />);
     const schedule = {
       action: "create", current_name: null, name: "Backup check", instructions: "Check the backups.", provider: "claude", model: null,
@@ -117,14 +126,14 @@ describe("a question from the chat's agent", () => {
       expect(shown.getByText(text)).toBeInTheDocument();
     }
     expect(shown.queryByText("Action")).not.toBeInTheDocument();
-    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Once", "Deny"]);
+    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
   });
 
   it('offers "This asset" with the full meaning on hover, and sends it', async () => {
     render(<ChatView />);
     ask({ ...RUN, choices: ["once", "asset_in_chat", "deny"], mode: "ask_for_changes" });
     const shown = within(card());
-    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Once", "This asset", "Deny"]);
+    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "This asset", "Deny"]);
     const asset = shown.getByRole("button", { name: "This asset" });
     expect(asset).toHaveAttribute("title", "Allow this kind of action on this asset for the rest of this chat");
     fireEvent.click(asset);
@@ -149,7 +158,33 @@ describe("a question from the chat's agent", () => {
     fireEvent.click(bar);
     const first = screen.getAllByRole("group", { name: "Approval request" })[0];
     expect(first.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-    expect(within(first).getByRole("button", { name: "Once" })).toHaveFocus();
+    expect(within(first).getByRole("button", { name: "Allow once" })).toHaveFocus();
+  });
+
+  it("hides the bar while the waiting card is in view and shows it when the card scrolls away", () => {
+    const observed: Array<{ target: Element; report: (ratio: number) => void }> = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly callback: (entries: Array<{ target: Element; intersectionRatio: number }>) => void) {}
+        observe(target: Element) {
+          observed.push({ target, report: (ratio) => this.callback([{ target, intersectionRatio: ratio }]) });
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      render(<ChatView />);
+      ask(RUN);
+      const barName = { name: "Waiting for your OK" };
+      expect(screen.getByRole("button", barName)).toBeInTheDocument();
+      act(() => observed[observed.length - 1].report(1));
+      expect(screen.queryByRole("button", barName)).not.toBeInTheDocument();
+      act(() => observed[observed.length - 1].report(0));
+      expect(screen.getByRole("button", barName)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows a secret reveal the agent asked for, with its reason", () => {

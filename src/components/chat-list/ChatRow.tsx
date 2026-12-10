@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { whenLabel, type ChatListEntry } from "../../lib/chatGroups";
+import { Highlighted } from "./Highlighted";
 
 const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
 
@@ -37,6 +38,8 @@ function MoreMenu({ entry, actions }: { entry: ChatListEntry; actions: ChatRowAc
       <IconButton ref={anchor} size="sm" icon="ellipsis" label="More" onClick={() => setOpen(true)} />
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)} placement="bottom-end" padding={false}>
         <Menu aria-label={`${entry.title} actions`} onClose={() => setOpen(false)}>
+          <MenuItem icon={entry.pinned ? "pinFilled" : "pin"} onSelect={() => actions.pin(entry, !entry.pinned)}>{entry.pinned ? "Unpin" : "Pin"}</MenuItem>
+          <MenuItem icon={entry.archived ? "restore" : "archive"} onSelect={() => actions.archive(entry, !entry.archived)}>{entry.archived ? "Unarchive" : "Archive"}</MenuItem>
           <MenuItem icon="pencil" onSelect={() => actions.rename(entry)}>Rename</MenuItem>
           <MenuSeparator />
           <MenuItem icon="trash" danger onSelect={() => actions.remove(entry)}>Delete</MenuItem>
@@ -70,13 +73,14 @@ function Trailing({ entry, actions }: { entry: ChatListEntry; actions: ChatRowAc
 }
 
 /** One chat in the list: open it with a click; pin, archive, rename or delete it from the buttons shown on hover. */
-export default function ChatRow({ entry, open, now, actions }: { entry: ChatListEntry; open: boolean; now: number; actions: ChatRowActions }) {
+export default function ChatRow({ entry, open, now, actions, query = null }: { entry: ChatListEntry; open: boolean; now: number; actions: ChatRowActions; query?: string | null }) {
   return (
     <div data-cv-chat-entry={entry.id} data-cv-chat-activity={entry.activity} data-cv-chat-open={open ? "" : undefined}>
       <ListRow
         selected={open}
         leading={<Leading entry={entry} />}
         meta={<Activity entry={entry} now={now} />}
+        description={entry.snippet && query ? <Highlighted text={entry.snippet} query={query} /> : undefined}
         trailing={<Trailing entry={entry} actions={actions} />}
         trailingOverlay
         onClick={() => actions.open(entry)}

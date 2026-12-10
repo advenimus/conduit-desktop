@@ -3,8 +3,11 @@ import { Spinner, IconButton, IconSlot, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
+import ErrorDetails from "./ErrorDetails";
+import WithCode from "./WithCode";
 import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
 import { toolDisplayName } from "../../lib/toolName";
+import { toolErrorLine } from "../../lib/toolErrorLine";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -12,12 +15,14 @@ const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const TOOL_ICONS = { running: "loader", done: "check", error: "circleX", cut_off: "playerStop" } as const;
 
 function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
+  const failure = block.status === "error" ? toolErrorLine(block.output) : "";
   return (
     <details data-cv-chat-tool={block.status} className="group rounded border border-card-border bg-well text-label">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
         <IconSlot icon="chevronRight" size={12} className="text-ink-faint transition-transform group-open:rotate-90" />
         <IconSlot icon="tool" size={12} className="text-ink-faint" />
-        <span className="min-w-0 flex-1 truncate font-mono">{toolDisplayName(block.name)}</span>
+        <span className={cx("min-w-0 truncate font-mono", failure === "" ? "flex-1" : "shrink-0 max-w-[40%]")}>{toolDisplayName(block.name)}</span>
+        {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-danger">{failure}</span>}
         {block.status === "cut_off" && <span className="shrink-0 text-ink-faint">Did not finish</span>}
         <IconSlot
           icon={TOOL_ICONS[block.status]}
@@ -64,30 +69,32 @@ function AgentMessage({ blocks, working, cards, noticeTool }: { blocks: AgentBlo
 
 function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) {
   return (
-    <p
-      data-cv-chat-note={message.tone}
-      className={cx("flex items-start justify-center gap-1.5 self-center text-center text-label", message.tone === "error" ? "text-danger" : "text-ink-faint")}
-    >
-      <IconSlot icon={message.tone === "error" ? "alertCircle" : "infoCircle"} size={12} className="mt-0.5 shrink-0" />
-      <span>{message.text}</span>
-    </p>
+    <div data-cv-chat-note={message.tone} className="flex flex-col items-center self-center text-center">
+      <p className={cx("flex items-start justify-center gap-1.5 text-label", message.tone === "error" ? "text-danger" : "text-ink-faint")}>
+        <IconSlot icon={message.tone === "error" ? "alertCircle" : "infoCircle"} size={12} className="mt-0.5 shrink-0" />
+        <span>
+          <WithCode text={message.text} />
+        </span>
+      </p>
+      {message.detail && <ErrorDetails detail={message.detail} />}
+    </div>
   );
 }
 
 function UserMessage({ text, context, rewind }: { text: string; context?: string; rewind?: { busy: boolean; onRewind: () => void } }) {
   const said = (
-    <p data-cv-chat-user="" className="max-w-[80%] whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
+    <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
       {text}
     </p>
   );
   const bubble = (
-    <div className="group flex items-start justify-end gap-1 self-end">
+    <div className="group flex max-w-[80%] items-start justify-end gap-1 self-end">
       {rewind && (
         <IconButton
           icon="restore"
           label="Rewind to here"
           size="sm"
-          className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-0! group-hover:disabled:opacity-40!"
           onClick={rewind.onRewind}
           disabled={rewind.busy}
           disabledReason="Wait for the reply to finish"

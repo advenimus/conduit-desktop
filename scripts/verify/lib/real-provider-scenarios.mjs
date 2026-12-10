@@ -189,7 +189,7 @@ export async function replyAnsweringOnce(ctx, device, replies) {
     if (s?.question) {
       if (questions.length >= MAX_QUESTIONS) throw new CheckError(`Check failed: the agent asked more than ${MAX_QUESTIONS} questions`);
       questions.push(s.question);
-      await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${QUESTION_CARD} button` });
+      await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
       return false;
     }
     return s?.agent.length === replies && s.status === 'ready';

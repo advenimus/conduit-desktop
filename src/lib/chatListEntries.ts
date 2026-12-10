@@ -21,6 +21,8 @@ export interface ChatSearchState {
   query: string;
   /** Saved chats that hold every word of the query. */
   matches: readonly string[];
+  /** The words around the match, by chat id, for the chats whose title does not hold it. */
+  snippets?: Readonly<Record<string, string>>;
 }
 
 /** The rows of the chat list: the saved chats and the terminal chats, only those a search found while searching. */
@@ -44,6 +46,7 @@ export function chatListEntries(
       pinned: item.pinned,
       archived: item.archived,
       activity: activityOf(item, runningHere, waiting),
+      ...(search?.snippets?.[item.chatId] ? { snippet: search.snippets[item.chatId] } : {}),
       ...(item.scheduleId ? { scheduled: true } : {}),
       ...(item.scheduleId && item.ranLate ? { ranLate: true } : {}),
     }));

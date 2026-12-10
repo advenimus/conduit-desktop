@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createSavedChats, type SavedChats } from '../saved-chats.js';
-import { createChatSearch } from '../chat-search.js';
+import { createChatSearch, snippetOf } from '../chat-search.js';
 import type { ChatEvent } from '../chat-events.js';
 import { fakeSecureStore } from '../../secure-store/__tests__/fake-secure-store.js';
 
@@ -60,6 +60,24 @@ describe('searching saved chats', () => {
     expect(await search.search('alphabeta', OWNER)).toEqual([]);
     expect(await search.search('zulu', OWNER)).toEqual([]);
     expect(await search.search('quebec', OWNER)).toEqual([]);
+  });
+
+  it('says where a word matched when the chat\'s title does not hold it, and nothing when the title does', async () => {
+    const search = createChatSearch(saved);
+    expect(await search.hits('zfs', OWNER)).toEqual([{ chatId: BACKUPS, snippet: '…backups finished. The ZFS pool is healthy.' }]);
+    expect(await search.hits('nas-01', OWNER)).toEqual([{ chatId: BACKUPS, snippet: null }]);
+    expect(await search.hits('printer', OWNER)).toEqual([{ chatId: PRINTER, snippet: null }]);
+  });
+
+  it('cuts a long match to the words around it, on one line', () => {
+    const long = `${'start '.repeat(20)}needle\nin the ${'middle '.repeat(30)}`;
+    const snippet = snippetOf(long, ['needle'])!;
+    expect(snippet.startsWith('…')).toBe(true);
+    expect(snippet.endsWith('…')).toBe(true);
+    expect(snippet).toContain('needle in the');
+    expect(snippet).not.toContain('\n');
+    expect(snippet.length).toBeLessThan(100);
+    expect(snippetOf('short', ['zzz'])).toBeNull();
   });
 
   it("finds the user's own name for a chat", async () => {

@@ -50,7 +50,7 @@ describe('what a Codex chat shows for each thing Codex sends', () => {
 
   it('a failed turn ends with its error', () => {
     expect(chatEventsFor('turn/completed', turn({ status: 'failed', error: { message: 'The model is overloaded.', codexErrorInfo: 'serverOverloaded' } }))).toEqual([
-      { type: 'turn_ended', outcome: 'error', message: 'Codex could not finish the reply: The model is overloaded.' },
+      { type: 'turn_ended', outcome: 'error', message: 'Codex could not finish this reply.', detail: 'The model is overloaded.' },
     ]);
   });
 

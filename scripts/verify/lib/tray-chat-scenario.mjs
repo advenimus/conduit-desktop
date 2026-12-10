@@ -109,7 +109,7 @@ export async function chatsRunWithWindowClosed(ctx) {
   await clickTrayItem(device, FIRST);
   await ctx.ui.waitFor(async () => (await trayState(device)).visible === true && (await screen(device)).cardShown, { label: 'the tray row opened the window on the chat and its question' });
   await ctx.shot(device, 'opened-from-tray-row');
-  await ctx.ui.clickText(device, 'Once', { exact: true, selector: `${CARD} button` });
+  await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${CARD} button` });
   await waitForReply(ctx, device, 2);
   ctx.checkEqual((await trayState(device)).title, '', 'the count is gone once answered in the chat');
   ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior), ['allow', 'allow'], 'Claude got both answers');

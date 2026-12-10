@@ -6,7 +6,7 @@ import type { ChatListEntry } from "../../lib/chatGroups";
 const NAME_MAX = 80;
 const PROGRAM_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
 
-export function RenameChatDialog({ entry, onRename, onCancel }: { entry: ChatListEntry; onRename: (name: string) => void; onCancel: () => void }) {
+export function RenameChatDialog({ entry, onRename, onCancel }: { entry: Pick<ChatListEntry, "title">; onRename: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState(entry.title);
   return (
     <Dialog
