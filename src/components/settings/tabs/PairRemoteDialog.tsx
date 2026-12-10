@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke, listenSync } from "../../../lib/electron";
 import { asPairingView, PAIRING_CHANGED_EVENT, timeLeft, type PairingView } from "../../../lib/pairing";
 import { useAuthStore } from "../../../stores/authStore";
@@ -34,6 +34,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
   const [view, setView] = useState<PairingView>({ phase: "starting" });
   const email = useAuthStore((s) => s.user?.email ?? null);
   const left = useTimeLeft(view.phase === "showing" ? view.expiresAt : null);
+  const started = useRef(false);
 
   const take = (value: unknown) => {
     const next = asPairingView(value);
@@ -49,7 +50,11 @@ export default function PairRemoteDialog({ onClose }: Props) {
 
   useEffect(() => {
     const stop = listenSync<unknown>(PAIRING_CHANGED_EVENT, (e) => take(e.payload));
-    start();
+    // React runs this effect twice in development; a second start would replace the QR code a phone may be scanning.
+    if (!started.current) {
+      started.current = true;
+      start();
+    }
     return stop;
   }, []);
 

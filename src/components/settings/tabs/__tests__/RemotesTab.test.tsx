@@ -268,3 +268,17 @@ describe("Settings, Paired phones: the paired phones", () => {
     expect(screen.getByRole("button", { name: "Pair your phone" })).toBeTruthy();
   });
 });
+
+describe("Pair your phone in development, where React runs every effect twice", () => {
+  it("asks the host for one code, not two: a second start would replace the QR code a phone is scanning", async () => {
+    const { StrictMode } = await import("react");
+    const { default: PairRemoteDialog } = await import("../PairRemoteDialog");
+    render(
+      <StrictMode>
+        <PairRemoteDialog onClose={() => {}} />
+      </StrictMode>,
+    );
+    await screen.findByRole("img");
+    expect(invoke.mock.calls.filter(([cmd]) => cmd === "pairing_start")).toHaveLength(1);
+  });
+});
