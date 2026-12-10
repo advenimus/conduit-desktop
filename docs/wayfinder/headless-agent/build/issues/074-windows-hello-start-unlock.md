@@ -4,7 +4,7 @@
 
 **Blocked by:** 060 (Spike: Windows Hello and TPM prompts), 064 (Start unlock (macOS))
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: Windows Hello start unlock on a Windows machine
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
@@ -12,11 +12,11 @@
 
 **Findings:** [findings/060-windows-hello-from-docs.md](../findings/060-windows-hello-from-docs.md) (from the docs, not yet run on Windows; ends with the owner checklist for the beta check).
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: start unlock logic with Windows Hello faked: one prompt opens all vaults set up for it, the rest ask for their password.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: start unlock logic with Windows Hello faked: one prompt opens all vaults set up for it, the rest ask for their password.
 - [ ] Windows test path: start unlock on a real Windows machine.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (trusted vault unlock on Windows (OS-only code may be noted harmless with the real-machine check as cover)) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (trusted vault unlock on Windows (OS-only code may be noted harmless with the real-machine check as cover)) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
 
 ## How Windows Hello works, and what 075 and the Windows beta check should know
 

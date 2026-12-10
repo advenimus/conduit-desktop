@@ -4,13 +4,13 @@
 
 **Blocked by:** 064 (Start unlock (macOS)), 078 (Scheduled chats on a timer)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 5: Scheduled chats
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit (fake clock): several missed firings give exactly one late run with a note; a run waiting on an unlock tells the user.
-- [ ] Live suite `scheduled`: catch-up runs once.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit (fake clock): several missed firings give exactly one late run with a note; a run waiting on an unlock tells the user.
+- [x] Live suite `scheduled`: catch-up runs once.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

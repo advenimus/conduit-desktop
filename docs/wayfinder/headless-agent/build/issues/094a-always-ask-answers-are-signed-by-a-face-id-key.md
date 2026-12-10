@@ -4,13 +4,13 @@
 
 **Blocked by:** 090, 093, 094 (host side)
 
-**Status:** built on 2026-12-07 (desktop `build/094a-signed-answers`, iOS `build/094a-signed-answers`), waiting for review.
+**Status:** done; owner or hardware step left: Face ID key check on a real iPhone
 
 Choices made while building (the owner may revisit): the public key travels as the raw uncompressed P-256 point (65 bytes, 130 lowercase hex) in the phone's confirm message; the signature is r and s (64 bytes) in base64url; the access control is `privateKeyUsage` + `biometryCurrentSet` or `devicePasscode` with `whenPasscodeSetThisDeviceOnly` (a newly enrolled face never satisfies the biometry branch; the passcode branch keeps the D16 "Face ID or the passcode"). An expired offer keeps answering `expired` (not `not_verified`), so the phone knows to fetch the question again. The iOS simulator's Secure Enclave refuses any user-authentication access control (LocalAuthentication -1020), so simulator builds only ask Face ID themselves right before signing; `scripts/check-approval-key-device.sh` in the iOS repo proves device builds have no such step. The access control itself can only be proven on a real iPhone.
 
-- [ ] Tests written first on both sides
-- [ ] The key is created at pairing, never leaves the Secure Enclave, and its public key reaches the host only inside the encrypted link
-- [ ] Host refuses an always-ask approval with no signature, a bad signature, a signature over another offer, or an expired offer; Deny needs no signature
-- [ ] Live: the stand-in phone signs with a software key in tests; the real iOS app signs on the simulator (Face ID simulated)
-- [ ] Contracts updated in `docs/PAIRING.md` and `docs/REMOTE_LINK.md`
-- [ ] Security parts at 80 percent mutation on both sides
+- [x] Tests written first on both sides
+- [x] The key is created at pairing, never leaves the Secure Enclave, and its public key reaches the host only inside the encrypted link
+- [x] Host refuses an always-ask approval with no signature, a bad signature, a signature over another offer, or an expired offer; Deny needs no signature
+- [x] Live: the stand-in phone signs with a software key in tests; the real iOS app signs on the simulator (Face ID simulated)
+- [x] Contracts updated in `docs/PAIRING.md` and `docs/REMOTE_LINK.md`
+- [x] Security parts at 80 percent mutation on both sides

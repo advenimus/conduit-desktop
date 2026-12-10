@@ -4,16 +4,16 @@
 
 **Blocked by:** 063 (Grant and remove trust)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Server: the policy field is enforced: a member cannot grant trust when the admin has blocked it.
-- [ ] Unit: turning the policy off ends trust on that team's vaults.
-- [ ] Live suite `trust`: admin blocks, trust ends.
-- [ ] What agents do in a team vault goes to the team audit log at the decided detail.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (the team trust policy check) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Server: the policy field is enforced: a member cannot grant trust when the admin has blocked it.
+- [x] Unit: turning the policy off ends trust on that team's vaults.
+- [x] Live suite `trust`: admin blocks, trust ends.
+- [x] What agents do in a team vault goes to the team audit log at the decided detail.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (the team trust policy check) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

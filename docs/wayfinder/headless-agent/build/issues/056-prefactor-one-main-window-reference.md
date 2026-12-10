@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: a second launch that recreates the window updates the main window reference (written first, failing); the chat path uses the main window reference with two windows open.
-- [ ] No "first window" lookups remain in the chat path.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: a second launch that recreates the window updates the main window reference (written first, failing); the chat path uses the main window reference with two windows open.
+- [x] No "first window" lookups remain in the chat path.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

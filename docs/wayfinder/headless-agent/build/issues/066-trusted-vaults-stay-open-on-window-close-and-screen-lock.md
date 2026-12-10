@@ -4,7 +4,7 @@
 
 **Blocked by:** 015 (Migrate: locking works per vault), 056 (Prefactor: one main window reference), 061 (Check: macOS Keychain gap and team vaults on window close), 063 (Grant and remove trust)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
@@ -12,8 +12,8 @@
 
 **Findings:** check 061, [findings/061-keychain-gap-and-team-vaults.md](../findings/061-keychain-gap-and-team-vaults.md) (on the integration branch window close, idle and screen lock already lock every vault, team vaults included, verified live; only the shipped 0.18.x app leaves team vaults open. Change all three paths to skip trusted vaults of either kind and keep locking untrusted ones. Holding trusted vaults in memory adds no exposure through the Keychain gap, assumed).
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: window close and screen lock leave trusted vaults open and lock untrusted ones as today.
-- [ ] Live suite `trust`: close to tray keeps a trusted vault open.
-- [ ] Mutation run (StrykerJS, security config) on the security parts touched here (the lock rules for trusted vaults) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: window close and screen lock leave trusted vaults open and lock untrusted ones as today.
+- [x] Live suite `trust`: close to tray keeps a trusted vault open.
+- [x] Mutation run (StrykerJS, security config) on the security parts touched here (the lock rules for trusted vaults) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

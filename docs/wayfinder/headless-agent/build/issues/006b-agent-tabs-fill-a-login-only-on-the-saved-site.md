@@ -4,20 +4,20 @@
 
 **Blocked by:** 006 (Secret typing rule (the leak fix))
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 1: Secret rule fix and external agent approval
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Before any fix: a test at the web session manager and its page-load handler shows a tab an agent opened on another address getting the asset's login, and fails for that reason.
-- [ ] Before any fix: list every place an asset's username, password or one-time code is sent into a web page, and record which ones are covered.
-- [ ] Unit, the fill rule (one small pure function using `pageMatchesSite`): a user tab fills anywhere; an agent tab fills only on the saved site; no saved site or no page means no fill for an agent tab.
-- [ ] Unit, at the web session manager and page-load handler: an agent tab on another site gets no login and on the saved site does; the decision uses the page that loaded after redirects; an agent navigating the user tab before its first page loads gets no login there; the login goes into the tab whose page loaded; popups from agent tabs, and from user tabs an agent sent input or script to, are agent tabs; a popup from an untouched user tab fills as before; every driving request marks the tab and every reading request does not; a session an agent made has no asset and fills nothing; a two-step login stops before the password when the page leaves the saved site; the Autofill button refuses an agent tab off the site and fills a user tab as before.
-- [ ] Who opened a tab is decided from main-process facts only (the request caller marking), never from anything the caller sends.
-- [ ] Live suite `approvals`, scenario `agent-tab-login`: a tab an outside program opens on another site gets no login; a tab it opens on the saved site does.
-- [ ] The features doc says agent tabs fill a login only on the site saved in the asset, in neutral words.
-- [ ] Nothing from this ticket goes to a public branch.
-- [ ] Mutation run (StrykerJS, security config) on the new fill rule (added to `securityParts`) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Before any fix: a test at the web session manager and its page-load handler shows a tab an agent opened on another address getting the asset's login, and fails for that reason.
+- [x] Before any fix: list every place an asset's username, password or one-time code is sent into a web page, and record which ones are covered.
+- [x] Unit, the fill rule (one small pure function using `pageMatchesSite`): a user tab fills anywhere; an agent tab fills only on the saved site; no saved site or no page means no fill for an agent tab.
+- [x] Unit, at the web session manager and page-load handler: an agent tab on another site gets no login and on the saved site does; the decision uses the page that loaded after redirects; an agent navigating the user tab before its first page loads gets no login there; the login goes into the tab whose page loaded; popups from agent tabs, and from user tabs an agent sent input or script to, are agent tabs; a popup from an untouched user tab fills as before; every driving request marks the tab and every reading request does not; a session an agent made has no asset and fills nothing; a two-step login stops before the password when the page leaves the saved site; the Autofill button refuses an agent tab off the site and fills a user tab as before.
+- [x] Who opened a tab is decided from main-process facts only (the request caller marking), never from anything the caller sends.
+- [x] Live suite `approvals`, scenario `agent-tab-login`: a tab an outside program opens on another site gets no login; a tab it opens on the saved site does.
+- [x] The features doc says agent tabs fill a login only on the site saved in the asset, in neutral words.
+- [x] Nothing from this ticket goes to a public branch.
+- [x] Mutation run (StrykerJS, security config) on the new fill rule (added to `securityParts`) reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

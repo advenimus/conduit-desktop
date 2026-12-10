@@ -4,7 +4,7 @@
 
 **Blocked by:** 007 (The "Allow external agents" switch), 057 (Spike: Windows without a window), 058 (Spike: Linux without a window), 067 (Web sessions in a hidden session host window (macOS)), 072 (Running from the tray (macOS))
 
-**Status:** ready-for-agent
+**Status:** done; owner or hardware step left: Windows and Linux machine checklists
 
 **Phase:** Phase 4: Trusted vaults and running from the tray
 
@@ -18,7 +18,7 @@
 - [ ] Windows test path: with "Allow external agents" on, the named pipe still refuses a connection from another Windows user account. (Proven from source and pinned in `listen-access.ts` at 100 percent mutation; owner checklist W8 and W9.)
 - [ ] Live suites `trust`, `chats` and `external-agents`: pass on Linux. (Cannot run on this Mac; owner checklist L9. They pass on macOS, showing macOS unchanged.)
 - [x] A Linux desktop with no tray still has a way back into the app. (Closing minimises the window when no status notifier host is registered; owner checklist L3.)
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
 
 **Choices made while building (decided by default on 2026-12-07; the owner may revisit):**
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phone phase: Relay service, pairing, iOS Chats, push
 
@@ -16,4 +16,4 @@
 - [x] Answer: Do they give forward secrecy and work with replay protection by sequence counter?
 - [x] Answer: Do the Node and Swift sides interoperate?
 - [x] Findings written up and linked from the tickets they gate: 089 (Pair a remote from the host).
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

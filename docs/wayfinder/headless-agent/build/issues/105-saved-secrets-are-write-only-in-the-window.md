@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
-- [ ] Tests written first
-- [ ] Unit tests: no IPC answer or message to the window holds a saved secret, for every entry type
-- [ ] Editing keeps an unchanged secret, replaces a typed one, clears on request; sync and history still correct
-- [ ] TOTP code shown and refreshed without the seed reaching the window
-- [ ] Live watch extended to editor, entry page and history; finds no saved secret (self-check proves it would)
-- [ ] Security parts at 80 percent mutation
-- [ ] Live suites `terminals smoke mcp sync` pass
+- [x] Tests written first
+- [x] Unit tests: no IPC answer or message to the window holds a saved secret, for every entry type
+- [x] Editing keeps an unchanged secret, replaces a typed one, clears on request; sync and history still correct
+- [x] TOTP code shown and refreshed without the seed reaching the window
+- [x] Live watch extended to editor, entry page and history; finds no saved secret (self-check proves it would)
+- [x] Security parts at 80 percent mutation
+- [x] Live suites `terminals smoke mcp sync` pass

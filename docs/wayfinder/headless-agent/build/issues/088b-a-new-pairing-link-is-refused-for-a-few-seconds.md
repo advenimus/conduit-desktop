@@ -6,7 +6,7 @@ Chosen over the other two options: telling the relay to drop the cache from `pai
 
 **Blocked by:** 088 (Relay service), 091 (Removing a phone cuts it at once)
 
-**Status:** done on `build/088b-new-link-refused`
+**Status:** done (built and tested)
 
 **Phase:** Phone
 

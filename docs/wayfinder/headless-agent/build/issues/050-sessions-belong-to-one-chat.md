@@ -4,13 +4,13 @@
 
 **Blocked by:** 042 (Chat list), 049 (Session cards, Take over, Hand back)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 3: Native Claude and Codex chats
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit (fake clock): two chats get separate sessions; the single-connection case waits and says so; archive and delete close the chat's sessions; idle close at 30 minutes once the agent is done; a taken-over session becomes manual and stays open.
-- [ ] The session record now holds the owning chat.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit (fake clock): two chats get separate sessions; the single-connection case waits and says so; archive and delete close the chat's sessions; idle close at 30 minutes once the agent is done; a taken-over session becomes manual and stays open.
+- [x] The session record now holds the owning chat.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

@@ -12,15 +12,15 @@ The main process logs every vault-touching call from agents and external agents:
 
 **Blocked by:** 002 (Prefactor: every session records where it came from), 008 (External agent approval mode and tool classes)
 
-**Status:** ready-for-agent
+**Status:** done (built and tested)
 
 **Phase:** Phase 1: Secret rule fix and external agent approval
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: each vault-touching call writes exactly one record; no secret value appears in any record; a direct socket call is logged the same as one from the MCP process.
-- [ ] Live suite `external-agents`: an external agent's call shows in the log with its self-declared program name, labelled as self-declared.
-- [ ] Team vault events also go to the team audit log.
-- [ ] A screen shows the log.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: each vault-touching call writes exactly one record; no secret value appears in any record; a direct socket call is logged the same as one from the MCP process.
+- [x] Live suite `external-agents`: an external agent's call shows in the log with its self-declared program name, labelled as self-declared.
+- [x] Team vault events also go to the team audit log.
+- [x] A screen shows the log.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
