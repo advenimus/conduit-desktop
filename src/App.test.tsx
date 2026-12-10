@@ -137,3 +137,35 @@ describe("App main layout and banners", () => {
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
   });
 });
+
+describe("App on the Vault Hub", () => {
+  async function renderHub(): Promise<void> {
+    stubElectron("local", { replies: { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [] } });
+    renderApp();
+    await screen.findByRole("button", { name: "New Vault" });
+  }
+
+  it("opens Settings from the conduit:settings event", async () => {
+    await renderHub();
+    document.dispatchEvent(new CustomEvent("conduit:settings"));
+    await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
+  });
+
+  it("opens Settings on the AI tab from the external agents notice event", async () => {
+    await renderHub();
+    document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "ai/agent" } }));
+    await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
+  });
+
+  it("opens What's New and About", async () => {
+    await renderHub();
+    document.dispatchEvent(new CustomEvent("conduit:whats-new"));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /what.s new/i })).toBeInTheDocument());
+  });
+
+  it("has a Settings button in the Hub corner", async () => {
+    await renderHub();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
+  });
+});

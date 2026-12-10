@@ -11,6 +11,7 @@ import CredentialManager from "./components/vault/CredentialManager";
 import UnlockDialog from "./components/vault/UnlockDialog";
 import CloudRestoreDialog from "./components/vault/CloudRestoreDialog";
 import VaultHub from "./components/vault/VaultHub";
+import HubSettingsButton from "./components/vault/HubSettingsButton";
 import EntryDialog from "./components/entries/EntryDialog";
 import FolderDialog from "./components/entries/FolderDialog";
 import { readNewEntryRequest } from "./components/entries/createMenu";
@@ -1028,13 +1029,49 @@ function App() {
       return <FullScreenSpinner text="Loading..." />;
     }
 
+    // Dialogs that need no open vault: the Hub and the main layout both host them, so Settings, About and What's New open from either.
+    const sharedDialogs = (
+      <>
+        {showSettings !== false && (
+          <SettingsDialog
+            initialTab={showSettings}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
+        {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
+        {showWhatsNew && (
+          <WhatsNewDialog
+            initialVersion={whatsNewVersion}
+            onClose={async () => {
+              setShowWhatsNew(false);
+              // Save current version as last_seen_whats_new_version
+              try {
+                const version = await invoke<string>('app_get_version');
+                const settings = await invoke<Record<string, unknown>>('settings_get');
+                await invoke('settings_save', {
+                  settings: { ...settings, last_seen_whats_new_version: version },
+                });
+              } catch {
+                // Best-effort save
+              }
+            }}
+          />
+        )}
+        {/* Feedback / Bug report dialog */}
+        {feedbackType && (
+          <FeedbackDialog type={feedbackType} onClose={() => setFeedbackType(null)} />
+        )}
+      </>
+    );
+
     // Vault Hub — full-screen landing page (stays until explicitly dismissed)
     if (showVaultHub) {
       return (
-        <div className="flex flex-col h-screen bg-editor text-ink">
+        <div className="relative flex flex-col h-screen bg-editor text-ink">
           <div data-cv-top-banners="" className="contents">
             {authMode === 'cached' && <OfflineBanner />}
           </div>
+          <HubSettingsButton />
           <VaultHub />
           {/* Overlay dialogs that can appear on top of hub */}
           {showUnlockDialog && (
@@ -1085,6 +1122,7 @@ function App() {
             />
           )}
           <StartUnlockDialog />
+          {sharedDialogs}
           <SyncLayer />
         </div>
       );
@@ -1142,14 +1180,9 @@ function App() {
         <StartupStatus />
 
         {/* Modals */}
+        {sharedDialogs}
         {showQuickConnect && (
           <QuickConnect onClose={() => setShowQuickConnect(false)} />
-        )}
-        {showSettings !== false && (
-          <SettingsDialog
-            initialTab={showSettings}
-            onClose={() => setShowSettings(false)}
-          />
         )}
         {showCredentials && (
           <CredentialManager onClose={() => setShowCredentials(false)} />
@@ -1210,25 +1243,6 @@ function App() {
           />
         )}
 
-        {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
-        {showWhatsNew && (
-          <WhatsNewDialog
-            initialVersion={whatsNewVersion}
-            onClose={async () => {
-              setShowWhatsNew(false);
-              // Save current version as last_seen_whats_new_version
-              try {
-                const version = await invoke<string>('app_get_version');
-                const settings = await invoke<Record<string, unknown>>('settings_get');
-                await invoke('settings_save', {
-                  settings: { ...settings, last_seen_whats_new_version: version },
-                });
-              } catch {
-                // Best-effort save
-              }
-            }}
-          />
-        )}
         {showPasswordGenerator && (
           <PasswordGeneratorDialog onClose={() => setShowPasswordGenerator(false)} />
         )}
@@ -1261,11 +1275,6 @@ function App() {
 
         {showChangePasswordDialog && (
           <ChangePasswordDialog onClose={() => setShowChangePasswordDialog(false)} />
-        )}
-
-        {/* Feedback / Bug report dialog */}
-        {feedbackType && (
-          <FeedbackDialog type={feedbackType} onClose={() => setFeedbackType(null)} />
         )}
 
         {/* Device setup for team vaults */}
