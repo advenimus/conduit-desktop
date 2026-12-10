@@ -16,7 +16,7 @@ vi.mock("../../../lib/electron", () => ({
 
 import { inTranscript } from "./inTranscript";
 import ChatView from "../ChatView";
-import { startChatAbout, useChatStore } from "../../../stores/chatStore";
+import { savedTranscript, startChatAbout, useChatStore } from "../../../stores/chatStore";
 
 const initial = useChatStore.getState();
 const NAS = { asset: { id: "e-1", name: "nas-01", type: "ssh" }, vault: { id: "v-1", name: "Personal" } };
@@ -145,6 +145,21 @@ describe("the model of a Codex chat", () => {
 
     emit("chat-1", { type: "user_message", text: "hello" });
     expect(model()).toBeNull();
+    expect(screen.getByTitle("A Codex chat keeps the model it started with. Start a new chat to use another model.")).toHaveTextContent("gpt-6-luna");
+  });
+});
+
+describe("the model of a saved Codex chat", () => {
+  it("is shown after a restart as the one the chat started on", () => {
+    const chat = {
+      chatId: "c1",
+      provider: "codex" as const,
+      live: false,
+      skipped: 0,
+      events: [{ type: "conversation" as const, id: "thread-1", model: "gpt-6-luna" }, { type: "user_message" as const, text: "hi" }],
+    };
+    useChatStore.setState({ chatId: "c1", transcript: savedTranscript(chat) });
+    render(<ChatView />);
     expect(screen.getByTitle("A Codex chat keeps the model it started with. Start a new chat to use another model.")).toHaveTextContent("gpt-6-luna");
   });
 });

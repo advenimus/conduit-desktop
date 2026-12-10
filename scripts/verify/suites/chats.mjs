@@ -494,6 +494,7 @@ async function codexSavedAcrossRestart(ctx) {
   const device = await openChatTab(ctx, 'ch8', standIns);
   await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
   await ctx.ui.waitForText(device, 'Chat with Codex');
+  await selectOption(device, MODEL, 'gpt-6-luna');
   await sendInChat(ctx, device, 'SAY first answer', 1);
   await sendInChat(ctx, device, 'SAY second answer', 2);
   const before = await chatState(device);
@@ -506,6 +507,8 @@ async function codexSavedAcrossRestart(ctx) {
   const reopened = await chatState(restarted);
   ctx.checkEqual({ user: reopened.user, agent: reopened.agent }, { user: before.user, agent: before.agent }, 'the Codex chat is there after the restart, from its saved file');
   ctx.checkEqual(reopened.status, 'ended', 'the chat shows it no longer runs');
+  const shownModel = await restarted.page.evaluate((css) => document.querySelector(css)?.textContent?.trim() ?? null, `${CHAT} span[data-cv-chat-model]`);
+  ctx.checkEqual(shownModel, 'gpt-6-luna', 'the saved Codex chat shows the model it started on, not the default');
   await ctx.shot(restarted, 'codex-chat-continue-offered');
 
   await ctx.ui.clickSelector(restarted, `${CHAT} [data-cv-chat-continue] button`);

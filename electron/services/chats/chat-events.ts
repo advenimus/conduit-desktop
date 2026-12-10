@@ -280,8 +280,9 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       const ended = { ...t, running: false, ended: true };
       return event.message ? withMessage(ended, errorNote(event.message, event.detail)) : ended;
     }
+    // The model the conversation runs on: a Codex chat never lists models, so this is how a saved one knows its own.
     case 'conversation':
-      return t.continuable ? t : { ...t, continuable: true };
+      return { ...t, model: event.model, continuable: true };
     // The waiting card comes from the approval queue; the call keeps what was asked and whether it was refused.
     case 'question':
       return withTool(t, event.id, { asked: { toolClass: event.detail.tool_class, target: event.detail.target, summary: event.detail.summary } });
