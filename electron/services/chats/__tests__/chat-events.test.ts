@@ -167,6 +167,19 @@ describe('a tool call that never got its result', () => {
     ]);
     expect(statuses(switched.messages)).toEqual(['cut_off', 'cut_off']);
   });
+
+  it('returns the same transcript for an event that changes nothing, whether the reply ran or ended', () => {
+    const noChange: ChatEvent[] = [
+      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
+      { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null },
+    ];
+    const live = applyChatEvents(newTranscript('claude'), asked);
+    const cutOff = applyChatEvents(live, [{ type: 'turn_ended', outcome: 'done' }]);
+    const finished = applyChatEvents(newTranscript('claude'), [{ type: 'user_message', text: 'hi' }, { type: 'text_delta', text: 'hello' }, { type: 'turn_ended', outcome: 'done' }]);
+    for (const t of [live, cutOff, finished]) {
+      for (const event of noChange) expect(applyChatEvent(t, event)).toBe(t);
+    }
+  });
 });
 
 describe('the approval mode a chat shows', () => {
