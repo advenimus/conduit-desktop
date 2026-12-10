@@ -14,6 +14,7 @@ vi.mock("../../../lib/electron", () => ({
   }),
 }));
 
+import { inTranscript } from "./inTranscript";
 import ChatView from "../ChatView";
 import { startChatAbout, useChatStore } from "../../../stores/chatStore";
 
@@ -218,7 +219,7 @@ describe("a chat about an asset", () => {
     expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "Why is the pool degraded?" });
 
     emit("chat-1", { type: "user_message", text: "Why is the pool degraded?", context: "About nas-01 in Personal" });
-    expect(screen.getByText("Why is the pool degraded?")).toBeInTheDocument();
+    expect(await inTranscript("Why is the pool degraded?")).toBeInTheDocument();
     expect(screen.getAllByText("About nas-01 in Personal")).toHaveLength(1);
   });
 

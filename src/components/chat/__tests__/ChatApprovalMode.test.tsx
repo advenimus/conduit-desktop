@@ -14,6 +14,7 @@ vi.mock("../../../lib/electron", () => ({
   }),
 }));
 
+import { inTranscript } from "./inTranscript";
 import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
 import { newTranscript } from "../../../lib/chatEvents";
@@ -95,7 +96,7 @@ describe("the approval mode of a new chat", () => {
       return undefined;
     });
     render(<ChatView />);
-    expect(await screen.findByText("saved words")).toBeInTheDocument();
+    expect(await inTranscript("saved words")).toBeInTheDocument();
     expect(modeControl()?.value).toBe("ask");
     expect(screen.queryByText(NOTE)).toBeNull();
   });
