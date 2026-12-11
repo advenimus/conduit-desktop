@@ -133,6 +133,11 @@ export async function recentRowMenu(device, file, id) {
   }, file), { timeoutMs: 15_000, label: `${device.name}: row menu of ${path.basename(file)}` });
 }
 
+/** The Unlock button of vault file `file`'s locked row in the Vaults pane. */
+export function lockedRowUnlock(file) {
+  return `[data-cv-vault-section][data-cv-vault-path="${file.replace(/"/g, '\\"')}"] [data-cv-vault-unlock]`;
+}
+
 /** The renderer's store module from the dev server, for UI states a test cannot reach by clicking. */
 export function withStartupStore(device, fn, arg) {
   return device.page.evaluate(async ({ body, arg: a }) => {

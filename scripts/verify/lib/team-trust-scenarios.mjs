@@ -184,7 +184,8 @@ export async function leavingTeamEndsTrust(ctx) {
   await ui.waitFor(async () => (await ui.invoke(m, 'vault_trust_list')).length === 0, { label: 'trust ended on the member computer' });
   await ui.waitFor(async () => (await ui.invoke(m, 'open_vaults_list')).vaults.length === 0, { label: 'the team vault locked with the window closed' });
   await reopenFromTray(m);
-  await ctx.flows.waitForScreen(m, 'main');
+  // No vault is open now: the window shows its no-vault screen.
+  await ctx.flows.waitForScreen(m, 'hub');
   await ctx.shot(m, 'trust-ended-on-leaving-team');
   ctx.step('removed from the team: trust ended and the team vault locked, since the window was closed');
 }

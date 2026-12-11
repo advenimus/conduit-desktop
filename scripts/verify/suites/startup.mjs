@@ -25,6 +25,7 @@ import {
   closeWindow,
   mainLogText,
   openVaultWithAutoUnlock,
+  lockedRowUnlock,
   recentRowMenu,
   showWindow,
   waitUnlocked,
@@ -133,7 +134,7 @@ async function lockAsksAgain(ctx) {
   let dev = r.d;
 
   await ctx.flows.lockVault(dev);
-  await ctx.ui.clickSelector(dev, `button[title="${vault}"]`);
+  await ctx.ui.clickSelector(dev, lockedRowUnlock(vault));
   await ctx.ui.waitForText(dev, AFTER_LOCK_LINE);
   ctx.check(!(await ctx.ui.bodyText(dev)).includes(CHECKBOX_TEXT), 'no checkbox: this vault already has a saved unlock');
   await ctx.shot(dev, 'after-lock-line');
@@ -146,7 +147,7 @@ async function lockAsksAgain(ctx) {
   ctx.checkEqual(count(logSince(dev, mark), AUTO_SOURCE), 0, 'no automatic attempt after a lock');
   ctx.step('Lock keeps asking, also across a close and show of the window');
 
-  await ctx.ui.clickSelector(dev, `button[title="${vault}"]`);
+  await ctx.ui.clickSelector(dev, lockedRowUnlock(vault));
   await ctx.ui.waitForText(dev, AFTER_LOCK_LINE);
   await ctx.ui.typeInto(dev, PASSWORD_INPUT, PW);
   await ctx.ui.clickSelector(dev, SUBMIT);
