@@ -9,7 +9,6 @@ import { useDialogOpen } from "./hooks/useDialogOpen";
 import SettingsDialog, { type SettingsTab } from "./components/settings/SettingsDialog";
 import UnlockDialog from "./components/vault/UnlockDialog";
 import CloudRestoreDialog from "./components/vault/CloudRestoreDialog";
-import VaultHub from "./components/vault/VaultHub";
 import EntryDialog from "./components/entries/EntryDialog";
 import FolderDialog from "./components/entries/FolderDialog";
 import { readNewEntryRequest } from "./components/entries/createMenu";
@@ -60,6 +59,7 @@ import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
 import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
 import SyncBanners from "./components/sync/SyncBanners";
+import TrustEndedNotices from "./components/vault/TrustEndedNotices";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
 import { useFreeze } from "./lib/native-freeze";
@@ -67,7 +67,7 @@ import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner } from "./components/ui";
 import FullScreenSpinner from "./components/common/FullScreenSpinner";
 import { useStartupVaultStore } from "./stores/startupVaultStore";
-import { goToVaultHubFromStartup, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
+import { skipStartupVault, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
 import { handleAutoUnlockEvent, watchVaultForStartupStatus } from "./lib/startup-vault-events";
 import StartupConfirmHost from "./components/vault/StartupConfirmHost";
 import { installPinnedTabGuard, openHome } from "./lib/openHome";
@@ -148,10 +148,13 @@ installStartupInputReporters();
 function App() {
   const [showQuickConnect, setShowQuickConnect] = useState(false);
   const [showSettings, setShowSettings] = useState<SettingsTab | false>(false);
+  const [settingsVaultId, setSettingsVaultId] = useState<string | null>(null);
   const [showEntryDialog, setShowEntryDialog] = useState(false);
   const [newEntryRequest, setNewEntryRequest] = useState<ReturnType<typeof readNewEntryRequest>>({ folderId: null });
   const [showFolderDialog, setShowFolderDialog] = useState(false);
   const [showUnlockDialog, setShowUnlockDialog] = useState(false);
+  // Each request for the unlock form starts a fresh dialog, even while one is still showing (for example its Quick Unlock offer for the vault just opened).
+  const [unlockRequest, setUnlockRequest] = useState(0);
   const [showCloudRestore, setShowCloudRestore] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [showPasswordGenerator, setShowPasswordGenerator] = useState(false);
@@ -174,9 +177,16 @@ function App() {
   const [whatsNewVersion, setWhatsNewVersion] = useState<string | undefined>(undefined);
   const whatsNewChecked = useRef(false);
   const onboardingChecked = useRef(false);
-  const { showVaultHub, autoConnectInProgress } = useVaultStore();
+  const autoConnectInProgress = useVaultStore((s) => s.autoConnectInProgress);
   const startupPending = useStartupVaultStore((s) => s.pending);
   const startupOpening = useStartupVaultStore((s) => s.opening);
+  const nothingOpen = useVaultStore((s) => s.openVaults.length === 0);
+  const startupSettled = !startupPending && !startupOpening;
+
+  // With no vault open, the Vaults pane is where to open one: it comes forward once each time that happens.
+  useEffect(() => {
+    if (nothingOpen && startupSettled) useShellStore.getState().showVaults();
+  }, [nothingOpen, startupSettled]);
   const startupRan = useRef(false);
   const { isAuthenticated, isInitializing, authMode, handleAuthStateChanged } = useAuthStore();
   // Derive a stable key from profile tier/team status so the tier capabilities
@@ -484,8 +494,9 @@ function App() {
   useEffect(() => {
     const handleQuickConnect = () => setShowQuickConnect(true);
     const handleSettings = (e: Event) => {
-      const tab = (e as CustomEvent).detail?.tab ?? "general";
-      setShowSettings(tab);
+      const detail = (e as CustomEvent).detail;
+      setSettingsVaultId(typeof detail?.vaultId === "string" ? detail.vaultId : null);
+      setShowSettings(detail?.tab ?? "general");
     };
     const handleNewEntry = (e: Event) => {
       setNewEntryRequest(readNewEntryRequest((e as CustomEvent).detail));
@@ -557,6 +568,7 @@ function App() {
       void lockAllVaultsAsked();
     };
     const handleUnlockVault = () => {
+      setUnlockRequest((n) => n + 1);
       setShowUnlockDialog(true);
     };
     const handleAbout = () => setShowAbout(true);
@@ -725,7 +737,6 @@ function App() {
       const fp = filePath as string;
       if (!fp?.endsWith(".conduit")) return;
       console.log("[App] File association received while running:", fp);
-      useVaultStore.getState().setShowVaultHub(false);
       await openVaultFile(fp);
     });
 
@@ -854,7 +865,7 @@ function App() {
       return (
         <FullScreenSpinner
           text={startupOpening.text}
-          onGoToHub={startupOpening.cancellable ? goToVaultHubFromStartup : undefined}
+          onSkip={startupOpening.cancellable ? skipStartupVault : undefined}
         />
       );
     }
@@ -869,13 +880,14 @@ function App() {
       return <FullScreenSpinner text="Loading..." />;
     }
 
-    // Dialogs that need no open vault: the Hub and the main layout both host them, so Settings, About and What's New open from either.
+    // Dialogs that need no open vault: Settings, About, What's New and feedback.
     const sharedDialogs = (
       <>
         <MenuDialogs />
         {showSettings !== false && (
           <SettingsDialog
             initialTab={showSettings}
+            initialVaultId={settingsVaultId}
             onClose={() => setShowSettings(false)}
           />
         )}
@@ -904,69 +916,6 @@ function App() {
         )}
       </>
     );
-
-    // Vault Hub — full-screen landing page (stays until explicitly dismissed)
-    if (showVaultHub) {
-      return (
-        <div className="flex flex-col h-screen bg-editor text-ink">
-          <div data-cv-top-banners="" className="contents">
-            {authMode === 'cached' && <OfflineBanner />}
-          </div>
-          <VaultHub />
-          {/* Overlay dialogs that can appear on top of hub */}
-          {showUnlockDialog && (
-            <UnlockDialog
-              onSuccess={() => {
-                setShowUnlockDialog(false);
-                useVaultStore.getState().setShowVaultHub(false);
-                useEntryStore.getState().loadAll();
-              }}
-              onCancel={() => {
-                setShowUnlockDialog(false);
-              }}
-            />
-          )}
-          {showCloudRestore && (
-            <CloudRestoreDialog
-              onRestore={() => {
-                setShowCloudRestore(false);
-                useVaultStore.getState().setShowVaultHub(false);
-                useEntryStore.getState().loadAll();
-              }}
-              onCreateNew={() => {
-                setShowCloudRestore(false);
-                useVaultStore.getState().clearError();
-                setShowUnlockDialog(true);
-              }}
-            />
-          )}
-          {teamVaultToUnlock && (
-            <TeamVaultUnlock
-              teamVaultId={teamVaultToUnlock.id}
-              vaultName={teamVaultToUnlock.name}
-              onSuccess={() => {
-                setTeamVaultToUnlock(null);
-                useVaultStore.getState().setShowVaultHub(false);
-                useEntryStore.getState().loadAll();
-              }}
-              onCancel={() => setTeamVaultToUnlock(null)}
-            />
-          )}
-          {showDeviceSetup && (
-            <DeviceSetupDialog
-              onComplete={() => {
-                setShowDeviceSetup(false);
-                useTeamStore.getState().loadTeamVaults();
-              }}
-              onSkip={() => setShowDeviceSetup(false)}
-            />
-          )}
-          <StartUnlockDialog />
-          {sharedDialogs}
-          <SyncLayer />
-        </div>
-      );
-    }
 
     return (
       <div data-cv-app-shell="" className="flex flex-col h-screen bg-editor text-ink">
@@ -1019,9 +968,9 @@ function App() {
         )}
         {showUnlockDialog && (
           <UnlockDialog
+            key={unlockRequest}
             onSuccess={() => {
               setShowUnlockDialog(false);
-              useVaultStore.getState().setShowVaultHub(false);
               useEntryStore.getState().loadAll();
             }}
             onCancel={() => {
@@ -1033,7 +982,6 @@ function App() {
           <CloudRestoreDialog
             onRestore={() => {
               setShowCloudRestore(false);
-              useVaultStore.getState().setShowVaultHub(false);
               useEntryStore.getState().loadAll();
             }}
             onCreateNew={() => {
@@ -1124,6 +1072,7 @@ function App() {
         <TrustVaultDialog />
         <StartUnlockDialog />
         <NeedsYouNotices />
+        <TrustEndedNotices />
         <TrayShows />
 
         <SyncLayer />

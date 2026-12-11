@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   closeBackupManager, cloudBackupSection, cloudBackupState, disableCloudBackup, enableCloudBackup, enableLocalBackup, listCloudBackups,
-  listLocalBackups, localBackupNow, openBackupManager, openLocalRestorePreview, pressCloudBackupToggle, restoreFromBackupManager,
+  listLocalBackups, localBackupNow, localBackupState, openBackupManager, openLocalRestorePreview, pressCloudBackupToggle, restoreFromBackupManager,
 } from '../lib/backup-flows.mjs';
 import { cloudObjects, inspectVaultFile, localBackupContent, sha256File, strayFilesIn, waitForLocalBackup, waitNewCloudBackup } from '../lib/backup-files.mjs';
 import { setSidebar } from '../lib/restyle-data.mjs';
@@ -426,6 +426,11 @@ async function twoVaultsBackups(ctx) {
   const ids = await personalVaultIds(ctx, d);
   ctx.checkEqual([...ids.keys()].sort(), [fileA, fileB].sort(), 'both vaults are open: creating vault B locked nothing');
   const [idA, idB] = [ids.get(fileA), ids.get(fileB)];
+  // Local backup is set per vault: turning it on for A left B off, until B is turned on itself.
+  ctx.checkEqual((await localBackupState(d))?.enabled, false, 'vault B (in front) starts with local backup off');
+  ctx.checkEqual((await ctx.ui.invoke(d, 'local_backup_get_state', { vaultId: idA }))?.enabled, true, 'vault A keeps its local backup on');
+  await enableLocalBackup(d, folder);
+  await cancelSettings(d);
   const b1 = await ctx.flows.addEntry(d, { name: 'b6 B web', host: '10.67.0.1' });
   const vaultIdB = inspectVaultFile(fileB, scratch(ctx)).vaultId;
   const firstB = await waitForFolderBackup(ctx, folder, (i) => i.vaultId === vaultIdB && hasEntries([b1.id])(i), 'of vault B with its entry');
@@ -479,6 +484,6 @@ export default {
     { id: 'restore-as-new-vault', title: 'A backup restored as a new vault gets a new lineage and opens; the original is untouched', run: restoreAsNewVault },
     { id: 'cloud-backup-plan-gate', title: 'Free cannot turn cloud backup on; Pro uploads under <user>/<vault>/ and restores through the preview; a downgrade while open is refused with a toast', run: async (ctx) => { await freeRefused(ctx); await proBackupAndRestore(ctx); } },
     { id: 'downgraded-backup-stops', title: 'Pro to Free: the next unlock does not resume cloud uploads', run: downgradedStops },
-    { id: 'two-vaults-backups', title: 'Two vaults open: each backs up on its own, a backup of A restores into A with B in front, and locking A leaves B backing up', run: twoVaultsBackups },
+    { id: 'two-vaults-backups', title: 'Two vaults open: local backup is turned on for each vault on its own, each backs up on its own, a backup of A restores into A with B in front, and locking A leaves B backing up', run: twoVaultsBackups },
   ],
 };

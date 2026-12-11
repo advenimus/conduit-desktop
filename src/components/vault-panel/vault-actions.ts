@@ -70,7 +70,7 @@ export const REMOVE_TITLE = "Remove from list";
 export function removeMessage(vault: Pick<PanelVault, "kind" | "name" | "vaultId">): string {
   const open = heldId(vault) !== null ? " It is closed first." : "";
   if (vault.kind === "team") {
-    return `${vault.name} leaves this list on this computer.${open} It is not deleted and your team keeps it. You can open it again from the Vault Hub.`;
+    return `${vault.name} leaves this list on this computer.${open} It is not deleted and your team keeps it. You can open it again from the vault menu at the top of the Vaults pane.`;
   }
   return `${vault.name} leaves this list.${open} The vault file is not deleted and stays where it is. Touch ID for it is turned off, and it no longer opens at start. You can open the file again any time.`;
 }

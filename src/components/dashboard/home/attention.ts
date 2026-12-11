@@ -16,25 +16,35 @@ import { formatRelativeTime } from "../relativeTime";
 
 const DAY_MS = 86_400_000;
 
-export interface AttentionInput {
-  readonly now: number;
+/** What Home knows of one open vault. */
+export interface VaultAttentionInput {
+  readonly vault: { readonly id: string; readonly name: string };
+  /** The sync status, when the sync screens follow this vault. */
   readonly syncState: SyncStateResponse | null;
-  readonly displaced: DisplacedEvent | null;
-  readonly sessionConflict: SessionConflictEvent | null;
+  /** A team vault's sync state, when known. */
   readonly teamSyncState: TeamSyncState | null;
   readonly localBackupState: LocalBackupState | null;
   readonly cloudSyncState: CloudSyncState | null;
-  readonly authMode: string | null;
   /** null while not loaded or turned off. */
   readonly passwordAges: readonly PasswordAgeItem[] | null;
-  /** Ids of the entries that still exist. */
+  /** Ids of the vault's entries that still exist. */
   readonly entryIds: ReadonlySet<string>;
+  readonly connectionCount: number;
+}
+
+/** What Home knows of the account. */
+export interface AccountAttentionInput {
+  readonly now: number;
+  readonly displaced: DisplacedEvent | null;
+  readonly sessionConflict: SessionConflictEvent | null;
+  readonly authMode: string | null;
   readonly settings: Pick<HomeSettings, "passwordAgeDays" | "backupStaleDays">;
   readonly maxConnections: number;
-  readonly connectionCount: number;
   readonly isTrialing: boolean;
   readonly trialDaysRemaining: number;
 }
+
+export type AttentionInput = AccountAttentionInput & Omit<VaultAttentionInput, "vault">;
 
 const ACTION_LABELS: Readonly<Record<AttentionAction, string>> = {
   "review-sync": "Review",
@@ -143,11 +153,13 @@ function passwordItem(input: AttentionInput): AttentionItem | null {
   );
 }
 
-function planItems(input: AttentionInput): AttentionItem[] {
+function connectionItem(input: Pick<AttentionInput, "maxConnections" | "connectionCount">): AttentionItem | null {
+  if (input.maxConnections <= 0 || input.connectionCount < input.maxConnections) return null;
+  return item("connection-limit", "warning", `All ${input.maxConnections} connections on your plan are in use`, "Upgrade to add more.", "see-plans");
+}
+
+function accountItems(input: AccountAttentionInput): AttentionItem[] {
   const out: AttentionItem[] = [];
-  if (input.maxConnections > 0 && input.connectionCount >= input.maxConnections) {
-    out.push(item("connection-limit", "warning", `All ${input.maxConnections} connections on your plan are in use`, "Upgrade to add more.", "see-plans"));
-  }
   const capEvent =
     input.displaced?.reason === "device_cap" ? input.displaced : input.sessionConflict?.cause === "device_cap" ? input.sessionConflict : null;
   if (capEvent) {
@@ -161,13 +173,28 @@ function planItems(input: AttentionInput): AttentionItem[] {
   return out;
 }
 
-/** Needs attention (docs/DASHBOARD.md 4.6): danger items first, then warnings, each in table order. */
-export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
+/** One vault's items, before the account's. */
+function vaultItems(input: AttentionInput): AttentionItem[] {
   const team: AttentionItem[] =
     input.teamSyncState?.status === "error"
       ? [item("team-sync-error", "danger", "Team sync has a problem", input.teamSyncState.error, null)]
       : [];
   const password = passwordItem(input);
-  const all = [...syncItems(input), ...team, ...backupItems(input), ...(password ? [password] : []), ...planItems(input)];
+  const connections = connectionItem(input);
+  return [...syncItems(input), ...team, ...backupItems(input), ...(password ? [password] : []), ...(connections ? [connections] : [])];
+}
+
+function dangerFirst(all: readonly AttentionItem[]): AttentionItem[] {
   return [...all.filter((i) => i.tone === "danger"), ...all.filter((i) => i.tone === "warning")];
+}
+
+/** Needs attention for one vault and the account (docs/DASHBOARD.md 4.6): danger items first, then warnings, each in table order. */
+export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
+  return dangerFirst([...vaultItems(input), ...accountItems(input)]);
+}
+
+/** Needs attention over every open vault: each vault's items name it; the account's name none. */
+export function buildHomeAttention(vaults: readonly VaultAttentionInput[], account: AccountAttentionInput): AttentionItem[] {
+  const perVault = vaults.flatMap(({ vault, ...rest }) => vaultItems({ ...account, ...rest }).map((i) => ({ ...i, vault })));
+  return dangerFirst([...perVault, ...accountItems(account)]);
 }

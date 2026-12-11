@@ -7,6 +7,7 @@ import { useTeamStore } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useTrustStore } from "../../../stores/trustStore";
+import { useStartupVaultStore } from "../../../stores/startupVaultStore";
 import type { OpenVaultsReport } from "../../../stores/open-vault-list";
 
 vi.hoisted(() => {
@@ -89,7 +90,8 @@ async function setup(initial: OpenVaultsReport = REPORT) {
   useTierStore.setState({ trialEligible: false, isTrialing: false, lockedEntryIds: new Set(), maxConnections: -1 } as never);
   useEntryStore.setState({ entries: [], hiddenEntries: [], folders: [], byVault: {}, shownVaultId: null, selectedEntryIds: new Set(), selectionVaultId: null } as never);
   useTrustStore.setState({ trusted: [], asking: null, teamAllowed: [] });
-  useVaultStore.setState({ openVaults: [], activeVaultId: null, hiddenTeamVaults: [] } as never);
+  useStartupVaultStore.setState({ status: null });
+  useVaultStore.setState({ openVaults: [], activeVaultId: null, hiddenTeamVaults: [], autoConnectError: null } as never);
   await useVaultStore.getState().refreshOpenVaults();
   useVaultStore.setState({ recentVaults: [...recent], currentVaultPath: "/v/Home lab.conduit", loadCredentials: vi.fn(async () => undefined) } as never);
   render(<VaultPanel placement="pane" />);
@@ -128,13 +130,13 @@ describe("the menu of a vault row in the Vaults panel", () => {
   it("opens on right-click with the items of that row", async () => {
     await setup();
     await rightClick("Clients");
-    expect(menuIds()).toEqual(["lock", "rename", "change-password", "reveal", "close", "remove"]);
+    expect(menuIds()).toEqual(["lock", "rename", "change-password", "settings", "reveal", "close", "remove"]);
     await rightClick("Old servers");
     expect(menuIds()).toEqual(["unlock", "reveal", "remove"]);
     await rightClick("Birchwood Clinic");
     expect(menuIds()).toEqual(["unlock", "remove"]);
     await rightClick("Northwind IT");
-    expect(menuIds()).toEqual(["lock", "settings", "close", "remove"]);
+    expect(menuIds()).toEqual(["lock", "settings", "members", "close", "remove"]);
   });
 
   it("opens the same menu from the ... button, anchored under the button", async () => {
@@ -142,7 +144,7 @@ describe("the menu of a vault row in the Vaults panel", () => {
     await act(async () => {
       fireEvent.click(within(sectionOf("Clients")).getByRole("button", { name: "More actions: Clients" }));
     });
-    expect(menuIds()).toEqual(["lock", "rename", "change-password", "reveal", "close", "remove"]);
+    expect(menuIds()).toEqual(["lock", "rename", "change-password", "settings", "reveal", "close", "remove"]);
     expect(lastMenuCall()?.[3]).toEqual({ anchorRight: true });
   });
 
@@ -164,25 +166,75 @@ describe("the menu of a vault row in the Vaults panel", () => {
     await waitFor(() => expect(names()).toContainEqual(["Home lab", "locked"]));
   });
 
-  it("shows Open vault and New vault once the last open vault is closed", async () => {
+  it("shows the no-vault block once the last open vault is closed, with its two buttons", async () => {
     await setup({ activeId: "lin-home", vaults: [REPORT.vaults[0]] });
     expect(document.querySelector("[data-cv-vault-empty]")).toBeNull();
     choose("close");
     await rightClick("Home lab");
-    await waitFor(() => expect(document.querySelector("[data-cv-vault-empty]")).toBeTruthy());
-    const empty = document.querySelector<HTMLElement>("[data-cv-vault-empty]")!;
+    await waitFor(() => expect(document.querySelector("[data-cv-no-vault]")).toBeTruthy());
+    const empty = document.querySelector<HTMLElement>("[data-cv-no-vault]")!;
     expect(within(empty).getByText("No vault is open.")).toBeTruthy();
+    expect(within(empty).getByText("Select a vault to get started")).toBeTruthy();
     const opened = vi.fn();
     const created = vi.fn();
     document.addEventListener("conduit:open-vault", opened);
     document.addEventListener("conduit:new-vault", created);
-    fireEvent.click(within(empty).getByRole("button", { name: "Open vault" }));
-    fireEvent.click(within(empty).getByRole("button", { name: "New vault" }));
+    fireEvent.click(within(empty).getByRole("button", { name: "Open Vault File" }));
+    fireEvent.click(within(empty).getByRole("button", { name: "New Vault" }));
     document.removeEventListener("conduit:open-vault", opened);
     document.removeEventListener("conduit:new-vault", created);
     expect(opened).toHaveBeenCalledTimes(1);
     expect(created).toHaveBeenCalledTimes(1);
     expect(names()[0]).toEqual(["Home lab", "locked"]);
+  });
+
+  it("shows the startup connect error in the no-vault block, and Retry connects the team vault again", async () => {
+    await setup({ activeId: null, vaults: [] });
+    expect(document.querySelector("[data-cv-auto-connect-error]")).toBeNull();
+    act(() => useVaultStore.setState({ autoConnectError: "Could not reach the server" }));
+    const error = document.querySelector<HTMLElement>("[data-cv-auto-connect-error]")!;
+    expect(within(error).getByText("Could not reach the server")).toBeTruthy();
+    expect(error.closest("[data-cv-no-vault]")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(error).getByRole("button", { name: "Retry" }));
+    });
+    expect(useVaultStore.getState().autoConnectError).toBeNull();
+  });
+
+  it("Vault settings... on a row opens Settings on that vault, not the one in front", async () => {
+    await setup();
+    const opened: unknown[] = [];
+    const record = (e: Event) => opened.push((e as CustomEvent).detail);
+    document.addEventListener("conduit:settings", record);
+    choose("settings");
+    await rightClick("Clients");
+    document.removeEventListener("conduit:settings", record);
+    expect(opened).toEqual([{ tab: "security", vaultId: "lin-clients" }]);
+    expect(useVaultStore.getState().activeVaultId).toBe("lin-home");
+  });
+
+  it("Members and access... on a team row opens the team vault's members", async () => {
+    await setup();
+    const opened = vi.fn();
+    document.addEventListener("conduit:vault-settings", opened);
+    choose("members");
+    await rightClick("Northwind IT");
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+    document.removeEventListener("conduit:vault-settings", opened);
+    expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ tab: "members" });
+  });
+
+  it("offers Open at startup once the startup list is read, and a startup row carries the Startup tag", async () => {
+    const status = { platform: "darwin", store: { usable: true, reason: "ok", storeName: "Keychain" }, startupVaults: [{ kind: "personal", path: "/v/Clients.conduit" }], savedPaths: [], onVaultIds: [] };
+    await setup();
+    vi.stubGlobal("electron", { invoke: vi.fn(async (c: string, a?: Record<string, unknown>) => (c === "auto_unlock_status" ? status : electronInvoke(c, a))), on: vi.fn(() => () => undefined) });
+    await rightClick("Clients");
+    expect(menuIds()).toContain("stop");
+    expect(menuIds()).not.toContain("start");
+    await rightClick("Home lab");
+    expect(menuIds()).toContain("start");
+    expect(within(sectionOf("Clients")).getByText("Startup")).toBeTruthy();
+    expect(within(sectionOf("Home lab")).queryByText("Startup")).toBeNull();
   });
 
   it("Remove from list asks first, says the file is not deleted, and names the vault it removes", async () => {

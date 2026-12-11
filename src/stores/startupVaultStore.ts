@@ -16,7 +16,7 @@ export type StartupItem = Exclude<StartupVault, { readonly kind: "hub" }>;
 export interface StartupStatus {
   readonly platform: string;
   readonly store: { readonly usable: boolean; readonly reason: "ok" | "unavailable" | "weak" | string; readonly storeName: string };
-  /** Every vault set to open at start, in order; null keeps the last team vault rule, [] is the Vault Hub. */
+  /** Every vault set to open at start, in order; null keeps the last team vault rule, [] opens none. */
   readonly startupVaults: readonly StartupItem[] | null;
   /** The files of the startup vaults with a saved unlock. */
   readonly savedPaths: readonly string[];
@@ -69,7 +69,7 @@ export interface StartupOpening {
 
 export type AutoUnlockOutcome = { readonly ok: true } | { readonly ok: false; readonly fallback: AutoUnlockFallback };
 
-/** A confirm the Hub or vault menu asks for before a change that forgets a saved unlock (spec 2.4, 2.6). */
+/** A confirm a vault menu asks for before a change that forgets a saved unlock (spec 2.4, 2.6). */
 export interface StartupConfirm {
   readonly title: string;
   readonly message: string;

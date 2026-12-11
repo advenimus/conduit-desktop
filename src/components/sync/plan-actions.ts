@@ -74,12 +74,12 @@ export async function makeOwnCopy(ticket: string, copyDir: string | null): Promi
 }
 
 /** S7 [Make my own copy] while the vault is open: a separate vault from this device's copy. */
-export async function makeOwnCopyWhileOpen(vaultPath: string | null): Promise<void> {
+export async function makeOwnCopyWhileOpen(vaultPath: string | null, lineageId?: string): Promise<void> {
   try {
     const dir = vaultPath === null ? null : vaultPath.replace(/[/\\][^/\\]*$/, "");
     const target = await syncApi.pickVaultFile("save", { defaultDir: dir });
     if (!target) return;
-    const made = await syncApi.makeSeparateVault(target);
+    const made = await syncApi.makeSeparateVault(target, undefined, lineageId);
     offerOpenNewVault(made.path, COPY_READY_TITLE);
   } catch (err) {
     console.error("[sync] Make my own copy failed:", err);

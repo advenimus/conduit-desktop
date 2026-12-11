@@ -402,6 +402,16 @@ export class AppSyncManager {
     };
   }
 
+  /** The ownership answer of every held personal vault, for the window's per-vault banners (no file scan). */
+  ownershipOfAll(): Dto.VaultOwnershipRow[] {
+    this.requireStarted();
+    return this.vaults.list().map((held) => {
+      const o = held.opened;
+      const soft = o.runtime.isSoftLocked();
+      return { lineageId: held.lineageId, fileName: path.basename(this.pathOf(held)), path: this.pathOf(held), engine: o.engine !== null && !soft, ownership: this.ownership(o, soft) };
+    });
+  }
+
   private ownership(o: OpenedPersonalVault | null, soft: boolean): Dto.VaultOwnership | null {
     if (o === null) return null;
     const signedIn = (this.started?.syncHost.account.userId() ?? null) !== null;

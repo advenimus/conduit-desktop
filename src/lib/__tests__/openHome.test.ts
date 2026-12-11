@@ -5,6 +5,7 @@ import { useSessionStore, type Session } from "../../stores/sessionStore";
 import { findLeaf, getAllLeaves, useLayoutStore } from "../../stores/layoutStore";
 import { selectVaultsVisible, useShellStore } from "../../stores/shellStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import type { OpenVaultView } from "../../stores/open-vault-list";
 
 // Stores read settings through window.electron while these modules load.
 vi.hoisted(() => {
@@ -31,8 +32,16 @@ function stubVaultIpc() {
 const sessionIds = () => useSessionStore.getState().sessions.map((s) => s.id);
 const firstPane = () => getAllLeaves(useLayoutStore.getState().root)[0];
 
+function openVaultView(id: string, unlocked = true): OpenVaultView {
+  return { id, kind: "personal", name: null, teamId: null, path: `/vaults/${id}.conduit`, unlocked, lockedReason: null };
+}
+
 function setUnlocked(isUnlocked: boolean) {
-  useVaultStore.setState({ isUnlocked });
+  useVaultStore.setState({
+    isUnlocked,
+    openVaults: isUnlocked ? [openVaultView("L1")] : [],
+    activeVaultId: isUnlocked ? "L1" : null,
+  });
 }
 
 beforeEach(() => {
@@ -67,8 +76,26 @@ describe("ensurePinnedTabs", () => {
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
   });
 
-  it("adds only the chat while every vault is locked, since chats do not need a vault", () => {
+  it("adds only the chat, and brings it to front, while no vault is open", () => {
     setUnlocked(false);
+    ensurePinnedTabs();
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID]);
+    expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
+    expect(useSessionStore.getState().activeSessionId).toBe(CHAT_SESSION_ID);
+  });
+
+  it("adds Home after an unlock but leaves the chat in front", () => {
+    setUnlocked(false);
+    ensurePinnedTabs();
+    setUnlocked(true);
+    ensurePinnedTabs();
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
+    expect(useSessionStore.getState().activeSessionId).toBe(CHAT_SESSION_ID);
+  });
+
+  it("adds no Home while every open vault is locked", () => {
+    useVaultStore.setState({ openVaults: [openVaultView("L1", false)] });
     ensurePinnedTabs();
     expect(sessionIds()).toEqual([CHAT_SESSION_ID]);
   });
@@ -102,10 +129,11 @@ describe("openHome", () => {
     expect(selectVaultsVisible(useShellStore.getState())).toBe(true);
   });
 
-  it("does nothing while the vault is locked", () => {
+  it("focuses the chat while no vault is open, since Home is not there", () => {
     setUnlocked(false);
     openHome();
-    expect(sessionIds()).toEqual([]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID]);
+    expect(useSessionStore.getState().activeSessionId).toBe(CHAT_SESSION_ID);
   });
 });
 
@@ -117,7 +145,7 @@ describe("installPinnedTabGuard", () => {
     uninstall = null;
   });
 
-  it("adds Home when the vault unlocks", async () => {
+  it("adds the chat at once and Home when a vault unlocks, with the chat staying in front", async () => {
     setUnlocked(false);
     uninstall = installPinnedTabGuard();
     await flush();
@@ -127,6 +155,7 @@ describe("installPinnedTabGuard", () => {
     await flush();
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
     expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
   });
 
   it("puts Home back after clearAll and resetLayout while the vault stays unlocked", async () => {
@@ -141,10 +170,10 @@ describe("installPinnedTabGuard", () => {
 
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
     expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
-    expect(firstPane().activeSessionId).toBe(HOME_SESSION_ID);
+    expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
   });
 
-  it("keeps only the chat during lockVault, which clears the sessions before it locks", async () => {
+  it("keeps only the chat after lockVault, which clears the sessions before it locks", async () => {
     uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);

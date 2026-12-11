@@ -11,7 +11,7 @@ vi.mock("../../components/common/Toast", () => {
   return { toast: { success: add("success"), info: add("info"), warning: add("warning"), error: add("error"), dismiss: vi.fn(), update: vi.fn() } };
 });
 
-const { runStartupVault, goToVaultHubFromStartup, toastStartupOpenCancelled } = await import("../startup-vault");
+const { runStartupVault, skipStartupVault, retryStartupTeamVault, toastStartupOpenCancelled } = await import("../startup-vault");
 const { useVaultStore } = await import("../../stores/vaultStore");
 const { useStartupVaultStore } = await import("../../stores/startupVaultStore");
 const { useSyncStore } = await import("../../stores/syncStore");
@@ -44,7 +44,7 @@ beforeEach(() => {
   };
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   document.addEventListener("conduit:unlock-vault", onUnlockRequest);
-  useVaultStore.setState({ showVaultHub: true, isUnlocked: false, vaultType: "personal", autoConnectError: null });
+  useVaultStore.setState({ isUnlocked: false, vaultType: "personal", autoConnectError: null });
   useStartupVaultStore.setState({ pending: true, opening: null, fallback: null });
   useSyncStore.setState({ openError: null });
   useAuthStore.setState({ isTeamMember: false, authMode: "local" });
@@ -114,12 +114,12 @@ describe("the start unlock prompt after the startup vaults", () => {
 });
 
 describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {
-  it("hub plan: the hub; a skip or a missing file says so", async () => {
+  it("hub plan: nothing opens; a skip or a missing file says so", async () => {
     replies.vault_startup_plan = () => ({ kind: "hub", skipped: { name: "Work" } });
     await runStartupVault();
-    expect(useVaultStore.getState().showVaultHub).toBe(true);
+    expect(useVaultStore.getState().isUnlocked).toBe(false);
     expect(useStartupVaultStore.getState().pending).toBe(false);
-    expect(toasts).toEqual([{ type: "info", title: "Startup vault skipped", message: "Conduit opened the Vault Hub. Work opens next time." }]);
+    expect(toasts).toEqual([{ type: "info", title: "Startup vault skipped", message: "Conduit started with no vault open. Work opens next time." }]);
     toasts.length = 0;
     replies.vault_startup_plan = () => ({ kind: "hub", missing: { fileName: "Work.conduit", path: WORK } });
     await runStartupVault();
@@ -141,7 +141,6 @@ describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {
       return { ok: true };
     };
     await runStartupVault();
-    expect(useVaultStore.getState().showVaultHub).toBe(false);
     expect(toasts[0]).toMatchObject({ type: "info", title: "Work unlocked automatically" });
     expect(useStartupVaultStore.getState().opening).toBeNull();
   });
@@ -163,23 +162,23 @@ describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {
     expect(useStartupVaultStore.getState().fallback).toEqual({ kind: "saved", name: "Work" });
   });
 
-  it("Go to Vault Hub cancels the open, shows the hub and says so", async () => {
+  it("Skip cancels the open, starts with no vault open and says so", async () => {
     let finish: (v: unknown) => void = () => undefined;
     replies.vault_startup_plan = () => ({ kind: "personal", path: WORK, name: "Work", auto: true });
     replies.vault_auto_unlock = () => new Promise((r) => (finish = r));
     const run = runStartupVault();
     await new Promise((r) => setTimeout(r, 5));
     expect(useStartupVaultStore.getState().opening).toEqual({ text: "Opening Work...", cancellable: true });
-    goToVaultHubFromStartup();
+    skipStartupVault();
     expect(calls).toContain("vault_startup_cancel");
     finish({ ok: false, fallback: "not-allowed" });
     await run;
-    expect(useVaultStore.getState().showVaultHub).toBe(true);
+    expect(useVaultStore.getState().isUnlocked).toBe(false);
     expect(unlockRequests).toEqual([]);
-    expect(toasts[0]).toMatchObject({ title: "Startup vault skipped" });
+    expect(toasts[0]).toMatchObject({ title: "Startup vault skipped", message: "Conduit started with no vault open. Work opens next time." });
   });
 
-  it("a chosen team vault shows the opening screen with Go to Vault Hub; the last team rule does not", async () => {
+  it("a chosen team vault shows the opening screen with Skip; the last team rule does not", async () => {
     useAuthStore.setState({ isTeamMember: true, authMode: "authenticated" });
     replies.identity_key_exists = () => true;
     let opened: (v: unknown) => void = () => undefined;
@@ -208,14 +207,14 @@ describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {
 });
 
 describe("the opening screen (spec 2.3)", () => {
-  it("announces its text and focuses Go to Vault Hub, which Escape also presses", () => {
-    const onGoToHub = vi.fn();
-    render(createElement(FullScreenSpinner, { text: "Opening Work...", onGoToHub }));
+  it("announces its text and focuses Skip, which Escape also presses", () => {
+    const onSkip = vi.fn();
+    render(createElement(FullScreenSpinner, { text: "Opening Work...", onSkip }));
     expect(screen.getByRole("status")).toHaveTextContent("Opening Work...");
-    const button = screen.getByRole("button", { name: "Go to Vault Hub" });
+    const button = screen.getByRole("button", { name: "Skip" });
     expect(button).toHaveFocus();
     fireEvent.keyDown(button, { key: "Escape" });
-    expect(onGoToHub).toHaveBeenCalledTimes(1);
+    expect(onSkip).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -230,5 +229,50 @@ describe("Cancel on a fallback of an automatic attempt", () => {
       ["Work didn't open", "Automatic unlock is off. Conduit will ask for the master password at the next start."],
     ]);
     expect(calls.filter((c) => c === "vault_startup_done")).toHaveLength(3);
+  });
+});
+
+describe("Retry after the startup team vault did not connect", () => {
+  const openTeamVault = vi.fn(async () => undefined);
+  const original = useVaultStore.getState().openTeamVault;
+
+  beforeEach(() => {
+    openTeamVault.mockClear();
+    useVaultStore.setState({ openTeamVault, autoConnectError: "Could not reach the server" });
+    useStartupVaultStore.setState({ status: null });
+  });
+
+  afterEach(() => {
+    useVaultStore.setState({ openTeamVault: original, autoConnectError: null, autoConnectInProgress: false });
+  });
+
+  it("clears the error and connects the team vault set to open at start", async () => {
+    useStartupVaultStore.setState({
+      status: { platform: "darwin", store: { usable: true, reason: "ok", storeName: "Keychain" }, startupVaults: [{ kind: "personal", path: WORK, lineageId: null }, { kind: "team", teamVaultId: "t1" }], savedPaths: [], onVaultIds: [] },
+    });
+    await retryStartupTeamVault();
+    expect(openTeamVault).toHaveBeenCalledWith("t1");
+    expect(useVaultStore.getState().autoConnectError).toBeNull();
+    expect(useVaultStore.getState().autoConnectInProgress).toBe(false);
+  });
+
+  it("falls back to the last team vault used", async () => {
+    replies.settings_get = () => ({ last_vault_type: "team", last_team_vault_id: "t9" });
+    await retryStartupTeamVault();
+    expect(openTeamVault).toHaveBeenCalledWith("t9");
+  });
+
+  it("with no team vault to connect, only clears the error", async () => {
+    await retryStartupTeamVault();
+    expect(openTeamVault).not.toHaveBeenCalled();
+    expect(useVaultStore.getState().autoConnectError).toBeNull();
+  });
+
+  it("shows the new reason when the connect fails again", async () => {
+    replies.settings_get = () => ({ last_vault_type: "team", last_team_vault_id: "t9" });
+    openTeamVault.mockRejectedValueOnce(new Error("Still offline"));
+    await retryStartupTeamVault();
+    expect(useVaultStore.getState().autoConnectError).toBe("Still offline");
+    expect(useVaultStore.getState().autoConnectInProgress).toBe(false);
   });
 });

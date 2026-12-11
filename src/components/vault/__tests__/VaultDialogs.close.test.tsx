@@ -153,6 +153,7 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
         if (channel === "export_execute") return new Promise(() => {});
         return undefined;
       });
+      useVaultStore.setState({ openVaults: [{ id: "lin-acme", kind: "personal", name: null, teamId: null, path: "/v/Acme.conduit", unlocked: true, lockedReason: null }], activeVaultId: "lin-acme" });
       const onClose = vi.fn();
       render(<ExportDialog onClose={onClose} />);
       fireEvent.change(screen.getByPlaceholderText("Enter a passphrase to encrypt the export"), { target: { value: "long-passphrase" } });

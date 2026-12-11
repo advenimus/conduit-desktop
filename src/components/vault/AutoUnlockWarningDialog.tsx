@@ -24,8 +24,8 @@ interface ReplacementInput {
 
 /** docs/AUTO_UNLOCK.md 2.2: what opening this vault at start changes, or null when it opens at start already. */
 export function replacementLine({ startup, currentPath, name, isTeamMember }: ReplacementInput): string | null {
-  if (startup === null) return isTeamMember ? `Conduit will open ${name} instead of your last team vault.` : `Conduit will open ${name} instead of the Vault Hub.`;
-  if (startup.length === 0) return `Conduit will open ${name} instead of the Vault Hub.`;
+  if (startup === null) return isTeamMember ? `Conduit will open ${name} instead of your last team vault.` : `Conduit will open ${name} at startup.`;
+  if (startup.length === 0) return `Conduit will open ${name} at startup.`;
   if (startup.some((v) => v.kind === "personal" && v.path === currentPath)) return null;
   return `Conduit will also open ${name} when it starts.`;
 }

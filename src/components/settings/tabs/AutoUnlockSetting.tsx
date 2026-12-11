@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { autoUnlockOnFor, savedPathsOf, useStartupVaultStore, type StartupStatus } from "../../../stores/startupVaultStore";
-import { personalInFront, useVaultStore } from "../../../stores/vaultStore";
+import type { SettingsVault } from "../vaults/settingsVault";
 import { AUTO_UNLOCK_SHORT_WARNING, toastAutoUnlockOff, vaultName } from "../../../lib/startup-vault-copy";
 import { errorText } from "../../../lib/errorText";
 import AutoUnlockWarningDialog from "../../vault/AutoUnlockWarningDialog";
@@ -8,6 +8,8 @@ import { Button, Callout, Card, IconSlot, SectionHeader, Switch, cx } from "../.
 import { HINT } from "../settings-styles";
 
 interface AutoUnlockSettingProps {
+  /** The vault picked at the top of Settings > Vaults (it is in front while Settings shows it). */
+  vault: SettingsVault;
   /** The Security tab's NoticeCard, with its icon. */
   notice: (children: ReactNode) => ReactNode;
 }
@@ -20,11 +22,12 @@ function unusableText(status: StartupStatus): string {
   return "Automatic unlock needs the system keychain, and it isn't available on this computer.";
 }
 
-/** Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5). */
-export default function AutoUnlockSetting({ notice }: AutoUnlockSettingProps) {
+/** Settings > Vaults > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5). */
+export default function AutoUnlockSetting({ vault, notice }: AutoUnlockSettingProps) {
   const status = useStartupVaultStore((s) => s.status);
-  const personalId = useVaultStore(personalInFront);
-  const { vaultType, currentVaultPath } = useVaultStore();
+  const personalId = vault.kind === "personal" ? vault.id : null;
+  const vaultType = vault.kind;
+  const currentVaultPath = vault.path;
   const [showWarning, setShowWarning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

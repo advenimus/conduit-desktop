@@ -48,7 +48,7 @@ export function toastStartupCleared(name: string, forgot: boolean): void {
 }
 
 export function toastSkipped(name: string | null): void {
-  toast.info("Startup vault skipped", name ? `Conduit opened the Vault Hub. ${name} opens next time.` : "Conduit opened the Vault Hub.");
+  toast.info("Startup vault skipped", name ? `Conduit started with no vault open. ${name} opens next time.` : "Conduit started with no vault open.");
 }
 
 export function toastResealed(): void {

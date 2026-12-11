@@ -463,7 +463,7 @@ describe("VaultPanel footer", () => {
 });
 
 describe("VaultPanel team vault", () => {
-  it("marks the team vault's section with the team edge, tint and tag, and puts the vault's settings in its own section", () => {
+  it("marks the team vault's section with the team edge, tint and tag, and puts its members and access in its own section", () => {
     setup({ team: "editor", signedIn: "authenticated" });
     expect(section().className).toContain("border-l-team-border-strong");
     expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).toContain("bg-team");
@@ -471,8 +471,8 @@ describe("VaultPanel team vault", () => {
     expect(within(section()).getByText("Team")).toBeTruthy();
     expect(sectionToggle().title).toBe("Acme Team Vault");
 
-    const settings = within(section()).getByRole("button", { name: "Vault settings: Acme Team Vault" });
-    expect(settings.title).toBe("Vault settings. Synced");
+    const settings = within(section()).getByRole("button", { name: "Members and access: Acme Team Vault" });
+    expect(settings.title).toBe("Members and access. Synced");
     expect(header().nextElementSibling!.nextElementSibling?.className ?? "").not.toContain("h-section");
 
     const teamSync = within(footer()).getByTitle(/^Acme Team Vault: Team vault synced/);
@@ -480,11 +480,11 @@ describe("VaultPanel team vault", () => {
     expect(teamSync.className).toContain("text-info");
   });
 
-  it("opens the team vault's settings from its section", async () => {
+  it("opens the team vault's members and access from its section", async () => {
     setup({ team: "editor", signedIn: "authenticated" });
     const opened = vi.fn();
     document.addEventListener("conduit:vault-settings", opened);
-    fireEvent.click(within(section()).getByRole("button", { name: "Vault settings: Acme Team Vault" }));
+    fireEvent.click(within(section()).getByRole("button", { name: "Members and access: Acme Team Vault" }));
     await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
     document.removeEventListener("conduit:vault-settings", opened);
   });

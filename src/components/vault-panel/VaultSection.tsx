@@ -19,6 +19,10 @@ interface VaultSectionProps {
   onUnlock: () => void;
   /** This computer unlocks the vault by itself at start. */
   autoUnlock?: boolean;
+  /** The vault opens when Conduit starts. */
+  startup?: boolean;
+  /** Something shown beside the name, such as "Changes not yet synced". */
+  note?: ReactNode;
   /** Agents may use this vault without asking the user to unlock it. */
   trusted?: boolean;
   /** A team vault's team admin allows agent trust. */
@@ -27,7 +31,7 @@ interface VaultSectionProps {
   onTrust?: () => void;
   /** Ends trust at once, no password. */
   onRemoveTrust?: () => void;
-  /** Opens the vault's own settings (members, permissions, activity); team vaults only. */
+  /** Opens a team vault's members, folder access and activity; team vaults only. */
   onSettings?: () => void;
   /** Opens the vault's menu at a point (right-click), or under the "..." button (anchorRight). */
   onMenu?: (x: number, y: number, anchorRight: boolean) => void;
@@ -82,7 +86,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, startup = false, note, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -92,6 +96,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
       data-cv-vault-name={vault.name}
       data-cv-vault-state={vault.state}
       data-vault-id={vault.vaultId ?? undefined}
+      data-cv-vault-path={vault.path ?? undefined}
       aria-label={vault.name}
       aria-current={vault.front ? "true" : undefined}
       className={cx("border-b border-divider last:border-b-0", vault.kind === "team" && "border-l-2 border-l-team-border-strong")}
@@ -134,14 +139,26 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
             <span className="sr-only">{autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}</span>
           </span>
-          <span
-            data-cv-vault-title=""
-            className={cx(
-              "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
-              open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
+          <span className="flex min-w-0 flex-col">
+            <span
+              data-cv-vault-title=""
+              className={cx(
+                "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
+                open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
+              )}
+            >
+              {vault.name}
+            </span>
+            {(startup || note) && (
+              <span data-cv-vault-tags="" className="flex flex-wrap items-center gap-1 pb-0.5">
+                {startup && (
+                  <Badge tone="neutral" title="Opens when Conduit starts. Change it from this vault's menu.">
+                    Startup
+                  </Badge>
+                )}
+                {note}
+              </span>
             )}
-          >
-            {vault.name}
           </span>
         </button>
         <div className="flex min-h-5 shrink-0 items-center gap-1">
@@ -153,8 +170,8 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               data-cv-vault-settings=""
               icon="settings"
               size="sm"
-              label={`Vault settings: ${vault.name}`}
-              title={sync ? `Vault settings. ${sync.text}` : "Vault settings"}
+              label={`Members and access: ${vault.name}`}
+              title={sync ? `Members and access. ${sync.text}` : "Members and access"}
               onClick={onSettings}
             />
           )}

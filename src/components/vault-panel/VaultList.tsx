@@ -1,12 +1,14 @@
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import EntryTree, { type TreeVault } from "../entries/EntryTree";
-import { LockIcon } from "../../lib/icons";
+import { AlertCircleIcon, LockIcon } from "../../lib/icons";
+import PendingVaultsWarning, { PendingBadge } from "../sync/PendingVaultsWarning";
+import { retryStartupTeamVault } from "../../lib/startup-vault";
 import { Button } from "../ui";
 import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
-import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVaultStore";
+import { autoUnlockOnFor, opensAtStartup, useStartupVaultStore } from "../../stores/startupVaultStore";
 import type { EntryMeta } from "../../types/entry";
 import type { PanelVault } from "./panel-vaults";
 import VaultSection from "./VaultSection";
@@ -39,6 +41,11 @@ async function openTeamVaultSettings(vaultId: string): Promise<void> {
   document.dispatchEvent(new CustomEvent("conduit:vault-settings", { detail: { tab: "members" } }));
 }
 
+function startsUp(status: Parameters<typeof opensAtStartup>[0], vault: PanelVault): boolean {
+  if (vault.kind === "personal") return vault.path !== null && opensAtStartup(status, { path: vault.path });
+  return vault.teamVaultId !== null && opensAtStartup(status, { teamVaultId: vault.teamVaultId });
+}
+
 function treeVault(vault: PanelVault): TreeVault | undefined {
   // A vault not reported yet has no id to name: its tree acts on the vault in front, as before.
   if (vault.vaultId === null || isUnreportedId(vault.vaultId)) return undefined;
@@ -61,19 +68,40 @@ function useEntriesOf(): (vaultId: string) => readonly EntryMeta[] {
 const openVaultFile = () => document.dispatchEvent(new CustomEvent("conduit:open-vault"));
 const newVault = () => document.dispatchEvent(new CustomEvent("conduit:new-vault"));
 
-/** No vault is open: the panel says so and offers the two ways to get one. */
+/** The startup team vault that did not connect: why, and Retry. */
+function AutoConnectError() {
+  const error = useVaultStore((s) => s.autoConnectError);
+  if (!error) return null;
+  return (
+    <div data-cv-auto-connect-error="" className="flex w-full items-start gap-2 rounded-md border border-danger-border bg-danger-bg px-2 py-1.5 text-left">
+      <AlertCircleIcon size={16} className="mt-px shrink-0 text-danger" />
+      <p className="min-w-0 flex-1 text-label text-danger">{error}</p>
+      <Button size="sm" icon="refresh" onClick={() => void retryStartupTeamVault()}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * No vault is open: the panel says so and offers the ways to get one. The vaults it knows follow as
+ * locked rows; the vault menu button above holds the rest (every recent file and team vault).
+ */
 function NothingOpen() {
   return (
-    <div data-cv-vault-empty="" className="flex flex-col items-center gap-2 border-b border-divider px-4 py-4 text-center">
-      <div className="text-body text-ink-faint">No vault is open.</div>
-      <div className="flex gap-2">
-        <Button size="sm" variant="secondary" onClick={openVaultFile}>
-          Open vault
+    <div data-cv-vault-empty="" data-cv-no-vault="" className="flex flex-col items-center gap-2 border-b border-divider px-4 py-4 text-center">
+      <PendingVaultsWarning />
+      <div className="text-body font-semibold text-ink-secondary">No vault is open.</div>
+      <div className="text-label text-ink-faint">Select a vault to get started</div>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant="primary" icon="plus" onClick={newVault}>
+          New Vault
         </Button>
-        <Button size="sm" variant="secondary" onClick={newVault}>
-          New vault
+        <Button size="sm" variant="secondary" icon="folderOpen" onClick={openVaultFile}>
+          Open Vault File
         </Button>
       </div>
+      <AutoConnectError />
     </div>
   );
 }
@@ -96,7 +124,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
   const menu = useVaultMenu({
     lock: (vault) => void lockSection(vault),
     unlock: (vault) => void unlockSection(vault),
-    settings: (vault) => {
+    members: (vault) => {
       const id = heldId(vault);
       if (id !== null) void openTeamVaultSettings(id);
     },
@@ -149,6 +177,8 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             onLock={() => void lockSection(vault)}
             onUnlock={() => void unlockSection(vault)}
             autoUnlock={vault.kind === "personal" && vault.state === "open" && autoUnlockOnFor(status, vault.vaultId)}
+            startup={startsUp(status, vault)}
+            note={vault.state === "locked" && vault.path ? <PendingBadge vaultPath={vault.path} /> : undefined}
             trusted={trust !== null}
             teamTrustAllowed={vault.kind === "team" && openId !== null && teamAllowed.includes(openId)}
             onTrust={openId === null ? undefined : () => useTrustStore.getState().ask({ vaultId: openId, name: vault.name, kind: vault.kind })}

@@ -20,6 +20,7 @@ import { EXTERNAL_AGENT_MODE_START, savedExternalAgentMode, type ApprovalMode } 
 import { parseTrustRecords, type TrustRecord } from './vault-trust-rules.js';
 import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } from './hidden-team-vaults.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../services/chats/chat-defaults.js';
+import { readLocalBackupSettings, type LegacyLocalBackup, type VaultLocalBackup } from './local-backup-settings.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
 interface RdpGlobalDefaults {
@@ -81,10 +82,14 @@ export interface AppSettings {
   cached_tier_capabilities?: Record<string, unknown>;
   cached_tier_timestamp?: string;
   cached_user_email?: string;
-  // Local backup settings
+  // Local backup of older builds: one setting for every vault. Kept as stored, read only by the migration to local_backups
   local_backup_enabled: boolean;
   local_backup_path: string | null;
   local_backup_retention_days: number;
+  // Local backup per personal vault, by its open-vault id; changed only through the local_backup_* handlers
+  local_backups: Record<string, VaultLocalBackup>;
+  // The older computer-wide setting, adopted by each vault that was backing up under it (local-backup-settings.ts)
+  local_backup_legacy: LegacyLocalBackup | null;
   // Untested provider versions whose note a chat start already showed, as "claude@2.2.0"
   provider_version_notes_shown?: string[];
   // Vault Hub: last-used vault context for auto-connect on launch
@@ -152,6 +157,8 @@ const defaultSettings: AppSettings = {
   local_backup_enabled: false,
   local_backup_path: null,
   local_backup_retention_days: 30,
+  local_backups: {},
+  local_backup_legacy: null,
   last_vault_type: null,
   last_team_vault_id: null,
   onboarding_completed: false,
@@ -195,6 +202,16 @@ function persistAppearanceMigration(filePath: string, raw: Record<string, unknow
   }
 }
 
+/** Writes the per-vault backup keys into the file once, leaving every other stored key as it was. */
+function persistLocalBackupMigration(filePath: string, values: Pick<AppSettings, 'local_backups' | 'local_backup_legacy'>): void {
+  try {
+    const current = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
+    fs.writeFileSync(filePath, JSON.stringify({ ...current, ...values }, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('[settings] Could not save the per-vault backup settings; the migration will run again on the next read:', err);
+  }
+}
+
 /** Read settings from disk (sync). Returns defaults if file doesn't exist. */
 export function readSettings(): AppSettings {
   const filePath = settingsPath();
@@ -210,6 +227,13 @@ export function readSettings(): AppSettings {
     const parsed = applyAppearanceMigration({ ...defaultSettings, ...raw }, appearance.values) as AppSettings;
     if (appearance.changed && rawRecord) {
       persistAppearanceMigration(filePath, rawRecord, appearance.values);
+    }
+    if (rawRecord) {
+      const backups = readLocalBackupSettings(rawRecord);
+      parsed.local_backups = { ...backups.value.local_backups };
+      parsed.local_backup_legacy = backups.value.local_backup_legacy;
+      // Only a legacy setting to adopt needs writing: it must not grow with vault files known later.
+      if (backups.migrated && backups.value.local_backup_legacy !== null) persistLocalBackupMigration(filePath, backups.value);
     }
     // Migrate existing users: if file existed but had no onboarding_completed,
     // mark as completed so existing users don't see the wizard
@@ -352,12 +376,14 @@ export function registerSettingsHandlers(): void {
   // ── settings_save ──────────────────────────────────────────────────
   ipcMain.handle('settings_save', async (_e, args: { settings: AppSettings }) => {
     const stored = readSettings();
-    // Trust changes only with the master password, never from a saved settings screen.
+    // Trust changes only with the master password, and backups only from their own handlers, never from a saved settings screen.
     const settings = {
       ...withSafeTerminalFont(args.settings),
       chat_defaults: readChatDefaults(args.settings.chat_defaults),
       trusted_vaults: stored.trusted_vaults,
       hidden_team_vaults: stored.hidden_team_vaults,
+      local_backups: stored.local_backups,
+      local_backup_legacy: stored.local_backup_legacy,
     };
     const before = stored.allow_external_agents;
     writeSettings(settings);

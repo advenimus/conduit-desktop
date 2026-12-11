@@ -1,11 +1,17 @@
 import { vi } from "vitest";
 import type { CredentialDto, CredentialMeta } from "../../../types/credential";
+import type { PickerCredential } from "../pickerCredential";
 
 export const META: CredentialMeta[] = [
   { id: "c1", name: "Domain Admin", username: "admin", domain: "ACME", tags: ["prod", "ad", "tier0", "extra"], credential_type: null, created_at: "" },
   { id: "c2", name: "Deploy Key", username: "deploy", domain: null, tags: [], credential_type: "ssh_key", created_at: "" },
   { id: "c3", name: "Lab Box", username: null, domain: null, tags: [], credential_type: null, created_at: "" },
 ];
+
+/** The same logins as listed from one open vault. */
+export function inVault(list: CredentialMeta[], vaultId: string, vaultName: string): PickerCredential[] {
+  return list.map((c) => ({ ...c, vaultId, vaultName }));
+}
 
 export function dto(overrides: Partial<CredentialDto> = {}): CredentialDto {
   return {

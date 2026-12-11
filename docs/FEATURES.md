@@ -190,7 +190,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Typing `!!value!!` in notes, documents or articles still works: on save it becomes an encrypted secret (a hidden credential entry nested under its owner) and the text keeps only a `{{secret:<id>|Label}}` link. Table rows get a link without a label so the cell stays intact
 - Links render as chips showing the secret's name, with copy and type-into-the-active-session buttons; the main process copies or types the value, which the window never receives
 - The editor's key button stores a new secret right away (a value, or Generate) and inserts its chip
-- The asset page warns when notes still hold unencrypted `!!secrets!!` (Encrypt now) and when encrypted secrets are no longer linked from any text (Clean up, with confirmation). Settings > Security has "Encrypt secrets in all notes"
+- The asset page warns when notes still hold unencrypted `!!secrets!!` (Encrypt now) and when encrypted secrets are no longer linked from any text (Clean up, with confirmation). Settings > Vaults > Security has "Encrypt secrets in all notes" for the vault picked at the top
 - Embedded secrets never act as inherited login credentials and are left out of credential pickers and lists
 - Duplicating an entry copies the secrets its notes link to; deleting an entry deletes them
 
@@ -247,7 +247,7 @@ A structured memory that agents and the user build up about every asset. Data co
 ### Auto-Lock
 - Manual lock of every vault via File > Lock All Vaults or Cmd+Shift+L, or of one vault from its menu; locking and signing out lock every open vault, personal and team. Closing the window to the tray, the idle lock and the screen lock lock every open vault that is not trusted; trusted vaults stay open (see Trusted Vaults)
 - Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session ended on the server while the app runs (signed out everywhere, removed, expired, or the account deleted or blocked), a session found ended when the window reloads, or another account signing in. The app notices an ended session when the server refuses one of its calls and the account check confirms it, and also checks every few minutes; being offline, a timeout, a server error or a rate limit never signs out. The sign-in screen then says the session ended. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
-- Optional "Lock the vault when idle" in Settings > Security: Off (default), 5, 15 or 30 minutes, or 1 hour
+- Optional "Lock vaults when idle" in Settings > Vaults > All vaults: Off (default), 5, 15 or 30 minutes, or 1 hour. It locks every vault that is not trusted
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
 - While it is on, open vaults also lock when the computer's screen locks
 - Uses system idle time (checked every 30 s)
@@ -256,7 +256,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens show. Nothing acts on a vault because it is in front: every screen call, including backups, sync settings, Touch ID, rename and password change, names the vault it shows by its id, and every agent tool names its vault or reaches none (a local shell, a web page or a server typed in by hand records no vault, so only the lock of the last open vault closes it); the app refuses a call whose vault is not open and unlocked ("This vault is not open. Unlock it and try again.") and never acts on another vault instead. Team audit events and the plan's connection limit follow the vault named. The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. "Lock <vault name>" in the vault menu locks only the vault in front; the Lock shortcut, closing the window, the idle lock and the screen lock still lock every vault. Closing the vault in front brings back the vault that was in front before it, if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
 - With several vaults open, each personal vault keeps its own device lease, heartbeat and soft lock. On Free, another device taking one vault locks only that vault here; a vault behind the one in front shows a short notice instead of the blocking dialog. When the account's device cap locks every personal vault of this device at once, one notice is shown. An agent question about a vault is denied only when that vault locks
 - Each team vault keeps its own sync and its own cloud lock (Pro)
-- Each open personal vault keeps its own backups: local backup, cloud backup, the file watcher of a vault opened in place, and the master password they use. Locking a vault, or another device taking it, stops only that vault's backups; the others keep running. Settings > Backup and the backup status show the selected personal vault's backups
+- Each open personal vault keeps its own backups: local backup, cloud backup, the file watcher of a vault opened in place, and the master password they use. Locking a vault, or another device taking it, stops only that vault's backups; the others keep running. Settings > Vaults > Backup shows the backups of the vault picked at its top
 
 ### Trusted Vaults
 - A trusted vault is one agents may use without asking you to unlock it. Trust is chosen per vault, on this computer only
@@ -274,7 +274,7 @@ A structured memory that agents and the user build up about every asset. Data co
   - the vault's master password changes: at once on the computer where it changed, and on every other computer as soon as sync learns of the change (sync pauses for the new password, or an unlock takes the new password or an old one)
   - you lose rights to the vault: it belongs to another account (your grace ends, or an unlock is refused), you release it, a team admin turns agent trust off for its team, or you leave the team or are removed from it (only once Conduit has read the team's rows for your account; a read not done yet or one that failed never ends trust)
   - no agent has used the vault for 30 days. Any agent tool call that reads or acts in the vault counts as use (recorded at most once an hour). The days are counted on the wall clock, so time the computer slept counts; the check runs at start, every hour, on waking and when the account changes. A clock set back more than a day before the last use also ends trust
-- When trust ends the badge goes back to "Agents ask first". With the window showing, an open vault stays open; with the window closed to the tray, the vault locks, as an untrusted vault would have
+- When trust ends by itself (30 days with no agent use, a master password change, the team no longer allowing it, a different account) a notice names each vault and why; it stays until dismissed. A sign-out you chose shows none. The badge goes back to "Agents ask first". With the window showing, an open vault stays open; with the window closed to the tray, the vault locks, as an untrusted vault would have
 
 ### Quick Unlock (Biometric)
 - **Touch ID / Apple Watch unlock** (macOS): Unlock personal vaults using Touch ID, Apple Watch, or system password instead of re-entering the master password
@@ -283,8 +283,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Per-vault biometric enrollment — setup prompt appears after first successful password unlock
 - Dismissed prompt tracking per vault (switching vaults re-prompts)
 - Quick Unlock button in UnlockDialog for manual re-trigger after auto-prompt
-- Fingerprint badge on biometric-enabled vaults in Vault Hub
-- Settings > Security tab with Quick Unlock toggle (macOS and Windows)
+- Settings > Vaults > Security: Quick Unlock of the vault picked at the top (macOS and Windows)
 - Auto-updates stored password on vault password change
 - Stored per vault identity (lineage), with the old per-path key as a fallback, so a synced vault keeps Quick Unlock after a rename or move
 - With several vaults open, Touch ID opens only the vault file the unlock screen names, with that vault's own stored password; turning Quick Unlock on stores the password of the vault it names only
@@ -295,39 +294,43 @@ A structured memory that agents and the user build up about every asset. Data co
 - **Windows Hello unlock** (Windows 11, build 22000 or later): the same Quick Unlock with Windows Hello (face, fingerprint or PIN) instead of Touch ID. The prompt belongs to the Conduit window (the window-owned UserConsentVerifier request Windows asks desktop apps to use) and the master password is sealed by Windows for the user's account (DPAPI through `safeStorage`). Start unlock works the same: one Windows Hello prompt opens every trusted vault set up for it; the rest ask for their password. Older Windows offers no Quick Unlock
 
 ### Startup Vault and Automatic Unlock
-- **Open at startup** (Settings > General): show the Vault Hub, one personal vault or one team vault when Conduit starts. "Last team vault used" (team members) keeps the old rule: reconnect to the last team vault used
-- **Several vaults at start**: "Open at Startup" in a vault's right-click menu (Vault Hub or vault menu) adds it beside the others; "Stop Opening at Startup" removes only that vault. Settings > General then shows how many open and which; picking one vault there replaces the list
+- **Open at startup** (Settings > General): no vault, one personal vault or one team vault when Conduit starts. "Last team vault used" (team members) keeps the old rule: reconnect to the last team vault used
+- **Several vaults at start**: "Open at startup" in a vault row's menu in the Vaults pane (or the vault menu's recent list) adds it beside the others; "Stop opening at startup" removes only that vault. A row that opens at start shows a Startup tag. Settings > General then shows how many open and which; picking one vault there replaces the list
 - At start, every vault with a saved unlock opens by itself, one after another, then team vaults, then each vault without one shows its own unlock prompt, one at a time (Touch ID starts by itself when Quick Unlock is on for that vault). The first vault that opened comes to front. A missing file is named in a toast and the others still open
 - A personal startup vault goes straight to its unlock prompt; Touch ID starts by itself when Quick Unlock is on
-- **Unlock automatically at startup** (checkbox in the unlock dialog, or Settings > Security): that vault opens at start with no password, and joins the startup vaults if it was not one
+- **Unlock automatically at startup** (checkbox in the unlock dialog, or Settings > Vaults > Security): that vault opens at start with no password, and joins the startup vaults if it was not one
   - Turning it on needs the master password or Touch ID at that moment and shows a warning first
   - The master password is sealed with the operating system's secret store (macOS Keychain, Windows DPAPI, GNOME Keyring or KWallet on Linux), keyed by vault identity (lineage) and tied to the Conduit account that turned it on; never in settings.json. The folder is `{dataDir}/auto-unlock/` on macOS and Linux (excluded from Time Machine) and under `%LOCALAPPDATA%` on Windows (never roams)
   - Not offered, and never re-saved, when the secret store is missing, or on Linux without a real keyring (`basic_text`)
   - Per vault: each startup vault keeps its own saved unlock. Turning it on for one vault leaves the others; turning it off, a stale password, Stop Opening at Startup, Remove from Recents, release or Make my own copy forget only that vault's. Choosing a single startup vault in Settings forgets the saved unlocks of the vaults that stop opening
-  - A setting from before several vaults could open (one startup vault, or the Vault Hub) keeps its form on disk and opens exactly as before
+  - A setting from before several vaults could open (one startup vault, or none) keeps its form on disk and opens exactly as before
   - Runs once per start, and when the window opens again after being closed while an automatically opened vault was open (only the vaults that opened by themselves and were not locked since open again); after Lock, the idle lock or the screen lock, the password or Touch ID is needed until Conduit starts again
-  - Never takes over: every device limit, ownership, sign-in and update check shows its normal dialog; Cancel there goes to the Vault Hub
+  - Never takes over: every device limit, ownership, sign-in and update check shows its normal dialog; Cancel there opens no vault
   - A saved password that no longer works (changed on another device) is deleted at once; the normal prompt shows with a note and a checkbox to save the new one
   - Re-saved after a password change on this device or learned through sync; follows renames and moves
   - Turned off by Remove from Recents, Clear All, Sign Out, any change of signed-in account (these two forget every vault's), releasing the vault and Make my own copy (the copy takes the vault's place among the startup vaults)
   - After an automatic unlock, external agents can use the vault at once if "Allow external agents" is on, under the external agent approval mode; with it off they stay refused
-  - A small open-lock icon beside the vault name while it is on, a short toast after each automatic open, and a "Startup" badge with the same icon in the Vault Hub
-  - Hold Shift (or Option on a Mac) as Conduit starts, click "Go to Vault Hub" on the opening screen, or start with `--no-startup-vault` to skip it once (every startup vault still to open is skipped)
+  - A small open-lock icon beside the vault name while it is on, a short toast after each automatic open, and a "Startup" tag on the vault's row in the Vaults pane
+  - Hold Shift (or Option on a Mac) as Conduit starts, click "Skip" on the opening screen, or start with `--no-startup-vault` to skip it once (every startup vault still to open is skipped)
   - All plans; desktop only (iOS already reopens with Face ID or Touch ID). Uninstalling Conduit leaves the data folder, and the sealed entry, in place
 - Packaged builds turn off the Electron debugger and `NODE_OPTIONS` fuses and require an integrity-checked `app.asar`, so another program cannot run Conduit's signed binary to read the secret store
 
 ### Vault Management
 - **Vault menu on every row**: right-click a vault in the Vaults panel, or use the "..." button that shows when you point at it. Every item acts on the vault of that row, never on the vault in front. Items show only where they apply: Unlock (locked rows) or Lock (open rows), Rename, Change password (personal vaults), Vault settings (team vaults), Show in Finder (personal vault files), Close vault and Remove from list
 - **Rename Vault**: Rename personal or team vaults from the vault's menu while unlocked; personal vaults rename the `.conduit` file on disk, team vaults update the name on the server (vault admin or team admin required)
-- **Close vault**: locks the vault the same way Lock does (sessions close, the device lease or cloud lock is released) and also stops it opening at start, so it shows as a locked row and a restart does not reopen it. Works for the vault opened at startup too. When the last open vault closes, the panel says "No vault is open" with Open vault and New vault
-- **Remove from list**: closes the vault if it is open and takes its row out of the panel, after a confirm that says the file is not deleted. A personal vault leaves the recent vaults (its Touch ID entry and startup entry go with it) and stays on disk; a team vault is hidden on this computer only and comes back from the Vault Hub or when opened
+- **Close vault**: locks the vault the same way Lock does (sessions close, the device lease or cloud lock is released) and also stops it opening at start, so it shows as a locked row and a restart does not reopen it. Works for the vault opened at startup too. When the last open vault closes, the window stays as it is and the Vaults pane says "No vault is open" with New Vault and Open Vault File
+- **Remove from list**: closes the vault if it is open and takes its row out of the panel, after a confirm that says the file is not deleted. A personal vault leaves the recent vaults (its Touch ID entry and startup entry go with it) and stays on disk; a team vault is hidden on this computer only and comes back from the vault menu at the top of the Vaults pane or when opened
+- **Vault settings...** on every open vault's menu opens Settings > Vaults > Security on that vault; a team vault's "Members and access..." opens its members, folder access and activity. "Open at startup" and "Stop opening at startup" are on the menu too
+- **Settings > Vaults**: All vaults (auto-lock, and the Trusted vaults list with Stop trusting), then Security, Backup and Sync with a vault picker at the top. Each page changes only the vault picked there; picking a vault also brings it to front, so the sync screens and footer show the same vault
+- **Banners name their vault**: a vault open on another device, owned by another account, or needing an update shows its own banner by name ("Lab is open on another device."), one per such vault; Close vault and Use here instead act on that vault. The grace and shared notices of another account's vault show for each open personal vault
 - **Saving**: there is no Save command. Every change is written as it is made and locking closes the vault's database, so the file is always current
 
 ### Local Backup
 - Encrypted local folder backup with AES-256-GCM (domain-separated from cloud/vault encryption)
 - User-selectable backup folder via native OS folder picker
 - Debounced automatic backup on vault mutation (5s after last change), for each open vault on its own
-- One backup folder for every vault: each file carries its vault's id, so two vaults never replace each other's backups, and each vault lists and prunes only its own (files from before this keep showing for every vault)
+- **On or off for each vault**: turning local backup on or off, the folder and the retention belong to the vault picked in Settings > Vaults > Backup; another vault's backups never start or stop with it. Builds before this kept one setting for every vault: after the update, each vault that was backing up under it keeps the same folder and retention at its next unlock (a vault this computer knew then, or one whose backups are already in that folder). A vault made later starts with backup off
+- A folder can be shared by several vaults: each file carries its vault's id, so two vaults never replace each other's backups, and each vault lists and prunes only its own (files from before this keep showing for every vault)
 - Manual "Backup Now" trigger
 - Configurable retention period (default 30 days) with automatic pruning
 - Atomic writes (write to .tmp, then rename) for crash safety
@@ -365,8 +368,8 @@ Full design: `docs/MULTI_DEVICE_SYNC.md`. Code: `electron/services/sync/` (merge
   - Change Password on a synced vault offers "Also permanently delete items in Recently deleted", which erases them on every device (recommended when the old password may have leaked)
   - After a password change, made here or adopted from another device, the private copies this device keeps beside the working copy no longer open with the old password: undo snapshots are re-encrypted with the new one (Undo keeps working; their full copies are dropped), copies waiting for review are re-encrypted or sealed with it (they still merge), and the first-sync baseline, quarantined damaged files, moved-aside side files and staged copies of the shared file are removed. A copy waiting for review that no key on the device opens any more is removed with a notice
 - **Waiting for the drive**: while the cloud drive has not delivered another device's latest changes, a dialog or banner says so
-- **Settings > Sync**: plan line, Sync now, devices list and review tools. Sync is always on; there is no user-facing on/off switch, because turning the engine off would let a signed-out Free device skip the one-device rule
-  - Support can still turn sync off on one device (`personal_sync_enabled: false` in settings.json, or the `sync_set_enabled` channel, which refuses while changes are unpublished). Vault Hub then marks recent vaults with "Changes not yet synced" and warns at start when changes exist only on this device (Turn sync back on / Export them)
+- **Settings > Vaults > Sync**: plan line, then for the vault picked at the top: Sync now, devices list and review tools. Sync is always on; there is no user-facing on/off switch, because turning the engine off would let a signed-out Free device skip the one-device rule
+  - Support can still turn sync off on one device (`personal_sync_enabled: false` in settings.json, or the `sync_set_enabled` channel, which refuses while changes are unpublished). The Vaults pane then marks locked recent vaults with "Changes not yet synced" and warns, while no vault is open, when changes exist only on this device (Turn sync back on / Export them)
 - **Server kill switch**: the `personal_sync` plan key set to `paused` stops merging and publishing; every edit stays in the working copy
 - **Backups of synced vaults** are taken from a snapshot of the working copy
 - Team vaults are unchanged: they keep team sync and never use the personal engine or device leases
@@ -392,7 +395,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
   - The owner sees "Another Conduit account is using this vault until {date}." with [Release this vault...]. Both banners hide with [Later] for the rest of the day
   - After the 14 days the other account gets "This vault belongs to another account" at unlock (no access, not even read only). An open vault locks with "This vault belongs to another Conduit account. Your open connections keep running."
 - **Make my own copy**: from the not-owner dialog, forks this device's working copy (with edits that never reached the shared file) or the shared file into a new vault with a new lineage. The Save dialog opens next to the original, so the copy syncs like the original did. The verified key is kept in memory for 10 minutes only
-- **Release this vault**: Settings > Sync shows "Owner: this account." and [Release this vault...]. The next account that opens it becomes the owner; opening it again first keeps it yours. Allowed 7 days after becoming owner ("You can release this vault on {date}.")
+- **Release this vault**: Settings > Vaults > Sync shows "Owner: this account." and [Release this vault...]. The next account that opens it becomes the owner; opening it again first keeps it yours. Allowed 7 days after becoming owner ("You can release this vault on {date}.")
 - **Owner tag in the file**: `_sync/owner/account` holds a hash of the owner's account (never the email). Offline, a device of another account gets "Connect to the internet so Conduit can check who owns this vault"; signed out, "Sign in to open this vault". The owner's own devices keep opening offline through a cached owner check
 - **Device cap**: at most 5 devices with any personal vault open per account (Free, Pro and Team; team vaults do not count). A sixth device sees "Too many devices" and [Use here instead] locks the least recently used device ("Your plan allows 5 devices at once, so your vaults locked here." on that device)
   - A Free take-over that would also pass the cap says which other device locks too
@@ -426,7 +429,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Theme-aware team indicators**: Team vault accent colors derived from the active color scheme (Modern, Ocean, Ember, Forest, Amethyst, Rose, Midnight) via CSS custom properties
 - **Device authorization approval**: Auto-polls for pending device auth requests every 30s, shows approval dialog with approve/deny actions on existing devices
 - **Folder permission editor**: Right-click folders in team vaults to manage per-member permissions (admin only) — add, change role (filtered by vault role ceiling), or remove access
-- **Vault Hub**: Full-screen landing page on launch (like VS Code Welcome) showing team vaults and recent personal vaults; auto-connects to last team vault for team-plan users when online; fallback to hub on offline, error, or personal vault last used; lock/close vault returns to hub instead of showing unlock dialog; offline team vaults shown greyed with "Offline" badge; vault menu lists the vaults to switch to
+- **No vault open**: the window keeps the chat app (Chats list, Chat tab, account footer). The Vaults pane comes forward and says "No vault is open. Select a vault to get started" with New Vault and Open Vault File, the startup team vault's error with Retry, and below it the recent vault files and team vaults as locked rows with Unlock; the vault menu at the top of the pane lists every recent vault and team vault. First run, Lock, Lock All, Close of the last vault and a skipped startup vault all land here. Auto-connects to the last team vault for team-plan users when online
 - **Vault settings dialog**: Centralized tabbed dialog (Members + Folder Permissions) accessible from context bar, replaces separate member/permission dialogs
 - **Auto-enrollment of team admins**: Team admins are automatically enrolled in new vaults at creation time; promoted members are enrolled in all existing vaults; late-joining admins (who set up identity keys after vault creation) are auto-enrolled when any existing admin opens the vault
 - **Client-side permission enforcement**: Viewers see disabled create buttons, filtered context menus (no edit/delete), read-only warning banners in dialogs, and lock icons on restricted folders
@@ -584,7 +587,7 @@ bring their own agent subscription.
 - Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code and Codex read as a new line)
 - Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) open in the default app, with folders opening in Finder or Explorer. Scripts and apps (`.app`, `.sh`, `.command`, `.exe` and similar) are revealed in the file manager instead of run. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
 - Cmd/Ctrl + and - and Cmd/Ctrl+0 zoom the whole app, in dev builds only (the zoom items live in the dev View menu); the agent terminal's own size is the Agent terminal font size setting (Settings, AI)
-- MCP tool access: the agent connects to Conduit via the MCP server. Settings > AI includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
+- MCP tool access: the agent connects to Conduit via the MCP server. Settings > Chats and agents includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
 - Managed agent directories get a project MCP config pointing at the running build's socket: `.mcp.json` for both Claude Code and Codex, plus `.codex/config.toml` for Codex (Codex loads it once the folder is trusted, and it overrides any global `conduit` entry)
 
 ### Tier System
@@ -631,7 +634,6 @@ bring their own agent subscription.
 - **Contextual upgrade nudges**: Tasteful upgrade prompts at natural friction points
   - Entry tree: inline banner when connection limit reached with upgrade CTA
   - Context menu: "Upgrade to Access" on locked entries opens pricing page (replaces toast)
-  - Vault Hub: split-card Team Vaults upgrade section for signed-in non-team members
   - Vault switcher: compact "Upgrade to Team" row for non-team members
   - Pro vault lock dialog: split layout with benefits column alongside lock info
   - All prompts hidden in local mode and for team members
@@ -674,8 +676,8 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 ### Safety & Controls
 - **Local-socket isolation**: MCP server speaks over a Unix socket (or named pipe on Windows); the Unix socket and its folder are owner-only, and Conduit does not start the server if it cannot make them so. Nothing is exposed over the network.
 - **The agent helper only talks to this user's Conduit**: on each start the app writes its address and a new random key to `agent-link.json`, a file only the user can read (next to the socket on macOS and Linux, in `%LOCALAPPDATA%\conduit` on Windows). Before sending anything else on a connection, the helper sends a random challenge and the app must answer with an HMAC of it under that key; the app then asks the helper the same before it takes the request. A link file other accounts can read or change is refused. On Windows the app listens on a new pipe name each start, read from the link file; the `CONDUIT_SOCKET_PATH` value in agent configs (`\\.\pipe\conduit`) only tells the helper which link file to read, so configs from earlier versions keep working. A helper from an earlier version is refused with `AGENT_LINK_REQUIRED` until the agent restarts it
-- **Allow external agents** (Settings > AI, off by default): while off, every request from a program outside Conduit (an external agent, such as Claude Code or Codex run in your own terminal) is refused before any tool runs with `EXTERNAL_AGENTS_OFF` and a message that says where to turn the switch on. While on, any program running as you on this computer can use the tools; Conduit cannot tell programs apart. Agents Conduit starts itself (chats, terminal chats and CLI agent terminals) get their own session token in `CONDUIT_AGENT_TOKEN`, so they work with the switch off; a token ends when its agent ends or Conduit quits. Turning the switch off refuses the next call of any connected program and denies the questions external agents are still waiting on. Users from before the switch see a one-time notice that external agents are now off, with a button to the setting
-- **External agent approval mode** (Settings > AI, starts at Ask for changes on a fresh install and after the update): one mode covers every external agent and every terminal chat. Each call is classed Look, Act or Always-ask by the MCP tool it belongs to. Ask asks before Look and Act calls; Ask for changes runs Look calls and asks before Act calls; Full auto runs both. Always-ask actions (deleting an entry, revealing a secret) ask in every mode, and the secret typing rule still asks on its own in every mode. Closing a session or web tab the same agent opened is Look; closing anyone else's is Act. Questions pop up in Conduit's own approval dialog naming the agent, the tool, the session or entry, what the call would do and the vault, with Allow once or Deny (an external agent has no chat, so "This asset in this chat" is not offered). Deny returns `APPROVAL_DENIED` with the user's optional note. The agent waits with no time limit; if it disconnects or cancels the call, its question is taken down and nothing runs. After Allow once the call runs only if the vault the question named is still the open one. Changing the mode leaves waiting questions as they are and applies from the next call. While no vault is open, every external agent call is refused with `VAULT_LOCKED`. Native chats Conduit runs itself are not covered by this mode; terminal chats are
+- **Allow external agents** (Settings > Chats and agents, off by default): while off, every request from a program outside Conduit (an external agent, such as Claude Code or Codex run in your own terminal) is refused before any tool runs with `EXTERNAL_AGENTS_OFF` and a message that says where to turn the switch on. While on, any program running as you on this computer can use the tools; Conduit cannot tell programs apart. Agents Conduit starts itself (chats, terminal chats and CLI agent terminals) get their own session token in `CONDUIT_AGENT_TOKEN`, so they work with the switch off; a token ends when its agent ends or Conduit quits. Turning the switch off refuses the next call of any connected program and denies the questions external agents are still waiting on. Users from before the switch see a one-time notice that external agents are now off, with a button to the setting
+- **External agent approval mode** (Settings > Chats and agents, starts at Ask for changes on a fresh install and after the update): one mode covers every external agent and every terminal chat. Each call is classed Look, Act or Always-ask by the MCP tool it belongs to. Ask asks before Look and Act calls; Ask for changes runs Look calls and asks before Act calls; Full auto runs both. Always-ask actions (deleting an entry, revealing a secret) ask in every mode, and the secret typing rule still asks on its own in every mode. Closing a session or web tab the same agent opened is Look; closing anyone else's is Act. Questions pop up in Conduit's own approval dialog naming the agent, the tool, the session or entry, what the call would do and the vault, with Allow once or Deny (an external agent has no chat, so "This asset in this chat" is not offered). Deny returns `APPROVAL_DENIED` with the user's optional note. The agent waits with no time limit; if it disconnects or cancels the call, its question is taken down and nothing runs. After Allow once the call runs only if the vault the question named is still the open one. Changing the mode leaves waiting questions as they are and applies from the next call. While no vault is open, every external agent call is refused with `VAULT_LOCKED`. Native chats Conduit runs itself are not covered by this mode; terminal chats are
 - **Per-tool rate limiting**: Token-bucket limits sized per tool (e.g. screenshots 30/min, click/type 60/min, ssh_key_generate 6/min). Every registered tool has an explicit limit; nothing falls through to a generic default.
 - **Tier-aware gatekeeper**: IPC server only accepts connections when `mcp_enabled` is true (or in local mode). Socket file is removed on stop; defense-in-depth tier check on every IPC request.
 - **Secrets without exposure**: agents use your secrets without seeing them; a secret is only typed into the asset it belongs to, and anything else needs your OK. Agents get refs (`{{secret:<id>}}`, `{{cred:<id>[.username|.totp]}}`) instead of values. `terminal_execute`, `terminal_send_keys`, `rdp_type`, `vnc_type`, `website_type`, `website_fill_input` and `connection_open` swap refs for real values inside the app; `website_execute_js` refuses refs. Terminal screens, command output and page reads have vault secret values replaced with refs before the agent sees them. Screenshots are pictures and are not scrubbed, so a screenshot shows whatever is on screen
@@ -703,7 +705,7 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 
 ### Vault Export/Import (.conduit-export)
 - Exports carry each entry's nesting; folder exports include everything nested under the folder's entries (knowledge articles, embedded secrets, child entries). Import restores the nesting and re-points secret links and embedded-secret owners at the new ids. Command entries import too
-- Export full vault or individual folders to encrypted `.conduit-export` files
+- Export a whole vault or individual folders to encrypted `.conduit-export` files. With several vaults open, the dialog asks "Export from" and exports only from the vault chosen
 - User-provided passphrase encryption (PBKDF2-SHA256, 600k iterations, AES-256-GCM)
 - Domain-separated key derivation (`conduit-export-v1`) to prevent key reuse
 - Decrypt and preview before importing (shows source vault, folder tree, entry type counts)
@@ -896,7 +898,6 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Last opened vault persistence
 - Open from recent list
 - Remove individual vaults from recents (right-click context menu) with "Copy Path" option
-- Clear all recent vaults via the "Clear All" link in the Vault Hub header
 
 ---
 
@@ -1005,7 +1006,7 @@ Every key with Cmd (Ctrl on Windows and Linux) that has a menu item is registere
 - **Look**: every dialog shares one style (8px corners, 13px semibold title, footer buttons on the right) while keeping its width, content order and controls. Each dialog closes exactly as before: Escape, a click outside and the close button work only where they did
 
 ### Notifications & Indicators
-- Cloud backup status (vault); the dashboard's Cloud Backup and Local Backup rows stay current whether or not the sidebar or Settings > Backup is open
+- Cloud backup status of the vault in front, in the Vaults footer
 - Personal vault sync status in the sidebar, with "N to review" when conflicts are queued
 - Sync banners above the main area (soft lock, side files paused, file missing, different vault or newer format, held changes from an older app, copy to review, changes need review)
 - Offline mode banner
@@ -1028,17 +1029,17 @@ Every key with Cmd (Ctrl on Windows and Linux) that has a menu item is registere
 - Local shell auto-close: clean exit (code 0) removes tab; non-zero shows error overlay
 
 ### Home Dashboard
-- **Pinned Home tab**: always the first tab of the first pane while a vault is open; it has no close button, cannot be dragged away, and comes back after a lock or a vault switch
-- **Getting back**: Cmd+Shift+H (Ctrl+Shift+H on Windows and Linux), View > Home in the app menu, or the Home button in the account footer under the chats; an empty pane shows Home too, in one column when the pane is narrow
-- **Quick bar**: search box that finds entries and folders by name, host or tag and opens them in place (Up, Down, Enter, Escape), plus Quick Connect and New Entry
-- **Recently connected**: the last 8 entries opened on this device ("Open" for one that is open now); click to open, and Copy password and View info appear over the time on hover
-- **Open now**: live sessions with their status; click one to jump to its tab
-- **Favorites**: click to open, with the same Copy password and View info actions
+- **The app opens on the Chat tab.** Home is the second pinned tab, there while any vault is open; it has no close button, cannot be dragged away, and comes back after a lock. A first unlock never jumps to it
+- **Getting back**: Cmd+Shift+H (Ctrl+Shift+H on Windows and Linux), View > Home in the app menu, or the Home button in the account footer under the chats (it shows the Chat tab while no vault is open); an empty pane shows Home too, in one column when the pane is narrow
+- **Every open vault at once**: the header counts each open vault by name ("Work: 12 entries · Lab: 3 entries"), and every card lists rows from all of them, naming the vault on each row when several are open. Opening a row brings its vault to front first, as a click in its tree would
+- **Recently connected**: the last 8 entries opened on this device across the open vaults ("Open" for one that is open now); click to open, and Copy password and View info appear over the time on hover
+- **Favorites**: the starred entries of every open vault; click to open, with the same Copy password and View info actions
 - Copy password is not offered for an entry your plan locks, and the app refuses it for those entries
-- **Needs attention** (only when something is wrong): changes to review, sync paused or failing, backups that failed or are older than a set number of days, passwords older than a set age, the plan's connection or device limit, and a trial that ends soon
-- **AI activity**: recent tool calls from AI agents on this device, read from the agent activity log (tool, target entry with its type icon, result and time only); checked every 30 seconds only while Home is the tab in view and the window is visible, and empty while the vault is locked
-- **Vault status and overview**: sync and backup status rows, plan usage and trial; Overview shows a tile for each connection type that has entries
-- **Customize**: show or hide each section, set the password and backup age warnings, and clear the connection history; saved per device. With every section hidden, Home says how to show them again
+- **Needs attention** (only when something is wrong): each item names its vault: changes to review, sync paused or failing, backups that failed or are older than a set number of days (read for each open personal vault), passwords older than a set age, and the plan's connection limit. The device limit and a trial that ends soon are about the account and name no vault
+- **AI activity**: recent tool calls from AI agents on this device in every vault, read from the agent activity log (tool, target entry with its type icon, its vault, result and time only); checked every 30 seconds only while Home is the tab in view and the window is visible
+- **Agent learnings**: what agents recently wrote into each open vault's knowledge
+- **With no entries in any open vault**: "Welcome to Conduit" with Start a chat, New Entry and Quick Connect
+- **Customize**: show or hide each section, set the password and backup age warnings, and clear the connection history of every open vault (the confirm names them); saved per device. With every section hidden, Home says how to show them again
 - **Connection history**: kept on this device only, outside the vault file, per vault; stores entry ids, protocol, times and outcome (no hosts or credentials); 90 days and at most 5,000 connections per vault. The file is readable by your user only (macOS and Linux), and a damaged file is set aside and started fresh
 - Changing only an entry's username also counts as a password change for the password age warning
 
@@ -1134,6 +1135,7 @@ The menu follows what is happening: it is built again when the open vaults, the 
 - **Desktop notifications**: when an agent's question waits and the window is closed or not in front, a notification "<chat> needs your OK" says what it wants and in which vault. A normal question offers Allow once, Deny and Open chat (Open Conduit for an external agent); an always-ask question offers only "Open to answer", which opens its chat. The notification goes away once the question is answered anywhere. Nothing is approved or denied for lack of a window: the question waits until answered. Linux notifications have no buttons, so there a click opens the chat
 - **Credential Picker**: Tray popup window for quick credential access without opening the full app
   - Global shortcut: Cmd/Ctrl+Shift+Space (also available from tray context menu)
+  - Lists the logins of every unlocked vault, each with its vault's name; the search matches the vault name too. It asks to unlock only when no vault is open
   - Search and filter credentials with keyboard navigation (arrow keys + Enter)
   - Detail view with copy buttons for username, password, TOTP code, domain, and private key
   - Copy confirmations and errors show as toasts over the picker, in an overlay window of its own
@@ -1195,7 +1197,6 @@ macOS 15+ gates LAN access behind a privacy permission that is only evaluated wh
 - No-ops entirely on Windows and Linux
 
 ### Shell and Settings polish (0.19)
-- **Vault Hub**: Settings, About, What's New and Feedback open from the Hub as well as from the main layout; the Hub's own Settings button opens it too
 - **Settings dialog**: the body is 70 percent of the window height, between 500px and 720px. A tab with nothing to save (Agent activity, Sync, Backup, Phone app, Paired phones, Team, Account, VNC) ends with one Done button; Save and Cancel come back as soon as any setting changed. Cancel or Escape after edits asks "Discard your changes?"
 - **Sign out**: from the Vaults panel and from Settings, Account, one dialog asks "Sign out of Conduit?", says open vaults lock, agents lose access and chats that use those vaults pause, with "Sign out" and "Stay signed in"
 - **Plan notes**: a Pro feature on Free shows a "Pro and Team" pill beside its title, its action off and one plain line, with no price or buy button. The plan is called Team

@@ -3,6 +3,9 @@ import { render, cleanup, waitFor } from "@testing-library/react";
 import SyncLayer from "../SyncLayer";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { toast } from "../../common/Toast";
+
+vi.mock("../../common/Toast", () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const OLD = "/cloud/Vault.conduit";
 const MOVED = "/cloud/Renamed.conduit";
@@ -71,6 +74,26 @@ describe("useSyncEvents: several vaults open", () => {
     expect(useSyncStore.getState().displaced?.reason).toBe("device_cap");
     expect(useVaultStore.getState().isUnlocked).toBe(true);
     expect(useVaultStore.getState().vaultType).toBe("team");
+  });
+});
+
+describe("useSyncEvents: a vault yielded to another device", () => {
+  beforeEach(() => {
+    vi.mocked(toast.info).mockClear();
+    useVaultStore.setState({ openVaults: [view("A"), view("B")], activeVaultId: "B" });
+  });
+
+  it("names the vault in front in its toast", () => {
+    render(<SyncLayer />);
+    handlers.get("vault:session-displaced")?.(displaced("B", "yielded"));
+    expect(toast.info).toHaveBeenCalledWith("B locked on this device.", "It stays open on iPhone.");
+    expect(useSyncStore.getState().displaced).toBeNull();
+  });
+
+  it("names a vault in the background too, and says the other vaults stay open", () => {
+    render(<SyncLayer />);
+    handlers.get("vault:session-displaced")?.(displaced("A", "takeover"));
+    expect(toast.info).toHaveBeenCalledWith("A locked on this device.", "It is open on iPhone. Your other vaults stay open.");
   });
 });
 

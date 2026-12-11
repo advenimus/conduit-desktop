@@ -22,25 +22,25 @@ const args = (request: object): Record<string, unknown> => ({ ...request });
 
 /**
  * Renderer side of the dashboard IPC (docs/DASHBOARD.md, IPC contracts). Every call rejects with the main process's
- * message. Calls about one vault's data name the vault on screen.
+ * message. Calls about one vault's data name the vault given, else the vault on screen.
  */
 export const dashboardApi = {
   historyStart: (request: HistoryStartRequest) =>
     vaultInvoke<HistoryStartResponse>(DASHBOARD_CHANNELS.historyStart, args(request)),
   historyEnd: (request: HistoryEndRequest) =>
     invoke<void>(DASHBOARD_CHANNELS.historyEnd, args(request)),
-  historyRecent: (request: HistoryRecentRequest = {}) =>
-    vaultInvoke<RecentConnection[]>(DASHBOARD_CHANNELS.historyRecent, args(request)),
+  historyRecent: (request: HistoryRecentRequest = {}, vaultId?: string) =>
+    vaultInvoke<RecentConnection[]>(DASHBOARD_CHANNELS.historyRecent, args(request), vaultId),
   historyForEntry: (request: HistoryForEntryRequest) =>
     vaultInvoke<ConnectionHistoryEvent[]>(DASHBOARD_CHANNELS.historyForEntry, args(request)),
-  historyClear: () =>
-    vaultInvoke<HistoryClearResponse>(DASHBOARD_CHANNELS.historyClear, {}),
+  historyClear: (vaultId?: string) =>
+    vaultInvoke<HistoryClearResponse>(DASHBOARD_CHANNELS.historyClear, {}, vaultId),
   historyInterruptOpen: () =>
     invoke<HistoryInterruptResponse>(DASHBOARD_CHANNELS.historyInterruptOpen, {}),
-  passwordAges: () =>
-    vaultInvoke<PasswordAgeItem[]>(DASHBOARD_CHANNELS.passwordAges, {}),
-  aiActivity: (request: AiActivityRequest = {}) =>
-    vaultInvoke<AiActivityResponse>(DASHBOARD_CHANNELS.aiActivity, args(request)),
+  passwordAges: (vaultId?: string) =>
+    vaultInvoke<PasswordAgeItem[]>(DASHBOARD_CHANNELS.passwordAges, {}, vaultId),
+  aiActivity: (request: AiActivityRequest = {}, vaultId?: string) =>
+    vaultInvoke<AiActivityResponse>(DASHBOARD_CHANNELS.aiActivity, args(request), vaultId),
   checkReachability: (request: ReachabilityRequest) =>
     vaultInvoke<ReachabilityResult>(DASHBOARD_CHANNELS.reachabilityCheck, args(request)),
 };

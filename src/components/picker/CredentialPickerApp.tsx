@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, type CSSProperties } from "react";
-import { invoke, listen } from "../../lib/electron";
+import { invoke } from "../../lib/electron";
 import { KeyIcon } from "../../lib/icons";
 import type { CredentialMeta, CredentialDto } from "../../types/credential";
 import WindowToasts from "../common/WindowToasts";
@@ -9,65 +9,69 @@ import PickerCredentialList from "./PickerCredentialList";
 import PickerCredentialDetail from "./PickerCredentialDetail";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import { useVaultStore } from "../../stores/vaultStore";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
+import type { PickerCredential } from "./pickerCredential";
 
 type View = "loading" | "unlock" | "list" | "detail";
 
 const DRAG_REGION = { WebkitAppRegion: "drag" } as CSSProperties;
 const NO_DRAG_REGION = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
+/** Every unlocked vault's logins, each tagged with its vault; null when no vault is unlocked. */
+async function loginsOfOpenVaults(): Promise<PickerCredential[] | null> {
+  await useVaultStore.getState().refreshOpenVaults();
+  const vaults = namedOpenVaults(useVaultStore.getState().openVaults).filter((v) => v.unlocked);
+  if (vaults.length === 0) return null;
+  const lists = await Promise.all(
+    vaults.map(async (v) => {
+      try {
+        const list = await vaultInvoke<CredentialMeta[]>("credential_list", {}, v.id);
+        return list.map((c): PickerCredential => ({ ...c, vaultId: v.id, vaultName: v.name }));
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return lists.flat();
+}
+
 export default function CredentialPickerApp() {
   const [view, setView] = useState<View>("loading");
-  const [credentials, setCredentials] = useState<CredentialMeta[]>([]);
+  const [credentials, setCredentials] = useState<PickerCredential[]>([]);
   const [selectedCredential, setSelectedCredential] = useState<CredentialDto | null>(null);
-  const [vaultType, setVaultType] = useState<"personal" | "team">("personal");
   const [vaultExists, setVaultExists] = useState(true);
 
-  /** The vault the listed logins came from; the picker window learns it from the main process. */
-  const listedVault = useRef<string | null>(null);
+  /** The vault the shown login came from. */
+  const shownVault = useRef<string | null>(null);
 
+  // Logins of every unlocked vault; the unlock screen only when none is unlocked (the vault file last opened).
   const loadCredentials = useCallback(async () => {
     try {
-      await useVaultStore.getState().refreshOpenVaults();
-      listedVault.current = useVaultStore.getState().activeVaultId;
-      const list = await vaultInvoke<CredentialMeta[]>("credential_list", {}, listedVault.current);
-      setCredentials(list);
-      setView("list");
+      const logins = await loginsOfOpenVaults();
+      if (logins !== null) {
+        setCredentials(logins);
+        setView((v) => (v === "detail" ? v : "list"));
+        return;
+      }
+      setCredentials([]);
+      setSelectedCredential(null);
+      const filePath = await invoke<string>("vault_get_path");
+      setVaultExists(await invoke<boolean>("vault_exists", { filePath }));
+      setView("unlock");
     } catch {
       setView("unlock");
     }
   }, []);
 
-  // Initial load: the vault in front when one is open, else the unlock screen of the vault file last opened.
   useEffect(() => {
-    (async () => {
-      try {
-        await useVaultStore.getState().refreshOpenVaults();
-        const { openVaults, activeVaultId } = useVaultStore.getState();
-        const front = openVaults.find((v) => v.id === activeVaultId);
-        if (front?.unlocked) {
-          setVaultType(front.kind);
-          await loadCredentials();
-          return;
-        }
-        const filePath = await invoke<string>("vault_get_path");
-        setVaultExists(await invoke<boolean>("vault_exists", { filePath }));
-        setView("unlock");
-      } catch {
-        setView("unlock");
-      }
-    })();
+    void loadCredentials();
   }, [loadCredentials]);
 
-  // Listen for vault lock/unlock events from main app
+  // The window is shown again by the shortcut: vaults may have opened or locked since.
   useEffect(() => {
-    const unsubs: Array<() => void> = [];
-    listen("vault-unlocked", () => loadCredentials()).then((u) => unsubs.push(u));
-    listen("vault-locked", () => {
-      setCredentials([]);
-      setSelectedCredential(null);
-      setView("unlock");
-    }).then((u) => unsubs.push(u));
-    return () => unsubs.forEach((u) => u());
+    const reload = () => void loadCredentials();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
   }, [loadCredentials]);
 
   // Escape to close. A layout effect, so a key pressed right after a view change never reaches the previous view's handler.
@@ -86,9 +90,10 @@ export default function CredentialPickerApp() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [view]);
 
-  const handleSelectCredential = async (id: string) => {
+  const handleSelectCredential = async (id: string, vaultId: string) => {
     try {
-      const cred = await vaultInvoke<CredentialDto>("credential_get", { id }, listedVault.current);
+      const cred = await vaultInvoke<CredentialDto>("credential_get", { id }, vaultId);
+      shownVault.current = vaultId;
       setSelectedCredential(cred);
       setView("detail");
     } catch {
@@ -134,7 +139,7 @@ export default function CredentialPickerApp() {
         )}
         {view === "unlock" && (
           <PickerUnlock
-            vaultType={vaultType}
+            vaultType="personal"
             vaultExists={vaultExists}
             onUnlocked={handleUnlocked}
             onShowMain={handleShowMain}
@@ -149,7 +154,7 @@ export default function CredentialPickerApp() {
         {view === "detail" && selectedCredential && (
           <PickerCredentialDetail
             credential={selectedCredential}
-            vaultId={listedVault.current}
+            vaultId={shownVault.current}
             onBack={handleBack}
           />
         )}

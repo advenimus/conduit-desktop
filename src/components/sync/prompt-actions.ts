@@ -2,7 +2,6 @@ import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
 import { useVaultStore } from "../../stores/vaultStore";
-import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
 import type { CopyAction, CopyInfo } from "../../types/sync";
 
@@ -15,13 +14,11 @@ async function guarded(failTitle: string, action: () => Promise<void>): Promise<
   }
 }
 
-/** Locks the open vault and opens another file, then asks for its password. */
-export async function openOtherVault(path: string): Promise<void> {
+/** Opens another file and asks for its password; `instead` names the vault to lock first. Every other open vault stays open. */
+export async function openOtherVault(path: string, instead: string | null = null): Promise<void> {
   await guarded("Could not open the vault", async () => {
-    await useVaultStore.getState().lockVault();
-    useEntryStore.setState({ entries: [], folders: [] });
+    if (instead !== null) await useVaultStore.getState().lockOneVault(instead);
     await useVaultStore.getState().openVault(path);
-    useVaultStore.getState().setShowVaultHub(false);
     document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
   });
 }

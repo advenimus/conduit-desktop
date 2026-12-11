@@ -26,7 +26,6 @@ beforeEach(() => {
 describe("locking every vault", () => {
   it("locks them all in the main process, closes the tabs and empties the entry lists", async () => {
     await useVaultStore.getState().refreshOpenVaults();
-    useVaultStore.getState().setShowVaultHub(false);
     useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
     useEntryStore.setState({ entries: [{ id: "e-1" } as never], folders: [] });
     report = { vaults: [], activeId: null };
@@ -39,14 +38,12 @@ describe("locking every vault", () => {
     expect(useEntryStore.getState().entries).toEqual([]);
   });
 
-  it("stays in the app shell instead of jumping to the Vault Hub, and lists the vaults as locked rows", async () => {
+  it("lists the vaults as locked rows", async () => {
     await useVaultStore.getState().refreshOpenVaults();
-    useVaultStore.getState().setShowVaultHub(false);
     report = { vaults: [], activeId: null };
 
     await useVaultStore.getState().lockAllVaults();
 
-    expect(useVaultStore.getState().showVaultHub).toBe(false);
     expect(useVaultStore.getState().recentVaults).toEqual(["/v/Work.conduit", "/v/Home.conduit"]);
   });
 

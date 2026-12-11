@@ -12,7 +12,7 @@ function nameOf(p: PendingVault): string {
   return (p.fileName ?? (p.sharedPath ? baseName(p.sharedPath) : "a vault")).replace(/\.conduit$/i, "");
 }
 
-/** VaultHub row badge: this vault has changes that exist only on this device. */
+/** Locked vault row badge in the Vaults pane: this vault has changes that exist only on this device. */
 export function PendingBadge({ vaultPath }: { vaultPath: string }) {
   const pending = useSyncStore((s) => isPendingPath(s.state, vaultPath));
   if (!pending) return null;

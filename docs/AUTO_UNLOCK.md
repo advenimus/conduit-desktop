@@ -2,6 +2,8 @@
 
 Status: built on `advenimus/auto-unlock`, 2026-09-29 (spec revised the same day after a code review, section 11). Owner decisions 10.6 to 10.9 follow the recommendations: the password is sealed, MCP waits for a person, a toast follows each automatic open, and the other fuses ship while `RunAsNode` stays on. Section 12 lists where the build differs from this spec.
 
+**Since 2026-12-11 (the vault scope build) there is no Vault Hub.** With no vault open the window keeps its normal layout and the Vaults pane shows New Vault, Open Vault File and the known vaults as locked rows. Read every "Vault Hub" or "Hub" below as that no-vault window; the Hub's recent-vault menu is now each row's menu in the Vaults pane ("Open at startup", "Stop opening at startup"); "Go to Vault Hub" on the opening screen is "Skip"; the Settings option "Vault Hub" is "No vault"; the toasts say "Conduit started with no vault open." The startup rules themselves did not change.
+
 **Owner request.** "A way to store auth for vaults in system so that you can set a default vault and just open the app without the need for auth or unlock. A warning should be shown obviously. Think about good UI UX in doing this."
 
 **Scope.** Desktop only (macOS, Windows, Linux), personal and team vaults, every plan. iOS is out of scope: it already re-opens the vault with Face ID or Touch ID (`IOS/ConduitApp.swift:24-39`, cited in `docs/MULTI_DEVICE_SYNC.md` 6.3).

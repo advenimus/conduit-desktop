@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAttentionItems, formatAge, passwordPeriodText, type AttentionInput } from "../attention";
+import { buildAttentionItems, buildHomeAttention, formatAge, passwordPeriodText, type AccountAttentionInput, type AttentionInput, type VaultAttentionInput } from "../attention";
 import type { SyncStateResponse, SyncStatus } from "../../../../types/sync";
 
 const NOW = Date.parse("2026-09-29T12:00:00Z");
@@ -222,5 +222,91 @@ describe("formatAge and passwordPeriodText", () => {
 
   it("names the periods", () => {
     expect([90, 180, 365].map(passwordPeriodText)).toEqual(["90 days", "180 days", "1 year"]);
+  });
+});
+
+describe("buildHomeAttention", () => {
+  const WORK = { id: "L1", name: "Work" };
+  const LAB = { id: "L2", name: "Lab" };
+
+  function vaultInput(vault: VaultAttentionInput["vault"], overrides: Partial<VaultAttentionInput> = {}): VaultAttentionInput {
+    return {
+      vault,
+      syncState: null,
+      teamSyncState: null,
+      localBackupState: null,
+      cloudSyncState: null,
+      passwordAges: null,
+      entryIds: new Set(["a", "b"]),
+      connectionCount: 0,
+      ...overrides,
+    };
+  }
+
+  const account = (overrides: Partial<AccountAttentionInput> = {}): AccountAttentionInput => {
+    const { now, displaced, sessionConflict, authMode, settings, maxConnections, isTrialing, trialDaysRemaining } = input();
+    return { now, displaced, sessionConflict, authMode, settings, maxConnections, isTrialing, trialDaysRemaining, ...overrides };
+  };
+
+  it("is empty when every vault is well", () => {
+    expect(buildHomeAttention([vaultInput(WORK), vaultInput(LAB)], account())).toEqual([]);
+  });
+
+  it("names the vault on each of its items, in the order the vaults are given", () => {
+    const items = buildHomeAttention(
+      [
+        vaultInput(WORK, { localBackupState: local({ lastBackedUpAt: daysAgo(10) }) }),
+        vaultInput(LAB, { cloudSyncState: cloud({ lastSyncedAt: daysAgo(9) }) }),
+      ],
+      account(),
+    );
+    expect(items.map((i) => [i.kind, i.vault])).toEqual([
+      ["local-backup-stale", WORK],
+      ["cloud-backup-stale", LAB],
+    ]);
+  });
+
+  it("keeps account items unnamed, after every vault's own warnings", () => {
+    const items = buildHomeAttention(
+      [vaultInput(WORK, { localBackupState: local({ lastBackedUpAt: daysAgo(10) }) })],
+      account({ isTrialing: true, trialDaysRemaining: 5, displaced: { reason: "device_cap", deviceCap: 3 } as AccountAttentionInput["displaced"] }),
+    );
+    expect(items.map((i) => i.kind)).toEqual(["local-backup-stale", "device-limit", "trial-ending"]);
+    expect(items.filter((i) => i.vault === undefined).map((i) => i.kind)).toEqual(["device-limit", "trial-ending"]);
+  });
+
+  it("puts every danger item first, from any vault or the account, and warnings after in order", () => {
+    const items = buildHomeAttention(
+      [
+        vaultInput(WORK, { localBackupState: local({ lastBackedUpAt: daysAgo(10) }) }),
+        vaultInput(LAB, { localBackupState: local({ status: "error", error: "Disk full" }) }),
+      ],
+      account({ isTrialing: true, trialDaysRemaining: 1 }),
+    );
+    expect(items.map((i) => [i.kind, i.vault?.name ?? null])).toEqual([
+      ["local-backup-failed", "Lab"],
+      ["trial-ending", null],
+      ["local-backup-stale", "Work"],
+    ]);
+  });
+
+  it("checks the connection limit in each vault on its own", () => {
+    const items = buildHomeAttention(
+      [vaultInput(WORK, { connectionCount: 3 }), vaultInput(LAB, { connectionCount: 1 })],
+      account({ maxConnections: 3 }),
+    );
+    expect(items.map((i) => [i.kind, i.vault?.name])).toEqual([["connection-limit", "Work"]]);
+  });
+
+  it("reads each vault's password ages and entries on its own", () => {
+    const old = [{ entryId: "a", setAt: daysAgo(400), source: "created" as const }];
+    const items = buildHomeAttention([vaultInput(WORK, { passwordAges: old }), vaultInput(LAB, { passwordAges: old, entryIds: new Set(["x"]) })], account());
+    expect(items.map((i) => [i.kind, i.vault?.name, i.entryIds])).toEqual([["password-age", "Work", ["a"]]]);
+  });
+
+  it("gives one vault the same items buildAttentionItems gives it, without a name", () => {
+    const i = input({ localBackupState: local({ lastBackedUpAt: daysAgo(10) }), isTrialing: true, trialDaysRemaining: 5 });
+    const home = buildHomeAttention([vaultInput(WORK, { localBackupState: i.localBackupState })], account({ isTrialing: true, trialDaysRemaining: 5 }));
+    expect(home.map(({ vault: _vault, ...item }) => item)).toEqual(buildAttentionItems(i));
   });
 });

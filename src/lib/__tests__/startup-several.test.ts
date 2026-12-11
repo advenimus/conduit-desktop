@@ -9,7 +9,7 @@ vi.mock("../../components/common/Toast", () => {
   return { toast: { success: add("success"), info: add("info"), warning: add("warning"), error: add("error"), dismiss: vi.fn(), update: vi.fn() } };
 });
 
-const { runStartupVault, goToVaultHubFromStartup, startupPromptClosed } = await import("../startup-vault");
+const { runStartupVault, skipStartupVault, startupPromptClosed } = await import("../startup-vault");
 const { useVaultStore } = await import("../../stores/vaultStore");
 const { useStartupVaultStore } = await import("../../stores/startupVaultStore");
 const { useAuthStore } = await import("../../stores/authStore");
@@ -60,7 +60,7 @@ beforeEach(() => {
   };
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   document.addEventListener("conduit:unlock-vault", onUnlockRequest);
-  useVaultStore.setState({ showVaultHub: true, isUnlocked: false, vaultType: "personal", autoConnectError: null, openVaults: [] });
+  useVaultStore.setState({ isUnlocked: false, vaultType: "personal", autoConnectError: null, openVaults: [] });
   useStartupVaultStore.setState({ pending: true, opening: null, fallback: null });
   useAuthStore.setState({ isTeamMember: false, authMode: "local" });
 });
@@ -76,7 +76,6 @@ describe("several vaults set to open at start", () => {
     expect(log.filter((l) => l.startsWith("auto:"))).toEqual(["auto:L1", "auto:L2"]);
     expect(toasts.map((t) => t.title)).toEqual(["Work unlocked automatically", "Home unlocked automatically"]);
     expect(log).toContain("vault_startup_done");
-    expect(useVaultStore.getState().showVaultHub).toBe(false);
     expect(unlockRequests).toEqual([]);
   });
 
@@ -120,7 +119,6 @@ describe("several vaults set to open at start", () => {
     startupPromptClosed();
     await run;
     expect(log.filter((l) => l.startsWith("auto:"))).toEqual(["auto:L1"]);
-    expect(useVaultStore.getState().showVaultHub).toBe(false);
   });
 
   it("a missing vault is named; the others still open", async () => {
@@ -132,18 +130,18 @@ describe("several vaults set to open at start", () => {
     ]);
   });
 
-  it("Go to Vault Hub stops every open still to come", async () => {
+  it("Skip stops every open still to come", async () => {
     let finish: (v: unknown) => void = () => undefined;
     replies.vault_startup_plan = () => ({ kind: "several", steps: [auto(WORK, "Work", "L1"), auto(HOME, "Home", "L2"), prompt(NOTES, "Notes", "L3")], missing: [] });
     replies.vault_auto_unlock = () => new Promise((r) => (finish = r));
     const run = runStartupVault();
     await tick();
-    goToVaultHubFromStartup();
+    skipStartupVault();
     finish({ ok: false, fallback: "not-allowed" });
     await run;
     expect(log).toContain("vault_startup_cancel");
     expect(log.filter((l) => l.startsWith("auto:") || l.startsWith("open:"))).toEqual(["auto:L1"]);
     expect(unlockRequests).toEqual([]);
-    expect(useVaultStore.getState().showVaultHub).toBe(true);
+    expect(useVaultStore.getState().isUnlocked).toBe(false);
   });
 });

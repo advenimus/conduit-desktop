@@ -18,8 +18,8 @@ function statusText(state: LocalBackupState): string {
   return "No backups yet";
 }
 
-/** Settings > Backup > Local Backup: the toggle, folder, retention, Backup Now and the file list. */
-export function LocalBackupSection() {
+/** Settings > Vaults > Backup > Local Backup of one vault: the toggle, folder, retention, Backup Now and the file list. */
+export function LocalBackupSection({ vaultId }: { vaultId: string }) {
   const {
     localBackupState, localBackups,
     setLocalBackupState, enableLocalBackup, disableLocalBackup,
@@ -50,12 +50,12 @@ export function LocalBackupSection() {
     setBusy(true);
     try {
       if (localBackupState?.enabled) {
-        await disableLocalBackup();
+        await disableLocalBackup(vaultId);
       } else {
         const chosen = folder || await selectLocalBackupFolder();
         if (!chosen) return;
         setFolder(chosen);
-        await enableLocalBackup(chosen);
+        await enableLocalBackup(chosen, vaultId);
       }
     } catch (err) {
       toast.error("Could not change local backup", errorText(err, "Try again."));
@@ -69,9 +69,9 @@ export function LocalBackupSection() {
     if (!chosen) return;
     setBusy(true);
     try {
-      await disableLocalBackup();
+      await disableLocalBackup(vaultId);
       setFolder(chosen);
-      await enableLocalBackup(chosen);
+      await enableLocalBackup(chosen, vaultId);
     } catch (err) {
       toast.error("Could not change the backup folder", errorText(err, "Try again."));
     } finally {
@@ -82,7 +82,7 @@ export function LocalBackupSection() {
   const backupNow = async () => {
     setBusy(true);
     try {
-      await localBackupNow();
+      await localBackupNow(vaultId);
     } catch (err) {
       toast.error("Backup failed", errorText(err, "Try again."));
     } finally {
@@ -92,7 +92,7 @@ export function LocalBackupSection() {
 
   const deleteBackup = async (fullPath: string) => {
     try {
-      await deleteLocalBackup(fullPath);
+      await deleteLocalBackup(fullPath, vaultId);
     } catch (err) {
       toast.error("Could not delete the backup", errorText(err, "Try again."));
     }
@@ -131,7 +131,7 @@ export function LocalBackupSection() {
                   type="number"
                   value={retentionDays}
                   onChange={(e) => setRetentionDays(Math.max(1, parseInt(e.target.value) || 30))}
-                  onBlur={() => updateLocalBackupSettings({ retentionDays })}
+                  onBlur={() => updateLocalBackupSettings({ retentionDays }, vaultId)}
                   min={1}
                 />
               </span>
