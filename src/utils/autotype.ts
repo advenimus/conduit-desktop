@@ -5,7 +5,8 @@
  * (RDP, SSH, VNC, Web, local shell).
  */
 
-import { useSessionStore, type Session, type SessionType } from "../stores/sessionStore";
+import type { Session, SessionType } from "../stores/sessionStore";
+import { sessionInFront } from "../lib/sessionInFront";
 import { invoke } from "../lib/electron";
 
 const TYPEABLE_SESSION_TYPES: ReadonlySet<SessionType> = new Set([
@@ -16,12 +17,9 @@ const TYPEABLE_SESSION_TYPES: ReadonlySet<SessionType> = new Set([
   "web",
 ]);
 
-/** Returns the active session if it is connected and supports text input, otherwise null. */
+/** Returns the session the user is looking at (a tab or a chat's sub-tab) if it is connected and takes text input, otherwise null. */
 export function getTypeableActiveSession(): Session | null {
-  const { activeSessionId, sessions } = useSessionStore.getState();
-  if (!activeSessionId) return null;
-
-  const session = sessions.find((s) => s.id === activeSessionId);
+  const session = sessionInFront();
   if (!session) return null;
   if (session.status !== "connected") return null;
   if (!TYPEABLE_SESSION_TYPES.has(session.type)) return null;
