@@ -1,9 +1,9 @@
 // Settings flows: open the Settings dialog on a tab, save or cancel it, the Security tab's idle
 // lock, the Sync tab (status, Sync now, review tools, devices, notices), and the master password
-// change (Vault menu > Change Password...).
+// change (the vault row menu > Change password...).
 
 import { bodyText, clickSelector, clickText, dispatchDocumentEvent, typeInto, waitFor, withTimeout } from './ui.mjs';
-import { clickMenuItem, selectOption, setCheckbox } from './ui-forms.mjs';
+import { selectOption, setCheckbox, vaultRowMenu } from './ui-forms.mjs';
 import { SELECTORS, clickIn, evaluateIn, existsIn, textIn } from './selectors.mjs';
 
 /** Settings dialog tab ids (src/components/settings/SettingsNav.tsx). */
@@ -184,12 +184,12 @@ export async function syncTabNoticeAction(device, text, label) {
 }
 
 /**
- * Vault menu > Change Password..., fills the three fields and submits. Resolves {ok: true} when the
+ * The vault row menu > Change password..., fills the three fields and submits. Resolves {ok: true} when the
  * dialog closes, {ok: false, error} when it shows an error. {eraseRecentlyDeleted: true} ticks "Also
  * permanently delete items in Recently deleted" (shown only for a synced vault) first.
  */
-export async function changeMasterPassword(device, currentPassword, newPassword, { timeoutMs = 60_000, eraseRecentlyDeleted = false } = {}) {
-  await clickMenuItem(device, 'Change Password...');
+export async function changeMasterPassword(device, currentPassword, newPassword, { timeoutMs = 60_000, eraseRecentlyDeleted = false, vaultName = null } = {}) {
+  await vaultRowMenu(device, 'change-password', { vaultName });
   await waitFor(async () => (await bodyText(device)).includes('Update the master password for this vault'), { timeoutMs: 15_000, label: `${device.name}: Change Password dialog` });
   await typeInto(device, 'input[placeholder="Enter current password"]', currentPassword);
   await typeInto(device, 'input[placeholder="Enter new password"]', newPassword);
