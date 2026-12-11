@@ -50,7 +50,7 @@
     "better-sqlite3": "^13.0.3",
     "electron-updater": "^6.7.3",
     "eventsource-parser": "^3.0.6",
-    "fast-xml-parser": "^5.3.5",
+    "fast-xml-parser": "^5.12.1",
     "fix-path": "^5.0.0",
     "jsqr": "^1.4.0",
     "koffi": "^2.15.2",
@@ -62,11 +62,11 @@
     "react-markdown": "^10.1.0",
     "react-resizable-panels": "^4.7.2",
     "remark-gfm": "^4.0.1",
-    "sharp": "^0.35.4",
+    "sharp": "^0.35.5",
     "ssh2": "^1.17.0",
     "unist-util-visit": "^5.1.0",
     "uuid": "^13.0.0",
-    "ws": "^8.19.0",
+    "ws": "^8.23.0",
     "zustand": "^5.0.0"
   },
   "devDependencies": {
