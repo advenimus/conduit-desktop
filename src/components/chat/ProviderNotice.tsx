@@ -48,7 +48,7 @@ export default function ProviderNotice({ provider, status, checking, onCheckAgai
         <>
           {block.signedOut && onStartTerminal && (
             <Button size="sm" variant="secondary" icon="terminal" data-cv-chat-sign-in-terminal="" onClick={onStartTerminal}>
-              Sign in in a terminal
+              Open a terminal to sign in
             </Button>
           )}
           {block.missing && (
