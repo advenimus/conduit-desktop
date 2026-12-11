@@ -21,7 +21,7 @@ OPENSSL_VERSION="3.4.1"
 FFMPEG_VERSION="7.1"
 FREERDP_VERSION="3.15.0"
 # Bump when build flags below change, so shared caches rebuild.
-DEPS_CACHE_REVISION=1
+DEPS_CACHE_REVISION=3
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOCAL_DEPS="$SCRIPT_DIR/deps"
@@ -36,6 +36,7 @@ NCPU=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
 # Platform-specific library extension
 if [ "$OS" = "Darwin" ]; then
     LIB_EXT="dylib"
+    source "$SCRIPT_DIR/scripts/macos-min-version.sh"
 else
     LIB_EXT="so"
 fi
