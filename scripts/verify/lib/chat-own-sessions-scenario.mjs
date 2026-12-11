@@ -169,6 +169,13 @@ export async function chatOpenedSessionsStayInChat(ctx) {
   ctx.checkEqual(await rowPlaces(device, second), { underChat: [one.chatId], inOpenSessions: false, inVaults: false }, 'a popped out shell keeps its row under the chat that opened it');
   await ctx.shot(device, 'chat-own-shell-popped-out');
 
+  await ctx.ui.clickSelector(device, `[data-cv-back-to-chat="${second}"]`);
+  await ctx.ui.waitFor(async () => !(await tabIds(device)).includes(second), { label: 'the shell gone from the pane tabs after Back to chat' });
+  ctx.checkEqual(await openTab(device), '__chat__', 'Back to chat opens the Chat tab');
+  const back = await chatTabView(device);
+  ctx.checkEqual([back.subtabs.includes(second), back.activeSubtabs, back.drawnSessions], [true, [second], [second]], 'the shell is a sub-tab of its chat again, and the one shown');
+  await ctx.shot(device, 'chat-own-shell-back-in-chat');
+
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
-  ctx.step('a chat\'s agent opened three shells: sub-tabs of the Chat tab, rows under the chat, one at a time when narrow, and Pop out made a pane tab');
+  ctx.step('a chat\'s agent opened three shells: sub-tabs of the Chat tab, rows under the chat, one at a time when narrow, Pop out made a pane tab and Back to chat put it back');
 }

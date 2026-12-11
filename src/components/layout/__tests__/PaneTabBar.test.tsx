@@ -10,6 +10,7 @@ import { useShellStore } from "../../../stores/shellStore";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { showContextMenu, type PopupMenuItem } from "../../../utils/contextMenu";
+import { useChatSessionTabsStore } from "../../../stores/chatSessionTabsStore";
 import { CHAT_SESSION_ID, HOME_SESSION_ID, folderViewSessionId } from "../../../lib/dashboardSessions";
 import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 
@@ -17,6 +18,7 @@ import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 vi.mock("../../../lib/appVersion", () => ({ getAppVersion: async () => window.electron.invoke("app_get_version") }));
 
 vi.mock("../../../utils/contextMenu", () => ({ showContextMenu: vi.fn() }));
+vi.mock("../../../stores/chatStore", () => ({ useChatStore: { getState: () => ({ openChat: vi.fn(async () => undefined) }) } }));
 vi.mock("../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const PANE = "pane-1";
@@ -315,6 +317,19 @@ describe("PaneTabBar menus", () => {
       "rename", "reconnect", "view_info", "send_cad", "sep1", "copy_username", "copy_password",
       "sep2", "split_right", "split_down", "sep3", "close",
     ]);
+  });
+
+  it("offers Move Back to Chat only on a chat's session popped out to a tab, and moves it back", async () => {
+    const { tab } = setup();
+    useOpenSessionsStore.setState({
+      sessions: [{ sessionId: "s-term", name: "Terminal", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "chat", chatId: "chat-1", name: "Patch" }, takenOver: false }],
+    });
+    expect((await openTabMenu(tab("s-web"))).map((i) => i.id)).not.toContain("back_to_chat");
+    const items = await openTabMenu(tab("s-term"), "back_to_chat");
+    expect(items.find((i) => i.id === "back_to_chat")).toMatchObject({ label: "Move Back to Chat", icon: "message" });
+    await waitFor(() => expect(useSessionStore.getState().sessions.find((s) => s.id === "s-term")?.chatId).toBe("chat-1"));
+    expect(useChatSessionTabsStore.getState().shownByChat["chat-1"]).toBe("s-term");
+    useOpenSessionsStore.setState({ sessions: [] });
   });
 
   it("keeps the + popup's items with semantic icons, anchored to the right edge of +", async () => {

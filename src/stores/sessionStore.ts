@@ -42,6 +42,8 @@ interface SessionState {
   replaceSessionId: (oldId: string, newId: string, updates?: Partial<Session>) => void;
   /** Moves a chat's session out of the chat's tab into a tab of its own. */
   popOutSession: (id: string) => void;
+  /** Puts a session back into its chat's tab, as a sub-tab. */
+  moveSessionToChat: (id: string, chatId: string) => void;
   /** Clear all sessions from the store (backend already cleaned up). */
   clearAll: () => void;
 
@@ -156,6 +158,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       if (!session?.chatId) return state;
       const { chatId: _chatId, ...own } = session;
       return { sessions: state.sessions.map((s) => (s.id === id ? own : s)) };
+    }),
+
+  moveSessionToChat: (id, chatId) =>
+    set((state) => {
+      const session = state.sessions.find((s) => s.id === id);
+      if (!session || session.chatId === chatId || isPinnedTab(id)) return state;
+      return { sessions: state.sessions.map((s) => (s.id === id ? { ...s, chatId } : s)) };
     }),
 
   clearAll: () => set({ sessions: [], activeSessionId: null }),

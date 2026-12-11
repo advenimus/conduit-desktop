@@ -1255,7 +1255,7 @@ export default {
     },
     {
       id: 'chat-sessions-in-chat-tab',
-      title: 'A session a chat\'s own agent opens is a sub-tab of the Chat tab with a row under its chat, shown beside the chat or one at a time when narrow, and Pop out makes it a pane tab',
+      title: 'A session a chat\'s own agent opens is a sub-tab of the Chat tab with a row under its chat, shown beside the chat or one at a time when narrow, Pop out makes it a pane tab and Back to chat puts it back',
       needsBackend: false,
       run: onProviderStandIns(chatOpenedSessionsStayInChat),
     },
