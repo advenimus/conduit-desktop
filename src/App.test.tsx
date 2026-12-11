@@ -233,7 +233,7 @@ describe("App with no vault open", () => {
 
 describe("the unlock form", () => {
   it("starts fresh on each request, even while one is still showing", async () => {
-    stubElectron("local", { replies: { vault_exists: true, vault_get_path: "/tmp/Acme.conduit", settings_get: {}, team_check_invitations: [] } });
+    stubElectron("local", { replies: { vault_exists: true, vault_get_path: "/tmp/Acme.conduit", settings_get: { onboarding_completed: true }, team_check_invitations: [] } });
     renderApp();
     await mainLayoutShown();
     act(() => void document.dispatchEvent(new CustomEvent("conduit:unlock-vault")));
