@@ -50,10 +50,10 @@ describe("the chat tab", () => {
     stop();
   });
 
-  it("is not there while the vault is locked", () => {
+  it("stays while every vault is locked, since chats do not need a vault, and Home does not", () => {
     useVaultStore.setState({ isUnlocked: false });
     ensurePinnedTabs();
-    expect(useSessionStore.getState().sessions).toEqual([]);
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual([C]);
   });
 
   it("cannot be closed, removed, renamed away or moved out of first place", async () => {

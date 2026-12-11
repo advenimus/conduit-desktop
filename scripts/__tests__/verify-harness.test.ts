@@ -357,6 +357,7 @@ describe('the chats suite', () => {
       ['codex-rewind-branch', false],
       ['refuses-device-without-stand-ins', false],
       ['restart-shows-paused', false],
+      ['lock-all-vaults-in-use', false],
       ['lock-vault-in-use', false],
       ['header-fits-narrow-pane', false],
       ['list-dialog-survives-resize', false],
