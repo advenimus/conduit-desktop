@@ -4,13 +4,17 @@ import { useSyncStore } from "../../stores/syncStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import type { VaultOwnership } from "../../types/sync";
 import SyncBanner from "./SyncBanner";
+import { closeVaultById } from "../vault-panel/vault-actions";
 import { makeOwnCopyWhileOpen, openTeamTrial, switchAccount, updateConduit } from "./plan-actions";
 import { formatShortDate, releaseAfterText } from "./sync-copy";
 
 const DISMISS_KEY_PREFIX = "conduit.ownershipBanner";
 
-function closeVault(): void {
-  document.dispatchEvent(new CustomEvent("conduit:lock-vault"));
+/** Closes the vault the banner is about (the one in front); the other open vaults stay open. */
+export function closeVault(): void {
+  const { activeVaultId, openVaults } = useVaultStore.getState();
+  const front = openVaults.find((v) => v.id === activeVaultId);
+  if (front) void closeVaultById(front.id, front.displayName || front.name || "This vault");
 }
 
 /** S21: soft-locked because another account owns the vault. */

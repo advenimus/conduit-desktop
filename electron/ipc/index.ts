@@ -20,6 +20,7 @@ import { registerMenuHandlers } from './menu.js';
 import { registerUpdaterHandlers } from './updater.js';
 import { registerVaultHandlers } from './vault.js';
 import { registerOpenVaultHandlers } from './open-vaults.js';
+import { registerVaultCloseHandlers } from './vault-close.js';
 import { registerVaultTrustHandlers } from './vault-trust.js';
 import { registerTeamTrustHandlers } from './team-trust-ipc.js';
 import { registerStartUnlockHandlers } from './start-unlock.js';
@@ -73,6 +74,7 @@ export function registerIpcHandlers(): void {
   // ── Vault + Credential commands ─────────────────────────────────────
   registerVaultHandlers();
   registerOpenVaultHandlers();
+  registerVaultCloseHandlers();
   registerVaultTrustHandlers();
   registerStartUnlockHandlers();
   registerKeyStoreHandlers();

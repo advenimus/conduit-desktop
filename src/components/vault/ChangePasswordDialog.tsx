@@ -2,17 +2,18 @@ import { useState } from "react";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
-import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { toast } from "../common/Toast";
 import { Button, Callout, Checkbox, Dialog, FormField, IconButton, TextInput } from "../ui";
 
 interface ChangePasswordDialogProps {
+  /** The open personal vault whose password changes: the one the menu was opened on, not the vault in front. */
+  vaultId: string;
   onClose: () => void;
 }
 
 const MIN_PASSWORD_LENGTH = 8;
 
-export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
+export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswordDialogProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -41,7 +42,7 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
 
     try {
       await invoke("vault_change_password", {
-        vaultId: personalInFront(useVaultStore.getState()),
+        vaultId,
         currentPassword,
         newPassword,
         eraseRecentlyDeleted: engineSync && eraseDeleted,

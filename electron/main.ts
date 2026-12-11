@@ -504,33 +504,9 @@ function buildAppMenu() {
         },
         { type: 'separator' },
         {
-          label: 'Vault Management',
-          submenu: [
-            {
-              label: 'Save Vault',
-              accelerator: 'CmdOrCtrl+S',
-              click: () => sendMenuAction('save-vault'),
-            },
-            { type: 'separator' },
-            {
-              label: 'Switch Vault...',
-              click: () => sendMenuAction('switch-vault'),
-            },
-            {
-              label: 'Lock Vault',
-              accelerator: 'CmdOrCtrl+Shift+L',
-              click: () => sendMenuAction('lock-vault'),
-            },
-            {
-              label: 'Rename Vault...',
-              click: () => sendMenuAction('rename-vault'),
-            },
-            { type: 'separator' },
-            {
-              label: 'Change Password...',
-              click: () => sendMenuAction('change-vault-password'),
-            },
-          ],
+          label: 'Lock All Vaults',
+          accelerator: 'CmdOrCtrl+Shift+L',
+          click: () => sendMenuAction('lock-vault'),
         },
         { type: 'separator' },
         {

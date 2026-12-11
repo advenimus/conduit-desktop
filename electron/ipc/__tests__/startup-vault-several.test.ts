@@ -214,4 +214,30 @@ describe('choosing the startup vaults one by one', () => {
     expect(world.entries.get('L2')?.password).toBe('home-typed');
     expect(world.settings.startup_vault).toEqual([work, home]);
   });
+
+  it('a closed vault stops opening at start and loses its saved unlock; the others keep both', async () => {
+    sv.stopOpeningAtStart(work as never);
+    expect(world.settings.startup_vault).toEqual(home);
+    expect([...world.entries.keys()]).toEqual(['L2']);
+    const { parseStartupVaults, planStartupVaults } = await import('../startup-plan.js');
+    const start = planStartupVaults({
+      skipRequested: false,
+      startup: parseStartupVaults(world.settings.startup_vault),
+      lastVaultType: null,
+      launchHasUrl: false,
+      storeUsable: true,
+      rearmed: null,
+      personalFacts: () => ({ fileExists: true, lineageMatches: true, entryExists: true, alreadyOpen: false }),
+      teamOpen: () => false,
+    });
+    expect(start.plan).toMatchObject({ kind: 'personal', path: HOME });
+    sv.stopOpeningAtStart(home as never);
+    expect(world.settings.startup_vault).toEqual({ kind: 'hub' });
+  });
+
+  it('closing a vault leaves a setting on the last-team-vault rule as it is', () => {
+    world.settings = { startup_vault: null };
+    sv.stopOpeningAtStart(work as never);
+    expect(world.settings.startup_vault).toBeNull();
+  });
 });

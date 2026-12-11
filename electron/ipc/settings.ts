@@ -20,6 +20,7 @@ import { externalAgentsSettingChanged } from '../ipc-server/external-agents.js';
 import { HARDCODED_TERMINAL_DEFAULTS, withSafeTerminalFont, type TerminalGlobalDefaults } from '../services/terminal-font.js';
 import { EXTERNAL_AGENT_MODE_START, savedExternalAgentMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import { parseTrustRecords, type TrustRecord } from './vault-trust-rules.js';
+import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } from './hidden-team-vaults.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
 interface RdpGlobalDefaults {
@@ -94,6 +95,8 @@ export interface AppSettings {
   // Vault Hub: last-used vault context for auto-connect on launch
   last_vault_type: 'personal' | 'team' | null;
   last_team_vault_id: string | null;
+  // Team vaults the user removed from the Vaults panel on this computer; they stay in the Vault Hub
+  hidden_team_vaults?: string[];
   // Onboarding wizard shown to first-time users
   onboarding_completed: boolean;
   // UI zoom scale (1.0 = 100%)
@@ -307,6 +310,32 @@ export function updateLastVaultContext(type: 'personal' | 'team', teamVaultId?: 
   writeSettings(settings);
 }
 
+/** The vault file leaves the recent list (and its startup entry and Touch ID password); returns the new list. */
+export async function removeRecentVaultFromSettings(vaultPath: string): Promise<string[]> {
+  return removeRecentVault(await recentVaultDeps(), vaultPath);
+}
+
+/** The team vault leaves the panel on this computer; returns the hidden list. */
+export function hideTeamVault(teamVaultId: string): string[] {
+  const next = withTeamVaultHidden(readSettings(), teamVaultId);
+  writeSettings(next);
+  return next.hidden_team_vaults ?? [];
+}
+
+/** The team vault shows in the panel again (it was opened). Writes only when it was hidden. */
+export function showTeamVault(teamVaultId: string): void {
+  const settings = readSettings();
+  const next = withTeamVaultShown(settings, teamVaultId);
+  if (next !== settings) writeSettings(next);
+}
+
+/** The "last team vault used" rule stops naming this vault, so a start no longer reopens it. */
+export function forgetLastTeamVault(teamVaultId: string): void {
+  const settings = readSettings();
+  const next = withLastTeamVaultForgotten(settings, teamVaultId);
+  if (next !== settings) writeSettings(next);
+}
+
 /** The native window background follows the saved scheme and mode (docs/VISUAL_REDESIGN.md 7.2). */
 function refreshWindowBackground(settings: AppSettings): void {
   try {
@@ -331,7 +360,7 @@ export function registerSettingsHandlers(): void {
   ipcMain.handle('settings_save', async (_e, args: { settings: AppSettings }) => {
     const stored = readSettings();
     // Trust changes only with the master password, never from a saved settings screen.
-    const settings = { ...withSafeTerminalFont(args.settings), trusted_vaults: stored.trusted_vaults };
+    const settings = { ...withSafeTerminalFont(args.settings), trusted_vaults: stored.trusted_vaults, hidden_team_vaults: stored.hidden_team_vaults };
     const before = stored.allow_external_agents;
     writeSettings(settings);
     externalAgentsSettingChanged(before, settings.allow_external_agents, AppState.getInstance().approvalQueue);
@@ -341,7 +370,7 @@ export function registerSettingsHandlers(): void {
   // ── settings_remove_recent_vault / settings_clear_recent_vaults ────
   ipcMain.handle('settings_remove_recent_vault', async (_e, args: { vaultPath: string }) => {
     if (typeof args?.vaultPath !== 'string') throw new Error('Invalid vault path');
-    return removeRecentVault(await recentVaultDeps(), args.vaultPath);
+    return removeRecentVaultFromSettings(args.vaultPath);
   });
 
   ipcMain.handle('settings_clear_recent_vaults', async () => {

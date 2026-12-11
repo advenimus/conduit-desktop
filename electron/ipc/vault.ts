@@ -9,7 +9,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ipcMain, dialog } from 'electron';
-import { namedVault } from './named-vault.js';
 import { requireVaultPathArg } from './vault-unlock.js';
 import { AppState } from '../services/state.js';
 import { completePersonalUnlock, installVaultAccessHandlers } from './vault-wiring.js';
@@ -61,10 +60,6 @@ export function registerVaultHandlers(): void {
 
   ipcMain.handle('vault_exists', async (_e, args) => {
     return fs.existsSync(requireVaultPathArg(args));
-  });
-
-  ipcMain.handle('vault_save', async (_e, args) => {
-    namedVault(state, (args as { vaultId?: unknown } | null | undefined)?.vaultId).vault.save();
   });
 
   // ── New vault management ─────────────────────────────────────────

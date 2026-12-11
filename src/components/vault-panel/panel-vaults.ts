@@ -35,6 +35,8 @@ export interface PanelVaultsInput {
   readonly activeVaultId: string | null;
   readonly recentVaults: readonly string[];
   readonly teamVaults: readonly { readonly id: string; readonly name: string }[];
+  /** Team vaults the user removed from the panel on this computer: not listed while locked. */
+  readonly hiddenTeamVaults?: readonly string[];
   /** The personal vault file on screen, for a vault the main process has not reported yet. */
   readonly currentVaultPath?: string | null;
 }
@@ -78,12 +80,13 @@ export function panelVaults(input: PanelVaultsInput): PanelVault[] {
   const open = input.openVaults.map((v) => openSection(v, input));
   const openPaths = new Set<string | null>(open.map((s) => s.path));
   const openTeams = new Set<string | null>(open.map((s) => s.teamVaultId));
+  const hidden = new Set(input.hiddenTeamVaults ?? []);
   const lockedFiles = [...new Set(input.recentVaults)]
     .filter((p) => !openPaths.has(p))
     .slice(0, RECENT_LOCKED_LIMIT)
     .map((p) => lockedSection("personal", `file:${p}`, vaultFileName(p), p, null));
   const lockedTeams = input.teamVaults
-    .filter((t) => !openTeams.has(t.id))
+    .filter((t) => !openTeams.has(t.id) && !hidden.has(t.id))
     .map((t) => lockedSection("team", `team:${t.id}`, t.name || TEAM_FALLBACK_NAME, null, t.id));
   return [...open, ...lockedFiles, ...lockedTeams];
 }

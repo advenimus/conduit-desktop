@@ -82,7 +82,7 @@ const shortcuts: Shortcut[] = [
     shift: true,
     action: () =>
       document.dispatchEvent(new CustomEvent("conduit:lock-vault")),
-    description: "Lock Vault",
+    description: "Lock All Vaults",
   },
   {
     key: "h",
