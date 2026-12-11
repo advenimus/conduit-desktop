@@ -3,12 +3,22 @@ import { useShellStore, type RailView } from "../../../stores/shellStore";
 import { IconButton, SegmentedControl, type SegmentOption } from "../../ui";
 import BetaPill from "../../common/BetaPill";
 import ChatList from "../../chat-list/ChatList";
+import WaitingCount from "../../chat-list/WaitingCount";
 import PaneHeader from "./PaneHeader";
 import AccountFooter from "./AccountFooter";
 import PaneResizeHandle from "./PaneResizeHandle";
 
 const RAIL_VIEWS: ReadonlyArray<SegmentOption<RailView>> = [
-  { value: "chats", label: "Chats", icon: "message" },
+  {
+    value: "chats",
+    label: (
+      <span className="flex items-center gap-1">
+        Chats
+        <WaitingCount />
+      </span>
+    ),
+    icon: "message",
+  },
   { value: "vaults", label: "Vaults", icon: "shieldLock" },
 ];
 

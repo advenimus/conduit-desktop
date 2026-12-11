@@ -5,7 +5,7 @@
  * menu on macOS, Windows and Linux; tray-face.ts and tray-menu.ts hold what differs per system.
  */
 
-import { app, ipcMain, Menu, Notification, type BrowserWindow, type Tray } from 'electron';
+import { app, ipcMain, Menu, nativeImage, Notification, type BrowserWindow, type Tray } from 'electron';
 import { AppState } from '../services/state.js';
 import { isUsable } from '../services/open-vaults.js';
 import { owningChat } from '../services/session-record.js';
@@ -15,6 +15,7 @@ import { trayMenu, trayTitle } from '../services/tray/tray-menu.js';
 import { trayFace, type TrayLike } from '../services/tray/tray-face.js';
 import type { StartAtLogin } from '../services/tray/start-at-login.js';
 import { trayStatus, type TrayInputs } from '../services/tray/tray-status.js';
+import { needsYouBadge, type BadgeTarget } from '../services/tray/needs-you-badge.js';
 import { WindowIntent, type WindowShows } from '../services/tray/window-intent.js';
 import { unlockNotices } from '../services/tray/unlock-notices.js';
 import type { UnlockWait, UnlockWaits } from '../services/scheduled/scheduler.js';
@@ -24,6 +25,41 @@ export const TRAY_SHOW_EVENT = 'tray:show';
 const intent = new WindowIntent();
 let notices: QuestionNotifier | null = null;
 let questionsChanged: (() => void) | null = null;
+
+const waitingListeners = new Set<(waiting: number) => void>();
+
+/** Told how many questions wait on the user each time that number or the tray's status changes. */
+export function onWaitingChanged(listener: (waiting: number) => void): void {
+  waitingListeners.add(listener);
+}
+
+/** What Quit would stop right now, in the tray's words; null when nothing runs. */
+export function currentQuitLine(): string | null {
+  return trayStatus(inputs(AppState.getInstance())).quit;
+}
+
+function systemBadgeTarget(): BadgeTarget {
+  return {
+    setDockText: (text) => app.dock?.setBadge(text),
+    setLauncherCount: (count) => {
+      app.setBadgeCount(count);
+    },
+    setTaskbarOverlay: (overlay) => {
+      const win = AppState.getInstance().getMainWindow();
+      if (!win || win.isDestroyed()) return;
+      if (overlay === null) return win.setOverlayIcon(null, '');
+      const { bitmap, description } = overlay;
+      win.setOverlayIcon(nativeImage.createFromBitmap(bitmap.data, { width: bitmap.width, height: bitmap.height }), description);
+    },
+  };
+}
+
+let badge: ReturnType<typeof needsYouBadge> | null = null;
+
+/** Draws the waiting count on a window made after the last change. */
+export function reapplyNeedsYouBadge(): void {
+  badge?.reapply();
+}
 
 /** Told of every question and answer by the approval IPC; quiet until the tray runs. */
 export const outsideWindowNotices: QuestionNotifier = {
@@ -95,6 +131,7 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
     if (!win.webContents.isLoading()) win.webContents.send(TRAY_SHOW_EVENT);
   };
 
+  badge ??= needsYouBadge(platform, systemBadgeTarget());
   let shown = '';
   const refresh = (): void => {
     const status = trayStatus(inputs(state));
@@ -102,6 +139,8 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
     const key = JSON.stringify([status, loginOn]);
     if (key === shown) return;
     shown = key;
+    badge?.show(status.waiting);
+    for (const listener of waitingListeners) listener(status.waiting);
     const menu = Menu.buildFromTemplate(trayMenu(status, loginOn, {
       open,
       showConduit: () => {

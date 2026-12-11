@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 
-const { listOpenSessions, pushOpenSessions, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
+const { listOpenSessions, pushOpenSessions, sessionsOpenedByUser, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
 const { MANUAL, SessionRegistry, externalAgent } = await import('../../services/session-record.js');
 const { SessionDrivers } = await import('../../services/session-drivers.js');
 import type { SessionOrigin, SessionRecord } from '../../services/session-record.js';
@@ -93,5 +93,22 @@ describe('Take over in the list', () => {
     drivers.handBack('s-1');
     expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, [expect.objectContaining({ sessionId: 's-1', takenOver: false })]);
     expect(send).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the sessions Close My Sessions closes', () => {
+  it('holds only the sessions the user opened, never a chat\'s or an outside agent\'s', () => {
+    const registry = new SessionRegistry();
+    registry.register(record('mine-1', 'nas-01', 'ssh', { vault: personal, entryId: 'e-1', openedBy: MANUAL }));
+    registry.register(record('chat-1', 'hd-dc01', 'rdp', { vault: personal, entryId: 'e-2', openedBy: { kind: 'chat', chat: { id: 'c-1', name: 'Patch' }, agent: null } }));
+    registry.register(record('agent-1', 'web', 'web', { vault: null, entryId: null, openedBy: externalAgent(null) }));
+    registry.register(record('mine-2', 'Local Shell', 'local_shell', { vault: null, entryId: null, openedBy: MANUAL }));
+    expect(sessionsOpenedByUser(registry)).toEqual(['mine-1', 'mine-2']);
+  });
+
+  it('is empty when the user opened none', () => {
+    const registry = new SessionRegistry();
+    registry.register(record('agent-1', 'web', 'web', { vault: null, entryId: null, openedBy: externalAgent(null) }));
+    expect(sessionsOpenedByUser(registry)).toEqual([]);
   });
 });

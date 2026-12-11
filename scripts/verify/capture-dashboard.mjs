@@ -18,7 +18,7 @@ import { screen as restyleScreen } from './lib/restyle-screens.mjs';
 import { launchInMode, regions } from './lib/restyle-flows.mjs';
 import { createVault, enterLocalMode, lockVault, openVault, refreshEntries, waitForScreen } from './lib/flows.mjs';
 import { captureWindow, cropCapture } from './lib/window-capture.mjs';
-import { bodyText, clickText, invoke, pressKey, sleep, typeInto, waitFor, waitForText, withTimeout } from './lib/ui.mjs';
+import { bodyText, clickText, invoke, mainEval, pressKey, sleep, typeInto, waitFor, waitForText, withTimeout } from './lib/ui.mjs';
 
 const OUT_DIR = path.join(VERIFY_DIR, 'dashboard', 'final');
 const MODES = Object.freeze(['dark', 'light']);
@@ -183,11 +183,17 @@ function tabState(d) {
     })))), 10_000, `${d.name}: tabs`);
 }
 
+/** Keys the menu now registers (the page no longer does), pressed as the menu item they belong to. */
+const MENU_ITEMS = { 'Meta+Shift+KeyH': ['View', 'Home'], 'Meta+KeyW': ['File', 'Close Tab'] };
+
 async function pressShortcut(d, key) {
+  const [menu, item] = MENU_ITEMS[key];
   await withTimeout(d.page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }), 10_000, 'blur');
-  await pressKey(d, key);
+  await mainEval(d, ({ Menu }, [menuLabel, itemLabel]) => {
+    Menu.getApplicationMenu()?.items.find((i) => i.label === menuLabel)?.submenu?.items.find((i) => i.label === itemLabel)?.click();
+  }, [menu, item], { label: `click ${menu} > ${item}` });
 }
 
 function clickIn(d, selector, label) {

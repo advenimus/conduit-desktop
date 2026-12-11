@@ -13,7 +13,7 @@ vi.mock("../../../lib/electron", () => ({
   }),
 }));
 const shown = vi.hoisted(() => ({ showChat: vi.fn(), showNewChat: vi.fn() }));
-vi.mock("../../../lib/showChat", () => shown);
+vi.mock("../../../lib/showChat", async (original) => ({ ...(await original<typeof import("../../../lib/showChat")>()), ...shown }));
 
 import TrayShows, { TRAY_SHOW_EVENT } from "../TrayShows";
 import { useChatListStore } from "../../../stores/chatListStore";

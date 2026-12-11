@@ -5,12 +5,19 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-function outcome(chats: readonly ChatInVault[]): string {
+function outcome(chats: readonly ChatInVault[], all: boolean): string {
   const sessions = chats.some((c) => c.sessions.length > 0);
+  const lock = all ? "If you lock them" : "If you lock it";
+  const unlock = all ? "unlock the vaults again" : "unlock the vault again";
   if (chats.length === 1) {
-    return `If you lock it, ${sessions ? "those sessions close and " : ""}the chat pauses. It can carry on after you unlock the vault again.`;
+    return `${lock}, ${sessions ? "those sessions close and " : ""}the chat pauses. It can carry on after you ${unlock}.`;
   }
-  return `If you lock it, ${sessions ? "those sessions close and " : ""}the chats pause. They can carry on after you unlock the vault again.`;
+  return `${lock}, ${sessions ? "those sessions close and " : ""}the chats pause. They can carry on after you ${unlock}.`;
+}
+
+function using(count: number, all: boolean): string {
+  const place = all ? "your vaults" : "this vault";
+  return count === 1 ? `1 chat is using ${place} right now.` : `${count} chats are using ${place} right now.`;
 }
 
 /** The warning before locking a vault that chats are using: which chats, their sessions in it, and what the lock does. */
@@ -21,7 +28,7 @@ export default function LockVaultWarning() {
   return (
     <Dialog
       open
-      title={`Lock ${vaultName}?`}
+      title={vaultName === null ? "Lock all vaults?" : `Lock ${vaultName}?`}
       onClose={() => answer(false)}
       closeOnEscape
       width={448}
@@ -37,7 +44,7 @@ export default function LockVaultWarning() {
       }
     >
       <div data-cv-lock-warning="" className="flex flex-col gap-2.5 text-ink-muted">
-        <p>{chats.length === 1 ? "1 chat is using this vault right now." : `${chats.length} chats are using this vault right now.`}</p>
+        <p>{using(chats.length, vaultName === null)}</p>
         <ul className="flex flex-col gap-1.5">
           {chats.map((c) => (
             <li key={c.chatId} className="rounded-md border border-card-border bg-well px-3 py-2">
@@ -50,7 +57,7 @@ export default function LockVaultWarning() {
             </li>
           ))}
         </ul>
-        <p>{outcome(chats)}</p>
+        <p>{outcome(chats, vaultName === null)}</p>
       </div>
     </Dialog>
   );

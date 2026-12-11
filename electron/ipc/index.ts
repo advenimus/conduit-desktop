@@ -6,6 +6,7 @@ import { AppState } from '../services/state.js';
 import { registerAiHandlers } from './ai.js';
 import { registerApprovalHandlers } from './approval.js';
 import { registerTrayHandlers } from './tray.js';
+import { registerWindowActionHandlers } from './window-actions.js';
 import { registerEntryHandlers } from './entry.js';
 import { registerEntryLoginHandlers } from './entry-login.js';
 import { registerEntrySecretHandlers } from './entry-secrets.js';
@@ -83,6 +84,7 @@ export function registerIpcHandlers(): void {
   // ── Approval commands ───────────────────────────────────────────────
   registerApprovalHandlers();
   registerTrayHandlers();
+  registerWindowActionHandlers();
   registerAgentActivityHandlers();
   registerPairingHandlers();
 

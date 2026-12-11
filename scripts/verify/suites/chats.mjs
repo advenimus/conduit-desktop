@@ -1028,6 +1028,94 @@ async function lockVaultInUse(ctx) {
   ctx.step('locking a vault a chat used warned, paused the chat and took its question down; unlocking and Continue carried it on');
 }
 
+/** The menu item the user would click, driven in the main process; false when it is disabled. */
+function clickMenuItem(ctx, device, menu, item) {
+  return ctx.ui.mainEval(device, ({ Menu }, [menuLabel, itemLabel]) => {
+    const found = Menu.getApplicationMenu()?.items.find((i) => i.label === menuLabel)?.submenu?.items.find((i) => i.label === itemLabel);
+    if (!found) throw new Error(`${menuLabel} > ${itemLabel} is not in the menu`);
+    if (!found.enabled) return false;
+    found.click();
+    return true;
+  }, [menu, item], { label: `click ${menu} > ${item}` });
+}
+
+const menuItemEnabled = (ctx, device, menu, item) => ctx.ui.mainEval(device, ({ Menu }, [menuLabel, itemLabel]) => (
+  Menu.getApplicationMenu()?.items.find((i) => i.label === menuLabel)?.submenu?.items.find((i) => i.label === itemLabel)?.enabled ?? null
+), [menu, item], { label: `read ${menu} > ${item}` });
+
+/**
+ * Two vaults open, a Claude chat limited to Work waits on a question about Work. File > Lock All Vaults
+ * warns once, naming the chat; Cancel keeps both vaults open. Going ahead pauses the chat and locks both,
+ * and the window stays in the app with both vaults listed as locked rows, not on the Vault Hub; the menu
+ * item turns off with no vault open. Quit asks with the tray's words and, answered Cancel, keeps the app running.
+ */
+async function lockAllVaultsInUse(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
+  const device = await ctx.launchDevice('ch44', { env: standIns.env });
+  await ctx.flows.enterLocalMode(device);
+  const dir = path.dirname(vaultAt(ctx, 'ch44'));
+  await ctx.flows.createVault(device, path.join(dir, 'Work.conduit'), PASSWORD);
+  await ctx.ui.invoke(device, 'vault_create', { filePath: path.join(dir, 'Clinic.conduit'), masterPassword: PASSWORD });
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-controls] button[data-cv-chat-reach]`);
+  await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
+  await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
+  await device.page.keyboard.press('Escape');
+  await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
+  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
+
+  ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults'), true, 'Lock All Vaults is on while vaults are open');
+  await clickMenuItem(ctx, device, 'File', 'Lock All Vaults');
+  const warning = await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning before locking every vault' });
+  ctx.check(warning.includes('1 chat is using your vaults right now.') && warning.includes('Call echo with survives?'), `the warning names the chat once: ${JSON.stringify(warning)}`);
+  await ctx.shot(device, 'lock-all-warning');
+  await ctx.ui.clickText(device, 'Cancel', { exact: true, selector: `${DIALOG} button` });
+  const stillOpen = (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.map((v) => v.displayName);
+  ctx.checkEqual(stillOpen.sort(), ['Clinic', 'Work'], 'Cancel left both vaults open');
+  ctx.check((await questionCard(device)) !== null, 'Cancel left the question waiting');
+
+  const quitAsked = await ctx.ui.mainEval(device, async ({ app, dialog }) => {
+    const original = dialog.showMessageBox;
+    const asked = [];
+    dialog.showMessageBox = async (...args) => {
+      asked.push(args.find((a) => a && typeof a === 'object' && 'detail' in a)?.detail ?? null);
+      return { response: 1, checkboxChecked: false };
+    };
+    const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    try {
+      app.emit('before-quit', event);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    } finally {
+      dialog.showMessageBox = original;
+    }
+    return { held: event.defaultPrevented, asked };
+  }, undefined, { label: 'ask to quit with a chat running' });
+  ctx.check(quitAsked.held && quitAsked.asked.length === 1 && /^Stops 1 running chat/.test(quitAsked.asked[0] ?? ''), `Quit was held and asked with the tray's words: ${JSON.stringify(quitAsked)}`);
+  ctx.checkEqual((await ctx.ui.invoke(device, 'open_vaults_list')).vaults.length, 2, 'answering Cancel left the app and both vaults as they were');
+
+  await clickMenuItem(ctx, device, 'File', 'Lock All Vaults');
+  await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning again' });
+  await ctx.ui.clickText(device, 'Lock and pause 1 chat', { exact: true, selector: `${DIALOG} button` });
+  await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.length === 0, { label: 'both vaults locked' });
+  const banner = await ctx.ui.waitFor(async () => {
+    const text = await textOf(device, PAUSED);
+    return text?.includes('Paused because') ? text : null;
+  }, { label: 'the chat paused' });
+  ctx.check(/Work/.test(banner) || /Clinic/.test(banner), `the paused chat says which vault locked: ${JSON.stringify(banner)}`);
+  ctx.checkEqual(await questionCard(device), null, 'the question about Work was taken down');
+
+  ctx.check(await device.page.evaluate(() => !!document.querySelector('[data-cv-app-shell]')), 'the window stayed in the app shell');
+  const rows = await device.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-section]')].map((el) => [el.getAttribute('data-cv-vault-name'), el.getAttribute('data-cv-vault-state')]));
+  ctx.step(`recent vaults: ${JSON.stringify((await ctx.ui.invoke(device, 'settings_get')).recent_vaults)}`);
+  ctx.checkEqual(rows.filter(([name]) => name === 'Work' || name === 'Clinic').sort(), [['Clinic', 'locked'], ['Work', 'locked']], 'the Vaults pane lists both vaults as locked rows');
+  await ctx.ui.waitFor(async () => (await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults')) === false, { label: 'Lock All Vaults turning off with no vault open' });
+  ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'New Entry'), false, 'New Entry is off with no unlocked vault');
+  await ctx.shot(device, 'lock-all-locked-rows');
+  ctx.step('Lock All Vaults warned once naming the chat, paused it, and left the window in the app with locked rows; Quit asked first');
+}
+
 const PENDING = [];
 
 export default {
@@ -1129,6 +1217,12 @@ export default {
       title: 'After a restart a chat that was running shows as paused with a note, and nothing resumes until Continue',
       needsBackend: false,
       run: onProviderStandIns(restartShowsPaused),
+    },
+    {
+      id: 'lock-all-vaults-in-use',
+      title: 'File > Lock All Vaults warns once naming the chats it pauses, then locks every vault and stays in the app with locked rows; Quit asks with the tray words',
+      needsBackend: false,
+      run: onProviderStandIns(lockAllVaultsInUse),
     },
     {
       id: 'lock-vault-in-use',
