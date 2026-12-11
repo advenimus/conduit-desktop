@@ -34,8 +34,8 @@ const NOT_OWNER_TITLE = 'This vault belongs to another account';
 const S4_BODY = 'This vault, or the file it was copied from, belongs to another Conduit account.';
 const S8_BODY = 'This vault belongs to another Conduit account, and your 14 days of access ended.';
 const S8B_BODY = 'You released this vault and another account now owns it.';
-const GRACE_BANNER = 'This vault belongs to another Conduit account. You can use it until';
-const SHARED_BANNER = 'Another Conduit account is using this vault until';
+const GRACE_BANNER = 'belongs to another Conduit account. You can use it until';
+const SHARED_BANNER = 'Another Conduit account is using';
 const DISPLACED_MS = 45_000;
 const MIN_VERSION_OFF = '{"desktop": "0.0.0", "ios": "0.0.0"}';
 

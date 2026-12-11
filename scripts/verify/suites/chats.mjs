@@ -1128,9 +1128,15 @@ async function lockAllVaultsInUse(ctx) {
   ctx.checkEqual(await questionCard(device), null, 'the question about Work was taken down');
 
   ctx.check(await device.page.evaluate(() => !!document.querySelector('[data-cv-app-shell]')), 'the window stayed in the app shell');
-  const rows = await device.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-section]')].map((el) => [el.getAttribute('data-cv-vault-name'), el.getAttribute('data-cv-vault-state')]));
-  ctx.step(`recent vaults: ${JSON.stringify((await ctx.ui.invoke(device, 'settings_get')).recent_vaults)}`);
-  ctx.checkEqual(rows.filter(([name]) => name === 'Work' || name === 'Clinic').sort(), [['Clinic', 'locked'], ['Work', 'locked']], 'the Vaults pane lists both vaults as locked rows');
+  const readRows = () => device.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-section]')].map((el) => [el.getAttribute('data-cv-vault-name'), el.getAttribute('data-cv-vault-state')]).filter(([name]) => name === 'Work' || name === 'Clinic').sort());
+  const t0 = Date.now();
+  let rows = await readRows();
+  for (let i = 0; i < 20 && rows.length < 2; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    rows = await readRows();
+  }
+  ctx.step(`rows after ${Date.now() - t0} ms: ${JSON.stringify(rows)}; recent vaults: ${JSON.stringify((await ctx.ui.invoke(device, 'settings_get')).recent_vaults)}`);
+  ctx.checkEqual(rows, [['Clinic', 'locked'], ['Work', 'locked']], 'the Vaults pane lists both vaults as locked rows');
   await ctx.ui.waitFor(async () => (await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults')) === false, { label: 'Lock All Vaults turning off with no vault open' });
   ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'New Entry'), false, 'New Entry is off with no unlocked vault');
   await ctx.shot(device, 'lock-all-locked-rows');
