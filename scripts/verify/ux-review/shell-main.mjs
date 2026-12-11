@@ -99,13 +99,6 @@ async function shellPart(ctx) {
     await clearToasts(d);
     await setSize(d, 'normal');
   });
-  await section('ai panel', async () => {
-    await d.page.evaluate(() => document.querySelector('[data-cv-ai-toggle]')?.click());
-    await sleep(1500);
-    await rec.shot(d, 'normal', 'ai-panel-open');
-    await d.page.evaluate(() => document.querySelector('[data-cv-ai-toggle]')?.click());
-    await sleep(600);
-  });
   await section('new chat', async () => {
     await clickText(d, 'New chat', { exact: false });
     await sleep(1500);

@@ -111,14 +111,6 @@ const shortcuts: Shortcut[] = [
     description: "Delete Selected (macOS)",
   },
   {
-    key: "a",
-    ctrl: true,
-    shift: true,
-    action: () =>
-      document.dispatchEvent(new CustomEvent("conduit:new-agent")),
-    description: "New AI Agent Tab",
-  },
-  {
     key: "g",
     ctrl: true,
     action: () =>

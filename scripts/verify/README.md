@@ -782,7 +782,7 @@ alone or a visually hidden label breaks the waits.
 ### Text on permanent chrome (8.4)
 
 Permanent chrome is what every main screen shows: the side bar header and footer, the pane tab bars
-(hamburger, tabs, `+`, the AI toggle) and the AI panel header. It comes before any dialog in the DOM,
+(hamburger, tabs, `+`). It comes before any dialog in the DOM,
 so the unscoped lookups would find it first.
 
 1. No button's visible text equals `Review`, `Use here instead`, `Lock Current Vault`, `New Vault`,
@@ -808,8 +808,7 @@ and checks that the visual restyle keeps today's layout (8.6). Run it by name:
 | `screens` | no | 00, 01, 02, 03, 41, 42 | sign-in, hub (empty, one and two recent vaults), unlock dialog, empty vault welcome and its side bar |
 | `sidebar` | no | 04, 06, 07, 08, 09, 21, 38, 39 | side bar docked, vault menu open, search, favorites only |
 | `sidebar-signed-in` | yes | 44 to 49 | signed-in footer, sign-out confirm, cached mode (whole window), team vault with its menu open, trial card, trial strip |
-| `tabs` | no | 05, 06, 07, 10, 10b, 40, 43 | tab bars with the AI panel open, web toolbar, Home dashboard (whole window), document view; the twelve-tab part of G10 |
-| `ai` | no | 18, 19 | AI panel, its engine menu |
+| `tabs` | no | 05, 06, 07, 10, 10b, 40, 43 | tab bars, web toolbar, Home dashboard (whole window), document view; the twelve-tab part of G10 |
 | `menus` | no | 11 to 17 | the `+` popup, the tab and tree menus, their submenus, the application menu |
 | `settings` | no | 20-01 to 20-14 | every Settings tab |
 | `dialogs` | no | 22 to 35, 32b | entry, folder, Quick Connect and delete dialogs, the three sync panels |
@@ -873,8 +872,8 @@ wave's integrator and recorded in 8.6 of the spec.
 
 **Geometry rules** (`lib/geometry.mjs`, `lib/clone-selectors.mjs`): G1 content smaller than the window
 (native frame), G2 no clone part, G3 accent lines, G4 side bar position, G5 tab bar height and slots,
-G6 the three top rows, G7 side bar order (the accent line and the `[data-cv-sidebar-resize]` handle are
-not rows), G8 the AI divider and panel, G9 dialogs over a web session
+G6 the top rows, G7 side bar order (the accent line and the `[data-cv-sidebar-resize]` handle are
+not rows), G9 dialogs over a web session
 hold a freeze and detach the web view, G10 tabs inside their bar (and twelve tabs at least 78px wide in
 a scrolling row). A rule whose hooks are not in the markup reports `pending`, which passes unless
 `--strict`. Every hook has landed, so no rule may be pending: run the suite with `--strict`. The clone's selectors are named only in `lib/clone-selectors.mjs`.
@@ -917,7 +916,7 @@ calling it an app bug.
 `node scripts/verify/capture-spacing.mjs <before|after> [--mode dark|light]` launches one quiet device
 per mode and walks it through every screen with no scenarios and no checks (about 2 minutes a mode):
 sign-in, the Vault Hub with four recent vaults (one with the Startup badge, automatic unlock and a Quick
-Unlock fingerprint), the unlock dialogs, the side bar, panes and tab bars, the AI panel, popup menus,
+Unlock fingerprint), the unlock dialogs, the side bar, panes and tab bars, popup menus,
 entry dialogs, every Settings tab, the sync panels, toasts and the automatic unlock fallbacks
 (`lib/spacing-screens.mjs`). Shots are page screenshots at CSS scale, since a quiet window captures
 empty, and go to `.verify/spacing/<set>/<mode>-<nn>-<name>.png` with an `INDEX.md`; the same command
@@ -1001,7 +1000,7 @@ instructions.
   token refresh or a relaunch; device limits come from the server.
 - Test windows start with the sidebar collapsed, so the sidebar's sync indicator and vault menu are
   not in the DOM; `openSidebar(d)` opens it (or read the status from Settings > Sync).
-- The AI panel starts its CLI agent terminal on launch, but an agent terminal nobody typed into (or
+- An agent terminal nobody typed into (or
   quiet for 2 minutes) is no AI task, so idle test devices report `busy.jobs = 0` and the take-over
   and displaced dialogs mention no AI task.
 - A device relaunched behind a cut proxy comes up in cached auth mode (`authMode: 'cached'`, the

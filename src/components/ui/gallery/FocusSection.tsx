@@ -122,7 +122,7 @@ function TabStrip({ label, children }: { label: string; children: ReactNode }) {
       <div className="cv-tabs">{children}</div>
       <div className="cv-tabstrip-slot">
         <IconButton icon="plus" label={`New Local Shell (${label})`} className="mx-1" {...FOCUS} />
-        <IconButton icon="robot" label={`Toggle AI Panel (${label})`} className="mr-1" pressed />
+        <IconButton icon="shieldLock" label={`Show vaults (${label})`} className="mr-1" />
       </div>
     </div>
   );

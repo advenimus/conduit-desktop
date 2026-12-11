@@ -17,7 +17,6 @@ function layout(viewportWidth: number) {
     railView: "chats",
     vaultWidth: 288,
     viewportWidth,
-    rightPanelWidth: 0,
   });
 }
 

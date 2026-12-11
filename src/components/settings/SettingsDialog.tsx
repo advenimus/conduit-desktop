@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "../../lib/electron";
-import { useAiStore } from "../../stores/aiStore";
 import { DEFAULT_SCHEME } from "../../lib/schemes";
 import SettingsNav from "./SettingsNav";
 import GeneralTab from "./tabs/GeneralTab";
@@ -77,7 +76,6 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
     ai_mode: "api",
     cli_agent: "claude",
     cli_font_size: 13,
-    default_engine: "claude-code",
     default_working_directory: null,
     ui_scale: 1,
     default_web_engine: "auto",
@@ -121,11 +119,6 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
 
       // Apply the saved appearance
       dispatchThemeChange(settings);
-
-      // Apply default engine setting to the store — only if it actually changed
-      if (settings.default_engine && settings.default_engine !== originalSettingsRef.current?.default_engine) {
-        useAiStore.getState().setActiveEngine(settings.default_engine);
-      }
 
       onClose();
     } catch (err) {

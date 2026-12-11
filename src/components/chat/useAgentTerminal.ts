@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../../lib/electron";
-import type { EngineType } from "../../stores/aiStore";
+import type { EngineType } from "../../lib/ai-harnesses";
 import { disposeTerminalEntry } from "../sessions/TerminalView";
 
-export function closeAgentTerminal(sessionId: string): void {
+function closeAgentTerminal(sessionId: string): void {
   invoke("terminal_close", { sessionId })
     .catch((err) => console.error("Failed to close the agent terminal:", err))
     .finally(() => disposeTerminalEntry(sessionId));
@@ -22,11 +22,11 @@ export interface AgentTerminal {
   retry: () => void;
 }
 
-/** Runs one agent terminal for a pane. A new engine, epoch or retry ends the old terminal and starts a fresh one. */
-export function useAgentTerminal(paneId: string, engineType: EngineType, epoch: number): AgentTerminal {
+/** Runs one agent terminal for a terminal chat. A new engine or retry ends the old terminal and starts a fresh one. */
+export function useAgentTerminal(paneId: string, engineType: EngineType): AgentTerminal {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<LaunchResult | null>(null);
-  const launchKey = `${paneId}|${engineType}|${epoch}|${attempt}`;
+  const launchKey = `${paneId}|${engineType}|${attempt}`;
 
   useEffect(() => {
     // Locals, not state: the cleanup must close the terminal this run created, even one that arrives after it.
