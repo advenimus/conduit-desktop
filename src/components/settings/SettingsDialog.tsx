@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { invoke } from "../../lib/electron";
 import { DEFAULT_SCHEME } from "../../lib/schemes";
 import SettingsNav from "./SettingsNav";
@@ -18,6 +18,11 @@ import SecurityTab from "./tabs/SecurityTab";
 import SyncTab from "./tabs/SyncTab";
 import TeamSettingsTab from "./TeamSettingsTab";
 import AccountTab from "./tabs/AccountTab";
+import VaultsTab from "./tabs/VaultsTab";
+import SettingsVaultPicker from "./vaults/SettingsVaultPicker";
+import { VAULT_PAGES, firstSettingsVault } from "./vaults/settingsVault";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
+import { useVaultStore } from "../../stores/vaultStore";
 import type { Settings, SettingsTab } from "./SettingsHelpers";
 import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "./SettingsHelpers";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -41,6 +46,8 @@ const SETTINGS_BODY_HEIGHT = "h-[clamp(500px,70vh,720px)]";
 interface SettingsDialogProps {
   onClose: () => void;
   initialTab?: SettingsTab;
+  /** The open vault the Security, Backup and Sync pages start on (a vault row's "Vault settings..."). */
+  initialVaultId?: string | null;
 }
 
 function dispatchThemeChange(settings: Settings): void {
@@ -58,7 +65,7 @@ async function saveChangedSettings(edited: Settings, original: Settings | null):
 }
 
 /** Pages of status and actions: everything on them acts at once, so there is nothing for Save to write. */
-const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "backup", "sync", "mobile", "remotes", "team", "account"]);
+const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "security", "backup", "sync", "mobile", "remotes", "team", "account"]);
 
 // Only the RDP defaults: an icon pack, scheme or theme being previewed stays unsaved, so Cancel still reverts it.
 async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<void> {
@@ -66,8 +73,26 @@ async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<v
   await invoke("settings_save", { settings: { ...fresh, session_defaults_rdp: rdp } });
 }
 
-export default function SettingsDialog({ onClose, initialTab }: SettingsDialogProps) {
+/**
+ * The vault the per-vault pages show: picked at the top of them, and brought to front when picked,
+ * so the sync screens and the backup and sync indicators follow the same vault.
+ */
+function useSettingsVault(initialVaultId: string | null | undefined) {
+  const openVaults = useVaultStore((s) => s.openVaults);
+  const activeVaultId = useVaultStore((s) => s.activeVaultId);
+  const vaults = useMemo(() => namedOpenVaults(openVaults), [openVaults]);
+  const [picked, setPicked] = useState<string | null>(() => firstSettingsVault(vaults, initialVaultId, activeVaultId));
+  const vault = vaults.find((v) => v.id === picked) ?? vaults.find((v) => v.id === firstSettingsVault(vaults, null, activeVaultId)) ?? null;
+  const vaultId = vault?.id ?? null;
+  useEffect(() => {
+    if (vaultId !== null && vaultId !== useVaultStore.getState().activeVaultId) void useVaultStore.getState().activateVault(vaultId);
+  }, [vaultId]);
+  return { vaults, vault, pick: setPicked };
+}
+
+export default function SettingsDialog({ onClose, initialTab, initialVaultId }: SettingsDialogProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? "general");
+  const { vaults, vault, pick } = useSettingsVault(initialVaultId);
   const [settings, setSettings] = useState<Settings>({
     theme: "system",
     color_scheme: DEFAULT_SCHEME,
@@ -169,8 +194,10 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
         return <GeneralTab settings={settings} setSettings={setSettings} onClose={onClose} onNavigate={setActiveTab} />;
       case "appearance":
         return <AppearanceTab settings={settings} setSettings={setSettings} onClose={onClose} />;
+      case "vaults":
+        return <VaultsTab settings={settings} setSettings={setSettings} onClose={onClose} />;
       case "security":
-        return <SecurityTab settings={settings} setSettings={setSettings} onClose={onClose} />;
+        return <SecurityTab vault={vault} />;
       case "sessions/terminal":
         return <SessionTerminalTab settings={settings} setSettings={setSettings} onClose={onClose} />;
       case "sessions/ssh":
@@ -187,9 +214,9 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
       case "ai/activity":
         return <AgentActivityTab />;
       case "backup":
-        return <BackupTab />;
+        return <BackupTab vault={vault} />;
       case "sync":
-        return <SyncTab />;
+        return <SyncTab vault={vault} />;
       case "mobile":
         return <MobileTab />;
       case "remotes":
@@ -209,6 +236,7 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
       <div data-cv-settings-body="" className={`flex min-h-0 border-y border-divider ${SETTINGS_BODY_HEIGHT}`}>
         <SettingsNav activeTab={activeTab} onTabChange={setActiveTab} />
         <div className="min-w-0 flex-1 overflow-y-auto p-4 text-body text-ink-secondary">
+          {VAULT_PAGES.has(activeTab) && <SettingsVaultPicker vaults={vaults} value={vault?.id ?? null} onChange={pick} />}
           {renderTab()}
           {error && (
             <Callout tone="danger" className="mt-4">

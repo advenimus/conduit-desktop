@@ -318,6 +318,16 @@ export interface DeviceLimit {
   readonly source: DeviceLimitSource;
 }
 
+/** sync_ownership_list: one held personal vault's ownership answer. */
+export interface VaultOwnershipRow {
+  readonly lineageId: string;
+  readonly fileName: string;
+  readonly path: string;
+  /** The merge engine runs for it (it can make its own copy while open). */
+  readonly engine: boolean;
+  readonly ownership: VaultOwnership | null;
+}
+
 export interface OpenVaultInfo {
   readonly lineageId: string;
   readonly path: string;

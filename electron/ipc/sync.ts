@@ -35,6 +35,7 @@ import { endTrustBy } from './vault-trust.js';
 export type AppSyncFacade = Pick<
   AppSyncManager,
   | 'getState'
+  | 'ownershipOfAll'
   | 'engineVault'
   | 'runtimeOf'
   | 'exportUnsynced'
@@ -176,6 +177,7 @@ export function registerSyncHandlers(deps: SyncIpcDeps = defaultDeps(), ipc: Ipc
 
   // With no vault named (a team vault or none in front), the state of no vault.
   on('sync_get_state', (a) => deps.appSync().getState(optionalString(a.lineageId, 'vault')));
+  on('sync_ownership_list', () => deps.appSync().ownershipOfAll());
   on('sync_now', (a) => actions.syncNow(v(a)));
   on('sync_list_devices', (a) => actions.listDevices(v(a), deps.appSync().runtimeOf(lineageOf(a)).signals().sessions()));
   on('sync_list_copies', (a) => actions.listCopies(v(a), optionalBoolean(a.rescan, 'rescan')));

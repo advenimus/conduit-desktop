@@ -25,6 +25,7 @@ import type {
   SyncStateResponse,
   UndoApplyResult,
   UndoPreview,
+  VaultOwnershipRow,
 } from "../types/sync";
 
 /** Calls a sync channel for the personal vault the window shows, unless the call names its vault. */
@@ -47,8 +48,10 @@ export const syncApi = {
   locateFile: (path: string) => syncInvoke<boolean>("sync_locate_file", { path }),
   saveNewCopy: (path: string) => syncInvoke<boolean>("sync_save_new_copy", { path }),
   undoRebind: () => syncInvoke<boolean>("sync_undo_rebind"),
-  makeSeparateVault: (targetPath: string, promptId?: string) =>
-    syncInvoke<ForkResultDto>("sync_make_separate_vault", { targetPath, promptId }),
+  makeSeparateVault: (targetPath: string, promptId?: string, lineageId?: string) =>
+    syncInvoke<ForkResultDto>("sync_make_separate_vault", { targetPath, promptId, lineageId }),
+  /** Every open personal vault's ownership answer, for the banners of each. */
+  ownershipList: () => invoke<VaultOwnershipRow[]>("sync_ownership_list"),
   exportUnsynced: (lineageId?: string) => syncInvoke<{ path: string }>("sync_export_unsynced", { lineageId }),
   dismissPrompt: (promptId: string) => syncInvoke<void>("sync_dismiss_prompt", { promptId }),
   dismissNotice: (noticeId: string) => syncInvoke<boolean>("sync_dismiss_notice", { noticeId }),

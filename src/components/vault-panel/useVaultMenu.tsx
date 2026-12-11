@@ -8,11 +8,26 @@ import type { PanelVault } from "./panel-vaults";
 import { bringToFront } from "./useVaultSections";
 import { REMOVE_TITLE, closeSection, heldId, removeMessage, removeSection, revealSection } from "./vault-actions";
 import { parseVaultMenuAction, revealLabelFor, vaultMenuItems, type VaultMenuAction } from "./vault-menu";
+import { opensAtStartup, useStartupVaultStore, type StartupVaultChoice } from "../../stores/startupVaultStore";
+import { addStartup, removeStartup } from "../vault/recentVaultMenu";
+
+/** The startup list's name for the vault of a row. */
+function startupChoice(vault: PanelVault): StartupVaultChoice | null {
+  if (vault.kind === "personal" && vault.path) return { kind: "personal", path: vault.path };
+  if (vault.kind === "team" && vault.teamVaultId) return { kind: "team", teamVaultId: vault.teamVaultId };
+  return null;
+}
+
+/** Settings > Vaults on this vault. */
+export function openVaultSettings(vaultId: string): void {
+  document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "security", vaultId } }));
+}
 
 interface Handlers {
   readonly lock: (vault: PanelVault) => void;
   readonly unlock: (vault: PanelVault) => void;
-  readonly settings: (vault: PanelVault) => void;
+  /** A team vault's members, folder access and activity. */
+  readonly members: (vault: PanelVault) => void;
 }
 
 type Asking = { readonly kind: "rename" | "change-password" | "remove"; readonly vault: PanelVault };
@@ -40,8 +55,18 @@ export function useVaultMenu(handlers: Handlers): VaultMenu {
           return handlers.unlock(vault);
         case "lock":
           return handlers.lock(vault);
-        case "settings":
-          return handlers.settings(vault);
+        case "settings": {
+          const id = heldId(vault);
+          return id === null ? undefined : openVaultSettings(id);
+        }
+        case "members":
+          return handlers.members(vault);
+        case "start":
+        case "stop": {
+          const choice = startupChoice(vault);
+          if (choice === null) return;
+          return void (action === "start" ? addStartup(choice, vault.name) : removeStartup(choice, vault.name));
+        }
         case "reveal":
           return void revealSection(vault);
         case "close":
@@ -61,7 +86,10 @@ export function useVaultMenu(handlers: Handlers): VaultMenu {
   const open = useCallback(
     async (vault: PanelVault, x: number, y: number, anchorRight: boolean) => {
       const canRenameTeamVault = myRole === "admin" || (vault.front && myVaultRole === "admin");
-      const items = vaultMenuItems(vault, { canRenameTeamVault, revealLabel: revealLabelFor(platformName()) });
+      const status = useStartupVaultStore.getState().status ?? (await useStartupVaultStore.getState().refresh().catch(() => null));
+      const choice = startupChoice(vault);
+      const startsUp = status && choice ? opensAtStartup(status, choice.kind === "personal" ? { path: choice.path } : { teamVaultId: choice.teamVaultId }) : undefined;
+      const items = vaultMenuItems(vault, { canRenameTeamVault, revealLabel: revealLabelFor(platformName()), opensAtStartup: startsUp });
       if (items.length === 0) return;
       const action = parseVaultMenuAction(await showContextMenu(x, y, items, { anchorRight }));
       if (action !== null) run(action, vault);

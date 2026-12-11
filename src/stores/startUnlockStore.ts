@@ -51,12 +51,11 @@ async function bringToFront(opened: readonly string[]): Promise<void> {
   const vault = useVaultStore.getState();
   await vault.refreshOpenVaults();
   const now = useVaultStore.getState();
-  if (!now.showVaultHub && now.isUnlocked) return;
+  if (now.isUnlocked) return;
   const id = opened.find((o) => now.openVaults.some((v) => v.id === o)) ?? null;
   if (id === null) return;
   if (now.activeVaultId !== id) await vault.activateVault(id);
   useEntryStore.getState().loadAll();
-  useVaultStore.getState().setShowVaultHub(false);
 }
 
 export const useStartUnlockStore = create<StartUnlockState>((set, get) => {

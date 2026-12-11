@@ -340,6 +340,16 @@ export type VaultOwnership =
   | { readonly kind: 'unowned' }
   | { readonly kind: 'unknown' };
 
+/** sync_ownership_list: one open personal vault's ownership answer (mirrors app-sync-dto.ts). */
+export interface VaultOwnershipRow {
+  readonly lineageId: string;
+  readonly fileName: string;
+  readonly path: string;
+  /** The merge engine runs for it (it can make its own copy while open). */
+  readonly engine: boolean;
+  readonly ownership: VaultOwnership | null;
+}
+
 export interface SyncStateResponse {
   /** Multi-device sync on this device (settings personal_sync_enabled; no UI, support only). */
   readonly enabled: boolean;
@@ -352,7 +362,7 @@ export interface SyncStateResponse {
   /** Current side-file tuples; echo them in sync_confirm_side_files. */
   readonly sideFiles: readonly SideFileTuple[];
   readonly notices: readonly LocalNotice[];
-  /** Vaults with changes that exist only on this device (VaultHub, 5.11). */
+  /** Vaults with changes that exist only on this device (the Vaults pane, 5.11). */
   readonly pendingVaults: readonly PendingVault[];
   /** Displaced: the vault is locked here, connections keep running. */
   readonly softLocked: boolean;

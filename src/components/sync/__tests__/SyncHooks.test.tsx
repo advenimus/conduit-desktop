@@ -176,7 +176,7 @@ describe("devices and notices (B5, B6, B38)", () => {
 describe("idle lock (B28)", () => {
   it("keeps the select's accessible name", () => {
     render(<IdleLockSetting minutes={0} onChange={vi.fn()} />);
-    expect(document.querySelector('select[aria-label="Lock the vault when idle"]')).not.toBeNull();
+    expect(document.querySelector('select[aria-label="Lock vaults when idle"]')).not.toBeNull();
   });
 });
 

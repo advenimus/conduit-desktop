@@ -63,18 +63,16 @@ function openIdOf(step: StartupStep): string | null {
   return found?.id ?? null;
 }
 
-/** The first vault of the plan that opened comes to front; with none open, the Vault Hub. */
+/** The first vault of the plan that opened comes to front; with none open, the Vaults pane says so. */
 async function showFirstOpened(steps: readonly StartupStep[]): Promise<void> {
   const vault = useVaultStore.getState();
   await vault.refreshOpenVaults();
   const id = steps.map(openIdOf).find((v) => v !== null) ?? null;
   if (id === null) {
-    vault.setShowVaultHub(true);
     return;
   }
   if (useVaultStore.getState().activeVaultId !== id) await vault.activateVault(id);
   useEntryStore.getState().loadAll();
-  vault.setShowVaultHub(false);
 }
 
 export async function followSeveral(plan: SeveralPlan, run: StepRunner): Promise<void> {

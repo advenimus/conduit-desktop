@@ -19,6 +19,10 @@ interface VaultSectionProps {
   onUnlock: () => void;
   /** This computer unlocks the vault by itself at start. */
   autoUnlock?: boolean;
+  /** The vault opens when Conduit starts. */
+  startup?: boolean;
+  /** Something shown beside the name, such as "Changes not yet synced". */
+  note?: ReactNode;
   /** Agents may use this vault without asking the user to unlock it. */
   trusted?: boolean;
   /** A team vault's team admin allows agent trust. */
@@ -27,7 +31,7 @@ interface VaultSectionProps {
   onTrust?: () => void;
   /** Ends trust at once, no password. */
   onRemoveTrust?: () => void;
-  /** Opens the vault's own settings (members, permissions, activity); team vaults only. */
+  /** Opens a team vault's members, folder access and activity; team vaults only. */
   onSettings?: () => void;
   /** Opens the vault's menu at a point (right-click), or under the "..." button (anchorRight). */
   onMenu?: (x: number, y: number, anchorRight: boolean) => void;
@@ -82,7 +86,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, startup = false, note, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -145,6 +149,12 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           </span>
         </button>
         <div className="flex min-h-5 shrink-0 items-center gap-1">
+          {note}
+          {startup && (
+            <Badge tone="neutral" title="Opens when Conduit starts. Change it from this vault's menu.">
+              Startup
+            </Badge>
+          )}
           {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
           <TrustMark vault={vault} trusted={trusted} teamTrustAllowed={teamTrustAllowed} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />
           {sync?.attention && <span className="text-meta text-warning">{sync.text}</span>}
@@ -153,8 +163,8 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               data-cv-vault-settings=""
               icon="settings"
               size="sm"
-              label={`Vault settings: ${vault.name}`}
-              title={sync ? `Vault settings. ${sync.text}` : "Vault settings"}
+              label={`Members and access: ${vault.name}`}
+              title={sync ? `Members and access. ${sync.text}` : "Members and access"}
               onClick={onSettings}
             />
           )}
