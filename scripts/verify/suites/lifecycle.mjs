@@ -189,9 +189,9 @@ async function renameAndRebind(ctx) {
   await ctx.quitDevice(b);
   const b2 = await ctx.launchDevice('l2b');
   await ctx.flows.waitForScreen(b2, 'hub');
-  const recent = await ctx.ui.withTimeout(b2.page.evaluate(() => [...document.querySelectorAll('button[title$=".conduit"]')].map((el) => el.getAttribute('title'))), 10_000, 'read recent vaults');
-  ctx.checkEqual(recent, [renamed], 'after a relaunch the hub offers the renamed file only');
-  await ctx.ui.clickSelector(b2, `button[title="${renamed.replace(/"/g, '\\"')}"]`);
+  const recent = await ctx.ui.withTimeout(b2.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-section][data-cv-vault-state="locked"][data-cv-vault-path]')].map((el) => el.getAttribute('data-cv-vault-path'))), 10_000, 'read recent vaults');
+  ctx.checkEqual(recent, [renamed], 'after a relaunch the Vaults pane offers the renamed file only');
+  await ctx.ui.clickSelector(b2, `[data-cv-vault-section][data-cv-vault-path="${renamed.replace(/"/g, '\\"')}"] [data-cv-vault-unlock]`);
   ctx.checkEqual((await unlockShownDialog(b2, PW)).outcome, 'unlocked', 'B reopens the renamed file from its recent list');
   await waitForEntry(b2, entry.id, (e) => e?.port === 2202, { label: 'B after the relaunch' });
 }

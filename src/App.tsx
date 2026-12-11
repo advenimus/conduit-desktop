@@ -153,6 +153,8 @@ function App() {
   const [newEntryRequest, setNewEntryRequest] = useState<ReturnType<typeof readNewEntryRequest>>({ folderId: null });
   const [showFolderDialog, setShowFolderDialog] = useState(false);
   const [showUnlockDialog, setShowUnlockDialog] = useState(false);
+  // Each request for the unlock form starts a fresh dialog, even while one is still showing (for example its Quick Unlock offer for the vault just opened).
+  const [unlockRequest, setUnlockRequest] = useState(0);
   const [showCloudRestore, setShowCloudRestore] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [showPasswordGenerator, setShowPasswordGenerator] = useState(false);
@@ -566,6 +568,7 @@ function App() {
       void lockAllVaultsAsked();
     };
     const handleUnlockVault = () => {
+      setUnlockRequest((n) => n + 1);
       setShowUnlockDialog(true);
     };
     const handleAbout = () => setShowAbout(true);
@@ -965,6 +968,7 @@ function App() {
         )}
         {showUnlockDialog && (
           <UnlockDialog
+            key={unlockRequest}
             onSuccess={() => {
               setShowUnlockDialog(false);
               useEntryStore.getState().loadAll();

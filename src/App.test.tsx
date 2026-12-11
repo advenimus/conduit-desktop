@@ -222,3 +222,17 @@ describe("App with no vault open", () => {
     await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
   });
 });
+
+describe("the unlock form", () => {
+  it("starts fresh on each request, even while one is still showing", async () => {
+    stubElectron("local", { replies: { vault_exists: true, vault_get_path: "/tmp/Acme.conduit", settings_get: {}, team_check_invitations: [] } });
+    renderApp();
+    await mainLayoutShown();
+    act(() => void document.dispatchEvent(new CustomEvent("conduit:unlock-vault")));
+    const typed = (await screen.findByPlaceholderText("Enter master password")) as HTMLInputElement;
+    fireEvent.change(typed, { target: { value: "half typed" } });
+    expect(typed.value).toBe("half typed");
+    act(() => void document.dispatchEvent(new CustomEvent("conduit:unlock-vault")));
+    await waitFor(() => expect((screen.getByPlaceholderText("Enter master password") as HTMLInputElement).value).toBe(""));
+  });
+});
