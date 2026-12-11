@@ -276,9 +276,9 @@ export function clearConnectionHistory(device) {
   return withTimeout(device.page.evaluate(source), 30_000, `${device.name}: clear connection history`);
 }
 
-/** Clicks the side bar footer's Home button (the Home dashboard tab). */
+/** Clicks the account footer's Home button, under the chats (the Home dashboard tab). */
 export function openHome(device) {
-  return clickSelector(device, '[data-sidebar-panel] button[title="Home"]');
+  return clickSelector(device, '[data-cv-account-footer] button[title="Home"]');
 }
 
 /** In-page: clicks the twistie (B48, SELECTORS.treeTwistie) of `folder` unless `child` already shows. */

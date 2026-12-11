@@ -4,6 +4,7 @@ import { IconButton, SegmentedControl, type SegmentOption } from "../../ui";
 import BetaPill from "../../common/BetaPill";
 import ChatList from "../../chat-list/ChatList";
 import PaneHeader from "./PaneHeader";
+import AccountFooter from "./AccountFooter";
 import PaneResizeHandle from "./PaneResizeHandle";
 
 const RAIL_VIEWS: ReadonlyArray<SegmentOption<RailView>> = [
@@ -45,6 +46,7 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
       <div hidden={railView !== "vaults"} data-cv-shell-slot="" className="flex min-h-0 flex-1 flex-col">
         {vaults}
       </div>
+      <AccountFooter />
       <PaneResizeHandle edge="right" />
     </aside>
   );

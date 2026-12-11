@@ -1,13 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { VaultPlacement } from "./AppShell";
 import { ClockIcon } from "../../lib/icons";
-import { Badge, Button, Callout, IconButton, SearchInput, cx } from "../ui";
+import { Button, Callout, IconButton, SearchInput, cx } from "../ui";
 import VaultList from "../vault-panel/VaultList";
 import { bringToFront } from "../vault-panel/useVaultSections";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
 import OpenSessionsList from "./shell/OpenSessionsList";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
-import SignOutConfirm from "../auth/SignOutConfirm";
 import { useEntryStore } from "../../stores/entryStore";
 import type { VaultEntriesShape } from "../../stores/vault-entries";
 import { isUnreportedId } from "../../stores/open-vault-list";
@@ -18,8 +17,6 @@ import { useAuthStore } from "../../stores/authStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { useTierStore } from "../../stores/tierStore";
 import { invoke } from "../../lib/electron";
-import { openHome } from "../../lib/openHome";
-import { openKnowledgeView } from "../../lib/openDashboard";
 import CloudSyncIndicator from "../vault/CloudSyncIndicator";
 import TeamSyncIndicator from "../vault/TeamSyncIndicator";
 import PersonalSyncIndicator from "../sync/PersonalSyncIndicator";
@@ -49,7 +46,6 @@ function countAcrossVaults(s: VaultEntriesShape): { totalItems: number; favorite
 export default function VaultPanel({ placement }: { placement: VaultPlacement }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showVaultMenu, setShowVaultMenu] = useState(false);
   const vaultMenuButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -63,7 +59,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const toggleVaults = useShellStore((s) => s.toggleVaults);
   const setMenuOpen = useShellStore((s) => s.setMenuOpen);
   const inPane = placement === "pane";
-  const { user, authMode, signOut } = useAuthStore();
   const { teamVaults, myRole } = useTeamStore();
   const canCreateEntries = useTeamStore((s) => s.canCreate);
   const { isTeamMember } = useAuthStore();
@@ -154,10 +149,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
 
   const handleNewFolder = () => {
     document.dispatchEvent(new CustomEvent("conduit:new-folder"));
-  };
-
-  const handleSettings = () => {
-    document.dispatchEvent(new CustomEvent("conduit:settings"));
   };
 
   const isCreateDisabled = vaultType === "team" && !canCreateEntries();
@@ -330,7 +321,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           </span>
         </div>
       )}
-      {/* Footer — home + settings + account */}
+      {/* Footer: what describes the vaults. Home, Settings and the account sit under the chats. */}
       <div data-cv-sidebar-footer className="shrink-0 border-t border-divider">
         <div className="flex h-8 items-center justify-between gap-1 px-2">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -343,44 +334,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
             <CloudSyncIndicator />
             <TeamSyncIndicator />
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <IconButton icon="home" label="Home" onClick={openHome} />
-            <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
-            <IconButton icon="settings" label="Settings" title={withShortcut("Settings", { key: "," })} onClick={handleSettings} />
-          </div>
         </div>
-        {user ? (
-          <div className="flex h-8 items-center justify-between gap-2 px-2 border-t border-divider">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "account" } }))}
-                className="min-w-0 truncate text-left text-label text-ink-muted hover:text-ink hover:underline"
-                title="Account Settings"
-              >
-                {user.email}
-              </button>
-              {authMode === 'cached' && (
-                <Badge tone="warning" className="shrink-0">
-                  offline
-                </Badge>
-              )}
-            </div>
-            <IconButton icon="logout" tone="danger" label="Sign Out" onClick={() => setShowSignOutConfirm(true)} />
-            {showSignOutConfirm && (
-              <SignOutConfirm
-                onCancel={() => setShowSignOutConfirm(false)}
-                onConfirm={async () => { setShowSignOutConfirm(false); await signOut(); }}
-              />
-            )}
-          </div>
-        ) : authMode === 'local' ? (
-          <div className="px-2 py-1.5 border-t border-divider">
-            <Button variant="link" size="sm" icon="login" onClick={() => useAuthStore.getState().exitToSignIn()}>
-              Sign in to start a free Pro trial
-            </Button>
-          </div>
-        ) : null}
       </div>
     </div>
   );

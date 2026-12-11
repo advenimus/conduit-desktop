@@ -11,9 +11,6 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 import type { SyncStateResponse, SyncStatus } from "../../../types/sync";
 import type { EntryMeta, FolderData } from "../../../types/entry";
-import { openHome } from "../../../lib/openHome";
-
-vi.mock("../../../lib/openHome", () => ({ openHome: vi.fn() }));
 
 const showContextMenu = vi.hoisted(() => vi.fn(async (..._args: unknown[]): Promise<string | null> => null));
 vi.mock("../../../utils/contextMenu", () => ({ showContextMenu }));
@@ -430,26 +427,25 @@ describe("VaultPanel body", () => {
 });
 
 describe("VaultPanel footer", () => {
-  it("keeps the count, the sync button, Home, Knowledge and Settings, then the local-mode sign-in link", () => {
-    setup();
+  it("keeps only what describes the vaults: the count and the sync buttons, on one row", () => {
+    setup({ signedIn: "authenticated" });
     expect(footer().className).toContain("border-divider");
-    const [row1, row2] = [...footer().children] as HTMLElement[];
-    expect(row1.className).toContain("h-8");
-    expect(row1.firstElementChild?.firstElementChild?.textContent).toBe("3 items");
-    expect(buttonsIn(row1).map(describeButton)).toEqual([
+    expect([...footer().children]).toHaveLength(1);
+    const row = footer().firstElementChild as HTMLElement;
+    expect(row.className).toContain("h-8");
+    expect(row.firstElementChild?.firstElementChild?.textContent).toBe("3 items");
+    expect(buttonsIn(row).map(describeButton)).toEqual([
       { aria: "Sync for Acme Infrastructure: Up to date", title: expect.stringContaining("Up to date"), text: undefined, pressed: undefined },
-      { title: "Home", aria: "Home", text: undefined, pressed: undefined },
-      { title: "Knowledge", aria: "Knowledge", text: undefined, pressed: undefined },
-      { title: "Settings (Ctrl+,)", aria: "Settings", text: undefined, pressed: undefined },
     ]);
-    expect(buttonsIn(row2).map((b) => b.textContent?.trim())).toEqual(["Sign in to start a free Pro trial"]);
   });
 
-  it("goes to Home through openHome from the Home button", () => {
-    setup();
-    vi.mocked(openHome).mockClear();
-    fireEvent.click(within(footer()).getByRole("button", { name: "Home" }));
-    expect(openHome).toHaveBeenCalledTimes(1);
+  it("leaves Home, Knowledge, Settings, the account and Sign Out to the account footer under the chats", () => {
+    setup({ signedIn: "authenticated" });
+    expect(document.querySelector("[data-sidebar-panel]")!.querySelector("[data-cv-account-footer]")).toBeNull();
+    for (const name of ["Home", "Knowledge", "Settings", "Sign Out", "ops@example.com", "Sign in to start a free Pro trial"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByRole("heading", { name: "Sign out of Conduit?" })).toBeNull();
   });
 
   it("opens Settings > Sync from the sync button", () => {
@@ -468,44 +464,6 @@ describe("VaultPanel footer", () => {
     expect(review.tagName).toBe("BUTTON");
     expect(review.title).toBe("Review changes from your other devices");
     expect(review.hasAttribute("data-cv-review-button")).toBe(true);
-  });
-
-  it("signed in: row 2 holds the email, then Sign Out, which asks what it does before signing out", () => {
-    setup({ signedIn: "authenticated" });
-    const row2 = footer().children[1] as HTMLElement;
-    expect(row2.className).toContain("border-t");
-    expect(buttonsIn(row2).map(describeButton)).toEqual([
-      { text: "ops@example.com", title: "Account Settings", aria: undefined, pressed: undefined },
-      { title: "Sign Out", aria: "Sign Out", text: undefined, pressed: undefined },
-    ]);
-    expect(within(row2).queryByText("offline")).toBeNull();
-
-    fireEvent.click(within(row2).getByRole("button", { name: "Sign Out" }));
-    expect(screen.getByRole("heading", { name: "Sign out of Conduit?" })).toBeTruthy();
-    expect(screen.getByText(/Open vaults lock and agents lose access/)).toBeTruthy();
-    expect(buttonsIn(row2).map((b) => b.title || b.textContent?.trim())).toEqual(["Account Settings", "Sign Out"]);
-    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
-    expect(screen.queryByRole("heading", { name: "Sign out of Conduit?" })).toBeNull();
-    expect(useAuthStore.getState().signOut).not.toHaveBeenCalled();
-  });
-
-  it("signs out after Sign out is chosen in the question", async () => {
-    setup({ signedIn: "authenticated" });
-    fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    });
-    expect(useAuthStore.getState().signOut).toHaveBeenCalledTimes(1);
-  });
-
-  it("cached mode: the offline badge follows the email", () => {
-    setup({ signedIn: "cached" });
-    const row2 = footer().children[1] as HTMLElement;
-    const email = within(row2).getByRole("button", { name: "ops@example.com" });
-    const badge = within(row2).getByText("offline");
-    expect(badge.tagName).toBe("SPAN");
-    expect(email.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(badge.className).toContain("text-warning");
   });
 });
 
