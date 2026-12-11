@@ -5,7 +5,7 @@ Private plan. Do not push or publish. Asked by the owner on 2026-12-11: "Reconsi
 How it was checked:
 
 - Five Sonnet reviewers, one area each: menus, shortcuts and tray; the "front vault" idea; Settings, onboarding and first run; the main surfaces walked live; plan versus build, docs and dead code. An Opus lead split the work, re-checked the key claims in code and wrote this.
-- Code read at the integration tip `d4cdf81f`. That tip already holds build/vault-actions (vault menu per row, Close vault, Remove from list, File menu with Lock All Vaults), build/stay-in-chat and the removal of the old agent side panel. Two of the owner's three examples are already fixed there: the File > Vault Management submenu is gone, and the startup vault can be closed or removed from the list from its own menu.
+- Code read at the integration tip `d4cdf81f`. Being built at the same time, so noted for fit only: build/chat-picker (model, effort, mode and reach in the message box) and build/chat-sessions (sessions nested under their chat, one tab per chat with sub-tabs). That tip already holds build/vault-actions (vault menu per row, Close vault, Remove from list, File menu with Lock All Vaults), build/stay-in-chat and the removal of the old agent side panel. Two of the owner's three examples are already fixed there: the File > Vault Management submenu is gone, and the startup vault can be closed or removed from the list from its own menu.
 - Live runs used the review driver with isolated apps, the provider stand-ins, a Pro test user and two or three open vaults, at 1440x900 dark and a few at 1024x700. Some live shots were taken one or two merges before the tip and still show the robot "Agent terminal" button; that button is gone at the tip.
 - Screenshots are in [fit-check/](fit-check/). Names start with the area: `menus-`, `vaults-`, `settings-`, `surfaces-`.
 - Not checked: Windows and Linux, light mode, a session opened by a chat (no stand-in recording opens one, so chat-owned session labels are read from code), the phone app itself.
@@ -46,11 +46,22 @@ Sizes: S is under a day, M is one to three days, L is more.
 - Change: a Chat menu (or items in File and View): New Chat, Needs You, Show Chats pane, Show Vaults pane, Next and Previous chat, Scheduled chats, Knowledge. Make Cmd+N New Chat and move Quick Connect to Cmd+Shift+N or Cmd+K.
 - Size S. The key choices are an owner design call; adding the items is a clear fix.
 
-### 6. Session tabs do not say which chat owns them
+### 6. Sessions do not belong to their chat on screen (now being built as build/chat-sessions)
 
-- Wrong today: all sessions sit in one flat strip after Chat and Home: your own, each chat's, and outside agents'. Three tabs can all read "Terminal", cut to "Termi..." and "Ter..." ([surfaces-b13](fit-check/surfaces-b13-tab-strip-all-kinds-1440.png)). A 12px robot glyph marks an agent's tab and the owner shows only in a tooltip (`PaneTabBar.tsx`). With two chats that each open sessions, nothing in the strip says which is which. The Open sessions list does show owners, but only inside the Vaults pane. Getting from a chat's row in Open sessions to its tab takes two steps (opens the chat, then "Open in tab").
-- Change: put the owning chat's short name on its session tabs and keep each chat's sessions together in the strip. Add a "This chat's sessions" filter while a chat is open. Give chat-owned rows in Open sessions a direct "Open tab". This answers most of the pending "each chat as its own tab with sub-tabs" question at a fraction of the cost (see owner question 4).
-- Size M. Owner design call.
+- Wrong today: all sessions sit in one flat strip after Chat and Home: your own, each chat's, and outside agents'. Three tabs can all read "Terminal", cut to "Termi..." and "Ter..." ([surfaces-b13](fit-check/surfaces-b13-tab-strip-all-kinds-1440.png)). The owner shows only in a tooltip (`PaneTabBar.tsx`). The Open sessions list shows owners, but only inside the Vaults pane, so hiding that pane hides it. From a chat's row there to its tab takes two steps.
+- Being built (build/chat-sessions, noted 2026-12-11 after this check started): Open sessions moves out of the Vaults pane and nests under each chat in the Chats list, with user-opened sessions in a small group at the top; one tab per chat with that chat's sessions as sub-tabs on the right; Take over inside the sub-tab, with Pop out. This replaces the smaller change this check first suggested (owner names on tabs and a "this chat's sessions" filter).
+- Fit points for that build to settle:
+  - Sessions no chat owns: outside agents' sessions (MCP, "self-declared" names) and terminal chats' sessions. Say where they nest. Recommended: an "Outside agents" group beside the user's group at the top, and a terminal chat's sessions under that terminal chat.
+  - Sessions with no tab (an agent's web page or command run in the hidden session host): they still need a row under their chat, with what "Open" does for them.
+  - Sessions opened in a rewound part stay live (D7) and must still show under their chat, not vanish with the hidden part.
+  - Home and Knowledge are tabs today beside Chat. With one tab per chat, say where they live. Recommended: Home and Knowledge open in the middle as their own views from the account footer, not as tabs among chats.
+  - Home's "Open now" card repeats this list; drop it (see item 1).
+  - "Start a chat about db-01" from a manual session should make that session the new chat's first sub-tab, not leave it behind ([surfaces-c04](fit-check/surfaces-c04-after-start-chat-about-ssh-session-1440.png)).
+  - Lock, Close All Sessions and Quit warnings (item 4) can then name the chats and sessions they stop from the same tree.
+  - The narrow window's single rail: the nested sessions sit on the Chats view, so check they are reachable with the rail on Vaults and with the rail hidden.
+  - The chat header already wraps to three rows when a session is beside it ([surfaces-22](fit-check/surfaces-22-take-over-split-1440.png)); sub-tabs on the right will squeeze it more. Land after or with build/chat-picker.
+  - The "Agent" robot glyph on tabs and the "(self-declared)" suffix: reword to plain text in the new rows.
+- Size L (being built). Fit points are owner design calls where marked "Recommended".
 
 ### 7. The Needs you count hides when the Chats pane is hidden
 
@@ -133,11 +144,11 @@ How it works today: the front vault is the vault last clicked or focused in the 
 
 - The app lands on Home, not Chat, and Home's welcome never mentions chats: top 10 item 1.
 - Two blue primary buttons compete on first launch: "New chat" on the left and "New Entry" in the middle ([surfaces-01](fit-check/surfaces-01-shell-first-launch-one-empty-vault-1440.png)). Item 1 fixes it.
-- There is one Chat tab (`__chat__`) for every chat; picking a chat in the list swaps its content, and the chat's name shows only inside the tab. Fine for now; see owner question 4.
+- There is one Chat tab (`__chat__`) for every chat; picking a chat in the list swaps its content, and the chat's name shows only inside the tab. build/chat-sessions changes this to one tab per chat (top 10 item 6).
 - Session tabs and owners: top 10 item 6.
-- The Open sessions list has no cap or scroll and pushes the vault tree down about 20px per session (`OpenSessionsList.tsx:56`). Only 5 rows were tried. Change: cap at about 5 rows with "Show all" (S).
+- The Open sessions list has no cap or scroll and pushes the vault tree down about 20px per session (`OpenSessionsList.tsx:56`). Moot once build/chat-sessions moves it under the chats; a chat with many sessions will need the same cap there.
 - The owner label "conduit-verify (self-declared)" cuts the agent's name to "conduit-verify (..." in the list, and the agent bar says "conduit-verify (self-declared) is driving Local Shell". "Self-declared" is jargon. Change: show the name, with "named by the program itself" in the tooltip (S, clear fix).
-- The Open sessions list lives only in the Vaults pane, so hiding that pane (Cmd+B, or the rail on Chats) hides the only list of agent sessions that have no tab. Change: a small sessions count near the Chats header that opens the list (S, owner call).
+- The Open sessions list lives only in the Vaults pane, so hiding that pane hides the only list of agent sessions that have no tab. Covered by build/chat-sessions.
 - In the narrow window, a vault name wraps mid-word in the rail header ("Persona / l", [surfaces-b18](fit-check/surfaces-b18-narrow-default-1024.png)). Change: wrap at spaces only, then cut (S, clear fix).
 - With the rail hidden in a narrow window, Settings, Knowledge and Sign Out are reachable only by Cmd+, or the menu ([surfaces-b22](fit-check/surfaces-b22-narrow-rail-hidden-1024.png)). Acceptable once the menu items in item 5 exist.
 - The chat list shows a "Scheduled chats" group in the list and a "Scheduled" row in the footer at the same time ([surfaces-b13](fit-check/surfaces-b13-tab-strip-all-kinds-1440.png)). Check that both are wanted (S).
@@ -146,7 +157,7 @@ How it works today: the front vault is the vault last clicked or focused in the 
 
 - Scheduled runs are not tied to their schedule. Clicking a schedule opens "Change scheduled chat", not its runs (`ScheduledChats.tsx:96`). A run lands in Today titled with the instruction text, marked only by a small clock icon (`ChatRow.tsx:90`). Change: the schedule's name on its run rows, and a Runs list or filter on the schedule (M, owner call).
 - Run now did not open the run: 8 seconds later the window was still on an empty new chat while the run sat in the list ([surfaces-b06](fit-check/surfaces-b06-scheduled-after-run-now-8s-1440.png)). Likely cause, not proven: `openChat` falls back to an empty chat when the run has no saved record yet (`chatStore.ts:339`). Change: open the run once it exists (S, clear fix once proven).
-- "Start a chat about db-01" from a manual session moves the whole window to the Chat tab and leaves the session behind ([surfaces-c04](fit-check/surfaces-c04-after-start-chat-about-ssh-session-1440.png)). The spec says a chat can stay beside a full session tab, and `openBesideChat` exists. Change: open the new chat beside the session (S, owner call).
+- "Start a chat about db-01" from a manual session moves the whole window to the Chat tab and leaves the session behind ([surfaces-c04](fit-check/surfaces-c04-after-start-chat-about-ssh-session-1440.png)). The spec says a chat can stay beside a full session tab, and `openBesideChat` exists. Change: with build/chat-sessions, the session becomes the new chat's first sub-tab (top 10 item 6).
 - "Start a chat about this asset" is on the entry's right-click menu and on the bar over SSH, RDP, VNC and web sessions. It is missing from the entry info page, the session tab's right-click menu and the Open sessions rows. Change: add it to the entry info header first (S, clear fix).
 - Take over shrinks the chat to about 430px beside the session and its header wraps to three rows ([surfaces-22](fit-check/surfaces-22-take-over-split-1440.png)). build/chat-picker moves most header controls into the message box, which should fix this; check after it lands.
 - Make sure build/chat-picker keeps "Continue in Codex" (the summary hand-off, `ChatView.tsx:157-165`) reachable if the header icon goes.
@@ -212,7 +223,7 @@ Checked again at `d4cdf81f`, after the side panel removal (which deleted `ChatPa
 | Section 14: "Quit says what it will stop." | Tray menu Quit only (`tray-menu.ts:31`) | Cmd+Q and the app menu's Quit say nothing (`main.ts:997`). |
 | Section 7: "Locking a vault that chats are using shows a warning first." | Vault row Lock and Close | File > Lock All Vaults and Cmd+Shift+L skip it (`App.tsx:558`). |
 | Section 3: "Needs you ... shows a count." Section 14: the tray shows a count. | Count in the chat list and the tray | Hidden when the Chats pane is hidden or the rail is on Vaults; no dock or taskbar badge. |
-| Section 2: an "Open sessions" list shows every live session and who owns it. | In the Vaults pane | Hidden with the Vaults pane. Label says "You" where the spec says "Manual" (a recorded UI call; FEATURES.md still says Manual). |
+| Section 2: an "Open sessions" list shows every live session and who owns it. | In the Vaults pane | Hidden with the Vaults pane; build/chat-sessions moves it under the chats. Label says "You" where the spec says "Manual" (a recorded UI call; FEATURES.md still says Manual). |
 | Section 2: "Start a chat about this asset" on manual sessions and on assets. | Entry right-click menu; bar over SSH, RDP, VNC, web sessions | Not on the entry info page, the session tab menu or a local shell; from a session it moves the user away instead of opening beside. |
 | Section 14 and D13: start at login, matched on every system. | Tray menu only | No Settings switch; a Linux computer with no tray cannot reach it. |
 | D1: the agent activity log records the chat. | Recorded | Not shown and not filterable on the Agent activity screen. |
@@ -229,7 +240,7 @@ Everything else in spec sections 2 to 14 and 18 that touches the desktop has a w
 1. **What is Home for now?** Options: keep it as is; slim it to cross-vault cards with the vault named and open the app on Chat; fold it into the empty chat view and remove the tab. Recommended: slim it and open on Chat now; fold it later if the empty chat view with a "recent assets" row covers it.
 2. **With no vault open, show the chat shell or the full-screen Vault Hub?** Recommended: the shell, with the Hub's content in the Vaults pane. Chats do not depend on a vault, and a locked app should still show past chats and Needs you.
 3. **Per-vault settings: a vault picker in Settings, or a per-vault settings page from the vault menu?** Recommended: both, as one thing: a "Vaults" group in Settings with a picker at the top, and the vault menu's "Vault settings" opens it on that vault.
-4. **Each chat as its own tab with its connections as sub-tabs?** Recommended: not now. It is L work, breaks the fixed Chat and Home tabs and could mean dozens of tabs, while the chat list already lists chats. Put the owning chat's name on its session tabs, keep them together, and add a "This chat's sessions" filter (M). Revisit after the beta.
+4. **Where do sessions no chat owns go, now that build/chat-sessions nests sessions under chats?** Outside agents' sessions and Home and Knowledge tabs have no chat. Recommended: an "Outside agents" group beside "Opened by you" at the top of the Chats list, and Home and Knowledge as views from the account footer rather than tabs. (This replaces the earlier question about one tab per chat, which is now being built.)
 5. **Should Cmd+Q ask before quitting when chats or agent sessions are running?** Recommended: yes, only when something is running, with the same line the tray shows.
 6. **Shortcuts: should Cmd+N become New chat?** Recommended: yes. Move Quick Connect to Cmd+K (a "go to anything" box later) or Cmd+Shift+N.
 7. **Rename Settings, AI to "Chats and agents" and group Security, Backup and Sync under "Vaults"?** Recommended: yes, keeping the link ids.
