@@ -81,6 +81,13 @@ describe("Badge and CountBadge", () => {
     expect(screen.getByText("Neutral").className).toContain("text-badge");
   });
 
+  it("a badge keeps its one-line height and grows when its text wraps, never spilling over what is above or below", () => {
+    render(<Badge>Changes not yet synced</Badge>);
+    const className = screen.getByText("Changes not yet synced").className;
+    expect(className).toContain("min-h-4");
+    expect(className.split(" ")).not.toContain("h-4");
+  });
+
   it("the count badge has the spec 4.12 metrics", () => {
     render(<CountBadge count={7} />);
     const cls = screen.getByText("7").className;
