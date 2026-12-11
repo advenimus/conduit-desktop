@@ -1226,7 +1226,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         ? (tree as FolderGroup[]).map((group) => renderGroup(group))
         : (tree as TreeNode[]).map((node) => renderNode(node))}
 
-      {/* Upgrade banner when at connection limit */}
+      {/* Quiet plans link when at the connection limit */}
       {maxConnections !== -1 && connectionCount >= maxConnections && authMode !== 'local' && (
         <p data-cv-connection-limit="" className="mx-2 mt-2 text-label text-ink-muted">
           Connection limit reached ({connectionCount}/{maxConnections}). <SeePlansLink />
