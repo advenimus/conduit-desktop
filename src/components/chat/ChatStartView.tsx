@@ -40,7 +40,7 @@ export default function ChatStartView({ provider, carried, status, checking, can
       action={
         <>
           <SegmentedControl data-cv-chat-provider-choice="" aria-label="Provider" className="mt-2" options={PROVIDER_OPTIONS} value={provider} onChange={onChooseProvider} />
-          <ProviderNotice provider={provider} status={status} checking={checking} onCheckAgain={onCheckAgain} />
+          <ProviderNotice provider={provider} status={status} checking={checking} onCheckAgain={onCheckAgain} onStartTerminal={canStartTerminal ? onStartTerminal : undefined} />
           <div data-cv-chat-examples="" className="mt-3 flex max-w-xl flex-wrap justify-center gap-2">
             {EXAMPLES.map((example) => (
               <Button key={example} size="sm" variant="secondary" onClick={() => onExample(example)}>

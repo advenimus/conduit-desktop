@@ -5,6 +5,7 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatEvent } from './chat-events.js';
 import { withImages } from './chat-images.js';
+import { isSignInFailure, signedOutChatMessage } from '../ai/providers/provider-help.js';
 
 type Block = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; is_error?: boolean; content?: unknown };
 
@@ -27,18 +28,23 @@ function failure(msg: Record<string, unknown>): string {
 export class ClaudeStream {
   private messageId: string | null = null;
   private readonly streamed = new Set<string>();
+  private signInFailed = false;
 
   events(msg: SDKMessage): ChatEvent[] {
     switch (msg.type) {
       case 'stream_event':
         return this.streamEvent(msg.event as { type: string; message?: { id?: string }; content_block?: Block; delta?: { type: string; text?: string } });
       case 'assistant':
-        return this.assistant(msg.message as { id?: string; content?: Block[] });
+        return this.assistant(msg.message as { id?: string; content?: Block[] }, msg.error);
       case 'user':
         return this.toolResults(msg.message as { content?: unknown });
       case 'result': {
         const result = msg as unknown as Record<string, unknown>;
-        return [result.is_error ? { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: failure(result) } : { type: 'turn_ended', outcome: 'done' }];
+        if (!result.is_error) return [{ type: 'turn_ended', outcome: 'done' }];
+        const detail = failure(result);
+        const signedOut = this.signInFailed || isSignInFailure(detail);
+        this.signInFailed = false;
+        return [{ type: 'turn_ended', outcome: 'error', message: signedOut ? signedOutChatMessage('claude') : 'Claude could not finish this reply.', detail }];
       }
       default:
         return [];
@@ -61,7 +67,12 @@ export class ClaudeStream {
     return [];
   }
 
-  private assistant(message: { id?: string; content?: Block[] }): ChatEvent[] {
+  private assistant(message: { id?: string; content?: Block[] }, error?: string): ChatEvent[] {
+    // The sign-in refusal arrives as an assistant message of plain words; the turn's error line says it better.
+    if (error === 'authentication_failed') {
+      this.signInFailed = true;
+      return [];
+    }
     const events: ChatEvent[] = [];
     for (const block of message.content ?? []) {
       const streamed = this.streamed.has(`${message.id}:${block.type}`);

@@ -31,7 +31,7 @@ export interface ScheduledChatsStore {
 
 export interface SchedulerDeps {
   readonly store: ScheduledChatsStore;
-  readonly host: Pick<ChatHost, 'start' | 'send' | 'isWorking'>;
+  readonly host: Pick<ChatHost, 'start' | 'send' | 'isWorking' | 'firstEvent'>;
   now(): number;
   newId(): string;
   /** The account signed in now; null in local mode. */
@@ -138,18 +138,25 @@ export class Scheduler {
     await this.check();
   }
 
-  /** Starts a run at once, paused or not; the next run time stays as it was. Rejects with what to open. */
-  runNow(id: string): Promise<string> {
-    return this.serial(async () => {
+  /**
+   * Starts a run at once, paused or not; the next run time stays as it was. Rejects with what to open.
+   * Resolves to the run's chat once it has said its first thing, so it can be opened from its saved
+   * record; rejects with the provider's reason when it could not start.
+   */
+  async runNow(id: string): Promise<string> {
+    const { chatId, sent } = await this.serial(async () => {
       const chat = this.own(id);
       if (!(await this.askPlan())) throw new Error(SCHEDULED_PLAN_MESSAGE);
       const gate = this.gateOf(chat);
       if (gate.kind === 'wait_for_vaults') throw new Error(`Open ${gate.vaults.map((v) => v.name).join(', ')} first. This scheduled chat reaches ${gate.vaults.length === 1 ? 'it' : 'them'}.`);
       if (gate.kind !== 'start') throw new Error('Open a vault first.');
-      const chatId = await this.fire(chat, this.deps.now(), chat.since);
+      const run = await this.fire(chat, this.deps.now(), chat.since);
       this.deps.changed();
-      return chatId;
+      return run;
     });
+    // Outside the queue, so a provider that is slow to start does not hold up the other runs.
+    await Promise.race([this.deps.host.firstEvent(chatId), sent]);
+    return chatId;
   }
 
   /** Starts each run that is due and can start, then sets the timer for the next check. */
@@ -200,7 +207,7 @@ export class Scheduler {
     this.timer.unref?.();
   }
 
-  private async fire(chat: ScheduledChat, due: number, since: number): Promise<string> {
+  private async fire(chat: ScheduledChat, due: number, since: number): Promise<{ chatId: string; sent: Promise<void> }> {
     const chatId = this.deps.host.start(chat.provider, {
       model: chat.model,
       effort: chat.effort,
@@ -212,10 +219,11 @@ export class Scheduler {
     this.replace({ ...chat, since, lastRunChatId: chatId });
     await this.save();
     // Not awaited: a reply can wait on the user for as long as it takes.
-    this.deps.host.send(chatId, chat.instructions).catch((err: unknown) => {
+    const sent = this.deps.host.send(chatId, chat.instructions);
+    sent.catch((err: unknown) => {
       console.warn(`${LOG} a run did not take its instructions`, { message: err instanceof Error ? err.message : String(err) });
     });
-    return chatId;
+    return { chatId, sent };
   }
 
   private waitingOf(chat: ScheduledChat, now: number): RunWaiting | null {

@@ -49,7 +49,7 @@ export type AppSyncFacade = Pick<
 
 export interface SyncIpcDeps {
   appSync(): AppSyncFacade;
-  /** The password of the vault of `lineageId` changed through a sync flow: backups, chat store, biometric follow. */
+  /** The password of the vault of `lineageId` changed through a sync flow: backups, biometric follow. */
   passwordChanged(lineageId: string, password: string): Promise<void>;
   showItemInFolder(filePath: string): void;
   /** The vault of `lineageId` was released: a saved unlock and startup choice for it go (docs/AUTO_UNLOCK.md 3.7). */

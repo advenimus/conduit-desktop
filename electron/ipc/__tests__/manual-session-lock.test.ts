@@ -76,8 +76,6 @@ function fakeState() {
       closeTeamVault: () => void openVaults.close('tv-clinic'),
     },
     personalVault: { isUnlocked: () => true, lock: () => undefined, setOnMutation: () => undefined, getFilePath: () => '/vaults/mine.conduit' },
-    chatStore: { lock: () => undefined },
-    chatStoreVault: null,
     stopBackupsOf: () => undefined,
     setPersonalLockReasonOf: () => undefined,
     appSync: {

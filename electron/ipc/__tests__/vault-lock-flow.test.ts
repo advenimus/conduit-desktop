@@ -33,8 +33,6 @@ function fakeState(flags: FakeFlags = {}) {
     calls,
     vaults,
     reasons,
-    chatStoreVault: vaults.A as unknown,
-    chatStore: { lock: () => calls.push('chat.lock') },
     stopBackupsOf: (v: { name: string }) => calls.push(`${v.name}.backups.stop`),
     setPersonalLockReasonOf: (v: unknown, r: string | null) => void reasons.push([v, r]),
     appSync: {
@@ -67,13 +65,12 @@ describe('soft lock (displaced by another device)', () => {
     const s = fakeState({ held: ['A', 'B'] });
     softLockVault(asFlow(s), s.vaults.A as never, 'open_elsewhere');
     expect(s.calls.some((c) => c.startsWith('closeSessionsOf'))).toBe(false);
-    expect(s.calls).toEqual(['A.setOnMutation(null)', 'A.backups.stop', 'chat.lock', 'A.lock']);
+    expect(s.calls).toEqual(['A.setOnMutation(null)', 'A.backups.stop', 'A.lock']);
     expect(s.reasons).toEqual([[s.vaults.A, 'open_elsewhere']]);
   });
 
   it('on Free, another device taking vault A leaves vault B open with its backups and no lock reason', () => {
     const s = fakeState({ held: ['A', 'B'] });
-    s.chatStoreVault = s.vaults.B;
     softLockVault(asFlow(s), s.vaults.A as never, 'open_elsewhere');
     expect(s.vaults.B.isUnlocked()).toBe(true);
     expect(s.calls).toEqual(['A.setOnMutation(null)', 'A.backups.stop', 'A.lock']);
@@ -89,12 +86,10 @@ describe('manual lock of one vault', () => {
       'closeSessionsOf:[{"kind":"personal","vaultId":"lin-A"}]',
       'A.setOnMutation(null)',
       'A.backups.stop',
-      'chat.lock',
       'appSync.lockVault:lin-A',
       'A.lock',
     ]);
     expect(s.vaults.B.isUnlocked()).toBe(true);
-    expect(s.chatStoreVault).toBeNull();
   });
 
   it('does nothing for a vault that is not open', async () => {
@@ -112,11 +107,11 @@ describe('manual lock of one vault', () => {
 });
 
 describe('manual lock of every personal vault', () => {
-  it('closes every vault\'s sessions, stops each one\'s backups, and locks them all and the chat store', async () => {
+  it('closes every vault\'s sessions, stops each one\'s backups, and locks them all', async () => {
     const s = fakeState({ held: ['A', 'B'] });
     expect(await lockPersonalVaults(asFlow(s))).toBe(true);
     expect(s.calls[0]).toBe('closeSessionsOf:[{"kind":"personal","vaultId":"lin-A"},{"kind":"personal","vaultId":"lin-B"}]');
-    expect(s.calls).toEqual(expect.arrayContaining(['A.backups.stop', 'B.backups.stop', 'appSync.lockAll', 'A.lock', 'B.lock', 'chat.lock']));
+    expect(s.calls).toEqual(expect.arrayContaining(['A.backups.stop', 'B.backups.stop', 'appSync.lockAll', 'A.lock', 'B.lock']));
     expect(s.calls.indexOf('B.backups.stop')).toBeLessThan(s.calls.indexOf('appSync.lockAll'));
   });
 

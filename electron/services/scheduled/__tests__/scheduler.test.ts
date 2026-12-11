@@ -69,6 +69,7 @@ function world() {
         started.find((s) => s.chatId === chatId)!.sent.push(text);
       },
       isWorking: (chatId) => working.has(chatId),
+      firstEvent: async () => {},
     },
     now: () => Date.now(),
     newId: () => `${String(++ids).padStart(8, '0')}-1111-4222-8333-444455556666`,

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import SettingsNav from "../SettingsNav";
 
-const TOP_LEVEL = ["General", "Appearance", "Chats and agents", "Agent activity", "Vaults", "All vaults", "Security", "Backup", "Sync", "Sessions", "Phone app", "Paired phones", "Team", "Account"];
+const TOP_LEVEL = ["General", "Appearance", "Chats and agents", "Agent activity", "Vaults", "All vaults", "Security", "Backup", "Sync", "Sessions", "Phone", "Team", "Account"];
 
 function nav(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-cv-settings-nav]");

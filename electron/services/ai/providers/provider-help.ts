@@ -39,6 +39,13 @@ export function signedOutChatMessage(program: ProviderProgram): string {
   return `${PROGRAM_NAMES[program]} is not signed in, or its sign-in has ended. ${how}, then send the message again.`;
 }
 
+const SIGN_IN_FAILURE = /not logged in|please run \/login|authentication_failed|invalid authentication credentials|oauth token has expired|invalid api key/i;
+
+/** Whether text from Claude Code says its own sign-in is missing or ended (the SDK's "Not logged in · Please run /login"). */
+export function isSignInFailure(text: string): boolean {
+  return SIGN_IN_FAILURE.test(text);
+}
+
 // Conduit never asks for, stores or passes on a provider key: the user signs the program itself in
 // with one, and the sign-in check then shows it as the active method.
 const OWN_KEY: Record<ProviderProgram, string> = {

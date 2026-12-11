@@ -1,8 +1,8 @@
-import welcomeVideo from "../../assets/onboarding/welcome.webm";
+import chatStartImage from "../../assets/onboarding/chat-start.webp";
+import chatApprovalImage from "../../assets/onboarding/chat-approval.webp";
 import vaultVideo from "../../assets/onboarding/vault.webm";
 import connectionsVideo from "../../assets/onboarding/connections.webm";
 import organizeVideo from "../../assets/onboarding/organize.webm";
-import mcpToolsVideo from "../../assets/onboarding/mcp-tools.webm";
 import cloudSyncVideo from "../../assets/onboarding/cloud-sync.webm";
 import teamVaultsVideo from "../../assets/onboarding/team-vaults.webm";
 import permissionsVideo from "../../assets/onboarding/permissions.webm";
@@ -22,6 +22,8 @@ export interface OnboardingStep {
   icon: IconComponent;
   minTier: TierLevel;
   video?: string;
+  /** A real capture of the app, used when the step has no video. */
+  image?: string;
 }
 
 const TIER_ORDER: Record<TierLevel, number> = { free: 0, pro: 1, teams: 2 };
@@ -32,30 +34,58 @@ const allSteps: OnboardingStep[] = [
     id: "welcome",
     title: "Welcome to Conduit",
     description:
-      "Your all-in-one remote connection manager. Securely store credentials, connect to servers, and manage your infrastructure from a single interface.",
+      "Chat with your own Claude Code or Codex, and let it work with your servers, logins and sessions while you stay in charge.",
     details: [
-      "Manage SSH, RDP, VNC, and web sessions in one place",
-      "Zero-knowledge encryption keeps your data safe",
-      "Works on macOS, Windows and Linux",
-      "Built-in tools like password and SSH key generators",
+      "Ask in plain words, and see every action the agent takes in the chat",
+      "You decide what it may do. It asks before it changes anything you did not allow",
+      "SSH, RDP, VNC, web and terminal sessions open beside the chat",
+      "Encrypted vaults keep your passwords and keys. Works on macOS, Windows and Linux",
     ],
     icon: RocketIcon,
-    video: welcomeVideo,
+    image: chatStartImage,
+    minTier: "free",
+  },
+  {
+    id: "chats",
+    title: "Chats and approvals",
+    description:
+      "Talk to your own Claude Code or Codex in the Chat tab. It works with your vaults, and you decide what it may do.",
+    details: [
+      "Ask: every action asks you first",
+      "Ask for changes: looking is free, changes ask you",
+      "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
+      "Every chat is saved, encrypted, on this computer",
+    ],
+    icon: MessageIcon,
+    image: chatApprovalImage,
     minTier: "free",
   },
   {
     id: "vault",
-    title: "Your Vault",
+    title: "Your Vaults",
     description:
-      "Everything is stored in an encrypted vault secured by your master password. Your credentials never leave your device unencrypted.",
+      "Everything is stored in encrypted vaults secured by your master passwords. Your credentials never leave your device unencrypted.",
     details: [
       "AES-256-GCM encryption derived from your master password",
       "Vault files are portable, so you can move or back them up freely",
-      "Multiple vaults for separating work and personal credentials",
+      "Open several vaults at once, for example work and personal, each with its own lock",
       "Auto-lock after inactivity to protect unattended sessions",
     ],
     icon: ShieldLockIcon,
     video: vaultVideo,
+    minTier: "free",
+  },
+  {
+    id: "trusted-vaults",
+    title: "Trusted vaults",
+    description:
+      "Choose a vault agents may keep using while the window is closed or the screen is locked. Every other vault still locks.",
+    details: [
+      "Trust a vault from its row in the Vaults panel",
+      "Signing out, or locking the vault yourself, ends the trust",
+      "It also ends on its own if no agent uses the vault for 30 days",
+    ],
+    icon: ShieldLockIcon,
     minTier: "free",
   },
   {
@@ -92,45 +122,16 @@ const allSteps: OnboardingStep[] = [
   },
   {
     id: "mcp-tools",
-    title: "MCP Tools & CLI Agents",
+    title: "Outside agents",
     description:
-      "AI agents like Claude Code can interact with your connections in real-time through MCP tools.",
+      "Claude Code, Codex and other agents you run in your own terminal can use your vaults through Conduit's tools, once you allow it.",
     details: [
-      "External AI agents execute commands on your connections",
+      "Off until you turn on Allow external agents in Settings, Chats and agents",
+      "Every request is approved and logged, the same as a chat's",
       "Read screens, navigate RDP sessions, and transfer files",
-      "Approval flow for sensitive actions, so you stay in control",
-      "Programs outside Conduit stay off until you turn on Allow external agents in Settings, AI",
+      "Settings, Agent activity lists everything an agent asked for",
     ],
     icon: TerminalIcon,
-    video: mcpToolsVideo,
-    minTier: "free",
-  },
-
-  {
-    id: "chats",
-    title: "Chats and approvals",
-    description:
-      "Talk to your own Claude Code or Codex in the Chat tab. It works with your vaults, and you decide what it may do.",
-    details: [
-      "Ask: every action asks you first",
-      "Ask for changes: looking is free, changes ask you",
-      "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
-      "Every chat is saved, encrypted, on this computer",
-    ],
-    icon: MessageIcon,
-    minTier: "free",
-  },
-  {
-    id: "trusted-vaults",
-    title: "Trusted vaults",
-    description:
-      "Choose a vault agents may keep using while the window is closed or the screen is locked. Every other vault still locks.",
-    details: [
-      "Trust a vault from its row in the Vaults panel",
-      "Signing out, or locking the vault yourself, ends the trust",
-      "It also ends on its own if no agent uses the vault for 30 days",
-    ],
-    icon: ShieldLockIcon,
     minTier: "free",
   },
 
@@ -174,7 +175,7 @@ const allSteps: OnboardingStep[] = [
       "Invite team members by email. They join with their own device key",
       "Zero-knowledge key exchange: credentials are never exposed in transit",
       "Per-member encryption means revoking access is instant and complete",
-      "Team and personal vaults coexist, and you can switch between them freely",
+      "Team and personal vaults can be open together, each with its own section in the Vaults panel",
     ],
     icon: UsersIcon,
     video: teamVaultsVideo,

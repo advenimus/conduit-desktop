@@ -34,7 +34,7 @@ export async function lockWhenAwayFromMain(cause: LockCause = 'other'): Promise<
   return lockWhenAway(AppState.getInstance(), trustPolicy(), cause);
 }
 
-/** The shared tail of every personal unlock: chat store, recent vaults, backups, biometric key. */
+/** The shared tail of every personal unlock: recent vaults, backups, biometric key. */
 export async function finishPersonalUnlock(password: string, lineageId: string): Promise<void> {
   completePersonalUnlock(AppState.getInstance(), password, lineageId);
 }

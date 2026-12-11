@@ -1,7 +1,7 @@
 import {
   KeyboardIcon, PaletteIcon, RobotIcon, FloppyIcon, UsersIcon, UserIcon,
   TerminalIcon, DesktopIcon, EyeIcon, GlobeIcon,
-  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon, QrcodeIcon, LockIcon,
+  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon, LockIcon,
 } from "../../lib/icons";
 import { NavList, type NavEntry } from "../ui";
 import type { SettingsTab } from "./SettingsHelpers";
@@ -37,8 +37,7 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
       { id: "sessions/web", icon: GlobeIcon, label: "Web" },
     ],
   },
-  { id: "mobile", icon: DeviceMobileIcon, label: "Phone app" },
-  { id: "remotes", icon: QrcodeIcon, label: "Paired phones" },
+  { id: "remotes", icon: DeviceMobileIcon, label: "Phone" },
   { id: "team", icon: UsersIcon, label: "Team" },
   { id: "account", icon: UserIcon, label: "Account" },
 ];

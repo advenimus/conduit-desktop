@@ -5,6 +5,7 @@ import { asRemotes, REMOTES_CHANGED_EVENT, remoteDetail, remoteName, hostName, t
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
 import { useAiStore } from "../../../stores/aiStore";
+import { useAuthStore } from "../../../stores/authStore";
 import { planNote } from "../../../lib/planCopy";
 import { Button, Callout, Card, EmptyState, IconSlot, SectionHeader } from "../../ui";
 import PlanBadge from "../PlanBadge";
@@ -47,21 +48,23 @@ function RemoteList({ title, remotes, onRemove }: { title: string; remotes: read
 }
 
 /** Phones paired to this computer as remotes, and to the account's other computers. */
-export default function RemotesTab() {
+export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
   const [pairing, setPairing] = useState(false);
   const [remotes, setRemotes] = useState<Remote[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Remote | null>(null);
   const planBlocksPairing = useAiStore((s) => s.tierCapabilities?.pairing_enabled === false);
+  const localMode = useAuthStore((s) => s.authMode === "local");
 
   const load = useCallback(async () => {
+    if (localMode) return;
     try {
       setRemotes(asRemotes(await invoke("remotes_list")));
       setError(null);
     } catch (err) {
       setError(errorText(err));
     }
-  }, []);
+  }, [localMode]);
 
   useEffect(() => {
     void load();
@@ -86,6 +89,31 @@ export default function RemotesTab() {
       {label}
     </Button>
   );
+
+  if (localMode) {
+    return (
+      <div className="space-y-6">
+        <SectionHeader title="Paired phones" description="A paired phone can read and answer this computer's chats." />
+        <EmptyState
+          icon={QrcodeIcon}
+          title="Pairing needs a Conduit account"
+          description="Sign in to pair a phone. Without an account, everything stays on this computer."
+          action={
+            <Button
+              variant="primary"
+              className="mt-2"
+              onClick={() => {
+                onClose?.();
+                useAuthStore.getState().exitToSignIn();
+              }}
+            >
+              Sign In
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
