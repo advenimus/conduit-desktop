@@ -56,7 +56,7 @@ beforeEach(() => {
   useChatListStore.setState(initialList, true);
   useChatListUiStore.setState({ dialog: null, showScheduled: false, showArchived: false });
   useTerminalChatStore.setState({ chats: [], openId: null });
-  useChatSessionTabsStore.setState({ shownByChat: {}, collapsed: new Set() });
+  useChatSessionTabsStore.setState({ shownByChat: {}, collapsed: new Set(), wide: true });
   useVaultStore.setState({ isUnlocked: true });
   useSessionStore.getState().clearAll();
   useLayoutStore.getState().resetLayout();
@@ -145,5 +145,15 @@ describe("open sessions in the Chats list", () => {
     await shown();
     fireEvent.click(document.querySelector<HTMLElement>('[data-cv-open-session="s-nas"]')!);
     expect(getAllLeaves(useLayoutStore.getState().root)[0].activeSessionId).toBe("s-nas");
+  });
+
+  it("marks no session row while a narrow Chat tab shows the chat itself", async () => {
+    useChatSessionTabsStore.setState({ wide: false });
+    await shown();
+    fireEvent.click(screen.getByText("Patch the web servers"));
+    await waitFor(() => expect(useChatStore.getState().chatId).toBe(PATCH));
+    expect(nested(PATCH)!.querySelector("[data-selected]")).toBeNull();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-cv-open-session="s-web01"]')!);
+    expect(document.querySelector('[data-cv-open-session="s-web01"]')?.closest("[data-selected]")).not.toBeNull();
   });
 });

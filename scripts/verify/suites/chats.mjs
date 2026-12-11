@@ -17,6 +17,7 @@ import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
 import { dialogSurvivesResize } from '../lib/chat-list-resize-scenario.mjs';
 import { windowNeverSlides } from '../lib/window-clamp-scenario.mjs';
 import { agentOpenedSessionStaysInChat } from '../lib/stay-in-chat-scenario.mjs';
+import { chatOpenedSessionsStayInChat } from '../lib/chat-own-sessions-scenario.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -1124,9 +1125,15 @@ export default {
     },
     {
       id: 'agent-session-stays-in-chat',
-      title: 'A session an agent opens gets a tab and a place in Open sessions, and the open tab stays the chat, or the session the user is in',
+      title: 'A session an outside agent opens gets a tab and a place in the Open sessions group of the Chats list, and the open tab stays the chat, or the session the user is in',
       needsBackend: false,
       run: onProviderStandIns(agentOpenedSessionStaysInChat),
+    },
+    {
+      id: 'chat-sessions-in-chat-tab',
+      title: 'A session a chat\'s own agent opens is a sub-tab of the Chat tab with a row under its chat, shown beside the chat or one at a time when narrow, and Pop out makes it a pane tab',
+      needsBackend: false,
+      run: onProviderStandIns(chatOpenedSessionsStayInChat),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

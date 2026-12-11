@@ -74,9 +74,10 @@ export function ChatSessionRows({ chatId, sessions }: { chatId: string; sessions
   const views = useSessionStore((s) => s.sessions);
   const openChatId = useChatStore((s) => s.chatId);
   const terminalShown = useTerminalChatStore((s) => s.openId !== null);
+  const wide = useChatSessionTabsStore((s) => s.wide);
   const shown = useMemo(
-    () => (openChatId === chatId && !terminalShown ? shownChatSession(chatSessionsOf(views, chatId), chosen, true) : null),
-    [openChatId, chatId, terminalShown, views, chosen],
+    () => (openChatId === chatId && !terminalShown ? shownChatSession(chatSessionsOf(views, chatId), chosen, wide) : null),
+    [openChatId, chatId, terminalShown, views, chosen, wide],
   );
   if (sessions.length === 0) return null;
   const count = sessions.length === 1 ? "1 open session" : `${sessions.length} open sessions`;

@@ -1,11 +1,12 @@
-// A session an agent opens gets a tab, shows in the Open sessions list and gets a card in the chat,
-// but the window never moves the user: the chat stays the open tab.
+// A session an outside agent opens (no chat token) gets a tab and shows in the Open sessions group of the
+// Chats list, never in the Vaults pane, and the window never moves the user: the chat stays the open tab.
 
 import { vaultAt } from './scenario-helpers.mjs';
 
 const PASSWORD = 'verify-stay-in-chat-password-1';
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
-const OPEN_SESSIONS = '[data-cv-open-sessions]';
+const OPEN_SESSIONS = '[data-cv-shell-chats] [data-cv-open-sessions]';
+const VAULTS_PANE_SESSIONS = '[data-cv-shell-vaults] [data-cv-open-session]';
 
 function openTab(device) {
   return device.page.evaluate(() => document.querySelector('[data-tabbar] [data-cv-tab][data-active]')?.getAttribute('data-cv-tab') ?? null);
@@ -27,7 +28,8 @@ export async function agentOpenedSessionStaysInChat(ctx) {
   const { session_id: first } = await agent.callTool('local_shell_create', {});
   await ctx.ui.waitFor(async () => (await tabIds(device)).includes(first), { label: 'a tab for the shell the agent opened' });
   ctx.checkEqual(await openTab(device), '__chat__', 'the chat is still the open tab after an agent opened a shell');
-  await ctx.ui.waitFor(async () => (await device.page.$(`${OPEN_SESSIONS} [data-cv-open-session="${first}"]`)) !== null, { label: 'the shell in the Open sessions list' });
+  await ctx.ui.waitFor(async () => (await device.page.$(`${OPEN_SESSIONS} [data-cv-open-session="${first}"]`)) !== null, { label: 'the shell in the Open sessions group of the Chats list' });
+  ctx.check((await device.page.$(VAULTS_PANE_SESSIONS)) === null, 'the Vaults pane lists no sessions');
   ctx.check((await device.page.$('[data-cv-chat]')) !== null, 'the chat is still on screen');
   await ctx.shot(device, 'agent-opened-shell-stays-in-chat');
 
@@ -41,6 +43,7 @@ export async function agentOpenedSessionStaysInChat(ctx) {
   await ctx.ui.waitFor(async () => (await tabIds(device)).includes(third), { label: 'a tab for a third shell' });
   ctx.checkEqual(await openTab(device), second, 'a user on a session of their own stays there when an agent opens another');
 
+  ctx.check((await device.page.$(VAULTS_PANE_SESSIONS)) === null, 'the Vaults pane still lists no sessions');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
-  ctx.step('agents opened three shells: each got a tab and a place in Open sessions, and the open tab never moved');
+  ctx.step('outside agents opened three shells: each got a tab and a place in Open sessions, and the open tab never moved');
 }

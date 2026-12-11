@@ -52,6 +52,8 @@ export default function ChatSessionsLayout({ chatId, visible, children }: ChatSe
   const chatHidden = !wide && shown !== null;
   const areaShown = hasSessions && (wide || shown !== null);
 
+  useEffect(() => useChatSessionTabsStore.getState().setWide(wide), [wide]);
+
   // Native views follow their box: tell them when the split moves or the area comes or goes.
   useEffect(() => notifyLayoutChanged(), [sideBySide, areaShown, chatShare, shown]);
 

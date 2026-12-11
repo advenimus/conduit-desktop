@@ -113,7 +113,11 @@ async function main() {
   });
   const segment = segments[index];
   const init = await peer.initRequest;
-  log({ kind: 'init', mcpServers: serversWithEnvHidden(init.request?.mcpServers) });
+  log({
+    kind: 'init',
+    mcpServers: serversWithEnvHidden(init.request?.mcpServers),
+    ...(state.exposeMcpConfig ? { mcpServersWithEnv: init.request?.mcpServers ?? {} } : {}),
+  });
   const chat = new Chat({ segment, init: init.request, state });
   await chat.start(init);
   for (const turn of segment.turns) {

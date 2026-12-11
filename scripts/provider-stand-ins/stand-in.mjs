@@ -58,15 +58,17 @@ function checkTapes(tapes, load) {
  * claude/tapes (or paths), replayed in order: each provider process the host starts takes the next
  * recorded process. Session files go to `configDir`, which the executable sets as CLAUDE_CONFIG_DIR;
  * point the host's own CLAUDE_CONFIG_DIR there too before it calls getSessionMessages or forkSession.
+ * With `exposeMcpConfig` the log's init entry also keeps `mcpServersWithEnv`, the servers exactly as the host
+ * configured them (real environment values, session token included), so a test can start the chat's own tool server.
  */
-export function createClaudeStandIn({ tapes, dir, name = 'claude' }) {
+export function createClaudeStandIn({ tapes, dir, name = 'claude', exposeMcpConfig = false }) {
   checkTapes(tapes, (t) => loadClaudeTape(t));
   const root = standInDir(dir);
   const configDir = path.join(root, `${name}-config`);
   const stateFile = path.join(root, `${name}-state.json`);
   const executable = path.join(root, 'bin', name);
   fs.mkdirSync(configDir, { recursive: true });
-  fs.writeFileSync(stateFile, JSON.stringify({ tapes, position: { segment: 0 }, ids: {}, diverged: null, log: [] }, null, 2));
+  fs.writeFileSync(stateFile, JSON.stringify({ tapes, position: { segment: 0 }, ids: {}, diverged: null, log: [], ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) }, null, 2));
   writeExecutable(executable, { CLAUDE_CONFIG_DIR: configDir }, FAKE_CLAUDE, stateFile);
   return handle({ dir: root, ownsDir: !dir, executable, stateFile, extra: { configDir } });
 }
