@@ -15,10 +15,13 @@ export async function openPicker(ctx, device) {
   await ctx.ui.waitFor(() => ctx.ui.exists(device, OPEN_MENU), { label: 'the model menu open' });
 }
 
+/** Escape closes an open side menu first, then the menu. */
 export async function closePicker(ctx, device) {
-  if (!(await pickerOpen(device))) return;
-  await device.page.keyboard.press('Escape');
-  await ctx.ui.waitFor(async () => !(await pickerOpen(device)), { label: 'the model menu closed' });
+  await ctx.ui.waitFor(async () => {
+    if (!(await pickerOpen(device))) return true;
+    await device.page.keyboard.press('Escape');
+    return false;
+  }, { label: 'the model menu closed' });
 }
 
 /** What the model button says, without opening it: provider, model and effort values and its text. */
