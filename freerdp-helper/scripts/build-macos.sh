@@ -8,6 +8,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/macos-min-version.sh"
 BUILD_DIR="$PROJECT_DIR/build"
 DEPS_PREFIX="$PROJECT_DIR/deps/install"
 
