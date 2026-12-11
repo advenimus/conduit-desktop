@@ -4,7 +4,7 @@ Private plan. Do not push or publish. Asked by the owner on 2026-12-11: "Reconsi
 
 How it was checked:
 
-- Five Sonnet reviewers, one area each: menus, shortcuts and tray; the "front vault" idea; Settings, onboarding and first run; the main surfaces walked live; plan versus build, docs and dead code. An Opus lead split the work, re-checked the key claims in code and wrote this.
+- Five Sonnet reviewers (the menus one read code only; its live menu dump was skipped because the shared live lock was busy), one area each: menus, shortcuts and tray; the "front vault" idea; Settings, onboarding and first run; the main surfaces walked live; plan versus build, docs and dead code. An Opus lead split the work, re-checked the key claims in code and wrote this.
 - Code read at the integration tip `d4cdf81f`. Being built at the same time, so noted for fit only: build/chat-picker (model, effort, mode and reach in the message box) and build/chat-sessions (sessions nested under their chat, one tab per chat with sub-tabs). That tip already holds build/vault-actions (vault menu per row, Close vault, Remove from list, File menu with Lock All Vaults), build/stay-in-chat and the removal of the old agent side panel. Two of the owner's three examples are already fixed there: the File > Vault Management submenu is gone, and the startup vault can be closed or removed from the list from its own menu.
 - Live runs used the review driver with isolated apps, the provider stand-ins, a Pro test user and two or three open vaults, at 1440x900 dark and a few at 1024x700. Some live shots were taken one or two merges before the tip and still show the robot "Agent terminal" button; that button is gone at the tip.
 - Screenshots are in [fit-check/](fit-check/). Names start with the area: `menus-`, `vaults-`, `settings-`, `surfaces-`.
@@ -34,16 +34,16 @@ Sizes: S is under a day, M is one to three days, L is more.
 - Change: store local backup on/off and folder per vault (clear fix, S to M). Group the per-vault pages under one "Vaults" heading in Settings with a vault picker at the top, and have the vault row menu's "Vault settings" open Settings on that vault. Split Security into "This computer" (auto-lock, which really locks every untrusted vault) and "Vault: <name>". Export gets the same vault picker Import already has.
 - Size M. The backup bug is a clear fix; the layout is an owner design call.
 
-### 4. Lock All, Close All Sessions and Quit stop chats with no warning
+### 4. Lock All, Close All Sessions, Sign Out and Quit stop chats with no warning
 
-- Wrong today: the spec says locking a vault that chats use warns first, and Quit says what it will stop. The vault row's Lock and Close warn. File > Lock All Vaults and Cmd+Shift+L do not (`App.tsx:558` calls `lockVault()` with no `confirmVaultLock`). Tools > Close All Sessions closes chat-owned sessions with no word. Cmd+Q and the app menu's Quit stop every running chat with no word; only the tray's Quit says "Stops 2 running chats" (`tray-menu.ts:31`).
-- Change: one confirm for Lock All that lists the chats it pauses, using `vault_lock_chats_in_use` per vault. The same kind of confirm for Close All Sessions when a chat owns one, and for Quit when a chat or agent session is running (and only then).
+- Wrong today: the spec says locking a vault that chats use warns first, and Quit says what it will stop. The vault row's Lock and Close warn. File > Lock All Vaults and Cmd+Shift+L do not (`App.tsx:558` calls `lockVault()` with no `confirmVaultLock`). Lock All also clears every session, resets the layout and drops the window to the full-screen Hub (`vaultStore.ts:436`). Tools > Close All Sessions closes every session of every vault, chats' and outside agents' included, and clears the agent connection list (`state.ts:415`), so running chats lose their sessions with no pause note. File > Sign Out signs out with no confirm (`main.ts:513`, `App.tsx:756`), while the footer's Sign Out asks first. Cmd+Q, the Dock's Quit and File > Quit on Windows and Linux stop every running chat with no word; only the tray's Quit says "Stops 2 running chats" (`tray-menu.ts:31`).
+- Change: one confirm for Lock All that lists the chats it pauses, using `vault_lock_chats_in_use` per vault, and stay in the chat shell afterwards (item 2). Limit Close All Sessions to sessions you opened, or confirm when a chat owns one. Reuse the footer's sign-out confirm for File > Sign Out. Confirm Quit with the tray's line (`quitLine`) when a chat or agent session is running, and only then.
 - Size S. Clear fix.
 
 ### 5. The menus and shortcuts do not know chats exist
 
-- Wrong today: see [menus and shortcuts](#menus-shortcuts-and-tray) below for the full list. In short: there is no New Chat menu item or shortcut, no way to show the Chats pane or Needs you from the menu, no next or previous chat, and the View menu holds only Home. Cmd+N is Quick Connect.
-- Change: a Chat menu (or items in File and View): New Chat, Needs You, Show Chats pane, Show Vaults pane, Next and Previous chat, Scheduled chats, Knowledge. Make Cmd+N New Chat and move Quick Connect to Cmd+Shift+N or Cmd+K.
+- Wrong today: see [menus and shortcuts](#menus-shortcuts-and-tray) below for the full list. In short: there is no New Chat menu item or shortcut, no way to show the Chats pane, Needs you, Open sessions, Scheduled or Knowledge from the menu, no next or previous chat, and the View menu holds only Home. Cmd+N is Quick Connect. Worse, the window's shortcuts do nothing while the cursor is in the chat's message box, the place people type most: `useKeyboardShortcuts.ts:141-147` skips every key pressed in a text box, so Cmd+B, Cmd+T, Cmd+N, Cmd+W, Ctrl+Tab and the split keys are dead there.
+- Change: a Chat menu (or items in File and View): New Chat, Needs You, Show Chats pane, Show Vaults pane, Next and Previous chat, Scheduled chats, Knowledge. Make Cmd+N New Chat and move Quick Connect to Cmd+Shift+K. Let shortcuts with Cmd or Ctrl run even when a text box has focus.
 - Size S. The key choices are an owner design call; adding the items is a clear fix.
 
 ### 6. Sessions do not belong to their chat on screen (now being built as build/chat-sessions)
@@ -121,7 +121,16 @@ Findings:
 - The Window menu lists no chats or sessions; fine for a one-window app. There is no dock menu on macOS (no `app.dock.setMenu`); New chat and Needs you there would match the tray (S, owner call).
 - There is no command palette or quick switcher (no Cmd+K or Cmd+P handler; searched "palette", "CommandPalette", "quick switch"). A "go to any chat, vault entry or session" box would suit an app with many chats and vaults (M, owner call; not needed for 0.19.0).
 - Desktop notifications open the window on the chat that asked (through the tray's show intent, `electron/ipc/tray.ts:91`); the notification can be turned off nowhere (top 10 item 10).
-- The tray's "Credential picker" is the older global picker. It still works and is fine to keep.
+- Shortcuts are dead while typing in the chat box or any text field (`useKeyboardShortcuts.ts:141-147`). Top 10 item 5.
+- Cmd+W has two owners on macOS: File's `role: 'close'` (hides the window to the tray) and the window's Close Tab. Which wins was not checked live. Change: one custom item that closes the tab, or hides the window when no tab is open (S, clear fix).
+- Six keys are bound both in the menu and in the window (Cmd+E, Cmd+Shift+N, Cmd+G, Cmd+Shift+L, Cmd+Shift+H, Cmd+,). The repo's own `zoom-keys.ts` comment says a menu key can fire even when the page cancels it, so both may run; harmless except Lock All could run twice. Drop the window copies (S).
+- The menu is built once (`main.ts:648`) and never rebuilt on state, which is why nothing is ever disabled.
+- File > Sign Out has no confirm. Top 10 item 4.
+- Dead wiring: F2 sends `conduit:rename-selected` and nothing listens; `conduit:credentials` has a listener in `App.tsx` but nothing sends it; `getShortcuts()` is unused, and there is no list of shortcuts in Help or Settings (S).
+- The macOS app menu has no About Conduit or Check for Updates; both sit in Help. Move them to the app menu on macOS (S).
+- The tray lists one row per waiting question, so a chat with three questions shows three rows with the same label. One row per chat with a count (S).
+- Desktop notifications fire only when the window is hidden or not in front, so they never pull the user off what they are doing. There is no notice when a chat pauses (vault locked or taken by another device); add that one (S, owner call). The body can show up to 80 characters of a command on a locked screen; say so in the notifications setting once it exists.
+- The tray's "Credential picker" (Cmd+Shift+Space) lists logins from the front vault only and shows an unlock screen when that vault is locked, even with others open (`CredentialPickerApp.tsx:31`, `:45-47`). Change: list logins from every open vault with the vault's name on each row (M, clear fix).
 
 ### The "front vault"
 
@@ -134,11 +143,12 @@ How it works today: the front vault is the vault last clicked or focused in the 
 - Local backup on/off and folder are one computer-wide setting under a per-vault page: top 10 item 3 (bug).
 - After a cancelled unlock the front vault is "none": Home keeps the old vault's numbers and Backup and Sync say to unlock a vault while two are open ([vaults-15](fit-check/vaults-15-front-none-home.png), [vaults-16](fit-check/vaults-16-front-none-settings-backup.png)). Change: keep the last open vault in front after a cancelled unlock (S, clear fix).
 - Sync banners (review needed, ownership, sync prompts) show only for the front vault (`SyncBanners.tsx`, `PersonalSyncIndicator.tsx`). A vault behind the front one may hide its own problem; not checked live. Change: a small marker in the vault's own section header (M, owner call).
+- The credential picker (tray, Cmd+Shift+Space) reads only the front vault. See menus.
 - Team settings tags only the front team vault "(active)" (`TeamSettingsTab.tsx:142`). Change: "(open)" on every open one (S, clear fix).
 - Settings, General "Open at startup" shows a disabled "N vaults" when several open at start and sends the user to the Vault Hub, which only shows when every vault is locked (`StartupVaultSetting.tsx`). The Vaults pane never marks the startup vault; only the Hub has a "Startup" badge. Change: add "Open at startup" and "Stop opening at startup" to the vault row menu (the Hub's recent-vault menu already has them), a small "Startup" tag on the row, and fix the Settings text (S, clear fix).
 - The vault row menu (from build/vault-actions) has no Trust, no per-vault Backup or Sync, no Export or Import into this vault. Change: add them once item 3's per-vault Settings exist (S).
 - The window keeps one encrypted chat database slot for the old in-panel chat (`state.chatStoreVault`, `conduit-chat.db`). See "Leftovers" below.
-- Fine: New Entry and New Folder say "Saving to: <vault>"; Import asks "Import into" with several open ([vaults-11](fit-check/vaults-11-import-dialog-three-open.png)); the footer says "N items in M vaults"; search covers every open vault and names skipped locked ones; locking one vault leaves the others open; the ownership banner's "Close vault" closes only its own vault; the credential picker names the vault it lists.
+- Fine: New Entry and New Folder say "Saving to: <vault>"; Import asks "Import into" with several open ([vaults-11](fit-check/vaults-11-import-dialog-three-open.png)); the footer says "N items in M vaults"; search covers every open vault and names skipped locked ones; locking one vault leaves the others open; the ownership banner's "Close vault" closes only its own vault.
 
 ### Shell, Home and tabs
 
@@ -242,9 +252,11 @@ Everything else in spec sections 2 to 14 and 18 that touches the desktop has a w
 3. **Per-vault settings: a vault picker in Settings, or a per-vault settings page from the vault menu?** Recommended: both, as one thing: a "Vaults" group in Settings with a picker at the top, and the vault menu's "Vault settings" opens it on that vault.
 4. **Where do sessions no chat owns go, now that build/chat-sessions nests sessions under chats?** Outside agents' sessions and Home and Knowledge tabs have no chat. Recommended: an "Outside agents" group beside "Opened by you" at the top of the Chats list, and Home and Knowledge as views from the account footer rather than tabs. (This replaces the earlier question about one tab per chat, which is now being built.)
 5. **Should Cmd+Q ask before quitting when chats or agent sessions are running?** Recommended: yes, only when something is running, with the same line the tray shows.
-6. **Shortcuts: should Cmd+N become New chat?** Recommended: yes. Move Quick Connect to Cmd+K (a "go to anything" box later) or Cmd+Shift+N.
+6. **Shortcuts: should Cmd+N become New chat?** Recommended: yes, with Quick Connect on Cmd+Shift+K. Keep Cmd+K free for a later "go to any chat, session or entry" switcher.
 7. **Rename Settings, AI to "Chats and agents" and group Security, Backup and Sync under "Vaults"?** Recommended: yes, keeping the link ids.
 8. **Pro features on Free on the desktop: an Upgrade link or not?** Today the Scheduled group has one and other places follow "no buy link". Recommended: allow one quiet "See plans" link on the desktop everywhere (the App Store rule in D18 is about the phone), and keep none on iOS.
 9. **Old `conduit-chat.db` files from the retired panel chat: delete them from disk?** Recommended: stop creating and unlocking them now, delete existing files one release later.
 10. **Tell the user when trust ends by itself?** Recommended: yes, one notice per vault with the reason.
 11. **Should local mode (no account) get onboarding and What's New?** Recommended: yes, with the Pro and Team steps hidden.
+12. **Should Close All Sessions close only sessions you opened?** Recommended: yes; chats and outside agents keep theirs.
+13. **After Lock All, stay in the chat shell or go to the Vault Hub?** Recommended: stay in the shell with every vault as a locked row (ties to question 2).
