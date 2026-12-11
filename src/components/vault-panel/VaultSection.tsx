@@ -29,6 +29,8 @@ interface VaultSectionProps {
   onRemoveTrust?: () => void;
   /** Opens the vault's own settings (members, permissions, activity); team vaults only. */
   onSettings?: () => void;
+  /** Opens the vault's menu at a point (right-click), or under the "..." button (anchorRight). */
+  onMenu?: (x: number, y: number, anchorRight: boolean) => void;
   /** A team vault's sync state in words. A state that needs attention shows beside the vault's controls. */
   sync?: { text: string; attention: boolean };
   /** The vault's tree; only drawn while it is open and expanded. */
@@ -80,7 +82,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /** One vault in the Vaults panel: its name, lock state, trust slot and, while open, its tree. */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, sync, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -96,8 +98,17 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
     >
       <div
         data-cv-vault-head=""
+        onContextMenu={
+          onMenu
+            ? (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onMenu(e.clientX, e.clientY, false);
+              }
+            : undefined
+        }
         className={cx(
-          "flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
+          "group flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
           vault.kind === "team" && open && "bg-team",
           !open && "text-ink-faint",
         )}
@@ -149,6 +160,19 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           )}
           {vault.state === "unavailable" && vault.lockedReason && (
             <span className="text-meta text-ink-faint">{SOFT_LOCK_TEXT[vault.lockedReason]}</span>
+          )}
+          {onMenu && (
+            <IconButton
+              data-cv-vault-more=""
+              icon="ellipsis"
+              size="sm"
+              label={`More actions: ${vault.name}`}
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                onMenu(rect.right, rect.bottom, true);
+              }}
+            />
           )}
           {vault.state === "locked" ? (
             <Button size="sm" variant="secondary" data-cv-vault-unlock="" onClick={onUnlock}>

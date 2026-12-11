@@ -57,7 +57,7 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
   it("offers the option on a synced vault and sends it when ticked", async () => {
     useSyncStore.setState({ state: syncState(true) });
     const onClose = vi.fn();
-    render(<ChangePasswordDialog onClose={onClose} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={onClose} />);
     fill("old-password-1", "new-password-1");
     const box = screen.getByLabelText(ERASE_LABEL) as HTMLInputElement;
     expect(box.checked).toBe(false);
@@ -74,7 +74,7 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
 
   it("leaves Recently deleted alone unless the option is ticked", async () => {
     useSyncStore.setState({ state: syncState(true) });
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     fill("old-password-1", "new-password-1");
     await submit();
     expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "L", eraseRecentlyDeleted: false }));
@@ -82,7 +82,7 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
 
   it("hides the option when the vault is not synced", async () => {
     useSyncStore.setState({ state: syncState(false) });
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     expect(screen.queryByLabelText(ERASE_LABEL)).toBeNull();
     fill("old-password-1", "new-password-1");
     await submit();
@@ -95,7 +95,7 @@ describe("ChangePasswordDialog: errors (B8, B31)", () => {
 
   it("shows the reason the main process gives in a data-cv-error line inside the form dialog", async () => {
     invoke.mockRejectedValue(new Error("Current password is incorrect"));
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     fill("old-password-1", "new-password-1");
     await submit();
     expect(panel().querySelector("form [data-cv-error]")).toHaveTextContent("Current password is incorrect");
@@ -103,7 +103,7 @@ describe("ChangePasswordDialog: errors (B8, B31)", () => {
 
   it("falls back to a generic message when the error has no text", async () => {
     invoke.mockRejectedValue(new Error(""));
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     fill("old-password-1", "new-password-1");
     await submit();
     expect(panel().querySelector("form [data-cv-error]")).toHaveTextContent("Failed to change password");

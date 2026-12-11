@@ -70,8 +70,8 @@ const OVERLAYS: ReadonlyArray<readonly [flag: string, element: () => ReactElemen
   ["showVaultSettings", () => <VaultSettingsDialog initialTab="members" onClose={noop} />],
   ["showExportDialog", () => <ExportDialog onClose={noop} />],
   ["showVaultImportDialog", () => <VaultImportDialog onClose={noop} />],
-  ["showRenameVaultDialog", () => <RenameVaultDialog onClose={noop} />],
-  ["showChangePasswordDialog", () => <ChangePasswordDialog onClose={noop} />],
+  ["showRenameVaultDialog", () => <RenameVaultDialog vault={{ kind: "personal" as const, vaultId: "lin-acme", teamVaultId: null, name: "Acme", front: true }} onClose={noop} />],
+  ["showChangePasswordDialog", () => <ChangePasswordDialog vaultId="lin-acme" onClose={noop} />],
   ["feedbackType", () => <FeedbackDialog type="bug" onClose={noop} />],
   ["showWhatsNew", () => <WhatsNewDialog onClose={noop} />],
 ];

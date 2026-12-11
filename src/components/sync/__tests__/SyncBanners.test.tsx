@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import SyncBanners from "../SyncBanners";
 import { heldChangesText } from "../PromptBanner";
 import { useSyncStore } from "../../../stores/syncStore";
@@ -107,6 +107,21 @@ describe("SyncBanner markup (spec 3.8)", () => {
     expect([...banner.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Use here instead", "Close vault"]);
     expect(screen.getByRole("button", { name: "Use here instead" }).className).toContain("bg-btn-primary");
     expect(banner.className).toContain("bg-selected");
+  });
+
+  it("Close vault on the soft lock banner closes only the vault the banner is about", async () => {
+    invoke.mockResolvedValue({ chats: [] });
+    useVaultStore.setState({
+      openVaults: [
+        { id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", unlocked: false, lockedReason: "open_elsewhere" },
+        { id: "L2", kind: "personal", name: null, teamId: null, path: "/cloud/Other.conduit", unlocked: true, lockedReason: null },
+      ],
+      activeVaultId: "L",
+    });
+    render(<SyncBanners />);
+    fireEvent.click(screen.getByRole("button", { name: "Close vault" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("vault_close", { vaultId: "L" }));
+    expect(invoke).not.toHaveBeenCalledWith("vault_lock", expect.anything());
   });
 });
 

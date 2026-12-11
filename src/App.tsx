@@ -25,8 +25,6 @@ import SshKeyGeneratorDialog from "./components/tools/SshKeyGeneratorDialog";
 import ImportDialog from "./components/import/ImportDialog";
 import ExportDialog from "./components/vault/ExportDialog";
 import VaultImportDialog from "./components/vault/VaultImportDialog";
-import RenameVaultDialog from "./components/vault/RenameVaultDialog";
-import ChangePasswordDialog from "./components/vault/ChangePasswordDialog";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAppearance } from "./lib/appearance/useAppearance";
 import { useSessionStore, watchClosedSessions, type SessionType } from "./stores/sessionStore";
@@ -170,8 +168,6 @@ function App() {
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showVaultImportDialog, setShowVaultImportDialog] = useState(false);
-  const [showRenameVaultDialog, setShowRenameVaultDialog] = useState(false);
-  const [showChangePasswordDialog, setShowChangePasswordDialog] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null);
@@ -471,7 +467,7 @@ function App() {
   // Native web views paint over HTML, so these overlays freeze them while open.
   const vaultMenuOpen = useShellStore((s) => s.menuOpen); // can spill past the vault panel over the sessions
   const anyOverlayOpen =
-    showQuickConnect || !!showSettings || showCredentials || showEntryDialog || showFolderDialog || showUnlockDialog || showCloudRestore || showAbout || showPasswordGenerator || showSshKeyGenerator || showImportDialog || showDeviceSetup || showCreateTeamVault || !!teamVaultToUnlock || !!editingEntryId || !!editingFolderId || !!pendingDeviceAuth || !!showVaultSettings || !!showExportDialog || showVaultImportDialog || showRenameVaultDialog || showChangePasswordDialog || !!feedbackType || showWhatsNew;
+    showQuickConnect || !!showSettings || showCredentials || showEntryDialog || showFolderDialog || showUnlockDialog || showCloudRestore || showAbout || showPasswordGenerator || showSshKeyGenerator || showImportDialog || showDeviceSetup || showCreateTeamVault || !!teamVaultToUnlock || !!editingEntryId || !!editingFolderId || !!pendingDeviceAuth || !!showVaultSettings || !!showExportDialog || showVaultImportDialog || !!feedbackType || showWhatsNew;
   useFreeze(anyOverlayOpen, "legacy", "App overlay flags");
   useFreeze(vaultMenuOpen, "sidebar", "vault menu");
 
@@ -655,46 +651,6 @@ function App() {
     const handleImportRdm = () => setShowImportDialog(true);
     const handleExportVault = () => setShowExportDialog(true);
     const handleImportExport = () => setShowVaultImportDialog(true);
-    const handleRenameVault = () => {
-      const { isUnlocked, vaultType, currentVaultPath, teamVaultId } = useVaultStore.getState();
-      if (!isUnlocked) return;
-
-      if (vaultType === "team") {
-        const { myVaultRole, myRole } = useTeamStore.getState();
-        if (myVaultRole !== "admin" && myRole !== "admin") {
-          toast.error("Only vault admins or team admins can rename this vault");
-          return;
-        }
-        if (!teamVaultId) return;
-      } else {
-        if (!currentVaultPath) return;
-      }
-
-      setShowRenameVaultDialog(true);
-    };
-    const handleChangeVaultPassword = () => {
-      const { isUnlocked, vaultType } = useVaultStore.getState();
-      if (!isUnlocked) return;
-      if (vaultType === "team") {
-        toast.error("Password change is not available for team vaults");
-        return;
-      }
-      setShowChangePasswordDialog(true);
-    };
-    const handleSaveVault = async () => {
-      const { isUnlocked, vaultType, saveVault } = useVaultStore.getState();
-      if (!isUnlocked) return;
-      if (vaultType === "team") {
-        toast.info("Team vaults are saved to cloud automatically");
-        return;
-      }
-      try {
-        await saveVault();
-        toast.success("Vault saved", { duration: 2000 });
-      } catch {
-        toast.error("Failed to save vault");
-      }
-    };
     const handleNewAgentEvent = () => {
       handleNewAgent();
     };
@@ -767,9 +723,6 @@ function App() {
     document.addEventListener("conduit:import-rdm", handleImportRdm);
     document.addEventListener("conduit:export-vault", handleExportVault);
     document.addEventListener("conduit:import-export", handleImportExport);
-    document.addEventListener("conduit:save-vault", handleSaveVault);
-    document.addEventListener("conduit:rename-vault", handleRenameVault);
-    document.addEventListener("conduit:change-vault-password", handleChangeVaultPassword);
     document.addEventListener("conduit:device-setup", handleDeviceSetup);
     document.addEventListener("conduit:create-team-vault", handleCreateTeamVault);
     document.addEventListener("conduit:team-vault-unlock", handleTeamVaultUnlockEvent);
@@ -889,7 +842,6 @@ function App() {
       else if (a === "new-entry") document.dispatchEvent(new CustomEvent("conduit:new-entry"));
       else if (a === "new-folder") document.dispatchEvent(new CustomEvent("conduit:new-folder"));
       else if (a === "lock-vault") document.dispatchEvent(new CustomEvent("conduit:lock-vault"));
-      else if (a === "switch-vault") document.dispatchEvent(new CustomEvent("conduit:lock-vault"));
       else if (a === "settings") document.dispatchEvent(new CustomEvent("conduit:settings"));
       else if (a === "home") openHome();
       else if (a === "about") document.dispatchEvent(new CustomEvent("conduit:about"));
@@ -899,9 +851,6 @@ function App() {
       else if (a === "export-vault") document.dispatchEvent(new CustomEvent("conduit:export-vault"));
       else if (a === "import-export") document.dispatchEvent(new CustomEvent("conduit:import-export"));
       else if (a === "import-rdm") document.dispatchEvent(new CustomEvent("conduit:import-rdm"));
-      else if (a === "save-vault") document.dispatchEvent(new CustomEvent("conduit:save-vault"));
-      else if (a === "rename-vault") document.dispatchEvent(new CustomEvent("conduit:rename-vault"));
-      else if (a === "change-vault-password") document.dispatchEvent(new CustomEvent("conduit:change-vault-password"));
       else if (a === "whats-new") document.dispatchEvent(new CustomEvent("conduit:whats-new"));
       else if (a === "submit-bug") setFeedbackType("bug");
       else if (a === "submit-feedback") setFeedbackType("feedback");
@@ -968,9 +917,6 @@ function App() {
       document.removeEventListener("conduit:import-rdm", handleImportRdm);
       document.removeEventListener("conduit:export-vault", handleExportVault);
       document.removeEventListener("conduit:import-export", handleImportExport);
-      document.removeEventListener("conduit:save-vault", handleSaveVault);
-      document.removeEventListener("conduit:rename-vault", handleRenameVault);
-      document.removeEventListener("conduit:change-vault-password", handleChangeVaultPassword);
       document.removeEventListener("conduit:device-setup", handleDeviceSetup);
       document.removeEventListener("conduit:create-team-vault", handleCreateTeamVault);
       document.removeEventListener("conduit:team-vault-unlock", handleTeamVaultUnlockEvent);
@@ -1275,14 +1221,6 @@ function App() {
               useEntryStore.getState().loadAll();
             }}
           />
-        )}
-
-        {showRenameVaultDialog && (
-          <RenameVaultDialog onClose={() => setShowRenameVaultDialog(false)} />
-        )}
-
-        {showChangePasswordDialog && (
-          <ChangePasswordDialog onClose={() => setShowChangePasswordDialog(false)} />
         )}
 
         {/* Device setup for team vaults */}

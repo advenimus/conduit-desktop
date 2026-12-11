@@ -60,13 +60,13 @@ export async function unlockSection(vault: Pick<PanelVault, "kind" | "name" | "p
 }
 
 export function useVaultSections() {
-  const { openVaults, activeVaultId, recentVaults, currentVaultPath } = useVaultStore(
-    useShallow((s) => ({ openVaults: s.openVaults, activeVaultId: s.activeVaultId, recentVaults: s.recentVaults, currentVaultPath: s.currentVaultPath })),
+  const { openVaults, activeVaultId, recentVaults, hiddenTeamVaults, currentVaultPath } = useVaultStore(
+    useShallow((s) => ({ openVaults: s.openVaults, activeVaultId: s.activeVaultId, recentVaults: s.recentVaults, hiddenTeamVaults: s.hiddenTeamVaults, currentVaultPath: s.currentVaultPath })),
   );
   const teamVaults = useTeamStore((s) => s.teamVaults);
   const sections = useMemo(
-    () => panelVaults({ openVaults, activeVaultId, recentVaults, teamVaults, currentVaultPath }),
-    [openVaults, activeVaultId, recentVaults, teamVaults, currentVaultPath],
+    () => panelVaults({ openVaults, activeVaultId, recentVaults, hiddenTeamVaults, teamVaults, currentVaultPath }),
+    [openVaults, activeVaultId, recentVaults, hiddenTeamVaults, teamVaults, currentVaultPath],
   );
 
   // Every open vault's lists load once it opens, unlocks or closes.

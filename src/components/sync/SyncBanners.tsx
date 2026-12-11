@@ -9,7 +9,7 @@ import SyncBanner from "./SyncBanner";
 import PromptBanner, { MODAL_PROMPT_KINDS } from "./PromptBanner";
 import { waitingText } from "./WaitingForDriveDialog";
 import { deviceNameOr, plural } from "./sync-copy";
-import { DevOwnerCheckBanner, NotOwnerLockBanner, OwnershipBanner, UpdateRequiredLockBanner } from "./OwnershipBanners";
+import { DevOwnerCheckBanner, NotOwnerLockBanner, OwnershipBanner, UpdateRequiredLockBanner, closeVault } from "./OwnershipBanners";
 
 const EPOCH_PROMPT_KINDS: ReadonlySet<SyncPrompt["kind"]> = new Set(["epoch-newer", "epoch-legacy", "epoch-concurrent"]);
 
@@ -25,7 +25,7 @@ function SoftLockBanner() {
       text="This vault is open on another device. Your open connections keep running."
       actions={[
         { label: "Use here instead", primary: true, onClick: useHere },
-        { label: "Close vault", onClick: () => document.dispatchEvent(new CustomEvent("conduit:lock-vault")) },
+        { label: "Close vault", onClick: closeVault },
       ]}
     />
   );

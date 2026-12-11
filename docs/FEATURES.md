@@ -245,7 +245,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Markdown notes with GitHub-style Write/Preview editor, formatting toolbar, and `!!secret!!` syntax for masking sensitive inline text
 
 ### Auto-Lock
-- Manual lock via menu or Cmd+Shift+L; locking and signing out lock every open vault, personal and team. Closing the window to the tray, the idle lock and the screen lock lock every open vault that is not trusted; trusted vaults stay open (see Trusted Vaults)
+- Manual lock of every vault via File > Lock All Vaults or Cmd+Shift+L, or of one vault from its menu; locking and signing out lock every open vault, personal and team. Closing the window to the tray, the idle lock and the screen lock lock every open vault that is not trusted; trusted vaults stay open (see Trusted Vaults)
 - Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session ended on the server while the app runs (signed out everywhere, removed, expired, or the account deleted or blocked), a session found ended when the window reloads, or another account signing in. The app notices an ended session when the server refuses one of its calls and the account check confirms it, and also checks every few minutes; being offline, a timeout, a server error or a rate limit never signs out. The sign-in screen then says the session ended. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
 - Optional "Lock the vault when idle" in Settings > Security: Off (default), 5, 15 or 30 minutes, or 1 hour
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
@@ -317,8 +317,11 @@ A structured memory that agents and the user build up about every asset. Data co
 - Packaged builds turn off the Electron debugger and `NODE_OPTIONS` fuses and require an integrity-checked `app.asar`, so another program cannot run Conduit's signed binary to read the secret store
 
 ### Vault Management
-- **Rename Vault**: Rename personal or team vaults from File > Rename Vault while unlocked; personal vaults rename the `.conduit` file on disk, team vaults update the name on the server (vault admin or team admin required)
-- **Manual Save**: File > Vault Management > Save Vault (Ctrl+S / Cmd+S) forces a WAL checkpoint, flushing all data into the `.conduit` file for portable backup; shows informational toast for team vaults (saved to cloud automatically)
+- **Vault menu on every row**: right-click a vault in the Vaults panel, or use the "..." button that shows when you point at it. Every item acts on the vault of that row, never on the vault in front. Items show only where they apply: Unlock (locked rows) or Lock (open rows), Rename, Change password (personal vaults), Vault settings (team vaults), Show in Finder (personal vault files), Close vault and Remove from list
+- **Rename Vault**: Rename personal or team vaults from the vault's menu while unlocked; personal vaults rename the `.conduit` file on disk, team vaults update the name on the server (vault admin or team admin required)
+- **Close vault**: locks the vault the same way Lock does (sessions close, the device lease or cloud lock is released) and also stops it opening at start, so it shows as a locked row and a restart does not reopen it. Works for the vault opened at startup too. When the last open vault closes, the panel says "No vault is open" with Open vault and New vault
+- **Remove from list**: closes the vault if it is open and takes its row out of the panel, after a confirm that says the file is not deleted. A personal vault leaves the recent vaults (its Touch ID entry and startup entry go with it) and stays on disk; a team vault is hidden on this computer only and comes back from the Vault Hub or when opened
+- **Saving**: there is no Save command. Every change is written as it is made and locking closes the vault's database, so the file is always current
 
 ### Local Backup
 - Encrypted local folder backup with AES-256-GCM (domain-separated from cloud/vault encryption)
@@ -356,7 +359,7 @@ Full design: `docs/MULTI_DEVICE_SYNC.md`. Code: `electron/services/sync/` (merge
   - A copy that only another device had open (its presence, no edits) counts as "Nothing new": listed under Other copies, no notice. A copy this device cannot count (another password) says it "may hold changes" instead of "0 changes"
 - **Older desktops' side files** (`-wal`/`-shm` next to the shared file) pause publishing until "Conduit is closed on my other computers"; publishing resumes right after that click, even while other devices' session rows still show the side-files flag they reported before it. A flag reported after the click (timed by the row's heartbeat, so also from an idle device) pauses again, and a flag that clears at a heartbeat starts a sync at once
 - **Where a device syncs**: the devices list names the provider ("syncs in iCloud Drive"); a macOS `/Volumes/...` path or a Windows network share reads "syncs on an external or network drive"
-- **Moved or renamed shared file**: after 30 s missing, a device rebinds by itself when exactly one file of the same vault with a normal name is in the folder (toast with Undo); otherwise it offers Locate, Keep working and Save a new copy here. The app's vault path, the recent vaults list and the window follow the new file, so a relaunch opens it. Renaming from File > Rename Vault renames only the shared file
+- **Moved or renamed shared file**: after 30 s missing, a device rebinds by itself when exactly one file of the same vault with a normal name is in the folder (toast with Undo); otherwise it offers Locate, Keep working and Save a new copy here. The app's vault path, the recent vaults list and the window follow the new file, so a relaunch opens it. Renaming from the vault's menu renames only the shared file
 - **Older apps**: edits made by older Conduit builds (desktop 0.17 and earlier, iOS 1.0.5) are absorbed on the next read
 - **Master password changes**: a change on one device reaches the others; they ask for the new password, and for the previous one when needed. After "Later", a banner keeps "Enter password" one click away while syncing is paused
   - Change Password on a synced vault offers "Also permanently delete items in Recently deleted", which erases them on every device (recommended when the old password may have leaked)
@@ -992,7 +995,6 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Cmd+Shift+H / Ctrl+Shift+H: Home
 - F2: Rename selected; Delete (or Backspace on macOS): Delete selected
 - Cmd+\ / Ctrl+\: Split right; Cmd+Shift+\ / Ctrl+Shift+\: Split down
-- Cmd+S / Ctrl+S: Save vault
 - Cmd+, / Ctrl+,: Settings
 - Cmd+G / Ctrl+G: Password generator
 - F1: Help
@@ -1111,7 +1113,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 ### File
 - New Vault, Open Vault, New Entry, New Folder
 - Export; Import > From Conduit Export... or From Remote Desktop Manager...
-- Vault Management: Save, Switch, Lock, Rename, Change Password
+- Lock All Vaults (Cmd+Shift+L). Rename, Change Password, Close and Remove are on each vault's menu in the Vaults panel
 - Sign Out, Settings, Close/Quit
 
 ### Edit

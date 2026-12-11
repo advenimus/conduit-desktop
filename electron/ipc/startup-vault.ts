@@ -315,6 +315,13 @@ function writeAndForget(next: StartupVaults): boolean {
   return getAutoUnlockStore().removeAllExcept(savedUnlockLineages(next)) > 0;
 }
 
+/** A vault the user closed stops opening at start and its saved unlock goes; a setting left on the last-team-vault rule has nothing to remove. */
+export function stopOpeningAtStart(item: StartupItem): void {
+  const list = readStartupVaults();
+  if (list === null) return;
+  writeAndForget(withStartupRemoved(list, item));
+}
+
 /** startup_vault_set: the one choice replaces every startup vault. */
 async function setStartup(state: AppState, args: unknown): Promise<{ status: StartupStatus; forgot: boolean }> {
   const next = await parseChoice(state, args);

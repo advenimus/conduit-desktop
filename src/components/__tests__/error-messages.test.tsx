@@ -32,9 +32,8 @@ const errorLine = () => document.querySelector("[data-dialog-content] [data-cv-e
 
 describe("dialogs show the reason an IPC call failed, not a generic message", () => {
   it("Rename Vault", async () => {
-    useVaultStore.setState({ currentVaultPath: "/v/Acme.conduit", vaultType: "personal", teamVaultId: null });
     handlers.vault_rename = failWith("A vault named Ops already exists");
-    render(<RenameVaultDialog onClose={vi.fn()} />);
+    render(<RenameVaultDialog vault={{ kind: "personal" as const, vaultId: "lin-acme", teamVaultId: null, name: "Acme", front: true }} onClose={vi.fn()} />);
     fireEvent.change(screen.getByPlaceholderText("Enter new vault name"), { target: { value: "Ops" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Rename" }));

@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Handler = (event: unknown, args?: unknown) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 const lastContext: unknown[][] = [];
+const shownTeamVaults: string[] = [];
 
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: Handler) => handlers.set(channel, fn) },
@@ -20,6 +21,7 @@ vi.mock('../../services/audit.js', () => ({ logAudit: () => undefined }));
 vi.mock('../settings.js', () => ({
   readSettings: () => ({}),
   updateLastVaultContext: (...args: unknown[]) => void lastContext.push(args),
+  showTeamVault: (id: string) => void shownTeamVaults.push(id),
 }));
 vi.mock('../vault-wiring.js', () => ({
   completePersonalUnlock: () => undefined,
@@ -112,6 +114,7 @@ const sessionIds = () => [...state.mcpConnections.values()].map((r) => r.session
 beforeEach(() => {
   handlers.clear();
   lastContext.length = 0;
+  shownTeamVaults.length = 0;
   state = fakeState();
   registerTeamVaultHandlers();
   registerVaultHandlers();
@@ -158,6 +161,11 @@ describe('personal and team vaults open together (replaces: one vault at a time)
     expect(state.calls).toEqual(['team.open:tv-1']);
     expect(sessionIds()).toEqual(['personal-ssh', 'local-shell']);
     expect(state.openVaults.activeId()).toBe('tv-1');
+  });
+
+  it('opening a team vault brings back a vault the user removed from the panel', async () => {
+    await call('team_vault_open', { teamVaultId: 'tv-1' });
+    expect(shownTeamVaults).toEqual(['tv-1']);
   });
 
   it('a team vault that fails to open leaves the personal vault unlocked', async () => {
