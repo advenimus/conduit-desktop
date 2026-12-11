@@ -90,16 +90,15 @@ describe("a vault section's header", () => {
     draw(HOME, { startup: true, trusted: true });
     const startup = screen.getByText("Startup");
     const trusted = screen.getByRole("button", { name: /^Trusted/ });
-    for (const el of [startup, trusted]) {
-      expect(el.className).toContain("min-h-4");
-      expect(el.className).toContain("text-badge");
-    }
+    expect(startup.className).toContain("min-h-4");
+    expect(trusted.className).toContain("h-4");
+    for (const el of [startup, trusted]) expect(el.className).toContain("text-badge");
   });
 
   it("draws Agents ask first at the same height and type size", () => {
     draw(HOME, { startup: true, onTrust: () => {} });
     const ask = screen.getByRole("button", { name: "Agents ask first" });
-    expect(ask.className).toContain("min-h-4");
+    expect(ask.className).toContain("h-4");
     expect(ask.className).toContain("text-badge");
   });
 });

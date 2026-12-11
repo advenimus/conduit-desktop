@@ -71,7 +71,7 @@ function TrustMark({ kind, onTrust, onRemoveTrust }: TrustMarkProps) {
           title={TRUSTED_TITLE}
           aria-label="Trusted. Click to stop trusting this vault."
           onClick={onRemoveTrust}
-          className="inline-flex min-h-4 items-center gap-1 rounded border border-link px-1 text-badge font-semibold text-link hover:bg-hover"
+          className="inline-flex h-4 items-center gap-1 rounded border border-link px-1 text-badge font-semibold text-link hover:bg-hover"
         >
           <IconSlot icon="shieldCheck" size={12} compact className="shrink-0" />
           Trusted
@@ -82,7 +82,7 @@ function TrustMark({ kind, onTrust, onRemoveTrust }: TrustMarkProps) {
   if (kind === "untrusted") {
     return (
       <span data-cv-vault-trust="untrusted" className="contents">
-        <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="inline-flex min-h-4 items-center rounded border border-card-border px-1 text-badge font-semibold text-ink-secondary hover:bg-hover">
+        <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="inline-flex h-4 items-center rounded border border-card-border px-1 text-badge font-semibold text-ink-secondary hover:bg-hover">
           Agents ask first
         </button>
       </span>
