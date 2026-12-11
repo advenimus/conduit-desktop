@@ -22,4 +22,16 @@ describe("the chats pane", () => {
     expect(list.parentElement).toHaveClass("pt-2");
     expect(list.parentElement?.previousElementSibling).toBe(header);
   });
+
+  it("ends with the account footer, under the Scheduled row, as a row of its own", () => {
+    render(<ChatsPane />);
+    const pane = screen.getByRole("complementary", { name: "Chats" });
+    const account = pane.querySelector("[data-cv-account-footer]")!;
+    expect(account).toBeTruthy();
+    expect(pane.lastElementChild).toBe(account);
+    const scheduled = screen.getByRole("button", { name: /Scheduled/ });
+    expect(scheduled.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(account.contains(scheduled)).toBe(false);
+    expect(account).toHaveClass("border-t", "border-divider");
+  });
 });

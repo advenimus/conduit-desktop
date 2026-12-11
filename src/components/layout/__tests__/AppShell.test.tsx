@@ -97,6 +97,41 @@ describe("AppShell on a wide window", () => {
   });
 });
 
+describe("AppShell account footer", () => {
+  const accountFooters = () => document.querySelectorAll("[data-cv-account-footer]");
+
+  it("sits at the bottom of the Chats pane on a wide window and nowhere else", () => {
+    layout(1440);
+    renderShell();
+    expect(accountFooters()).toHaveLength(1);
+    expect(screen.getByRole("complementary", { name: "Chats" }).contains(accountFooters()[0])).toBe(true);
+  });
+
+  it("falls to the bottom of the Vaults pane while the Chats pane is hidden, so it stays in reach", () => {
+    layout(1440);
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Hide chats" }));
+    expect(accountFooters()).toHaveLength(1);
+    const vaults = screen.getByRole("complementary", { name: "Vaults" });
+    expect(vaults.contains(accountFooters()[0])).toBe(true);
+    expect(vaults.querySelector("[data-cv-shell-slot]")!.contains(accountFooters()[0])).toBe(false);
+  });
+
+  it("is in the single rail on a narrow window, once", () => {
+    layout(1024);
+    renderShell();
+    expect(accountFooters()).toHaveLength(1);
+    expect(screen.getByRole("complementary", { name: "Chats and vaults" }).contains(accountFooters()[0])).toBe(true);
+  });
+
+  it("leaves the Vaults pane without it while the Chats pane is showing, even with Vaults hidden", () => {
+    layout(1440);
+    renderShell();
+    act(() => useShellStore.getState().toggleVaults());
+    expect(accountFooters()).toHaveLength(1);
+  });
+});
+
 describe("AppShell on a narrow window", () => {
   it("folds chats and vaults into one rail on the left with a switch", () => {
     layout(1024);
@@ -160,6 +195,8 @@ describe("AppShell words", () => {
       "Chats",
       "Chats with an agent show up here.",
       "Hide chats",
+      "Home",
+      "Knowledge",
       "Needs you",
       "New chat",
       "No chats yet",
@@ -167,6 +204,8 @@ describe("AppShell words", () => {
       "Run chats on a timer",
       "Scheduled",
       "Search chats",
+      "Settings",
+      "Settings (Ctrl+,)",
       "Vaults",
     ]);
     for (const w of words) expect(w).not.toMatch(AVOIDED_TERMS);
@@ -183,6 +222,8 @@ describe("AppShell words", () => {
       "Chats and vaults",
       "Chats with an agent show up here.",
       "Hide chats and vaults",
+      "Home",
+      "Knowledge",
       "Needs you",
       "New chat",
       "No chats yet",
@@ -190,6 +231,8 @@ describe("AppShell words", () => {
       "Run chats on a timer",
       "Scheduled",
       "Search chats",
+      "Settings",
+      "Settings (Ctrl+,)",
       "Show in this panel",
       "Vaults",
     ]);

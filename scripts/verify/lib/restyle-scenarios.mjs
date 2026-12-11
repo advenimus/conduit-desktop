@@ -80,7 +80,7 @@ async function signedInMode(ctx, mode, rs, { testSite }) {
   await rs.shot(d, mode, '44-sidebar-signed-in');
   await rs.inventory(d, mode, screen('sidebar-signed-in'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'signed-in');
-  await clickSelector(d, `${SIDEBAR} button[title="Sign Out"]`);
+  await clickSelector(d, '[data-cv-account-footer] button[title="Sign Out"]');
   await waitForText(d, 'Sign out of Conduit?');
   await rs.shot(d, mode, '45-sidebar-sign-out-confirm');
   await rs.inventory(d, mode, screen('sidebar-sign-out-confirm'), { vaultDirs: dirs() });

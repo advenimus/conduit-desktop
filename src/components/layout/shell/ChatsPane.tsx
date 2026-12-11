@@ -3,6 +3,7 @@ import { IconButton } from "../../ui";
 import BetaPill from "../../common/BetaPill";
 import ChatList from "../../chat-list/ChatList";
 import PaneHeader from "./PaneHeader";
+import AccountFooter from "./AccountFooter";
 
 export default function ChatsPane() {
   const toggleChats = useShellStore((s) => s.toggleChats);
@@ -21,6 +22,7 @@ export default function ChatsPane() {
       <div className="flex min-h-0 flex-1 flex-col pt-2">
         <ChatList />
       </div>
+      <AccountFooter />
     </aside>
   );
 }

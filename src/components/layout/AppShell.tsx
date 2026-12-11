@@ -30,7 +30,7 @@ export default function AppShell({ middle, renderVaults }: AppShellProps) {
       <div data-cv-shell-slot="" className="flex min-w-0 flex-1">
         {middle}
       </div>
-      {left !== "rail" && <VaultPane vaults={renderVaults("pane")} />}
+      {left !== "rail" && <VaultPane vaults={renderVaults("pane")} accountFooter={left === null} />}
       <ChatListDialogs />
     </div>
   );
