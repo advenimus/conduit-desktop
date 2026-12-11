@@ -1,10 +1,9 @@
-import { syncApi } from "../../lib/sync-api";
 import { useSyncStore } from "../../stores/syncStore";
-import { toast } from "../common/Toast";
 import type { DisplacedEvent, DisplacingEvent } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { DEFAULT_DEVICE_CAP, deviceNameOr, stillRunningText } from "./sync-copy";
 import { updateConduit } from "./plan-actions";
+import SeePlansLink from "../upgrade/SeePlansLink";
 
 interface DisplacedCopy {
   readonly title: string;
@@ -62,13 +61,6 @@ export function displacedDetails(ev: DisplacedEvent): string[] {
   return running === null ? [saved] : [saved, running];
 }
 
-function openPricing(): void {
-  syncApi.openPricing().catch((err) => {
-    console.error("[sync] Failed to open pricing:", err);
-    toast.error("Could not open the pricing page");
-  });
-}
-
 /** 6.6 step 1: "Opened on iPhone. Saving your last changes..." while access is already blocked. */
 export function displacingTitle(ev: DisplacingEvent): string {
   return ev.reason === "yielded" ? "Locking this vault here" : `Opened on ${deviceNameOr(ev.byDeviceName)}`;
@@ -102,7 +94,7 @@ export default function DisplacedDialog({ event }: { event: DisplacedEvent }) {
       onEscape={close}
       footer={
         <>
-          {copy.upgrade && <DialogButton onClick={openPricing}>Upgrade</DialogButton>}
+          {copy.upgrade && <SeePlansLink />}
           <DialogButton onClick={close} autoFocus={!copy.useHere && !copy.update}>OK</DialogButton>
           {copy.update && (
             <DialogButton variant="primary" onClick={() => void updateConduit()} autoFocus>

@@ -22,7 +22,8 @@ import { newEntrySubmenu, newFolderItem, newHereSubmenu, parseCreateAction, runC
 import { copyEntryPassword, copyEntrySecret, typeEntryLogin } from "../../lib/entryLogin";
 import { toast } from "../common/Toast";
 import { openDashboardForEntry, openFolderView } from "../../lib/openDashboard";
-import UpgradeBanner from "../upgrade/UpgradeBanner";
+import SeePlansLink from "../upgrade/SeePlansLink";
+import { openPlans, SEE_PLANS, seePlansToastAction } from "../../lib/plans";
 import CredentialPicker from "../vault/CredentialPicker";
 import type { EntryType, EntryMeta, FolderData } from "../../types/entry";
 import { LockIcon, StarFilledIcon, UsersIcon } from "../../lib/icons";
@@ -406,7 +407,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
   const handleDoubleClick = useCallback((node: TreeNode) => {
     if (node.kind === "entry" && node.entryType !== "credential") {
       if (isEntryLocked(node.id)) {
-        toast.error("This entry is locked. Upgrade your plan to access it.");
+        toast.error("This entry is locked on your plan.", { actions: [seePlansToastAction] });
         return;
       }
       // Double-click opens just this entry; clear multi-selection
@@ -654,7 +655,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
       if (locked) {
         // Locked entries: only upgrade prompt + delete (to free up slots)
-        items.push({ id: "upgrade", label: "Upgrade to Access", icon: "lock" });
+        items.push({ id: "see_plans", label: SEE_PLANS, icon: "lock" });
         items.push({ id: "sep1", label: "", type: "separator" });
         if (role === "admin") {
           items.push({ id: "delete", label: "Delete", variant: "danger", icon: "trash" });
@@ -722,8 +723,8 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     }
 
     switch (selected) {
-      case "upgrade":
-        invoke('auth_open_pricing');
+      case "see_plans":
+        openPlans();
         break;
       case "new_article":
         setNewArticleFor(node.kind === "folder" ? { folderId: node.id } : { entryId: node.id });
@@ -1227,13 +1228,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
       {/* Upgrade banner when at connection limit */}
       {maxConnections !== -1 && connectionCount >= maxConnections && authMode !== 'local' && (
-        <div className="mx-2 mt-2">
-          <UpgradeBanner
-            message={`Connection limit reached (${connectionCount}/${maxConnections})`}
-            ctaLabel="Upgrade to Pro"
-            onCta={() => invoke('auth_open_pricing')}
-          />
-        </div>
+        <p data-cv-connection-limit="" className="mx-2 mt-2 text-label text-ink-muted">
+          Connection limit reached ({connectionCount}/{maxConnections}). <SeePlansLink />
+        </p>
       )}
 
       {/* Root drop zone: drop items here to move to root level */}

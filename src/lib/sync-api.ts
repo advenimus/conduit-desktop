@@ -102,7 +102,6 @@ export const syncApi = {
 
   pickVaultFile: (mode: "open" | "save", opts?: { defaultDir?: string | null }) =>
     invoke<string | null>("vault_pick_file", opts?.defaultDir ? { mode, defaultDir: opts.defaultDir } : { mode }),
-  openPricing: () => invoke<void>("auth_open_pricing"),
   openTeamTrial: () => invoke<void>("auth_open_team_trial"),
 };
 

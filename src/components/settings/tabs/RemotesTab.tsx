@@ -8,6 +8,7 @@ import { useAiStore } from "../../../stores/aiStore";
 import { planNote } from "../../../lib/planCopy";
 import { Button, Callout, Card, EmptyState, IconSlot, SectionHeader } from "../../ui";
 import PlanBadge from "../PlanBadge";
+import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT, SECTION_LABEL } from "../settings-styles";
 import PairRemoteDialog from "./PairRemoteDialog";
 
@@ -107,7 +108,11 @@ export default function RemotesTab() {
           action={pairButton("Pair your phone", "primary")}
         />
       )}
-      {planBlocksPairing && <p className={`text-center ${HINT}`}>{planNote("Pairing a phone")}</p>}
+      {planBlocksPairing && (
+        <p className={`text-center ${HINT}`}>
+          {planNote("Pairing a phone")} <SeePlansLink />
+        </p>
+      )}
       <RemoteList title="On your other computers" remotes={elsewhere} onRemove={setRemoving} />
       {pairing && (
         <PairRemoteDialog

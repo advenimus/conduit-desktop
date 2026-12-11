@@ -164,10 +164,11 @@ describe("VaultSwitcherMenu keyboard", () => {
 });
 
 describe("VaultSwitcherMenu for someone not on the Team plan", () => {
-  it("offers to upgrade to Team, the plan's name, not Teams", () => {
+  it("says shared vaults are part of Team, the plan's name, not Teams, with the plans link", () => {
     useAuthStore.setState({ authMode: "authenticated", isTeamMember: false });
     render(menu());
-    expect(screen.getByText("Upgrade to Team for shared vaults")).toBeInTheDocument();
+    expect(screen.getByText(/Shared team vaults are part of Team\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See plans" })).toBeInTheDocument();
     expect(screen.queryByText(/Teams/)).toBeNull();
   });
 });

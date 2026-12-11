@@ -81,7 +81,6 @@ export default function TeamVaultUnlock({
         lockedByEmail={lockInfo.lockedByEmail}
         lockedAt={lockInfo.lockedAt}
         onRetry={handleRetry}
-        onUpgrade={() => window.electron.invoke("auth_open_account")}
         onCancel={onCancel}
       />
     );

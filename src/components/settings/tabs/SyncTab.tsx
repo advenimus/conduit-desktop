@@ -8,6 +8,7 @@ import { toast } from "../../common/Toast";
 import SyncDevicesList from "../../sync/SyncDevicesList";
 import SyncNoticeList from "../../sync/SyncNoticeList";
 import { Button, Card, SectionHeader } from "../../ui";
+import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT } from "../settings-styles";
 import type { SettingsVault } from "../vaults/settingsVault";
 import { deviceCapText, deviceLimitText, ownerLineText, releaseAfterText, statusDetail, statusLabel } from "../../sync/sync-copy";
@@ -105,6 +106,7 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
   const stateCap = useSyncStore((s) => s.state?.deviceCap ?? null);
   const tierCap = useTierStore((s) => s.accountMaxActiveDevices);
   const capText = deviceCapText(stateCap ?? tierCap);
+  const openLimit = stateLimit?.limit ?? tierLimit;
 
   useEffect(() => {
     void useSyncStore.getState().refresh();
@@ -120,6 +122,12 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
           Your plan: a vault can be open {deviceLimitText(stateLimit ?? tierLimit)}
           {stateLimit?.source === "dev-override" ? " (dev override)" : ""}. Team vaults sync through your team.
           {capText && ` ${capText}`}
+          {openLimit === 1 && (
+            <>
+              {" "}
+              <SeePlansLink />
+            </>
+          )}
         </p>
         {killSwitch && <p data-cv-sync-paused="" className="mt-2 text-meta text-warning">Conduit paused syncing for now. Your changes are saved on this device.</p>}
       </Section>

@@ -5,6 +5,7 @@ import { useEntryStore } from "../../../stores/entryStore";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useTeamStore } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
+import { useAuthStore } from "../../../stores/authStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import type { EntryMeta, FolderData } from "../../../types/entry";
 
@@ -365,6 +366,44 @@ describe("EntryTree create items", () => {
     render(<EntryTree />);
     await screen.findByText("db-01");
     expect((await menuFor("Locked Box")).map((i) => i.id)).not.toContain("new_here");
+  });
+
+  it("offers See plans, not a louder upgrade, on a locked entry, and opens the plans page", async () => {
+    setup({ locked: ["e4"] });
+    const invoke = (globalThis as unknown as { electron: { invoke: ReturnType<typeof vi.fn> } }).electron.invoke;
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    const items = await menuFor("Locked Box", "see_plans");
+    expect(items.find((i) => i.id === "see_plans")?.label).toBe("See plans");
+    expect(items.map((i) => i.label.toLowerCase())).not.toContain("upgrade to access");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("auth_open_pricing", undefined));
+    showContextMenu.mockReset();
+    expect((await menuFor("web-01")).map((i) => i.id)).not.toContain("see_plans");
+  });
+
+  it("closes a full connection list with one quiet line and a See plans link, never in local mode", async () => {
+    setup();
+    useTierStore.setState({ maxConnections: 3 } as never);
+    useAuthStore.setState({ authMode: "authenticated" } as never);
+    const { unmount } = render(<EntryTree />);
+    await screen.findByText("db-01");
+    const line = document.querySelector("[data-cv-connection-limit]")!;
+    expect(line.textContent).toBe("Connection limit reached (3/3). See plans");
+    expect(line.querySelectorAll("[data-cv-see-plans]")).toHaveLength(1);
+    unmount();
+    useAuthStore.setState({ authMode: "local" } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(document.querySelector("[data-cv-connection-limit]")).toBeNull();
+  });
+
+  it("shows no connection-limit line while the plan has room", async () => {
+    setup();
+    useTierStore.setState({ maxConnections: 10 } as never);
+    useAuthStore.setState({ authMode: "authenticated" } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(document.querySelector("[data-cv-connection-limit]")).toBeNull();
   });
 
   it("tells an empty vault where to create", async () => {

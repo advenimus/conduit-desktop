@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import { displacedCopy } from "../DisplacedDialog";
+import DisplacedDialog, { displacedCopy } from "../DisplacedDialog";
 import TakeoverDialog from "../TakeoverDialog";
 import NotOwnerDialog from "../NotOwnerDialog";
 import SignInRequiredDialog from "../SignInRequiredDialog";
@@ -118,6 +118,19 @@ describe("displacedCopy (S2, S8, S8b, S10)", () => {
   });
 });
 
+describe("DisplacedDialog and the plans link", () => {
+  it("offers See plans when the plan now allows one device, and opens the plans page", () => {
+    render(<DisplacedDialog event={displaced({ reason: "plan_limit" })} />);
+    fireEvent.click(screen.getByRole("button", { name: "See plans" }));
+    expect(invoke).toHaveBeenCalledWith("auth_open_pricing", undefined);
+  });
+
+  it("offers no plans link when another device simply took the vault", () => {
+    render(<DisplacedDialog event={displaced({ reason: "takeover" })} />);
+    expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
+  });
+});
+
 describe("TakeoverDialog", () => {
   it("S1: too many devices lists each device with its vaults and the one that locks", () => {
     const payload = elsewhere({ cause: "device_cap", limit: -1, holders: [holder("Old PC", { vaults: 2 }), holder("iPad", { vaults: 1 })], displaceDeviceName: "Old PC" });
@@ -126,7 +139,7 @@ describe("TakeoverDialog", () => {
     expect(screen.getByText("You're using Conduit on 5 devices. Close one to use it here.")).toBeInTheDocument();
     expect(screen.getByText("Old PC: 2 vaults open")).toBeInTheDocument();
     expect(screen.getByText("Conduit will lock your vaults on Old PC, the one you used least recently.")).toBeInTheDocument();
-    expect(screen.queryByText("Upgrade to Pro")).toBeNull();
+    expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
   });
 
   it("S1b: the Free take-over also names the device the cap locks", () => {

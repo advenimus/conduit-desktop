@@ -435,7 +435,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Client-side permission enforcement**: Viewers see disabled create buttons, filtered context menus (no edit/delete), read-only warning banners in dialogs, and lock icons on restricted folders
 - **Effective role computation**: `min(vault_role, folder_override)` with restrict-only semantics: folder permissions can only downgrade access, enforced both client-side and by the server (`api` function trigger)
 - **Cascading role downgrade**: When a vault member's role is reduced, folder permissions exceeding the new ceiling are automatically pruned
-- **Pro vault lock dialog**: When a Pro-tier user tries to open a vault locked by another user, shows lock holder info with retry/upgrade options
+- **Pro vault lock dialog**: When a Pro-tier user tries to open a vault locked by another user, shows lock holder info with a Try Again button and a See plans link
 - **Admin onboarding card**: Dismissible sidebar prompt for team admins with no vaults, guiding first vault creation
 - **Empty state guidance**: Non-admin team members see helpful text explaining that admins create vaults; Team settings shows admin names to contact
 - **Network vault indicator**: Auto-detects vaults on network shares and shows a network icon in the vault switcher with tooltip
@@ -460,7 +460,7 @@ Whole-file encrypted backups to the server's `vaults` storage bucket. This is a 
 - Automatic pruning of backups older than retention period, also when a snapshot upload fails
 - Snapshot cap per vault (`max_cloud_backups`: Pro 25, Team unlimited): the oldest snapshots are removed before a new one, so at most the cap remain. A refused snapshot shows "Cloud backup is full. Conduit removes the oldest backup before the next one."
 - Vault cap per account (`max_cloud_backup_vaults`: Pro 10, Team unlimited): a new vault past it shows "Cloud backup is full: your plan backs up 10 vaults. Remove an old vault's backups to back up this one."
-- The server refuses uploads from a plan without cloud backup; the status line reads "Cloud backup needs Pro or Team. Your earlier backups are still here." with [Upgrade]. Team members may back up whatever their tier row says
+- The server refuses uploads from a plan without cloud backup; the status line reads "Cloud backup needs Pro or Team. Your earlier backups are still here." with a See plans link. Team members may back up whatever their tier row says
 - Cross-vault backup history: view and restore backups from all cloud-backed vaults, grouped by vault name
 - Dedicated Backup Manager dialog with vault sidebar, date-grouped backup list, and cross-vault restore
 
@@ -550,7 +550,7 @@ bring their own agent subscription.
 - A run starts only for the account that made the scheduled chat (local mode for local mode), and only when its vaults are open: a chosen vault that is not open makes the run wait for it ("A run waits for Home to open"), and "All open vaults" waits for any vault to open. The app checks for due runs at each run time, at least once a minute, when a vault opens, when the account changes, when a chat stops working and when the computer wakes. A run time missed while waiting runs once when it can; missed times never pile up, and Resume skips the times it was paused for. A changed timing counts from the change
 - **Missed runs catch up once**: when the computer slept, Conduit was off or a vault was still locked through one or more run times, the scheduled chat runs once, as soon as it can, for the newest run time it missed. A run that starts more than two minutes after its time shows "Ran late. This run was due <time>. Missed run times run once, not once each." at the top of its chat, and "Ran late" on its row in the chat list
 - **Waiting for an unlock**: when a due run waits for a vault to be unlocked (for example after skipping the start unlock), the user is told once: a toast in the window ("<name> waits for an unlock", naming the vaults to unlock), and on macOS a desktop notification with Open Conduit while the window is closed or behind other apps. The notification goes away once the run starts or stops waiting
-- **Pro and Team only**: scheduled runs start on the Pro and Team plans. Before a run starts (and on Run now) Conduit asks the server, which decides from the account's plan (a team member always runs). On Free, signed out or in local mode, scheduled chats can be set up and stay listed, but a due run waits: its row says "Runs on Pro and Team" and the Scheduled group shows "Scheduled chats run on Pro and Team. They are kept and run again when you upgrade." with Upgrade; Run now says so too. No unlock notice is raised for it. When a paid plan ends, runs stop and the scheduled chats are kept; on renewal each runs once, late, for the newest time it missed. When the server cannot be reached, the plan Conduit last read from it decides (a cached copy counts for 7 days). The only thing sent is the question itself: no chat, schedule or vault data
+- **Pro and Team only**: scheduled runs start on the Pro and Team plans. Before a run starts (and on Run now) Conduit asks the server, which decides from the account's plan (a team member always runs). On Free, signed out or in local mode, scheduled chats can be set up and stay listed, but a due run waits: its row says "Runs on Pro and Team" and the Scheduled group shows "Scheduled chats run on Pro and Team. They are kept and run again on those plans." with a See plans link; Run now says so too. No unlock notice is raised for it. When a paid plan ends, runs stop and the scheduled chats are kept; on renewal each runs once, late, for the newest time it missed. When the server cannot be reached, the plan Conduit last read from it decides (a cached copy counts for 7 days). The only thing sent is the question itself: no chat, schedule or vault data
 - Agents can list scheduled chats (`scheduled_chat_list`, a Look) and set one up, change, pause, resume or delete it (`scheduled_chat_create`, `scheduled_chat_update`, `scheduled_chat_delete`). Every one of those changes always asks the user with Allow once or Deny only, in every approval mode including Full auto, whether a chat Conduit runs, a terminal chat or an outside agent sends it. The question shows the scheduled chat as it would be after the call: its name, what each run does, when it runs, its vaults, its approval mode (Full auto marked) and its agent, with the parts a change changes marked. The agent names the vaults (`"all"`, or open vaults by id or name); a chat limited to some vaults can only give it those. A call that could not run (a vault that is not open, an unknown id, a setup that is not complete) is refused before anything is asked. There is no agent tool to start a run at once
 - Scheduled chats are kept on this computer in the data folder (`chats/scheduled/`), encrypted (AES-256-GCM) with a random key the OS secure store seals, like saved chats. With no usable secure storage they are kept until Conduit quits. They are never synced or sent to the backend
 
@@ -610,8 +610,8 @@ bring their own agent subscription.
 - Tier change notification toast on plan downgrades/upgrades with app relaunch button
 - Locked entry UX: lock icon + dimmed styling for entries beyond tier limit
 - Oldest entries (by created_at) remain accessible; newer entries get locked
-- Locked entries: restricted context menu (upgrade prompt + delete only)
-- Double-click on locked entry shows upgrade prompt
+- Locked entries: restricted context menu (See plans + delete only)
+- Double-click on a locked entry shows a toast, "This entry is locked on your plan.", with a See plans action
 - Active session cleanup: sessions on newly-locked entries auto-disconnect with notification
 - Deleting entries frees up slots (locked entries become accessible)
 - MCP gatekeeper: IPC socket server runs whenever `mcp_enabled` is true OR in local mode
@@ -631,13 +631,9 @@ bring their own agent subscription.
   - Trial conversion detection: success toast when trial converts to paid, warning when expired
   - Trial eligibility excludes team members and users already on Pro/Team tiers
   - App relaunch button on all plan change toasts for full state refresh
-- **Contextual upgrade nudges**: Tasteful upgrade prompts at natural friction points
-  - Entry tree: inline banner when connection limit reached with upgrade CTA
-  - Context menu: "Upgrade to Access" on locked entries opens pricing page (replaces toast)
-  - Vault switcher: compact "Upgrade to Team" row for non-team members
-  - Pro vault lock dialog: split layout with benefits column alongside lock info
-  - All prompts hidden in local mode and for team members
-  - Free → Pro CTAs open `/pricing`; Pro → Team CTAs open `/account`
+- **See plans link**: wherever a plan locks a feature on the desktop app, one quiet "See plans" link opens the plans page (`/pricing`) in the browser. It is the same words and look everywhere, in local mode too. No pop-ups, banners, badges or repeated prompts; nothing is added where a feature is off by the user's choice. Nothing changes on iOS
+  - Shown at: the Scheduled chats group and the scheduled chat dialog, Settings > Backup (Cloud Backup), Settings > Paired phones, Settings > Sync and the iPhone and iPad tab (one device at a time on Free), a locked entry's context menu and its toast, the connection limit line under the entry tree, the entry limit toast, the Password History footer on Free, the take-over and soft-lock dialogs on a plan limit, the Team Vault In Use dialog, and the vault switcher's Team Vaults section for a non-team member
+  - Code: `src/components/upgrade/SeePlansLink.tsx`, `src/lib/plans.ts` (`openPlans`, `seePlansToastAction`)
 
 ---
 
