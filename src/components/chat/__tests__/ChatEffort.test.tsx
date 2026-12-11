@@ -15,7 +15,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 import ChatView from "../ChatView";
-import { checkedEffort, effortChip, effortValues, menu, openPicker, pickEffort, pickModel, pickerButton } from "./pickerKit";
+import { checkedEffort, effortChip, effortValues, menu, openFlyout, openPicker, pickEffort, pickModel, pickerButton } from "./pickerKit";
 import { savedTranscript, useChatStore } from "../../../stores/chatStore";
 
 const initial = useChatStore.getState();
@@ -48,14 +48,32 @@ beforeEach(() => {
 });
 
 describe("the effort picker of a new chat", () => {
-  it("sits in the menu after the models and starts a Claude chat on Claude Code's own default", () => {
+  it("is a row after the models that opens its levels beside the menu, and starts a Claude chat on Claude Code's own default", () => {
     render(<ChatView />);
     const shown = openPicker();
     const models = shown.querySelector("[data-cv-chat-model-option]")!;
-    const firstLevel = shown.querySelector("[data-cv-chat-effort-option]")!;
-    expect(models.compareDocumentPosition(firstLevel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const row = shown.querySelector('[data-cv-chat-flyout="effort"]')!;
+    expect(models.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row).toHaveTextContent("EffortDefault");
+    expect(shown.querySelector("[data-cv-chat-effort-option]")).toBeNull();
+    expect(within(openFlyout("effort")).getByText("Higher effort means more thorough answers, but takes longer and uses your limits faster.")).toBeInTheDocument();
+    expect(screen.getByRole("menu", { name: "Effort" })).toBe(openFlyout("effort").querySelector("[role=menu]"));
     expect(effortValues()).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
     expect(checkedEffort()).toBe("");
+  });
+
+  it("tags the provider's own default as recommended and Max as the one that uses limits fastest", () => {
+    render(<ChatView />);
+    const tagOf = (value: string) => effortChip(value).querySelector("[data-cv-chat-effort-tag]")?.textContent ?? null;
+    expect(["", "low", "medium", "high", "xhigh", "max"].map(tagOf)).toEqual(["Recommended", null, null, null, null, "Uses limits fastest"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(["low", "medium", "high", "xhigh", "max"].map(tagOf)).toEqual([null, "Recommended", null, null, "Uses limits fastest"]);
+  });
+
+  it("shows the effort picked on its row in the menu", () => {
+    render(<ChatView />);
+    pickEffort("xhigh");
+    expect(openPicker().querySelector('[data-cv-chat-flyout="effort"]')).toHaveTextContent("Extra high");
   });
 
   it("starts a Codex chat on medium, with no default entry of its own", () => {
@@ -67,8 +85,8 @@ describe("the effort picker of a new chat", () => {
 
   it("names each level in plain words", () => {
     render(<ChatView />);
-    openPicker();
-    expect([...menu().querySelectorAll("[data-cv-chat-effort-option]")].map((c) => c.textContent)).toEqual(["Default", "Low", "Medium", "High", "Extra high", "Max"]);
+    const names = [...openFlyout("effort").querySelectorAll("[data-cv-chat-effort-option]")].map((c) => c.firstElementChild!.firstElementChild!.textContent);
+    expect(names).toEqual(["Default", "Low", "Medium", "High", "Extra high", "Max"]);
   });
 
   it("shows on the model button once it is not the default", () => {
@@ -179,7 +197,8 @@ describe("the effort picker of a chat that started", () => {
     expect(effortValues()).toEqual(["", "low", "medium", "high", "max"]);
     emit("chat-1", { type: "model", current: "claude-haiku-4-5-20251001", choices: useChatStore.getState().transcript.modelChoices });
     expect(effortValues()).toBeNull();
-    expect(within(menu()).getByText("This model has no effort setting.")).toBeInTheDocument();
+    expect(within(openFlyout("effort")).getByText("This model has no effort setting.")).toBeInTheDocument();
+    expect(menu().querySelector('[data-cv-chat-flyout="effort"]')).toHaveTextContent("None");
     emit("chat-1", { type: "model", current: null, choices: useChatStore.getState().transcript.modelChoices });
     expect(effortValues()).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
   });

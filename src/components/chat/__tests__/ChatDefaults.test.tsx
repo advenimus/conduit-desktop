@@ -18,7 +18,7 @@ import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
 import { useSettingsStore } from "../../../stores/settingsStore";
 import { NO_CHAT_DEFAULTS, readChatDefaults } from "../../../lib/chatContext";
-import { checkedEffort, checkedModel, menu, openPicker, pickModel, pickerButton } from "./pickerKit";
+import { checkedEffort, checkedModel, menu, openPicker, pickEffort, pickModel, pickerButton } from "./pickerKit";
 
 const initial = useChatStore.getState();
 
@@ -133,24 +133,66 @@ describe("the model button from the keyboard", () => {
     expect(document.activeElement).toBe(menu().querySelector('[data-cv-chat-model-option="opus"]'));
   });
 
-  it("moves between effort levels with Left and Right", () => {
+  it("opens Effort beside the menu with Right, on the level in use, and goes back with Left", () => {
     render(<ChatView />);
-    openPicker();
-    const chip = (v: string) => menu().querySelector(`[data-cv-chat-effort-option="${v}"]`) as HTMLElement;
-    act(() => chip("medium").focus());
-    fireEvent.keyDown(chip("medium"), { key: "ArrowRight" });
-    expect(document.activeElement).toBe(chip("high"));
-    fireEvent.keyDown(chip("high"), { key: "ArrowLeft" });
-    fireEvent.keyDown(chip("medium"), { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(chip("low"));
+    pickEffort("medium");
+    const shown = openPicker();
+    const row = shown.querySelector<HTMLElement>('[data-cv-chat-flyout="effort"]')!;
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "ArrowRight" });
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    const level = (v: string) => document.querySelector(`[data-cv-chat-flyout-panel="effort"] [data-cv-chat-effort-option="${v}"]`);
+    expect(document.activeElement).toBe(level("medium"));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(level("high"));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.querySelector("[data-cv-chat-flyout-panel]")).toBeNull();
+    expect(document.activeElement).toBe(row);
+    expect(row).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("closes on Escape and puts the focus back in the message box", async () => {
+  it("opens a side menu with Enter and picks in it with Enter", async () => {
+    render(<ChatView />);
+    const row = openPicker().querySelector<HTMLElement>('[data-cv-chat-flyout="effort"]')!;
+    act(() => row.focus());
+    fireEvent.click(row, { detail: 0 });
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(document.activeElement).toHaveAttribute("data-cv-chat-effort-option", "max");
+    fireEvent.click(document.activeElement!, { detail: 0 });
+    expect(useChatStore.getState().transcript.effort).toBe("max");
+    await waitFor(() => expect(pickerButton()).toHaveAttribute("aria-expanded", "false"));
+  });
+
+  it("closes only the side menu on Escape, then the menu on a second Escape", async () => {
+    render(<ChatView />);
+    const row = openPicker().querySelector<HTMLElement>('[data-cv-chat-flyout="codex"]')!;
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "ArrowRight" });
+    expect(document.activeElement).toHaveAttribute("data-provider", "codex");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.querySelector("[data-cv-chat-flyout-panel]")).toBeNull();
+    expect(pickerButton()).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement).toBe(row);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(pickerButton()).toHaveAttribute("aria-expanded", "false"));
+  });
+
+  it("closes a side menu when the arrows move on in the menu", () => {
+    render(<ChatView />);
+    const row = openPicker().querySelector<HTMLElement>('[data-cv-chat-flyout="effort"]')!;
+    fireEvent.click(row, { detail: 1 });
+    expect(document.querySelector('[data-cv-chat-flyout-panel="effort"]')).not.toBeNull();
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "ArrowDown" });
+    expect(document.querySelector("[data-cv-chat-flyout-panel]")).toBeNull();
+  });
+
+  it("closes on Escape and puts the focus back on the model button", async () => {
     render(<ChatView />);
     openPicker();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => expect(pickerButton()).toHaveAttribute("aria-expanded", "false"));
-    await waitFor(() => expect(document.activeElement).toBe(box()));
+    await waitFor(() => expect(document.activeElement).toBe(pickerButton()));
     expect(checkedModel("claude")).toBe("");
   });
 

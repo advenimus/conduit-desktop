@@ -15,7 +15,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 import { inTranscript } from "./inTranscript";
-import { checkedModel, menu, modelRow, modelValues, openPicker, pickModel, pickerButton } from "./pickerKit";
+import { checkedModel, menu, modelRow, modelValues, openFlyout, openPicker, pickModel, pickerButton } from "./pickerKit";
 import ChatView from "../ChatView";
 import { savedTranscript, startChatAbout, useChatStore } from "../../../stores/chatStore";
 
@@ -127,7 +127,7 @@ describe("the provider in the model button", () => {
     await typeAndSend("Check the backups");
     emit("chat-1", { type: "user_message", text: "Check the backups" });
     emit("chat-1", { type: "turn_ended", outcome: "done" });
-    expect(within(openPicker()).getByText("Starts a new Codex chat with a summary of this one.")).toBeInTheDocument();
+    expect(within(openFlyout("codex")).getByText("Starts a new Codex chat with a summary of this one.")).toBeInTheDocument();
     pickModel("codex", "gpt-6.1-sol");
     expect(await screen.findByText("Summary of the Claude chat")).toBeInTheDocument();
     expect(useChatStore.getState()).toMatchObject({ chatId: null, transcript: { provider: "codex", model: "gpt-6.1-sol" } });
@@ -139,7 +139,7 @@ describe("the provider in the model button", () => {
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
     expect(modelRow("codex", "gpt-6-luna")).toBeDisabled();
-    expect(within(menu()).getByText("Wait for the reply to finish to switch to Codex.")).toBeInTheDocument();
+    expect(within(openFlyout("codex")).getByText("Wait for the reply to finish to switch to Codex.")).toBeInTheDocument();
   });
 
   it("names the sign-in of a started chat in the menu", async () => {
@@ -229,6 +229,46 @@ describe("the model of a Claude chat", () => {
     expect(checkedModel("claude")).toBe("default");
     pickModel("claude", "haiku");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_model", { chatId: "chat-1", model: "haiku" }));
+  });
+
+  it("lists Claude Code's current models in the menu and its older ones under More models", async () => {
+    render(<ChatView />);
+    await typeAndSend("hello");
+    emit("chat-1", { type: "user_message", text: "hello" });
+    emit("chat-1", {
+      type: "model",
+      current: "sonnet",
+      choices: [
+        { value: "default", label: "Default (recommended)", description: "Opus 5.5 · For complex work and everyday tasks" },
+        { value: "opus", label: "Opus 5.5", description: "For complex work and everyday tasks" },
+        { value: "fable", label: "Fable 5.2", description: "For your toughest challenges" },
+        { value: "sonnet", label: "Sonnet 5.5", description: "Most efficient for simpler tasks" },
+        { value: "haiku", label: "Haiku 5.5", description: "Fastest for quick answers" },
+        { value: "claude-fable-5-1", label: "Fable 5.1", description: "For your toughest challenges" },
+        { value: "claude-opus-4-8", label: "Opus 4.8", description: "For complex work and everyday tasks" },
+        { value: "claude-mythos-5-2", label: "Mythos 5.2" },
+      ],
+    });
+    const shown = openPicker();
+    expect([...shown.querySelectorAll("[data-cv-chat-model-option]")].map((r) => r.getAttribute("data-cv-chat-model-option"))).toEqual(["default", "opus", "fable", "sonnet", "haiku"]);
+    expect(within(modelRow("claude", "fable")).getByText("For your toughest challenges")).toBeInTheDocument();
+    expect(checkedModel("claude")).toBe("sonnet");
+    const more = openFlyout("more");
+    expect(screen.getByRole("menu", { name: "More models" })).toBe(more.querySelector("[role=menu]"));
+    expect([...more.querySelectorAll("[data-cv-chat-model-option]")].map((r) => r.textContent)).toEqual(["Fable 5.1", "Opus 4.8", "Mythos 5.2"]);
+
+    pickModel("claude", "claude-opus-4-8");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_model", { chatId: "chat-1", model: "claude-opus-4-8" }));
+    emit("chat-1", { type: "model", current: "claude-opus-4-8", choices: useChatStore.getState().transcript.modelChoices });
+    const reopened = openPicker();
+    expect(reopened.querySelector('[data-cv-chat-flyout="more"]')).toHaveTextContent("Opus 4.8");
+    await waitFor(() => expect(document.activeElement).toBe(reopened.querySelector('[data-cv-chat-flyout="more"]')));
+    expect(checkedModel("claude")).toBe("claude-opus-4-8");
+  });
+
+  it("has no More models row when every model is current", () => {
+    render(<ChatView />);
+    expect(openPicker().querySelector('[data-cv-chat-flyout="more"]')).toBeNull();
   });
 
   it("says why the model did not change", async () => {

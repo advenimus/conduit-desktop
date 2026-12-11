@@ -19,7 +19,8 @@ const menu = () => screen.getByRole("menu", { name: "Model and effort" });
 
 function pick(provider: string, selector: string) {
   fireEvent.click(button(provider));
-  fireEvent.click(menu().querySelector(selector)!);
+  if (selector.includes("effort")) fireEvent.click(menu().querySelector('[data-cv-chat-flyout="effort"]')!);
+  fireEvent.click(document.querySelector(selector)!);
 }
 
 describe("Settings > AI > New chats", () => {
