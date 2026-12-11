@@ -18,11 +18,6 @@ export function heldId(vault: Pick<PanelVault, "vaultId">): string | null {
   return vault.vaultId !== null && !isUnreportedId(vault.vaultId) ? vault.vaultId : null;
 }
 
-async function resetChats(): Promise<void> {
-  const { useAiStore } = await import("../../stores/aiStore");
-  useAiStore.getState().resetConversationState();
-}
-
 /** Locks the vault and stops it opening at start; false when the user stopped at the chat warning. */
 export async function closeVaultById(id: string, name: string): Promise<boolean> {
   if (!(await confirmVaultLock(id, name))) return false;
@@ -33,7 +28,6 @@ export async function closeVaultById(id: string, name: string): Promise<boolean>
     return false;
   }
   void useStartupVaultStore.getState().refresh();
-  await resetChats();
   return true;
 }
 
@@ -58,7 +52,6 @@ export async function removeSection(vault: PanelVault): Promise<boolean> {
   if (id !== null) await store.followLockedVaults();
   else await store.refreshPanelLists();
   void useStartupVaultStore.getState().refresh();
-  if (id !== null) await resetChats();
   return true;
 }
 

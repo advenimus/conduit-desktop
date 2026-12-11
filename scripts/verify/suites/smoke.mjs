@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { REPO } from '../lib/run-context.mjs';
-import { waitForToast } from '../lib/ui-forms.mjs';
 
 const VAULT_PASSWORD = 'verify-smoke-password-1';
 
@@ -67,18 +66,15 @@ async function ipcAndMcp(ctx) {
   await ctx.shot(device, 'after-ipc-edits');
 }
 
-async function removedDefaultAgent(ctx) {
+async function agentPanelSettings(ctx) {
   const { flows, ui } = ctx;
-  const device = await ctx.launchDevice('r', { settings: { default_engine: 'gemini' } });
+  const device = await ctx.launchDevice('r', { settings: { default_engine: 'gemini', engine_picker_completed: true, removed_agent_notice: 'Gemini CLI' } });
   await flows.enterLocalMode(device);
-  const notice = await waitForToast(device, 'Gemini CLI is no longer available', { timeoutMs: 20_000 });
-  ctx.check(notice.message?.includes('New agents open in Claude Code'), `the notice says new agents open in Claude Code: ${notice.message}`);
-  ctx.checkEqual(notice.actions, ['Open Settings'], 'the notice offers a way to Settings');
-  const saved = await ctx.waitFor(async () => {
-    const s = await ui.invoke(device, 'settings_get');
-    return s.removed_agent_notice === null ? s : null;
-  }, { timeoutMs: 10_000, label: 'the fallback saved after the notice' });
-  ctx.checkEqual(saved.default_engine, 'claude-code', 'the saved default agent is now Claude Code');
+  const saved = await ui.invoke(device, 'settings_get');
+  for (const key of ['default_engine', 'engine_picker_completed', 'removed_agent_notice']) {
+    ctx.check(!(key in saved), `the old agent panel setting ${key} is dropped on load`);
+  }
+  ctx.check(saved.analytics_opt_out === true, 'the other saved settings load as they were');
 }
 
 /** In the device's main process: the user's install paths start the stand-ins, and an Agent SDK chat replays a recording. */
@@ -135,7 +131,7 @@ export default {
   scenarios: [
     { id: 'two-devices', title: 'Free user creates a cloud-folder vault; a second device in local mode shows the hub', run: twoDevices },
     { id: 'ipc-and-mcp', title: 'Local-mode device: entry create/edit/delete over IPC, seen by an MCP client', run: ipcAndMcp },
-    { id: 'removed-default-agent', title: 'A saved default agent Conduit no longer hosts opens Claude Code, with a one-time notice', run: removedDefaultAgent },
+    { id: 'agent-panel-settings', title: 'Settings saved while the agent panel existed load without its keys', run: agentPanelSettings },
     { id: 'provider-stand-ins', title: 'A device launched with provider stand-ins runs them for every Claude and Codex start; an Agent SDK chat replays a recording', needsBackend: false, run: standInsInDevice },
   ],
 };

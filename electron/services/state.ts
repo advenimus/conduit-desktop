@@ -28,8 +28,8 @@ import { withMovedRecentVault } from '../ipc/recent-vaults.js';
 import { withStartupPathMoved } from '../ipc/startup-vault-core.js';
 import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
-import { EngineManager } from './ai/engines/engine-manager.js';
-import { appCodexChats, CodexEngine } from './ai/engines/codex-engine.js';
+import { McpServerPath } from './ai/mcp-server-path.js';
+import { appCodexChats } from './ai/codex/app-codex-chats.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { chatApprovals } from './chats/chat-approvals.js';
@@ -115,7 +115,7 @@ export class AppState {
   webManager: WebSessionManager;
   rdpManager: RdpSessionManager;
   vncManager: VncSessionManager;
-  engineManager: EngineManager;
+  mcpServerPath: McpServerPath;
   /** Native chats with the user's own Claude Code (and, later, Codex). */
   chatHost: ChatHost;
   /** Saves what each chat publishes; flushed before quit. */
@@ -217,7 +217,7 @@ export class AppState {
     this.webManager = new WebSessionManager(getMainWindow, createSessionHost(), (sessionId) => !agentDrives(sessionId));
     this.rdpManager = new RdpSessionManager(getMainWindow);
     this.vncManager = new VncSessionManager(getMainWindow);
-    this.engineManager = new EngineManager();
+    this.mcpServerPath = new McpServerPath();
     this.approvalQueue = new ApprovalQueue();
     this.authService = new AuthService();
     this.teamService = new TeamService(this.authService);
@@ -238,9 +238,7 @@ export class AppState {
       queue: this.approvalQueue,
     });
 
-    // Register engine adapters
-    const codexChats = appCodexChats(this.engineManager, chatToolApprovals);
-    this.engineManager.register(new CodexEngine(this.engineManager, codexChats));
+    const codexChats = appCodexChats(this.mcpServerPath, chatToolApprovals);
     const recorder = (this.chatRecorder = chatRecorder({
       store: () => appSavedChatsTap().store,
       ownerId: () => this.authService.getAuthState().user?.id ?? null,
@@ -248,7 +246,7 @@ export class AppState {
       now: () => Date.now(),
     }));
     const claudeChats = {
-      mcpServerPath: () => this.engineManager.getMcpServerPath(),
+      mcpServerPath: () => this.mcpServerPath.get(),
       dataDir: () => this.getDataDir(),
       approvals: chatToolApprovals,
     };
@@ -328,7 +326,7 @@ export class AppState {
         vnc: () => this.vncManager.list().length,
         web: () => this.webManager.listSessions().length,
         commands: () => this.commandExecutor.runningCount(),
-        agentJobs: () => this.engineManager.runningTurns() + this.chatHost.runningTurns() + this.terminalManager.countSessions().agents,
+        agentJobs: () => this.chatHost.runningTurns() + this.terminalManager.countSessions().agents,
         mcpJobs: () => this.mcpConnections.jobCount(),
       },
       busyRecords: () => [...this.mcpConnections.values()].map((r) => ({ vault: r.origin.vault, job: isJobRecord(r) })),

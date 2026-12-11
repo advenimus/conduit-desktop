@@ -119,8 +119,6 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
     if (!(await confirmVaultLock(activeVaultId, frontName))) return;
     await useVaultStore.getState().lockOneVault(activeVaultId);
     useEntryStore.setState({ entries: [], folders: [] });
-    const { useAiStore } = await import("../../stores/aiStore");
-    useAiStore.getState().resetConversationState();
   };
 
 

@@ -21,7 +21,6 @@ interface ShellLayout {
   railView: RailView;
   vaultWidth: number;
   viewportWidth: number;
-  rightPanelWidth: number;
 }
 
 interface ShellState extends ShellLayout {
@@ -35,14 +34,13 @@ interface ShellState extends ShellLayout {
   setVaultWidth: (width: number) => void;
   saveVaultWidth: () => void;
   setViewportWidth: (width: number) => void;
-  setRightPanelWidth: (width: number) => void;
   setMenuOpen: (open: boolean) => void;
 }
 
 /** Chats and vaults share one switchable rail once both beside the sessions would leave them under 480px. */
 export function selectFolded(s: ShellLayout): boolean {
   if (!s.chatsOpen || !s.vaultsOpen) return false;
-  return s.viewportWidth < CHATS_PANE_WIDTH + s.vaultWidth + s.rightPanelWidth + MIN_CONTENT_WIDTH;
+  return s.viewportWidth < CHATS_PANE_WIDTH + s.vaultWidth + MIN_CONTENT_WIDTH;
 }
 
 export function selectLeftPane(s: ShellLayout): "chats" | "rail" | null {
@@ -58,15 +56,6 @@ export function selectVaultsVisible(s: ShellLayout): boolean {
 export function selectSideWidths(s: ShellLayout): { left: number; right: number } {
   if (selectFolded(s)) return { left: s.vaultWidth, right: 0 };
   return { left: s.chatsOpen ? CHATS_PANE_WIDTH : 0, right: s.vaultsOpen ? s.vaultWidth : 0 };
-}
-
-function spareWidth(s: ShellLayout): number {
-  const { left, right } = selectSideWidths(s);
-  return s.viewportWidth - left - right - s.rightPanelWidth - MIN_CONTENT_WIDTH;
-}
-
-export function maxRightPanelWidth(s: ShellLayout, cap: number): number {
-  return Math.min(cap, s.rightPanelWidth + spareWidth(s));
 }
 
 function clampWidth(width: number, max = VAULT_PANEL_MAX_WIDTH): number {
@@ -101,7 +90,6 @@ function initialLayout(): ShellLayout {
     railView: readStorage(STORAGE_KEY_RAIL_VIEW) === "vaults" ? "vaults" : "chats",
     vaultWidth: loadWidth(),
     viewportWidth: window.innerWidth,
-    rightPanelWidth: 0,
   };
 }
 
@@ -128,7 +116,7 @@ export const useShellStore = create<ShellState>((set, get) => {
     setVaultWidth: (width) => {
       const s = get();
       const besideChats = !selectFolded(s) && s.chatsOpen ? CHATS_PANE_WIDTH : 0;
-      const room = s.viewportWidth - besideChats - s.rightPanelWidth - MIN_CONTENT_WIDTH;
+      const room = s.viewportWidth - besideChats - MIN_CONTENT_WIDTH;
       const vaultWidth = clampWidth(width, Math.min(VAULT_PANEL_MAX_WIDTH, room));
       if (vaultWidth !== s.vaultWidth) set({ vaultWidth });
     },
@@ -137,14 +125,6 @@ export const useShellStore = create<ShellState>((set, get) => {
 
     setViewportWidth: (viewportWidth) => {
       if (get().viewportWidth !== viewportWidth) set({ viewportWidth });
-    },
-
-    setRightPanelWidth: (rightPanelWidth) => {
-      const before = get();
-      if (before.rightPanelWidth === rightPanelWidth) return;
-      // The AI panel is what takes the room, so the vault tree in use stays in front on the rail.
-      const foldedByPanel = !selectFolded(before) && selectFolded({ ...before, rightPanelWidth });
-      set({ rightPanelWidth, ...(foldedByPanel ? { railView: "vaults" as const } : {}) });
     },
 
     setMenuOpen: (menuOpen) => set({ menuOpen }),

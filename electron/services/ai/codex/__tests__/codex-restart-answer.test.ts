@@ -2,7 +2,7 @@
 // A Codex chat's tool approval reads the answers given after a restart, as a Claude chat's does: the
 // call Codex makes again after Continue runs on the answer, with no second question.
 import { afterEach, describe, expect, it } from 'vitest';
-import { codexToolApproval } from '../codex-engine.js';
+import { codexToolApproval } from '../app-codex-chats.js';
 import { ApprovalQueue } from '../../../approval-queue.js';
 import { chatApprovals } from '../../../chats/chat-approvals.js';
 import { restartAnswers } from '../../../chats/restart-answers.js';

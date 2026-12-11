@@ -107,7 +107,7 @@ export interface BusySources {
   readonly vnc: () => number;
   readonly web: () => number;
   readonly commands: () => number;
-  /** Running CLI agent sessions (EngineManager). */
+  /** Running chat replies and agent terminals. */
   readonly agentJobs: () => number;
   /** Connections opened by MCP tools (AppState.mcpConnections). */
   readonly mcpJobs: () => number;

@@ -31,5 +31,5 @@
 
 /* The three top rows read as one bar; layered, so the team vault header keeps its own color. */
 @layer components {
-  [data-cv-pane-header], [data-cv-ai-header] { background-color: var(--c-tabstrip); box-shadow: inset 0 -1px 0 var(--c-divider); }
+  [data-cv-pane-header] { background-color: var(--c-tabstrip); box-shadow: inset 0 -1px 0 var(--c-divider); }
 }

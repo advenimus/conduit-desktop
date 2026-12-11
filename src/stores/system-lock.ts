@@ -8,7 +8,6 @@ import { useVaultStore } from "./vaultStore";
 import { useSessionStore } from "./sessionStore";
 import { useEntryStore } from "./entryStore";
 import { useLayoutStore } from "./layoutStore";
-import { useAiStore } from "./aiStore";
 
 export const LOCKED_BY_SYSTEM_EVENT = "vault-locked-by-system";
 
@@ -26,5 +25,4 @@ export async function followSystemLock(payload: unknown): Promise<void> {
   useEntryStore.getState().clearSelection();
   useEntryStore.setState({ entries: [], folders: [] });
   useLayoutStore.getState().resetLayout();
-  useAiStore.getState().resetConversationState();
 }

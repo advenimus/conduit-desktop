@@ -59,7 +59,6 @@ export function seededSettings(existing, overrides) {
   return {
     onboarding_completed: true,
     last_seen_whats_new_version: APP_VERSION,
-    engine_picker_completed: true,
     analytics_opt_out: true,
     external_agents_notice_seen: true,
     allow_external_agents: true,

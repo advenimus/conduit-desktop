@@ -165,7 +165,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Articles not verified in 90 days are marked as not checked
 
 ### Notes migration
-- Notes that look like a knowledge base (400+ characters, Markdown headings, or 3+ numbered steps) on an asset with no articles get a banner: Ask the agent (copies a prompt and opens the agent panel), Split by headings (local, no AI: one article per `##` section, notes kept), or Dismiss
+- Notes that look like a knowledge base (400+ characters, Markdown headings, or 3+ numbered steps) on an asset with no articles get a banner: Ask the agent (copies a prompt and opens a new chat in the Chat tab), Split by headings (local, no AI: one article per `##` section, notes kept), or Dismiss
 - Agents see the same suggestion in `entry_info` and offer it once
 
 ---
@@ -377,7 +377,7 @@ Full design: `docs/MULTI_DEVICE_SYNC.md`. Code: `electron/services/sync/` (merge
 - **Open on another device**: the unlock shows which device has it and offers "Use here instead"
 - **Soft lock when displaced**: the other device shows "Opened on iPhone. Saving your last changes..." while it saves and publishes, then locks the vault. Its open terminals, RDP, VNC, web sessions and running commands keep running. MCP vault calls get a locked error with reason `open_elsewhere`
   - The notice names the device that took over, also on its first take-over (the name is asked from the server when this device has not seen that device yet), and says what keeps running ("Your 1 open connection and 1 AI task are still running.")
-  - Busy counts shown to other devices: open connections, and AI tasks only while they run (a chat turn in progress, or an agent terminal that had input and then input or output in the last 2 minutes). An idle agent panel is not a running task
+  - Busy counts shown to other devices: open connections, and AI tasks only while they run (a chat turn in progress, or an agent terminal that had input and then input or output in the last 2 minutes). An idle terminal chat is not a running task
 - **Offline never locks anyone out**: without a server answer the app uses the last confirmed limit; a cached Pro plan is honored for up to 7 days offline
 - **Plan downgrade**: extra devices are displaced, keeping busy devices first, then the most recently active
 - **Session conflict on reconnect**: a dialog with a 60 s countdown; with no answer this device soft-locks. If the server cannot be reached, the device keeps working
@@ -465,14 +465,12 @@ Whole-file encrypted backups to the server's `vaults` storage bucket. This is a 
 
 ## AI & Chat
 
-Conduit ships with a unified engine architecture that hosts external CLI
-agents as native terminals and exposes all Conduit capabilities to those
-agents via an MCP server. There is no built-in Conduit AI model. Users
+Conduit hosts Claude Code and Codex as chats in the Chat tab, or as terminal chats that run the
+program itself, and exposes all Conduit capabilities to them via an MCP server. There is no built-in Conduit AI model. Users
 bring their own agent subscription.
 
 ### Engine Architecture
-- CLI engines: **Claude Code** and **Codex**, each running under the user's own subscription. Terminal agents Conduit hosted before are no longer offered: a user whose saved default engine was one of them gets Claude Code instead and sees a one-time notice naming the removed agent, with a button to Settings > AI to pick Codex
-- Engine selector in the chat panel header and Settings → AI with brand icons
+- CLI engines: **Claude Code** and **Codex**, each running under the user's own subscription.
 - Claude Agent SDK integration: async generator streaming with rich structured output
 - Codex chats: one `codex app-server` (JSON-RPC over its stdio) serves every open Codex chat, so several chats stream replies at the same time; it starts with the first Codex chat and stops when the last one closes. Each chat:
   - runs in Conduit's own empty folder (`codex-chat` in the data folder); Conduit writes no project config for it, in that folder or in the user's projects
@@ -482,24 +480,15 @@ bring their own agent subscription.
   - says no to every request Codex makes to change files, run commands or get more access, granting nothing and never an "always" choice, and tells the user in the chat; any other request Codex sends gets an error, so the chat never waits on an answer that never comes
   - asks Conduit before every call of Conduit's tools: each tool is set to ask (`approval_mode = "prompt"`) whatever its class, and the chat's approval mode, its "This asset" answers or the user decide in Conduit, as for a Claude chat. Codex gets accept or decline only, never a choice it would remember. A question waits with no time limit and costs no model requests; it goes away when Codex stops waiting (the reply was stopped), when the turn ends, when the chat closes or when its app-server stops, and nothing runs. The chat's session token is the chat's in the main process, so its requests are checked there like a Claude chat's (vault reach first, then the pass the answer opened, the mode or a "This asset" answer), and sessions it opens belong to the chat. Deny's note is kept with the chat but does not reach Codex, which is told only that the user said no
   - shows a plain "Sign in by running `codex login`" message when a reply fails on the sign-in
-- Rich message blocks: text (markdown), tool calls, file edits, file creates, shell commands, approval requests
 - The providers are labelled **Claude** and **Codex** on screen. Nothing from either ships inside Conduit: the packaged app leaves out the Agent SDK's own Claude Code packages, and every chat runs the user's own install
 - Install check (Settings, AI, "Providers on this computer"): for each provider, where its program is (PATH first, then the folders the installers use, so an app opened from Finder still finds `~/.local/bin/claude`) and its version against the tested one; "Check sign-in" also asks how it is signed in: "Claude subscription", "Anthropic API key", "ChatGPT plan", "OpenAI API key", "Cloud provider account", or "Not signed in", with plain help to install, update or sign in. Claude is asked with `claude auth status --json` and Codex with `account/read`; the email, organisation and user id they also report are never kept or shown. Conduit never shows a provider login screen
 - Supported versions: Claude Code from its stable channel's version (2.1.332) up to the one the provider stand-ins were recorded with (2.1.335), and Codex 0.173.0. On an older version no chat starts, and the message names the version needed and how to update. On a version newer than the recorded one the chat starts with a quiet note, once per version. A chat whose first message could not start it is not kept: the pane goes back to a new chat with the reason shown
 - The programs run with an environment Conduit builds from a short list (home, user, PATH, temp folder, locale, the program's own config folder, proxy settings), so a stray `ANTHROPIC_API_KEY` or other key or token in Conduit's environment never beats the user's own sign-in
 - Your own API key: Conduit never asks for, stores, shows or passes on a provider key. To use one, sign the program itself in with it (`claude auth login --console` for Claude Code; `printenv OPENAI_API_KEY | codex login --with-api-key` for Codex), and the program keeps it. Settings, AI gives that one-line help under each provider not already on a key, and "Check sign-in" then shows "Anthropic API key" or "OpenAI API key"
 - A chat shows the sign-in method its start-up reported ("Signed in with Claude subscription"), read from the account and the login end date, not from the API key source alone
-- Claude chats run in the Chat tab (see Native Chats below); the older engine chat path no longer starts Claude
+- Claude chats run in the Chat tab (see Native Chats below)
 - Approval flow for agent operations (approve/deny inline in chat)
-- Default engine setting (persisted in settings, applied on startup)
 - Default working directory for agent sessions
-- Slash commands: `/model`, `/clear`, `/cost`, `/help` with autocomplete popup
-- Per-session token usage tracking (input + output tokens)
-- System messages for command feedback (distinct styling from agent responses)
-- Edit/retry for engine messages (edit user messages or regenerate assistant responses)
-  - Claude Code: clears SDK session context and resends from edit point
-  - Codex: the edited or retried message is sent as a new message in the same Codex thread; nothing is rolled back, so the earlier turns stay in Codex's context
-- Conversation history is owned by the underlying CLI (Claude Code / Codex) — the desktop app no longer maintains its own duplicate history layer
 
 ### Native Chats (Beta)
 - The Chat tab, always the first tab in the middle pane, holds a chat with Claude or Codex, picked in the empty chat or from the provider list in the header of a new chat. The first message starts the chat; the reply streams into the pane as it comes, and a header shows the provider (a fixed label once the chat has started, with "Start a new chat to use Codex" (or Claude) as its tooltip), whether it is running, and the sign-in method when the provider reports it. Claude and Codex chats show the same way: both report the same chat events (`electron/services/chats/chat-events.ts`) through one chat host
@@ -586,14 +575,12 @@ bring their own agent subscription.
 - Pushes to a paired phone, through the server: "Your agent needs you" when a question starts waiting, "Your agent replied" when a turn ends after a message the phone sent, "Your agent is done" when a scheduled run's turn ends. Only these three texts are ever shown; a push names no host, chat or work, only ids. Once a question is answered anywhere its notification is replaced quietly (or taken away where the phone's build may filter). The phone picks which of the three it wants (Settings, Chat notifications). Press and hold on a question's notification fetches it afresh from its computer, through the relay with a credential for that one pairing (never the account's session), and shows it, or "Already answered". Under it a normal question offers Allow once, Deny and Open chat (the phone unlocks first for Once and Deny, and the app answers on its own link), an always-ask question only Open chat; a tap opens its chat (`docs/REMOTE_LINK.md`, Pushes to the phone)
 
 ### CLI Agent Terminals
-- CLI agents always launch as native terminals (the rich chat interface and its toggle have been retired)
-- Up to 3 agents at once: the panel's + stacks a new agent pane (disabled at 3), panes split the height with draggable dividers, and with more than one open each pane has a header whose engine name switches that pane's engine (so Claude Code and Codex can run side by side; a switch restarts only that pane) and an X that ends its terminal. The top header's engine switcher and model button show only with one agent; with several it keeps just the +. New panes start with the focused pane's engine
 - Launch: the user's own `claude` or `codex` as the install check finds it, run as a terminal chat (see Terminal Chats)
 - Working directory: explicit cwd, then Settings default, then `{userData}/conduit[-dev]/agent/{engine}/`
 - Configurable terminal font size
 - Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code and Codex read as a new line)
 - Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) open in the default app, with folders opening in Finder or Explorer. Scripts and apps (`.app`, `.sh`, `.command`, `.exe` and similar) are revealed in the file manager instead of run. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
-- Cmd/Ctrl + and - change the font size of just the focused agent pane (8 to 32 pt) and Cmd/Ctrl+0 returns it to the Agent terminal font size setting (Settings, AI); the size survives an engine switch in that pane. With focus outside the agent panes the keys zoom the whole app as before (dev builds only, the zoom items live in the dev View menu)
+- Cmd/Ctrl + and - and Cmd/Ctrl+0 zoom the whole app, in dev builds only (the zoom items live in the dev View menu); the agent terminal's own size is the Agent terminal font size setting (Settings, AI)
 - MCP tool access: the agent connects to Conduit via the MCP server. Settings > AI includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
 - Managed agent directories get a project MCP config pointing at the running build's socket: `.mcp.json` for both Claude Code and Codex, plus `.codex/config.toml` for Codex (Codex loads it once the folder is trusted, and it overrides any global `conduit` entry)
 
@@ -870,7 +857,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Terminal, SSH, RDP, VNC and Web pages; Terminal holds the default shell (bash, zsh, fish, etc.)
 
 ### AI
-- Default AI engine for CLI agent terminals (Claude Code or Codex, each marked installed or not) and their default working directory
+- Default working directory for terminal chats
 - **Allow external agents** and the **External agent approval mode** (see MCP Server, Safety & Controls)
 - **Delete old chats** after a set time, and saved screenshots: kept encrypted on this computer for 30 days, can show anything that was on screen including secrets, with "Delete screenshots now" (see Native Chats)
 - MCP Server Setup and the agent terminal font size
@@ -929,12 +916,11 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Window Layout
 - **Three panes**: chats on the left, the open sessions and their tabs in the middle, vaults on the right. An account with no chats sees "No chats yet" in the chat list
-- **Agent terminal**: the robot button at the end of the tab strip is named "Agent terminal" (tooltip "Run Claude Code or Codex in a terminal"). It runs the real program in a pane; chats with approvals are the Chat tab
-- **Narrow windows**: when chats, vaults and the AI panel beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. When opening the agent terminal causes the fold, the rail shows Vaults first. They unfold again when the window grows
+- **Narrow windows**: when chats and vaults beside the sessions would leave them less than 480px, chats and vaults fold into one rail on the left with a Chats / Vaults switch at its top. They unfold again when the window grows
 - **Hide and show**: Hide chats and Hide vaults sit in each pane's header, and the rail's own button hides both. Show chats then sits at the start of the first tab bar and Show vaults at the end. Cmd+B / Ctrl+B shows or hides vaults (in the rail it first switches to vaults)
 - **Vault panel width**: drag the vault panel's edge (or the rail's) wider or narrower, from 240px up to 560px, never squeezing the sessions below 480px
   - The width, which panes are open and the rail's choice are remembered across restarts
-- **Room for sessions**: dragging the AI panel wider also stops at the 480px limit. Web sessions stay live beside the panes; RDP, VNC and terminals resize to fit
+- **Room for sessions**: web sessions stay live beside the panes; RDP, VNC and terminals resize to fit
 - **Title bar (macOS)**: every pane's header is part of the window's title bar, and the leftmost one makes room for the window buttons
 
 ### Vaults Panel
@@ -952,7 +938,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - The vault menu (open a vault file, create a vault, team vaults, lock the vault in front) opens from the folder button in the header
 - A Trusted badge or an "Agents ask first" button sits beside each open personal vault's name, and beside a team vault's when its team allows agent trust (see Trusted Vaults)
 - When the personal vault in front unlocks by itself at start on this computer, its padlock says so on hover ("Unlocks automatically on this computer")
-- **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars and the AI panel header, on the same bar color; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault menu shares the popup menu look (24px rows, 8px-radius panel)
+- **Look**: the header row reads "Vaults", is 38px, level with the pane tab bars, on the same bar color; 22px tree rows with neutral gray selection; favorite stars in their own yellow; the vault menu shares the popup menu look (24px rows, 8px-radius panel)
 
 ### Tab Bar
 - Multi-session tabs
@@ -976,7 +962,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Pane auto-collapse**: Closing the last tab in a pane collapses it, promoting the sibling to fill the space
 - **Resize handles**: Draggable dividers between panes with hover-highlight feedback
 - **Restore to full screen**: Closing all split panes returns to single-pane layout
-- **Focused pane tracking**: Click inside a pane to set focus; the focused pane's tab bar holds the AI panel toggle
+- **Focused pane tracking**: Click inside a pane to set focus
 - **Session preservation**: Terminal and command sessions (xterm.js instances) preserved across split/collapse via global registries — no loss of scrollback or history
 - **RDP resize**: Immediate CSS scaling on split, followed by debounced native RDPEDISP resize with HiDPI/Retina support
 - **Terminal resize**: FitAddon recomputes rows/cols on container resize; backend notified via `terminal_resize`. A terminal in a hidden tab is never refitted, so its shell keeps its size while the tab is in the back
@@ -990,7 +976,6 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Cmd+Shift+N / Ctrl+Shift+N: New folder
 - Cmd+N / Ctrl+N: Quick Connect
 - Cmd+T / Ctrl+T: New local terminal
-- Cmd+Shift+A / Ctrl+Shift+A: New AI agent tab
 - Cmd+O / Ctrl+O: Open vault
 - Cmd+Shift+L / Ctrl+Shift+L: Lock every open vault
 - Cmd+Shift+H / Ctrl+Shift+H: Home
