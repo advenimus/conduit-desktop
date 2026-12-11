@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const LIST = '[data-cv-chat-list]';
-const PLAN_LINE = 'Scheduled chats run on Pro and Team. They are kept and run again when you upgrade.';
+const PLAN_LINE = 'Scheduled chats run on Pro and Team. They are kept and run again on those plans.';
 const PLAN_MESSAGE = 'Scheduled chats run on the Pro and Team plans. Upgrade to run this one.';
 
 async function passRunTime(device, due) {
@@ -49,7 +49,7 @@ async function checkRefused(ctx, device, label) {
 
 /**
  * A Free account creates a scheduled chat. The run time passes: no run starts, the Scheduled group
- * says scheduled chats run on Pro and Team with Upgrade, and Run now is refused. A Team account's
+ * says scheduled chats run on Pro and Team with See plans, and Run now is refused. A Team account's
  * scheduled chat runs at its time.
  */
 export async function freePlanNoRuns(ctx) {
@@ -65,13 +65,13 @@ export async function freePlanNoRuns(ctx) {
   await showScheduled(ctx, device);
   await ctx.ui.waitFor(async () => (await scheduledText(device)).includes(PLAN_LINE), { label: 'the plan line in the Scheduled group' });
   const text = await scheduledText(device);
-  ctx.check(text.includes('Runs on Pro and Team') && text.includes('Upgrade'), `the row says it runs on Pro and Team, with Upgrade: ${text.slice(0, 300)}`);
+  ctx.check(text.includes('Runs on Pro and Team') && text.includes('See plans'), `the row says it runs on Pro and Team, with See plans: ${text.slice(0, 300)}`);
   await ctx.shot(device, 'free-plan-run-refused');
   const runNow = await ctx.ui.invokeResult(device, 'scheduled_run_now', { id: scheduled.id });
   ctx.check(!runNow.ok && String(runNow.error).includes(PLAN_MESSAGE), `Run now is refused on Free: ${JSON.stringify(runNow).slice(0, 200)}`);
   await sleepGap(device, HOUR);
   ctx.checkEqual(await runs(ctx, device), [], 'an hour later still no run');
-  ctx.step('on Free the run time passed: no run, the Scheduled group says Pro and Team with Upgrade, Run now refused');
+  ctx.step('on Free the run time passed: no run, the Scheduled group says Pro and Team with See plans, Run now refused');
 
   const teamStandIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
   const team = await ctx.createUser('team');

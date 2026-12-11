@@ -67,6 +67,18 @@ describe("Settings > Sync hooks (B4, B7, B36, B37)", () => {
     expect(cv.pickAll(root(), S.syncPaused)).toHaveLength(0);
   });
 
+  it("puts one See plans link in the plan note when a vault can be open on one device only", () => {
+    render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
+    expect(cv.pickAll(root(), S.syncPlan)[0]?.querySelectorAll("[data-cv-see-plans]")).toHaveLength(1);
+  });
+
+  it("shows no See plans link when the plan opens a vault on any number of devices", () => {
+    sync.state = { ...(syncState(false) as object), deviceLimit: { limit: -1, source: "server" } };
+    render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
+    expect(cv.pickAll(root(), S.syncPlan)[0]?.textContent).toMatch(/any number of devices/);
+    expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
+  });
+
   it("a team vault, or no vault, gets only the plan section", () => {
     const { rerender } = render(<div data-cv-settings=""><SyncTab vault={{ ...NORTHWIND, kind: "team", path: null }} /></div>);
     expect([...root().querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Multi-device sync"]);

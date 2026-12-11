@@ -1,6 +1,7 @@
 import { DeviceMobileIcon } from "../../../lib/icons";
 import { useAiStore } from "../../../stores/aiStore";
 import { SectionHeader } from "../../ui";
+import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT } from "../settings-styles";
 
 /** Apple logo SVG. */
@@ -75,6 +76,12 @@ export default function MobileTab() {
           <AppleIcon size={16} className="mt-0.5 shrink-0 text-ink-muted" />
           <p className={`leading-relaxed ${HINT}`}>
             Keep your vault file in iCloud Drive, OneDrive, or Dropbox to use it on all your devices. Conduit merges the changes from each one.{oneDeviceAtATime && " On the Free plan a vault can be open on one device at a time."}
+            {oneDeviceAtATime && (
+              <>
+                {" "}
+                <SeePlansLink />
+              </>
+            )}
           </p>
         </div>
       </div>

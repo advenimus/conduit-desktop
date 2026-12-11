@@ -2,10 +2,9 @@ import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore, type TeamVaultSummary } from "../../stores/teamStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useEntryStore } from "../../stores/entryStore";
-import { invoke } from "../../lib/electron";
 import type { ComponentPropsWithRef, ReactNode, RefObject } from "react";
 import {
-  CheckIcon, ChevronRightIcon, FolderOpenIcon, LockIcon, LockOpenIcon, NetworkIcon, PlusIcon, UsersIcon
+  CheckIcon, FolderOpenIcon, LockIcon, LockOpenIcon, NetworkIcon, PlusIcon, UsersIcon
 } from "../../lib/icons";
 import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
@@ -15,6 +14,7 @@ import { openVaultFile } from "./open-vault-file";
 import { openTeamVault } from "./open-team-vault";
 import { confirmVaultLock } from "../../stores/lockWarningStore";
 import { Menu, MenuHeader, MenuSeparator, Popover, cx } from "../ui";
+import SeePlansLink from "../upgrade/SeePlansLink";
 
 interface VaultMenuRowProps extends ComponentPropsWithRef<"button"> {
   /** The 16px leading slot: the current vault's check, or the row's icon. Empty keeps the names aligned. */
@@ -236,16 +236,9 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
               )}
             </>
           ) : (
-            <VaultMenuRow
-              lead={<UsersIcon size={16} />}
-              onClick={() => {
-                onClose();
-                invoke('auth_open_account');
-              }}
-            >
-              <span className="min-w-0 flex-1 truncate text-label">Upgrade to Team for shared vaults</span>
-              <ChevronRightIcon size={12} className="text-ink-faint flex-shrink-0" />
-            </VaultMenuRow>
+            <div data-cv-team-vaults-plan="" className="px-3 py-1.5 text-label text-ink-muted">
+              Shared team vaults are part of Team. <SeePlansLink />
+            </div>
           )}
         </>
       )}

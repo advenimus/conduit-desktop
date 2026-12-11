@@ -118,20 +118,20 @@ describe("TakeoverDialog", () => {
     alsoLockDeviceName: null,
   };
 
-  it("words the holder, the busy sessions and the Free rule, with Upgrade", () => {
+  it("words the holder, the busy sessions and the Free rule, with See plans", () => {
     const onUseHere = vi.fn();
     render(<TakeoverDialog payload={payload} busy={false} onUseHere={onUseHere} onCancel={vi.fn()} />);
     expect(screen.getByText("This vault is open on Chris's MacBook.")).toBeInTheDocument();
     expect(screen.getByText(/has 3 open connections and an AI task running/)).toBeInTheDocument();
     expect(screen.getByText(/iCloud Drive/)).toBeInTheDocument();
-    expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See plans" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("Use here instead"));
     expect(onUseHere).toHaveBeenCalled();
   });
 
-  it("hides the Free wording and Upgrade on unlimited plans", () => {
+  it("hides the Free wording and See plans on unlimited plans", () => {
     render(<TakeoverDialog payload={{ ...payload, limit: 3 }} busy={false} onUseHere={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.queryByText("Upgrade to Pro")).toBeNull();
+    expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
     expect(screen.queryByText(/On the Free plan/)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Pair = { hook: string };
@@ -217,6 +217,7 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     expect(section).toHaveAttribute("data-cv-cloud-backup-section");
     expect(cv.pickOne(scope(), S.cloudBackupBadge)?.textContent).toBe("Pro and Team");
     expect(section.textContent).toContain("Cloud backup is part of Pro and Team. It is encrypted before upload.");
+    expect(within(section as HTMLElement).getAllByRole("button", { name: "See plans" })).toHaveLength(1);
     const toggle = cv.pickOne(cv.pickClosest(label, scope(), S.toggleRow), S.toggle) as HTMLButtonElement;
     expect(toggle.disabled).toBe(true);
     expect(clickToggleInPage({ root: ROOT, label: "Cloud Backup" }, { ...cv, S })).toBe("disabled");
@@ -228,6 +229,7 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     vault.state = vaultState(false, true);
     renderTab();
     expect(cv.pickOne(scope(), S.cloudBackupBadge)).toBeNull();
+    expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
     expect(screen.getByRole("button", { name: "Back Up Now" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete Cloud Backup" })).toBeInTheDocument();
   });

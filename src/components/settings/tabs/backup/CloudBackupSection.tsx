@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useVaultStore } from "../../../../stores/vaultStore";
 import type { CloudBackupNotice, CloudSyncState } from "../../../../stores/vaultStore";
-import { invoke } from "../../../../lib/electron";
 import { cloudBackupNoticeText } from "./cloud-backup-notice";
 import { CloudIcon, CloudOffIcon } from "../../../../lib/icons";
 import { toast } from "../../../common/Toast";
@@ -9,6 +8,7 @@ import BackupHistoryPanel from "../../../vault/BackupHistoryPanel";
 import { Button } from "../../../ui";
 import { planNote } from "../../../../lib/planCopy";
 import PlanBadge from "../../PlanBadge";
+import SeePlansLink from "../../../upgrade/SeePlansLink";
 import { HINT } from "../../settings-styles";
 import { BackupToggleRow } from "./BackupToggleRow";
 import { errorText } from "../../../../lib/errorText";
@@ -21,23 +21,12 @@ function statusText(state: CloudSyncState): string {
   return "No cloud backup yet";
 }
 
-function openPricing(): void {
-  invoke("auth_open_pricing").catch((err) => {
-    console.error("[backup] Failed to open pricing:", err);
-    toast.error("Could not open the pricing page");
-  });
-}
-
 /** S16, S17, S24: why the server refused the last upload. */
 function NoticeLine({ notice }: { notice: CloudBackupNotice }) {
   return (
     <div data-cv-cloud-backup-notice={notice.kind} className="flex items-center gap-2">
       <p className="text-label text-warning">{cloudBackupNoticeText(notice)}</p>
-      {notice.kind === "plan" && (
-        <Button size="sm" onClick={openPricing}>
-          Upgrade
-        </Button>
-      )}
+      {notice.kind === "plan" && <SeePlansLink />}
     </div>
   );
 }
@@ -139,6 +128,12 @@ export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBac
         {allowed
           ? "Your vault is encrypted before upload. Only you can read it. To use a vault on several devices, keep it in a synced folder."
           : `${planNote("Cloud backup")} It is encrypted before upload.`}
+        {!allowed && notice?.kind !== "plan" && (
+          <>
+            {" "}
+            <SeePlansLink />
+          </>
+        )}
       </p>
     </div>
   );

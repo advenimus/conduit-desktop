@@ -150,20 +150,20 @@ describe("scheduled chats in the chat list", () => {
     expect(toast.warning).toHaveBeenCalledTimes(3);
   });
 
-  it("a run waiting on the plan says it runs on Pro and Team, offers Upgrade, and raises no unlock notice", async () => {
+  it("a run waiting on the plan says it runs on Pro and Team, offers See plans, and raises no unlock notice", async () => {
     list = [scheduled({ waiting: { on: "plan" } })];
     const group = await shownScheduled();
     const row = within(group).getByText("Backup check").closest("[data-cv-scheduled-chat]")!;
     expect(row.textContent).toContain("Runs on Pro and Team");
-    expect(within(group).getByText("Scheduled chats run on Pro and Team. They are kept and run again when you upgrade.")).toBeTruthy();
-    fireEvent.click(within(group).getByRole("button", { name: "Upgrade" }));
+    expect(within(group).getByText("Scheduled chats run on Pro and Team. They are kept and run again on those plans.")).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "See plans" }));
     await waitFor(() => expect(calls("auth_open_pricing")).toHaveLength(1));
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
-  it("offers no Upgrade while no run waits on the plan", async () => {
+  it("offers no See plans while no run waits on the plan", async () => {
     const group = await shownScheduled();
-    expect(within(group).queryByRole("button", { name: "Upgrade" })).toBeNull();
+    expect(within(group).queryByRole("button", { name: "See plans" })).toBeNull();
   });
 
   it("says when a scheduled chat is paused, or what a due run waits for", async () => {

@@ -11,6 +11,7 @@ import type { ScheduledChat, ScheduledChatForm } from "../../stores/scheduledCha
 import { useAiStore } from "../../stores/aiStore";
 import { planNote } from "../../lib/planCopy";
 import PlanBadge from "../settings/PlanBadge";
+import SeePlansLink from "../upgrade/SeePlansLink";
 
 const NAME_MAX = 80;
 const HOURS_MAX = 24;
@@ -261,6 +262,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
           <div data-cv-scheduled-dialog-plan="" className="flex items-center gap-2">
             <PlanBadge />
             <p className="text-label text-ink-muted">{planNote("Running scheduled chats")} You can set one up now; it is kept.</p>
+            <SeePlansLink />
           </div>
         )}
         <FormField label="Name" required error={problems.name}>

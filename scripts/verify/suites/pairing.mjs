@@ -293,7 +293,7 @@ export default {
     },
     {
       id: 'free-plan-cannot-pair',
-      title: 'Pairing is refused on the Free plan, with plain words and no buy link',
+      title: 'Pairing is refused on the Free plan, with plain words, one See plans link and no price',
       needsBackend: true,
       run: freePlanCannotPair,
     },
