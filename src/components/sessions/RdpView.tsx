@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { isTypingInField } from "../../lib/typingFocus";
 import { invoke, listen, type UnlistenFn } from "../../lib/electron";
 import { useRemoteClipboard, type ClipboardFileInfo, type ClipboardFileProgress } from "../../hooks/useRemoteClipboard";
 import { useSessionStore, type ConnectionStatus } from "../../stores/sessionStore";
@@ -815,7 +816,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
 
   // Re-focus when tab becomes active
   useEffect(() => {
-    if (isActive) {
+    if (isActive && !isTypingInField()) {
       containerRef.current?.focus();
     }
   }, [isActive]);

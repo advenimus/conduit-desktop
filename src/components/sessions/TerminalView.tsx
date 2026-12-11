@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { isTypingInField } from "../../lib/typingFocus";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -242,12 +243,7 @@ export default function TerminalView({
       // Defer to next frame so the container has its correct dimensions
       requestAnimationFrame(() => {
         displayRef.current?.refresh();
-        // Only focus terminal if no input/textarea currently has focus (prevents stealing from a chat's input)
-        const active = document.activeElement;
-        const isInputFocused = active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA' || (active as HTMLElement)?.isContentEditable;
-        if (!isInputFocused) {
-          terminal.focus();
-        }
+        if (!isTypingInField()) terminal.focus();
       });
     }
   }, [isActive, terminal]);

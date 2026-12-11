@@ -56,6 +56,7 @@ import { actionLoggingFor } from './action-logging-state.js';
 import { noteAgentUse } from '../ipc/vault-trust.js';
 import { guardInlineSecrets } from './inline-secret-guard.js';
 import { listConnections } from './connection-list.js';
+import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
 import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/knowledge.js';
 import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
@@ -308,6 +309,7 @@ async function dispatchRequest(
           state.terminalManager.startReading(sessionId);
 
           // Register in MCP connection registry
+          const origin = vaultlessOrigin(agent);
           state.mcpConnections.register({
             session_id: sessionId,
             name: `Local Shell`,
@@ -316,17 +318,13 @@ async function dispatchRequest(
             port: null,
             status: 'connected',
             created_at: Date.now(),
-            origin: vaultlessOrigin(agent),
+            origin,
           });
 
-          // Notify renderer to create a tab for this MCP-created session
+          // Notify renderer to create a tab for this MCP-created session; a chat's goes in that chat's tab
           const mainWindow = AppState.getInstance().getMainWindow();
           if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('session:mcp-created', {
-              sessionId,
-              type: 'local_shell',
-              title: 'Terminal',
-            });
+            mainWindow.webContents.send(AGENT_TAB_EVENT, agentTabEvent({ sessionId, type: 'local_shell', title: 'Terminal' }, origin));
           }
 
           return successResponse({ session_id: sessionId });

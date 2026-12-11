@@ -181,16 +181,13 @@ describe("VaultPanel header", () => {
     expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
   });
 
-  it("puts the Open sessions list at the top of the vault area, under the header, above every vault section and in none", () => {
+  it("lists no open sessions: they sit under their chats in the Chats list", () => {
     useOpenSessionsStore.setState({
       sessions: [{ sessionId: "s-1", name: "nas-01", connectionType: "ssh", vault: null, entryId: null, openedBy: { kind: "manual" }, takenOver: false }],
     });
     setup();
-    const list = screen.getByRole("region", { name: "Open sessions" });
-    expect(header().nextElementSibling).toBe(list.parentElement);
-    expect(list.parentElement!.hasAttribute("data-cv-open-sessions-slot")).toBe(true);
-    expect(list.compareDocumentPosition(section()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(section().contains(list)).toBe(false);
+    expect(screen.queryByRole("region", { name: "Open sessions" })).toBeNull();
+    expect(document.querySelector("[data-cv-open-session]")).toBeNull();
     useOpenSessionsStore.setState({ sessions: [] });
   });
 
@@ -403,23 +400,21 @@ describe("VaultPanel body", () => {
     expect(search).not.toHaveClass("px-2");
   });
 
-  it("keeps 8px between its header and whatever sits under it, the search field or the open sessions", () => {
+  it("keeps 8px between its header and the search field under it", () => {
     setup();
     expect(header()).toHaveClass("mb-2");
   });
 
-  it("orders the rows: header, the open sessions slot, search, vaults, footer", () => {
+  it("orders the rows: header, search, vaults, footer", () => {
     setup();
     const panel = document.querySelector("[data-sidebar-panel]") as HTMLElement;
     const rows = [...panel.children] as HTMLElement[];
     const index = (el: Element | null) => rows.findIndex((r) => r === el || r.contains(el));
     const head = index(header());
-    const name = index(document.querySelector("[data-cv-open-sessions-slot]"));
     const search = index(document.querySelector("[data-cv-sidebar-search]"));
     const tree = index(screen.getByText("db-01"));
     const foot = index(footer());
-    expect(head).toBeLessThan(name);
-    expect(name).toBeLessThan(search);
+    expect(head).toBeLessThan(search);
     expect(search).toBeLessThan(tree);
     expect(tree).toBeLessThan(foot);
     expect(foot).toBe(rows.length - 1);

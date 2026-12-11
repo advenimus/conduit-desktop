@@ -12,11 +12,11 @@ interface ClaudeStandIn {
   executable: string;
   configDir: string;
   dir: string;
-  state(): { position: { segment: number }; diverged: string | null };
+  state(): { position: { segment: number }; diverged: string | null; log: Array<Record<string, unknown>> };
   close(): void;
 }
 const { createClaudeStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
-  createClaudeStandIn(opts: { tapes: string[] }): ClaudeStandIn;
+  createClaudeStandIn(opts: { tapes: string[]; exposeMcpConfig?: boolean }): ClaudeStandIn;
 };
 
 const standIns: ClaudeStandIn[] = [];
@@ -28,7 +28,11 @@ afterEach(() => {
 });
 
 function standIn(...tapes: string[]): ClaudeStandIn {
-  const s = createClaudeStandIn({ tapes });
+  return standInWith({}, ...tapes);
+}
+
+function standInWith(opts: { exposeMcpConfig?: boolean }, ...tapes: string[]): ClaudeStandIn {
+  const s = createClaudeStandIn({ tapes, ...opts });
   standIns.push(s);
   return s;
 }
@@ -208,6 +212,24 @@ describe('the Claude stand-in through the Agent SDK', () => {
     prompt.send('Hello.');
     await expect(drain(q)).rejects.toThrow('has one MCP server; the host configured 2 (a, b)');
     prompt.end();
+  });
+
+  it('hides the MCP server environment in its log, and keeps it only when a scenario asks for it', async () => {
+    const env = { CONDUIT_AGENT_TOKEN: 'secret-token' };
+    const initEntry = async (s: ClaudeStandIn) => {
+      const prompt = promptStream();
+      const q = query({ prompt: prompt.iterable, options: chatOptions(s, chatFolder(), { mcpServers: { conduit: { type: 'stdio', command: 'node', env } } }) });
+      prompt.send('Hello.');
+      await readTurns(q, 1);
+      prompt.end();
+      return s.state().log.find((l) => l.kind === 'init') as { mcpServers: { conduit: { env: unknown } }; mcpServersWithEnv?: { conduit: { env: unknown } } };
+    };
+    const hidden = await initEntry(standIn('resume-after-restart'));
+    expect(hidden.mcpServers.conduit.env).toEqual({ CONDUIT_AGENT_TOKEN: '<set>' });
+    expect(hidden.mcpServersWithEnv).toBeUndefined();
+    const exposed = await initEntry(standInWith({ exposeMcpConfig: true }, 'resume-after-restart'));
+    expect(exposed.mcpServers.conduit.env).toEqual({ CONDUIT_AGENT_TOKEN: '<set>' });
+    expect(exposed.mcpServersWithEnv?.conduit.env).toEqual(env);
   });
 
   it('resumes the same session in a new process after the first one ends, and the session file holds both turns', async () => {
