@@ -41,8 +41,8 @@ function send(text: string) {
   fireEvent.keyDown(box, { key: "Enter" });
 }
 
-const header = () => document.querySelector("[data-cv-chat-header]") as HTMLElement;
-const reachChips = () => [...header().querySelectorAll("[data-cv-chat-reach-chip]")].map((c) => c.textContent);
+const controls = () => document.querySelector("[data-cv-chat-controls]") as HTMLElement;
+const reachChips = () => [...controls().querySelectorAll("[data-cv-chat-reach-chip]")].map((c) => c.textContent);
 const picker = () => document.querySelector("[data-cv-chat-reach-picker]") as HTMLElement;
 const box = (name: string) => within(picker()).getByRole("checkbox", { name: new RegExp(name) }) as HTMLInputElement;
 
@@ -61,7 +61,7 @@ beforeEach(() => {
 describe("which vaults a chat can reach", () => {
   const openReach = () => fireEvent.click(screen.getByRole("button", { name: /^Can reach:/ }));
 
-  it("shows the choice once, in the header, and not again in the empty chat", () => {
+  it("shows the choice once, in the message box, and not again in the empty chat", () => {
     render(<ChatView />);
     expect(screen.getAllByText("Can reach")).toHaveLength(1);
     expect(picker()).toBeNull();
@@ -71,7 +71,7 @@ describe("which vaults a chat can reach", () => {
     render(<ChatView />);
     expect(reachChips()).toEqual(["All open vaults"]);
     openReach();
-    expect(header().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Includes vaults you open later");
+    expect(controls().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Includes vaults you open later");
     expect(box("All open vaults").checked).toBe(true);
     expect(within(picker()).getByText("Includes vaults you open later")).toBeInTheDocument();
     expect([box("Work"), box("Clinic")].map((b) => [b.checked, b.disabled])).toEqual([[true, true], [true, true]]);
@@ -80,10 +80,10 @@ describe("which vaults a chat can reach", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude" }));
     emit("chat-1", { type: "user_message", text: "hi" });
     expect(reachChips()).toEqual(["All open vaults"]);
-    expect(header().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Includes vaults you open later");
+    expect(controls().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Includes vaults you open later");
   });
 
-  it("starts limited to the vaults the user leaves ticked, and the header names them", async () => {
+  it("starts limited to the vaults the user leaves ticked, and the message box names them", async () => {
     render(<ChatView />);
     openReach();
     fireEvent.click(box("All open vaults"));
@@ -99,7 +99,7 @@ describe("which vaults a chat can reach", () => {
     expect(reachChips()).toEqual(["Work"]);
   });
 
-  it("changes an open chat's reach from the chips in its header", async () => {
+  it("changes an open chat's reach from its pill in the message box", async () => {
     render(<ChatView />);
     send("hi");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "hi" }));
@@ -133,7 +133,7 @@ describe("which vaults a chat can reach", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", { chatId: "chat-1", text: "hi" }));
     emit("chat-1", { type: "vault_reach", reach: { kind: "chosen", vaults: [{ id: "tv-old", name: "Old servers" }, { id: "lin-work", name: "Work" }] } });
     expect(reachChips()).toEqual(["Old servers", "Work"]);
-    expect(header().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Old servers is not open");
+    expect(controls().querySelector("[data-cv-chat-reach-chip]")).toHaveAttribute("title", "Old servers is not open");
     fireEvent.click(screen.getByRole("button", { name: "Can reach: Old servers, Work" }));
     expect(within(picker()).getByText("Not open")).toBeInTheDocument();
     expect(box("Old servers").checked).toBe(true);

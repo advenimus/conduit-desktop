@@ -21,6 +21,7 @@ import { HARDCODED_TERMINAL_DEFAULTS, withSafeTerminalFont, type TerminalGlobalD
 import { EXTERNAL_AGENT_MODE_START, savedExternalAgentMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import { parseTrustRecords, type TrustRecord } from './vault-trust-rules.js';
 import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } from './hidden-team-vaults.js';
+import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../services/chats/chat-defaults.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
 interface RdpGlobalDefaults {
@@ -139,6 +140,8 @@ export interface AppSettings {
   chat_auto_delete_days: number;
   // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
   chat_approval_mode?: ApprovalMode;
+  // What a new chat starts on (Settings > AI > New chats); unset values start a chat on the provider's defaults
+  chat_defaults: ChatDefaults;
   // Trusted vaults on this computer; non-secret records changed only through vault_trust_grant and vault_trust_remove
   trusted_vaults: TrustRecord[];
 }
@@ -181,6 +184,7 @@ const defaultSettings: AppSettings = {
   external_agent_mode: EXTERNAL_AGENT_MODE_START,
   removed_agent_notice: null,
   chat_auto_delete_days: 0,
+  chat_defaults: NO_CHAT_DEFAULTS,
   trusted_vaults: [],
 };
 
@@ -248,6 +252,7 @@ export function readSettings(): AppSettings {
     }
     parsed.startup_vault = encodeStartupVaults(parseStartupVaults(raw.startup_vault));
     parsed.trusted_vaults = parseTrustRecords(raw.trusted_vaults);
+    parsed.chat_defaults = readChatDefaults(raw.chat_defaults);
     const savedEngine = savedDefaultEngine(raw.default_engine ?? defaultSettings.default_engine);
     parsed.default_engine = savedEngine.engine;
     parsed.removed_agent_notice =
@@ -360,7 +365,12 @@ export function registerSettingsHandlers(): void {
   ipcMain.handle('settings_save', async (_e, args: { settings: AppSettings }) => {
     const stored = readSettings();
     // Trust changes only with the master password, never from a saved settings screen.
-    const settings = { ...withSafeTerminalFont(args.settings), trusted_vaults: stored.trusted_vaults, hidden_team_vaults: stored.hidden_team_vaults };
+    const settings = {
+      ...withSafeTerminalFont(args.settings),
+      chat_defaults: readChatDefaults(args.settings.chat_defaults),
+      trusted_vaults: stored.trusted_vaults,
+      hidden_team_vaults: stored.hidden_team_vaults,
+    };
     const before = stored.allow_external_agents;
     writeSettings(settings);
     externalAgentsSettingChanged(before, settings.allow_external_agents, AppState.getInstance().approvalQueue);

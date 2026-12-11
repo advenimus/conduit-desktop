@@ -1,5 +1,5 @@
 /** A chat keeps the provider it started on; the model changes where the provider allows it; a chat can start about an asset. */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";
 
@@ -15,6 +15,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 import { inTranscript } from "./inTranscript";
+import { checkedModel, menu, modelRow, modelValues, openPicker, pickModel, pickerButton } from "./pickerKit";
 import ChatView from "../ChatView";
 import { savedTranscript, startChatAbout, useChatStore } from "../../../stores/chatStore";
 
@@ -26,7 +27,6 @@ function emit(chatId: string, event: ChatEvent) {
 }
 
 const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-const model = () => screen.queryByRole("combobox", { name: "Model" }) as HTMLSelectElement | null;
 
 async function typeAndSend(text: string) {
   fireEvent.change(box(), { target: { value: text } });
@@ -86,51 +86,67 @@ describe("the provider of a chat", () => {
   });
 });
 
-describe("the provider in the chat's top bar", () => {
-  const provider = () => screen.queryByRole("combobox", { name: "Provider" }) as HTMLSelectElement | null;
-  const chip = () => document.querySelector("[data-cv-chat-header] [data-cv-chat-provider]");
+describe("the provider in the model button", () => {
+  const provider = () => pickerButton()!.querySelector("[data-cv-chat-provider]")!.textContent;
 
-  it("is chosen from the top bar of a new chat, with the start view following", () => {
+  it("switches a new chat to a model of the other provider, with the start view following", () => {
     render(<ChatView />);
-    expect(provider()!.value).toBe("claude");
-    expect(chip()).toBeNull();
-    fireEvent.change(provider()!, { target: { value: "codex" } });
-    expect(useChatStore.getState().transcript.provider).toBe("codex");
+    expect(provider()).toBe("Claude");
+    pickModel("codex", "gpt-6-luna");
+    expect(useChatStore.getState().transcript).toMatchObject({ provider: "codex", model: "gpt-6-luna" });
     expect(screen.getByText("Chat with Codex")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Codex" })).toBeChecked();
-    expect([...model()!.options].map((o) => o.value)).toEqual(["", "gpt-6-luna", "gpt-6.1-sol"]);
+    expect(provider()).toBe("Codex");
+    expect(checkedModel("codex")).toBe("gpt-6-luna");
   });
 
   it("follows the start view's choice and clears a model picked for the other provider", () => {
     render(<ChatView />);
-    fireEvent.change(model()!, { target: { value: "sonnet" } });
+    pickModel("claude", "sonnet");
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
-    expect(provider()!.value).toBe("codex");
-    expect(model()!.value).toBe("");
+    expect(provider()).toBe("Codex");
+    expect(checkedModel("codex")).toBe("");
   });
 
-  it("starts the chat on the provider chosen in the top bar", async () => {
+  it("starts the chat on the provider and model picked", async () => {
     render(<ChatView />);
-    fireEvent.change(provider()!, { target: { value: "codex" } });
+    pickModel("codex", "");
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex" });
   });
 
-  it("is shown as fixed once the chat has started, saying where to use the other provider", async () => {
+  it("keeps the vaults a new chat reaches when the provider changes", () => {
     render(<ChatView />);
-    await typeAndSend("hello");
-    emit("chat-1", { type: "user_message", text: "hello" });
-    expect(provider()).toBeNull();
-    expect(chip()).toHaveTextContent("Claude");
-    expect(chip()).toHaveAttribute("title", "Start a new chat to use Codex");
+    act(() => useChatStore.setState((s) => ({ transcript: { ...s.transcript, reach: { kind: "chosen", vaults: [{ id: "v-1", name: "Personal" }] } } })));
+    pickModel("codex", "");
+    expect(useChatStore.getState().transcript.reach).toEqual({ kind: "chosen", vaults: [{ id: "v-1", name: "Personal" }] });
   });
 
-  it("names Claude as the other provider in a Codex chat", async () => {
+  it("starts a new chat on the other provider from a started one, told a summary of it", async () => {
     render(<ChatView />);
-    fireEvent.change(provider()!, { target: { value: "codex" } });
+    await typeAndSend("Check the backups");
+    emit("chat-1", { type: "user_message", text: "Check the backups" });
+    emit("chat-1", { type: "turn_ended", outcome: "done" });
+    expect(within(openPicker()).getByText("Starts a new Codex chat with a summary of this one.")).toBeInTheDocument();
+    pickModel("codex", "gpt-6.1-sol");
+    expect(await screen.findByText("Summary of the Claude chat")).toBeInTheDocument();
+    expect(useChatStore.getState()).toMatchObject({ chatId: null, transcript: { provider: "codex", model: "gpt-6.1-sol" } });
+    expect(useChatStore.getState().parked["chat-1"]).toBeDefined();
+  });
+
+  it("does not switch while a reply is coming", async () => {
+    render(<ChatView />);
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
-    expect(chip()).toHaveAttribute("title", "Start a new chat to use Claude");
+    expect(modelRow("codex", "gpt-6-luna")).toBeDisabled();
+    expect(within(menu()).getByText("Wait for the reply to finish to switch to Codex.")).toBeInTheDocument();
+  });
+
+  it("names the sign-in of a started chat in the menu", async () => {
+    render(<ChatView />);
+    await typeAndSend("hello");
+    emit("chat-1", { type: "sign_in", label: "Claude subscription" });
+    expect(openPicker().querySelector("[data-cv-chat-sign-in]")).toHaveTextContent("Signed in with Claude subscription");
   });
 });
 
@@ -138,14 +154,15 @@ describe("the model of a Codex chat", () => {
   it("is chosen before the chat starts and then kept", async () => {
     render(<ChatView />);
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
-    expect([...model()!.options].map((o) => o.value)).toEqual(["", "gpt-6-luna", "gpt-6.1-sol"]);
-    fireEvent.change(model()!, { target: { value: "gpt-6-luna" } });
+    expect(modelValues("codex")).toEqual(["", "gpt-6-luna", "gpt-6.1-sol"]);
+    pickModel("codex", "gpt-6-luna");
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex", model: "gpt-6-luna" });
 
     emit("chat-1", { type: "user_message", text: "hello" });
-    expect(model()).toBeNull();
-    expect(screen.getByTitle("A Codex chat keeps the model it started with. Start a new chat to use another model.")).toHaveTextContent("gpt-6-luna");
+    expect(modelValues("codex")).toEqual(["gpt-6-luna"]);
+    expect(within(menu()).getByText("A Codex chat keeps the model it started with. Start a new chat to use another model.")).toBeInTheDocument();
+    expect(pickerButton()).toHaveTextContent("gpt-6-luna");
   });
 });
 
@@ -160,21 +177,24 @@ describe("the model of a saved Codex chat", () => {
     };
     useChatStore.setState({ chatId: "c1", transcript: savedTranscript(chat) });
     render(<ChatView />);
-    expect(screen.getByTitle("A Codex chat keeps the model it started with. Start a new chat to use another model.")).toHaveTextContent("gpt-6-luna");
+    expect(pickerButton()).toHaveAttribute("data-cv-chat-model", "gpt-6-luna");
+    expect(pickerButton()).toHaveTextContent("gpt-6-luna");
   });
 });
 
 describe("the model of a Claude chat", () => {
-  it("is chosen before the chat starts and the first message uses it", async () => {
+  it("is chosen before the chat starts, with a line on each model, and the first message uses it", async () => {
     render(<ChatView />);
-    expect([...model()!.options].map((o) => o.value)).toEqual(["", "opus", "sonnet", "haiku"]);
-    expect(model()!.value).toBe("");
-    fireEvent.change(model()!, { target: { value: "sonnet" } });
+    expect(modelValues("claude")).toEqual(["", "opus", "sonnet", "haiku"]);
+    expect(checkedModel("claude")).toBe("");
+    expect(within(modelRow("claude", "sonnet")).getByText("Fast and capable, for everyday work")).toBeInTheDocument();
+    pickModel("claude", "sonnet");
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", model: "sonnet" });
     emit("chat-1", { type: "user_message", text: "hello" });
-    expect(model()).toBeNull();
-    expect(screen.getByTitle("The model can change once Claude Code has started, after your first message.")).toHaveTextContent("Sonnet");
+    expect(modelValues("claude")).toEqual(["sonnet"]);
+    expect(within(menu()).getByText("The model can change once Claude Code has started, after your first message.")).toBeInTheDocument();
+    expect(pickerButton()).toHaveTextContent("Sonnet");
   });
 
   it("starts on the provider's default when no model is picked", async () => {
@@ -185,17 +205,16 @@ describe("the model of a Claude chat", () => {
 
   it("keeps showing the picked model when the live list does not name it", async () => {
     render(<ChatView />);
-    fireEvent.change(model()!, { target: { value: "opus" } });
+    pickModel("claude", "opus");
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
     emit("chat-1", { type: "model", current: "opus", choices: [{ value: "default", label: "Default (recommended)" }, { value: "haiku", label: "Haiku" }] });
-    expect(model()!.value).toBe("opus");
-    expect(screen.getByRole("option", { name: "Opus" })).toBeInTheDocument();
+    expect(checkedModel("claude")).toBe("opus");
+    expect(within(menu()).getByText("Opus")).toBeInTheDocument();
   });
 
   it("can change once Claude Code has listed its models", async () => {
     render(<ChatView />);
-    expect(screen.getByRole("option", { name: "Default model" })).toBeInTheDocument();
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
     emit("chat-1", {
@@ -206,8 +225,9 @@ describe("the model of a Claude chat", () => {
         { value: "haiku", label: "Haiku" },
       ],
     });
-    expect(model()!.value).toBe("default");
-    fireEvent.change(model()!, { target: { value: "haiku" } });
+    expect(modelValues("claude")).toEqual(["default", "haiku"]);
+    expect(checkedModel("claude")).toBe("default");
+    pickModel("claude", "haiku");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_model", { chatId: "chat-1", model: "haiku" }));
   });
 
@@ -219,8 +239,16 @@ describe("the model of a Claude chat", () => {
       if (channel === "chat_set_model") throw new Error("This chat has ended. Start a new chat to go on.");
       return undefined;
     });
-    fireEvent.change(model()!, { target: { value: "haiku" } });
+    pickModel("claude", "haiku");
     expect(await screen.findByRole("alert")).toHaveTextContent("This chat has ended.");
+  });
+
+  it("cannot change once the chat ended", async () => {
+    render(<ChatView />);
+    await typeAndSend("hello");
+    emit("chat-1", { type: "model", current: null, choices: [{ value: "default", label: "Default" }, { value: "haiku", label: "Haiku" }] });
+    emit("chat-1", { type: "ended" });
+    expect(modelRow("claude", "haiku")).toBeDisabled();
   });
 });
 

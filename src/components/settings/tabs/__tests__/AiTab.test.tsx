@@ -12,15 +12,15 @@ describe("AiTab", () => {
     const providers = screen.getByText("Providers on this computer");
     const engine = screen.getByText("Default Engine");
     expect(providers.compareDocumentPosition(engine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText(/Used when you open the AI panel\. A chat keeps the provider it started with/)).toBeTruthy();
+    expect(screen.getByText(/Used when you open the AI panel\. Chats start on the provider set under New chats/)).toBeTruthy();
     expect(screen.queryByText(/switch anytime in the chat header/)).toBeNull();
   });
 
-  it("groups the tab under Chats, External agents and AI panel headings, with the providers first", () => {
+  it("groups the tab under New chats, Chats, External agents and AI panel headings, with the providers first", () => {
     useAiStore.setState({ engineAvailability: {} as never, checkEngineAvailability: async () => {} });
     render(<AiTab settings={{ default_engine: "claude-code", cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
-    expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Chats", "External agents", "AI panel"]);
-    const order = ["Providers on this computer", "Chats", "Delete old chats", "External agents", "Allow external agents", "AI panel", "Default Engine", "Agent terminal font size"].map((t) => screen.getByText(t));
+    expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["New chats", "Chats", "External agents", "AI panel"]);
+    const order = ["Providers on this computer", "New chats", "Chats", "Delete old chats", "External agents", "Allow external agents", "AI panel", "Default Engine", "Agent terminal font size"].map((t) => screen.getByText(t));
     order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   });
 

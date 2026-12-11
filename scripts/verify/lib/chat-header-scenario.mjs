@@ -1,6 +1,6 @@
-// The chat header keeps every control inside the pane at any width. A chat on the provider stand-in is
-// opened, the chat pane is narrowed step by step (as it is when a session opens beside it), and each
-// control of the header is measured in the real layout against the header's own edges.
+// The chat header and the message box's controls stay inside the pane at any width. A chat on the
+// provider stand-in is opened, the chat pane is narrowed step by step (as it is when a session opens
+// beside it), and each control is measured in the real layout against its own bar's edges.
 
 import { vaultAt } from './scenario-helpers.mjs';
 
@@ -10,34 +10,40 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const WIDTHS = [340, 440, 600, 760, 1000];
 
-function measureHeader(device, width) {
+function measureBars(device, width) {
   return device.page.evaluate(({ chat, width: w }) => {
     const root = document.querySelector(chat);
     root.style.setProperty('width', `${w}px`, 'important');
     root.style.setProperty('flex', 'none', 'important');
     return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
-      const header = root.querySelector('[data-cv-chat-header]');
-      const box = header.getBoundingClientRect();
-      const out = [];
-      for (const el of header.querySelectorAll('*')) {
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0 || getComputedStyle(el).display === 'none') continue;
-        if (r.right > box.right + 1 || r.left < box.left - 1) out.push({ what: el.getAttribute('aria-label') ?? el.getAttribute('data-cv-chat-title') ?? el.tagName, left: Math.round(r.left - box.left), right: Math.round(r.right - box.right) });
-      }
-      const pick = (sel) => {
-        const el = header.querySelector(sel);
-        const r = el?.getBoundingClientRect();
-        return r ? { inside: r.left >= box.left - 1 && r.right <= box.right + 1, shown: r.width > 0 } : null;
+      const measure = (bar) => {
+        const box = bar.getBoundingClientRect();
+        const out = [];
+        for (const el of bar.querySelectorAll('*')) {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0 || getComputedStyle(el).display === 'none' || el.closest('.sr-only')) continue;
+          if (r.right > box.right + 1 || r.left < box.left - 1) out.push({ what: el.getAttribute('aria-label') ?? el.getAttribute('data-cv-chat-title') ?? el.tagName, left: Math.round(r.left - box.left), right: Math.round(r.right - box.right) });
+        }
+        const pick = (sel) => {
+          const el = bar.querySelector(sel);
+          const r = el?.getBoundingClientRect();
+          return r ? { inside: r.left >= box.left - 1 && r.right <= box.right + 1, shown: r.width > 0 } : null;
+        };
+        return { box, out, pick, scrolls: bar.scrollWidth > bar.clientWidth + 1 };
       };
+      const header = measure(root.querySelector('[data-cv-chat-header]'));
+      const controls = measure(root.querySelector('[data-cv-chat-controls]'));
       resolve({
-        width: Math.round(box.width),
-        scrolls: header.scrollWidth > header.clientWidth + 1,
-        outside: out.slice(0, 6),
-        newChat: pick('button[aria-label="New chat"]'),
-        continueIn: pick('[data-cv-chat-continue-in]'),
-        mode: pick('[data-cv-chat-mode]'),
-        model: pick('[data-cv-chat-model]'),
-        effort: pick('[data-cv-chat-effort]'),
+        width: Math.round(header.box.width),
+        controlsHeight: Math.round(controls.box.height),
+        scrolls: header.scrolls || controls.scrolls,
+        outside: [...header.out, ...controls.out].slice(0, 6),
+        newChat: header.pick('button[aria-label="New chat"]'),
+        continueIn: header.pick('[data-cv-chat-continue-in]'),
+        mode: controls.pick('[data-cv-chat-mode]'),
+        model: controls.pick('button[data-cv-chat-model]'),
+        reach: controls.pick('[data-cv-chat-reach]'),
+        send: controls.pick('button[aria-label="Send"]'),
       });
     })));
   }, { chat: CHAT, width });
@@ -58,13 +64,13 @@ export async function headerFitsNarrowPane(ctx) {
 
   const seen = [];
   for (const width of WIDTHS) {
-    const m = await measureHeader(device, width);
-    seen.push(`${width}px (header ${m.width}px)`);
-    ctx.checkEqual(m.outside, [], `at ${width}px no header control is past the pane's edge`);
-    ctx.check(!m.scrolls, `at ${width}px the header does not scroll sideways`);
-    ctx.check(m.newChat?.inside === true && m.continueIn?.inside === true && m.mode?.inside === true, `at ${width}px New chat, Continue in and the approval mode are inside the pane: ${JSON.stringify(m)}`);
-    ctx.check(m.effort?.inside === true && m.effort.shown, `at ${width}px the effort picker is shown and inside the pane: ${JSON.stringify(m.effort)}`);
+    const m = await measureBars(device, width);
+    seen.push(`${width}px (controls ${m.controlsHeight}px high)`);
+    ctx.checkEqual(m.outside, [], `at ${width}px no control of the header or the message box is past the pane's edge`);
+    ctx.check(!m.scrolls, `at ${width}px neither bar scrolls sideways`);
+    ctx.check(m.newChat?.inside === true && m.continueIn?.inside === true, `at ${width}px New chat and Continue in are inside the header: ${JSON.stringify(m)}`);
+    ctx.check([m.model, m.mode, m.reach, m.send].every((c) => c?.inside === true && c.shown), `at ${width}px the model button, approval mode, reach and Send are shown inside the message box: ${JSON.stringify(m)}`);
     if (width === WIDTHS[0]) await ctx.shot(device, 'chat-header-narrow');
   }
-  ctx.step(`the header fits at every width: ${seen.join(', ')}`);
+  ctx.step(`the header and the message box's controls fit at every width: ${seen.join(', ')}`);
 }

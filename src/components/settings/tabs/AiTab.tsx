@@ -5,6 +5,7 @@ import McpSetupDialog from "../../ai/McpSetupDialog";
 import EngineLogo from "../../ai/EngineLogo";
 import ProviderStatusList from "../ProviderStatusList";
 import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
+import NewChatDefaults from "./NewChatDefaults";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { AI_HARNESSES } from "../../../lib/ai-harnesses";
@@ -59,6 +60,8 @@ export default function AiTab({ settings, setSettings }: TabProps) {
   return (
     <div className="space-y-4">
       <ProviderStatusList />
+
+      <NewChatDefaults settings={settings} setSettings={setSettings} />
 
       <section className="space-y-3">
         <SectionHeader title="Chats" />
@@ -152,7 +155,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           })}
         </div>
         <p className={`mt-2 ${HINT}`}>
-          Used when you open the AI panel. A chat keeps the provider it started with, and a new chat starts on the one you used last.
+          Used when you open the AI panel. Chats start on the provider set under New chats.
         </p>
       </div>
 

@@ -1,19 +1,16 @@
 import { useEffect, useState } from "react";
-import { Button, EmptyState, IconButton, IconSlot, Select, Spinner, type SegmentOption } from "../ui";
+import { Button, EmptyState, IconButton, IconSlot, Spinner } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
-import EngineLogo from "../ai/EngineLogo";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useAuthStore } from "../../stores/authStore";
-import type { ApprovalMode, ChatProvider, ChatTranscript } from "../../lib/chatEvents";
-import type { ChatEffort } from "../../lib/chatContext";
+import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
 import RewindDialog from "./RewindDialog";
 import { toast } from "../common/Toast";
 import SavedChatsNotice from "./SavedChatsNotice";
-import ChatModelControl from "./ChatModelControl";
-import ChatEffortControl from "./ChatEffortControl";
+import ChatModelPicker from "./ChatModelPicker";
 import ChatContextChip from "./ChatContextChip";
 import ChatWaitingBar from "./ChatWaitingBar";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
@@ -25,7 +22,7 @@ import { RenameChatDialog } from "../chat-list/ChatDialogs";
 import { useChatListStore } from "../../stores/chatListStore";
 import { providerStatus, useProviderStatusStore } from "../../stores/providerStatusStore";
 import { chatName } from "../../lib/chatName";
-import type { PausedVault, VaultReach } from "../../lib/chatEvents";
+import type { PausedVault } from "../../lib/chatEvents";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { unlockSection } from "../vault-panel/useVaultSections";
@@ -37,13 +34,8 @@ function unlockPausedVault(vault: PausedVault): Promise<void> {
   return unlockSection({ kind: vault.kind, name: vault.name, path: vault.path, teamVaultId: vault.kind === "team" ? vault.id : null });
 }
 
-const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
-const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
-const OTHER_PROVIDER = { claude: "codex", codex: "claude" } as const;
-const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
-  { value: "claude", label: "Claude" },
-  { value: "codex", label: "Codex" },
-];
+import { PROVIDER_NAMES } from "./ModelMenu";
+import { OTHER_PROVIDER } from "./chatModelMenu";
 
 function Status({ transcript, open, busy, needsYou, paused }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean; paused: boolean }) {
   if (paused) {
@@ -84,22 +76,16 @@ interface HeaderProps {
   paused: boolean;
   onNewChat: () => void;
   onRename: () => void;
-  onChooseProvider: (provider: ChatProvider) => void;
-  onChooseModel: (model: string | null) => void;
-  onChooseEffort: (effort: ChatEffort | null) => void;
-  onChooseMode: (mode: ApprovalMode) => void;
   onContinueIn: (provider: ChatProvider) => void;
-  onChooseReach: (reach: VaultReach) => Promise<void>;
 }
 
-/** Under about 800px the settings drop to a second row (the @[50rem] classes), so no control is pushed past the pane's edge. */
-function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, onRename, onChooseProvider, onChooseModel, onChooseEffort, onChooseMode, onContinueIn, onChooseReach }: HeaderProps) {
-  const name = PROVIDER_NAMES[transcript.provider];
+/** The chat's name and state, with Continue in and New chat; its model, effort, mode and reach sit in the message box. */
+function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, onRename, onContinueIn }: HeaderProps) {
   const other = OTHER_PROVIDER[transcript.provider];
   return (
-    <div data-cv-chat-header="" className="@container shrink-0 border-b border-divider">
-      <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-1.5">
-        <div className="order-1 flex min-w-0 flex-1 basis-0 items-center gap-2 @[50rem]:max-w-[16rem] @[50rem]:flex-none @[50rem]:basis-auto">
+    <div data-cv-chat-header="" className="shrink-0 border-b border-divider">
+      <div className="flex min-h-11 items-center gap-2 px-4 py-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <h1 className="min-w-0 text-body font-semibold text-ink">
             {open ? (
               <button
@@ -117,43 +103,7 @@ function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, on
           </h1>
           <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
         </div>
-        <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-2 @[50rem]:order-2 @[50rem]:w-auto @[50rem]:flex-1">
-          {open ? (
-            <span
-              data-cv-chat-provider=""
-              title={transcript.signIn ? `Signed in with ${transcript.signIn}. Start a new chat to use ${PROVIDER_NAMES[other]}` : `Start a new chat to use ${PROVIDER_NAMES[other]}`}
-              className="flex h-6 shrink-0 items-center gap-1.5 rounded border border-card-border px-2 text-label text-ink-secondary"
-            >
-              <EngineLogo type={ENGINE_TYPES[transcript.provider]} size={13} />
-              {name}
-            </span>
-          ) : (
-            <Select
-              data-cv-chat-provider-select=""
-              aria-label="Provider"
-              wrapperClassName="w-fit! max-w-48"
-              className="h-6 text-label"
-              value={transcript.provider}
-              onChange={(e) => onChooseProvider(e.target.value as ChatProvider)}
-            >
-              {PROVIDER_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-          <ChatModelControl transcript={transcript} started={open} onChoose={onChooseModel} />
-          <ChatEffortControl transcript={transcript} started={open} onChoose={onChooseEffort} />
-          <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={onChooseMode} />
-          <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={onChooseReach} />
-          {transcript.signIn && (
-            <span data-cv-chat-sign-in="" className="hidden shrink-0 whitespace-nowrap text-meta text-ink-faint @[64rem]:inline">
-              Signed in with {transcript.signIn}
-            </span>
-          )}
-        </div>
-        <div className="order-2 ml-auto flex shrink-0 items-center @[50rem]:order-3 @[50rem]:ml-0">
+        <div className="flex shrink-0 items-center">
           {open && transcript.messages.length > 0 && (
             <IconButton
               data-cv-chat-continue-in={other}
@@ -213,6 +163,13 @@ export default function ChatView() {
   }, [loadSaved, userId]);
 
   const startInTerminal = () => startTerminal(transcript.provider);
+  /** A model of the other provider: a new chat switches to it; a started chat goes on in a new chat on it. */
+  const switchProvider = async (provider: ChatProvider, model: string | null) => {
+    if (chatId !== null && transcript.messages.length > 0) return continueIn(provider, model);
+    if (chatId !== null) await newChat();
+    chooseProvider(provider);
+    await chooseModel(model);
+  };
   // A terminal chat is refused for the same version, so it is not offered then.
   const versionRefused = sendError !== null && isVersionRefusal(sendError);
 
@@ -270,12 +227,7 @@ export default function ChatView() {
         paused={paused !== null}
         onNewChat={() => void newChat()}
         onRename={() => setRenamingChat(true)}
-        onChooseProvider={chooseProvider}
-        onChooseModel={(model) => void chooseModel(model)}
-        onChooseEffort={(effort) => void chooseEffort(effort)}
-        onChooseMode={(mode) => void chooseMode(mode)}
         onContinueIn={(provider) => void continueIn(provider)}
-        onChooseReach={chooseReach}
       />
       {chatId === null && transcript.approvalMode === "full_auto" && <FullAutoNote />}
       <SavedChatsNotice />
@@ -335,6 +287,21 @@ export default function ChatView() {
         blockedReason={blocked?.title ?? null}
         onSend={(text) => (paused ? carryOn(text) : send(text))}
         refill={refill}
+        controls={(focusBox) => (
+          <>
+            <ChatModelPicker
+              transcript={transcript}
+              started={chatId !== null}
+              busy={busy}
+              onChooseModel={(model) => void chooseModel(model)}
+              onChooseEffort={(effort) => void chooseEffort(effort)}
+              onSwitchProvider={(provider, model) => void switchProvider(provider, model)}
+              onClosed={focusBox}
+            />
+            <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={(mode) => void chooseMode(mode)} />
+            <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={chooseReach} />
+          </>
+        )}
       />
       {renaming && chatId !== null && <RenameChatDialog entry={{ title }} onRename={renameChat} onCancel={() => setRenamingChat(false)} />}
       {rewinding && <RewindDialog messageId={rewinding.messageId} text={rewinding.text} onClose={() => setRewinding(null)} />}
