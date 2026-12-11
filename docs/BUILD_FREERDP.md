@@ -176,5 +176,7 @@ Local builds keep the compiled dependencies in one shared cache, reused by every
 - GitHub Actions keeps the deps in-tree (`freerdp-helper/deps/install`) for `actions/cache`.
 - Set `CONDUIT_FREERDP_DEPS_DIR` to use a different location (it must not contain spaces).
 - Changing versions or `DEPS_CACHE_REVISION` in `build-freerdp.sh` starts a fresh cache folder. Old folders can be deleted by hand.
+- `deps/install/.conduit-deps-version` records the versions an install was built from (`build-windows.ps1` writes one too). A build that finds an install without a matching stamp, such as a GitHub Actions cache restored by its key prefix, deletes it and rebuilds, so a version bump always ships the new libraries.
+- The bundle (`bundle/<platform>/.conduit-deps-version`) carries the same stamp. The dev app compares it with `build-freerdp.sh --print-stamp` (`build-windows.ps1 -PrintStamp` on Windows) at startup and rebuilds the helper when it differs.
 - `bash build-freerdp.sh --clean` deletes the shared cache for every worktree.
 - Orca worktrees build the helper during setup: `orca.yaml` at the repo root runs `npm install` plus the FreeRDP scripts, so RDP works on the first launch.

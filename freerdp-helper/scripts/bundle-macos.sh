@@ -11,7 +11,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_DIR/build"
 BUNDLE_DIR="$PROJECT_DIR/bundle/darwin"
-DEPS_LIB="$PROJECT_DIR/deps/install/lib"
+DEPS_PREFIX="$PROJECT_DIR/deps/install"
+DEPS_LIB="$DEPS_PREFIX/lib"
 BINARY="$BUILD_DIR/conduit-freerdp"
 
 # Ensure binary exists
@@ -29,6 +30,13 @@ mkdir -p "$BUNDLE_DIR"
 
 # Copy binary
 cp "$BINARY" "$BUNDLE_DIR/"
+
+# The dev app compares this stamp with build-freerdp.sh --print-stamp
+if [ ! -f "$DEPS_PREFIX/.conduit-deps-version" ]; then
+    echo "Error: $DEPS_PREFIX/.conduit-deps-version not found. Run build-freerdp.sh first."
+    exit 1
+fi
+cp "$DEPS_PREFIX/.conduit-deps-version" "$BUNDLE_DIR/.conduit-deps-version"
 
 # ── Recursively discover all non-system dylib dependencies ────────────
 
