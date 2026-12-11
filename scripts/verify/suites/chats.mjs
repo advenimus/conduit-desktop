@@ -1108,6 +1108,7 @@ async function lockAllVaultsInUse(ctx) {
 
   ctx.check((await ctx.flows.currentScreen(device)) === 'main', 'the window stayed in the app and did not go to the Vault Hub');
   const rows = await device.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-section]')].map((el) => [el.getAttribute('data-cv-vault-name'), el.getAttribute('data-cv-vault-state')]));
+  ctx.step(`recent vaults: ${JSON.stringify((await ctx.ui.invoke(device, 'settings_get')).recent_vaults)}`);
   ctx.checkEqual(rows.filter(([name]) => name === 'Work' || name === 'Clinic').sort(), [['Clinic', 'locked'], ['Work', 'locked']], 'the Vaults pane lists both vaults as locked rows');
   await ctx.ui.waitFor(async () => (await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults')) === false, { label: 'Lock All Vaults turning off with no vault open' });
   ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'New Entry'), false, 'New Entry is off with no unlocked vault');

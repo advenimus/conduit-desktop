@@ -155,19 +155,19 @@ export async function openVault(device, filePath, password, { expect } = {}) {
 }
 
 /**
- * Locks every vault through the renderer (the path Lock All Vaults takes), which leaves the window in
- * the app with locked rows, then shows the Vault Hub, where the flows that open a vault again start.
+ * Locks every vault the way Lock All Vaults does once the user has said go (the store action, awaited,
+ * so the window has finished updating), which leaves the window in the app with locked rows, then shows
+ * the Vault Hub, where the flows that open a vault again start. The warning before it and the menu item
+ * have their own scenario in the chats suite.
  */
 export async function lockVault(device) {
-  await dispatchDocumentEvent(device, 'conduit:lock-vault');
-  await waitFor(async () => (await invoke(device, 'open_vaults_list', undefined, { timeoutMs: 10_000 })).vaults.length === 0, {
-    timeoutMs: 30_000,
-    label: `${device.name}: every vault locked`,
-  });
   await withTimeout(
-    device.page.evaluate(`import('/src/stores/vaultStore.ts').then((m) => m.useVaultStore.getState().returnToHub())`),
-    10_000,
-    `${device.name}: show the Vault Hub`,
+    device.page.evaluate(`import('/src/stores/vaultStore.ts').then(async (m) => {
+      await m.useVaultStore.getState().lockAllVaults();
+      m.useVaultStore.getState().returnToHub();
+    })`),
+    60_000,
+    `${device.name}: lock every vault`,
   );
   await waitForScreen(device, 'hub');
 }

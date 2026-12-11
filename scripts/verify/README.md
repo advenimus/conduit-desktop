@@ -226,7 +226,7 @@ stubbed), `openVault(d, path, pw, {expect})` (hub "Open Vault File"; returns `{o
 `{outcome: 'error', text}`; `expect: 'unlocked'` throws otherwise), `waitForUnlockOutcome(d)` (reports
 `unlocked` only once `sync_get_state` names the vault, since `vault_is_unlocked` turns true while the
 open is still finishing),
-`openDialogs(d)`, `lockVault(d)` (Lock All Vaults leaves the window in the app, so it then shows the Vault Hub for the flows that open a vault again), `addEntry(d, fields)`, `updateEntry(d, id, patch)`, `deleteEntry(d, id)`,
+`openDialogs(d)`, `lockVault(d)` (runs the Lock All Vaults store action, which leaves the window in the app, then shows the Vault Hub for the flows that open a vault again), `addEntry(d, fields)`, `updateEntry(d, id, patch)`, `deleteEntry(d, id)`,
 `listEntries(d)` (IPC `entry_*`, then the renderer is told to reload), `refreshEntries(d)`,
 `openConflictReview(d)`.
 

@@ -10,14 +10,16 @@ const PINNED_TABS: readonly Session[] = [
 ];
 
 /**
- * Puts the pinned tabs (the chat, then Home) first in the first pane when a vault is unlocked and
- * one is missing. A missing sessions list (the layout store and the recorder read it as empty)
- * cannot take a tab, so the check waits for the next change.
+ * Puts the pinned tabs (the chat, then Home) first in the first pane when one is missing. The chat tab
+ * stays with every vault locked, since chats do not depend on a vault; Home needs an unlocked one. A
+ * missing sessions list (the layout store and the recorder read it as empty) cannot take a tab, so the
+ * check waits for the next change.
  */
 export function ensurePinnedTabs(): void {
   const sessions = useSessionStore.getState().sessions;
-  if (!useVaultStore.getState().isUnlocked || !sessions) return;
-  const missing = PINNED_TABS.filter((tab) => !sessions.some((s) => s.id === tab.id));
+  if (!sessions) return;
+  const wanted = useVaultStore.getState().isUnlocked ? PINNED_TABS : PINNED_TABS.filter((tab) => tab.id === CHAT_SESSION_ID);
+  const missing = wanted.filter((tab) => !sessions.some((s) => s.id === tab.id));
   if (missing.length === 0) return;
 
   const layout = useLayoutStore.getState();

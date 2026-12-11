@@ -67,10 +67,10 @@ describe("ensurePinnedTabs", () => {
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
   });
 
-  it("does nothing while the vault is locked", () => {
+  it("adds only the chat while every vault is locked, since chats do not need a vault", () => {
     setUnlocked(false);
     ensurePinnedTabs();
-    expect(sessionIds()).toEqual([]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID]);
   });
 });
 
@@ -121,7 +121,7 @@ describe("installPinnedTabGuard", () => {
     setUnlocked(false);
     uninstall = installPinnedTabGuard();
     await flush();
-    expect(sessionIds()).toEqual([]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID]);
 
     setUnlocked(true);
     await flush();
@@ -144,7 +144,7 @@ describe("installPinnedTabGuard", () => {
     expect(firstPane().activeSessionId).toBe(HOME_SESSION_ID);
   });
 
-  it("does not put Home back during lockVault, which clears the sessions before it locks", async () => {
+  it("keeps only the chat during lockVault, which clears the sessions before it locks", async () => {
     uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);
@@ -153,8 +153,8 @@ describe("installPinnedTabGuard", () => {
     await flush();
 
     expect(useVaultStore.getState().isUnlocked).toBe(false);
-    expect(sessionIds()).toEqual([]);
-    expect(firstPane().sessionIds).toEqual([]);
+    expect(sessionIds()).toEqual([CHAT_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID]);
   });
 
   it("brings back only the chat and Home after lock and unlock", async () => {
