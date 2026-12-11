@@ -21,6 +21,7 @@ import {
   withTimeout,
 } from './ui.mjs';
 
+// With no vault open the window keeps its shell and the Vaults pane says this; the screen is still called 'hub'.
 const HUB_TEXT = 'Select a vault to get started';
 const AUTH_TEXT = 'Continue without signing in';
 const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
@@ -28,7 +29,7 @@ const CONFIRM_INPUT = 'input[placeholder="Confirm master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 const UNLOCK_TIMEOUT_MS = 60_000;
 
-/** 'loading' | 'auth' | 'hub' | 'main'. The hub may have a dialog on top of it. */
+/** 'loading' | 'auth' | 'hub' (no vault open) | 'main'. The no-vault screen may have a dialog on top of it. */
 export async function currentScreen(device) {
   const text = await bodyText(device, { timeoutMs: 10_000 });
   if (text.includes(AUTH_TEXT)) return 'auth';
@@ -49,7 +50,7 @@ export function openDialogs(device) {
   return withTimeout(titles, 10_000, `${device.name}: read dialogs`);
 }
 
-/** "Continue without signing in" on the sign-in screen, then the vault hub. */
+/** "Continue without signing in" on the sign-in screen, then the no-vault screen. */
 export async function enterLocalMode(device) {
   await waitForScreen(device, 'auth');
   await clickText(device, AUTH_TEXT, { exact: true, selector: 'button' });
@@ -58,7 +59,7 @@ export async function enterLocalMode(device) {
 
 /**
  * Signs `user` in the way the website does: a password session on the local Appwrite, then the
- * conduit://auth/callback deep link handed to the app's open-url handler. Resolves on the vault hub.
+ * conduit://auth/callback deep link handed to the app's open-url handler. Resolves on the no-vault screen.
  */
 export async function signIn(device, user) {
   const { userId, sessionSecret } = await passwordSession(user);
@@ -123,7 +124,7 @@ async function expectUnlocked(device, action) {
   return res;
 }
 
-/** Hub "New Vault" with the save dialog answered `filePath`, then the create form. */
+/** "New Vault" in the Vaults pane with no vault open, the save dialog answered `filePath`, then the create form. */
 export async function createVault(device, filePath, password) {
   if (fs.existsSync(filePath)) {
     throw new Error(`createVault: ${filePath} already exists, so the hub would open it instead; another scenario or suite used this folder`);
@@ -139,7 +140,7 @@ export async function createVault(device, filePath, password) {
 }
 
 /**
- * Hub "Open Vault File" with the open dialog answered `filePath`, then the unlock form.
+ * "Open Vault File" in the Vaults pane with no vault open, the open dialog answered `filePath`, then the unlock form.
  * Returns the outcome (see waitForUnlockOutcome) instead of throwing, so sync scenarios can
  * assert on take-over and error dialogs. Pass {expect: 'unlocked'} to throw on anything else.
  */
@@ -154,7 +155,7 @@ export async function openVault(device, filePath, password, { expect } = {}) {
   return waitForUnlockOutcome(device);
 }
 
-/** Locks through the renderer (same path as the menu), then waits for the hub. */
+/** Locks through the renderer (same path as the menu), then waits for the no-vault screen. */
 export async function lockVault(device) {
   await dispatchDocumentEvent(device, 'conduit:lock-vault');
   await waitForScreen(device, 'hub');

@@ -2,6 +2,8 @@
 
 Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the R3-DASHBOARD line "texts and order unchanged" in `docs/VISUAL_REDESIGN.md` for the Home dashboard, the folder dashboard and the entry dashboard.
 
+**Since 2026-12-11 (the vault scope build) Home covers every open vault.** The header counts each open vault by name and every card lists rows from all open vaults, naming the vault on each row when several are open. The quick bar, Open now, Vault status and Overview are gone, and the app opens on the Chat tab. `docs/FEATURES.md` (Home Dashboard) describes Home as built; this spec stays as the record of the first build.
+
 Four builders implement it in parallel from the commit that adds this file. Section 10 lists the work packages. No file belongs to two packages. The contract files (section 9.1) are already written and are frozen: a builder who thinks a contract must change stops and asks the lead.
 
 **Evidence tags.** [V] verified by reading the code at this commit. [A] assumed; the package that owns the code confirms it.

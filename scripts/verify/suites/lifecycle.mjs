@@ -280,7 +280,7 @@ async function damagedWorkingCopy(ctx) {
 // ---------- L5: idle auto-lock ----------
 
 async function idleSelect(ctx, device) {
-  await openSettings(device, 'security');
+  await openSettings(device, 'vaults');
   const value = await ctx.ui.withTimeout(device.page.evaluate(() => document.querySelector('select[aria-label="Lock vaults when idle"]')?.value ?? null), 10_000, 'read idle select');
   await cancelSettings(device);
   return value;

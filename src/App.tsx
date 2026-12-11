@@ -177,6 +177,13 @@ function App() {
   const autoConnectInProgress = useVaultStore((s) => s.autoConnectInProgress);
   const startupPending = useStartupVaultStore((s) => s.pending);
   const startupOpening = useStartupVaultStore((s) => s.opening);
+  const nothingOpen = useVaultStore((s) => s.openVaults.length === 0);
+  const startupSettled = !startupPending && !startupOpening;
+
+  // With no vault open, the Vaults pane is where to open one: it comes forward once each time that happens.
+  useEffect(() => {
+    if (nothingOpen && startupSettled) useShellStore.getState().showVaults();
+  }, [nothingOpen, startupSettled]);
   const startupRan = useRef(false);
   const { isAuthenticated, isInitializing, authMode, handleAuthStateChanged } = useAuthStore();
   // Derive a stable key from profile tier/team status so the tier capabilities
