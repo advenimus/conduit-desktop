@@ -87,9 +87,9 @@ function waitForSubtab(ctx, device, id) {
 
 export async function chatOpenedSessionsStayInChat(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], claudeExposeMcpConfig: true });
-  const device = await ctx.launchDevice('ch41', { env: standIns.env });
+  const device = await ctx.launchDevice('ch43', { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
-  await ctx.flows.createVault(device, vaultAt(ctx, 'ch41'), PASSWORD);
+  await ctx.flows.createVault(device, vaultAt(ctx, 'ch43'), PASSWORD);
   await sizeWindow(ctx, device, 1440, 900);
   await ctx.ui.clickSelector(device, CHAT_TAB);
   await ctx.ui.waitFor(async () => (await openTab(device)) === '__chat__', { label: 'the chat as the open tab' });
