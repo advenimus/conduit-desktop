@@ -19,7 +19,8 @@ is the `verify` skill.
 | `refuses-device-without-stand-ins` | runs | A chat scenario cannot start a device without the stand-ins env, or with a hand-made one; nothing starts. |
 | `send-and-reply` | runs | Two messages in the Chat tab (the first tab) each get their reply, in order, from one Claude process started with only Conduit's tools; the chat shows the sign-in method. |
 | `tool-call-asks` | pending | A Claude chat's tool call asks the user, and the answer is applied. |
-| `model-per-chat` | runs | A Claude chat changes model mid-chat in the same process; "Continue in Codex" starts a new Codex chat on a chosen model that carries a summary. |
+| `model-per-chat` | runs | The model button of a new chat lists both providers; a Claude chat changes model mid-chat in the same process; a Codex model from its menu starts a new Codex chat on that model that carries a summary. |
+| `new-chat-defaults` | runs | The model and effort set under Settings, AI, New chats survive a quit and restart; a new chat shows them and Claude Code starts on them. |
 | `saved-across-restart` | runs | Send, quit and reopen: the chat is back in the Chat tab with every message in order, read with no password; on disk it is one encrypted chat file and its sealed key, with no word of the chat in the clear. |
 | `two-chats-at-once` | runs | A Codex chat's reply (held by its stand-in) keeps running while the user opens a Claude chat from the chat list; the reply finishes out of sight, switching back shows it whole, the Claude chat keeps its one process, and the list pins a chat and finds it by a word in it. |
 | `restart-shows-paused` | pending | After a restart a running chat shows as paused with a note; nothing resumes until Continue. |

@@ -1,6 +1,7 @@
 import { EmptyState } from "../ui";
 import type { RdpGlobalDefaults, WebGlobalDefaults, TerminalGlobalDefaults, SshGlobalDefaults } from "../../types/entry";
 import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "../../types/entry";
+import type { ChatDefaults } from "../../lib/chatContext";
 
 export interface Settings {
   theme: string;
@@ -29,6 +30,8 @@ export interface Settings {
   external_agent_mode?: ExternalAgentMode;
   /** Saved chats with no activity for this many days are deleted; 0 or missing = never. */
   chat_auto_delete_days?: number;
+  /** What a new chat starts on; read and checked by the main process, which fills it for older files. */
+  chat_defaults?: ChatDefaults;
 }
 
 export type ExternalAgentMode = "ask" | "ask_for_changes" | "full_auto";

@@ -9,6 +9,7 @@ import { CheckError } from './context.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
 import { readDeviceSettings } from './settings-file.mjs';
 import { selectOption } from './ui-forms.mjs';
+import { chooseModel, modelState } from './chat-picker.mjs';
 import {
   CHAT, MODE, QUESTION_CARD, VERSION_NOTE,
   chatState, checkNoErrorNotes, launchOnReal, openRealChat, realEnv, realProgram, replyAnsweringOnce, send,
@@ -16,7 +17,6 @@ import {
 
 const PASSWORD = 'verify-real-providers-password-1';
 const REPLY_MS = 180_000;
-const MODEL = `${CHAT} select[aria-label="Model"]`;
 const PAUSED = `${CHAT} [data-cv-chat-paused]`;
 const ENTRY = (n) => `real-provider-check-${String(n).padStart(2, '0')}`;
 const LIST_PROMPT = "Use Conduit's entry_list tool once to list the entries in my vault, then reply with only the name of the entry you found. Use no other tool.";
@@ -73,10 +73,10 @@ async function onHaiku(ctx, device) {
   await send(ctx, device, 'Reply with only: ok');
   await replyAnsweringOnce(ctx, device, 1);
   const haiku = await ctx.ui.waitFor(
-    () => device.page.evaluate((sel) => [...(document.querySelector(sel)?.options ?? [])].find((o) => /haiku/i.test(`${o.value} ${o.text}`))?.value ?? null, MODEL),
+    async () => (await modelState(ctx, device, 'claude'))?.options.find((value) => /haiku/i.test(value)) ?? null,
     { label: 'Haiku in the model list' },
   );
-  await selectOption(device, MODEL, haiku);
+  await chooseModel(ctx, device, 'claude', haiku);
   ctx.step(`chat switched to ${haiku}`);
   return haiku;
 }

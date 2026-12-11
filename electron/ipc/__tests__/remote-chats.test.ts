@@ -7,6 +7,7 @@ import type { ChatEvent } from '../../services/chats/chat-events.js';
 import type { Question } from '../../services/approval-queue.js';
 import type { RewindPlan } from '../../services/chats/rewind-plan.js';
 import type { HostUnlockState } from '../../services/remote/host-state.js';
+import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../../services/chats/chat-defaults.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
@@ -74,6 +75,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     };
   };
   const lastMode = { value: 'full_auto' as unknown };
+  const defaults = { value: NO_CHAT_DEFAULTS as ChatDefaults };
   const pending: Question[] = [];
   const answered: [string, unknown][] = [];
   const hostState = { value: { needsUnlock: false, lockedVaults: [] } as HostUnlockState };
@@ -91,6 +93,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     rememberApprovalMode: (mode: string) => {
       lastMode.value = mode;
     },
+    chatDefaults: () => defaults.value,
     reach: { openVaultName: (id: string) => OPEN_VAULTS[id] ?? null, of: () => null },
   };
   const sessionPictures = {
@@ -112,7 +115,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     sessionPictures,
     hostState: () => hostState.value,
   });
-  return { host, saved: tap.store, remote, lastMode, pending, answered, scrub, listening, sessionPictures, hostState };
+  return { host, saved: tap.store, remote, lastMode, defaults, pending, answered, scrub, listening, sessionPictures, hostState };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, events: ChatEvent[], ownerId = 'user-1') {
@@ -253,6 +256,15 @@ describe('the chats a paired phone reaches', () => {
     expect(s.lastMode.value).toBe('ask');
     await s.remote.start({ provider: 'codex' }, 'go');
     expect(s.host.start).toHaveBeenLastCalledWith('codex', { approvalMode: 'ask' });
+  });
+
+  it('starts a chat on the model and effort set for new chats on that provider', async () => {
+    const s = setup();
+    s.defaults.value = readChatDefaults({ models: { claude: 'opus', codex: null }, efforts: { claude: { opus: 'high' }, codex: { default: 'xhigh' } } });
+    await s.remote.start({ provider: 'claude' }, 'go');
+    expect(s.host.start).toHaveBeenLastCalledWith('claude', { approvalMode: 'full_auto', model: 'opus', effort: 'high' });
+    await s.remote.start({ provider: 'codex' }, 'go');
+    expect(s.host.start).toHaveBeenLastCalledWith('codex', { approvalMode: 'full_auto', effort: 'xhigh' });
   });
 
   it('refuses a new chat on an unknown provider or mode, or reaching a vault that is not open, and starts nothing', async () => {

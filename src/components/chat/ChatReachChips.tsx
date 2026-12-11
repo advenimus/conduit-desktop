@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Popover } from "../ui";
+import { Fragment, useRef, useState } from "react";
+import { IconSlot, Popover } from "../ui";
 import { toast } from "../common/Toast";
 import { useVaultStore } from "../../stores/vaultStore";
 import type { VaultReach } from "../../lib/chatEvents";
@@ -10,21 +10,31 @@ function Chips({ reach }: { reach: VaultReach }) {
   const openVaults = useVaultStore((s) => s.openVaults);
   return (
     <>
-      {reachChips(reach, openVaults).map((chip) => (
-        <span
-          key={chip.name}
-          data-cv-chat-reach-chip=""
-          title={chip.title}
-          className="h-6 min-w-16 max-w-40 truncate whitespace-nowrap rounded border border-card-border px-2 text-label leading-6 text-ink-secondary"
-        >
-          {chip.name}
-        </span>
+      {reachChips(reach, openVaults).map((chip, i) => (
+        <Fragment key={chip.name}>
+          {i > 0 && <span className="-ml-1 text-label text-ink-secondary">,</span>}
+          <span data-cv-chat-reach-chip="" title={chip.title} className="min-w-0 max-w-32 truncate whitespace-nowrap text-label text-ink-secondary">
+            {chip.name}
+          </span>
+        </Fragment>
       ))}
     </>
   );
 }
 
-/** The vaults the chat can reach, in its header; a chat running here changes them from the chips. */
+const PILL = "flex h-6 min-w-0 shrink-[4] items-center gap-1 rounded-full border border-card-border px-2";
+
+/** A vault icon, with the words beside it where the box is wide enough. */
+function Label() {
+  return (
+    <>
+      <IconSlot icon="database" size={12} className="shrink-0 text-ink-faint" />
+      <span className="shrink-0 whitespace-nowrap text-meta text-ink-faint @max-[32rem]:sr-only">Can reach</span>
+    </>
+  );
+}
+
+/** The vaults the chat can reach, a pill in the message box; a chat running here changes them from it. */
 export default function ChatReachChips({ reach, editable, onChange }: {
   reach: VaultReach;
   editable: boolean;
@@ -39,8 +49,8 @@ export default function ChatReachChips({ reach, editable, onChange }: {
   };
   if (!editable) {
     return (
-      <span data-cv-chat-reach="" className="flex shrink-[4] items-center gap-1" aria-label={`Can reach: ${names}`}>
-        <span className="shrink-0 whitespace-nowrap text-meta text-ink-faint">Can reach</span>
+      <span data-cv-chat-reach="" className={PILL} aria-label={`Can reach: ${names}`}>
+        <Label />
         <Chips reach={reach} />
       </span>
     );
@@ -54,10 +64,11 @@ export default function ChatReachChips({ reach, editable, onChange }: {
         aria-label={`Can reach: ${names}`}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex shrink-[4] items-center gap-1 rounded px-1 hover:bg-hover"
+        className={`${PILL} hover:bg-hover`}
       >
-        <span className="shrink-0 whitespace-nowrap text-meta text-ink-faint">Can reach</span>
+        <Label />
         <Chips reach={reach} />
+        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-faint" />
       </button>
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)}>
         <ChatReachPicker reach={reach} onChange={change} />

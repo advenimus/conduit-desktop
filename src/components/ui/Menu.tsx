@@ -10,7 +10,7 @@ interface MenuContextValue {
 
 const MenuContext = createContext<MenuContextValue | null>(null);
 
-const ITEM_SELECTOR = "[role=menuitem]";
+const ITEM_SELECTOR = "[role=menuitem], [role=menuitemradio]";
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 const TYPEAHEAD_RESET_MS = 500;
 

@@ -31,7 +31,7 @@ import {
   type RemoteSessionRow,
 } from '../services/remote/remote-chats.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
-import { chatRewindPlan, continueChat, listChats, rewindChat, sendToChat, startChat, type ChatIpcDeps, type ChatListItem } from './chats.js';
+import { chatRewindPlan, continueChat, listChats, rewindChat, sendToChat, startChat, withChatDefaults, type ChatIpcDeps, type ChatListItem } from './chats.js';
 
 export interface RemoteChatsDeps {
   /** The desktop's own chat actions and saved chats. */
@@ -219,7 +219,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async start(start, text) {
       if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
-      const { chatId } = startChat(chat, start);
+      const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
       try {
         await sendToChat(chat, { chatId, text });
       } catch (err) {

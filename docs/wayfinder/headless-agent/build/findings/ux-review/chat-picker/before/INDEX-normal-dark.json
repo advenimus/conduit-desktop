@@ -1,0 +1,21 @@
+{
+  "shots": [
+    {
+      "file": "normal-dark-picker-new-chat.png",
+      "what": "A new chat at the normal width"
+    },
+    {
+      "file": "normal-dark-picker-new-chat-narrow.png",
+      "what": "A new chat in a 400px pane"
+    },
+    {
+      "file": "normal-dark-picker-started.png",
+      "what": "A started Claude chat at the normal width"
+    },
+    {
+      "file": "normal-dark-picker-started-narrow.png",
+      "what": "A started Claude chat in a 400px pane"
+    }
+  ],
+  "notes": []
+}

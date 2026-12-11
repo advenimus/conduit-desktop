@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconButton } from "../ui";
 import { splitDetails } from "../../lib/errorDetail";
 import ErrorDetails from "./ErrorDetails";
@@ -18,9 +18,11 @@ interface Props {
   onSend: (text: string) => Promise<boolean>;
   /** Text put back in the box, for example after a rewind; each new `key` replaces what is there. */
   refill?: { text: string; key: number } | null;
+  /** The chat's controls in the box's bottom row, before Send; `focusBox` puts the focus back in the box. */
+  controls?: (focusBox: () => void) => ReactNode;
 }
 
-export default function ChatComposer({ placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, refill }: Props) {
+export default function ChatComposer({ placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, refill, controls }: Props) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   // Only a new key puts text back, so the same refill never overwrites what the user typed since.
@@ -31,6 +33,7 @@ export default function ChatComposer({ placeholder, busy, ended, endedText = "Th
     setText(refill.text);
     input.current?.focus();
   }, [refill]);
+  const focusBox = useCallback(() => input.current?.focus(), []);
   const failure = error ? splitDetails(error) : null;
   const canSend = text.trim() !== "" && !busy && !ended && blockedReason === null;
 
@@ -69,9 +72,8 @@ export default function ChatComposer({ placeholder, busy, ended, endedText = "Th
             }}
             className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 py-2.5 text-body text-(--c-input-fg) outline-none placeholder:text-(--c-input-placeholder) disabled:opacity-60"
           />
-          <div className="flex items-center gap-2 px-2 pb-1.5 pl-3">
-            <span className="text-meta text-ink-faint">Enter to send, Shift+Enter for a new line</span>
-            <span className="flex-1" />
+          <div data-cv-chat-controls="" className="@container flex items-end gap-1.5 px-2 pb-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{controls?.(focusBox)}</div>
             <IconButton icon="arrowUp" label="Send" onClick={() => void send()} disabled={!canSend} disabledReason={blockedReason ?? undefined} />
           </div>
         </div>

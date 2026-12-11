@@ -3,6 +3,7 @@ import { invoke } from "../../../lib/electron";
 import McpSetupDialog from "../../ai/McpSetupDialog";
 import ProviderStatusList from "../ProviderStatusList";
 import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
+import NewChatDefaults from "./NewChatDefaults";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { Button, IconButton, SectionHeader, Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
@@ -50,6 +51,8 @@ export default function AiTab({ settings, setSettings }: TabProps) {
   return (
     <div className="space-y-4">
       <ProviderStatusList />
+
+      <NewChatDefaults settings={settings} setSettings={setSettings} />
 
       <section className="space-y-3">
         <SectionHeader title="Chats" />

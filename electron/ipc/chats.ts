@@ -11,6 +11,7 @@ import type { RewindPlan } from '../services/chats/rewind-plan.js';
 import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
 import { readEffort, readLevel, type ChatEffort } from '../services/chats/chat-effort.js';
+import { startingChoice, type ChatDefaults } from '../services/chats/chat-defaults.js';
 import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
 import { appSavedChats, openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { NAME_MAX, type ChatMarks, type ChatMarksChange } from '../services/chats/chat-marks.js';
@@ -47,6 +48,8 @@ export interface ChatIpcDeps {
   /** The approval mode used last, as saved; undefined before any chat picked one. */
   lastApprovalMode(): unknown;
   rememberApprovalMode(mode: ApprovalMode): void;
+  /** What a new chat starts on when its start names no model or effort, as Settings > AI > New chats keeps it. */
+  chatDefaults?(): ChatDefaults;
   /** The vaults a chat may be given: an open vault's name by id (null: not open), and each open chat's reach. */
   reach?: { openVaultName(vaultId: string): string | null; of(chatId: string): VaultReach | null };
 }
@@ -319,6 +322,21 @@ export function startChat(deps: ChatIpcDeps, raw: unknown): { chatId: string } {
   return { chatId };
 }
 
+/**
+ * A start from outside the chat pane (the phone) on the model and effort set for new chats; the pane
+ * names its own, so a model or effort a start already names is kept.
+ */
+export function withChatDefaults(deps: ChatIpcDeps, raw: Record<string, unknown>): Record<string, unknown> {
+  const provider = raw.provider;
+  if (!deps.chatDefaults || (provider !== 'claude' && provider !== 'codex')) return raw;
+  const { model, effort } = startingChoice(deps.chatDefaults(), provider);
+  return {
+    ...raw,
+    ...(raw.model === undefined && model !== null ? { model } : {}),
+    ...(raw.effort === undefined && raw.model === undefined && effort !== null ? { effort } : {}),
+  };
+}
+
 /** Sends the user's message to a chat open here. */
 export async function sendToChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
@@ -360,6 +378,7 @@ export function appChatDeps(): ChatIpcDeps {
     },
     lastApprovalMode: () => readSettings().chat_approval_mode,
     rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
+    chatDefaults: () => readSettings().chat_defaults,
   };
 }
 

@@ -4,7 +4,9 @@ import ChatReachPicker from "../chat/ChatReachPicker";
 import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
 import { WEEKDAYS } from "../../lib/scheduleLabels";
 import type { ApprovalMode, ChatProvider, VaultReach } from "../../lib/chatEvents";
-import { defaultEffort, effortLabel, effortsFor, type ChatEffort } from "../../lib/chatContext";
+import { defaultEffort, defaultEffortFor, effortLabel, effortsFor, startingChoice, type ChatDefaults, type ChatEffort } from "../../lib/chatContext";
+import { useSettingsStore } from "../../stores/settingsStore";
+import { modelLabel, startingRows } from "../chat/chatModelMenu";
 import type { ScheduledChat, ScheduledChatForm } from "../../stores/scheduledChatsStore";
 import { useAiStore } from "../../stores/aiStore";
 import { planNote } from "../../lib/planCopy";
@@ -29,6 +31,7 @@ interface Draft {
   name: string;
   instructions: string;
   provider: ChatProvider;
+  model: string | null;
   effort: ChatEffort | null;
   approvalMode: ApprovalMode;
   reach: VaultReach;
@@ -41,8 +44,10 @@ interface Draft {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function draftOf(chat: ScheduledChat | null): Draft {
-  const blank: Draft = { name: "", instructions: "", provider: "claude", effort: null, approvalMode: "ask_for_changes", reach: { kind: "all" }, repeats: "daily", time: "09:00", weekday: 1, day: 1, every: 6 };
+/** A new scheduled chat starts on the provider, model and effort set for new chats. */
+function draftOf(chat: ScheduledChat | null, defaults: ChatDefaults): Draft {
+  const provider = defaults.provider ?? "claude";
+  const blank: Draft = { name: "", instructions: "", provider, ...startingChoice(defaults, provider), approvalMode: "ask_for_changes", reach: { kind: "all" }, repeats: "daily", time: "09:00", weekday: 1, day: 1, every: 6 };
   if (!chat) return blank;
   const t = chat.timing;
   const timed = t.kind === "hours" ? {} : { time: `${pad(t.hour)}:${pad(t.minute)}` };
@@ -52,6 +57,7 @@ function draftOf(chat: ScheduledChat | null): Draft {
     name: chat.name,
     instructions: chat.instructions,
     provider: chat.provider,
+    model: chat.model,
     effort: chat.effort,
     approvalMode: chat.approvalMode,
     reach: chat.reach,
@@ -70,12 +76,12 @@ function timingOf(d: Draft): ScheduledChatForm["timing"] {
   return { kind: "daily", hour, minute };
 }
 
-function formOf(d: Draft, model: string | null): ScheduledChatForm {
+function formOf(d: Draft): ScheduledChatForm {
   return {
     name: d.name,
     instructions: d.instructions,
     provider: d.provider,
-    model,
+    model: d.model,
     effort: d.effort,
     approvalMode: d.approvalMode,
     reach: d.reach.kind === "all" ? "all" : d.reach.vaults.map((v) => v.id),
@@ -142,13 +148,63 @@ function WhenFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft>
   );
 }
 
+/** The agent, its model and its effort; another agent starts on its own defaults from Settings. */
+function AgentFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft>) => void }) {
+  const rows = startingRows(draft.provider);
+  // A model the agent named that the list does not offer stays in it.
+  const listed = draft.model === null || rows.some((r) => r.value === draft.model);
+  const chooseProvider = (provider: ChatProvider) => set({ provider, ...startingChoice(useSettingsStore.getState().chatDefaults, provider) });
+  const chooseModel = (model: string | null) => {
+    const saved = defaultEffortFor(useSettingsStore.getState().chatDefaults, draft.provider, model);
+    const kept = draft.effort !== null && effortsFor(draft.provider, model, []).includes(draft.effort) ? draft.effort : null;
+    set({ model, effort: saved ?? kept });
+  };
+  return (
+    <div className="flex gap-2">
+      <FormField label="Agent" className="w-28">
+        <Select aria-label="Agent" value={draft.provider} onChange={(e) => chooseProvider(e.target.value as ChatProvider)}>
+          {PROVIDERS.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      <FormField label="Model" className="flex-1">
+        <Select aria-label="Model" value={draft.model ?? ""} onChange={(e) => chooseModel(e.target.value === "" ? null : e.target.value)}>
+          {!listed && draft.model !== null && <option value={draft.model}>{modelLabel(draft.provider, draft.model)}</option>}
+          {rows.map((r) => (
+            <option key={r.value ?? ""} value={r.value ?? ""}>
+              {r.label}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      <FormField label="Effort" className="w-32">
+        <Select
+          aria-label="Effort"
+          value={draft.effort ?? defaultEffort(draft.provider) ?? ""}
+          onChange={(e) => set({ effort: e.target.value === "" ? null : (e.target.value as ChatEffort) })}
+        >
+          {defaultEffort(draft.provider) === null && <option value="">Default</option>}
+          {effortsFor(draft.provider, draft.model, []).map((level) => (
+            <option key={level} value={level}>
+              {effortLabel(level)}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+    </div>
+  );
+}
+
 /** Creates a scheduled chat, or changes one: what it says, when it runs, its approval mode and its vaults. */
 export default function ScheduledChatDialog({ chat, onSave, onClose }: {
   chat: ScheduledChat | null;
   onSave: (form: ScheduledChatForm) => Promise<void>;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState(() => draftOf(chat));
+  const [draft, setDraft] = useState(() => draftOf(chat, useSettingsStore.getState().chatDefaults));
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
@@ -168,7 +224,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
     setSaving(true);
     setError(null);
     try {
-      await onSave(formOf(draft, chat?.model ?? null));
+      await onSave(formOf(draft));
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -214,40 +270,16 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
           <Textarea ref={instructionsBox} aria-label="Instructions" aria-required rows={4} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
         </FormField>
         <WhenFields draft={draft} set={set} />
-        <div className="flex gap-2">
-          <FormField label="Agent" className="w-28">
-            <Select aria-label="Agent" value={draft.provider} onChange={(e) => set({ provider: e.target.value as ChatProvider })}>
-              {PROVIDERS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField label="Effort" className="w-32">
-            <Select
-              aria-label="Effort"
-              value={draft.effort ?? defaultEffort(draft.provider) ?? ""}
-              onChange={(e) => set({ effort: e.target.value === "" ? null : (e.target.value as ChatEffort) })}
-            >
-              {defaultEffort(draft.provider) === null && <option value="">Default</option>}
-              {effortsFor(draft.provider, chat?.model ?? null, []).map((level) => (
-                <option key={level} value={level}>
-                  {effortLabel(level)}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField label="Approval mode" className="flex-1" description={draft.approvalMode === "full_auto" ? FULL_AUTO_NOTE : MODE_HINTS[draft.approvalMode]}>
-            <Select aria-label="Approval mode" value={draft.approvalMode} onChange={(e) => set({ approvalMode: e.target.value as ApprovalMode })}>
-              {APPROVAL_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {MODE_LABELS[m]}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-        </div>
+        <AgentFields draft={draft} set={set} />
+        <FormField label="Approval mode" description={draft.approvalMode === "full_auto" ? FULL_AUTO_NOTE : MODE_HINTS[draft.approvalMode]}>
+          <Select aria-label="Approval mode" value={draft.approvalMode} onChange={(e) => set({ approvalMode: e.target.value as ApprovalMode })}>
+            {APPROVAL_MODES.map((m) => (
+              <option key={m} value={m}>
+                {MODE_LABELS[m]}
+              </option>
+            ))}
+          </Select>
+        </FormField>
         <div>
           <span className="mb-1 block text-label font-semibold text-ink-secondary">Can reach</span>
           <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} className="w-full" />

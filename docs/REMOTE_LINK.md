@@ -287,8 +287,9 @@ desktop. Answers `{}` once the chat took it; the reply comes as events.
 Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `ask_for_changes`,
 `full_auto`; default `host.info`'s), optional `reach` (`"all"`, or a list of open vault ids from
 `host.info`; default every open vault, including vaults opened later), and `text`, the first message.
-These are checked as the desktop's New chat checks them; any other argument is ignored. The chosen
-mode becomes the one used last. Answers `{"chatId":"…"}` once the first message was taken; when it
+These are checked as the desktop's New chat checks them; any other argument is ignored. The chat
+runs on the model and effort the host sets for new chats on that provider (Settings, AI, New chats;
+the provider's own defaults when none are set). The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the first message was taken; when it
 could not be sent the new chat is closed and the answer says why.
 
 ### `question.get`
