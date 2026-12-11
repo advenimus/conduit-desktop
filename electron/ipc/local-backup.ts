@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AppState } from '../services/state.js';
 import type { RestoreResult } from '../services/sync/app-sync-dto.js';
-import { readSettings, writeSettings } from './settings.js';
+import { saveVaultBackup } from './local-backup-store.js';
 import { rebuildMutationCallback } from './vault.js';
 import { backupPasswordOf, parseRestoreRequest, restoreBackup, RESTORE_GENERIC_MESSAGE } from './backup-restore.js';
 import { appRestoreHost, backupSnapshot, restoreTargetFor } from './backup-restore-app.js';
@@ -24,6 +24,11 @@ function requireBackupFile(v: unknown): string {
   const file = requireFilePath(v, 'backup file');
   if (!file.toLowerCase().endsWith(LOCAL_BACKUP_EXTENSION)) throw new InvalidSyncRequest('backup file');
   return file;
+}
+
+function requireRetentionDays(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) throw new InvalidSyncRequest('retention days');
+  return v;
 }
 
 /** The file a local restore goes to when no open vault is the backup's: the vault the call names, else the last vault file. */
@@ -85,11 +90,7 @@ export function registerLocalBackupHandlers(): void {
       throw new Error(`Cannot write to backup folder: ${(err as Error).message}`);
     }
 
-    // Save to settings
-    const settings = readSettings();
-    settings.local_backup_enabled = true;
-    settings.local_backup_path = backupPath;
-    writeSettings(settings);
+    const saved = saveVaultBackup(target.lineageId, { enabled: true, path: backupPath });
 
     slot.localBackup.configure({
       masterPassword: slot.currentMasterPassword,
@@ -97,7 +98,7 @@ export function registerLocalBackupHandlers(): void {
       vaultPath: target.path,
       enabled: true,
       backupPath,
-      retentionDays: settings.local_backup_retention_days,
+      retentionDays: saved.retention_days,
       snapshot: backupSnapshot(state, target.lineageId) ?? undefined,
     });
     rebuildMutationCallback(state, target.vault);
@@ -108,9 +109,7 @@ export function registerLocalBackupHandlers(): void {
   /** Disable local backup of the vault named. */
   ipcMain.handle('local_backup_disable', async (_e, args: unknown) => {
     const target = personalTarget(state, args);
-    const settings = readSettings();
-    settings.local_backup_enabled = false;
-    writeSettings(settings);
+    saveVaultBackup(target.lineageId, { enabled: false });
     state.backupSlotOf(target.vault).localBackup.disable();
     rebuildMutationCallback(state, target.vault);
   });
@@ -130,19 +129,14 @@ export function registerLocalBackupHandlers(): void {
     localOf(state, args).deleteBackup(args.fullPath);
   });
 
-  /** Update retention days. */
+  /** Update retention days of the vault named. */
   ipcMain.handle('local_backup_update_settings', async (_e, args: {
     retentionDays?: number;
     vaultId?: unknown;
   }) => {
-    const settings = readSettings();
-
-    if (args.retentionDays !== undefined) {
-      settings.local_backup_retention_days = args.retentionDays;
-    }
-
-    writeSettings(settings);
-    localOf(state, args).updateSettings({ retentionDays: args.retentionDays });
+    const target = personalTarget(state, args);
+    if (args.retentionDays !== undefined) saveVaultBackup(target.lineageId, { retention_days: requireRetentionDays(args.retentionDays) });
+    state.backupSlotOf(target.vault).localBackup.updateSettings({ retentionDays: args.retentionDays });
   });
 
   /** Open native folder picker dialog. */

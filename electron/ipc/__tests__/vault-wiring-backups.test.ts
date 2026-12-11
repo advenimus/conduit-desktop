@@ -27,8 +27,12 @@ vi.mock('../../services/vault/network-watcher.js', () => ({
     setWriteLock() {}
   },
 }));
+const backups = vi.hoisted(() => ({
+  current: {} as Record<string, { enabled: boolean; path: string | null; retention_days: number }>,
+}));
 vi.mock('../settings.js', () => ({
-  readSettings: () => ({ local_backup_enabled: true, local_backup_path: '/backups', local_backup_retention_days: 30 }),
+  readSettings: () => ({ local_backups: backups.current, local_backup_legacy: null }),
+  writeSettings: () => undefined,
   updateRecentVaults: () => undefined,
   updateLastVaultContext: () => undefined,
 }));
@@ -100,6 +104,10 @@ function fakeState(opts: { engine: boolean }) {
 beforeEach(() => {
   silenceConsole();
   watchers.length = 0;
+  backups.current = {
+    'lineage-A': { enabled: true, path: '/backups', retention_days: 30 },
+    'lineage-B': { enabled: true, path: '/backups', retention_days: 30 },
+  };
 });
 
 afterEach(() => vi.useRealTimers());
@@ -135,5 +143,19 @@ describe('each vault\'s backups read that vault', () => {
     vi.runAllTimers();
     expect(s.a.reloads).toEqual(['A']);
     expect(s.b.reloads).toEqual([]);
+  });
+});
+
+describe('local backup follows each vault\'s own setting', () => {
+  it('a vault whose backup is off stays off while another vault backs up', () => {
+    backups.current = {
+      'lineage-A': { enabled: true, path: '/backups-a', retention_days: 7 },
+      'lineage-B': { enabled: false, path: null, retention_days: 30 },
+    };
+    const s = fakeState({ engine: true });
+    wireBackupServices(s as never, target(s.a), 'pw-a');
+    wireBackupServices(s as never, target(s.b), 'pw-b');
+    expect(s.slots.get(s.a)!.configured.local).toMatchObject({ backupPath: '/backups-a', retentionDays: 7 });
+    expect(s.slots.get(s.b)!.configured.local).toBeNull();
   });
 });
