@@ -1,8 +1,6 @@
 import { withShortcut } from "../../lib/shortcutLabel";
 import { useState, useRef, useEffect } from "react";
 import {
-  AlertTriangleIcon,
-  CircleFilledIcon,
   TerminalIcon,
   DesktopIcon,
   GlobeIcon,
@@ -21,7 +19,6 @@ import { useShellStore, selectLeftPane } from "../../stores/shellStore";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { invoke } from "../../lib/electron";
-import { connectionErrorText } from "../../lib/errorMessages";
 import { useTierStore } from "../../stores/tierStore";
 import { useDragContext } from "./DragContext";
 import { toast } from "../common/Toast";
@@ -29,13 +26,13 @@ import { openDashboardForEntry } from "../../lib/openDashboard";
 import { dashboardViewOf, isHomeSession, isPinnedTab } from "../../lib/dashboardSessions";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { openerLabel } from "../../lib/openSessionLabels";
-import { sessionStatusText } from "../../lib/sessionStatus";
 import { AI_HARNESSES } from "../../lib/ai-harnesses";
 import { IconButton, cx } from "../ui";
 import BetaPill from "../common/BetaPill";
 import type { EntryMeta } from "../../types/entry";
 import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
+import SessionStatusDot from "../sessions/SessionStatusDot";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
   local_shell: <TerminalIcon size={16} />,
@@ -434,7 +431,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
               <AgentMark sessionId={session.id} />
 
               {/* Home, folder views, entry info and the chat are pages, not connections. */}
-              {session.type !== "dashboard" && !isChat && <StatusDot session={session} />}
+              {session.type !== "dashboard" && !isChat && <SessionStatusDot session={session} />}
 
               {!isPinned && (
                 <IconButton
@@ -482,26 +479,6 @@ function AgentMark({ sessionId }: { sessionId: string }) {
   return (
     <span data-cv-agent-mark="" className="flex text-ink-muted" title={`Opened by ${openerLabel(openedBy)}`}>
       <RobotIcon size={12} />
-    </span>
-  );
-}
-
-function statusTitle(session: Session): string {
-  if (session.metadata?.reconnecting) return "Reconnecting...";
-  const text = sessionStatusText(session);
-  return session.status === "disconnected" && session.error ? `${text}: ${connectionErrorText(session.error)}` : text;
-}
-
-function StatusDot({ session }: { session: Session }) {
-  const tone =
-    session.status === "connected"
-      ? "text-(--c-state-connected)"
-      : session.status === "connecting"
-        ? "text-(--c-state-connecting) animate-pulse motion-reduce:animate-none"
-        : "text-(--c-state-error)";
-  return (
-    <span data-cv-state={session.status} className={cx("flex", tone)} title={statusTitle(session)}>
-      {session.status === "disconnected" ? <AlertTriangleIcon size={12} /> : <CircleFilledIcon size={12} />}
     </span>
   );
 }

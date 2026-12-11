@@ -34,6 +34,7 @@ import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
 import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
 import { useOpenSessionsStore, watchOpenSessions } from "./stores/openSessionsStore";
+import { watchChatOwnedSessions } from "./stores/chatSessionTabsStore";
 import { openVaultFile } from "./components/vault/open-vault-file";
 import { useShellStore, maxRightPanelWidth } from "./stores/shellStore";
 import { useAuthStore } from "./stores/authStore";
@@ -778,7 +779,7 @@ function App() {
     document.addEventListener("conduit:team-vault-audit", handleTeamVaultAudit);
     document.addEventListener("conduit:folder-permissions", handleFolderPermissions);
 
-    // Sessions an agent opens get a tab behind the open one; the window never moves the user to it
+    // Sessions an agent opens get a place the window never moves the user to: a chat's a sub-tab of its chat, others a tab behind the open one
     const unwatchAgentOpenedSessions = watchAgentOpenedSessions();
 
     const unwatchClosedSessions = watchClosedSessions();
@@ -837,6 +838,8 @@ function App() {
     // Listen for system-initiated vault lock (window hidden to tray/dock, screen lock, idle)
     const unwatchOpenVaults = watchOpenVaults();
     const unwatchOpenSessions = watchOpenSessions();
+    // A chat's session the window has no view of yet (an agent's web page) becomes a sub-tab of its chat
+    const unwatchChatOwnedSessions = watchChatOwnedSessions();
     void useOpenSessionsStore.getState().refresh();
     const unwatchTrust = watchTrust();
     void useTrustStore.getState().refresh();
@@ -975,6 +978,7 @@ function App() {
       unlistenSystemLock();
       unwatchOpenVaults();
       unwatchOpenSessions();
+      unwatchChatOwnedSessions();
       unwatchTrust();
       unlistenStartupAgain();
       unlistenAutoUnlock();
