@@ -3,7 +3,7 @@
 // (system idle time and the OS screen lock) driven from the device's main process.
 
 import { bodyText, clickSelector, invoke, mainEval, typeInto, waitFor, waitForText } from './ui.mjs';
-import { clickMenuItem, toastLog, toastMark } from './ui-forms.mjs';
+import { toastLog, toastMark, vaultRowMenu } from './ui-forms.mjs';
 import { waitForUnlockOutcome } from './flows.mjs';
 
 const RENAME_DIALOG_TEXT = 'Change the display name of this vault';
@@ -12,12 +12,12 @@ const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 
 /**
- * Vault menu > Rename Vault..., types `newName` and submits. Resolves with the toast
+ * The vault row menu > Rename..., types `newName` and submits. Resolves with the toast
  * ('Vault renamed to "<name>"'); throws with the dialog's error text when the rename fails.
  */
-export async function renameVaultFromMenu(device, newName, { timeoutMs = 30_000 } = {}) {
+export async function renameVaultFromMenu(device, newName, { timeoutMs = 30_000, vaultName = null } = {}) {
   const mark = await toastMark(device);
-  await clickMenuItem(device, 'Rename Vault...');
+  await vaultRowMenu(device, 'rename', { vaultName });
   await waitForText(device, RENAME_DIALOG_TEXT, { timeoutMs: 15_000 });
   await typeInto(device, RENAME_INPUT, newName);
   await clickSelector(device, SUBMIT);
