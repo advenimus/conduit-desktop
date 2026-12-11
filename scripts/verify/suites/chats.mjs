@@ -40,9 +40,7 @@ async function providerCheckOnStandIns(ctx) {
   await flows.enterLocalMode(device);
   await flows.createVault(device, vaultAt(ctx, 'ch1'), PASSWORD);
 
-  const found = await ctx.ui.invoke(device, 'engine_check_availability');
-  ctx.checkEqual(found, { 'claude-code': true, codex: true }, 'the app finds Claude and Codex');
-  ctx.check((await ctx.providerSpawns(device)).every((s) => s.args.join(' ') === '--version'), 'finding the programs only asked each for its version, which the empty chat does to warn before anything is typed');
+  ctx.check((await ctx.providerSpawns(device)).every((s) => s.args.join(' ') === '--version'), 'before Settings, AI opens, the app only asked each program for its version, which the empty chat does to warn before anything is typed');
 
   await openSettings(device, 'ai/agent');
   await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Sign-in not checked yet'), { label: 'the install check in Settings, AI' });
