@@ -1,0 +1,126 @@
+{
+  "vaults": [
+    "Work:personal:",
+    "Clinic:personal:",
+    "Lab:personal:front"
+  ],
+  "frontAfterSetup": "Lab",
+  "footer": "7 items in 3 vaults",
+  "fileMenu": [
+    {
+      "item": "New Vault",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Open Vault...",
+      "enabled": true,
+      "accel": "CmdOrCtrl+O"
+    },
+    {
+      "item": "New Entry",
+      "enabled": true,
+      "accel": "CmdOrCtrl+E"
+    },
+    {
+      "item": "New Folder",
+      "enabled": true,
+      "accel": "CmdOrCtrl+Shift+N"
+    },
+    {
+      "item": "Export",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Import > From Conduit Export...",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Import > From Remote Desktop Manager...",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Lock All Vaults",
+      "enabled": true,
+      "accel": "CmdOrCtrl+Shift+L"
+    },
+    {
+      "item": "Sign Out",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Settings",
+      "enabled": true,
+      "accel": "CmdOrCtrl+,"
+    },
+    {
+      "item": "Close Window",
+      "enabled": true,
+      "accel": "CommandOrControl+W"
+    }
+  ],
+  "homeFront": "Work",
+  "homeWork": "New chat",
+  "homeFront2": "Clinic",
+  "homeClinic": "New chat",
+  "homeOverview": "Overview\n\n2\n\nSSH",
+  "settings-backup-front-Lab": "Settings | General | Appearance | Security | Sessions | AI | Agent activity | Backup | Sync | Phone app | Paired phones | Team | Account | Backups for Lab | Local Backup | Backups are encrypted with your master password using AES-256-GCM before writing to disk. No account required. | Cloud Backup | Your vault is encrypted before upload. Only you can read it. To use a vault on several devices, keep it in a synced folder. | Done",
+  "settings-sync-front-Lab": "Settings | General | Appearance | Security | Sessions | AI | Agent activity | Backup | Sync | Phone app | Paired phones | Team | Account | Multi-device sync | Conduit merges changes from every device that opens a vault file in a synced folder. | Your plan: a vault can be open on any number of devices at once. Team vaults sync through your team. Up to 5 devices at once across your vaults. | Vault: Lab | Owner: this account. | Release this vault... | You can release this vault on Dec 18. | Up to date | Last synced 8 seconds ago | Sync now | Review changes | Recently deleted | Other copies | Devices | Mac Studio (this device) | Open now · active 8 seconds ago · syncs in a local folder | Done",
+  "settings-security-front-Lab": "Settings | General | Appearance | Security | Sessions | AI | Agent activity | Backup | Sync | Phone app | Paired phones | Team | Account | Quick Unlock | Quick Unlock | Use Touch ID or Apple Watch to unlock this vault | Your master password is stored encrypted in the system keychain. Touch ID or Apple Watch authentication is required to access it. You can always use your master password as a fallback. | Automatic Unlock | Unlock automatically at startup | Open Lab without the master password when Conduit starts | Auto-lock | Lock the vault when idle | Locks when this computer is idle or its screen locks. Open connections close. | Off | After 5 minutes | After 15 minutes | After 30 minutes | After 1 hour | Secrets in notes | Older notes may hold secrets written as !!secret!!, which are hidden on screen but stored unencrypted. This turns every one in this vault into an encrypted secret and keeps a link to it in the text. | Encrypt secrets in all notes | Cancel | Save",
+  "settings-general-front-Lab": "Settings | General | Appearance | Security | Sessions | AI | Agent activity | Backup | Sync | Phone app | Paired phones | Team | Account | Startup | Open at startup | What Conduit shows when it starts. Hold Shift or Option while it starts to go to the Vault Hub once. | Vault Hub | Work | Updates | Version | 0.19.0-beta.1 | Beta | Check for updates | Get beta updates | Try new features early. Beta builds use your normal account and data. | Cancel | Save",
+  "renameDialog": null,
+  "changePwDialog": null,
+  "exportDialog": "Export Vault\nWhat to Export\nEntire Vault\nAll folders and entries\nSelect Folders\nChoose specific folders to export\nExport Passphrase\nConfirm Passphrase\n\nShare this passphrase securely with anyone who needs to import this file. It cannot be recovered.\n\nCancel\nExport",
+  "importDialog": "Import from Remote Desktop Manager\nImport into\nChoose a vault\nWork (personal)\nClinic (personal)\nLab (personal)\nMore than one vault is open.\n\nSelect a .rdm export file from Devolutions Remote Desktop Manager. Credentials will be decrypted automatically.\n\nExport File\nChoose file...\nCancel",
+  "vaultMenu": "Personal Vaults | Clinic | Open | Work | Open | Lab | Open | New Vault... | Open Vault File... | Team Vaults | Upgrade to Team for shared vaults | Lock Clinic",
+  "frontAfterCancel": null,
+  "sectionsFrontNone": [
+    "Work:open",
+    "Clinic:open",
+    "Lab:locked"
+  ],
+  "backupFrontNone": "Settings | General | Appearance | Security | Sessions | AI | Agent activity | Backup | Sync | Phone app | Paired phones | Team | Account | Unlock your vault to configure local backups | Done",
+  "syncFrontNone": "Settings | General | Appearance | Security | Sessions | AI | Agent activity | Backup | Sync | Phone app | Paired phones | Team | Account | Multi-device sync | Conduit merges changes from every device that opens a vault file in a synced folder. | Your plan: a vault can be open on any number of devices at once. Team vaults sync through your team. Up to 5 devices at once across your vaults. | This vault | Unlock a vault stored in a synced folder to see its sync status. | Done",
+  "renameFrontNone": "nothing happens",
+  "saveFrontNone": "no toast",
+  "afterLockWork": null,
+  "sectionsAfterLockWork": [
+    "Clinic:open",
+    "Lab:locked",
+    "Work:locked"
+  ],
+  "fileMenuAfterLock": [
+    {
+      "item": "New Entry",
+      "enabled": true,
+      "accel": "CmdOrCtrl+E"
+    },
+    {
+      "item": "Export",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Import > From Conduit Export...",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Import > From Remote Desktop Manager...",
+      "enabled": true,
+      "accel": null
+    },
+    {
+      "item": "Lock All Vaults",
+      "enabled": true,
+      "accel": "CmdOrCtrl+Shift+L"
+    }
+  ],
+  "afterLockAllScreen": "hub",
+  "hubText": "Conduit |  | Select a vault to get started |  | New Vault | Open Vault File | Settings | verify-20261211-141130-1aec5f-1@conduit.local | Team Vaults | Shared vaults for your team | Zero-knowledge sharing | Folder permissions | Audit log | Team plan | Upgrade to Team → | Recent Vaults | Clear All | Lab | Lab.conduit in /Users/chris/orca/workspaces/conduit-desktop/headless-remote/.verify/20261211-141130-1aec5f/cloud/vlt/a | Clinic | Clinic.conduit in /Users/chris/orca/workspaces/conduit-desktop/headless-remote/.verify/20261211-141130-1aec5f/cloud/vlt/a | Work | Work.conduit in /Users/chris/orca/workspaces/conduit-desktop/headless-remote/.",
+  "exportInHub": "no dialog"
+}
