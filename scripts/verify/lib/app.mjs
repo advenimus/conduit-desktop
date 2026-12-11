@@ -203,7 +203,9 @@ export async function quitDevice(device, { timeoutMs = QUIT_TIMEOUT_MS } = {}) {
     return 'not running';
   }
   await withTimeout(
-    device.app.evaluate(({ app }) => {
+    device.app.evaluate(({ app, powerMonitor }) => {
+      // Not a user quit: the way the system ending the session is told, so the quit question stays out of test runs.
+      powerMonitor.emit('shutdown');
       setTimeout(() => app.quit(), 50);
     }),
     5_000,
