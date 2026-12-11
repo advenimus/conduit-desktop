@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import StartUnlockDialog from "../StartUnlockDialog";
+import { useVaultStore } from "../../../stores/vaultStore";
 import { useStartUnlockStore, type StartUnlockVault } from "../../../stores/startUnlockStore";
 
 vi.mock("../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -73,6 +74,47 @@ describe("the start unlock prompt", () => {
     expect(row("Old servers")!.textContent).toContain("Password");
     expect(screen.queryByRole("button", { name: "Unlock with Touch ID" })).toBeNull();
     expect(dialog()).not.toBeNull();
+  });
+
+  describe("which vault comes to front", () => {
+    const report = (activeId: string | null) => ({
+      vaults: [
+        { id: "lin-work", kind: "personal", name: null, teamId: null, lockReason: null, path: "/v/Work.conduit" },
+        { id: "lin-home", kind: "personal", name: null, teamId: null, lockReason: null, path: "/v/Home.conduit" },
+      ],
+      activeId,
+    });
+    const activations = () => calls.filter(([c]) => c === "open_vaults_activate").map(([, a]) => a);
+
+    function reportOpenVaults(reportedActive: string | null) {
+      const inner = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (channel, args) => {
+        if (channel === "open_vaults_list") return report(reportedActive);
+        if (channel === "open_vaults_activate") {
+          calls.push([channel, args]);
+          return report((args as { vaultId: string }).vaultId);
+        }
+        return inner(channel, args);
+      });
+    }
+
+    beforeEach(() => useVaultStore.setState({ openVaults: [], activeVaultId: null }));
+
+    it("with nothing in front yet, the first vault it opened comes to front", async () => {
+      reportOpenVaults(null);
+      render(<StartUnlockDialog />);
+      await click("Unlock with Touch ID");
+      expect(activations()).toEqual([{ vaultId: "lin-home" }]);
+      expect(useVaultStore.getState().activeVaultId).toBe("lin-home");
+    });
+
+    it("a vault already unlocked stays in front: the vaults opened after it do not take it over", async () => {
+      reportOpenVaults("lin-work");
+      render(<StartUnlockDialog />);
+      await click("Unlock with Touch ID");
+      expect(activations()).toEqual([]);
+      expect(useVaultStore.getState().activeVaultId).toBe("lin-work");
+    });
   });
 
   it("a password opens its vault; a wrong one says so; once all are open the prompt closes", async () => {

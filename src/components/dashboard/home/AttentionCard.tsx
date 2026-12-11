@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PASSWORD_AGE_LIST_LIMIT, type AttentionAction, type AttentionItem, type HomeSettings, type PasswordAgeItem } from "../../../types/dashboard";
 import type { EntryMeta } from "../../../types/entry";
 import type { CloudSyncState, LocalBackupState } from "../../../stores/vaultStore";
@@ -36,23 +36,20 @@ async function factsOf(vault: NamedVault, withAges: boolean): Promise<VaultFacts
   return { passwordAges, localBackupState, cloudSyncState };
 }
 
-/** Each open vault's facts, on mount and 1 s after any vault's entries change. */
+/** Each open vault's facts, on mount and 1 s after any vault or its entries change (an edited password keeps the count). */
 function useVaultFacts(homeVaults: readonly HomeVault[], withAges: boolean): ReadonlyMap<string, VaultFacts> {
-  const key = homeVaults.map((h) => `${h.vault.id}:${h.entries.length}`).join(",");
-  const debouncedKey = useDebounced(key, ENTRIES_CHANGE_DEBOUNCE_MS);
+  const debounced = useDebounced(homeVaults, ENTRIES_CHANGE_DEBOUNCE_MS);
   const [facts, setFacts] = useState<ReadonlyMap<string, VaultFacts>>(new Map());
-  const vaultsRef = useRef(homeVaults);
-  vaultsRef.current = homeVaults;
   useEffect(() => {
     let alive = true;
-    const vaults = vaultsRef.current.map((h) => h.vault);
+    const vaults = debounced.map((h) => h.vault);
     Promise.all(vaults.map((v) => factsOf(v, withAges).then((f) => [v.id, f] as const))).then((pairs) => {
       if (alive) setFacts(new Map(pairs));
     });
     return () => {
       alive = false;
     };
-  }, [debouncedKey, withAges]);
+  }, [debounced, withAges]);
   return facts;
 }
 

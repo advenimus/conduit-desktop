@@ -186,22 +186,22 @@ describe("locking", () => {
   it.each([
     ["personal", WORK],
     ["team", CLINIC],
-  ])("locking the last open vault (%s) shows the hub", async (_kind, vault) => {
+  ])("locking the last open vault (%s) leaves none open and nothing unlocked", async (_kind, vault) => {
     reportOf([vault], vault.id);
     await useVaultStore.getState().refreshOpenVaults();
-    useVaultStore.getState().setShowVaultHub(false);
     reportOf([], null);
     await useVaultStore.getState().lockOneVault(vault.id);
-    expect(useVaultStore.getState().showVaultHub).toBe(true);
+    expect(ids()).toEqual([]);
+    expect(legacy().isUnlocked).toBe(false);
   });
 
   it("locking one vault while another stays open keeps the main screen", async () => {
     reportOf([WORK, CLINIC], CLINIC.id);
     await useVaultStore.getState().refreshOpenVaults();
-    useVaultStore.getState().setShowVaultHub(false);
     reportOf([WORK], WORK.id);
     await useVaultStore.getState().lockOneVault("tv-1");
-    expect(useVaultStore.getState().showVaultHub).toBe(false);
+    expect(ids()).toEqual([["lineage-1", "personal", true]]);
+    expect(legacy().isUnlocked).toBe(true);
   });
 });
 
@@ -210,24 +210,20 @@ describe("a lock from the main process (window closed, screen locked, idle)", ()
     useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
     reportOf([WORK, HOME], HOME.id);
     await useVaultStore.getState().refreshOpenVaults();
-    useVaultStore.getState().setShowVaultHub(false);
     reportOf([WORK], WORK.id);
     await followSystemLock({ reason: "window-closed", stillOpen: true });
     expect(ids()).toEqual([["lineage-1", "personal", true]]);
     expect(legacy().isUnlocked).toBe(true);
     expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual(["ssh-1"]);
-    expect(useVaultStore.getState().showVaultHub).toBe(false);
   });
 
   it("when every vault locked, the window shows locked and drops the tabs", async () => {
     useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
     reportOf([WORK], WORK.id);
     await useVaultStore.getState().refreshOpenVaults();
-    useVaultStore.getState().setShowVaultHub(false);
     await followSystemLock({ reason: "window-closed" });
     expect(legacy().isUnlocked).toBe(false);
     expect(useSessionStore.getState().sessions).toEqual([]);
-    expect(useVaultStore.getState().showVaultHub).toBe(true);
   });
 });
 
@@ -244,13 +240,13 @@ describe("team vault open and close", () => {
     expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual(["ssh-1"]);
   });
 
-  it("closing the only open vault shows the hub", async () => {
+  it("closing the only open vault leaves none open", async () => {
     reportOf([CLINIC], CLINIC.id);
     await useVaultStore.getState().openTeamVault("tv-1");
     reportOf([], null);
     await useVaultStore.getState().closeTeamVault();
     expect(ids()).toEqual([]);
-    expect(useVaultStore.getState().showVaultHub).toBe(true);
+    expect(legacy().isUnlocked).toBe(false);
   });
 
   it("a renamed team vault takes its new name from the main process", async () => {

@@ -38,10 +38,10 @@ const select = () => screen.getByRole("combobox", { name: "Open at startup" }) a
 const options = () => [...select().querySelectorAll("option")].map((o) => o.textContent);
 
 describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
-  it("offers the hub and personal vaults to users who are not team members", async () => {
+  it("offers No vault and personal vaults to users who are not team members", async () => {
     render(<StartupVaultSetting />);
     await nextTask();
-    expect(options()).toEqual(["Vault Hub", "Work", "Home"]);
+    expect(options()).toEqual(["No vault", "Work", "Home"]);
     expect(select().value).toBe("hub");
     expect(screen.getByText("Shift")).toBeInTheDocument();
     expect(screen.getByText("Option")).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     useAuthStore.setState({ isTeamMember: true });
     render(<StartupVaultSetting />);
     await nextTask();
-    expect(options()).toEqual(["Last team vault used", "Vault Hub", "Work", "Home", "Ops"]);
+    expect(options()).toEqual(["Last team vault used", "No vault", "Work", "Home", "Ops"]);
     expect(select().value).toBe("automatic");
     expect(screen.getByText(/reconnects to the team vault you used last/)).toBeInTheDocument();
   });
@@ -63,8 +63,9 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     render(<StartupVaultSetting />);
     await nextTask();
     expect(select().value).toBe("several");
-    expect(options()).toEqual(["2 vaults", "Vault Hub", "Work", "Home"]);
-    expect(screen.getByText(/Opens Work, Home\./)).toBeInTheDocument();
+    expect(options()).toEqual(["2 vaults", "No vault", "Work", "Home"]);
+    expect(screen.getByText(/Opens Work, Home\. Change it from a vault's menu in the Vaults pane/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Vault Hub/);
     expect(screen.getByText(/Work, Home unlock automatically on this computer/)).toBeInTheDocument();
     fireEvent.change(select(), { target: { value: `p:${WORK}` } });
     await nextTask();

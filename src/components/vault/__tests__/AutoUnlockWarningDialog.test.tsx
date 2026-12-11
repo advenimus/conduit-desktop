@@ -48,14 +48,15 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     expect(screen.getByRole("heading", { name: "Unlock Work automatically?" })).toBeInTheDocument();
     expect(screen.getByText(AUTO_UNLOCK_WARNING)).toBeInTheDocument();
     expect(screen.getByText(/keep the master password for Work.conduit in the system keychain/)).toBeInTheDocument();
-    expect(screen.getByText("Conduit will open Work instead of the Vault Hub.")).toBeInTheDocument();
+    expect(screen.getByText("Conduit will open Work at startup.")).toBeInTheDocument();
     expect(screen.queryByPlaceholderText("Enter master password")).toBeNull();
   });
 
   it("has a replacement line for every prior choice, and none for a vault that opens at start already", () => {
     const base = { currentPath: VAULT, name: "Work", isTeamMember: false };
     expect(replacementLine({ ...base, startup: null, isTeamMember: true })).toBe("Conduit will open Work instead of your last team vault.");
-    expect(replacementLine({ ...base, startup: [] })).toBe("Conduit will open Work instead of the Vault Hub.");
+    expect(replacementLine({ ...base, startup: [] })).toBe("Conduit will open Work at startup.");
+    expect(replacementLine({ ...base, startup: null })).toBe("Conduit will open Work at startup.");
     expect(replacementLine({ ...base, startup: [{ kind: "personal", path: "/v/Home.conduit", lineageId: null }] })).toBe("Conduit will also open Work when it starts.");
     expect(replacementLine({ ...base, startup: [{ kind: "team", teamVaultId: "t" }] })).toBe("Conduit will also open Work when it starts.");
     expect(replacementLine({ ...base, startup: [{ kind: "team", teamVaultId: "t" }, { kind: "personal", path: VAULT, lineageId: "L" }] })).toBeNull();

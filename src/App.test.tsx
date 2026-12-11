@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within, act } from "@testing-library/react";
 
 type AuthMode = "authenticated" | "local" | "cached" | null;
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 
-// An open vault: the startup check finds it unlocked and leaves the hub for the main layout.
+// An open vault: the startup check finds it unlocked.
 const OPEN_VAULT: Readonly<Record<string, unknown>> = {
   vault_exists: true,
   vault_is_unlocked: true,
@@ -20,7 +20,7 @@ const OPEN_VAULT: Readonly<Record<string, unknown>> = {
 function stubElectron(authMode: AuthMode, { pending, replies = {} }: { pending?: Promise<unknown>; replies?: Readonly<Record<string, unknown>> } = {}): void {
   invoke.mockImplementation((channel) => {
     if (channel === "auth_initialize") {
-      return pending ?? Promise.resolve({ user: null, profile: null, isAuthenticated: false, emailConfirmed: false, authMode });
+      return pending ?? Promise.resolve(replies.auth_initialize ?? { user: null, profile: null, isAuthenticated: false, emailConfirmed: false, authMode });
     }
     return Promise.resolve(replies[channel] ?? null);
   });
@@ -47,7 +47,7 @@ beforeAll(async () => {
 function renderApp(): void {
   const { App, useAuthStore, useVaultStore } = modules;
   useAuthStore.setState({ isInitializing: true, isAuthenticated: false, authMode: null, user: null, profile: null, error: null });
-  useVaultStore.setState({ showVaultHub: true, autoConnectInProgress: false, isUnlocked: false });
+  useVaultStore.setState({ autoConnectInProgress: false, isUnlocked: false, openVaults: [], activeVaultId: null });
   render(<App />);
 }
 
@@ -121,8 +121,8 @@ describe("App main layout and banners", () => {
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(0);
   });
 
-  it("shows the same offline banner over the vault hub in cached mode", async () => {
-    stubElectron("cached");
+  it("shows the same offline banner with no vault open in cached mode", async () => {
+    stubElectron("cached", { replies: { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [] } });
     renderApp();
     const text = await screen.findByText("Working offline. Using cached features.");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
@@ -131,27 +131,78 @@ describe("App main layout and banners", () => {
   });
 });
 
-describe("App on the Vault Hub", () => {
-  async function renderHub(): Promise<void> {
-    stubElectron("local", { replies: { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [] } });
+describe("App with no vault open", () => {
+  async function renderNoVault(authMode: AuthMode = "local"): Promise<void> {
+    const signedIn = { user: { id: "u1", email: "me@example.com" }, profile: null, isAuthenticated: true, emailConfirmed: true, authMode };
+    stubElectron(authMode, {
+      replies: { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [], team_vault_list: [], ...(authMode === "authenticated" ? { auth_initialize: signedIn } : {}) },
+    });
     renderApp();
-    await screen.findByRole("button", { name: "New Vault" });
+    await mainLayoutShown();
   }
 
+  it.each<AuthMode>(["local", "authenticated"])("keeps the normal shell in %s mode, and the Vaults pane says no vault is open", async (mode) => {
+    await renderNoVault(mode);
+    fireEvent.click(await screen.findByRole("radio", { name: "Vaults" }));
+    const empty = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("[data-cv-no-vault]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(document.querySelector("[data-cv-app-shell]")).not.toBeNull();
+    expect(empty.textContent).toContain("No vault is open.");
+    expect(empty.textContent).toContain("Select a vault to get started");
+    expect(screen.getByRole("button", { name: "New Vault" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Vault File" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("Vault Hub");
+  });
+
+  it("shows the startup connect error with Retry in the Vaults pane, not in a separate screen", async () => {
+    await renderNoVault();
+    fireEvent.click(await screen.findByRole("radio", { name: "Vaults" }));
+    act(() => modules.useVaultStore.setState({ autoConnectError: "Could not reach the server" }));
+    const error = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("[data-cv-auto-connect-error]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(error.textContent).toContain("Could not reach the server");
+    expect(within(error).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(error.closest("[data-cv-app-shell]")).not.toBeNull();
+    act(() => modules.useVaultStore.setState({ autoConnectError: null }));
+  });
+
   it("opens Settings from the conduit:settings event", async () => {
-    await renderHub();
+    await renderNoVault();
     document.dispatchEvent(new CustomEvent("conduit:settings"));
     await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
   });
 
-  it("opens Settings on the AI tab from the external agents notice event", async () => {
-    await renderHub();
+  it("opens Settings on the Chats and agents tab from the external agents notice event", async () => {
+    await renderNoVault();
     document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "ai/agent" } }));
     await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
   });
 
+  it("opens the per-vault Settings pages with a note when no vault is open", async () => {
+    await renderNoVault();
+    document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "backup" } }));
+    expect(await screen.findByText("No vault is open. Open a vault to change its settings.")).toBeInTheDocument();
+  });
+
+  it("opens Settings on the vault named in the event", async () => {
+    stubElectron("local", { replies: OPEN_VAULT });
+    renderApp();
+    await mainLayoutShown();
+    const view = (id: string, displayName: string) => ({ id, kind: "personal" as const, name: null, teamId: null, path: `/v/${displayName}.conduit`, displayName, unlocked: true, lockedReason: null });
+    act(() => modules.useVaultStore.setState({ openVaults: [view("L-work", "Work"), view("L-home", "Home")], activeVaultId: "L-work" }));
+    document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "security", vaultId: "L-home" } }));
+    const picker = (await screen.findByLabelText("Vault")) as HTMLSelectElement;
+    expect(picker.value).toBe("L-home");
+  });
+
   it("tells the toast overlay a dialog is open, so the stack moves off the dialog's footer buttons", async () => {
-    await renderHub();
+    await renderNoVault();
     const pushes = () => (window.electron.send as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([c]) => c === "overlay:push-state").map(([, s]) => (s as { dialogOpen?: boolean }).dialogOpen);
     document.dispatchEvent(new CustomEvent("conduit:settings"));
     await waitFor(() => expect(pushes()[pushes().length - 1]).toBe(true));
@@ -160,14 +211,14 @@ describe("App on the Vault Hub", () => {
   });
 
   it("opens What's New and About", async () => {
-    await renderHub();
+    await renderNoVault();
     document.dispatchEvent(new CustomEvent("conduit:whats-new"));
     await waitFor(() => expect(screen.getByRole("dialog", { name: /what.s new/i })).toBeInTheDocument());
   });
 
-  it("opens Settings from the Hub's own Settings button", async () => {
-    await renderHub();
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  it("opens Settings from the Settings button of the account footer", async () => {
+    await renderNoVault();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
   });
 });

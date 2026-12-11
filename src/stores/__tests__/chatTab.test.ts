@@ -23,10 +23,18 @@ function leaf(id: string, sessionIds: string[]): LayoutNode {
   return { type: "leaf", id, sessionIds, activeSessionId: sessionIds[0] ?? null };
 }
 
+function setVaultUnlocked(unlocked: boolean) {
+  useVaultStore.setState({
+    isUnlocked: unlocked,
+    openVaults: unlocked ? [{ id: "L1", kind: "personal", name: null, teamId: null, path: "/v.conduit", unlocked: true, lockedReason: null }] : [],
+    activeVaultId: unlocked ? "L1" : null,
+  });
+}
+
 beforeEach(() => {
   useSessionStore.getState().clearAll();
   useLayoutStore.getState().resetLayout();
-  useVaultStore.setState({ isUnlocked: true });
+  setVaultUnlocked(true);
 });
 
 describe("the chat tab", () => {
@@ -50,10 +58,11 @@ describe("the chat tab", () => {
     stop();
   });
 
-  it("is not there while the vault is locked", () => {
-    useVaultStore.setState({ isUnlocked: false });
+  it("is there with no vault open, and Home is not", () => {
+    setVaultUnlocked(false);
     ensurePinnedTabs();
-    expect(useSessionStore.getState().sessions).toEqual([]);
+    expect(useSessionStore.getState().sessions.map((x) => x.id)).toEqual([C]);
+    expect(paneIds(firstPane().id)).toEqual([C]);
   });
 
   it("cannot be closed, removed, renamed away or moved out of first place", async () => {
