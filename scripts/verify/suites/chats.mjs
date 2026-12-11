@@ -16,6 +16,7 @@ import { pendingQuestions } from '../lib/approval-flows.mjs';
 import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
 import { dialogSurvivesResize } from '../lib/chat-list-resize-scenario.mjs';
 import { windowNeverSlides } from '../lib/window-clamp-scenario.mjs';
+import { agentOpenedSessionStaysInChat } from '../lib/stay-in-chat-scenario.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -1120,6 +1121,12 @@ export default {
       title: 'With a chat open beside a live session, a box that outgrows the shell does not make the window scroll by wheel, script or focus',
       needsBackend: false,
       run: onProviderStandIns(windowNeverSlides),
+    },
+    {
+      id: 'agent-session-stays-in-chat',
+      title: 'A session an agent opens gets a tab and a place in Open sessions, and the open tab stays the chat, or the session the user is in',
+      needsBackend: false,
+      run: onProviderStandIns(agentOpenedSessionStaysInChat),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

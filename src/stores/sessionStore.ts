@@ -29,7 +29,8 @@ interface SessionState {
   activeSessionId: string | null;
 
   // Actions
-  addSession: (session: Session) => void;
+  /** A new tab becomes the open one unless `activate` is false: the tab is added behind the open one. */
+  addSession: (session: Session, options?: { activate?: boolean }) => void;
   removeSession: (id: string) => void;
   setActiveSession: (id: string | null) => void;
   updateSessionTitle: (id: string, title: string) => void;
@@ -49,11 +50,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   sessions: [],
   activeSessionId: null,
 
-  addSession: (session) => {
+  addSession: (session, options) => {
+    const activate = options?.activate !== false;
     // Hide native web views immediately before state change so they don't
     // linger on top of the newly-active session during the React render cycle.
     const { activeSessionId: prevId } = get();
-    if (prevId !== session.id) {
+    if (activate && prevId !== session.id) {
       invoke("web_session_hide_all").catch(() => {});
     }
     set((state) => {
@@ -64,12 +66,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           sessions: state.sessions.map((s) =>
             s.id === session.id ? { ...s, ...session } : s
           ),
-          activeSessionId: session.id,
+          activeSessionId: activate ? session.id : state.activeSessionId,
         };
       }
       return {
         sessions: [...state.sessions, session],
-        activeSessionId: session.id,
+        activeSessionId: activate ? session.id : state.activeSessionId,
       };
     });
   },
@@ -213,5 +215,19 @@ export function watchClosedSessions(): () => void {
     if (!session) return;
     if (session.type === "local_shell" || session.type === "ssh") disposeTerminalEntry(sessionId);
     useSessionStore.getState().removeSession(sessionId);
+  });
+}
+
+/** The main process opened a session for an agent (a chat's or an outside one's). */
+export const SESSION_AGENT_OPENED_EVENT = "session:mcp-created";
+
+/** Gives each session an agent opens a tab behind the open one: the user is never moved to it. Returns the unsubscribe function. */
+export function watchAgentOpenedSessions(): () => void {
+  return window.electron.on(SESSION_AGENT_OPENED_EVENT, (payload: unknown) => {
+    const data = payload as { sessionId?: unknown; type?: unknown; title?: unknown } | null;
+    if (typeof data?.sessionId !== "string" || typeof data.type !== "string" || typeof data.title !== "string") return;
+    const store = useSessionStore.getState();
+    if (store.sessions.some((s) => s.id === data.sessionId)) return;
+    store.addSession({ id: data.sessionId, type: data.type as SessionType, title: data.title, status: "connected" }, { activate: false });
   });
 }
