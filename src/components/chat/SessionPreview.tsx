@@ -39,7 +39,7 @@ function useWhileInView(ref: React.RefObject<HTMLElement | null>, refresh: () =>
 }
 
 function Placeholder() {
-  return <p className="flex h-full items-center justify-center text-meta text-ink-faint">Open it in a tab to see it.</p>;
+  return <p className="flex h-full items-center justify-center text-meta text-ink-faint">Click to show it.</p>;
 }
 
 function TerminalPicture({ sessionId }: { sessionId: string }) {

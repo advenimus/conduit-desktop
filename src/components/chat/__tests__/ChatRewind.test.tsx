@@ -154,10 +154,10 @@ describe("the marker of a hidden part", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_switch_back", { chatId: "chat-1", part: "part-1" }));
   });
 
-  it("lists the sessions opened in the hidden part that are still open, to open in a tab or close", async () => {
+  it("lists the sessions opened in the hidden part that are still open, to close", async () => {
     const marker = await rewound();
     const row = within(marker).getByText("hd-backup").closest("[data-cv-hidden-session]") as HTMLElement;
-    expect(within(row).getByRole("button", { name: "Open in tab" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Open in tab" })).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("open_session_close", { sessionId: "s-backup" }));
     act(() => useOpenSessionsStore.setState({ sessions: [] }));

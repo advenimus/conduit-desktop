@@ -48,16 +48,14 @@ function Who({ state }: { state: CardState }) {
 }
 
 function Actions({ state, session }: { state: CardState; session: OpenSession }) {
-  const open = () => openBesideChat(session);
   const takeOver = () => {
-    open();
+    openBesideChat(session);
     void takeOverSession(session.sessionId, session.name);
   };
   return (
     <>
       {state === "agent" && <Button size="sm" variant="primary" icon="keyboard" onClick={takeOver}>Take over</Button>}
       {state === "user" && <Button size="sm" icon="robot" onClick={() => void handBackSession(session.sessionId, session.name)}>Hand back</Button>}
-      <Button size="sm" variant="ghost" icon="externalLink" onClick={open}>Open in tab</Button>
       {state === "user" && <span className="min-w-40 flex-1 text-meta text-ink-faint">The agent waits on this session until you hand it back.</span>}
       {state === "agent" && session.openedBy.kind === "chat" && (
         <span data-cv-session-card-closes="" className="ml-auto min-w-0 text-right text-meta text-ink-faint">Closes 30 min after the agent is done</span>
@@ -98,7 +96,21 @@ export default function SessionCard({ sessionId }: { sessionId: string }) {
         </div>
         {live ? (
           <>
-            <SessionPreview sessionId={sessionId} connectionType={kind} />
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Show session"
+              title="Show session"
+              className="cursor-pointer"
+              onClick={() => openBesideChat(live)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                openBesideChat(live);
+              }}
+            >
+              <SessionPreview sessionId={sessionId} connectionType={kind} />
+            </div>
             <div className="flex min-h-9 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-t border-divider px-2 py-1">
               <Actions state={state} session={live} />
             </div>
