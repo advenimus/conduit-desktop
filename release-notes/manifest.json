@@ -32,7 +32,7 @@
           "category": "feature"
         },
         {
-          "text": "**Outside agents are off by default**: turn on \"Allow external agents\" in [Settings > AI](conduit://settings/ai/agent) to let programs outside Conduit use its tools.",
+          "text": "**Outside agents are off by default**: turn on \"Allow external agents\" in [Settings, Chats and agents](conduit://settings/ai/agent) to let programs outside Conduit use its tools.",
           "category": "improvement"
         }
       ],
