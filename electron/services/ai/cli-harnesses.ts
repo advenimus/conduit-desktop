@@ -1,6 +1,6 @@
 /**
  * CLI harness catalog — launch commands, MCP setup, and metadata for
- * every coding-agent CLI Conduit can host in the agent panel.
+ * every coding-agent CLI Conduit can host in a terminal chat.
  *
  * No Electron imports, so renderer tests can compare IDs.
  */
@@ -8,7 +8,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { EngineType } from './engines/engine.js';
-import { findProgram } from './providers/find-program.js';
 import type { ProviderProgram } from './providers/provider-versions.js';
 import { AGENT_TOKEN_ENV } from '../agent-session-tokens.js';
 import { ensureConduitServerApproved } from './agent-mcp-approval.js';
@@ -131,11 +130,6 @@ export function projectMcpConfigFiles(
   }
 
   return files;
-}
-
-/** Installed means found on PATH or in a known install folder, as the chat engines find it. */
-export function checkAllHarnessesAvailable(): Record<EngineType, boolean> {
-  return Object.fromEntries(ENGINE_TYPES.map((id) => [id, findProgram(PROGRAMS[id]) !== null])) as Record<EngineType, boolean>;
 }
 
 export function writeProjectMcpFiles(

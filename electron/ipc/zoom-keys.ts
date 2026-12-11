@@ -1,11 +1,6 @@
-import { ipcMain, type BrowserWindow, type Input, type WebContents } from 'electron';
+import type { BrowserWindow, Input, WebContents } from 'electron';
 
 export type ZoomKey = 'in' | 'out' | 'reset';
-
-/** Sent to the renderer for every zoom key; it zooms the focused agent terminal or hands the key back. */
-export const ZOOM_KEY_EVENT = 'zoom-key';
-/** The renderer's answer when focus is outside the agent terminals. */
-export const APP_ZOOM_KEY_EVENT = 'zoom-key-app';
 
 const APP_ZOOM_MIN = 0.75;
 const APP_ZOOM_MAX = 1.5;
@@ -41,20 +36,13 @@ export function stepAppZoom(contents: WebContents, zoom: ZoomKey): void {
 }
 
 // The keys are taken here, before the page and the menu see them, because a menu accelerator can
-// fire even when the page cancels the key, and then a terminal and the whole app would both zoom.
-export function installZoomKeys(win: BrowserWindow, isMac = process.platform === 'darwin'): void {
+// fire even when the page cancels the key. appZoom false keeps them from zooming the whole app, as in
+// packaged builds today.
+export function installZoomKeys(win: BrowserWindow, appZoom: boolean, isMac = process.platform === 'darwin'): void {
   win.webContents.on('before-input-event', (event, input) => {
     const zoom = zoomKeyOf(input, isMac);
     if (!zoom) return;
     event.preventDefault();
-    win.webContents.send(ZOOM_KEY_EVENT, zoom);
-  });
-}
-
-/** appZoom false keeps the keys from zooming the whole app, as in packaged builds today. */
-export function registerAppZoomKeyHandler(appZoom: boolean): void {
-  ipcMain.on(APP_ZOOM_KEY_EVENT, (event, zoom: unknown) => {
-    if (!appZoom || (zoom !== 'in' && zoom !== 'out' && zoom !== 'reset')) return;
-    stepAppZoom(event.sender, zoom);
+    if (appZoom) stepAppZoom(win.webContents, zoom);
   });
 }

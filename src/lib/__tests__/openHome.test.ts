@@ -97,7 +97,7 @@ describe("openHome", () => {
   });
 
   it("leaves the vault panel open", () => {
-    useShellStore.setState({ vaultsOpen: true, chatsOpen: true, viewportWidth: 1440, vaultWidth: 288, rightPanelWidth: 0 });
+    useShellStore.setState({ vaultsOpen: true, chatsOpen: true, viewportWidth: 1440, vaultWidth: 288 });
     openHome();
     expect(selectVaultsVisible(useShellStore.getState())).toBe(true);
   });

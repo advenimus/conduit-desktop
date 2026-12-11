@@ -116,12 +116,12 @@ Both dev and prod instances can run simultaneously without socket or data confli
 ## Architecture Notes
 
 ### AI Agent Integration
-AI inference is **bring-your-own-subscription** via CLI agents (Claude Code, Codex). The desktop app does **not** proxy AI calls. Users install the CLI agent of their choice and the chat panel shells out to it under their own Anthropic or OpenAI plan.
+AI inference is **bring-your-own-subscription** via CLI agents (Claude Code, Codex). The desktop app does **not** proxy AI calls. Users install the CLI agent of their choice and Conduit's chats run it under their own Anthropic or OpenAI plan.
 
 Relevant code:
-- `electron/services/ai/engines/` — Claude Code + Codex engine adapters
-- `src/components/ai/ChatPanel.tsx` — chat UI
-- `src/components/ai/EngineSelector.tsx` — engine picker
+- `electron/services/chats/` and `electron/services/ai/codex/` — Claude Code and Codex chats
+- `src/components/chat/` — chat UI (native chats and terminal chats)
+- `src/components/chat-list/` — the chat list and scheduled chats
 
 ### MCP Server
 The MCP server (`mcp/`) runs as a separate process: the agent helper, a Node single executable of its own (`scripts/agent-helper/`). The Conduit program never runs as plain Node (its `runAsNode` fuse is off). It communicates with the desktop app over a Unix domain socket (or named pipe on Windows). Every tool call is authorized and audited by the main process before execution.

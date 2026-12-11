@@ -44,7 +44,7 @@ not fail the run (unless `--strict`).
 **smoke** (harness health)
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
 - `ipc-and-mcp`: in local mode an entry is created, renamed and deleted, and an MCP client on the device sees each change.
-- `removed-default-agent`: a saved default agent Conduit no longer hosts opens Claude Code, with a one-time notice naming it.
+- `agent-panel-settings`: settings saved while the agent panel existed load without its keys.
 
 **terminals** (many terminal tabs; `node scripts/verify/run.mjs terminals`, under 30 s)
 - `many-tabs`: 25 local shell tabs idle cheaply, each draws with a live WebGL context when brought to the front, the browser never takes a context away, and an agent's shell keeps its size while its tab is in the back.

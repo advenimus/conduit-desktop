@@ -904,9 +904,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
         folderPermissions: new Map(),
         permissionsUnconfigured: true,
       });
-      // Clear AI conversation state
-      const { useAiStore } = await import("./aiStore");
-      useAiStore.getState().resetConversationState();
     } catch (err) {
       console.error("Failed to close team vault:", err);
     }

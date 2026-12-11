@@ -49,8 +49,6 @@ export async function lockSection(vault: PanelVault): Promise<void> {
   if (vault.vaultId === null || isUnreportedId(vault.vaultId)) return;
   if (!(await confirmVaultLock(vault.vaultId, vault.name))) return;
   await useVaultStore.getState().lockOneVault(vault.vaultId);
-  const { useAiStore } = await import("../../stores/aiStore");
-  useAiStore.getState().resetConversationState();
 }
 
 /** Personal vaults ask for their password or Touch ID; team vaults for the device's team key. */

@@ -90,7 +90,6 @@ function seedSettings(dataDir) {
   fs.writeFileSync(path.join(dataDir, 'settings.json'), `${JSON.stringify({
     onboarding_completed: true,
     last_seen_whats_new_version: version,
-    engine_picker_completed: true,
     analytics_opt_out: true,
     external_agents_notice_seen: true,
     allow_external_agents: true,

@@ -168,12 +168,7 @@ async function tabsBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '10-zoom-tabbars-split', { crop: tabbarCrop(d) });
   await inv(rs, d, mode, 'web-session-toolbar', dirs);
   await rs.check(d, mode, 'split-sidebar-docked', { webSession: true });
-  await clickSelector(d, '[data-cv-ai-toggle]');
-  await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
-  await inv(rs, d, mode, 'main-tabbars-split-ai-open', dirs);
-  await rs.check(d, mode, 'split-ai-open', { webSession: true });
   await twelveTabs(ctx, d, mode, rs);
-  await clickSelector(d, '[data-cv-ai-toggle]');
   await selectEntry(d, ids.db);
   await focusPane(d, 'left');
   await openHome(d);
@@ -216,22 +211,6 @@ async function twelveTabs(ctx, d, mode, rs) {
     for (const x of shells) await s.session.getState().closeSession(x.id);
     return true;
   }, null, { label: 'close the extra shells', timeoutMs: 60_000 });
-}
-
-async function aiBody(ctx, d, mode, rs) {
-  await referenceMain(d, { siteUrl: (await testSite(ctx)).url });
-  await clickSelector(d, '[data-cv-ai-toggle]');
-  await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
-  await sleep(2_500);
-  await rs.shot(d, mode, '18-ai-panel-open');
-  await inv(rs, d, mode, 'ai-panel');
-  await rs.check(d, mode, 'ai-panel', { webSession: true });
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await waitForText(d, 'Codex');
-  await rs.shot(d, mode, '19-ai-panel-engine-menu');
-  await inv(rs, d, mode, 'ai-panel-engine-menu-open');
-  await rs.check(d, mode, 'ai-engine-menu', { webSession: true });
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
 }
 
 async function menusBody(ctx, d, mode, rs) {
@@ -410,7 +389,6 @@ export default {
     scenario('sidebar', 'Side bar floating and docked, header and footer, vault menu, search, favorites', perMode('sidebar', 'rsb', sidebarBody)),
     scenario('sidebar-signed-in', 'Signed-in side bar: account row, sign-out confirm, cached mode, team vault, trial card and strip', signedInScenario({ testSite }), true),
     scenario('tabs', 'Pane tab bars in every side bar mode, the web toolbar, Home dashboard, document tab', perMode('tabs', 'rst', tabsBody)),
-    scenario('ai', 'AI panel and its engine menu', perMode('ai', 'rsa', aiBody)),
     scenario('menus', 'Popup menus, submenus and the application menu', perMode('menus', 'rsm', menusBody)),
     scenario('settings', 'Settings, every tab', perMode('settings', 'rse', settingsBody)),
     scenario('dialogs', 'Entry, folder, Quick Connect and delete dialogs, sync panels', perMode('dialogs', 'rsd', dialogsBody)),

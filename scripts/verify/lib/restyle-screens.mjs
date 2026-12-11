@@ -26,12 +26,9 @@ export const SCREENS = Object.freeze({
   'sidebar-team-vault': SIDE_BAR,
   'sidebar-trial-card': SIDE_BAR,
   'sidebar-trial-strip': SIDE_BAR,
-  'main-tabbars-split-ai-open': ['[data-tabbar]'],
   'web-session-toolbar': [{ around: ['button[title="Back"]', 'button[title="Autofill"]'] }],
   'home-dashboard-full-window': WHOLE_WINDOW,
   'document-view-runbook': ['[data-content-area]'],
-  'ai-panel': [{ around: ['button[title="Switch engine for this session"]', 'button[title="New conversation"]', 'textarea[aria-label="Terminal input"]'] }],
-  'ai-panel-engine-menu-open': [{ around: ['button[title="Switch engine for this session"]', 'button[title="New conversation"]', 'textarea[aria-label="Terminal input"]'] }],
   'new-entry-dialog': TOP_DIALOG,
   'new-entry-ssh-form': TOP_DIALOG,
   'edit-entry-rdp-general': TOP_DIALOG,
@@ -86,11 +83,7 @@ export const SCENARIOS = Object.freeze({
   },
   tabs: {
     shots: ['05-main-split-sidebar-closed', '06-main-split-sidebar-floating', '07-main-split-sidebar-pinned', '10-zoom-tabbars-split', '10b-zoom-tabbars-sidebar-closed', '40-home-dashboard-pinned', '43-document-view-runbook'],
-    screens: ['main-tabbars-split-ai-open', 'web-session-toolbar', 'home-dashboard-full-window', 'document-view-runbook'],
-  },
-  ai: {
-    shots: ['18-ai-panel-open', '19-ai-panel-engine-menu'],
-    screens: ['ai-panel', 'ai-panel-engine-menu-open'],
+    screens: ['web-session-toolbar', 'home-dashboard-full-window', 'document-view-runbook'],
   },
   menus: {
     shots: ['11-plus-newtab-popup', '12-zoom-plus-popup', '13-context-menu-tab', '14-context-menu-tree-entry', '15-context-menu-tree-folder', '16-context-menu-open-with-submenu', '17-context-menu-autotype-submenu'],

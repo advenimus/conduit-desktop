@@ -14,7 +14,7 @@ async function deepLinkSignIn(d, user) {
   await mainEval(d, ({ app }, link) => app.emit('open-url', { preventDefault() {} }, link), url, { label: 'deep link' });
 }
 
-const FIRST = { onboarding_completed: false, last_seen_whats_new_version: undefined, engine_picker_completed: undefined, allow_external_agents: false, external_agent_mode: undefined, external_agents_notice_seen: true };
+const FIRST = { onboarding_completed: false, last_seen_whats_new_version: undefined, allow_external_agents: false, external_agent_mode: undefined, external_agents_notice_seen: true };
 
 async function firstRun(ctx, rec) {
   const user = await ctx.createUser('pro');
@@ -63,18 +63,8 @@ async function firstRun(ctx, rec) {
   await sleep(1500);
   await rec.shot(d, 'normal', 'first-new-chat');
   console.log('[ux] first new chat text:', (await bodyText(d)).slice(0, 700).replace(/\n/g, ' | '));
-  // AI panel, engine picker
-  const toggled = await d.page.evaluate(() => {
-    const b = document.querySelector('[data-cv-ai-toggle]');
-    if (b) { b.click(); return true; }
-    return false;
-  });
-  console.log('[ux] ai toggle clicked:', toggled);
-  await sleep(1500);
-  await rec.shot(d, 'normal', 'engine-picker-or-chat');
-  console.log('[ux] after ai toggle text:', (await bodyText(d)).slice(0, 500).replace(/\n/g, ' | '));
   await setSize(d, 'small');
-  await rec.shot(d, 'small', 'engine-picker-or-chat');
+  await rec.shot(d, 'small', 'first-new-chat');
 }
 
 async function announceFocus(d) {

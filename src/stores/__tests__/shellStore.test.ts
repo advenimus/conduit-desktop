@@ -68,31 +68,6 @@ describe("folding into one rail", () => {
     expect(shell.selectLeftPane(s)).toBe("rail");
   });
 
-  it("counts the AI panel as room the sessions lose", async () => {
-    setWindowWidth(1280);
-    const shell = await loadStore();
-    shell.useShellStore.getState().setRightPanelWidth(404);
-    expect(shell.selectFolded(shell.useShellStore.getState())).toBe(true);
-  });
-
-  it("keeps the vault tree in view when opening the AI panel is what folds the panes", async () => {
-    setWindowWidth(1440);
-    const { useShellStore, selectFolded, selectVaultsVisible } = await loadStore();
-    expect(useShellStore.getState().railView).toBe("chats");
-    useShellStore.getState().setRightPanelWidth(404);
-    const s = useShellStore.getState();
-    expect(selectFolded(s)).toBe(true);
-    expect(s.railView).toBe("vaults");
-    expect(selectVaultsVisible(s)).toBe(true);
-  });
-
-  it("leaves the rail's view alone when the panes were folded before the AI panel opened", async () => {
-    setWindowWidth(1024);
-    const { useShellStore } = await loadStore();
-    useShellStore.getState().setRightPanelWidth(404);
-    expect(useShellStore.getState().railView).toBe("chats");
-  });
-
   it("does not fold while only one side pane is open", async () => {
     setWindowWidth(1024);
     const shell = await loadStore();
@@ -185,19 +160,6 @@ describe("vault panel width", () => {
     localStorage.setItem("conduit:vault-panel-width", "wide");
     const { useShellStore } = await loadStore();
     expect(useShellStore.getState().vaultWidth).toBe(288);
-  });
-});
-
-describe("room for the AI panel", () => {
-  it("lets the AI panel grow only until the sessions keep 480px", async () => {
-    setWindowWidth(1440);
-    const { useShellStore, maxRightPanelWidth } = await loadStore();
-    useShellStore.getState().setRightPanelWidth(304);
-    // 1440 - 272 - 288 - 480 = 400 for the AI panel
-    expect(maxRightPanelWidth(useShellStore.getState(), 804)).toBe(400);
-    useShellStore.getState().toggleChats();
-    expect(maxRightPanelWidth(useShellStore.getState(), 804)).toBe(672);
-    expect(maxRightPanelWidth(useShellStore.getState(), 500)).toBe(500);
   });
 });
 
