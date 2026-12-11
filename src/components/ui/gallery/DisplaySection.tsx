@@ -40,7 +40,7 @@ function Badges() {
         <Kbd>⌘,</Kbd>
         <Button variant="primary" className="gap-2">
           Quick Connect
-          <Kbd onFilled>⌘N</Kbd>
+          <Kbd onFilled>⌘⇧K</Kbd>
         </Button>
       </Demo>
       <Demo label="Spinner 12, 16, 24, with text">

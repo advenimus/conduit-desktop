@@ -80,7 +80,7 @@ export default function QuickBar() {
         />
         <Button variant="primary" className="gap-2" onClick={() => document.dispatchEvent(new CustomEvent("conduit:quick-connect"))}>
           Quick Connect
-          <Kbd onFilled>{shortcutLabel({ key: "n" })}</Kbd>
+          <Kbd onFilled>{shortcutLabel({ key: "k", shift: true })}</Kbd>
         </Button>
         <Button
           icon="plus"

@@ -1,5 +1,5 @@
 import './app-identity.js';
-import { app, BaseWindow, BrowserWindow, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, Menu, MenuItem, Tray, nativeImage, nativeTheme, ipcMain, shell, screen } from 'electron';
+import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, shell, screen } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,9 @@ import { readSettings } from './ipc/settings.js';
 import { windowBackground } from './services/appearance-palette.js';
 import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
-import { runFromTray } from './ipc/tray.js';
+import { currentQuitLine, reapplyNeedsYouBadge, runFromTray } from './ipc/tray.js';
+import { startAppMenu, type AppMenu } from './ipc/app-menu.js';
+import { createQuitGuard } from './services/quit-guard.js';
 import { systemCloseAction, systemStartAtLogin } from './ipc/tray-system.js';
 import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
@@ -180,7 +182,7 @@ if (!gotTheLock) {
   }
   if (devProtocolArgs) {
     // Best effort: a hard Ctrl-C can kill Electron first; focus reclaim covers that.
-    app.on('before-quit', () => {
+    onQuitting(() => {
       app.removeAsDefaultProtocolClient('conduit', process.execPath, devProtocolArgs);
     });
   }
@@ -394,6 +396,37 @@ function sendMenuAction(action: string) {
   currentMainWindow()?.webContents.send('menu-action', action);
 }
 
+/** Runs when the app really quits; a quit the user declined at the question leaves these running. */
+function onQuitting(fn: () => void): void {
+  app.on('before-quit', (event) => {
+    if (!event.defaultPrevented) fn();
+  });
+}
+
+let appMenu: AppMenu | null = null;
+
+/** The question before a quit that would stop running chats or close sessions. */
+async function confirmQuit(line: string): Promise<boolean> {
+  const win = currentMainWindow();
+  const options = {
+    type: 'warning' as const,
+    message: 'Quit Conduit?',
+    detail: line,
+    buttons: ['Quit', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  };
+  const { response } = win && win.isVisible() ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  return response === 0;
+}
+
+const quitGuard = createQuitGuard({
+  quitLine: currentQuitLine,
+  confirm: confirmQuit,
+  isQuitting,
+  quit: () => app.quit(),
+});
+
 // The current dev items, unchanged, after Home and a separator.
 function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
   return [
@@ -434,218 +467,6 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
       click: () => sendMenuAction('dev:test-toast'),
     },
   ];
-}
-
-function buildAppMenu() {
-  const template: Electron.MenuItemConstructorOptions[] = [
-    // macOS app menu
-    ...(isMac
-      ? [
-          {
-            label: app.name,
-            submenu: [
-              {
-                label: 'Settings',
-                accelerator: 'CmdOrCtrl+,',
-                click: () => sendMenuAction('settings'),
-              },
-              { type: 'separator' as const },
-              { role: 'hide' as const },
-              { role: 'hideOthers' as const },
-              { role: 'unhide' as const },
-              { type: 'separator' as const },
-              { role: 'quit' as const },
-            ],
-          } as Electron.MenuItemConstructorOptions,
-        ]
-      : []),
-    // File menu
-    {
-      label: 'File',
-      submenu: [
-        {
-          label: 'New Vault',
-          click: () => sendMenuAction('new-vault'),
-        },
-        {
-          label: 'Open Vault...',
-          accelerator: 'CmdOrCtrl+O',
-          click: () => sendMenuAction('open-vault'),
-        },
-        { type: 'separator' },
-        {
-          label: 'New Entry',
-          accelerator: 'CmdOrCtrl+E',
-          click: () => sendMenuAction('new-entry'),
-        },
-        {
-          label: 'New Folder',
-          accelerator: 'CmdOrCtrl+Shift+N',
-          click: () => sendMenuAction('new-folder'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Export',
-          click: () => sendMenuAction('export-vault'),
-        },
-        {
-          label: 'Import',
-          submenu: [
-            {
-              label: 'From Conduit Export...',
-              click: () => sendMenuAction('import-export'),
-            },
-            { type: 'separator' },
-            {
-              label: 'From Remote Desktop Manager...',
-              click: () => sendMenuAction('import-rdm'),
-            },
-          ],
-        },
-        { type: 'separator' },
-        {
-          label: 'Lock All Vaults',
-          accelerator: 'CmdOrCtrl+Shift+L',
-          click: () => sendMenuAction('lock-vault'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Sign Out',
-          click: () => sendMenuAction('sign-out'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Settings',
-          accelerator: 'CmdOrCtrl+,',
-          click: () => sendMenuAction('settings'),
-        },
-        { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
-      ],
-    },
-    // Edit menu — required on macOS for Cmd+C/V/X/A to reach the renderer
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
-    },
-    // View menu: Home in every build, the dev tools only in dev builds
-    {
-      label: 'View',
-      submenu: [
-        {
-          label: 'Home',
-          accelerator: 'CmdOrCtrl+Shift+H',
-          click: () => sendMenuAction('home'),
-        },
-        ...(isDev ? devViewMenuItems() : []),
-      ],
-    },
-    // Tools menu
-    {
-      label: 'Tools',
-      submenu: [
-        {
-          label: 'Password Generator',
-          accelerator: 'CmdOrCtrl+G',
-          click: () => sendMenuAction('password-generator'),
-        },
-        {
-          label: 'SSH Key Generator',
-          click: () => sendMenuAction('ssh-key-generator'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Close All Sessions',
-          click: async () => {
-            // Force-close all sessions on the main process (terminals, web, RDP, VNC)
-            await AppState.getInstance().closeAllSessions();
-            // Notify renderer to clear UI state
-            sendMenuAction('close-all-sessions');
-          },
-        },
-      ],
-    },
-    // Window menu (macOS only — on Windows these actions are on the title bar)
-    ...(isMac
-      ? [
-          {
-            label: 'Window',
-            submenu: [
-              { role: 'minimize' as const },
-              { role: 'zoom' as const },
-              { type: 'separator' as const },
-              { role: 'front' as const },
-            ],
-          },
-        ]
-      : []),
-    // Help menu
-    {
-      label: 'Help',
-      submenu: [
-        {
-          label: 'Conduit Help',
-          accelerator: 'F1',
-          click: () => {
-            const docsUrl = isDev
-              ? 'https://preview.conduitdesktop.com/docs'
-              : 'https://conduitdesktop.com/docs';
-            shell.openExternal(docsUrl);
-          },
-        },
-        {
-          label: 'Getting Started',
-          click: () => sendMenuAction('replay-onboarding'),
-        },
-        {
-          label: "What's New",
-          click: () => sendMenuAction('whats-new'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Submit a Bug...',
-          click: () => sendMenuAction('submit-bug'),
-        },
-        {
-          label: 'Submit Feedback...',
-          click: () => sendMenuAction('submit-feedback'),
-        },
-        { type: 'separator' },
-        {
-          label: downloadedVersion
-            ? `Restart to Update to v${downloadedVersion}`
-            : 'Check for Updates...',
-          click: () => {
-            if (downloadedVersion) {
-              // Update already downloaded — restart to install
-              const win = currentMainWindow();
-              if (win) {
-                win.webContents.send('menu-action', 'install-update');
-              }
-            } else {
-              sendMenuAction('check-for-updates');
-            }
-          },
-        },
-        { type: 'separator' },
-        {
-          label: 'About Conduit',
-          click: () => sendMenuAction('about'),
-        },
-      ],
-    },
-  ];
-
-  const menu = Menu.buildFromTemplate(template);
-  Menu.setApplicationMenu(menu);
 }
 
 function createWindow(): BrowserWindow {
@@ -706,6 +527,7 @@ function createWindow(): BrowserWindow {
     }
     if (saved?.isMaximized) mainWindow.maximize();
     mainWindow.show();
+    reapplyNeedsYouBadge();
   });
 
   // macOS: keep the dock icon and Foreground activation policy in sync
@@ -821,8 +643,16 @@ app.whenReady().then(async () => {
   }
 
   registerIpcHandlers();
-  buildAppMenu();
-  app.on('before-quit', startTeamTrust(AppState.getInstance()));
+  app.prependListener('before-quit', (event) => void quitGuard.hold(event));
+  powerMonitor.on('shutdown', () => quitGuard.allowQuit());
+  appMenu = startAppMenu({
+    mac: isMac,
+    send: sendMenuAction,
+    openHelp: () => shell.openExternal(isDev ? 'https://preview.conduitdesktop.com/docs' : 'https://conduitdesktop.com/docs'),
+    devViewItems: () => (isDev ? devViewMenuItems() : []),
+    updateVersion: () => downloadedVersion,
+  });
+  onQuitting(startTeamTrust(AppState.getInstance()));
   startAppScheduler();
 
   // Fire anonymous telemetry — no-op if POSTHOG_API_KEY isn't set or if
@@ -864,7 +694,7 @@ app.whenReady().then(async () => {
     import('./services/rdp/engines/build-helper.js').then(({ startupFreeRdpCheck, watchFreeRdpSources }) => {
       startupFreeRdpCheck();
       const stopWatching = watchFreeRdpSources();
-      app.on('before-quit', stopWatching);
+      onQuitting(stopWatching);
     }).catch((err) => {
       console.warn('[main] Failed to start FreeRDP background build:', err);
     });
@@ -980,7 +810,7 @@ app.whenReady().then(async () => {
     // Rebuild menu when update is downloaded (dynamic label: "Restart to Update to vX.Y.Z")
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     app.on('conduit:update-downloaded' as any, () => {
-      buildAppMenu();
+      appMenu?.refresh();
     });
   }
 
@@ -995,6 +825,8 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', (event) => {
+  // The quit guard ran first and is asking the user; nothing below may start closing things.
+  if (event.defaultPrevented) return;
   setIsQuitting(true);
   // The first quit with a personal vault open waits for one bounded flush and lease release.
   if (appQuitFlush().beforeQuit(event)) return;
