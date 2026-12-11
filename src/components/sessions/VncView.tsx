@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isTypingInField } from "../../lib/typingFocus";
 import { invoke, listenSync } from "../../lib/electron";
 import { useRemoteClipboard } from "../../hooks/useRemoteClipboard";
 import { wheelNotches, type WheelTotals } from "../../lib/vncWheel";
@@ -137,7 +138,7 @@ export default function VncView({ sessionId, isActive = true, status = "connecte
   };
 
   useEffect(() => {
-    if (isActive && connected) containerRef.current?.focus();
+    if (isActive && connected && !isTypingInField()) containerRef.current?.focus();
   }, [isActive, connected]);
 
   if (status === "connecting") return <SessionConnecting text="Connecting to VNC session..." />;

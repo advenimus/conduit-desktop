@@ -14,6 +14,7 @@ import { AppState } from '../services/state.js';
 import { SESSION_CLOSED_EVENT } from '../services/session-closed-event.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import type { SessionOrigin } from '../services/session-record.js';
+import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import { ensureFreeRdpReady } from '../services/rdp/engines/factory.js';
 
@@ -31,17 +32,18 @@ export interface OpenedSession {
   height?: number;
 }
 
-/** Notify the renderer to create a tab for an MCP-created session. */
+/** Notify the renderer to create a tab for an MCP-created session; a chat's session names its chat, whose tab holds it. */
 function notifyRendererTab(
   sessionId: string,
   type: 'ssh' | 'rdp' | 'vnc',
   title: string,
   host: string,
   port: number,
+  origin: SessionOrigin,
 ): void {
   const mainWindow = AppState.getInstance().getMainWindow();
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('session:mcp-created', { sessionId, type, title, host, port });
+    mainWindow.webContents.send(AGENT_TAB_EVENT, agentTabEvent({ sessionId, type, title, host, port }, origin));
   }
 }
 
@@ -90,7 +92,7 @@ export async function openSshSession(
   state.terminalManager.startReading(sessionId);
 
   registerMcpConnection(state, sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
-  notifyRendererTab(sessionId, 'ssh', opts.name, opts.host, opts.port);
+  notifyRendererTab(sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
 
   return {
     session_id: sessionId,
@@ -116,7 +118,7 @@ export async function openRdpSession(
   const host = opts.config.host;
   const port = opts.config.port;
   registerMcpConnection(state, sessionId, 'rdp', opts.name, host, port, opts.origin, opts.gatewayId);
-  notifyRendererTab(sessionId, 'rdp', opts.name, host, port);
+  notifyRendererTab(sessionId, 'rdp', opts.name, host, port, opts.origin);
 
   const dims = session.getDimensions();
   return {
@@ -145,7 +147,7 @@ export async function openVncSession(
   await state.vncManager.connect(sessionId);
 
   registerMcpConnection(state, sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
-  notifyRendererTab(sessionId, 'vnc', opts.name, opts.host, opts.port);
+  notifyRendererTab(sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
 
   const dims = state.vncManager.getOrThrow(sessionId).getDimensions();
   return {

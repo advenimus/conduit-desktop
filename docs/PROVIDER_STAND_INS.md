@@ -73,6 +73,13 @@ without it starts whatever is installed, as before, so a chat scenario must alwa
 the scenario before a device without that env starts. The `smoke` suite's `provider-stand-ins` scenario
 checks the switch end to end, and the `chats` suite (`npm run verify:chats`) holds the chat scenarios.
 
+A stand-in never calls Conduit's own MCP server. A scenario that needs real tool calls as the chat's
+own agent passes `claudeExposeMcpConfig: true`: the Claude stand-in then also logs the chat's real
+MCP server config, session token included, as `mcpServersWithEnv` in its init entry (in the run's own
+folder only), and `connectChatServer` (`scripts/verify/lib/mcp.mjs`) starts that server. The token
+works only while the chat's provider process is alive, so make the calls between turns of a
+multi-turn recording (`chat-own-sessions-scenario.mjs` does this after the first `fork-rewind` reply).
+
 ## In a terminal pane
 
 Started with no arguments, as a terminal chat starts them, `claude` and `codex` run a small terminal

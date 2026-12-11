@@ -547,9 +547,10 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 let layoutSyncing = false;
 let prevSessionIds: string[] = [];
 
+// Only sessions with a tab of their own are placed; a chat's session lives in the chat's tab.
 useSessionStore.subscribe((state) => {
   if (layoutSyncing) return;
-  const currentIds = (state.sessions ?? []).map((s) => s.id);
+  const currentIds = (state.sessions ?? []).filter((s) => !s.chatId).map((s) => s.id);
   const currentSet = new Set(currentIds);
   const prevSet = new Set(prevSessionIds);
 

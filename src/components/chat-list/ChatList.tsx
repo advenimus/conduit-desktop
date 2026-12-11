@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Button, EmptyState, IconSlot, SearchInput, cx } from "../ui";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
@@ -14,7 +14,9 @@ import ChatRow, { type ChatRowActions } from "./ChatRow";
 import { archiveChat } from "./chatActions";
 import { useChatListUiStore } from "../../stores/chatListUiStore";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
-import { chatSessionCount } from "../../lib/chatSessions";
+import { chatSessionCount, sessionsByChat, type SessionsByChat } from "../../lib/chatSessions";
+import { ChatSessionRows, OpenSessionsGroup } from "./ChatSessionRows";
+import type { OpenSession } from "../../stores/openSessionsStore";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
 import { waitingChatIds } from "../../lib/needsYou";
 import NeedsYouView, { ListViewTabs } from "./NeedsYouView";
@@ -58,12 +60,24 @@ function useActions(): ChatRowActions {
   }, []);
 }
 
-function Group({ group, openId, now, actions, query }: { group: ChatGroup; openId: string | null; now: number; actions: ChatRowActions; query: string | null }) {
+const NO_SESSIONS: readonly OpenSession[] = [];
+
+function Group({ group, openId, now, actions, query, sessions }: {
+  group: ChatGroup;
+  openId: string | null;
+  now: number;
+  actions: ChatRowActions;
+  query: string | null;
+  sessions: SessionsByChat<OpenSession>["byChat"];
+}) {
   return (
     <section data-cv-chat-group={group.id} aria-label={group.label} className="pb-1.5">
       <h2 className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted">{group.label}</h2>
       {group.chats.map((entry) => (
-        <ChatRow key={entry.id} entry={entry} open={entry.id === openId} now={now} actions={actions} query={query} />
+        <Fragment key={entry.id}>
+          <ChatRow entry={entry} open={entry.id === openId} now={now} actions={actions} query={query} />
+          <ChatSessionRows chatId={entry.id} sessions={sessions.get(entry.id) ?? NO_SESSIONS} />
+        </Fragment>
       ))}
     </section>
   );
@@ -154,6 +168,9 @@ export default function ChatList() {
   const archivedCount = items.filter((i) => i.archived).length;
   const shownGroups = searching || showArchived ? groups : groups.filter((g) => g.id !== "archived");
   const openId = shownTerminal ?? openChatId;
+  const openSessions = useOpenSessionsStore((s) => s.sessions);
+  const listed = view === "all" ? new Set(shownGroups.flatMap((g) => g.chats.filter((c) => c.kind === "native").map((c) => c.id))) : new Set<string>();
+  const sessions = sessionsByChat(openSessions, listed);
 
   return (
     <div data-cv-chat-list="" className="flex min-h-0 flex-1 flex-col">
@@ -174,8 +191,9 @@ export default function ChatList() {
       </div>
       {view === "needs_you" && <NeedsYouView questions={questions} />}
       <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
+        <OpenSessionsGroup sessions={sessions.others} />
         {shownGroups.map((group) => (
-          <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} />
+          <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
         ))}
         {showScheduled && !searching && <ScheduledChats items={scheduled} now={now} openRun={(chatId) => actions.open({ id: chatId, kind: "native" } as ChatListEntry)} />}
         {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-label text-ink-muted">No chats match</p>}

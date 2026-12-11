@@ -17,6 +17,8 @@ export interface Session {
   /** The open vault the entry is in, by the main process's id. */
   vaultId?: string | null;
   metadata?: Record<string, unknown>;
+  /** The chat whose tab holds this session as a sub-tab; absent for a session with a tab of its own. */
+  chatId?: string;
 }
 
 /** The vault a tab's entry is in; null for a tab of no entry. */
@@ -38,6 +40,10 @@ interface SessionState {
   updateSessionMetadata: (id: string, metadata: Record<string, unknown>) => void;
   reorderSession: (fromIndex: number, toIndex: number) => void;
   replaceSessionId: (oldId: string, newId: string, updates?: Partial<Session>) => void;
+  /** Moves a chat's session out of the chat's tab into a tab of its own. */
+  popOutSession: (id: string) => void;
+  /** Puts a session back into its chat's tab, as a sub-tab. */
+  moveSessionToChat: (id: string, chatId: string) => void;
   /** Clear all sessions from the store (backend already cleaned up). */
   clearAll: () => void;
 
@@ -146,6 +152,21 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       };
     }),
 
+  popOutSession: (id) =>
+    set((state) => {
+      const session = state.sessions.find((s) => s.id === id);
+      if (!session?.chatId) return state;
+      const { chatId: _chatId, ...own } = session;
+      return { sessions: state.sessions.map((s) => (s.id === id ? own : s)) };
+    }),
+
+  moveSessionToChat: (id, chatId) =>
+    set((state) => {
+      const session = state.sessions.find((s) => s.id === id);
+      if (!session || session.chatId === chatId || isPinnedTab(id)) return state;
+      return { sessions: state.sessions.map((s) => (s.id === id ? { ...s, chatId } : s)) };
+    }),
+
   clearAll: () => set({ sessions: [], activeSessionId: null }),
 
   createLocalShell: async (shellType?: string, cwd?: string) => {
@@ -221,13 +242,17 @@ export function watchClosedSessions(): () => void {
 /** The main process opened a session for an agent (a chat's or an outside one's). */
 export const SESSION_AGENT_OPENED_EVENT = "session:mcp-created";
 
-/** Gives each session an agent opens a tab behind the open one: the user is never moved to it. Returns the unsubscribe function. */
+/**
+ * Gives each session an agent opens a place the user is never moved to: a chat's session becomes a
+ * sub-tab of that chat's tab, an outside agent's a tab behind the open one. Returns the unsubscribe function.
+ */
 export function watchAgentOpenedSessions(): () => void {
   return window.electron.on(SESSION_AGENT_OPENED_EVENT, (payload: unknown) => {
-    const data = payload as { sessionId?: unknown; type?: unknown; title?: unknown } | null;
+    const data = payload as { sessionId?: unknown; type?: unknown; title?: unknown; chatId?: unknown } | null;
     if (typeof data?.sessionId !== "string" || typeof data.type !== "string" || typeof data.title !== "string") return;
     const store = useSessionStore.getState();
     if (store.sessions.some((s) => s.id === data.sessionId)) return;
-    store.addSession({ id: data.sessionId, type: data.type as SessionType, title: data.title, status: "connected" }, { activate: false });
+    const chatId = typeof data.chatId === "string" && data.chatId ? { chatId: data.chatId } : {};
+    store.addSession({ id: data.sessionId, type: data.type as SessionType, title: data.title, status: "connected", ...chatId }, { activate: false });
   });
 }
