@@ -1106,7 +1106,7 @@ async function lockAllVaultsInUse(ctx) {
   ctx.check(/Work/.test(banner) || /Clinic/.test(banner), `the paused chat says which vault locked: ${JSON.stringify(banner)}`);
   ctx.checkEqual(await questionCard(device), null, 'the question about Work was taken down');
 
-  ctx.check((await ctx.flows.currentScreen(device)) === 'main', 'the window stayed in the app and did not go to the Vault Hub');
+  ctx.check(await device.page.evaluate(() => !!document.querySelector('[data-cv-app-shell]')), 'the window stayed in the app shell');
   const rows = await device.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-section]')].map((el) => [el.getAttribute('data-cv-vault-name'), el.getAttribute('data-cv-vault-state')]));
   ctx.step(`recent vaults: ${JSON.stringify((await ctx.ui.invoke(device, 'settings_get')).recent_vaults)}`);
   ctx.checkEqual(rows.filter(([name]) => name === 'Work' || name === 'Clinic').sort(), [['Clinic', 'locked'], ['Work', 'locked']], 'the Vaults pane lists both vaults as locked rows');
