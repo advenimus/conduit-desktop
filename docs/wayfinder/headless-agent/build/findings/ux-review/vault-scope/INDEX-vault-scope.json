@@ -1,0 +1,85 @@
+{
+  "shots": [
+    {
+      "file": "vs-01-no-vault-shell.png",
+      "what": "No vault open: the normal shell, the Vaults pane with \"No vault is open.\" and two locked rows, Work tagged Startup"
+    },
+    {
+      "file": "vs-02b-opens-on-chat.png",
+      "what": "Right after the first unlock: the Chat tab is in front"
+    },
+    {
+      "file": "vs-02-home-two-vaults.png",
+      "what": "Home over two open vaults: counts line, rows name their vault"
+    },
+    {
+      "file": "vs-03-settings-nav-all-vaults.png",
+      "what": "Settings, Vaults group, All vaults: auto-lock and the Trusted vaults list with Work"
+    },
+    {
+      "file": "vs-04-settings-security-picker.png",
+      "what": "Settings > Security with two vaults open: the Vault picker at the top"
+    },
+    {
+      "file": "vs-04b-settings-backup.png",
+      "what": "Settings > Backup opened for Lab (the second vault)"
+    },
+    {
+      "file": "vs-05-row-menu-vault-settings.png",
+      "what": "Settings opened by \"Vault settings...\" on the Lab row"
+    },
+    {
+      "file": "vs-06-export-from.png",
+      "what": "File > Export with two vaults open: \"Export from\""
+    },
+    {
+      "file": "vs-07-trust-ended-notice.png",
+      "what": "The notice when trust ended by itself (30 days unused), naming Work"
+    },
+    {
+      "file": "vs-08-soft-lock-banner.png",
+      "what": "Lab shown as open on another device (state set in the window, no second device)"
+    },
+    {
+      "file": "vs-02-home-two-vaults-light.png",
+      "what": "Home over two open vaults, light mode"
+    }
+  ],
+  "notes": [
+    {
+      "key": "vs-01-clipped",
+      "value": [
+        "Locked",
+        "Locked"
+      ]
+    },
+    {
+      "key": "vs-02b-tabs",
+      "value": [
+        {
+          "tab": "__chat__",
+          "selected": ""
+        },
+        {
+          "tab": "__home__",
+          "selected": null
+        }
+      ]
+    },
+    {
+      "key": "vs-02-clipped",
+      "value": []
+    },
+    {
+      "key": "vs-04b-picker",
+      "value": "Settings\nGeneral\nAppearance\nChats and agents\nAgent activity\nVaults\nAll vaults\nSecurity\nBackup\nSync\nSessions\nPhone app\nPaired phones\nTeam\nAccount\nVault\nWork\nLab\nLocal Backup\n\nBackups are encrypted with your master password using AES-256-GCM before writing to disk. No account required.\n\nDone"
+    },
+    {
+      "key": "vs-08-banner-text",
+      "value": [
+        "Lab is open on another device. Your open connections keep running.",
+        "Open on another device"
+      ]
+    }
+  ]
+}

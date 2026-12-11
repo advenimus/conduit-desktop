@@ -139,23 +139,29 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
             <span className="sr-only">{autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}</span>
           </span>
-          <span
-            data-cv-vault-title=""
-            className={cx(
-              "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
-              open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
+          <span className="flex min-w-0 flex-col">
+            <span
+              data-cv-vault-title=""
+              className={cx(
+                "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
+                open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
+              )}
+            >
+              {vault.name}
+            </span>
+            {(startup || note) && (
+              <span data-cv-vault-tags="" className="flex flex-wrap items-center gap-1 pb-0.5">
+                {startup && (
+                  <Badge tone="neutral" title="Opens when Conduit starts. Change it from this vault's menu.">
+                    Startup
+                  </Badge>
+                )}
+                {note}
+              </span>
             )}
-          >
-            {vault.name}
           </span>
         </button>
         <div className="flex min-h-5 shrink-0 items-center gap-1">
-          {note}
-          {startup && (
-            <Badge tone="neutral" title="Opens when Conduit starts. Change it from this vault's menu.">
-              Startup
-            </Badge>
-          )}
           {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
           <TrustMark vault={vault} trusted={trusted} teamTrustAllowed={teamTrustAllowed} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />
           {sync?.attention && <span className="text-meta text-warning">{sync.text}</span>}
