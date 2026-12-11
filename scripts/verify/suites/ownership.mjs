@@ -272,7 +272,7 @@ async function cloudBackupFree(ctx) {
     const s = await cloudBackupSection(a);
     return s?.text.includes('Cloud backup needs Pro or Team. Your earlier backups are still here.') ? s : null;
   }, { timeoutMs: 30_000, intervalMs: 1_000, label: 'S16 in Settings > Backup' });
-  ctx.check(section.text.includes('Upgrade'), 'S16 offers [Upgrade]');
+  ctx.check(section.text.includes('See plans'), 'S16 offers [See plans]');
   await ctx.shot(a, 'cloud-backup-refused');
 }
 

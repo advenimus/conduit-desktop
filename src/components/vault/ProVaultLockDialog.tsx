@@ -1,11 +1,10 @@
-import { CheckIcon } from "../../lib/icons";
 import { Button, Dialog, DialogHeader } from "../ui";
+import SeePlansLink from "../upgrade/SeePlansLink";
 
 interface ProVaultLockDialogProps {
   lockedByEmail: string;
   lockedAt: string;
   onRetry: () => void;
-  onUpgrade: () => void;
   onCancel: () => void;
 }
 
@@ -35,7 +34,6 @@ export default function ProVaultLockDialog({
   lockedByEmail,
   lockedAt,
   onRetry,
-  onUpgrade,
   onCancel,
 }: ProVaultLockDialogProps) {
   return (
@@ -44,7 +42,7 @@ export default function ProVaultLockDialog({
       title="Team Vault In Use"
       icon="lock"
       tone="warn"
-      width={600}
+      width={440}
       hideClose
       closeOnEscape={false}
       onClose={onCancel}
@@ -55,7 +53,7 @@ export default function ProVaultLockDialog({
           <DialogHeader />
           <div className="px-4 space-y-4 text-body">
             <p className="text-ink-secondary">
-              Another person has this team vault open. Without the Team plan, one person can use it at a time.
+              Another person has this team vault open. Without the Team plan, one person can use it at a time. <SeePlansLink />
             </p>
 
             <div className="p-3 rounded-md bg-well border border-card-border space-y-1">
@@ -78,22 +76,6 @@ export default function ProVaultLockDialog({
           </div>
         </div>
 
-        <div className="w-[220px] bg-well border-l border-divider p-6 flex flex-col justify-center">
-          <span className="text-meta font-semibold text-ink-muted mb-4">Team plan</span>
-
-          <ul className="space-y-2.5 mb-5">
-            {["Everyone on the team at once", "Shared team vaults", "Audit log"].map((benefit) => (
-              <li key={benefit} className="flex items-center gap-2 text-label text-ink-secondary">
-                <CheckIcon size={12} className="text-info flex-shrink-0" />
-                {benefit}
-              </li>
-            ))}
-          </ul>
-
-          <Button variant="primary" icon="users" fullWidth onClick={onUpgrade}>
-            Upgrade to Team
-          </Button>
-        </div>
       </div>
     </Dialog>
   );

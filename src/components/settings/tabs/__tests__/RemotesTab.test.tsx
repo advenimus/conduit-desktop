@@ -75,6 +75,8 @@ describe("Settings, Paired phones: the plan", () => {
     expect((screen.getByRole("button", { name: "Pair your phone" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Pairing a phone is part of Pro and Team.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /upgrade|trial|buy/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "See plans" }));
+    expect(invoke).toHaveBeenCalledWith("auth_open_pricing");
     useAiStore.setState({ tierCapabilities: null });
   });
 
@@ -84,6 +86,7 @@ describe("Settings, Paired phones: the plan", () => {
     expect(document.querySelector("[data-cv-plan-badge]")).toBeNull();
     expect((screen.getByRole("button", { name: "Pair your phone" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByText(/part of Pro and Team/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
     useAiStore.setState({ tierCapabilities: null });
   });
 

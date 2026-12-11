@@ -277,7 +277,7 @@ describe("CredentialPicker", () => {
 });
 
 describe("PasswordHistoryDialog", () => {
-  it("lists changes with their actions and keeps the upgrade note before Close; close button only, no Escape, no scrim", async () => {
+  it("lists changes with their actions and keeps the plans link before Close; close button only, no Escape, no scrim", async () => {
     replies = {
       password_history_list: { value: [{ id: "h1", entry_id: "e1", username: "admin", has_password: true, changed_at: "2026-01-01T10:00:00Z", changed_by: "owner@acme.test" }] },
       vault_get_type: { value: "personal" },
@@ -292,7 +292,7 @@ describe("PasswordHistoryDialog", () => {
     }
     expect(screen.queryByRole("button", { name: "Show password" })).toBeNull();
     expect(screen.getByText(/Free plan shows 3 most recent changes\./)).toBeInTheDocument();
-    expect(footer()).toEqual(["Upgrade for full history.", "Close"]);
+    expect(footer()).toEqual(["See plans", "Close"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
   });
 });

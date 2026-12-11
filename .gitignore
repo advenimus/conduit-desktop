@@ -95,3 +95,5 @@ coverage/
 .stryker-tmp/
 reports/mutation/
 mcp/helper/
+
+*.tsbuildinfo

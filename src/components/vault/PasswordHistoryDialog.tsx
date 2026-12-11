@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
-import { invoke } from "../../lib/electron";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { getPasswordHistoryLimit } from "../../lib/tier";
 import type { PasswordHistoryEntry } from "../../types/entry";
 import { ClockIcon, LockIcon, UserIcon } from "../../lib/icons";
+import SeePlansLink from "../upgrade/SeePlansLink";
 import { Button, Dialog, EmptyState, IconButton, Spinner } from "../ui";
 import { errorText } from "../../lib/errorText";
 import { vaultInvoke } from "../../lib/vaultInvoke";
@@ -77,10 +77,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
     <>
       {isFreeTier && (
         <p className="mr-auto self-center text-meta text-ink-faint">
-          Free plan shows {limit} most recent changes.{" "}
-          <Button variant="link" size="sm" onClick={() => invoke("auth_open_pricing")} className="underline">
-            Upgrade for full history.
-          </Button>
+          Free plan shows {limit} most recent changes. <SeePlansLink />
         </p>
       )}
       <Button onClick={onClose}>Close</Button>

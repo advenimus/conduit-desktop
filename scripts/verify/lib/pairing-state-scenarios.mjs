@@ -121,7 +121,8 @@ export async function freePlanCannotPair(ctx) {
   });
   ctx.checkEqual([plan.badge, plan.disabled], ['Pro and Team', true], 'the Paired phones tab carries the plan pill and its button is off');
   ctx.check(plan.text.includes('Pairing a phone is part of Pro and Team.'), `the tab says pairing is part of Pro and Team: ${JSON.stringify(plan.text)}`);
-  ctx.check(!/https?:|buy|upgrade|\$/i.test(plan.text.split('Pairing a phone is part of')[1] ?? ''), 'the plan note shows no link, price or buy wording');
+  ctx.check(!/https?:|buy|upgrade|\$/i.test(plan.text.split('Pairing a phone is part of')[1] ?? ''), 'the plan note shows no URL, price, buy or upgrade wording');
+  ctx.check(plan.text.includes('See plans'), 'the plan note carries one See plans link');
   const refused = await ctx.ui.invoke(device, 'pairing_start');
   ctx.checkEqual([refused.phase, refused.reason], ['failed', 'plan'], 'the host itself refuses to pair on Free');
   ctx.check(refused.message.includes('Pairing a phone is part of Pro and Team.'), `the refusal says pairing is part of Pro and Team: ${JSON.stringify(refused.message)}`);

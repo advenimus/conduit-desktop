@@ -88,13 +88,14 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
 
   it("Team Vault In Use: no Escape, no scrim close, no close button", () => {
     const onCancel = vi.fn();
-    render(<ProVaultLockDialog lockedByEmail="a@b.c" lockedAt={new Date().toISOString()} onRetry={vi.fn()} onUpgrade={vi.fn()} onCancel={onCancel} />);
+    render(<ProVaultLockDialog lockedByEmail="a@b.c" lockedAt={new Date().toISOString()} onRetry={vi.fn()} onCancel={onCancel} />);
     expect(screen.getByRole("heading", { level: 2, name: "Team Vault In Use" })).toBeInTheDocument();
     expectUndismissable([onCancel]);
-    expect(["Cancel", "Try Again", "Upgrade to Team"].map((name) => screen.getByRole("button", { name }).textContent)).toEqual([
+    expect(screen.getAllByRole("button", { name: "See plans" })).toHaveLength(1);
+    expect(["Cancel", "Try Again", "See plans"].map((name) => screen.getByRole("button", { name }).textContent)).toEqual([
       "Cancel",
       "Try Again",
-      "Upgrade to Team",
+      "See plans",
     ]);
   });
 
