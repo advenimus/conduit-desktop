@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { Badge, IconSlot, Menu, MenuHeader, MenuSeparator, cx, useLayer } from "../ui";
 import { overlapsSessionArea } from "../ui/Popover";
 import EngineLogo from "../ai/EngineLogo";
+import { flyoutPlace } from "./flyoutPlace";
 import { useFreeze } from "../../lib/native-freeze";
 import type { ChatProvider } from "../../lib/chatEvents";
 import { defaultEffort, effortLabel, type ChatEffort } from "../../lib/chatContext";
@@ -42,17 +43,12 @@ const NO_EFFORT = "This model has no effort setting.";
 
 type FlyoutId = "effort" | "more" | ChatProvider;
 
-const EDGE = 8;
-const GAP = 4;
-const MENU_PAD = 4;
 const HOVER_MS = 150;
 
 const ITEM = cx(
   "mx-1 flex w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left disabled:opacity-40",
   "focus:bg-(--c-menu-selection-bg) focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
 );
-
-const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
 
 function Check({ on }: { on: boolean }) {
   return <span className="flex w-4 shrink-0 justify-center text-accent">{on && <IconSlot icon="check" size={14} />}</span>;
@@ -157,14 +153,9 @@ function Flyout({ id, label, rootRef, focusInside, onClose, onPointerIn, childre
       const row = root?.querySelector(`[data-cv-chat-flyout="${id}"]`);
       if (!el || !root || !row) return;
       const box = root.getBoundingClientRect();
-      const width = el.offsetWidth;
-      const height = el.offsetHeight;
-      const roomRight = window.innerWidth - EDGE - GAP - box.right;
-      const roomLeft = box.left - GAP - EDGE;
-      const x = roomRight >= width || roomRight >= roomLeft ? box.right + GAP : box.left - GAP - width;
-      const left = clamp(x, EDGE, window.innerWidth - EDGE - width);
-      const top = clamp(row.getBoundingClientRect().top - MENU_PAD, EDGE, window.innerHeight - EDGE - height);
-      setPos({ left: left - box.left, top: top - box.top });
+      const size = { width: el.offsetWidth, height: el.offsetHeight };
+      const at = flyoutPlace(box, row.getBoundingClientRect().top, size, { width: window.innerWidth, height: window.innerHeight });
+      setPos({ left: at.left - box.left, top: at.top - box.top });
     };
     place();
     window.addEventListener("resize", place);
