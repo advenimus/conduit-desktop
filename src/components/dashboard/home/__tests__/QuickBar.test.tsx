@@ -39,7 +39,7 @@ describe("QuickBar", () => {
     expect(input).toHaveAttribute("placeholder", "Search entries and folders...");
     const quick = screen.getByRole("button", { name: /Quick Connect/ });
     expect(quick).toHaveClass("bg-btn-primary");
-    expect(quick.querySelector("kbd")).toHaveTextContent(/^(⌘N|Ctrl\+N)$/);
+    expect(quick.querySelector("kbd")).toHaveTextContent(/^(⌘⇧K|Ctrl\+Shift\+K)$/);
     const events: string[] = [];
     for (const name of ["conduit:quick-connect", "conduit:new-entry"]) document.addEventListener(name, () => events.push(name), { once: true });
     fireEvent.click(quick);

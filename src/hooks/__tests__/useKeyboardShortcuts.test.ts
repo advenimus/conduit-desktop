@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { useKeyboardShortcuts } from "../useKeyboardShortcuts";
 
 const EVENTS = ["conduit:next-tab", "conduit:prev-tab", "conduit:split-right", "conduit:split-down", "conduit:delete-selected", "conduit:home", "conduit:new-entry", "conduit:close-tab"];
-const heard = new Map<string, ReturnType<typeof vi.fn>>();
+const heard = new Map<string, ReturnType<typeof vi.fn<() => void>>>();
 
 function press(init: KeyboardEventInit, target: EventTarget = document.body) {
   const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
@@ -13,7 +13,7 @@ function press(init: KeyboardEventInit, target: EventTarget = document.body) {
 
 beforeEach(() => {
   for (const name of EVENTS) {
-    const fn = vi.fn();
+    const fn = vi.fn<() => void>();
     heard.set(name, fn);
     document.addEventListener(name, fn);
   }

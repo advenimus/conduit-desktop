@@ -127,6 +127,8 @@ interface VaultState {
   /** Brings an open vault to front: no password, nothing closes. */
   activateVault: (vaultId: string) => Promise<void>;
   refreshPanelLists: () => Promise<void>;
+  /** Locks every open vault and stays in the app shell, where each shows as a locked row. */
+  lockAllVaults: () => Promise<void>;
   /** Locks one open vault; the others stay open. */
   lockOneVault: (vaultId: string) => Promise<void>;
   /** Locks the vault and stops it opening at start; it shows as a locked row. */
@@ -444,6 +446,23 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     } catch (err) {
       console.error("Failed to lock vault:", err);
     }
+  },
+
+  lockAllVaults: async () => {
+    try {
+      await invoke("vault_lock");
+    } catch (err) {
+      console.error("Failed to lock the vaults:", err);
+      return;
+    }
+    useSessionStore.getState().clearAll();
+    useEntryStore.getState().clearSelection();
+    useLayoutStore.getState().resetLayout();
+    useSyncStore.getState().resetForLock();
+    set({ ...updateActive(get(), false, null), credentials: [] });
+    await get().refreshOpenVaults();
+    await get().refreshPanelLists();
+    useEntryStore.setState({ entries: [], folders: [] });
   },
 
   setLocked: () => {

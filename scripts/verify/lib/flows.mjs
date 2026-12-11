@@ -154,9 +154,21 @@ export async function openVault(device, filePath, password, { expect } = {}) {
   return waitForUnlockOutcome(device);
 }
 
-/** Locks through the renderer (same path as the menu), then waits for the hub. */
+/**
+ * Locks every vault through the renderer (the path Lock All Vaults takes), which leaves the window in
+ * the app with locked rows, then shows the Vault Hub, where the flows that open a vault again start.
+ */
 export async function lockVault(device) {
   await dispatchDocumentEvent(device, 'conduit:lock-vault');
+  await waitFor(async () => (await invoke(device, 'open_vaults_list', undefined, { timeoutMs: 10_000 })).vaults.length === 0, {
+    timeoutMs: 30_000,
+    label: `${device.name}: every vault locked`,
+  });
+  await withTimeout(
+    device.page.evaluate(`import('/src/stores/vaultStore.ts').then((m) => m.useVaultStore.getState().returnToHub())`),
+    10_000,
+    `${device.name}: show the Vault Hub`,
+  );
   await waitForScreen(device, 'hub');
 }
 

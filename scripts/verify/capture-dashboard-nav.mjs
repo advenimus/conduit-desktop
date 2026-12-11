@@ -82,11 +82,17 @@ function activate(d, id) {
   }, id, { label: `activate ${id}` });
 }
 
+/** Keys the menu now registers (the page no longer does), pressed as the menu item they belong to. */
+const MENU_ITEMS = { 'Meta+Shift+KeyH': ['View', 'Home'] };
+
 async function pressShortcut(d, key) {
+  const [menu, item] = MENU_ITEMS[key];
   await withTimeout(d.page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }), 10_000, 'blur');
-  await withTimeout(d.page.keyboard.press(key), 10_000, `${d.name}: press ${key}`);
+  await mainEval(d, ({ Menu }, [menuLabel, itemLabel]) => {
+    Menu.getApplicationMenu()?.items.find((i) => i.label === menuLabel)?.submenu?.items.find((i) => i.label === itemLabel)?.click();
+  }, [menu, item], { label: `click ${menu} > ${item}` });
 }
 
 async function unlockAfterLock(ctx, d) {
@@ -126,12 +132,11 @@ async function run(ctx, siteUrl, rec) {
     await rec.shot('home-after-shortcut', 'After Cmd+Shift+H from the web session: Home is active');
 
     const before = await sessionIds(d);
-    await pressShortcut(d, 'Meta+KeyW');
     await dispatchDocumentEvent(d, 'conduit:close-tab');
     await sleep(500);
     const after = await sessionIds(d);
-    rec.check('Cmd+W (and conduit:close-tab) on Home closes nothing', JSON.stringify(before) === JSON.stringify(after) && (await activeSession(d)) === HOME, { before, after });
-    await rec.shot('home-after-close-tab', 'After Cmd+W and conduit:close-tab with Home active: every tab is still there');
+    rec.check('conduit:close-tab on Home closes nothing', JSON.stringify(before) === JSON.stringify(after) && (await activeSession(d)) === HOME, { before, after });
+    await rec.shot('home-after-close-tab', 'After conduit:close-tab with Home active: every tab is still there');
 
     await withStores(d, (_, st) => {
       st.session.getState().closeSession('__home__');

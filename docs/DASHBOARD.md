@@ -90,7 +90,7 @@ Sections top to bottom. Each is hidden when the user turns it off in Customize, 
 |   Welcome back, Chris                                          [Customize]    |
 |   12 entries . 3 credentials . 4 folders                                      |
 |                                                                               |
-|   [Q Search entries and folders...          ] [Quick Connect Cmd+N] [+ New Entry]
+|   [Q Search entries and folders...          ] [Quick Connect Cmd+Shift+K] [+ New Entry]
 |   +-------------------------------------------------------------------------+ |
 |   | > web-01                                                            SSH | |  results only
 |   |   web-02                                                            SSH | |  while typing
@@ -134,7 +134,7 @@ When every section is hidden in Customize, the page shows one line under the hea
 
 ### 4.2 Quick bar (section id `quick`)
 
-Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘N" on macOS or "Ctrl+N" elsewhere (as today), `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
+Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘⇧K" on macOS or "Ctrl+Shift+K" elsewhere, `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
 
 Search:
 
@@ -391,7 +391,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | Counts | {n} entry / {n} entries · {n} credential / {n} credentials · {n} folder / {n} folders |
 | Customize button | Customize |
 | Search placeholder | Search entries and folders... |
-| Quick Connect | Quick Connect (Kbd ⌘N or Ctrl+N) |
+| Quick Connect | Quick Connect (Kbd ⌘⇧K or Ctrl+Shift+K) |
 | New Entry | New Entry; disabled reason: View-only access |
 | No search match | No entries or folders match |
 | Result type labels | SSH, RDP, VNC, Web, Command, Document, Credential, Folder |
