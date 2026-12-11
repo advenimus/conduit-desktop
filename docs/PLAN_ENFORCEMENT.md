@@ -1226,9 +1226,10 @@ All dialogs use `SyncDialogFrame` and `DialogButton` (`src/components/sync/SyncD
 
 ### 4.12 Dev overrides
 
-Two environment variables exist for people running the app from source. Neither can be turned on in a packaged build.
+Three environment variables exist for people running the app from source. Neither can be turned on in a packaged build.
 
 - `CONDUIT_DEV_VAULT_DEVICE_LIMIT` (for example `-1`): forces the device limit where the client computes it without a confirmed server answer. See `electron/services/sync/app-sync-dev.ts`.
+- `CONDUIT_DEV_APP_VERSION` (a plain `x.y.z`, for example `0.0.1`): replaces the app version this device reports to the vault-session server and writes into its presence, so one test device can fall under `app_config.min_app_version` without raising the minimum for other apps on the stack. Packaged builds and invalid values are ignored with a warning. See `electron/services/sync/app-sync-dev-version.ts`.
 - `CONDUIT_DEV_IGNORE_OWNER_TAG=1`: skips the unlock-time owner tag check (3.4), so a developer on the preview stack can open a vault whose owner is a production account, signed out or signed in to a local account. Only the exact value `1` counts. The banner "Owner check skipped (dev)" shows while it is on, and `sync_get_state` carries `ownerCheckSkipped: true`.
 
 What the owner tag bypass does and does not touch:
