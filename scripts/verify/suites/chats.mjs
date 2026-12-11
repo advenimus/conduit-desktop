@@ -1156,7 +1156,7 @@ export default {
     },
     {
       id: 'agent-session-stays-in-chat',
-      title: 'A session an outside agent opens gets a tab and a place in the Open sessions group of the Chats list, and the open tab stays the chat, or the session the user is in',
+      title: 'A session an outside agent opens gets a tab and a place in the Outside agents group of the Chats list, and the open tab stays the chat, or the session the user is in',
       needsBackend: false,
       run: onProviderStandIns(agentOpenedSessionStaysInChat),
     },

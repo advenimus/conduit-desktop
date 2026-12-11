@@ -100,30 +100,55 @@ export function ChatSessionRows({ chatId, sessions }: { chatId: string; sessions
   );
 }
 
+/** The agent's self-declared name, or the chat's name for a chat the list does not show. */
 function Owner({ session }: { session: OpenSession }) {
   const opener = session.openedBy;
+  if (opener.kind === "manual") return null;
   return (
     <span className="flex min-w-0 max-w-28 items-center gap-1 truncate">
-      {opener.kind === "external_agent" && <RobotIcon size={12} className="shrink-0" />}
-      {opener.kind === "chat" && <IconSlot icon="message" size={12} className="shrink-0" />}
+      {opener.kind === "external_agent" ? <RobotIcon size={12} className="shrink-0" /> : <IconSlot icon="message" size={12} className="shrink-0" />}
       <span className="truncate">{openerLabel(opener)}</span>
     </span>
   );
 }
 
-/** Sessions that belong to no chat in the list, at the top of the Chats list; nothing while there are none. */
+type GroupKind = "you" | "outside" | "chats";
+
+const GROUPS: ReadonlyArray<{ kind: GroupKind; label: string; icon: React.ReactNode }> = [
+  { kind: "you", label: "Opened by you", icon: <StackIcon size={12} /> },
+  { kind: "outside", label: "Outside agents", icon: <RobotIcon size={12} /> },
+  { kind: "chats", label: "Other chats", icon: <IconSlot icon="message" size={12} /> },
+];
+
+function groupOf(session: OpenSession): GroupKind {
+  if (session.openedBy.kind === "manual") return "you";
+  return session.openedBy.kind === "external_agent" ? "outside" : "chats";
+}
+
+/**
+ * Sessions that belong to no chat in the list, at the top of the Chats list, in their own groups:
+ * the user's, outside agents', and those of a chat the list does not show. Each shows only with sessions.
+ */
 export function OpenSessionsGroup({ sessions }: { sessions: readonly OpenSession[] }) {
   if (sessions.length === 0) return null;
   return (
-    <section aria-label="Open sessions" data-cv-open-sessions="" className="mb-1.5 border-b border-divider pb-1.5">
-      <h2 className="flex h-row items-center gap-1.5 px-2 text-meta font-semibold text-ink-muted">
-        <StackIcon size={12} />
-        <span className="flex-1">Open sessions</span>
-        <span data-cv-open-sessions-count="" className="tabular-nums font-normal text-ink-faint">{sessions.length}</span>
-      </h2>
-      {sessions.map((session) => (
-        <SessionRow key={session.sessionId} session={session} owner={<Owner session={session} />} />
-      ))}
-    </section>
+    <div data-cv-open-sessions="" className="mb-1.5 border-b border-divider pb-1.5">
+      {GROUPS.map(({ kind, label, icon }) => {
+        const members = sessions.filter((s) => groupOf(s) === kind);
+        if (members.length === 0) return null;
+        return (
+          <section key={kind} aria-label={label} data-cv-open-sessions-group={kind}>
+            <h2 className="flex h-row items-center gap-1.5 px-2 text-meta font-semibold text-ink-muted">
+              {icon}
+              <span className="flex-1">{label}</span>
+              <span data-cv-open-sessions-count="" className="tabular-nums font-normal text-ink-faint">{members.length}</span>
+            </h2>
+            {members.map((session) => (
+              <SessionRow key={session.sessionId} session={session} owner={<Owner session={session} />} />
+            ))}
+          </section>
+        );
+      })}
+    </div>
   );
 }

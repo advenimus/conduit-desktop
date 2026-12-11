@@ -42,8 +42,8 @@ as sub-tabs inside the chat's tab, and as rows under the chat in the Chats list,
 - Each chat with open sessions gets a caret and its sessions as indented rows (icon, name, status dot,
   close on hover). Clicking a row opens the chat with that sub-tab shown. Collapsed chats are remembered
   for the run.
-- Sessions the user opened, an outside agent's, and a chat's whose chat is not in the list, sit in an
-  "Open sessions" group at the top of the list, shown only when there are any. It keeps
+- Sessions of no chat in the list sit at the top in their own groups, each shown only with sessions:
+  "Opened by you", "Outside agents", "Other chats" (a chat the list does not show). It keeps
   `data-cv-open-sessions` and `data-cv-open-session`. The Vaults pane no longer lists sessions.
 
 ## Files
