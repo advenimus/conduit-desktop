@@ -149,9 +149,9 @@ Supported agents:
 
 ---
 
-### Agent chat panel
+### Agent chats
 
-Conduit's in-app chat panel hosts **Claude Code and Codex sessions** side-by-side with your connections. The chat UI is a thin shell — the agent binaries run locally, authenticate with their own providers, and drive Conduit through the same MCP endpoint an external agent would use.
+Conduit's chats host **Claude Code and Codex sessions** side-by-side with your connections. The chat UI is a thin shell — the agent binaries run locally, authenticate with their own providers, and drive Conduit through the same MCP endpoint an external agent would use.
 
 <img src="readme/ai-chat-panel.png" alt="Agent chat panel">
 

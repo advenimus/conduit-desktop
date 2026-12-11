@@ -82,7 +82,7 @@ const shortcuts: Shortcut[] = [
     shift: true,
     action: () =>
       document.dispatchEvent(new CustomEvent("conduit:lock-vault")),
-    description: "Lock Vault",
+    description: "Lock All Vaults",
   },
   {
     key: "h",
@@ -109,14 +109,6 @@ const shortcuts: Shortcut[] = [
     action: () =>
       document.dispatchEvent(new CustomEvent("conduit:delete-selected")),
     description: "Delete Selected (macOS)",
-  },
-  {
-    key: "a",
-    ctrl: true,
-    shift: true,
-    action: () =>
-      document.dispatchEvent(new CustomEvent("conduit:new-agent")),
-    description: "New AI Agent Tab",
   },
   {
     key: "g",

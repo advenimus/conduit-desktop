@@ -10,8 +10,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { getDataDir } from '../services/env-config.js';
 import { getLocalNetworkStatus, localNetworkWarningsEnabled } from '../services/local-network.js';
-import type { EngineType } from '../services/ai/engines/engine.js';
-import { savedDefaultEngine } from '../services/ai/removed-agents.js';
 import { clearRecentVaults, removeRecentVault, type RecentVaultDeps } from './recent-vaults.js';
 import { encodeStartupVaults, parseStartupVaults, type StoredStartup } from './startup-plan.js';
 import { applyAppearanceMigration, migrateAppearance, type AppearanceSettings } from '../services/appearance-migration.js';
@@ -20,6 +18,8 @@ import { externalAgentsSettingChanged } from '../ipc-server/external-agents.js';
 import { HARDCODED_TERMINAL_DEFAULTS, withSafeTerminalFont, type TerminalGlobalDefaults } from '../services/terminal-font.js';
 import { EXTERNAL_AGENT_MODE_START, savedExternalAgentMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import { parseTrustRecords, type TrustRecord } from './vault-trust-rules.js';
+import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } from './hidden-team-vaults.js';
+import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../services/chats/chat-defaults.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
 interface RdpGlobalDefaults {
@@ -76,8 +76,6 @@ export interface AppSettings {
   ai_mode: 'api' | 'cli';
   cli_agent: 'claude' | 'codex';
   cli_font_size: number;
-  // Unified engine settings
-  default_engine: EngineType;
   default_working_directory: string | null;
   // Cached tier capabilities for offline/degraded mode
   cached_tier_capabilities?: Record<string, unknown>;
@@ -87,13 +85,13 @@ export interface AppSettings {
   local_backup_enabled: boolean;
   local_backup_path: string | null;
   local_backup_retention_days: number;
-  // Cached engine models for instant /model on cold start
-  cached_engine_models?: Record<string, { models: import('../services/ai/engines/engine.js').EngineModelInfo[]; updatedAt: string }>;
   // Untested provider versions whose note a chat start already showed, as "claude@2.2.0"
   provider_version_notes_shown?: string[];
   // Vault Hub: last-used vault context for auto-connect on launch
   last_vault_type: 'personal' | 'team' | null;
   last_team_vault_id: string | null;
+  // Team vaults the user removed from the Vaults panel on this computer; they stay in the Vault Hub
+  hidden_team_vaults?: string[];
   // Onboarding wizard shown to first-time users
   onboarding_completed: boolean;
   // UI zoom scale (1.0 = 100%)
@@ -113,9 +111,6 @@ export interface AppSettings {
   biometric_dismissed_vaults: string[];
   // Opt out of anonymous analytics (event-based product telemetry)
   analytics_opt_out: boolean;
-  // Has the user explicitly picked an AI engine via the first-launch picker?
-  // False = picker shows on next agent panel open. True = use default_engine silently.
-  engine_picker_completed: boolean;
   // Personal-vault multi-device sync; no UI, kept for support (docs/MULTI_DEVICE_SYNC.md 5.11)
   personal_sync_enabled: boolean;
   // Idle auto-lock of the personal vault in minutes; 0 = off
@@ -130,15 +125,17 @@ export interface AppSettings {
   external_agents_notice_seen: boolean;
   // How external agents' calls are approved: one mode for every external agent
   external_agent_mode: ApprovalMode;
-  // The removed agent the saved default named, kept until the one-time notice about it has shown
-  removed_agent_notice: string | null;
   // Saved chats with no activity for this many days are deleted; 0 = never
   chat_auto_delete_days: number;
   // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
   chat_approval_mode?: ApprovalMode;
+  // What a new chat starts on (Settings > AI > New chats); unset values start a chat on the provider's defaults
+  chat_defaults: ChatDefaults;
   // Trusted vaults on this computer; non-secret records changed only through vault_trust_grant and vault_trust_remove
   trusted_vaults: TrustRecord[];
 }
+
+const REMOVED_AGENT_PANEL_KEYS = ['default_engine', 'engine_picker_completed', 'removed_agent_notice', 'cached_engine_models'];
 
 const defaultSettings: AppSettings = {
   theme: 'system',
@@ -151,7 +148,6 @@ const defaultSettings: AppSettings = {
   ai_mode: 'api',
   cli_agent: 'claude',
   cli_font_size: 13,
-  default_engine: 'claude-code',
   default_working_directory: null,
   local_backup_enabled: false,
   local_backup_path: null,
@@ -169,15 +165,14 @@ const defaultSettings: AppSettings = {
   last_seen_whats_new_version: null,
   biometric_dismissed_vaults: [],
   analytics_opt_out: false,
-  engine_picker_completed: false,
   personal_sync_enabled: true,
   vault_idle_lock_minutes: 0,
   startup_vault: null,
   allow_external_agents: false,
   external_agents_notice_seen: true,
   external_agent_mode: EXTERNAL_AGENT_MODE_START,
-  removed_agent_notice: null,
   chat_auto_delete_days: 0,
+  chat_defaults: NO_CHAT_DEFAULTS,
   trusted_vaults: [],
 };
 
@@ -239,16 +234,17 @@ export function readSettings(): AppSettings {
     if ('terminal_mode' in parsed) {
       delete (parsed as Record<string, unknown>).terminal_mode;
     }
+    // Remove the agent panel's keys: the panel is gone, and chats keep their own provider
+    for (const key of REMOVED_AGENT_PANEL_KEYS) {
+      delete (parsed as unknown as Record<string, unknown>)[key];
+    }
     // Remove stale sidebar_mode (never wired up; the sidebar pin lives in renderer storage)
     if ('sidebar_mode' in parsed) {
       delete (parsed as Record<string, unknown>).sidebar_mode;
     }
     parsed.startup_vault = encodeStartupVaults(parseStartupVaults(raw.startup_vault));
     parsed.trusted_vaults = parseTrustRecords(raw.trusted_vaults);
-    const savedEngine = savedDefaultEngine(raw.default_engine ?? defaultSettings.default_engine);
-    parsed.default_engine = savedEngine.engine;
-    parsed.removed_agent_notice =
-      savedEngine.removedAgent ?? (typeof raw.removed_agent_notice === 'string' ? raw.removed_agent_notice : null);
+    parsed.chat_defaults = readChatDefaults(raw.chat_defaults);
     // Nested merge so files saved before a default existed still get it.
     if (raw.session_defaults_rdp && typeof raw.session_defaults_rdp === 'object' && !Array.isArray(raw.session_defaults_rdp)) {
       parsed.session_defaults_rdp = { ...HARDCODED_RDP_DEFAULTS, ...withoutStaleGatewayKeys(raw.session_defaults_rdp) };
@@ -307,6 +303,32 @@ export function updateLastVaultContext(type: 'personal' | 'team', teamVaultId?: 
   writeSettings(settings);
 }
 
+/** The vault file leaves the recent list (and its startup entry and Touch ID password); returns the new list. */
+export async function removeRecentVaultFromSettings(vaultPath: string): Promise<string[]> {
+  return removeRecentVault(await recentVaultDeps(), vaultPath);
+}
+
+/** The team vault leaves the panel on this computer; returns the hidden list. */
+export function hideTeamVault(teamVaultId: string): string[] {
+  const next = withTeamVaultHidden(readSettings(), teamVaultId);
+  writeSettings(next);
+  return next.hidden_team_vaults ?? [];
+}
+
+/** The team vault shows in the panel again (it was opened). Writes only when it was hidden. */
+export function showTeamVault(teamVaultId: string): void {
+  const settings = readSettings();
+  const next = withTeamVaultShown(settings, teamVaultId);
+  if (next !== settings) writeSettings(next);
+}
+
+/** The "last team vault used" rule stops naming this vault, so a start no longer reopens it. */
+export function forgetLastTeamVault(teamVaultId: string): void {
+  const settings = readSettings();
+  const next = withLastTeamVaultForgotten(settings, teamVaultId);
+  if (next !== settings) writeSettings(next);
+}
+
 /** The native window background follows the saved scheme and mode (docs/VISUAL_REDESIGN.md 7.2). */
 function refreshWindowBackground(settings: AppSettings): void {
   try {
@@ -331,7 +353,12 @@ export function registerSettingsHandlers(): void {
   ipcMain.handle('settings_save', async (_e, args: { settings: AppSettings }) => {
     const stored = readSettings();
     // Trust changes only with the master password, never from a saved settings screen.
-    const settings = { ...withSafeTerminalFont(args.settings), trusted_vaults: stored.trusted_vaults };
+    const settings = {
+      ...withSafeTerminalFont(args.settings),
+      chat_defaults: readChatDefaults(args.settings.chat_defaults),
+      trusted_vaults: stored.trusted_vaults,
+      hidden_team_vaults: stored.hidden_team_vaults,
+    };
     const before = stored.allow_external_agents;
     writeSettings(settings);
     externalAgentsSettingChanged(before, settings.allow_external_agents, AppState.getInstance().approvalQueue);
@@ -341,7 +368,7 @@ export function registerSettingsHandlers(): void {
   // ── settings_remove_recent_vault / settings_clear_recent_vaults ────
   ipcMain.handle('settings_remove_recent_vault', async (_e, args: { vaultPath: string }) => {
     if (typeof args?.vaultPath !== 'string') throw new Error('Invalid vault path');
-    return removeRecentVault(await recentVaultDeps(), args.vaultPath);
+    return removeRecentVaultFromSettings(args.vaultPath);
   });
 
   ipcMain.handle('settings_clear_recent_vaults', async () => {

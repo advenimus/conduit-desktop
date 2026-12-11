@@ -150,13 +150,24 @@ describe("the chat in the Chat tab", () => {
     act(() => useChatListStore.setState({ items: [] }));
   });
 
-  it("lets its controls wrap onto a second line instead of cutting one off, and keeps the model's label", () => {
+  it("keeps the header to the chat's name and state; the model, mode and reach sit in the message box", () => {
+    useChatStore.setState((st) => ({ transcript: { ...st.transcript, approvalMode: "ask" } }));
     render(<ChatView />);
     const header = document.querySelector("[data-cv-chat-header]") as HTMLElement;
-    expect(header.querySelector(".flex-wrap")).not.toBeNull();
-    const model = header.querySelector("select[aria-label=\"Model\"]")!.parentElement as HTMLElement;
-    expect(model.className).toContain("shrink-0");
-    expect(model.className).toContain("min-w-28");
+    expect(header.querySelector("select, [data-cv-chat-model], [data-cv-chat-mode], [data-cv-chat-reach]")).toBeNull();
+    const controls = document.querySelector("[data-cv-chat-controls]") as HTMLElement;
+    expect([...controls.querySelectorAll("[data-cv-chat-model], [data-cv-chat-mode], [data-cv-chat-reach]")].map((el) => el.getAttributeNames().find((n) => n.startsWith("data-cv-chat-")))).toEqual([
+      "data-cv-chat-model",
+      "data-cv-chat-mode",
+      "data-cv-chat-reach",
+    ]);
+  });
+
+  it("lets the message box's controls wrap onto a second line instead of pushing Send out", () => {
+    render(<ChatView />);
+    const controls = document.querySelector("[data-cv-chat-controls]") as HTMLElement;
+    expect(controls.querySelector(".flex-wrap")).not.toBeNull();
+    expect(controls.lastElementChild).toHaveAccessibleName("Send");
   });
 
   it("ignores events of another chat", async () => {

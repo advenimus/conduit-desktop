@@ -1,5 +1,5 @@
 // The screens capture-spacing.mjs walks through on one device: sign-in, the Vault Hub with four recent
-// vaults, unlock with automatic unlock, the side bar, panes and tab bars, the AI panel, popup menus,
+// vaults, unlock with automatic unlock, the side bar, panes and tab bars, popup menus,
 // entry dialogs, every Settings tab, the sync panels, toasts, then the hub again with the Startup
 // badge and the automatic unlock fallbacks. Each section is captured on its own, so a section that
 // fails is reported and the rest still run.
@@ -179,15 +179,6 @@ async function panes(ctx, d, rec, env) {
   await rec.shot('split-panes-sidebar-hidden', 'Two panes, side bar hidden');
   await rec.shot('zoom-tabbars-sidebar-hidden', 'Zoom 1.5x: both tab bars, side bar hidden', { crop: tabbars });
   await setSidebar(d, 'docked');
-  await clickSelector(d, '[data-cv-ai-toggle]');
-  await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
-  await sleep(1_500);
-  await rec.shot('ai-panel', 'AI panel open beside the panes');
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await waitForText(d, 'Codex');
-  await rec.shot('ai-engine-menu', 'AI panel engine menu open');
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await clickSelector(d, '[data-cv-ai-toggle]');
 }
 
 async function documentTab(ctx, d, rec, env) {

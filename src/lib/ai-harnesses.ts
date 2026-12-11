@@ -26,10 +26,6 @@ const HARNESSES: Record<EngineType, AiHarnessInfo> = {
 
 export const AI_HARNESSES: AiHarnessInfo[] = ENGINE_TYPES.map((id) => HARNESSES[id]);
 
-export function isEngineType(id: string): id is EngineType {
-  return (ENGINE_TYPES as string[]).includes(id);
-}
-
 export function getHarness(id: EngineType): AiHarnessInfo {
   return HARNESSES[id];
 }

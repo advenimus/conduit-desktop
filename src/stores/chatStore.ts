@@ -14,7 +14,8 @@ import {
   type VaultReach,
 } from "../lib/chatEvents";
 import { reachArg } from "../lib/chatReach";
-import { carryOverSummary, type ChatContext, type ChatEffort } from "../lib/chatContext";
+import { carryOverSummary, defaultEffortFor, effortsFor, startingChoice, type ChatContext, type ChatDefaults, type ChatEffort } from "../lib/chatContext";
+import { useSettingsStore } from "./settingsStore";
 import { useTerminalChatStore } from "./terminalChatStore";
 import { APPROVAL_MODES } from "../lib/approvalModes";
 import { pausedChat, type PausedChat } from "../lib/chatPause";
@@ -106,7 +107,7 @@ interface ChatState {
   switchBack: (part: string) => Promise<void>;
   /** Sends the message, starting a chat on the chosen provider first when none is open; false when it failed. */
   send: (text: string) => Promise<boolean>;
-  /** Picks the provider of the next chat; a chat keeps its provider once it started. */
+  /** Picks the provider of the next chat, on its default model and effort; a chat keeps its provider once it started. */
   chooseProvider: (provider: ChatProvider) => void;
   /** Picks the model of the next chat, or changes the open chat's model; null is the provider's default. */
   chooseModel: (model: string | null) => Promise<void>;
@@ -129,8 +130,8 @@ interface ChatState {
    * provider stopped; a paused chat carries on with `text` when the user typed any. False when it failed.
    */
   continueChat: (text?: string) => Promise<boolean>;
-  /** Starts a new chat on the other provider, told a summary of this one. */
-  continueIn: (provider: ChatProvider) => Promise<void>;
+  /** Starts a new chat on the other provider, told a summary of this one; on `model` when one is named. */
+  continueIn: (provider: ChatProvider, model?: string | null) => Promise<void>;
   /** Leaves the context out of the next chat. */
   dropContext: () => void;
   receive: (envelope: ChatEventEnvelope) => void;
@@ -148,6 +149,19 @@ function startArgs(provider: ChatProvider, model: string | null, effort: ChatEff
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+const chatDefaults = (): ChatDefaults => useSettingsStore.getState().chatDefaults;
+
+/** An empty chat on the provider's default model and effort (Settings > AI > New chats). */
+function freshTranscript(provider: ChatProvider, approvalMode: ApprovalMode | null, reach?: VaultReach, defaults = chatDefaults()): ChatTranscript {
+  const { model, effort } = startingChoice(defaults, provider);
+  return newTranscript(provider, model, approvalMode, reach, effort);
+}
+
+/** The provider a new chat starts on: the one set in Settings, else the one shown last. */
+function nextProvider(shown: ChatProvider, defaults = chatDefaults()): ChatProvider {
+  return defaults.provider ?? shown;
+}
 
 /** Events after which the chat list may have changed. */
 const LIST_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set(["user_message", "turn_ended", "ended", "paused"]);
@@ -235,7 +249,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   chooseProvider: (provider) => {
-    if (get().chatId === null) set((s) => ({ transcript: newTranscript(provider, null, s.transcript.approvalMode), sendError: null, providerCarried: false }));
+    if (get().chatId === null) set((s) => ({ transcript: freshTranscript(provider, s.transcript.approvalMode, s.transcript.reach), sendError: null, providerCarried: false }));
   },
 
   loadLastMode: async () => {
@@ -260,7 +274,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   chooseModel: async (model) => {
     const chatId = get().chatId;
     if (chatId === null) {
-      set((s) => ({ transcript: { ...s.transcript, model } }));
+      set((s) => ({ transcript: { ...s.transcript, model, effort: effortForModel(s.transcript, model) } }));
       return;
     }
     if (model === null) return;
@@ -302,11 +316,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   newChat: async () => {
     useTerminalChatStore.getState().show(null);
+    const defaults = chatDefaults();
     set((s) => ({
       parked: parkShown(s),
       chatId: null,
-      transcript: newTranscript(s.transcript.provider, null, s.lastMode),
-      providerCarried: s.chatId !== null || s.providerCarried,
+      transcript: freshTranscript(nextProvider(s.transcript.provider, defaults), s.lastMode, undefined, defaults),
+      providerCarried: defaults.provider === null && (s.chatId !== null || s.providerCarried),
       context: null,
       pending: null,
       sendError: null,
@@ -337,7 +352,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     if (get().chatId !== chatId) return;
     if (!chat) {
-      set({ chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode) });
+      set({ chatId: null, transcript: freshTranscript(nextProvider(get().transcript.provider), get().lastMode) });
       return;
     }
     const transcript = savedTranscript(chat);
@@ -348,12 +363,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((s) => ({
       parked: without(s.parked, chatId),
       ...(s.chatId === chatId
-        ? { chatId: null, transcript: newTranscript(s.transcript.provider, null, s.lastMode), pending: null, sendError: null, paused: null, draft: s.draft + 1 }
+        ? { chatId: null, transcript: freshTranscript(nextProvider(s.transcript.provider), s.lastMode), pending: null, sendError: null, paused: null, draft: s.draft + 1 }
         : {}),
     }));
   },
 
   loadSaved: async () => {
+    // The new chat shown takes its defaults before it is compared, so they do not read as a pick made meanwhile.
+    await useSettingsStore.getState().ready();
     let before = get();
     const filled = await readLastMode();
     // The new chat shown, put in the mode used last, is not a chat picked meanwhile.
@@ -375,7 +392,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (now.chatId !== before.chatId || pickedMeanwhile || now.pending !== null || now.context !== null) return;
     const chat = latest.chat;
     if (!chat) {
-      set({ chatId: null, transcript: newTranscript(get().transcript.provider, null, get().lastMode), sendError: null, paused: null });
+      set({ chatId: null, transcript: freshTranscript(nextProvider(get().transcript.provider), get().lastMode), sendError: null, paused: null });
       return;
     }
     const transcript = savedTranscript(chat);
@@ -404,11 +421,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     return true;
   },
 
-  continueIn: async (provider) => {
+  continueIn: async (provider, model) => {
     const { transcript } = get();
     const context: ChatContext = { kind: "carry_over", from: transcript.provider, summary: carryOverSummary(transcript) };
     await get().newChat();
-    set((s) => ({ transcript: newTranscript(provider, null, s.lastMode), context }));
+    set((s) => ({ transcript: freshTranscript(provider, s.lastMode), context, providerCarried: false }));
+    if (model !== undefined) await get().chooseModel(model);
   },
 
   dropContext: () => set({ context: null }),
@@ -438,6 +456,37 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((s) => ({ ...activity, parked: { ...s.parked, [chatId]: next } }));
   },
 }));
+
+/**
+ * The effort a new chat moves to when its model is picked: the model's own default from Settings when
+ * one is set, else the effort already picked when the model takes it, else the provider's default.
+ */
+function effortForModel(t: ChatTranscript, model: string | null): ChatEffort | null {
+  const saved = defaultEffortFor(chatDefaults(), t.provider, model);
+  if (saved !== null) return saved;
+  return t.effort !== null && effortsFor(t.provider, model, []).includes(t.effort) ? t.effort : null;
+}
+
+/**
+ * A new chat that still shows the old defaults moves to the new ones when Settings change them; one the
+ * user already picked a provider, model or effort for stays as picked.
+ */
+function followDefaults(before: ChatDefaults, after: ChatDefaults): void {
+  const s = useChatStore.getState();
+  if (s.chatId !== null || s.pending !== null || s.context !== null) return;
+  const t = s.transcript;
+  const was = startingChoice(before, t.provider);
+  const untouched = t.model === was.model && t.effort === was.effort && (before.provider === null || before.provider === t.provider);
+  if (!untouched) return;
+  const provider = after.provider ?? t.provider;
+  const next = freshTranscript(provider, t.approvalMode, t.reach, after);
+  if (next.provider === t.provider && next.model === t.model && next.effort === t.effort) return;
+  useChatStore.setState({ transcript: next, ...(provider !== t.provider ? { providerCarried: false, sendError: null } : {}) });
+}
+
+useSettingsStore.subscribe((state, prev) => {
+  if (JSON.stringify(state.chatDefaults) !== JSON.stringify(prev.chatDefaults)) followDefaults(prev.chatDefaults, state.chatDefaults);
+});
 
 /** Reads the mode used last; a new chat shown with no mode yet is put in it, and its transcript before and after is returned. */
 async function readLastMode(): Promise<{ from: ChatTranscript; to: ChatTranscript } | null> {

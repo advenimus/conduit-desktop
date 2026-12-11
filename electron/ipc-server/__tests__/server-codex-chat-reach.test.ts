@@ -22,7 +22,7 @@ const { chatApprovals } = await import('../../services/chats/chat-approvals.js')
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { CodexChats } = await import('../../services/ai/codex/codex-chats.js');
-const { codexToolApproval } = await import('../../services/ai/engines/codex-engine.js');
+const { codexToolApproval } = await import('../../services/ai/codex/app-codex-chats.js');
 const { findInstall } = await import('../../services/ai/providers/provider-check.js');
 
 const { createCodexStandIn } = (await import('../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {

@@ -1,5 +1,5 @@
-/** The effort of a chat is picked in the top bar beside the model: before the first message, and between replies. */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+/** The effort of a chat is picked in the model button's menu, under the models: before the first message, and between replies. */
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";
 
@@ -15,6 +15,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 import ChatView from "../ChatView";
+import { checkedEffort, effortChip, effortValues, menu, openPicker, pickEffort, pickModel, pickerButton } from "./pickerKit";
 import { savedTranscript, useChatStore } from "../../../stores/chatStore";
 
 const initial = useChatStore.getState();
@@ -24,9 +25,6 @@ function emit(chatId: string, event: ChatEvent) {
 }
 
 const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-const effort = () => screen.queryByRole("combobox", { name: "Effort" }) as HTMLSelectElement | null;
-const model = () => screen.queryByRole("combobox", { name: "Model" }) as HTMLSelectElement | null;
-const values = (select: HTMLSelectElement) => [...select.options].map((o) => o.value);
 
 async function typeAndSend(text: string) {
   fireEvent.change(box(), { target: { value: text } });
@@ -50,30 +48,40 @@ beforeEach(() => {
 });
 
 describe("the effort picker of a new chat", () => {
-  it("sits in the top bar after the model and starts a Claude chat on Claude Code's own default", () => {
+  it("sits in the menu after the models and starts a Claude chat on Claude Code's own default", () => {
     render(<ChatView />);
-    expect(effort()).toBeInTheDocument();
-    expect(model()!.compareDocumentPosition(effort()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(values(effort()!)).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
-    expect(effort()!.value).toBe("");
-    expect(screen.getByRole("option", { name: "Effort: Default" })).toBeInTheDocument();
+    const shown = openPicker();
+    const models = shown.querySelector("[data-cv-chat-model-option]")!;
+    const firstLevel = shown.querySelector("[data-cv-chat-effort-option]")!;
+    expect(models.compareDocumentPosition(firstLevel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(effortValues()).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
+    expect(checkedEffort()).toBe("");
   });
 
   it("starts a Codex chat on medium, with no default entry of its own", () => {
     render(<ChatView />);
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
-    expect(values(effort()!)).toEqual(["low", "medium", "high", "xhigh", "max"]);
-    expect(effort()!.value).toBe("medium");
+    expect(effortValues()).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(checkedEffort()).toBe("medium");
   });
 
   it("names each level in plain words", () => {
     render(<ChatView />);
-    expect([...effort()!.options].map((o) => o.textContent)).toEqual(["Effort: Default", "Effort: Low", "Effort: Medium", "Effort: High", "Effort: Extra high", "Effort: Max"]);
+    openPicker();
+    expect([...menu().querySelectorAll("[data-cv-chat-effort-option]")].map((c) => c.textContent)).toEqual(["Default", "Low", "Medium", "High", "Extra high", "Max"]);
+  });
+
+  it("shows on the model button once it is not the default", () => {
+    render(<ChatView />);
+    expect(pickerButton()).not.toHaveTextContent("High");
+    pickEffort("high");
+    expect(pickerButton()).toHaveTextContent("High");
+    expect(pickerButton()).toHaveAttribute("data-cv-chat-effort", "high");
   });
 
   it("sends the effort picked with the start of the chat", async () => {
     render(<ChatView />);
-    fireEvent.change(effort()!, { target: { value: "xhigh" } });
+    pickEffort("xhigh");
     expect(useChatStore.getState().transcript.effort).toBe("xhigh");
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", effort: "xhigh" });
@@ -82,7 +90,7 @@ describe("the effort picker of a new chat", () => {
   it("sends a Codex effort that is not medium, and nothing for medium left as it is", async () => {
     render(<ChatView />);
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
-    fireEvent.change(effort()!, { target: { value: "high" } });
+    pickEffort("high");
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex", effort: "high" });
   });
@@ -95,16 +103,23 @@ describe("the effort picker of a new chat", () => {
 
   it("goes back to the default when the provider changes, as the model does", () => {
     render(<ChatView />);
-    fireEvent.change(effort()!, { target: { value: "max" } });
+    pickEffort("max");
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
     expect(useChatStore.getState().transcript.effort).toBeNull();
-    expect(effort()!.value).toBe("medium");
+    expect(checkedEffort()).toBe("medium");
+  });
+
+  it("stays when another model that takes it is picked", () => {
+    render(<ChatView />);
+    pickEffort("high");
+    pickModel("claude", "opus");
+    expect(useChatStore.getState().transcript).toMatchObject({ model: "opus", effort: "high" });
   });
 
   it("can be picked back to the default", async () => {
     render(<ChatView />);
-    fireEvent.change(effort()!, { target: { value: "low" } });
-    fireEvent.change(effort()!, { target: { value: "" } });
+    pickEffort("low");
+    pickEffort("");
     expect(useChatStore.getState().transcript.effort).toBeNull();
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude" });
@@ -114,31 +129,31 @@ describe("the effort picker of a new chat", () => {
 describe("the effort picker of a chat that started", () => {
   it("changes the effort between replies and tells the main process", async () => {
     await startedChat();
-    expect(effort()).toBeEnabled();
-    fireEvent.change(effort()!, { target: { value: "high" } });
+    expect(effortChip("high")).toBeEnabled();
+    pickEffort("high");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_effort", { chatId: "chat-1", effort: "high" }));
   });
 
   it("sends null when the user goes back to the default", async () => {
     await startedChat();
     emit("chat-1", { type: "effort", current: "max" });
-    expect(effort()!.value).toBe("max");
-    fireEvent.change(effort()!, { target: { value: "" } });
+    expect(checkedEffort()).toBe("max");
+    pickEffort("");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_effort", { chatId: "chat-1", effort: null }));
   });
 
   it("shows the effort the chat says it runs at", async () => {
     await startedChat();
     emit("chat-1", { type: "effort", current: "xhigh" });
-    expect(effort()!.value).toBe("xhigh");
+    expect(checkedEffort()).toBe("xhigh");
   });
 
   it("keeps showing the effort picked before the chat started", async () => {
     render(<ChatView />);
-    fireEvent.change(effort()!, { target: { value: "low" } });
+    pickEffort("low");
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
-    expect(effort()!.value).toBe("low");
+    expect(checkedEffort()).toBe("low");
   });
 
   it("changes a Codex chat's effort too", async () => {
@@ -146,7 +161,7 @@ describe("the effort picker of a chat that started", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
     await typeAndSend("hello");
     emit("chat-1", { type: "user_message", text: "hello" });
-    fireEvent.change(effort()!, { target: { value: "max" } });
+    pickEffort("max");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_effort", { chatId: "chat-1", effort: "max" }));
   });
 
@@ -161,17 +176,18 @@ describe("the effort picker of a chat that started", () => {
         { value: "claude-haiku-4-5-20251001", label: "Haiku 4.5", efforts: [] },
       ],
     });
-    expect(values(effort()!)).toEqual(["", "low", "medium", "high", "max"]);
+    expect(effortValues()).toEqual(["", "low", "medium", "high", "max"]);
     emit("chat-1", { type: "model", current: "claude-haiku-4-5-20251001", choices: useChatStore.getState().transcript.modelChoices });
-    expect(effort()).toBeNull();
+    expect(effortValues()).toBeNull();
+    expect(within(menu()).getByText("This model has no effort setting.")).toBeInTheDocument();
     emit("chat-1", { type: "model", current: null, choices: useChatStore.getState().transcript.modelChoices });
-    expect(values(effort()!)).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
+    expect(effortValues()).toEqual(["", "low", "medium", "high", "xhigh", "max"]);
   });
 
   it("is disabled once the chat ended", async () => {
     await startedChat();
     emit("chat-1", { type: "ended" });
-    expect(effort()).toBeDisabled();
+    expect(effortChip("high")).toBeDisabled();
   });
 
   it("says why the effort did not change", async () => {
@@ -180,7 +196,7 @@ describe("the effort picker of a chat that started", () => {
       if (channel === "chat_set_effort") throw new Error("That effort is not offered.");
       return undefined;
     });
-    fireEvent.change(effort()!, { target: { value: "max" } });
+    pickEffort("max");
     expect(await screen.findByRole("alert")).toHaveTextContent("That effort is not offered.");
   });
 });
@@ -195,6 +211,6 @@ describe("the effort of a saved chat", () => {
     const chat = { chatId: "c1", provider: "codex" as const, live: false, skipped: 0, events: [{ type: "effort" as const, current: "xhigh" as const }, { type: "user_message" as const, text: "hi" }] };
     useChatStore.setState({ chatId: "c1", transcript: savedTranscript(chat) });
     render(<ChatView />);
-    expect(effort()!.value).toBe("xhigh");
+    expect(checkedEffort()).toBe("xhigh");
   });
 });

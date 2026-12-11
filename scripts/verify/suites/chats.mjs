@@ -8,12 +8,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
-import { cancelSettings, openSettings } from '../lib/settings-flows.mjs';
+import { cancelSettings, openSettings, saveSettings } from '../lib/settings-flows.mjs';
 import { restartDevice } from '../lib/trust-flows.mjs';
 import { deviceAgentHelper, startServerWithoutNode } from '../lib/mcp.mjs';
 import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
 import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
+import { chooseEffort, chooseModel, effortState, modelState, pickerButton, pickerMenu } from '../lib/chat-picker.mjs';
 import { dialogSurvivesResize } from '../lib/chat-list-resize-scenario.mjs';
 import { windowNeverSlides } from '../lib/window-clamp-scenario.mjs';
 import { agentOpenedSessionStaysInChat } from '../lib/stay-in-chat-scenario.mjs';
@@ -40,9 +41,7 @@ async function providerCheckOnStandIns(ctx) {
   await flows.enterLocalMode(device);
   await flows.createVault(device, vaultAt(ctx, 'ch1'), PASSWORD);
 
-  const found = await ctx.ui.invoke(device, 'engine_check_availability');
-  ctx.checkEqual(found, { 'claude-code': true, codex: true }, 'the app finds Claude and Codex');
-  ctx.check((await ctx.providerSpawns(device)).every((s) => s.args.join(' ') === '--version'), 'finding the programs only asked each for its version, which the empty chat does to warn before anything is typed');
+  ctx.check((await ctx.providerSpawns(device)).every((s) => s.args.join(' ') === '--version'), 'before Settings, AI opens, the app only asked each program for its version, which the empty chat does to warn before anything is typed');
 
   await openSettings(device, 'ai/agent');
   await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Sign-in not checked yet'), { label: 'the install check in Settings, AI' });
@@ -84,7 +83,6 @@ function chatState(device) {
       agent: texts('[data-cv-chat-agent]'),
       notes: texts('[data-cv-chat-note]'),
       status: root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
-      signIn: root.querySelector('[data-cv-chat-sign-in]')?.innerText ?? null,
       provider: root.querySelector('[data-cv-chat-provider]')?.innerText.trim() ?? null,
       firstTab: document.querySelector('[data-tabbar] [data-cv-tab]')?.getAttribute('data-cv-tab') ?? null,
     };
@@ -150,7 +148,7 @@ async function sendAndReply(ctx) {
   ctx.checkEqual(state.user, ['Remember the word APPLE. Reply ok.', 'Remember the word BANANA. Reply ok.'], 'both messages show in order');
   ctx.checkEqual(state.agent, ['ok', 'ok'], 'each message got its reply, in order');
   ctx.checkEqual(state.notes, [], 'no error or note in the chat');
-  ctx.checkEqual(state.signIn, 'Signed in with Claude subscription', 'the chat shows the sign-in method');
+  ctx.checkEqual((await pickerMenu(ctx, device))?.signIn, 'Signed in with Claude subscription', 'the chat names the sign-in method in its model menu');
 
   const launches = standIns.claude.state().log.filter((l) => l.kind === 'launch');
   ctx.checkEqual(launches.length, 1, 'one Claude process served both messages');
@@ -193,7 +191,7 @@ async function codexReply(ctx) {
   await ctx.shot(device, 'codex-chat-reply');
 
   const state = await chatState(device);
-  ctx.checkEqual(state.provider, 'Codex', 'the chat header names Codex');
+  ctx.checkEqual(state.provider, 'Codex', 'the model button names Codex');
   ctx.checkEqual(state.user, [CODEX_PROMPT], 'the message shows in the chat');
   ctx.checkEqual(state.agent, [CODEX_REPLY.trim()], 'the reply shows in the chat, as a Claude reply does');
   ctx.checkEqual(state.notes, [], 'no error or note in the chat');
@@ -292,46 +290,42 @@ async function toolCallAsks(ctx) {
   ctx.step(`a tool call asked in the chat; Once ran it, Deny reached the agent: ${JSON.stringify(outputs[1])}`);
 }
 
-const MODEL = `${CHAT} select[aria-label="Model"]`;
-
-function modelState(device) {
-  return device.page.evaluate((css) => {
-    const el = document.querySelector(css);
-    return el ? { value: el.value, options: [...el.options].map((o) => o.value) } : null;
-  }, MODEL);
-}
-
 /**
- * A new chat picks its model before the first message; a started Claude chat offers the models its
- * own Claude Code listed and changes model between replies in the same process, and a Codex chat keeps its model.
+ * A new chat picks its model before the first message from the model button in the message box; a
+ * started Claude chat offers the models its own Claude Code listed and changes model between replies
+ * in the same process, and a Codex chat keeps its model.
  */
 async function modelPerChat(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['stream-reply'] });
   const device = await openChatTab(ctx, 'ch5', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
-  ctx.checkEqual(await modelState(device), { value: '', options: ['', 'opus', 'sonnet', 'haiku'] }, 'a new Claude chat offers Claude Code\'s model names before its first message');
+  ctx.checkEqual(await modelState(ctx, device), { value: '', options: ['', 'opus', 'sonnet', 'haiku'], disabled: false }, 'a new Claude chat offers Claude Code\'s model names before its first message');
+  ctx.checkEqual((await modelState(ctx, device, 'codex'))?.options, ['', 'gpt-6-luna', 'gpt-6.1-sol'], 'the same menu lists Codex and its models');
 
-  const PROVIDER = `${CHAT} select[aria-label="Provider"]`;
-  await selectOption(device, PROVIDER, 'codex');
-  ctx.checkEqual((await modelState(device))?.options, ['', 'gpt-6-luna', 'gpt-6.1-sol'], 'the top bar of a new chat switches the provider to Codex and its models');
-  await selectOption(device, PROVIDER, 'claude');
-  ctx.checkEqual((await modelState(device))?.options, ['', 'opus', 'sonnet', 'haiku'], 'and back to Claude');
+  await chooseModel(ctx, device, 'codex', '');
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  ctx.checkEqual((await pickerButton(device))?.provider, 'Codex', 'a Codex model picked in a new chat switches it to Codex');
+  await chooseModel(ctx, device, 'claude', '');
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  ctx.checkEqual((await modelState(ctx, device))?.options, ['', 'opus', 'sonnet', 'haiku'], 'and back to Claude');
+  await ctx.shot(device, 'chat-model-menu-new');
 
   await sendInChat(ctx, device, 'Remember the word APPLE. Reply ok.', 1);
-  await ctx.ui.waitFor(async () => (await modelState(device))?.options.includes('claude-haiku-5-5') === true, { label: 'the model list of the Claude chat' });
-  ctx.checkEqual(await modelState(device), { value: '', options: ['', 'claude-haiku-5-5'] }, 'the chat offers the default and the model its Claude Code listed');
-  await selectOption(device, MODEL, 'claude-haiku-5-5');
+  await ctx.ui.waitFor(async () => (await modelState(ctx, device))?.options.includes('claude-haiku-5-5') === true, { label: 'the model list of the Claude chat' });
+  ctx.checkEqual(await modelState(ctx, device), { value: '', options: ['', 'claude-haiku-5-5'], disabled: false }, 'the chat offers the default and the model its Claude Code listed');
+  await chooseModel(ctx, device, 'claude', 'claude-haiku-5-5');
   await ctx.ui.waitFor(() => standIns.claude.state().log.some((l) => l.kind === 'control' && l.subtype === 'set_model'), { label: 'the model change reaching Claude Code' });
   await sendInChat(ctx, device, 'Remember the word BANANA. Reply ok.', 2);
-  ctx.checkEqual((await modelState(device))?.value, 'claude-haiku-5-5', 'the chat shows the model it changed to');
+  ctx.checkEqual((await modelState(ctx, device))?.value, 'claude-haiku-5-5', 'the chat shows the model it changed to');
   await ctx.shot(device, 'claude-model-changed');
   ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'the model changed in the same Claude process');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
 
-  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Continue in Codex"]`);
+  const codexGroup = (await pickerMenu(ctx, device))?.codex;
+  ctx.checkEqual(codexGroup?.note, 'Starts a new Codex chat with a summary of this one.', 'the menu says a Codex model starts a new chat with a summary');
+  await chooseModel(ctx, device, 'codex', 'gpt-6-luna');
   await ctx.ui.waitForText(device, 'Summary of the Claude chat');
-  ctx.checkEqual((await modelState(device))?.options, ['', 'gpt-6-luna', 'gpt-6.1-sol'], 'a new Codex chat offers its default and the tested models');
-  await selectOption(device, MODEL, 'gpt-6-luna');
+  ctx.checkEqual(await modelState(ctx, device), { value: 'gpt-6-luna', options: ['', 'gpt-6-luna', 'gpt-6.1-sol'], disabled: false }, 'the new Codex chat is on the model picked, with the tested models offered');
   await sendInChat(ctx, device, CODEX_PROMPT, 1);
   await ctx.shot(device, 'codex-model-kept');
   const [start] = standIns.codex.state().log.filter((e) => e.method === 'thread/start');
@@ -341,20 +335,12 @@ async function modelPerChat(ctx) {
   ctx.check(told.includes('carries on from a chat with Claude') && told.includes('User: Remember the word APPLE. Reply ok.') && told.endsWith(CODEX_PROMPT), `the first Codex message carried the summary: ${JSON.stringify(told.slice(0, 160))}`);
   const state = await chatState(device);
   ctx.checkEqual(state.user, [CODEX_PROMPT], 'the chat shows the user their own words');
-  ctx.checkEqual(await modelState(device), null, 'the Codex chat keeps its model: no list once it started');
+  ctx.checkEqual(await modelState(ctx, device), { value: 'gpt-6-luna', options: ['gpt-6-luna'], disabled: false }, 'the Codex chat keeps its model: only that one once it started');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
-  ctx.step('a Claude chat changed model mid-chat; a Codex chat started on its chosen model with the summary');
+  ctx.step('a Claude chat changed model mid-chat; a Codex model from its menu started a Codex chat on that model with the summary');
 }
 
-const EFFORT = `${CHAT} select[aria-label="Effort"]`;
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-
-function effortState(device) {
-  return device.page.evaluate((css) => {
-    const el = document.querySelector(css);
-    return el ? { value: el.value, options: [...el.options].map((o) => o.value), disabled: el.disabled } : null;
-  }, EFFORT);
-}
 
 /** The value of `flag` (`--flag value` or `--flag=value`) on the command line of the stand-in's first launch; null when the flag is not there. */
 function launchFlag(standIn, flag) {
@@ -374,20 +360,21 @@ async function effortPerChat(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['resume-part1'], codexUserMcpServers: ['conduit'] });
   const device = await openChatTab(ctx, 'ch32', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
-  ctx.checkEqual(await effortState(device), { value: '', options: ['', ...EFFORT_LEVELS], disabled: false }, 'a new Claude chat offers Claude Code\'s own default and every level');
-  await selectOption(device, EFFORT, 'high');
+  ctx.checkEqual(await effortState(ctx, device), { value: '', options: ['', ...EFFORT_LEVELS], disabled: false }, 'a new Claude chat offers Claude Code\'s own default and every level');
+  await chooseEffort(ctx, device, 'high');
+  ctx.checkEqual((await pickerButton(device))?.text, 'Claude · Default · High', 'the model button shows the effort picked');
   await ctx.shot(device, 'chat-effort-picked');
   await sendInChat(ctx, device, APPLE, 1);
   ctx.checkEqual(launchFlag(standIns.claude, '--effort'), 'high', 'Claude Code was started at the effort picked before the first message');
-  ctx.checkEqual((await effortState(device))?.value, 'high', 'the started chat shows the effort it runs at');
-  ctx.check((await effortState(device))?.disabled === false, 'a started Claude chat can change its effort between replies');
+  ctx.checkEqual((await effortState(ctx, device))?.value, 'high', 'the started chat shows the effort it runs at');
+  ctx.check((await effortState(ctx, device))?.disabled === false, 'a started Claude chat can change its effort between replies');
 
-  await selectOption(device, EFFORT, 'max');
+  await chooseEffort(ctx, device, 'max');
   await ctx.ui.waitFor(() => standIns.claude.state().log.some((l) => l.kind === 'control' && l.subtype === 'apply_flag_settings'), { label: 'the effort change reaching Claude Code' });
   const changes = standIns.claude.state().log.filter((l) => l.kind === 'control' && l.subtype === 'apply_flag_settings').map((l) => l.settings);
   ctx.checkEqual(changes, [{ effortLevel: 'max' }], 'Claude Code was told the new effort');
   await sendInChat(ctx, device, BANANA, 2);
-  ctx.checkEqual((await effortState(device))?.value, 'max', 'the chat shows the effort it changed to');
+  ctx.checkEqual((await effortState(ctx, device))?.value, 'max', 'the chat shows the effort it changed to');
   ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'the effort changed in the same Claude process');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
 
@@ -396,7 +383,7 @@ async function effortPerChat(ctx) {
   await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch32'), PASSWORD, { expect: 'unlocked' });
   await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.waitFor(async () => (await chatState(restarted))?.agent.length === 2, { label: 'the saved chat in the Chat tab' });
-  ctx.checkEqual(await effortState(restarted), { value: 'max', options: ['', ...EFFORT_LEVELS], disabled: true }, 'after a restart the saved chat shows the effort it last ran at, and cannot change it while it is not running');
+  ctx.checkEqual(await effortState(ctx, restarted), { value: 'max', options: ['', ...EFFORT_LEVELS], disabled: true }, 'after a restart the saved chat shows the effort it last ran at, and cannot change it while it is not running');
   await ctx.shot(restarted, 'chat-effort-after-restart');
   const latest = await ctx.ui.invoke(restarted, 'chat_saved_latest');
   ctx.checkEqual(latest.chat?.events.filter((e) => e.type === 'effort').map((e) => e.current), ['high', 'max'], 'the saved chat holds each effort it ran at');
@@ -405,18 +392,56 @@ async function effortPerChat(ctx) {
   await ctx.ui.clickText(restarted, 'New chat', { exact: true, selector: `${LIST} button` });
   await ctx.ui.clickText(restarted, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
   await ctx.ui.waitForText(restarted, 'Chat with Codex');
-  ctx.checkEqual(await effortState(restarted), { value: 'medium', options: EFFORT_LEVELS, disabled: false }, 'a new Codex chat runs on medium and offers no default of its own');
-  await selectOption(restarted, EFFORT, 'xhigh');
+  ctx.checkEqual(await effortState(ctx, restarted), { value: 'medium', options: EFFORT_LEVELS, disabled: false }, 'a new Codex chat runs on medium and offers no default of its own');
+  await chooseEffort(ctx, restarted, 'xhigh');
   await sendInChat(ctx, restarted, 'SAY first answer', 1);
-  await selectOption(restarted, EFFORT, 'low');
+  await chooseEffort(ctx, restarted, 'low');
   await sendInChat(ctx, restarted, 'SAY second answer', 2);
   const log = standIns.codex.state().log;
   ctx.checkEqual(log.filter((e) => e.method === 'thread/start').map((e) => e.params.config.model_reasoning_effort), ['xhigh'], 'the Codex thread opened at the effort picked before the first message');
   ctx.checkEqual(log.filter((e) => e.method === 'turn/start').map((e) => e.params.effort ?? null), [null, 'low'], 'the changed effort went with the next turn, and none went before it');
-  ctx.checkEqual((await effortState(restarted))?.value, 'low', 'the Codex chat shows the effort it changed to');
+  ctx.checkEqual((await effortState(ctx, restarted))?.value, 'low', 'the Codex chat shows the effort it changed to');
   await ctx.shot(restarted, 'codex-effort-changed');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
   ctx.step('a Claude chat started at high and changed to max in one process, and came back after a restart; a Codex chat started at xhigh and changed to low');
+}
+
+const OPEN_MENU = 'body > div:not([aria-hidden="true"]) [data-cv-chat-model-menu]';
+const NEW_CHAT_DEFAULT = (provider) => `[data-cv-settings] button[data-cv-chat-default="${provider}"]`;
+
+/**
+ * Settings, AI, New chats sets the model and effort a new Claude chat starts on, from the same menu as
+ * the chat. They survive a quit and restart, the new chat shows them, and Claude Code starts on them.
+ */
+async function newChatDefaults(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
+  const device = await openChatTab(ctx, 'ch41', standIns);
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await openSettings(device, 'ai/agent');
+  await ctx.ui.clickSelector(device, NEW_CHAT_DEFAULT('claude'));
+  await ctx.ui.clickSelector(device, `${OPEN_MENU} [data-cv-chat-model-option="sonnet"]`);
+  await ctx.ui.waitFor(async () => !(await ctx.ui.exists(device, OPEN_MENU)), { label: 'the menu closing after the model' });
+  await ctx.ui.clickSelector(device, NEW_CHAT_DEFAULT('claude'));
+  await ctx.shot(device, 'settings-new-chat-menu');
+  await ctx.ui.clickSelector(device, `${OPEN_MENU} [data-cv-chat-effort-option="high"]`);
+  await ctx.ui.waitFor(async () => !(await ctx.ui.exists(device, OPEN_MENU)), { label: 'the menu closing after the effort' });
+  ctx.checkEqual(await device.page.evaluate((css) => document.querySelector(css)?.getAttribute('aria-label'), NEW_CHAT_DEFAULT('claude')), 'New Claude chats: Sonnet, effort High', 'Settings shows the model and effort picked');
+  await ctx.shot(device, 'settings-new-chats');
+  await saveSettings(device);
+  await ctx.ui.waitFor(async () => (await pickerButton(device))?.model === 'sonnet', { label: 'the new chat shown taking the saved defaults' });
+
+  const restarted = await restartDevice(ctx, device, { env: standIns.env });
+  await ctx.flows.waitForScreen(restarted, 'hub');
+  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch41'), PASSWORD, { expect: 'unlocked' });
+  await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitForText(restarted, 'Chat with Claude');
+  await ctx.ui.waitFor(async () => (await pickerButton(restarted))?.model === 'sonnet', { label: 'the defaults after a restart' });
+  ctx.checkEqual(await pickerButton(restarted), { provider: 'Claude', model: 'sonnet', effort: 'high', text: 'Claude · Sonnet · High' }, 'after a restart a new chat starts on the saved model and effort');
+  await ctx.shot(restarted, 'chat-new-on-defaults');
+  await sendInChat(ctx, restarted, APPLE, 1);
+  ctx.checkEqual([launchFlag(standIns.claude, '--model'), launchFlag(standIns.claude, '--effort')], ['sonnet', 'high'], 'Claude Code was started on the default model and effort');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
+  ctx.step('New chats defaults saved in Settings survived a restart and started Claude Code on Sonnet at high');
 }
 
 const SAVED_DIR = ['chats', 'saved'];
@@ -496,7 +521,7 @@ async function codexSavedAcrossRestart(ctx) {
   const device = await openChatTab(ctx, 'ch8', standIns);
   await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
   await ctx.ui.waitForText(device, 'Chat with Codex');
-  await selectOption(device, MODEL, 'gpt-6-luna');
+  await chooseModel(ctx, device, 'codex', 'gpt-6-luna');
   await sendInChat(ctx, device, 'SAY first answer', 1);
   await sendInChat(ctx, device, 'SAY second answer', 2);
   const before = await chatState(device);
@@ -509,7 +534,7 @@ async function codexSavedAcrossRestart(ctx) {
   const reopened = await chatState(restarted);
   ctx.checkEqual({ user: reopened.user, agent: reopened.agent }, { user: before.user, agent: before.agent }, 'the Codex chat is there after the restart, from its saved file');
   ctx.checkEqual(reopened.status, 'ended', 'the chat shows it no longer runs');
-  const shownModel = await restarted.page.evaluate((css) => document.querySelector(css)?.textContent?.trim() ?? null, `${CHAT} span[data-cv-chat-model]`);
+  const shownModel = (await pickerButton(restarted))?.model ?? null;
   ctx.checkEqual(shownModel, 'gpt-6-luna', 'the saved Codex chat shows the model it started on, not the default');
   await ctx.shot(restarted, 'codex-chat-continue-offered');
 
@@ -741,13 +766,13 @@ async function refusesDeviceWithoutStandIns(ctx) {
 const REACH_PICKER = '[data-cv-chat-reach-picker]';
 
 function reachChips(device) {
-  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-header] [data-cv-chat-reach-chip]`)].map((c) => c.textContent.trim()), CHAT);
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-controls] [data-cv-chat-reach-chip]`)].map((c) => c.textContent.trim()), CHAT);
 }
 
 /**
- * Two vaults open, a Claude chat limited to one: the header names that vault, a call naming it asks
+ * Two vaults open, a Claude chat limited to one: the message box names that vault, a call naming it asks
  * in the chat naming only it, and a call naming the other vault is refused without a question, with
- * the reason as its result. Widening the reach from the header chips shows "All open vaults".
+ * the reason as its result. Widening the reach from its pill shows "All open vaults".
  */
 async function vaultReach(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['vault-reach'] });
@@ -762,11 +787,11 @@ async function vaultReach(ctx) {
   await ctx.ui.waitForText(device, 'Chat with Claude');
 
   ctx.checkEqual(await reachChips(device), ['All open vaults'], 'a new chat reaches all open vaults');
-  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-header] button[data-cv-chat-reach]`);
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-controls] button[data-cv-chat-reach]`);
   ctx.check((await ctx.ui.bodyText(device)).includes('Includes vaults you open later'), 'New chat says all open vaults includes vaults opened later');
   await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
-  ctx.checkEqual(await reachChips(device), ['Work'], 'the header names the one vault the chat can reach');
+  ctx.checkEqual(await reachChips(device), ['Work'], 'the message box names the one vault the chat can reach');
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
   await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
@@ -774,7 +799,7 @@ async function vaultReach(ctx) {
 
   const card = await sendAndWaitForQuestion(ctx, device, 'List the entries in Work.');
   ctx.check(/Vault\s+Work/.test(card.text) && !card.text.includes('Clinic'), `the question names only the vault in reach: ${JSON.stringify(card.text)}`);
-  ctx.checkEqual(await reachChips(device), ['Work'], 'once the chat started, the header names the one vault it can reach');
+  ctx.checkEqual(await reachChips(device), ['Work'], 'once the chat started, the message box names the one vault it can reach');
   await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await waitForReply(ctx, device, 1);
 
@@ -789,9 +814,9 @@ async function vaultReach(ctx) {
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
   await ctx.shot(device, 'chat-reach-refused');
 
-  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-header] button[data-cv-chat-reach]`);
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-controls] button[data-cv-chat-reach]`);
   await setCheckbox(device, 'All open vaults', true, { scope: REACH_PICKER });
-  await ctx.ui.waitFor(async () => JSON.stringify(await reachChips(device)) === JSON.stringify(['All open vaults']), { label: 'the header showing all open vaults' });
+  await ctx.ui.waitFor(async () => JSON.stringify(await reachChips(device)) === JSON.stringify(['All open vaults']), { label: 'the message box showing all open vaults' });
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
   await ctx.shot(device, 'chat-reach-widened');
@@ -928,7 +953,7 @@ async function lockVaultInUse(ctx) {
   await ctx.ui.invoke(device, 'vault_create', { filePath: path.join(dir, 'Clinic.conduit'), masterPassword: PASSWORD });
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.waitForText(device, 'Chat with Claude');
-  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-header] button[data-cv-chat-reach]`);
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-controls] button[data-cv-chat-reach]`);
   await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   await device.page.keyboard.press('Escape');
@@ -1035,7 +1060,7 @@ export default {
     },
     {
       id: 'model-per-chat',
-      title: 'A Claude chat changes model mid-chat; switching to Codex starts a new chat on a chosen model that carries a summary',
+      title: 'The model button of a new chat lists both providers; a Claude chat changes model mid-chat; a Codex model starts a new chat on it that carries a summary',
       needsBackend: false,
       run: onProviderStandIns(modelPerChat),
     },
@@ -1044,6 +1069,12 @@ export default {
       title: 'A chat picks its effort before the first message and changes it between replies, for Claude and Codex, and a saved chat shows its last effort',
       needsBackend: false,
       run: onProviderStandIns(effortPerChat),
+    },
+    {
+      id: 'new-chat-defaults',
+      title: 'The model and effort set under Settings, AI, New chats survive a restart and a new chat starts Claude Code on them',
+      needsBackend: false,
+      run: onProviderStandIns(newChatDefaults),
     },
     {
       id: 'saved-across-restart',
@@ -1107,7 +1138,7 @@ export default {
     },
     {
       id: 'header-fits-narrow-pane',
-      title: 'The chat header keeps every control inside the pane at any width, wrapping its settings to a second row when it is narrow',
+      title: 'The chat header and the message box keep every control inside the pane at any width, the box wrapping its controls when it is narrow',
       needsBackend: false,
       run: onProviderStandIns(headerFitsNarrowPane),
     },

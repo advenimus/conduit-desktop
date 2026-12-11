@@ -51,7 +51,7 @@ const BACKUPS: CloudBackupEntry[] = [
 describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", () => {
   it("Change Password: no Escape, no scrim close, no close button", () => {
     const onClose = vi.fn();
-    render(<ChangePasswordDialog onClose={onClose} />);
+    render(<ChangePasswordDialog vaultId="lin-acme" onClose={onClose} />);
     expect(screen.getByRole("heading", { level: 2, name: "Change Password" })).toBeInTheDocument();
     expectUndismissable([onClose]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -59,9 +59,8 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
   });
 
   it("Rename Vault: no Escape, no scrim close, no close button; keeps its placeholder", () => {
-    useVaultStore.setState({ currentVaultPath: "/v/Acme.conduit", vaultType: "personal", teamVaultId: null });
     const onClose = vi.fn();
-    render(<RenameVaultDialog onClose={onClose} />);
+    render(<RenameVaultDialog vault={{ kind: "personal" as const, vaultId: "lin-acme", teamVaultId: null, name: "Acme", front: true }} onClose={onClose} />);
     expect(screen.getByPlaceholderText("Enter new vault name")).toHaveValue("Acme");
     expect(screen.getByText("Change the display name of this vault")).toBeInTheDocument();
     expectUndismissable([onClose]);

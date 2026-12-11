@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import EntryTree, { type TreeVault } from "../entries/EntryTree";
 import { LockIcon } from "../../lib/icons";
+import { Button } from "../ui";
 import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
@@ -9,6 +10,8 @@ import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVault
 import type { EntryMeta } from "../../types/entry";
 import type { PanelVault } from "./panel-vaults";
 import VaultSection from "./VaultSection";
+import { heldId } from "./vault-actions";
+import { useVaultMenu } from "./useVaultMenu";
 import { bringToFront, expandKeyOf, lockSection, unlockSection, useVaultSections } from "./useVaultSections";
 import { searchVaults, skippedNote } from "./vault-search";
 import { trustRecordOf, useTrustStore } from "../../stores/trustStore";
@@ -55,6 +58,26 @@ function useEntriesOf(): (vaultId: string) => readonly EntryMeta[] {
   return useMemo(() => (vaultId: string) => vaultEntriesOf(lists, vaultId, frontId).entries, [lists, frontId]);
 }
 
+const openVaultFile = () => document.dispatchEvent(new CustomEvent("conduit:open-vault"));
+const newVault = () => document.dispatchEvent(new CustomEvent("conduit:new-vault"));
+
+/** No vault is open: the panel says so and offers the two ways to get one. */
+function NothingOpen() {
+  return (
+    <div data-cv-vault-empty="" className="flex flex-col items-center gap-2 border-b border-divider px-4 py-4 text-center">
+      <div className="text-body text-ink-faint">No vault is open.</div>
+      <div className="flex gap-2">
+        <Button size="sm" variant="secondary" onClick={openVaultFile}>
+          Open vault
+        </Button>
+        <Button size="sm" variant="secondary" onClick={newVault}>
+          New vault
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 interface VaultListProps {
   searchQuery: string;
   showFavoritesOnly: boolean;
@@ -70,6 +93,14 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
   const teamAllowed = useTrustStore((s) => s.teamAllowed);
   const teamSyncStatus = useVaultStore((s) => s.teamSyncState?.status);
   const query = searchQuery.trim();
+  const menu = useVaultMenu({
+    lock: (vault) => void lockSection(vault),
+    unlock: (vault) => void unlockSection(vault),
+    settings: (vault) => {
+      const id = heldId(vault);
+      if (id !== null) void openTeamVaultSettings(id);
+    },
+  });
 
   if (query) {
     const found = searchVaults(sections, entriesOf, query, showFavoritesOnly);
@@ -95,12 +126,12 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
     );
   }
 
-  if (sections.length === 0) {
-    return <div className="mt-4 px-4 text-center text-body text-ink-faint">No vault is open.</div>;
-  }
+  if (sections.length === 0) return <NothingOpen />;
 
   return (
     <div data-cv-vault-sections="">
+      {sections.every((v) => v.state === "locked") && <NothingOpen />}
+      {menu.dialogs}
       {sections.map((vault) => {
         const trust = trustRecordOf(trusted, vault);
         const openId = vault.vaultId !== null && !isUnreportedId(vault.vaultId) ? vault.vaultId : null;
@@ -123,6 +154,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             onTrust={openId === null ? undefined : () => useTrustStore.getState().ask({ vaultId: openId, name: vault.name, kind: vault.kind })}
             onRemoveTrust={trust === null ? undefined : () => void removeTrustOf(trust.vaultId, vault.name)}
             onSettings={vault.kind === "team" && openId !== null ? () => void openTeamVaultSettings(openId) : undefined}
+            onMenu={(x, y, anchorRight) => menu.open(vault, x, y, anchorRight)}
             sync={vault.kind === "team" && vault.front && teamSyncStatus ? TEAM_SYNC_TEXT[teamSyncStatus] : undefined}
           >
             <EntryTree vault={treeVault(vault)} showFavoritesOnly={showFavoritesOnly} />

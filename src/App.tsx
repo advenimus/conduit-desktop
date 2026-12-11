@@ -3,7 +3,6 @@ import AppShell from "./components/layout/AppShell";
 import VaultPanel from "./components/layout/VaultPanel";
 import ShowVaultsButton from "./components/layout/shell/ShowVaultsButton";
 import SplitContainer from "./components/layout/SplitContainer";
-import { ChatPanel } from "./components/ai";
 import { invoke } from "./lib/electron";
 import QuickConnect from "./components/connections/QuickConnect";
 import { useDialogOpen } from "./hooks/useDialogOpen";
@@ -25,8 +24,6 @@ import SshKeyGeneratorDialog from "./components/tools/SshKeyGeneratorDialog";
 import ImportDialog from "./components/import/ImportDialog";
 import ExportDialog from "./components/vault/ExportDialog";
 import VaultImportDialog from "./components/vault/VaultImportDialog";
-import RenameVaultDialog from "./components/vault/RenameVaultDialog";
-import ChangePasswordDialog from "./components/vault/ChangePasswordDialog";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAppearance } from "./lib/appearance/useAppearance";
 import { useSessionStore, watchAgentOpenedSessions, watchClosedSessions } from "./stores/sessionStore";
@@ -36,10 +33,9 @@ import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
 import { useOpenSessionsStore, watchOpenSessions } from "./stores/openSessionsStore";
 import { watchChatOwnedSessions } from "./stores/chatSessionTabsStore";
 import { openVaultFile } from "./components/vault/open-vault-file";
-import { useShellStore, maxRightPanelWidth } from "./stores/shellStore";
+import { useShellStore } from "./stores/shellStore";
 import { useAuthStore } from "./stores/authStore";
 import { useAiStore } from "./stores/aiStore";
-import { isEngineType } from "./lib/ai-harnesses";
 import { localNetworkPermissionMessage, localNetworkSettingsAppName } from "./lib/errorMessages";
 import { initTierSubscriptions, useTierStore } from "./stores/tierStore";
 import { useTeamStore } from "./stores/teamStore";
@@ -67,10 +63,9 @@ import SyncLayer from "./components/sync/SyncLayer";
 import SyncBanners from "./components/sync/SyncBanners";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
-import { useRemovedAgentNotice } from "./hooks/useRemovedAgentNotice";
 import { useFreeze } from "./lib/native-freeze";
 import type { TeamVaultSummary } from "./stores/teamStore";
-import { Banner, IconButton } from "./components/ui";
+import { Banner } from "./components/ui";
 import FullScreenSpinner from "./components/common/FullScreenSpinner";
 import { useStartupVaultStore } from "./stores/startupVaultStore";
 import { goToVaultHubFromStartup, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
@@ -79,7 +74,6 @@ import StartupConfirmHost from "./components/vault/StartupConfirmHost";
 import { installPinnedTabGuard, openHome } from "./lib/openHome";
 import { preloadHomeSettings } from "./components/dashboard/home/useHomeSettings";
 import { isPinnedTab } from "./lib/dashboardSessions";
-import { routeZoomKey } from "./lib/zoomKeys";
 
 /**
  * Notification controllers — manage toast + update state and push to overlay window.
@@ -129,7 +123,6 @@ function NotificationStack() {
   );
 }
 
-const AI_PANEL_DIVIDER_WIDTH = 4;
 const KEY_STORE_NOTE_MS = 12_000;
 
 /** Cached auth: the centered strip under the accent line (spec 3.8). It has no role="status": the harness reads only sync banners by role. */
@@ -151,12 +144,6 @@ function OfflineBanner() {
 installStartupInputReporters();
 
 function App() {
-  const [showAiPanel, setShowAiPanel] = useState(false);
-  // The AI panel starts its agent terminal on mount, so it mounts the first time it is shown, not hidden at launch.
-  const [aiPanelOpened, setAiPanelOpened] = useState(false);
-  const [aiPanelWidth, setAiPanelWidth] = useState(400);
-  const aiResizing = useRef(false);
-  const [aiDragging, setAiDragging] = useState(false);
   const [showQuickConnect, setShowQuickConnect] = useState(false);
   const [showSettings, setShowSettings] = useState<SettingsTab | false>(false);
   const [showCredentials, setShowCredentials] = useState(false);
@@ -171,8 +158,6 @@ function App() {
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showVaultImportDialog, setShowVaultImportDialog] = useState(false);
-  const [showRenameVaultDialog, setShowRenameVaultDialog] = useState(false);
-  const [showChangePasswordDialog, setShowChangePasswordDialog] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null);
@@ -193,7 +178,6 @@ function App() {
   const startupOpening = useStartupVaultStore((s) => s.opening);
   const startupRan = useRef(false);
   const { isAuthenticated, isInitializing, authMode, handleAuthStateChanged } = useAuthStore();
-  // cli_agents_enabled is read by ChatPanel via useAiStore directly
   // Derive a stable key from profile tier/team status so the tier capabilities
   // effect re-runs when the profile loads (fixes race condition for team members).
   const profileTierKey = useAuthStore((s) => {
@@ -456,23 +440,10 @@ function App() {
     return () => document.removeEventListener('conduit:tier-changed', handleTierChanged);
   }, []);
 
-  useEffect(() => {
-    if (showAiPanel) setAiPanelOpened(true);
-  }, [showAiPanel]);
-
-  // Dispatch layout-changed when AI panel toggles
-  useEffect(() => {
-    document.dispatchEvent(new CustomEvent("conduit:layout-changed"));
-  }, [showAiPanel]);
-
-  useEffect(() => {
-    useShellStore.getState().setRightPanelWidth(showAiPanel ? aiPanelWidth + AI_PANEL_DIVIDER_WIDTH : 0);
-  }, [showAiPanel, aiPanelWidth]);
-
   // Native web views paint over HTML, so these overlays freeze them while open.
   const vaultMenuOpen = useShellStore((s) => s.menuOpen); // can spill past the vault panel over the sessions
   const anyOverlayOpen =
-    showQuickConnect || !!showSettings || showCredentials || showEntryDialog || showFolderDialog || showUnlockDialog || showCloudRestore || showAbout || showPasswordGenerator || showSshKeyGenerator || showImportDialog || showDeviceSetup || showCreateTeamVault || !!teamVaultToUnlock || !!editingEntryId || !!editingFolderId || !!pendingDeviceAuth || !!showVaultSettings || !!showExportDialog || showVaultImportDialog || showRenameVaultDialog || showChangePasswordDialog || !!feedbackType || showWhatsNew;
+    showQuickConnect || !!showSettings || showCredentials || showEntryDialog || showFolderDialog || showUnlockDialog || showCloudRestore || showAbout || showPasswordGenerator || showSshKeyGenerator || showImportDialog || showDeviceSetup || showCreateTeamVault || !!teamVaultToUnlock || !!editingEntryId || !!editingFolderId || !!pendingDeviceAuth || !!showVaultSettings || !!showExportDialog || showVaultImportDialog || !!feedbackType || showWhatsNew;
   useFreeze(anyOverlayOpen, "legacy", "App overlay flags");
   useFreeze(vaultMenuOpen, "sidebar", "vault menu");
 
@@ -499,7 +470,6 @@ function App() {
   }, [showUnlockDialog]);
 
   useExternalAgentsNotice(authGatePassed && !showOnboarding, () => setShowSettings("ai/agent"));
-  useRemovedAgentNotice(authGatePassed && !showOnboarding, () => setShowSettings("ai/agent"));
 
   // Memoized onClose handlers for EntryDialog to prevent effect re-fires
   const closeEditingEntry = useCallback(() => setEditingEntryId(null), []);
@@ -507,58 +477,6 @@ function App() {
     setShowEntryDialog(false);
     setNewEntryRequest({ folderId: null });
   }, []);
-
-  // Create a new engine session via keyboard shortcut / menu event
-  const handleNewAgent = useCallback(async () => {
-    const store = useAiStore.getState();
-    const avail = store.engineAvailability;
-    // If current engine isn't available, switch to an available one
-    if (avail && !avail[store.activeEngineType]) {
-      const fallback = Object.entries(avail).find(([, ok]) => ok)?.[0];
-      if (fallback && isEngineType(fallback)) {
-        store.setActiveEngine(fallback);
-      } else {
-        return;
-      }
-    }
-    store.bumpAgentSession();
-  }, []);
-
-  // AI panel resize drag handler
-  const handleAiResizeStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    aiResizing.current = true;
-    setAiDragging(true);
-    const startX = e.clientX;
-    const startWidth = aiPanelWidth;
-
-    const onMouseMove = (ev: MouseEvent) => {
-      if (!aiResizing.current) return;
-      // Dragging left increases width (panel is on the right)
-      const delta = startX - ev.clientX;
-      const maxWidth = Math.max(
-        300,
-        maxRightPanelWidth(useShellStore.getState(), 800 + AI_PANEL_DIVIDER_WIDTH) - AI_PANEL_DIVIDER_WIDTH,
-      );
-      const newWidth = Math.min(Math.max(startWidth + delta, 300), maxWidth);
-      setAiPanelWidth(newWidth);
-    };
-
-    const onMouseUp = () => {
-      aiResizing.current = false;
-      setAiDragging(false);
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      document.dispatchEvent(new CustomEvent("conduit:layout-changed"));
-    };
-
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
-  }, [aiPanelWidth]);
 
   // Listen for custom events from keyboard shortcuts and the vault panel
   useEffect(() => {
@@ -641,7 +559,6 @@ function App() {
     const handleLockVault = () => {
       useVaultStore.getState().lockVault();
       useEntryStore.setState({ entries: [], folders: [] });
-      useAiStore.getState().resetConversationState();
     };
     const handleUnlockVault = () => {
       setShowUnlockDialog(true);
@@ -656,50 +573,6 @@ function App() {
     const handleImportRdm = () => setShowImportDialog(true);
     const handleExportVault = () => setShowExportDialog(true);
     const handleImportExport = () => setShowVaultImportDialog(true);
-    const handleRenameVault = () => {
-      const { isUnlocked, vaultType, currentVaultPath, teamVaultId } = useVaultStore.getState();
-      if (!isUnlocked) return;
-
-      if (vaultType === "team") {
-        const { myVaultRole, myRole } = useTeamStore.getState();
-        if (myVaultRole !== "admin" && myRole !== "admin") {
-          toast.error("Only vault admins or team admins can rename this vault");
-          return;
-        }
-        if (!teamVaultId) return;
-      } else {
-        if (!currentVaultPath) return;
-      }
-
-      setShowRenameVaultDialog(true);
-    };
-    const handleChangeVaultPassword = () => {
-      const { isUnlocked, vaultType } = useVaultStore.getState();
-      if (!isUnlocked) return;
-      if (vaultType === "team") {
-        toast.error("Password change is not available for team vaults");
-        return;
-      }
-      setShowChangePasswordDialog(true);
-    };
-    const handleSaveVault = async () => {
-      const { isUnlocked, vaultType, saveVault } = useVaultStore.getState();
-      if (!isUnlocked) return;
-      if (vaultType === "team") {
-        toast.info("Team vaults are saved to cloud automatically");
-        return;
-      }
-      try {
-        await saveVault();
-        toast.success("Vault saved", { duration: 2000 });
-      } catch {
-        toast.error("Failed to save vault");
-      }
-    };
-    const handleNewAgentEvent = () => {
-      handleNewAgent();
-    };
-    const handleAiPrompt = () => setShowAiPanel(true);
     const handleReplayOnboarding = () => {
       onboardingChecked.current = true;
       setShowOnboarding(true);
@@ -753,7 +626,6 @@ function App() {
     document.addEventListener("conduit:new-terminal", handleNewTerminal);
     document.addEventListener("conduit:close-tab", handleCloseTab);
     document.addEventListener("conduit:home", openHome);
-    document.addEventListener("conduit:ai-prompt", handleAiPrompt);
     document.addEventListener("conduit:next-tab", handleNextTab);
     document.addEventListener("conduit:prev-tab", handlePrevTab);
     document.addEventListener("conduit:split-right", handleSplitRight);
@@ -762,15 +634,11 @@ function App() {
     document.addEventListener("conduit:new-vault", handleNewVault);
     document.addEventListener("conduit:lock-vault", handleLockVault);
     document.addEventListener("conduit:unlock-vault", handleUnlockVault);
-    document.addEventListener("conduit:new-agent", handleNewAgentEvent);
     document.addEventListener("conduit:password-generator", handlePasswordGenerator);
     document.addEventListener("conduit:ssh-key-generator", handleSshKeyGenerator);
     document.addEventListener("conduit:import-rdm", handleImportRdm);
     document.addEventListener("conduit:export-vault", handleExportVault);
     document.addEventListener("conduit:import-export", handleImportExport);
-    document.addEventListener("conduit:save-vault", handleSaveVault);
-    document.addEventListener("conduit:rename-vault", handleRenameVault);
-    document.addEventListener("conduit:change-vault-password", handleChangeVaultPassword);
     document.addEventListener("conduit:device-setup", handleDeviceSetup);
     document.addEventListener("conduit:create-team-vault", handleCreateTeamVault);
     document.addEventListener("conduit:team-vault-unlock", handleTeamVaultUnlockEvent);
@@ -866,10 +734,6 @@ function App() {
       await openVaultFile(fp);
     });
 
-    const unlistenZoomKey = window.electron.on("zoom-key", (zoom: unknown) =>
-      routeZoomKey(zoom, (channel, z) => window.electron.send(channel, z)),
-    );
-
     // Listen for native menu actions from Electron main process
     const unlistenMenu = window.electron.on("menu-action", (action: unknown) => {
       const a = action as string;
@@ -878,7 +742,6 @@ function App() {
       else if (a === "new-entry") document.dispatchEvent(new CustomEvent("conduit:new-entry"));
       else if (a === "new-folder") document.dispatchEvent(new CustomEvent("conduit:new-folder"));
       else if (a === "lock-vault") document.dispatchEvent(new CustomEvent("conduit:lock-vault"));
-      else if (a === "switch-vault") document.dispatchEvent(new CustomEvent("conduit:lock-vault"));
       else if (a === "settings") document.dispatchEvent(new CustomEvent("conduit:settings"));
       else if (a === "home") openHome();
       else if (a === "about") document.dispatchEvent(new CustomEvent("conduit:about"));
@@ -888,9 +751,6 @@ function App() {
       else if (a === "export-vault") document.dispatchEvent(new CustomEvent("conduit:export-vault"));
       else if (a === "import-export") document.dispatchEvent(new CustomEvent("conduit:import-export"));
       else if (a === "import-rdm") document.dispatchEvent(new CustomEvent("conduit:import-rdm"));
-      else if (a === "save-vault") document.dispatchEvent(new CustomEvent("conduit:save-vault"));
-      else if (a === "rename-vault") document.dispatchEvent(new CustomEvent("conduit:rename-vault"));
-      else if (a === "change-vault-password") document.dispatchEvent(new CustomEvent("conduit:change-vault-password"));
       else if (a === "whats-new") document.dispatchEvent(new CustomEvent("conduit:whats-new"));
       else if (a === "submit-bug") setFeedbackType("bug");
       else if (a === "submit-feedback") setFeedbackType("feedback");
@@ -942,7 +802,6 @@ function App() {
       document.removeEventListener("conduit:new-terminal", handleNewTerminal);
       document.removeEventListener("conduit:close-tab", handleCloseTab);
       document.removeEventListener("conduit:home", openHome);
-      document.removeEventListener("conduit:ai-prompt", handleAiPrompt);
       document.removeEventListener("conduit:next-tab", handleNextTab);
       document.removeEventListener("conduit:prev-tab", handlePrevTab);
       document.removeEventListener("conduit:split-right", handleSplitRight);
@@ -951,15 +810,11 @@ function App() {
       document.removeEventListener("conduit:new-vault", handleNewVault);
       document.removeEventListener("conduit:lock-vault", handleLockVault);
       document.removeEventListener("conduit:unlock-vault", handleUnlockVault);
-      document.removeEventListener("conduit:new-agent", handleNewAgentEvent);
       document.removeEventListener("conduit:password-generator", handlePasswordGenerator);
       document.removeEventListener("conduit:ssh-key-generator", handleSshKeyGenerator);
       document.removeEventListener("conduit:import-rdm", handleImportRdm);
       document.removeEventListener("conduit:export-vault", handleExportVault);
       document.removeEventListener("conduit:import-export", handleImportExport);
-      document.removeEventListener("conduit:save-vault", handleSaveVault);
-      document.removeEventListener("conduit:rename-vault", handleRenameVault);
-      document.removeEventListener("conduit:change-vault-password", handleChangeVaultPassword);
       document.removeEventListener("conduit:device-setup", handleDeviceSetup);
       document.removeEventListener("conduit:create-team-vault", handleCreateTeamVault);
       document.removeEventListener("conduit:team-vault-unlock", handleTeamVaultUnlockEvent);
@@ -985,7 +840,6 @@ function App() {
       unwatchStartupStatus();
       unlistenOpenVaultFile();
       unlistenMenu();
-      unlistenZoomKey();
       unlistenLocalNetwork();
     };
   }, []);
@@ -1134,44 +988,7 @@ function App() {
         </div>
         <AppShell
           renderVaults={(placement) => <VaultPanel placement={placement} />}
-          middle={
-            <>
-              <SplitContainer
-                rightSlot={
-                  <>
-                    <IconButton
-                      data-cv-ai-toggle=""
-                      icon="robot"
-                      label="Agent terminal"
-                      title="Run Claude Code or Codex in a terminal"
-                      pressed={showAiPanel}
-                      className="mr-2"
-                      onClick={() => setShowAiPanel(!showAiPanel)}
-                    />
-                    <ShowVaultsButton />
-                  </>
-                }
-              />
-              <div
-                data-cv-ai-divider=""
-                data-dragging={aiDragging ? "" : undefined}
-                onMouseDown={handleAiResizeStart}
-                className="cv-sash cv-sash-ai"
-                style={{ display: showAiPanel ? undefined : 'none' }}
-              />
-              <div
-                data-cv-ai-panel=""
-                className="shrink-0 overflow-hidden"
-                style={{
-                  width: aiPanelWidth,
-                  display: showAiPanel ? undefined : 'none',
-                  contain: 'strict',
-                }}
-              >
-                {aiPanelOpened && <ChatPanel />}
-              </div>
-            </>
-          }
+          middle={<SplitContainer rightSlot={<ShowVaultsButton />} />}
         />
 
         {/* Startup status bar (background builds, setup tasks) */}
@@ -1265,14 +1082,6 @@ function App() {
               useEntryStore.getState().loadAll();
             }}
           />
-        )}
-
-        {showRenameVaultDialog && (
-          <RenameVaultDialog onClose={() => setShowRenameVaultDialog(false)} />
-        )}
-
-        {showChangePasswordDialog && (
-          <ChangePasswordDialog onClose={() => setShowChangePasswordDialog(false)} />
         )}
 
         {/* Device setup for team vaults */}

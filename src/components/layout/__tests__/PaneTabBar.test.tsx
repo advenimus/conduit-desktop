@@ -37,7 +37,6 @@ function setLeftPane(mode: LeftPane) {
     vaultsOpen: true,
     viewportWidth: 1440,
     vaultWidth: 288,
-    rightPanelWidth: 0,
   });
 }
 
@@ -126,12 +125,12 @@ describe("PaneTabBar strip", () => {
   });
 
   it("puts + and then the right slot in the last cv-tabstrip-slot", () => {
-    const { bar } = setup({ rightSlot: <button type="button" title="Toggle AI Panel">AI</button> });
+    const { bar } = setup({ rightSlot: <button type="button" title="Show vaults">V</button> });
     const slots = bar.querySelectorAll(".cv-tabstrip-slot");
     const last = slots[slots.length - 1];
     const plus = last.querySelector("[data-cv-new-tab]") as HTMLElement;
     expect(plus.getAttribute("title")).toBe("New Local Shell");
-    expect([...last.children].map((el) => el.getAttribute("title"))).toEqual(["New Local Shell", "Toggle AI Panel"]);
+    expect([...last.children].map((el) => el.getAttribute("title"))).toEqual(["New Local Shell", "Show vaults"]);
     expect(bar.lastElementChild).toBe(last);
   });
 

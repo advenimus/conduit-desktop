@@ -6,13 +6,13 @@ import { panelVaults } from "./panel-vaults";
 
 /** The name the Vaults panel gives the vault in front, which the header buttons, footer and Settings pages act on; null when none is open. */
 export function useFrontVaultName(): string | null {
-  const { openVaults, activeVaultId, recentVaults, currentVaultPath } = useVaultStore(
-    useShallow((s) => ({ openVaults: s.openVaults, activeVaultId: s.activeVaultId, recentVaults: s.recentVaults, currentVaultPath: s.currentVaultPath })),
+  const { openVaults, activeVaultId, recentVaults, hiddenTeamVaults, currentVaultPath } = useVaultStore(
+    useShallow((s) => ({ openVaults: s.openVaults, activeVaultId: s.activeVaultId, recentVaults: s.recentVaults, hiddenTeamVaults: s.hiddenTeamVaults, currentVaultPath: s.currentVaultPath })),
   );
   const teamVaults = useTeamStore((s) => s.teamVaults);
   return useMemo(
-    () => panelVaults({ openVaults, activeVaultId, recentVaults, teamVaults, currentVaultPath }).find((v) => v.front && v.state !== "locked")?.name ?? null,
-    [openVaults, activeVaultId, recentVaults, teamVaults, currentVaultPath],
+    () => panelVaults({ openVaults, activeVaultId, recentVaults, hiddenTeamVaults, teamVaults, currentVaultPath }).find((v) => v.front && v.state !== "locked")?.name ?? null,
+    [openVaults, activeVaultId, recentVaults, hiddenTeamVaults, teamVaults, currentVaultPath],
   );
 }
 

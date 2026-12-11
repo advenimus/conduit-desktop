@@ -1,7 +1,7 @@
 import { EmptyState } from "../ui";
 import type { RdpGlobalDefaults, WebGlobalDefaults, TerminalGlobalDefaults, SshGlobalDefaults } from "../../types/entry";
 import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "../../types/entry";
-import type { EngineType } from "../../lib/ai-harnesses";
+import type { ChatDefaults } from "../../lib/chatContext";
 
 export interface Settings {
   theme: string;
@@ -11,7 +11,6 @@ export interface Settings {
   ai_mode: "api" | "cli";
   cli_agent: "claude" | "codex";
   cli_font_size: number;
-  default_engine: EngineType;
   default_working_directory: string | null;
   ui_scale: number;
   default_web_engine: "auto" | "chromium" | "webview2";
@@ -31,6 +30,8 @@ export interface Settings {
   external_agent_mode?: ExternalAgentMode;
   /** Saved chats with no activity for this many days are deleted; 0 or missing = never. */
   chat_auto_delete_days?: number;
+  /** What a new chat starts on; read and checked by the main process, which fills it for older files. */
+  chat_defaults?: ChatDefaults;
 }
 
 export type ExternalAgentMode = "ask" | "ask_for_changes" | "full_auto";

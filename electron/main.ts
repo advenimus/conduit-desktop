@@ -34,7 +34,7 @@ import { installExternalLinkGuard } from './services/external-link-guard.js';
 import { describeDeepLink } from './services/deep-link-log.js';
 import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteSecondInstance } from './ipc/startup-vault.js';
 import { sweepUnprotectedSecrets } from './ipc/key-store.js';
-import { installZoomKeys, registerAppZoomKeyHandler, stepAppZoom } from './ipc/zoom-keys.js';
+import { installZoomKeys, stepAppZoom } from './ipc/zoom-keys.js';
 import { SKIP_SWITCH } from './services/vault/startup-modifiers.js';
 import { reportFullScreen, titleBarOptions } from './window-title-bar.js';
 
@@ -504,33 +504,9 @@ function buildAppMenu() {
         },
         { type: 'separator' },
         {
-          label: 'Vault Management',
-          submenu: [
-            {
-              label: 'Save Vault',
-              accelerator: 'CmdOrCtrl+S',
-              click: () => sendMenuAction('save-vault'),
-            },
-            { type: 'separator' },
-            {
-              label: 'Switch Vault...',
-              click: () => sendMenuAction('switch-vault'),
-            },
-            {
-              label: 'Lock Vault',
-              accelerator: 'CmdOrCtrl+Shift+L',
-              click: () => sendMenuAction('lock-vault'),
-            },
-            {
-              label: 'Rename Vault...',
-              click: () => sendMenuAction('rename-vault'),
-            },
-            { type: 'separator' },
-            {
-              label: 'Change Password...',
-              click: () => sendMenuAction('change-vault-password'),
-            },
-          ],
+          label: 'Lock All Vaults',
+          accelerator: 'CmdOrCtrl+Shift+L',
+          click: () => sendMenuAction('lock-vault'),
         },
         { type: 'separator' },
         {
@@ -776,7 +752,7 @@ function createWindow(): BrowserWindow {
 
   attachStartupWindow(mainWindow);
   reportFullScreen(mainWindow);
-  installZoomKeys(mainWindow);
+  installZoomKeys(mainWindow, isDev);
   installExternalLinkGuard(mainWindow.webContents, {
     isOwnUrl: isAppUrl,
     openExternal: (url) => shell.openExternal(url),
@@ -914,8 +890,6 @@ app.whenReady().then(async () => {
       win.webContents.send('zoom-factor-changed', factor);
     }
   });
-
-  registerAppZoomKeyHandler(isDev);
 
   ipcMain.handle('get-zoom-factor', () => {
     return currentMainWindow()?.webContents.getZoomFactor() ?? 1;

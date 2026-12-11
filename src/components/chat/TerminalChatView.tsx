@@ -4,7 +4,7 @@ import { invoke } from "../../lib/electron";
 import { Button, Callout, IconSlot, Spinner } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import TerminalView from "../sessions/TerminalView";
-import { useAgentTerminal } from "../ai/useAgentTerminal";
+import { useAgentTerminal } from "./useAgentTerminal";
 import type { ChatProvider } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -47,7 +47,7 @@ interface Props {
 /** A terminal chat: the provider's own program in a terminal pane, gated like an external agent. */
 export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNormalChat }: Props) {
   const name = PROVIDER_NAMES[provider];
-  const { sessionId, error, loading, retry } = useAgentTerminal(paneId, ENGINE_TYPES[provider], 0);
+  const { sessionId, error, loading, retry } = useAgentTerminal(paneId, ENGINE_TYPES[provider]);
   const mode = useExternalAgentMode();
 
   return (

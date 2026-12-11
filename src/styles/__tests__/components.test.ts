@@ -65,15 +65,9 @@ describe("pane tab bars (spec 3.4)", () => {
 describe("resize handles (spec 3.5 to 3.7)", () => {
   const sash = readRepoFile("src", "styles", "components", "sash.css");
 
-  it("keeps the pane splits and the AI divider 4px, with no grip and no density rules", () => {
-    expect(declsOf(".cv-sash")).toMatchObject({ width: "4px" });
+  it("keeps the pane splits in the flow, with no grip and no density rules", () => {
+    expect(declsOf(".cv-split-sash")).toMatchObject({ position: "relative", flex: "none" });
     expect(sash).not.toMatch(/data-density|sash-grip|box-shadow/);
-  });
-
-  it("paints the AI divider as a 1px line between the panes and the panel", () => {
-    expect(declsOf(".cv-sash-ai").background).toBe(
-      "linear-gradient(to right, var(--c-editor) 0 1.5px, var(--c-divider) 1.5px 2.5px, var(--c-sidebar) 2.5px)",
-    );
   });
 
   it("lights up in the accent after the hover delay, at once while dragging", () => {
@@ -118,8 +112,8 @@ describe("unified title bar (macOS)", () => {
     }
   });
 
-  it("paints every side pane header and the AI header as the one top bar", () => {
-    expect(css).toContain("[data-cv-pane-header], [data-cv-ai-header] { background-color: var(--c-tabstrip);");
+  it("paints every side pane header as the top bar", () => {
+    expect(css).toContain("[data-cv-pane-header] { background-color: var(--c-tabstrip);");
   });
 
   it("every bar along the top keeps a gap at its end for moving the window", () => {

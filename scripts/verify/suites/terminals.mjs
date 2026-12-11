@@ -89,6 +89,8 @@ async function manyTabs(ctx) {
 
   const agent = await ctx.connectMcp(device);
   const { session_id: agentShell } = await agent.callTool('local_shell_create', {});
+  await ctx.waitFor(() => device.page.$(`[data-tabbar] [data-cv-tab="${agentShell}"]`), { timeoutMs: 10_000, intervalMs: 200, label: "a tab for the agent's shell" });
+  await bringToFront(device, agentShell);
   await ctx.waitFor(() => drawnInFront(device, agentShell), { timeoutMs: 10_000, intervalMs: 200, label: "the agent's shell draws in front" });
   const inFront = await shellSize(agent, agentShell);
   await bringToFront(device, shells[0]);

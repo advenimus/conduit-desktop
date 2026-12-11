@@ -126,8 +126,11 @@ interface VaultState {
   refreshOpenVaults: () => Promise<void>;
   /** Brings an open vault to front: no password, nothing closes. */
   activateVault: (vaultId: string) => Promise<void>;
+  refreshPanelLists: () => Promise<void>;
   /** Locks one open vault; the others stay open. */
   lockOneVault: (vaultId: string) => Promise<void>;
+  /** Locks the vault and stops it opening at start; it shows as a locked row. */
+  closeOneVault: (vaultId: string) => Promise<void>;
   /** Some vaults locked in the main process while others stayed open: only the locked ones leave. */
   followLockedVaults: () => Promise<void>;
 
@@ -138,6 +141,8 @@ interface VaultState {
   error: string | null;
   currentVaultPath: string | null;
   recentVaults: string[];
+  /** Team vaults the user removed from the Vaults panel on this computer. */
+  hiddenTeamVaults: string[];
   cloudSyncState: CloudSyncState | null;
   cloudVaultExists: boolean | null;
   cloudBackups: CloudBackupEntry[];
@@ -232,10 +237,6 @@ interface VaultState {
   deleteCredential: (id: string) => Promise<void>;
   clearError: () => void;
 
-  // Manual save
-  isSaving: boolean;
-  saveVault: () => Promise<void>;
-
   // Cloud sync
   checkCloudVault: () => Promise<boolean>;
   enableCloudSync: () => Promise<void>;
@@ -296,6 +297,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   error: null,
   currentVaultPath: null,
   recentVaults: [],
+  hiddenTeamVaults: [],
   cloudSyncState: null,
   cloudVaultExists: null,
   cloudBackups: [],
@@ -306,7 +308,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   loadingLocalBackups: false,
   isNetworkVault: false,
   lockedReason: null,
-  isSaving: false,
   vaultType: "personal",
   teamVaultId: null,
   teamSyncState: null,
@@ -321,6 +322,16 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   refreshOpenVaults: async () => {
     const reported = await readOpenVaults();
     if (reported !== null) set(followReported(reported));
+  },
+
+  /** Recent vaults and hidden team vaults as saved, for the panel's locked rows. */
+  refreshPanelLists: async () => {
+    try {
+      const settings = await invoke<{ recent_vaults?: string[]; hidden_team_vaults?: string[] }>("settings_get");
+      set({ recentVaults: settings.recent_vaults ?? [], hiddenTeamVaults: settings.hidden_team_vaults ?? [] });
+    } catch (err) {
+      console.warn("Could not read the vault lists:", err);
+    }
   },
 
   activateVault: async (vaultId: string) => {
@@ -345,8 +356,14 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     await get().followLockedVaults();
   },
 
+  closeOneVault: async (vaultId: string) => {
+    await invoke("vault_close", { vaultId });
+    await get().followLockedVaults();
+  },
+
   followLockedVaults: async () => {
     await get().refreshOpenVaults();
+    await get().refreshPanelLists();
     clearSessionsIfNothingOpen(get().openVaults);
     if (!get().isUnlocked) {
       useEntryStore.getState().clearSelection();
@@ -361,7 +378,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     try {
       const [lastFile, settings, reported] = await Promise.all([
         invoke<string>("vault_get_path"),
-        invoke<{ recent_vaults?: string[] }>("settings_get"),
+        invoke<{ recent_vaults?: string[]; hidden_team_vaults?: string[] }>("settings_get"),
         readOpenVaults(),
       ]);
       // The personal vault in front, else the vault file last opened.
@@ -376,6 +393,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
         vaultExists: exists,
         currentVaultPath: vaultPath,
         recentVaults: settings.recent_vaults ?? [],
+        hiddenTeamVaults: settings.hidden_team_vaults ?? [],
       });
       if (unlocked) {
         await get().loadCredentials();
@@ -614,20 +632,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   },
 
   clearError: () => set({ error: null }),
-
-  // ── Manual save ─────────────────────────────────────────────
-
-  saveVault: async () => {
-    set({ isSaving: true });
-    try {
-      await vaultInvoke("vault_save");
-    } catch (err) {
-      console.error("Failed to save vault:", err);
-      throw err;
-    } finally {
-      set({ isSaving: false });
-    }
-  },
 
   // ── Cloud sync ──────────────────────────────────────────────
 
@@ -904,9 +908,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
         folderPermissions: new Map(),
         permissionsUnconfigured: true,
       });
-      // Clear AI conversation state
-      const { useAiStore } = await import("./aiStore");
-      useAiStore.getState().resetConversationState();
     } catch (err) {
       console.error("Failed to close team vault:", err);
     }

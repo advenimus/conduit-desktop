@@ -11,9 +11,9 @@
 import type { ChatProvider, ModelChoice } from './chat-events.js';
 
 export const CLAUDE_MODEL_CHOICES: readonly ModelChoice[] = [
-  { value: 'opus', label: 'Opus' },
-  { value: 'sonnet', label: 'Sonnet' },
-  { value: 'haiku', label: 'Haiku' },
+  { value: 'opus', label: 'Opus', description: 'Most capable, for complex work' },
+  { value: 'sonnet', label: 'Sonnet', description: 'Fast and capable, for everyday work' },
+  { value: 'haiku', label: 'Haiku', description: 'Fastest, for quick answers' },
 ];
 
 export const CODEX_MODEL_CHOICES: readonly ModelChoice[] = [

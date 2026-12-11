@@ -51,6 +51,11 @@ function renderApp(): void {
   render(<App />);
 }
 
+// The main layout is up once its app shell is in the page.
+async function mainLayoutShown(): Promise<void> {
+  await waitFor(() => expect(document.querySelector("[data-cv-app-shell]")).not.toBeNull());
+}
+
 afterEach(() => {
   cleanup();
   invoke.mockReset();
@@ -85,7 +90,7 @@ describe("App main layout and banners", () => {
   it("starts with the 2px accent line on bg-accent", async () => {
     stubElectron("local", { replies: OPEN_VAULT });
     renderApp();
-    await screen.findByLabelText("Agent terminal");
+    await mainLayoutShown();
     const line = document.querySelector("[data-cv-accent-line]") as HTMLElement;
     expect(line).not.toBeNull();
     expect(line.className).toContain("h-[2px]");
@@ -93,33 +98,20 @@ describe("App main layout and banners", () => {
     expect(line.parentElement?.firstElementChild).toBe(line);
   });
 
-  it("renders the AI toggle as a pressed-state IconButton that opens the panel", async () => {
+  it("has no agent panel: no toggle, no divider and no panel beside the sessions", async () => {
     stubElectron("local", { replies: OPEN_VAULT });
     renderApp();
-    const toggle = await screen.findByLabelText("Agent terminal");
-    expect(toggle.tagName).toBe("BUTTON");
-    expect(toggle.hasAttribute("data-cv-ai-toggle")).toBe(true);
-    expect(toggle.getAttribute("aria-label")).toBe("Agent terminal");
-    expect(toggle.title).toBe("Run Claude Code or Codex in a terminal");
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-
-    const panel = document.querySelector("[data-cv-ai-panel]") as HTMLElement;
-    const divider = document.querySelector("[data-cv-ai-divider]") as HTMLElement;
-    expect(panel.style.display).toBe("none");
-    expect(divider.style.display).toBe("none");
-    expect(divider.className).toContain("cv-sash-ai");
-
-    fireEvent.click(toggle);
-    await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
-    expect(panel.style.display).toBe("");
-    expect(divider.style.display).toBe("");
-    expect([...panel.parentElement!.children].slice(-2)).toEqual([divider, panel]);
+    await mainLayoutShown();
+    expect(screen.queryByLabelText("Agent terminal")).toBeNull();
+    expect(document.querySelector("[data-cv-ai-toggle]")).toBeNull();
+    expect(document.querySelector("[data-cv-ai-divider]")).toBeNull();
+    expect(document.querySelector("[data-cv-ai-panel]")).toBeNull();
   });
 
   it("shows the centered offline banner without role=status and with its Reconnect button in cached mode", async () => {
     stubElectron("cached", { replies: OPEN_VAULT });
     renderApp();
-    await screen.findByLabelText("Agent terminal");
+    await mainLayoutShown();
     const text = screen.getByText("Working offline. Using cached features.");
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();

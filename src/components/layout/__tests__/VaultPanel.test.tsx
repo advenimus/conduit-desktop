@@ -166,7 +166,7 @@ describe("VaultPanel header", () => {
   });
 
   it("hides the vault panel from its header", () => {
-    useShellStore.setState({ chatsOpen: true, vaultsOpen: true, viewportWidth: 1440, vaultWidth: 288, rightPanelWidth: 0 });
+    useShellStore.setState({ chatsOpen: true, vaultsOpen: true, viewportWidth: 1440, vaultWidth: 288 });
     setup();
     fireEvent.click(screen.getByRole("button", { name: "Hide vaults" }));
     expect(useShellStore.getState().vaultsOpen).toBe(false);

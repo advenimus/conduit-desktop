@@ -1,14 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { invoke } from "../../../lib/electron";
-import { useAiStore } from "../../../stores/aiStore";
 import McpSetupDialog from "../../ai/McpSetupDialog";
-import EngineLogo from "../../ai/EngineLogo";
 import ProviderStatusList from "../ProviderStatusList";
 import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
+import NewChatDefaults from "./NewChatDefaults";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
-import { AI_HARNESSES } from "../../../lib/ai-harnesses";
-import { Button, IconButton, SectionHeader, Select, SettingsRow, Slider, Switch, TextInput, cx } from "../../ui";
+import { Button, IconButton, SectionHeader, Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
 import { CAPTION, HINT, SECTION_LABEL } from "../settings-styles";
 import type { ExternalAgentMode } from "../SettingsHelpers";
 
@@ -48,17 +46,13 @@ const AUTO_DELETE_HELP =
   "Deletes chats saved on this computer that have had no activity for this long. Pinned chats and chats running now are kept.";
 
 export default function AiTab({ settings, setSettings }: TabProps) {
-  const engineAvailability = useAiStore((s) => s.engineAvailability);
-  const checkEngineAvailability = useAiStore((s) => s.checkEngineAvailability);
   const [showMcpSetup, setShowMcpSetup] = useState(false);
-
-  useEffect(() => {
-    checkEngineAvailability();
-  }, [checkEngineAvailability]);
 
   return (
     <div className="space-y-4">
       <ProviderStatusList />
+
+      <NewChatDefaults settings={settings} setSettings={setSettings} />
 
       <section className="space-y-3">
         <SectionHeader title="Chats" />
@@ -121,41 +115,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
       </section>
 
       <section className="space-y-4">
-        <SectionHeader title="AI panel" description="The panel that runs an agent in a terminal beside your sessions." />
-      <div>
-        <label className={`${SECTION_LABEL} mb-1`}>Default Engine</label>
-        <div className="grid grid-cols-2 gap-2">
-          {AI_HARNESSES.map((harness) => {
-            const selected = settings.default_engine === harness.id;
-            const available = engineAvailability?.[harness.id] ?? false;
-            return (
-              <button
-                key={harness.id}
-                type="button"
-                data-selected={selected ? "" : undefined}
-                onClick={() => setSettings({ ...settings, default_engine: harness.id })}
-                className={cx(
-                  "flex items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors duration-100",
-                  selected ? "border-accent bg-selected-inactive" : "border-card-border bg-well hover:border-(--c-control-border)",
-                )}
-              >
-                <EngineLogo type={harness.id} size={16} className="shrink-0 text-ink" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body text-ink">{harness.name}</span>
-                  <span className={cx("block text-meta", available ? "text-success" : "text-ink-faint")}>
-                    {available ? "Installed" : "Not installed"}
-                  </span>
-                </span>
-                {selected && <span className="shrink-0 text-meta text-(--c-accent)">●</span>}
-              </button>
-            );
-          })}
-        </div>
-        <p className={`mt-2 ${HINT}`}>
-          Used when you open the AI panel. A chat keeps the provider it started with, and a new chat starts on the one you used last.
-        </p>
-      </div>
-
+        <SectionHeader title="Terminal chats" description="How a chat that runs the provider's own program in a terminal starts and looks." />
       <div>
         <label htmlFor="ai-working-directory" className={`${SECTION_LABEL} mb-1`}>Default Working Directory</label>
         <div className="flex items-center gap-2">

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ScheduledChatDialog from "../ScheduledChatDialog";
 import type { ScheduledChat } from "../../../stores/scheduledChatsStore";
+import { useSettingsStore } from "../../../stores/settingsStore";
+import { NO_CHAT_DEFAULTS, readChatDefaults } from "../../../lib/chatContext";
 
 afterEach(cleanup);
 
@@ -70,5 +72,35 @@ describe("the effort of a scheduled chat", () => {
     fireEvent.change(effort(), { target: { value: "low" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ effort: "low" })));
+  });
+});
+
+describe("a new scheduled chat", () => {
+  const model = () => screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement;
+  const agent = () => screen.getByRole("combobox", { name: "Agent" }) as HTMLSelectElement;
+  const DEFAULTS = readChatDefaults({ provider: "codex", models: { claude: "opus", codex: "gpt-6-luna" }, efforts: { claude: { opus: "max" }, codex: { "gpt-6-luna": "high" } } });
+
+  afterEach(() => useSettingsStore.setState({ chatDefaults: NO_CHAT_DEFAULTS }));
+
+  it("starts on the provider, model and effort set for new chats", async () => {
+    useSettingsStore.setState({ chatDefaults: DEFAULTS });
+    const onSave = vi.fn(async () => {});
+    render(<ScheduledChatDialog chat={null} onSave={onSave} onClose={vi.fn()} />);
+    expect([agent().value, model().value, effort().value]).toEqual(["codex", "gpt-6-luna", "high"]);
+    fireEvent.change(agent(), { target: { value: "claude" } });
+    expect([model().value, effort().value]).toEqual(["opus", "max"]);
+    fillAndSave();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ provider: "claude", model: "opus", effort: "max" })));
+  });
+
+  it("starts on Claude's defaults while none is set", () => {
+    render(<ScheduledChatDialog chat={null} onSave={vi.fn()} onClose={vi.fn()} />);
+    expect([agent().value, model().value, effort().value]).toEqual(["claude", "", ""]);
+    expect(values(model())).toEqual(["", "opus", "sonnet", "haiku"]);
+  });
+
+  it("keeps a model the agent named that the list does not offer", () => {
+    render(<ScheduledChatDialog chat={{ ...SAVED, model: "claude-opus-4-6" }} onSave={vi.fn()} onClose={vi.fn()} />);
+    expect(model().value).toBe("claude-opus-4-6");
   });
 });
