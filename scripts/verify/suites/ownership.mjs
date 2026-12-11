@@ -226,17 +226,23 @@ async function deviceCap(ctx) {
 
 // ---------- L7 ----------
 
+const REPORTED_VERSION = '0.0.1';
+const MIN_VERSION = '0.0.2';
+
 async function updateRequired(ctx) {
   const { flows } = ctx;
   const restore = () => ctx.updateRows('app_config', { value: JSON.parse(MIN_VERSION_OFF), updated_at: new Date().toISOString() }, { key: 'min_app_version' });
   const stopAtRunEnd = ctx.run.onCleanup('reset min_app_version', restore);
   ctx.onClose('reset min_app_version', stopAtRunEnd);
-  const { devices: [a] } = await signedIn(ctx, 'pro', ['o8a']);
+  const user = await ctx.createUser('pro');
+  const a = await ctx.launchDevice('o8a', { env: { CONDUIT_DEV_APP_VERSION: REPORTED_VERSION } });
+  await ctx.flows.signIn(a, user);
+  ctx.step(`o8a signed in as pro ${user.email}, reporting app version ${REPORTED_VERSION}`);
   const vault = vaultIn(ctx, 'o8');
   await flows.createVault(a, vault, PW);
   const [min] = await ctx.rows('app_config', { key: 'min_app_version' });
-  await ctx.updateRows('app_config', { value: { ...min.value, desktop: '99.0.0' }, updated_at: new Date().toISOString() }, { key: 'min_app_version' });
-  ctx.step('min_app_version.desktop set to 99.0.0');
+  await ctx.updateRows('app_config', { value: { ...min.value, desktop: MIN_VERSION }, updated_at: new Date().toISOString() }, { key: 'min_app_version' });
+  ctx.step(`min_app_version.desktop set to ${MIN_VERSION}`);
   try {
     const displaced = await waitForDisplaced(a, { timeoutMs: DISPLACED_MS });
     ctx.check(displaced.text.includes('Update Conduit to keep using this vault.') && displaced.text.includes('Update Conduit'), `S10: ${displaced.text.slice(0, 200)}`);
@@ -245,7 +251,7 @@ async function updateRequired(ctx) {
     await flows.lockVault(a);
     const res = await flows.openVault(a, vault, PW);
     ctx.checkEqual({ outcome: res.outcome, dialogs: res.dialogs }, { outcome: 'dialog', dialogs: ['Update required'] }, 'S9 at unlock');
-    ctx.check(res.text.includes('Update to version 99.0.0 or later.'), `S9 text: ${res.text.slice(0, 200)}`);
+    ctx.check(res.text.includes(`Update to version ${MIN_VERSION} or later.`), `S9 text: ${res.text.slice(0, 200)}`);
     await ctx.shot(a, 'update-required-dialog');
   } finally {
     await restore();

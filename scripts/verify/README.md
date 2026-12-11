@@ -64,7 +64,7 @@ shows as `PENDING` with its reason in the table and `results.json` (`status: 'pe
 never counts as a pass, and needs no backend. The run still passes unless `--strict`; the `RESULT`
 line counts the pending scenarios.
 
-`ownership` needs the plan enforcement rules in the deployed `api` function (`appwrite/src/api/rpc/sessions.ts`, `storage.ts`); it moves the grace and cooldown clocks by shifting timestamps in `personal_vault_owners` and `personal_vault_guest_grace` (`ctx.shiftBack`), inserts fake lease rows for the device cap, and sets `app_config.min_app_version` for one scenario (reset to `0.0.0` when the scenario ends and again at cleanup). Devices are `o1a` to `o9a`, folders `<cloud>/o1` to `<cloud>/o9`.
+`ownership` needs the plan enforcement rules in the deployed `api` function (`appwrite/src/api/rpc/sessions.ts`, `storage.ts`); it moves the grace and cooldown clocks by shifting timestamps in `personal_vault_owners` and `personal_vault_guest_grace` (`ctx.shiftBack`), inserts fake lease rows for the device cap, and sets `app_config.min_app_version` for one scenario (reset to `0.0.0` when the scenario ends and again at cleanup). The update-required scenario launches its device with `CONDUIT_DEV_APP_VERSION=0.0.1` (a dev-only override of the version the app reports to the vault-session server, ignored by packaged builds) and sets the desktop minimum to `0.0.2`, so only that device falls under it and any real app on the stack (0.19.x) passes the check. Devices are `o1a` to `o9a`, folders `<cloud>/o1` to `<cloud>/o9`.
 
 `sync`'s `file-safety` watches the whole cloud folder from the sync suite's first scenario on, so in a
 full run it also covers the files the earlier suites left there.

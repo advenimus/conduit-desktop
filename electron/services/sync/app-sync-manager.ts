@@ -42,6 +42,7 @@ import { loadLaunchIdentity, type LaunchIdentity } from './app-sync-identity.js'
 import { openInPlace } from './app-sync-open.js';
 import { devDeviceLimitOverride, devLimitCollaborators } from './app-sync-dev.js';
 import { devIgnoreOwnerTag } from './app-sync-dev-owner.js';
+import { devAppVersionOverride } from './app-sync-dev-version.js';
 import { exportClosedLineage, lineageForPath, pendingVaults, type LineageLookupDeps } from './app-sync-lineage.js';
 import { exportUnsynced as exportOpen, sideFileTuples } from './app-sync-actions.js';
 import { changeEnginePassword, renameEngineShared, snapshotEngineVault } from './app-sync-flows.js';
@@ -183,7 +184,8 @@ export class AppSyncManager {
       randomUuid: () => nodeRandom.uuid(),
       logger,
     });
-    const windowsHost = createElectronSyncHost({ ...deps, openingVault: () => this.requireOpening(), firstLaunchMs: () => identity.firstLaunchMs, logger });
+    const reportedVersion = devAppVersionOverride(deps.isPackaged, deps.env, logger) ?? deps.appVersion;
+    const windowsHost = createElectronSyncHost({ ...deps, appVersion: reportedVersion, openingVault: () => this.requireOpening(), firstLaunchMs: () => identity.firstLaunchMs, logger });
     const syncHost: SyncHost = { ...windowsHost, events: observedEmitter(windowsHost.events, this.facts) };
     const focus = createFocusTracker(syncHost.clock, logger);
     const windowsSessionHost = createElectronSessionHost(syncHost, {
