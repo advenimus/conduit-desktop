@@ -126,24 +126,29 @@ export function stubDialogs(device, { open = null, save = null } = {}) {
   }, { open, save }, { label: 'stub open/save dialogs' });
 }
 
-/** Clicks the application menu item labeled `label` (for example 'Change Password...'), like a user would. */
-export async function clickMenuItem(device, label) {
-  const res = await mainEval(device, ({ Menu }, wanted) => {
-    const find = (items) => {
-      for (const item of items ?? []) {
-        if (item.label === wanted) return item;
-        const inner = find(item.submenu?.items);
-        if (inner) return inner;
-      }
-      return null;
-    };
-    const item = find(Menu.getApplicationMenu()?.items);
-    if (!item) return 'missing';
-    if (!item.enabled) return 'disabled';
-    item.click();
-    return 'clicked';
-  }, label, { label: `menu ${label}` });
-  if (res !== 'clicked') throw new Error(`${device.name}: menu item "${label}" is ${res}`);
+/**
+ * Chooses `action` ('rename', 'change-password', 'lock', 'close' ...) from the menu of a vault row in the
+ * Vaults panel, the path a right click takes: the popup is answered with the item's id, so no native window
+ * opens. Without `vaultName` the row is the open vault in front (the open one when only one is open), as the
+ * File menu items this replaces acted on. Throws when no such row shows.
+ */
+export async function vaultRowMenu(device, action, { vaultName = null, timeoutMs = 15_000 } = {}) {
+  await mainEval(device, ({ ipcMain }, answer) => {
+    ipcMain.removeHandler('show_context_menu_popup');
+    ipcMain.handle('show_context_menu_popup', async () => answer);
+  }, action, { label: 'answer the vault row menu' });
+  await waitFor(() => device.page.evaluate((name) => {
+    const sections = [...document.querySelectorAll('[data-cv-vault-section]')];
+    const open = sections.filter((s) => s.getAttribute('data-cv-vault-state') === 'open');
+    const row = name !== null
+      ? sections.find((s) => s.getAttribute('data-cv-vault-name') === name)
+      : open.find((s) => s.getAttribute('aria-current') === 'true') ?? (open.length === 1 ? open[0] : null);
+    const head = row?.querySelector('[data-cv-vault-head]');
+    if (!head) return false;
+    const r = head.getBoundingClientRect();
+    head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 8, clientY: r.y + 8 }));
+    return true;
+  }, vaultName), { timeoutMs, label: `${device.name}: vault row menu (${vaultName ?? 'the vault in front'}) > ${action}` });
 }
 
 /** The toast overlay window of `device` (created on the first toast; hidden, not closed, after). */

@@ -535,7 +535,7 @@ the UI path). Entries written in an open team vault reach `vault_entries` throug
 `selectOption(d, css, value)`, `setCheckbox(d, text, checked, {scope})`, `dialogSelector(title)`,
 `clickInDialog(d, title, label)`, `banners(d)` / `waitForBanner(d, text)` / `clickBannerAction(d, text,
 label)` (the `role=status` strips above the main area), `stubDialogs(d, {open, save})` (separate answers;
-`open` may be a folder), `clickMenuItem(d, 'Change Password...')` (the real application menu),
+`open` may be a folder), `vaultRowMenu(d, 'change-password' | 'rename' | 'lock' | 'close' | 'remove', {vaultName})` (chooses an item of a vault row's menu in the Vaults panel by answering its popup; with no `vaultName` the row is the open vault in front),
 `retryUntil(attempt, done, opts)`.
 
 Toasts render in a separate overlay window created on the first toast, and a 5-second toast can be gone
@@ -555,7 +555,7 @@ which otherwise overwrites an early edit), `switchSettingsTab(d, 'Security')`, `
 `readSyncTab(d)` (`{sections, status, detail, plan, devices, notices, paused, text}`),
 `syncNowFromSettings(d)`, `openSyncTool(d, 'Review changes' | 'Recently deleted' | 'Other copies')` (the
 panel opens above Settings, which stays open under it), `syncTabNoticeAction(d, text, 'Review' | 'OK')`,
-`changeMasterPassword(d, current, next, {eraseRecentlyDeleted})` (Vault menu > Change Password...;
+`changeMasterPassword(d, current, next, {eraseRecentlyDeleted, vaultName})` (the vault row menu > Change password...;
 `{ok: true}` or `{ok: false, error}`; `eraseRecentlyDeleted: true` ticks "Also permanently delete items
 in Recently deleted", which the dialog shows only for a synced vault).
 
@@ -646,7 +646,7 @@ A local edit publishes 2 s after the last edit, so `killDevice` right after an e
 
 ### Lifecycle flows (`lib/lifecycle-flows.mjs`)
 
-`renameVaultFromMenu(d, name)` (File > Rename Vault..., resolves with the toast 'Vault renamed to
+`renameVaultFromMenu(d, name, {vaultName})` (the vault row menu > Rename..., resolves with the toast 'Vault renamed to
 "<name>"'), `unlockShownDialog(d, password)` (the unlock dialog the app opened by itself, for example
 after the "Saved as a separate vault." toast's [Open it] or a recent vault clicked in the hub; returns
 the unlock outcome), `recentlyDeletedIpc(d)` / `waitRecentlyDeleted(d, pred)` (poll

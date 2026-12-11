@@ -79,7 +79,7 @@ async function aName(ctx, user, device) {
   return row.device_name;
 }
 
-/** Changes the password on `device` through Vault > Change Password... and waits for the published salt. */
+/** Changes the password on `device` through the vault row menu > Change password... and waits for the published salt. */
 async function changePassword(ctx, device, vault, opts) {
   const before = sharedKeyState(vault, scratch(ctx));
   const res = await changeMasterPassword(device, PW1, PW2, opts);
