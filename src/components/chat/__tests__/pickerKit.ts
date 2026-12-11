@@ -1,4 +1,5 @@
-// Drives the model button of the message box and its menu, as a user would.
+// Drives the model button of the message box and its menu, as a user would: models and effort that sit
+// in a side menu (Effort, More models, the other provider) are reached by opening it from its row.
 import { fireEvent, screen } from "@testing-library/react";
 import type { ChatProvider } from "../../../lib/chatEvents";
 
@@ -14,25 +15,46 @@ export function openPicker(): HTMLElement {
   return menu();
 }
 
-const modelRows = (provider: ChatProvider) => [...menu().querySelectorAll<HTMLButtonElement>(`[data-cv-chat-model-option][data-provider="${provider}"]`)];
-const effortChips = () => [...menu().querySelectorAll<HTMLButtonElement>("[data-cv-chat-effort-option]")];
+const MODEL = (provider: ChatProvider) => `[data-cv-chat-model-option][data-provider="${provider}"]`;
 
-/** The models the menu offers for a provider, by value ("" is the provider's default). */
+/** The side menu `id` ("effort", "more" or a provider), opened from its row in the menu. */
+export function openFlyout(id: string): HTMLElement {
+  const shown = openPicker();
+  const open = () => document.querySelector<HTMLElement>(`[data-cv-chat-flyout-panel="${id}"]`);
+  if (!open()) {
+    const row = shown.querySelector<HTMLElement>(`[data-cv-chat-flyout="${id}"]`);
+    if (!row) throw new Error(`No ${id} row in the menu`);
+    fireEvent.click(row);
+  }
+  return open()!;
+}
+
+/** Where a provider's models can show: the menu, behind More models, and the provider's own side menu. */
+function* modelPlaces(provider: ChatProvider): Generator<HTMLElement> {
+  const shown = openPicker();
+  yield shown;
+  for (const id of ["more", provider]) if (shown.querySelector(`[data-cv-chat-flyout="${id}"]`)) yield openFlyout(id);
+}
+
+const modelRows = (provider: ChatProvider) => [...modelPlaces(provider)].flatMap((place) => [...place.querySelectorAll<HTMLButtonElement>(MODEL(provider))]);
+const effortChips = () => [...openFlyout("effort").querySelectorAll<HTMLButtonElement>("[data-cv-chat-effort-option]")];
+
+/** The models the menu offers for a provider, by value ("" is the provider's default), More models included. */
 export function modelValues(provider: ChatProvider): string[] {
-  openPicker();
   return modelRows(provider).map((r) => r.getAttribute("data-cv-chat-model-option")!);
 }
 
+/** A model's row, with the side menu that holds it left open. */
 export function modelRow(provider: ChatProvider, value: string): HTMLButtonElement {
-  openPicker();
-  const row = modelRows(provider).find((r) => r.getAttribute("data-cv-chat-model-option") === value);
-  if (!row) throw new Error(`No ${provider} model ${value}`);
-  return row;
+  for (const place of modelPlaces(provider)) {
+    const row = place.querySelector<HTMLButtonElement>(`${MODEL(provider)}[data-cv-chat-model-option="${value}"]`);
+    if (row) return row;
+  }
+  throw new Error(`No ${provider} model ${value}`);
 }
 
 /** The ticked model of a provider; null when none is ticked there. */
 export function checkedModel(provider: ChatProvider): string | null {
-  openPicker();
   return modelRows(provider).find((r) => r.getAttribute("aria-checked") === "true")?.getAttribute("data-cv-chat-model-option") ?? null;
 }
 
@@ -42,20 +64,17 @@ export function pickModel(provider: ChatProvider, value: string): void {
 
 /** The effort levels offered ("" is the default); null when the model takes none. */
 export function effortValues(): string[] | null {
-  openPicker();
   const chips = effortChips();
   return chips.length === 0 ? null : chips.map((c) => c.getAttribute("data-cv-chat-effort-option")!);
 }
 
 export function effortChip(value: string): HTMLButtonElement {
-  openPicker();
   const chip = effortChips().find((c) => c.getAttribute("data-cv-chat-effort-option") === value);
   if (!chip) throw new Error(`No effort ${value}`);
   return chip;
 }
 
 export function checkedEffort(): string | null {
-  openPicker();
   return effortChips().find((c) => c.getAttribute("aria-checked") === "true")?.getAttribute("data-cv-chat-effort-option") ?? null;
 }
 

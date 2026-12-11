@@ -6,7 +6,8 @@ import { ENGINE_TYPES } from "./ModelMenu";
 
 /**
  * The model button: the provider's logo, its name, the model and any effort that is not the default; it
- * opens `menu`. When the menu closes by a pick or Escape, focus goes to `onClosed` (the message box).
+ * opens `menu`. A pick closes the menu and sends focus to `onClosed` (the message box); Escape leaves it
+ * on the button.
  */
 export default function ModelButton({ provider, parts, label, title, className, onClosed, menu, ...data }: {
   provider: ChatProvider;
@@ -22,16 +23,18 @@ export default function ModelButton({ provider, parts, label, title, className, 
   // A menu opened again while the last one still plays its close starts afresh, focus included.
   const [opened, setOpened] = useState(0);
   const wasOpen = useRef(false);
+  const picked = useRef(false);
   useEffect(() => {
     if (open) {
       wasOpen.current = true;
+      picked.current = false;
       return;
     }
     if (!wasOpen.current) return;
     wasOpen.current = false;
-    // The Popover hands focus back to this button; a pick or Escape goes on to the message box.
+    // The Popover hands focus back to this button; a pick goes on to the message box.
     const active = document.activeElement;
-    if (onClosed && (active === anchor.current || active === document.body)) onClosed();
+    if (picked.current && onClosed && (active === anchor.current || active === document.body)) onClosed();
   }, [open, onClosed]);
   return (
     <>
@@ -72,7 +75,12 @@ export default function ModelButton({ provider, parts, label, title, className, 
         <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-faint" />
       </button>
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)} padding={false}>
-        <Fragment key={opened}>{menu(() => setOpen(false))}</Fragment>
+        <Fragment key={opened}>
+          {menu(() => {
+            picked.current = true;
+            setOpen(false);
+          })}
+        </Fragment>
       </Popover>
     </>
   );

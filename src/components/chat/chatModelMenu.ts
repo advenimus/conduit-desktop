@@ -27,6 +27,16 @@ export function modelLabel(provider: ChatProvider, model: string | null, live: r
   return live.find((c) => c.value === model)?.label ?? startingModelChoices(provider).find((c) => c.value === model)?.label ?? model;
 }
 
+// Claude Code names its current models by alias (opus, sonnet, haiku, fable) and older ones by full id.
+const ALIAS = /^[a-z]+(\[1m\])?$/;
+
+/** Older models go behind "More models" when the list names current ones by alias. */
+function olderMarked(rows: ModelRow[]): ModelRow[] {
+  const isAlias = (row: ModelRow) => row.value === null || ALIAS.test(row.value);
+  if (!rows.some((r) => isAlias(r) && r.value !== null && r.value !== "default")) return rows;
+  return rows.map((r) => (isAlias(r) ? r : { ...r, more: true }));
+}
+
 /** The live list, with a model picked before the chat started kept in it when Claude Code does not name it. */
 function withPicked(t: ChatTranscript): readonly ModelChoice[] {
   if (t.model === null || t.modelChoices.some((c) => c.value === t.model)) return t.modelChoices;
@@ -46,7 +56,7 @@ function ownGroup(t: ChatTranscript, started: boolean): ModelGroup {
     ...(hasDefault ? [] : [{ value: null, ...DEFAULT_ROWS[t.provider], disabled: t.ended }]),
     ...choices.map((c) => ({ value: c.value, label: c.label, description: c.description, disabled: t.ended })),
   ];
-  return { ...base, rows, checked: t.model ?? (hasDefault ? "default" : null), note: t.ended ? ENDED : null };
+  return { ...base, rows: olderMarked(rows), checked: t.model ?? (hasDefault ? "default" : null), note: t.ended ? ENDED : null };
 }
 
 /** The other provider: picked before the start it switches the chat; after, it starts a new chat. */
@@ -62,10 +72,10 @@ export interface ChatMenuState {
   effort: EffortPart | null;
 }
 
-/** What the model button's menu shows for a chat. */
+/** What the model button's menu shows for a chat: the chat's own provider first. */
 export function chatMenu(t: ChatTranscript, { started, busy }: { started: boolean; busy: boolean }): ChatMenuState {
   const hasMessages = t.messages.length > 0;
-  const groups = PROVIDERS.map((p) => (p === t.provider ? ownGroup(t, started) : otherGroup(p, started, busy, hasMessages)));
+  const groups = [ownGroup(t, started), ...PROVIDERS.filter((p) => p !== t.provider).map((p) => otherGroup(p, started, busy, hasMessages))];
   const levels = effortsFor(t.provider, t.model, started ? t.modelChoices : []);
   const effort: EffortPart | null =
     levels.length === 0 ? null : { levels, offersDefault: defaultEffort(t.provider) === null, value: t.effort ?? defaultEffort(t.provider), disabled: started && t.ended };

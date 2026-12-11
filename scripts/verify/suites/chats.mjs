@@ -424,7 +424,8 @@ async function newChatDefaults(ctx) {
   await ctx.ui.waitFor(async () => !(await ctx.ui.exists(device, OPEN_MENU)), { label: 'the menu closing after the model' });
   await ctx.ui.clickSelector(device, NEW_CHAT_DEFAULT('claude'));
   await ctx.shot(device, 'settings-new-chat-menu');
-  await ctx.ui.clickSelector(device, `${OPEN_MENU} [data-cv-chat-effort-option="high"]`);
+  await ctx.ui.clickSelector(device, `${OPEN_MENU} [data-cv-chat-flyout="effort"]`);
+  await ctx.ui.clickSelector(device, '[data-cv-chat-flyout-panel="effort"] [data-cv-chat-effort-option="high"]');
   await ctx.ui.waitFor(async () => !(await ctx.ui.exists(device, OPEN_MENU)), { label: 'the menu closing after the effort' });
   ctx.checkEqual(await device.page.evaluate((css) => document.querySelector(css)?.getAttribute('aria-label'), NEW_CHAT_DEFAULT('claude')), 'New Claude chats: Sonnet, effort High', 'Settings shows the model and effort picked');
   await ctx.shot(device, 'settings-new-chats');
