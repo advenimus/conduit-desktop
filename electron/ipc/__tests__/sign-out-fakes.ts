@@ -70,8 +70,6 @@ export function signedInApp(signedIn = true) {
   };
 
   const state = {
-    chatStore: { lock: () => undefined },
-    chatStoreVault: personal as unknown,
     stopBackupsOf: () => undefined,
     setPersonalLockReasonOf: () => undefined,
     mcpConnections: new Map(),

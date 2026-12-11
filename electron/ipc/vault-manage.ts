@@ -113,15 +113,6 @@ function parseChangePassword(args: unknown): ChangePasswordArgs {
   };
 }
 
-function revertChatStore(state: AppState, a: ChangePasswordArgs): void {
-  if (!state.chatStore.isUnlocked()) return;
-  try {
-    state.chatStore.changePassword(a.newPassword, a.currentPassword);
-  } catch (err) {
-    console.warn('[vault] chat store kept the new password after a failed vault password change', { name: errName(err) });
-  }
-}
-
 async function changeVaultPassword(state: AppState, target: PersonalTarget, a: ChangePasswordArgs, engine: boolean): Promise<void> {
   if (engine) {
     await state.appSync.changePassword(target.lineageId, a.currentPassword, a.newPassword, a.eraseRecentlyDeleted);
@@ -148,18 +139,9 @@ async function changePassword(state: AppState, args: unknown): Promise<void> {
   const autoUnlockBefore = savedUnlockAt(autoUnlock, target.path);
 
   stopBackups(state, target);
-  // Re-key the chat store BEFORE the vault when it follows this vault: if this fails, nothing has changed yet.
-  const chatRekeyed = state.chatStoreVault === target.vault && state.chatStore.exists() && state.chatStore.isUnlocked();
-  try {
-    if (chatRekeyed) state.chatStore.changePassword(a.currentPassword, a.newPassword);
-  } catch (err) {
-    if (previousPassword) wireBackupServices(state, target, previousPassword);
-    throw err;
-  }
   try {
     await changeVaultPassword(state, target, a, engine);
   } catch (err) {
-    if (chatRekeyed) revertChatStore(state, a);
     if (previousPassword) wireBackupServices(state, target, previousPassword);
     throw err;
   }

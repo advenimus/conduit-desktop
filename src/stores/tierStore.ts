@@ -29,7 +29,6 @@ interface TierStoreState {
   maxConnections: number; // -1 = unlimited
 
   // Feature flags
-  cliAgentsEnabled: boolean;
   mcpEnabled: boolean;
   /** Whole-file cloud backup (tier key cloud_sync_enabled). */
   cloudSyncEnabled: boolean;
@@ -74,7 +73,6 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
   lockedEntryIds: new Set<string>(),
   maxConnections: -1,
 
-  cliAgentsEnabled: true, // free tier runs Claude Code / Codex under the user's own subscription
   mcpEnabled: true,
   cloudSyncEnabled: false,
   sharedVaults: false,
@@ -101,7 +99,6 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
         accessibleEntryIds: allIds,
         lockedEntryIds: new Set<string>(),
         maxConnections: -1,
-        cliAgentsEnabled: true,
         mcpEnabled: true,
         cloudSyncEnabled: false,
         sharedVaults: false,
@@ -121,7 +118,6 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
     const accessibleEntryIds = new Set(connectionsOldestFirst(entries).map((e) => e.id).filter((id) => !lockedEntryIds.has(id)));
 
     // Derive feature flags
-    const cliAgentsEnabled = canAccessFeature(profile, 'cli_agents_enabled');
     const mcpEnabled = canAccessFeature(profile, 'mcp_enabled');
     const cloudSyncEnabled = canAccessFeature(profile, 'cloud_sync_enabled');
     const sharedVaults = canAccessFeature(profile, 'shared_vaults');
@@ -174,7 +170,6 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
       accessibleEntryIds,
       lockedEntryIds,
       maxConnections,
-      cliAgentsEnabled,
       mcpEnabled,
       accountMaxActiveDevices,
       cloudSyncEnabled,

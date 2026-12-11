@@ -15,6 +15,8 @@ export interface ChatListEntry {
   activity: ChatActivity;
   /** A run of a scheduled chat. */
   scheduled?: boolean;
+  /** The name of the scheduled chat this run belongs to, while that scheduled chat still exists. */
+  scheduleName?: string;
   /** A run of a scheduled chat that started well after its run time. */
   ranLate?: boolean;
   /** While searching: the words around the match, when the title does not hold it. */

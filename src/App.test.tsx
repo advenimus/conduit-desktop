@@ -10,7 +10,7 @@ const OPEN_VAULT: Readonly<Record<string, unknown>> = {
   vault_exists: true,
   vault_is_unlocked: true,
   vault_get_path: "/tmp/Acme.conduit",
-  settings_get: {},
+  settings_get: { onboarding_completed: true },
   entry_list: [],
   folder_list: [],
   credential_list: [],
@@ -73,7 +73,7 @@ describe("App startup", () => {
     stubElectron(null);
     renderApp();
     expect(await screen.findByRole("heading", { name: "Conduit" })).toBeInTheDocument();
-    expect(screen.getByText("Remote Connection Manager")).toBeInTheDocument();
+    expect(screen.getByText("Chat with your AI agent. You stay in charge.")).toBeInTheDocument();
     expect(screen.getByText("30-day free trial of Pro")).toBeInTheDocument();
   });
 
@@ -83,6 +83,14 @@ describe("App startup", () => {
     expect(await screen.findByRole("button", { name: "Sign In" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create Account" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue without signing in" })).toBeInTheDocument();
+  });
+});
+
+describe("App first run", () => {
+  it("shows the tour in local mode when it was never completed", async () => {
+    stubElectron("local", { replies: { ...OPEN_VAULT, settings_get: {} } });
+    renderApp();
+    expect(await screen.findByRole("heading", { level: 2, name: "Welcome to Conduit" })).toBeInTheDocument();
   });
 });
 

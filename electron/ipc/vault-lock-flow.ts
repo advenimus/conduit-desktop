@@ -3,9 +3,8 @@
  * closes the vault's sessions (every session once no other vault is open), publishes and
  * releases the lease. A soft lock (another device took the vault over) clears the key and stops
  * that vault's backups but leaves open terminals, RDP, VNC, web sessions and running commands
- * alone. Each open vault has its own backups, and a lock stops only the locked vault's. The chat
- * store follows the vault unlocked last (state.chatStoreVault) and locks with it. Every lock first
- * tells the chats using the vault (vault-events), while its sessions are still open.
+ * alone. Each open vault has its own backups, and a lock stops only the locked vault's. Every lock
+ * first tells the chats using the vault (vault-events), while its sessions are still open.
  */
 
 import type { AppState } from '../services/state.js';
@@ -15,7 +14,7 @@ import { vaultRefOf } from '../services/vault-lock-scope.js';
 import { emitPersonalLocked, emitVaultsLocking, type LockCause } from './vault-events.js';
 
 /** The AppState members the lock flows touch (tests pass fakes). */
-export type LockFlowState = Pick<AppState, 'chatStore' | 'chatStoreVault' | 'appSync' | 'closeSessionsOf' | 'setPersonalLockReasonOf' | 'stopBackupsOf'>;
+export type LockFlowState = Pick<AppState, 'appSync' | 'closeSessionsOf' | 'setPersonalLockReasonOf' | 'stopBackupsOf'>;
 
 type Vault = PersonalVaultObject & { setOnMutation(cb: null): void };
 
@@ -23,13 +22,10 @@ function errName(err: unknown): string {
   return err instanceof Error ? err.name : 'Error';
 }
 
-/** A vault that leaves stops its own backups, and the chat store if it follows that vault. */
+/** A vault that leaves stops its own backups. */
 function teardownVault(state: LockFlowState, vault: Vault): void {
   vault.setOnMutation(null);
   state.stopBackupsOf(vault as never);
-  if (state.chatStoreVault !== vault) return;
-  state.chatStore.lock();
-  state.chatStoreVault = null;
 }
 
 /** Closes the sessions recorded against these personal vaults (by lineage id, their registry id). */
@@ -66,8 +62,6 @@ export async function lockPersonalVaults(state: LockFlowState, cause: LockCause 
   await closeSessionsQuietly(state, held.map((h) => h.lineageId));
   for (const h of held) teardownVault(state, h.vault as Vault);
   await state.appSync.lockAll();
-  state.chatStore.lock();
-  state.chatStoreVault = null;
   emitPersonalLocked({ cause, paths: [...new Set(held.map((h) => h.path))] });
   return true;
 }

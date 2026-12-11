@@ -12,14 +12,13 @@ import SessionWebTab from "./tabs/SessionWebTab";
 import AiTab from "./tabs/AiTab";
 import AgentActivityTab from "./tabs/AgentActivityTab";
 import BackupTab from "./tabs/BackupTab";
-import MobileTab from "./tabs/MobileTab";
-import RemotesTab from "./tabs/RemotesTab";
+import PhoneTab from "./tabs/PhoneTab";
 import SecurityTab from "./tabs/SecurityTab";
 import SyncTab from "./tabs/SyncTab";
 import TeamSettingsTab from "./TeamSettingsTab";
 import AccountTab from "./tabs/AccountTab";
 import type { Settings, SettingsTab } from "./SettingsHelpers";
-import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "./SettingsHelpers";
+import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS, currentTab } from "./SettingsHelpers";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useEntryStore } from "../../stores/entryStore";
@@ -58,7 +57,7 @@ async function saveChangedSettings(edited: Settings, original: Settings | null):
 }
 
 /** Pages of status and actions: everything on them acts at once, so there is nothing for Save to write. */
-const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "backup", "sync", "mobile", "remotes", "team", "account"]);
+const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "backup", "sync", "remotes", "team", "account"]);
 
 // Only the RDP defaults: an icon pack, scheme or theme being previewed stays unsaved, so Cancel still reverts it.
 async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<void> {
@@ -67,7 +66,7 @@ async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<v
 }
 
 export default function SettingsDialog({ onClose, initialTab }: SettingsDialogProps) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? "general");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(currentTab(initialTab ?? "general"));
   const [settings, setSettings] = useState<Settings>({
     theme: "system",
     color_scheme: DEFAULT_SCHEME,
@@ -190,10 +189,8 @@ export default function SettingsDialog({ onClose, initialTab }: SettingsDialogPr
         return <BackupTab />;
       case "sync":
         return <SyncTab />;
-      case "mobile":
-        return <MobileTab />;
       case "remotes":
-        return <RemotesTab />;
+        return <PhoneTab onClose={onClose} />;
       case "team":
         return <TeamSettingsTab />;
       case "account":

@@ -1,5 +1,6 @@
 {
   "claude assistant": [
+    "error",
     "message",
     "parent_tool_use_id",
     "request_id",

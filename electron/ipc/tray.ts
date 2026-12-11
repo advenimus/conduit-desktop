@@ -17,6 +17,8 @@ import type { StartAtLogin } from '../services/tray/start-at-login.js';
 import { trayStatus, type TrayInputs } from '../services/tray/tray-status.js';
 import { WindowIntent, type WindowShows } from '../services/tray/window-intent.js';
 import { unlockNotices } from '../services/tray/unlock-notices.js';
+import { switchable } from '../services/tray/notice-switch.js';
+import { readSettings } from './settings.js';
 import type { UnlockWait, UnlockWaits } from '../services/scheduled/scheduler.js';
 
 export const TRAY_SHOW_EVENT = 'tray:show';
@@ -76,12 +78,17 @@ function inputs(state: AppState): TrayInputs {
   };
 }
 
-function showNotice(spec: NoticeSpec, on: NoticeHandlers): { close(): void } {
+function showNoticeNow(spec: NoticeSpec, on: NoticeHandlers): { close(): void } {
   const notice = new Notification({ title: spec.title, body: spec.body, actions: spec.actions.map((text) => ({ type: 'button', text })) });
   notice.on('action', (details) => on.action(details.actionIndex));
   notice.on('click', () => on.click());
   notice.show();
   return { close: () => notice.close() };
+}
+
+/** Asks the tray to redraw, for a change made outside it (the Settings switch for Start at login). */
+export function trayMayHaveChanged(): void {
+  questionsChanged?.();
 }
 
 export function runFromTray({ tray, platform, startAtLogin, showMainWindow, picker }: TrayDeps): void {
@@ -140,6 +147,7 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
   };
 
   if (Notification.isSupported()) {
+    const showNotice = switchable(showNoticeNow, () => readSettings().desktop_notifications);
     const windowInFront = () => {
       const win = state.getMainWindow();
       return !!win && win.isVisible() && win.isFocused();

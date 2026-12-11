@@ -9,27 +9,31 @@ interface ProviderStatusState {
   /** Where each program is and its version, as Settings, AI shows it; null until the first check answers. */
   statuses: Statuses | null;
   checking: boolean;
-  /** Asks the main process again; the sign-in is left to Settings, so no program but `--version` runs. */
-  check: () => Promise<void>;
+  /** Asks the main process again: `--version` for both programs, and how `provider` is signed in. */
+  check: (provider?: ChatProvider) => Promise<void>;
 }
 
-export const useProviderStatusStore = create<ProviderStatusState>((set, get) => ({
+const ENGINE_OF = { claude: "claude-code", codex: "codex" } as const;
+
+/** The newest check wins: a slower answer to an older one (another provider's) is dropped. */
+let checkNumber = 0;
+
+export const useProviderStatusStore = create<ProviderStatusState>((set) => ({
   statuses: null,
   checking: false,
-  check: async () => {
-    if (get().checking) return;
+  check: async (provider) => {
+    const asked = ++checkNumber;
     set({ checking: true });
     try {
-      set({ statuses: await invoke<Statuses>("provider_status", { signIn: false }) });
+      const statuses = await invoke<Statuses>("provider_status", provider ? { signIn: false, signInFor: ENGINE_OF[provider] } : { signIn: false });
+      if (asked === checkNumber) set({ statuses });
     } catch (err) {
       console.warn("[chat] could not check the provider programs", err);
     } finally {
-      set({ checking: false });
+      if (asked === checkNumber) set({ checking: false });
     }
   },
 }));
-
-const ENGINE_OF = { claude: "claude-code", codex: "codex" } as const;
 
 /** The provider's install status, or null while unknown. */
 export function providerStatus(statuses: Statuses | null, provider: ChatProvider): ProviderStatus | null {

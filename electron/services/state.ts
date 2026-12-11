@@ -10,7 +10,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { getDataDir as resolveDataDir } from './env-config.js';
-import { ChatStore } from './chat/chat-store.js';
 import { ConduitVault } from './vault/vault.js';
 import { CLOUD_SYNC_STATE_EVENT, CloudSyncService } from './vault/cloud-sync.js';
 import { LOCAL_BACKUP_STATE_EVENT, LocalBackupService } from './vault/local-backup.js';
@@ -110,7 +109,6 @@ export class AppState {
       this.closeSessions([sessionId]).catch((err) => console.error('[sessions] an idle chat session did not close', err));
     },
   });
-  chatStore: ChatStore;
   terminalManager: TerminalManager;
   webManager: WebSessionManager;
   rdpManager: RdpSessionManager;
@@ -141,8 +139,6 @@ export class AppState {
   /** Vaults brought to front, oldest first: when the one in front closes, the one before it comes back. */
   private frontHistory: string[] = [];
   private lastFront: string | null = null;
-  /** The personal vault the chat store follows (the one unlocked last); null when none. */
-  chatStoreVault: ConduitVault | null = null;
   /** Each open personal vault's backups: cloud and local backup, file watcher, master password. */
   private readonly backups: VaultBackupSet<ConduitVault, CloudSyncService, LocalBackupService, NetworkVaultWatcher>;
   /** Backup services of no vault: account-wide cloud queries, reading a backup file to restore, and the off state of a vault with none. */
@@ -211,7 +207,6 @@ export class AppState {
   private constructor() {
     const getMainWindow = () => this.getMainWindow();
 
-    this.chatStore = new ChatStore(path.join(this.getDataDir(), 'conduit-chat.db'));
     const agentDrives = (sessionId: string) => this.sessionDrivers.driverOf(sessionId) === 'agent';
     this.terminalManager = new TerminalManager(getMainWindow, agentDrives);
     this.webManager = new WebSessionManager(getMainWindow, createSessionHost(), (sessionId) => !agentDrives(sessionId));

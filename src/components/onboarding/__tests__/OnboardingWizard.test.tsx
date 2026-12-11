@@ -29,6 +29,23 @@ function advance() {
   });
 }
 
+describe("OnboardingWizard tour content", () => {
+  it("opens on the chat-first app with a real capture, and never calls it a connection manager", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    expect(freeSteps[0].title).toBe("Welcome to Conduit");
+    expect(freeSteps[1].id).toBe("chats");
+    expect(document.querySelector("img[src*='chat-start']")).not.toBeNull();
+    expect(JSON.stringify(freeSteps)).not.toMatch(/connection manager|AI Assistant/i);
+  });
+
+  it("hides the Pro and Team steps for a user with no plan, as in local mode", () => {
+    const ids = freeSteps.map((s) => s.id);
+    expect(ids).not.toContain("your-phone");
+    expect(ids).not.toContain("multi-device-sync");
+    expect(ids).not.toContain("team-vaults");
+  });
+});
+
 describe("OnboardingWizard", () => {
   it("titles each step in text-display", () => {
     render(<OnboardingWizard onComplete={() => {}} />);

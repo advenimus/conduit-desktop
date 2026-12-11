@@ -39,8 +39,6 @@ function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: 
   const s = {
     calls,
     personal,
-    chatStoreVault: (personal[0]?.vault ?? none.vault) as unknown,
-    chatStore: { lock: () => void calls.push('chat.lock') },
     stopBackupsOf: (v: unknown) => void calls.push(`backups.stop:${personal.find((p) => p.vault === v)?.lineageId ?? '?'}`),
     setPersonalLockReasonOf: () => undefined,
     appSync: {
@@ -93,7 +91,7 @@ describe('locking every open vault', () => {
   it('locks every personal vault and every team vault, each with its own sessions', async () => {
     const s = fakeState({ personal: ['A', 'B'], team: ['tv-1', 'tv-2'] });
     expect(await lockOpenVaults(s as never)).toBe(true);
-    expect(s.calls.filter((c) => !c.includes('setOnMutation') && c !== 'chat.lock' && !c.startsWith('backups.stop'))).toEqual([
+    expect(s.calls.filter((c) => !c.includes('setOnMutation') && !c.startsWith('backups.stop'))).toEqual([
       sessions(P('A'), P('B')),
       'personal.lockAll',
       sessions(T('tv-1')),
@@ -152,18 +150,15 @@ describe('locking one vault', () => {
     expect(s.teamVaultManager.openVaultIds()).toEqual(['tv-1']);
   });
 
-  it('each vault stops only its own backups; the chat store locks with the vault it follows', async () => {
+  it('each vault stops only its own backups', async () => {
     const s = fakeState({ personal: ['A', 'B'] });
-    s.chatStoreVault = s.personal[1].vault;
     await lockOneVault(s as never, 'lineage-A');
     expect(s.calls).toContain('backups.stop:lineage-A');
     expect(s.calls).not.toContain('backups.stop:lineage-B');
-    expect(s.calls).not.toContain('chat.lock');
     expect(s.calls).toContain('A.setOnMutation(null)');
     s.calls.length = 0;
     await lockOneVault(s as never, 'lineage-B');
     expect(s.calls).toContain('backups.stop:lineage-B');
-    expect(s.calls).toContain('chat.lock');
   });
 
   it('locking a team vault closes only it and its sessions', async () => {

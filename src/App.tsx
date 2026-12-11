@@ -43,6 +43,7 @@ import OnboardingWizard from "./components/onboarding/OnboardingWizard";
 import WhatsNewDialog from "./components/whats-new/WhatsNewDialog";
 import { loadReleaseNotes } from "./components/whats-new/useReleaseNotes";
 import { isPrereleaseVersion, whatsNewAutoOpen } from "./lib/updateChannel";
+import { firstRunScreensApply } from "./lib/firstRunGate";
 import { OPEN_FEEDBACK_EVENT } from "./components/common/BetaPill";
 import DeviceSetupDialog from "./components/vault/DeviceSetupDialog";
 import CreateTeamVaultDialog from "./components/vault/CreateTeamVaultDialog";
@@ -266,9 +267,9 @@ function App() {
     return unsub;
   }, []);
 
-  // Check onboarding status for first-time authenticated users
+  // Check onboarding status for first-time users, signed in or in local mode
   useEffect(() => {
-    if (!isAuthenticated || authMode !== 'authenticated' || onboardingChecked.current) return;
+    if (!firstRunScreensApply(isAuthenticated, authMode) || onboardingChecked.current) return;
     onboardingChecked.current = true;
 
     invoke<{ onboarding_completed?: boolean }>("settings_get").then((settings) => {
@@ -280,7 +281,7 @@ function App() {
 
   // Check "What's New" after onboarding — show if version changed since last seen
   useEffect(() => {
-    if (!isAuthenticated || authMode !== 'authenticated' || whatsNewChecked.current) return;
+    if (!firstRunScreensApply(isAuthenticated, authMode) || whatsNewChecked.current) return;
     whatsNewChecked.current = true;
 
     (async () => {

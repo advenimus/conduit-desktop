@@ -80,7 +80,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
         selected={open}
         leading={<Leading entry={entry} />}
         meta={<Activity entry={entry} now={now} />}
-        description={entry.snippet && query ? <Highlighted text={entry.snippet} query={query} /> : undefined}
+        description={entry.snippet && query ? <Highlighted text={entry.snippet} query={query} /> : entry.scheduleName ? <span data-cv-chat-schedule-name="">{`From ${entry.scheduleName}`}</span> : undefined}
         trailing={<Trailing entry={entry} actions={actions} />}
         trailingOverlay
         onClick={() => actions.open(entry)}
@@ -88,7 +88,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
         title={entry.title}
       >
         {entry.scheduled && (
-          <span data-cv-chat-scheduled="" title="Scheduled run" className="mr-1 inline-flex align-[-2px] text-ink-faint">
+          <span data-cv-chat-scheduled="" title={entry.scheduleName ? `Scheduled run of ${entry.scheduleName}` : "Scheduled run"} className="mr-1 inline-flex align-[-2px] text-ink-faint">
             <IconSlot icon="clock" size={12} />
           </span>
         )}

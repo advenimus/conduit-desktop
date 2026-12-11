@@ -22,7 +22,6 @@ import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { invoke } from "../../lib/electron";
 import { connectionErrorText } from "../../lib/errorMessages";
-import { useTierStore } from "../../stores/tierStore";
 import { useDragContext } from "./DragContext";
 import { toast } from "../common/Toast";
 import { openDashboardForEntry } from "../../lib/openDashboard";
@@ -30,7 +29,6 @@ import { dashboardViewOf, isHomeSession, isPinnedTab } from "../../lib/dashboard
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { openerLabel } from "../../lib/openSessionLabels";
 import { sessionStatusText } from "../../lib/sessionStatus";
-import { AI_HARNESSES } from "../../lib/ai-harnesses";
 import { IconButton, cx } from "../ui";
 import BetaPill from "../common/BetaPill";
 import type { EntryMeta } from "../../types/entry";
@@ -63,19 +61,12 @@ interface PaneTabBarProps {
 
 const NO_EDGES: PaneEdges = { top: false, left: false };
 
-function newTabMenuItems(cliAgentsEnabled: boolean): PopupMenuItem[] {
+function newTabMenuItems(): PopupMenuItem[] {
   return [
     { id: "quick_connect", label: "Quick Connect", icon: "link" },
     { id: "sep0", label: "", type: "separator" },
     { id: "shell_header", label: "Local Shell", type: "header" },
     { id: "home", label: "Home Directory", icon: "home" },
-    ...(cliAgentsEnabled
-      ? [
-          { id: "sep1", label: "", type: "separator" as const },
-          { id: "agent_header", label: "Agent Directory", type: "header" as const },
-          ...AI_HARNESSES.map((h) => ({ id: `agent_${h.id}`, label: h.name, icon: "terminal" as const })),
-        ]
-      : []),
     { id: "sep2", label: "", type: "separator" },
     { id: "browse", label: "Browse...", icon: "folder" },
   ];
@@ -132,11 +123,6 @@ async function openLocalShell(choice: string): Promise<void> {
     const folder = await invoke<string | null>("dialog_select_folder", { title: "Select Working Directory" });
     if (folder) await useSessionStore.getState().createLocalShell(undefined, folder);
     return;
-  }
-  const harness = AI_HARNESSES.find((h) => `agent_${h.id}` === choice);
-  if (harness) {
-    const dir = await invoke<string>("get_agent_working_dir", { engineType: harness.id });
-    await useSessionStore.getState().createLocalShell(undefined, dir);
   }
 }
 
@@ -202,7 +188,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     useLayoutStore.getState().setFocusedPane(paneId);
 
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const items = newTabMenuItems(useTierStore.getState().cliAgentsEnabled);
+    const items = newTabMenuItems();
     const selected = await showContextMenu(rect.right, rect.bottom, items, { anchorRight: true });
     if (!selected) return;
 

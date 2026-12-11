@@ -8,7 +8,6 @@ import { useSessionStore, type Session } from "../../../stores/sessionStore";
 import { findLeaf, useLayoutStore } from "../../../stores/layoutStore";
 import { useShellStore } from "../../../stores/shellStore";
 import { useEntryStore } from "../../../stores/entryStore";
-import { useTierStore } from "../../../stores/tierStore";
 import { showContextMenu, type PopupMenuItem } from "../../../utils/contextMenu";
 import { CHAT_SESSION_ID, HOME_SESSION_ID, folderViewSessionId } from "../../../lib/dashboardSessions";
 import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
@@ -317,8 +316,7 @@ describe("PaneTabBar menus", () => {
     ]);
   });
 
-  it("keeps the + popup's items with semantic icons, anchored to the right edge of +", async () => {
-    useTierStore.setState({ cliAgentsEnabled: false });
+  it("keeps the + popup's items with semantic icons, anchored to the right edge of +, and offers no agent folders", async () => {
     const { bar } = setup();
     menu.mockResolvedValueOnce(null);
     fireEvent.click(bar.querySelector("[data-cv-new-tab]")!);
@@ -330,6 +328,7 @@ describe("PaneTabBar menus", () => {
       ["home", "home"],
       ["browse", "folder"],
     ]);
+    expect(items.map((i) => i.label)).not.toContain("Agent Directory");
   });
 });
 

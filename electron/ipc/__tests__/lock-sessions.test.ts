@@ -25,8 +25,6 @@ function fakeState() {
     lockReasons: [] as (string | null)[],
     vault: { isUnlocked: () => unlocked, lock: () => void (unlocked = false), setOnMutation: () => undefined, getFilePath: () => '/vaults/mine.conduit' },
     openVaults: new OpenVaultRegistry<{ getFilePath(): string }>(),
-    chatStore: { lock: () => undefined },
-    chatStoreVault: null,
     stopBackupsOf: () => undefined,
     setPersonalLockReasonOf: (_v: unknown, reason: string | null) => void s.lockReasons.push(reason),
     appSync: {

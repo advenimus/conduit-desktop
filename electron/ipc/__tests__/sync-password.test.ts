@@ -15,8 +15,7 @@ vi.mock('../../services/vault/biometric.js', () => ({
 const { wireBackupServices } = await import('../vault.js');
 const { applyVaultPasswordChange } = await import('../sync-password.js');
 
-function fakeState(previous: string | null, chatUnlocked: boolean) {
-  const chatStore = { isUnlocked: () => chatUnlocked, exists: () => true, changePassword: vi.fn(), unlock: vi.fn() };
+function fakeState(previous: string | null) {
   const work = { name: 'work' };
   const home = { name: 'home' };
   const slots = new Map<unknown, { currentMasterPassword: string | null }>([
@@ -27,8 +26,6 @@ function fakeState(previous: string | null, chatUnlocked: boolean) {
     work,
     home,
     slots,
-    chatStore,
-    chatStoreVault: work as unknown,
     backupSlotOf: (v: unknown) => slots.get(v)!,
     openVaults: { get: () => ({ kind: 'personal' }) },
     appSync: {
@@ -50,11 +47,10 @@ beforeEach(() => {
 });
 
 describe('app follow-up after a sync password change', () => {
-  it('rekeys the chat store, rewires backups and updates the biometric entry', async () => {
+  it('rewires backups and updates the biometric entry', async () => {
     bio.enabled.add('lineage:L1');
-    const state = fakeState('old', true);
+    const state = fakeState('old');
     await applyVaultPasswordChange(state as never, 'L1', 'new');
-    expect(state.chatStore.changePassword).toHaveBeenCalledWith('old', 'new');
     expect(state.slots.get(state.work)!.currentMasterPassword).toBe('new');
     expect(state.slots.get(state.home)!.currentMasterPassword).toBe('home-pw');
     expect(wireBackupServices).toHaveBeenCalledWith(state, workTarget(state), 'new');
@@ -65,32 +61,15 @@ describe('app follow-up after a sync password change', () => {
   it('moves a legacy path-keyed entry to the lineage key, like vault_change_password', async () => {
     bio.enabled.add('lineage:L1');
     bio.enabled.add('path:/vaults/Work.conduit');
-    await applyVaultPasswordChange(fakeState('old', true) as never, 'L1', 'new');
+    await applyVaultPasswordChange(fakeState('old') as never, 'L1', 'new');
     expect(bio.storePassword).toHaveBeenCalledTimes(1);
     expect(bio.storePassword).toHaveBeenCalledWith('lineage:L1', 'new');
     expect(bio.removePassword).toHaveBeenCalledWith('path:/vaults/Work.conduit');
   });
 
   it('does nothing when the password did not change', async () => {
-    const state = fakeState('same', true);
+    const state = fakeState('same');
     await applyVaultPasswordChange(state as never, 'L1', 'same');
     expect(wireBackupServices).not.toHaveBeenCalled();
-  });
-
-  it('keeps going when the chat store refuses', async () => {
-    const state = fakeState('old', true);
-    state.chatStore.changePassword.mockImplementation(() => {
-      throw new Error('Current password is incorrect for chat database');
-    });
-    await applyVaultPasswordChange(state as never, 'L1', 'new');
-    expect(wireBackupServices).toHaveBeenCalledWith(state, workTarget(state), 'new');
-  });
-
-  it('leaves the chat store alone when it follows another vault', async () => {
-    const state = fakeState('old', true);
-    state.chatStoreVault = state.home;
-    await applyVaultPasswordChange(state as never, 'L1', 'new');
-    expect(state.chatStore.changePassword).not.toHaveBeenCalled();
-    expect(state.slots.get(state.work)!.currentMasterPassword).toBe('new');
   });
 });

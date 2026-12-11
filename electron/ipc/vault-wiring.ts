@@ -1,5 +1,5 @@
 /**
- * What every personal unlock does after the vault opened: chat store,
+ * What every personal unlock does after the vault opened:
  * recent vaults, backups, biometric key migration. Each open vault has its own backups, wired
  * when it unlocks: backups of a vault the sync engine manages read a snapshot of that vault's
  * working copy and never start the legacy file watcher; a vault opened in place keeps its own
@@ -141,36 +141,9 @@ export function wireBackupServices(state: AppState, target: PersonalTarget, mast
   rebuildMutationCallback(state, target.vault);
 }
 
-/**
- * Chat history is a side store keyed by the vault password: a store it cannot open (another
- * vault's password, or a password changed on another device) stays locked instead of failing
- * the unlock.
- */
-function unlockChatStore(state: AppState, password: string, previousPassword: string | null): void {
-  const chat = state.chatStore;
-  try {
-    if (!chat.exists()) chat.initialize(password);
-    else chat.unlock(password);
-    return;
-  } catch (err) {
-    if (previousPassword === null) {
-      console.warn('[vault] chat store stays locked: it does not open with this vault password', { name: errName(err) });
-      return;
-    }
-  }
-  try {
-    chat.unlock(previousPassword);
-    chat.changePassword(previousPassword, password);
-  } catch (err) {
-    console.warn('[vault] chat store stays locked after the password change', { name: errName(err) });
-  }
-}
-
 /** The shared tail of every personal unlock path, for the vault that just opened. */
-export function completePersonalUnlock(state: AppState, password: string, lineageId: string, previousPassword: string | null = null): void {
+export function completePersonalUnlock(state: AppState, password: string, lineageId: string): void {
   const target = personalVaultOf(state, lineageId);
-  unlockChatStore(state, password, previousPassword);
-  state.chatStoreVault = target.vault;
   updateRecentVaults(target.path);
   updateLastVaultContext('personal');
   wireBackupServices(state, target, password);

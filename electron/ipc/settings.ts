@@ -125,6 +125,8 @@ export interface AppSettings {
   external_agents_notice_seen: boolean;
   // How external agents' calls are approved: one mode for every external agent
   external_agent_mode: ApprovalMode;
+  // Desktop notifications for questions that wait while the window is closed or behind; the tray still counts them
+  desktop_notifications: boolean;
   // Saved chats with no activity for this many days are deleted; 0 = never
   chat_auto_delete_days: number;
   // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
@@ -171,6 +173,7 @@ const defaultSettings: AppSettings = {
   allow_external_agents: false,
   external_agents_notice_seen: true,
   external_agent_mode: EXTERNAL_AGENT_MODE_START,
+  desktop_notifications: true,
   chat_auto_delete_days: 0,
   chat_defaults: NO_CHAT_DEFAULTS,
   trusted_vaults: [],
@@ -222,6 +225,7 @@ export function readSettings(): AppSettings {
     }
     parsed.allow_external_agents = raw.allow_external_agents === true;
     parsed.external_agent_mode = savedExternalAgentMode(raw.external_agent_mode);
+    parsed.desktop_notifications = raw.desktop_notifications !== false;
     // Remove stale default_ai_model from old settings files
     if ('default_ai_model' in parsed) {
       delete (parsed as Record<string, unknown>).default_ai_model;

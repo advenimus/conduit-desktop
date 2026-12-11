@@ -148,7 +148,7 @@ export default function ChatList() {
   const setView = useChatListStore((s) => s.setView);
 
   const searching = matches !== null && text.trim() !== "";
-  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches, snippets } : null, waitingChatIds(questions));
+  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches, snippets } : null, waitingChatIds(questions), new Map(scheduled.map((s) => [s.id, s.name])));
   const now = Date.now();
   const groups = groupChats(entries, now);
   const archivedCount = items.filter((i) => i.archived).length;

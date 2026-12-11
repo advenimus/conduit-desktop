@@ -33,6 +33,10 @@ describe('provider status for Settings', () => {
       'claude-code': { program: 'claude', name: 'Claude', signInAsked: true },
       codex: { program: 'codex', name: 'Codex', signInAsked: true },
     });
+    expect(await handlers.get('provider_status')!(null, { signInFor: 'claude-code' })).toEqual({
+      'claude-code': { program: 'claude', name: 'Claude', signInAsked: true },
+      codex: { program: 'codex', name: 'Codex', signInAsked: false },
+    });
   });
 });
 

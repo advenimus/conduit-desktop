@@ -26,7 +26,7 @@ async function setUp(mode: ApprovalMode) {
   let ids = 0;
   const scheduler = new Scheduler({
     store: { load: async () => [], save: async () => {} },
-    host: { start: () => 'run-1', send: async () => {}, isWorking: () => false },
+    host: { start: () => 'run-1', send: async () => {}, isWorking: () => false, firstEvent: async () => {} },
     now: () => 0,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
     viewer: () => null,
