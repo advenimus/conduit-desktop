@@ -416,8 +416,11 @@ async function takeOver(ctx) {
   const { session_id: shell } = await agent.callTool('local_shell_create', {});
   const before = await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo agent-before' });
   ctx.check(!before.isError && before.text.includes('agent-before'), `the agent runs a command in the shell it opened: ${before.text.slice(0, 200)}`);
+  await ui.waitFor(() => ui.exists(device, `[data-tabbar] [data-cv-tab="${shell}"]`), { timeoutMs: 15_000, label: 'a tab for the agent\'s shell' });
+  ctx.check(!(await ui.exists(device, `[data-tabbar] [data-cv-tab="${shell}"][data-active]`)), 'the agent\'s shell did not take the open tab');
+  await ui.clickSelector(device, `[data-tabbar] [data-cv-tab="${shell}"]`);
   await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="agent"]`), { timeoutMs: 15_000, label: 'the tab says the agent is driving' });
-  ctx.step('the agent opened a shell; its tab says the agent is driving');
+  ctx.step('the agent opened a shell behind the open tab; the user opened it and its tab says the agent is driving');
 
   const written = await ui.invokeResult(device, 'terminal_write', { sessionId: shell, data: [...'echo user-ipc\r'].map((c) => c.charCodeAt(0)) });
   ctx.check(!written.ok && written.error.includes(WATCH_ONLY), `the main process refuses the window's input: ${written.error}`);
