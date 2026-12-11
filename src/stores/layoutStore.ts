@@ -151,7 +151,8 @@ interface LayoutState {
   root: LayoutNode;
   focusedPaneId: string;
 
-  addSessionToPane: (sessionId: string, paneId?: string) => void;
+  /** The tab becomes the pane's open one unless `activate` is false and the pane already has one. */
+  addSessionToPane: (sessionId: string, paneId?: string, options?: { activate?: boolean }) => void;
   removeSessionFromPane: (sessionId: string) => void;
   replaceSessionInPane: (oldId: string, newId: string) => void;
   setActiveSessionInPane: (paneId: string, sessionId: string | null) => void;
@@ -185,7 +186,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   },
   focusedPaneId: DEFAULT_PANE_ID,
 
-  addSessionToPane: (sessionId, paneId) => {
+  addSessionToPane: (sessionId, paneId, options) => {
     set((state) => {
       const targetId = paneId ?? state.focusedPaneId;
       if (findLeafForSession(state.root, sessionId)) return state;
@@ -193,7 +194,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         root: updateLeaf(state.root, targetId, (leaf) => ({
           ...leaf,
           sessionIds: [...leaf.sessionIds, sessionId],
-          activeSessionId: sessionId,
+          activeSessionId: options?.activate === false && leaf.activeSessionId !== null ? leaf.activeSessionId : sessionId,
         })),
       };
     });
@@ -567,8 +568,9 @@ useSessionStore.subscribe((state) => {
     return;
   }
 
+  // A tab the session store did not make the open one is added behind the open tab.
   for (const id of added) {
-    layoutStore.addSessionToPane(id);
+    layoutStore.addSessionToPane(id, undefined, { activate: id === state.activeSessionId });
   }
   for (const id of removed) {
     layoutStore.removeSessionFromPane(id);

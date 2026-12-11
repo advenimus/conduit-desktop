@@ -29,7 +29,7 @@ import RenameVaultDialog from "./components/vault/RenameVaultDialog";
 import ChangePasswordDialog from "./components/vault/ChangePasswordDialog";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAppearance } from "./lib/appearance/useAppearance";
-import { useSessionStore, watchClosedSessions, type SessionType } from "./stores/sessionStore";
+import { useSessionStore, watchAgentOpenedSessions, watchClosedSessions } from "./stores/sessionStore";
 import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
 import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
@@ -778,22 +778,8 @@ function App() {
     document.addEventListener("conduit:team-vault-audit", handleTeamVaultAudit);
     document.addEventListener("conduit:folder-permissions", handleFolderPermissions);
 
-    // Listen for MCP-created sessions (agent opens connections via MCP)
-    const unlistenMcpCreated = window.electron.on(
-      "session:mcp-created",
-      (payload: unknown) => {
-        const data = payload as { sessionId: string; type: string; title: string };
-        const store = useSessionStore.getState();
-        // Don't duplicate if already in session store
-        if (store.sessions.some((s) => s.id === data.sessionId)) return;
-        store.addSession({
-          id: data.sessionId,
-          type: data.type as SessionType,
-          title: data.title,
-          status: "connected",
-        });
-      }
-    );
+    // Sessions an agent opens get a tab behind the open one; the window never moves the user to it
+    const unwatchAgentOpenedSessions = watchAgentOpenedSessions();
 
     const unwatchClosedSessions = watchClosedSessions();
 
@@ -978,7 +964,7 @@ function App() {
       document.removeEventListener("conduit:team-vault-members", handleVaultSettings);
       document.removeEventListener("conduit:team-vault-audit", handleTeamVaultAudit);
       document.removeEventListener("conduit:folder-permissions", handleFolderPermissions);
-      unlistenMcpCreated();
+      unwatchAgentOpenedSessions();
       unwatchClosedSessions();
       unlistenTerminalStatus();
       unlistenVncStatus();
