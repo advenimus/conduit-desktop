@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { IconSlot, Popover } from "../ui";
 import { toast } from "../common/Toast";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -10,15 +10,13 @@ function Chips({ reach }: { reach: VaultReach }) {
   const openVaults = useVaultStore((s) => s.openVaults);
   return (
     <>
-      {reachChips(reach, openVaults).map((chip) => (
-        <span
-          key={chip.name}
-          data-cv-chat-reach-chip=""
-          title={chip.title}
-          className="min-w-0 max-w-32 truncate whitespace-nowrap text-label text-ink-secondary not-last:after:content-[',']"
-        >
-          {chip.name}
-        </span>
+      {reachChips(reach, openVaults).map((chip, i) => (
+        <Fragment key={chip.name}>
+          {i > 0 && <span className="-ml-1 text-label text-ink-secondary">,</span>}
+          <span data-cv-chat-reach-chip="" title={chip.title} className="min-w-0 max-w-32 truncate whitespace-nowrap text-label text-ink-secondary">
+            {chip.name}
+          </span>
+        </Fragment>
       ))}
     </>
   );
