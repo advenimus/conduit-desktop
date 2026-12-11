@@ -155,6 +155,14 @@ export async function userCreatesWithoutQuestion(ctx) {
   ctx.checkEqual(await pendingQuestions(device), [], 'creating, changing and pausing asked nothing');
   await ctx.shot(device, 'scheduled-group');
   ctx.step('created, changed and paused a scheduled chat in the app with no question');
+
+  await ctx.ui.clickSelector(device, `${LIST} [data-cv-scheduled-chat] button[aria-label="Run now"]`);
+  await ctx.ui.waitFor(async () => device.page.evaluate((box) => (document.querySelector(box)?.textContent ?? '').includes('List the servers that need patches.'), `${CHAT} [data-cv-chat-user]`), { label: 'Run now opened the run, with its instructions as the first message' });
+  const [run] = await runs(ctx, device);
+  ctx.check(run !== undefined && (await savedEvents(ctx, device, run.chatId)).some((e) => e.type === 'scheduled_run' && e.schedule_id === changed.id), 'the run is recorded against its scheduled chat');
+  await ctx.ui.waitFor(async () => device.page.evaluate((id) => document.querySelector(`[data-cv-chat-entry="${id}"] [data-cv-chat-schedule-name]`)?.textContent ?? null, run.chatId).then((t) => t === 'From Weekly patch report'), { label: "the run's row names its scheduled chat" });
+  await ctx.shot(device, 'run-now-opened');
+  ctx.step('Run now opened the run, and its row in the list names the scheduled chat');
 }
 
 /**

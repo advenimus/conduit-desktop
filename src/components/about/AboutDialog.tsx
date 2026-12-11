@@ -35,7 +35,7 @@ export default function AboutDialog({ onClose }: AboutDialogProps) {
             </p>
           )}
         </div>
-        <p className="text-center text-body text-ink-muted">AI-Powered Remote Connection Manager</p>
+        <p className="text-center text-body text-ink-muted">Chat with your AI agent. You stay in charge.</p>
         <Button variant="link" size="lg" onClick={() => invoke("auth_open_website")}>
           conduitdesktop.com
         </Button>

@@ -87,8 +87,6 @@ function twoOpen(opts: { engine?: 'A' | 'B' } = {}) {
     b,
     fileA,
     fileB,
-    chatStore: { lock: () => undefined },
-    chatStoreVault: null,
     setPersonalLockReasonOf: () => undefined,
     stopBackupsOf: (v: FakeVault) => void calls.push(`${v.name}.backups.stop`),
     closeSessionsOf: async (refs: unknown) => void calls.push(`sessions:${JSON.stringify(refs)}`),

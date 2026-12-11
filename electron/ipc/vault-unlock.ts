@@ -99,7 +99,7 @@ export async function openPersonalAndFinish(
     throw forRenderer(err);
   }
   try {
-    completePersonalUnlock(state, req.password, outcome.lineageId, req.previousPassword ?? null);
+    completePersonalUnlock(state, req.password, outcome.lineageId);
   } catch (err) {
     console.error('[vault] post-unlock setup failed', { source: req.source, name: errName(err) });
   }

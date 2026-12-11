@@ -342,6 +342,7 @@ describe('the chats suite', () => {
     const scenarios = (suite?.scenarios ?? []) as Array<Scenario & { pending?: string }>;
     expect(scenarios.filter((sc) => !sc.pending).map((sc) => [sc.id, sc.needsBackend])).toEqual([
       ['provider-check-on-stand-ins', false],
+      ['claude-signed-out', false],
       ['send-and-reply', false],
       ['codex-reply', false],
       ['tool-call-asks', false],

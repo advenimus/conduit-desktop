@@ -151,6 +151,8 @@ export class ChatHost {
   private readonly idle = new Map<string, ReturnType<typeof setTimeout>>();
   /** How each chat records a change of its vault reach: with its first event while a new chat is quiet. */
   private readonly reachRecorders = new Map<string, (event: ChatEvent) => void>();
+  /** Settles the wait of `firstEvent` for a chat that has not published anything yet. */
+  private readonly firstEvents = new Map<string, { promise: Promise<void>; settle: () => void }>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -276,11 +278,15 @@ export class ChatHost {
     // saved, nor is one closed before it did (its first message could not start it).
     const waiting: ChatEvent[] = [];
     let quiet = true;
+    let settle = () => {};
+    this.firstEvents.set(chatId, { promise: new Promise<void>((resolve) => (settle = resolve)), settle: () => settle() });
     const emit = (event: ChatEvent) => {
       if (quiet && !this.providers.has(chatId)) return;
       if (quiet) {
         quiet = false;
         waiting.splice(0).forEach(publish);
+        this.firstEvents.delete(chatId);
+        settle();
       }
       publish(event);
     };
@@ -293,6 +299,14 @@ export class ChatHost {
     if (options.run) record({ type: 'scheduled_run', schedule_id: options.run.scheduleId, due: options.run.due, ...(options.run.late ? { late: true } : {}) });
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null, effort: options.effort ?? null }));
     return chatId;
+  }
+
+  /**
+   * Settles once the chat has published its first event, which is when it is saved and can be opened
+   * from its record; at once for a chat that already has, and when the chat is closed without one.
+   */
+  firstEvent(chatId: string): Promise<void> {
+    return this.firstEvents.get(chatId)?.promise ?? Promise.resolve();
   }
 
   /** Waiting questions stay waiting; the new mode decides the calls after it. */
@@ -491,6 +505,8 @@ export class ChatHost {
   }
 
   private forget(chatId: string): void {
+    this.firstEvents.get(chatId)?.settle();
+    this.firstEvents.delete(chatId);
     this.chats.delete(chatId);
     this.firstMessages.delete(chatId);
     this.providers.delete(chatId);

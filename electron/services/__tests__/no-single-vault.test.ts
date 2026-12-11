@@ -37,6 +37,7 @@ interface Forbidden {
 }
 
 const FORBIDDEN: readonly Forbidden[] = [
+  { what: 'the retired encrypted chat database (conduit-chat.db) and its single-vault store', pattern: /\b(chatStore|chatStoreVault|ChatStore)\b|conduit-chat\.db/, electronOnly: true },
   { what: 'AppState.vault (the selected personal vault)', pattern: /\b(state|appState)\.vault\b(?!\w)/, electronOnly: true },
   { what: 'AppState.vault', pattern: /^\s+vault: ConduitVault;|\bthis\.vault\b/m, file: 'services/state.ts' },
   { what: 'currentVaultPath', pattern: /\bcurrentVaultPath\b/, electronOnly: true },

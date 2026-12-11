@@ -50,7 +50,6 @@ const slot = {
 const fakeState = {
   held: [] as { lineageId: string; vault: typeof personalVault; path: string }[],
   shown: null as string | null,
-  chatStoreVault: null as unknown,
   teamOpen: false,
   teamVaultManager: {
     closeTeamVault: () => void (fakeState.teamOpen = false),
@@ -59,7 +58,6 @@ const fakeState = {
   backupSlotOf: () => slot,
   closedSessionsOf: [] as unknown[],
   closeSessionsOf: async (locked: unknown) => void fakeState.closedSessionsOf.push(locked),
-  chatStore: { exists: () => true, unlock: () => undefined },
   authService: { getAuthState: () => ({ isAuthenticated: false, user: null }) },
   appSync: {
     openPersonalVault: async (req: { path: string; password: string; source: string }) => {
@@ -93,7 +91,6 @@ beforeEach(() => {
   lastContext.length = 0;
   slot.currentMasterPassword = null;
   fakeState.held = [];
-  fakeState.chatStoreVault = null;
   fakeState.teamOpen = false;
   fakeState.closedSessionsOf = [];
   registerPersonalUnlockHandlers(fakeState as never);
@@ -105,7 +102,6 @@ describe('personal unlock', () => {
     await call('vault_unlock', { filePath: '/vaults/Work.conduit', masterPassword: 'typed' });
     expect(opened).toEqual([{ path: '/vaults/Work.conduit', password: 'typed', source: 'vault_unlock' }]);
     expect(slot.currentMasterPassword).toBe('typed');
-    expect(fakeState.chatStoreVault).toBe(personalVault);
     expect(lastContext).toEqual([['personal']]);
   });
 

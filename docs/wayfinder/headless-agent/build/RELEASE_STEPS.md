@@ -364,6 +364,7 @@ The plan is private because the repo is public and the plan describes the secret
   2. Remove what you made for testing: the test relay, any test accounts on production, and the `/tmp/conduit-soak-app` copy.
   3. Repeat the index check (step 8, item 4) after the next Appwrite upgrade.
   4. Move the finished rows in [TESTING.md](TESTING.md) to "Done since" with the date and where each ran.
+  5. One release after 0.19.0 ships, delete the old encrypted chat files, `conduit-chat.db`, in each user's Conduit data folder. 0.19.0 no longer creates, opens or changes them, and leaves any that exist on disk. Deleting them needs a small one-time cleanup at start, which waits for that later release.
 - Open and not built, from TESTING.md "Notes": team entries left under folders deleted before 2026-12-09 stay live on the server, and cleaning them needs your approval. The iOS app has no credential picker.
 
 ---

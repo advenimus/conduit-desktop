@@ -28,7 +28,7 @@ export default function AuthScreen() {
         <div className="text-center mb-8">
           <img src={appIcon} alt="Conduit" className="w-16 h-16 rounded-2xl mx-auto mb-4" />
           <h1 className="text-display font-semibold text-ink">Conduit</h1>
-          <p className="text-body text-ink-muted mt-1">Remote Connection Manager</p>
+          <p className="text-body text-ink-muted mt-1">Chat with your AI agent. You stay in charge.</p>
         </div>
 
         <Callout tone="info" icon={SparklesIcon} title="30-day free trial of Pro" className="mb-4">
@@ -96,7 +96,7 @@ export default function AuthScreen() {
             </span>
             <span className="flex items-center gap-1.5 whitespace-nowrap">
               <BoltIcon size={16} className="text-link" />
-              Unlimited MCP Tools
+              Chats with approvals
             </span>
           </div>
         </div>

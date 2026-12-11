@@ -34,6 +34,8 @@ export function chatListEntries(
   search: ChatSearchState | null,
   /** The chats whose agent waits on the user. */
   waiting: ReadonlySet<string> = new Set(),
+  /** The name of each scheduled chat, by id, so a run can say which one it belongs to. */
+  scheduleNames: ReadonlyMap<string, string> = new Map(),
 ): ChatListEntry[] {
   const saved = items
     .filter((item) => !search || search.matches.includes(item.chatId))
@@ -48,6 +50,7 @@ export function chatListEntries(
       activity: activityOf(item, runningHere, waiting),
       ...(search?.snippets?.[item.chatId] ? { snippet: search.snippets[item.chatId] } : {}),
       ...(item.scheduleId ? { scheduled: true } : {}),
+      ...(item.scheduleId && scheduleNames.has(item.scheduleId) ? { scheduleName: scheduleNames.get(item.scheduleId) } : {}),
       ...(item.scheduleId && item.ranLate ? { ranLate: true } : {}),
     }));
   const words = search ? search.query.toLowerCase().split(/\s+/).filter(Boolean) : [];

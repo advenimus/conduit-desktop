@@ -58,7 +58,6 @@ function fakeState() {
   const s = {
     calls,
     personal,
-    chatStoreVault: personal as unknown,
     stopBackupsOf: () => calls.push('backups.stop'),
     setPersonalLockReasonOf: () => undefined,
     mcpConnections: new SessionRegistry(),
@@ -88,7 +87,6 @@ function fakeState() {
       for (const id of ids) s.mcpConnections.delete(id);
     },
     closeSessionsOf: (locked: never) => RealAppState.prototype.closeSessionsOf.call(s as never, locked),
-    chatStore: { lock: () => calls.push('chat.lock') },
     appSync: {
       hasSession: () => personal.unlocked,
       heldVaults: () => (personal.unlocked ? [{ lineageId: 'lineage-1', vault: personal, path: '/vaults/personal' }] : []),

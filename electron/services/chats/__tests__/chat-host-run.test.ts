@@ -80,3 +80,29 @@ describe('a run of a scheduled chat', () => {
     expect(run).toEqual(plain);
   });
 });
+
+describe('waiting for a chat to say its first thing', () => {
+  it('settles when the first event is published, not before, and at once for a chat that has', async () => {
+    const { h, published } = host();
+    const chatId = h.start('claude');
+    let settled = false;
+    const waited = h.firstEvent(chatId).then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(published).toEqual([]);
+    await h.send(chatId, 'Check the backups.');
+    await waited;
+    expect(published.length).toBeGreaterThan(0);
+    await expect(h.firstEvent(chatId)).resolves.toBeUndefined();
+  });
+
+  it('settles when the chat is closed before it said anything, and for a chat that does not exist', async () => {
+    const { h, published } = host();
+    const chatId = h.start('claude');
+    const waited = h.firstEvent(chatId);
+    h.close(chatId);
+    await waited;
+    expect(published).toEqual([]);
+    await expect(h.firstEvent('no-such-chat')).resolves.toBeUndefined();
+  });
+});

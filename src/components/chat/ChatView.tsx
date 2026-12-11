@@ -184,9 +184,10 @@ export default function ChatView() {
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0 && questions.length === 0;
   const isNew = chatId === null;
+  // Asked again when a terminal chat closes: that is where the user signs the program in.
   useEffect(() => {
-    if (isNew && empty) void checkInstalls();
-  }, [isNew, empty, transcript.provider, checkInstalls]);
+    if (isNew && empty && shownTerminal === null) void checkInstalls(transcript.provider);
+  }, [isNew, empty, transcript.provider, shownTerminal, checkInstalls]);
   const blocked = isNew ? providerBlock(transcript.provider, providerStatus(installs, transcript.provider)) : null;
   const firstMessage = transcript.messages.find((m) => m.role === "user");
   const title = isNew ? "New chat" : listedTitle ?? (firstMessage?.role === "user" ? chatName(transcript.provider, firstMessage.text) : "Chat");
@@ -240,7 +241,7 @@ export default function ChatView() {
               status={providerStatus(installs, transcript.provider)}
               checking={checkingInstalls}
               canStartTerminal={!versionRefused}
-              onCheckAgain={() => void checkInstalls()}
+              onCheckAgain={() => void checkInstalls(transcript.provider)}
               onChooseProvider={chooseProvider}
               onExample={fillDraft}
               onStartTerminal={startInTerminal}

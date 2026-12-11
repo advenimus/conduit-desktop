@@ -8,7 +8,7 @@ import { AGENT_TOKEN_ENV, type AgentLaunchToken } from '../agent-session-tokens.
 import type { ChatRef } from '../request-caller.js';
 import { CONDUIT_SERVER, type ChatToolApproval } from './chat-tool-approval.js';
 import { chatName } from './chat-name.js';
-import type { ChatStart } from '../ai/providers/provider-help.js';
+import { isSignInFailure, signedOutChatMessage, type ChatStart } from '../ai/providers/provider-help.js';
 import { ClaudeStartupSignIn } from '../ai/providers/claude-startup-sign-in.js';
 import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
 import type { ChatEvent, ModelChoice } from './chat-events.js';
@@ -337,7 +337,7 @@ export class ClaudeChat implements ProviderChat {
       if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : STOPPED);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : STOPPED, reason);
+      if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : isSignInFailure(reason) ? signedOutChatMessage('claude') : STOPPED, reason);
     } finally {
       running.approval.end(this.closing ? 'chat_closed' : 'process_ended');
       running.input.close();

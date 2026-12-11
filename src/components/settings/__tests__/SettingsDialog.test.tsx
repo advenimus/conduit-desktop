@@ -26,6 +26,7 @@ vi.mock("../tabs/AppearanceTab", () => ({
     <button onClick={() => setSettings({ ...settings, icon_pack: "hugeicons", color_scheme: "ember" })}>preview hugeicons</button>
   ),
 }));
+vi.mock("../tabs/PhoneTab", () => ({ default: () => <p>phone page</p> }));
 vi.mock("../tabs/AccountTab", () => ({ default: () => <p>account body</p> }));
 vi.mock("../tabs/SessionRdpTab", () => ({
   default: ({ settings, onApplyDisplayScale }: TabProps) => (
@@ -121,6 +122,16 @@ describe("SettingsDialog footer on a page with nothing to save", () => {
     fireEvent.click(screen.getByText("Done"));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(savedSettings()).toHaveLength(0);
+  });
+
+  it("opens the Phone page for the link ids of both old phone tabs, and ends it with one Done button", async () => {
+    for (const tab of ["remotes", "mobile"] as const) {
+      const { unmount } = render(<SettingsDialog onClose={vi.fn()} initialTab={tab} />);
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+      expect(screen.getByText("phone page")).toBeTruthy();
+      expect(footerButtons()).toEqual(["Done"]);
+      unmount();
+    }
   });
 
   it("keeps Cancel and Save on a page with settings", async () => {

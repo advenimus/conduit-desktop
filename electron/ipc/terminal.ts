@@ -51,22 +51,6 @@ export function registerTerminalHandlers(): void {
     },
   );
 
-  // ── get_agent_working_dir ────────────────────────────────────────
-  // Returns the resolved path for a given agent engine type.
-  ipcMain.handle(
-    'get_agent_working_dir',
-    async (_e, args: { engineType: EngineType }) => {
-      if (!isKnownEngineType(args.engineType)) {
-        throw new Error(`Invalid engine type: ${args.engineType}`);
-      }
-      const { cwd } = resolveAgentWorkingDir({
-        engineType: args.engineType,
-        dataDir: getDataDir(),
-      });
-      return cwd;
-    },
-  );
-
   // ── agent_terminal_create ────────────────────────────────────────
   // Starts a terminal chat: the user's own Claude Code or Codex in a terminal pane.
   // Does NOT register in mcpConnections: the pane is the chat, not a session.

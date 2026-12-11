@@ -102,6 +102,8 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
                       playsInline
                       className="w-full h-full object-cover"
                     />
+                  ) : step.image ? (
+                    <img key={step.id} src={step.image} alt="" className="w-full h-full object-contain" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
                       <Icon size={48} stroke={1.2} className="text-ink-faint" />

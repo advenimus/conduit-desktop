@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Backups per open vault through the lock flows: locking or soft-locking one vault stops only
- * that vault's backups; the chat store follows the vault unlocked last.
+ * that vault's backups.
  */
 import { describe, expect, it } from 'vitest';
 import { lockPersonalVaultOf, lockPersonalVaults, softLockVault, type LockFlowState } from '../vault-lock-flow.js';
@@ -17,7 +17,7 @@ function vaultNamed(name: string, calls: string[]) {
   };
 }
 
-/** Vaults A and B are open, each with its own backups; the chat store follows B, unlocked last. */
+/** Vaults A and B are open, each with its own backups. */
 function twoVaults() {
   const calls: string[] = [];
   const a = vaultNamed('A', calls);
@@ -30,8 +30,6 @@ function twoVaults() {
     calls,
     a,
     b,
-    chatStoreVault: b as unknown,
-    chatStore: { lock: () => void calls.push('chat.lock') },
     stopBackupsOf: (v: { name: string }) => void calls.push(`${v.name}.backups.stop`),
     setPersonalLockReasonOf: () => undefined,
     appSync: {
@@ -54,7 +52,6 @@ describe('backups per open vault', () => {
     expect(s.calls).toContain('A.backups.stop');
     expect(s.calls).toContain('A.setOnMutation(null)');
     expect(s.calls.filter((c) => c.startsWith('B.'))).toEqual([]);
-    expect(s.calls).not.toContain('chat.lock');
   });
 
   it('locking vault B stops its own backups and leaves vault A\'s running', async () => {
@@ -74,17 +71,5 @@ describe('backups per open vault', () => {
     const s = twoVaults();
     await lockPersonalVaults(flow(s));
     expect(s.calls).toEqual(expect.arrayContaining(['A.backups.stop', 'B.backups.stop', 'A.setOnMutation(null)', 'B.setOnMutation(null)']));
-  });
-});
-
-describe('the chat store follows the vault unlocked last', () => {
-  it('locks when that vault locks, and stays open when another vault locks', async () => {
-    const s = twoVaults();
-    s.chatStoreVault = s.a;
-    await lockPersonalVaultOf(flow(s), 'lineage-B');
-    expect(s.calls).not.toContain('chat.lock');
-    await lockPersonalVaultOf(flow(s), 'lineage-A');
-    expect(s.calls).toContain('chat.lock');
-    expect(s.chatStoreVault).toBeNull();
   });
 });

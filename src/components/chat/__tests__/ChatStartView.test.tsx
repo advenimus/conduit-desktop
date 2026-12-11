@@ -16,12 +16,14 @@ vi.mock("../../../lib/electron", () => ({
 import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
 import { useChatListStore } from "../../../stores/chatListStore";
+import { useTerminalChatStore } from "../../../stores/terminalChatStore";
 import { useProviderStatusStore } from "../../../stores/providerStatusStore";
 import type { ProviderStatus } from "../../../lib/provider-status";
 
 const initialChat = useChatStore.getState();
 const initialList = useChatListStore.getState();
 const initialStatus = useProviderStatusStore.getState();
+const initialTerminals = useTerminalChatStore.getState();
 
 function status(program: "claude" | "codex", over: Partial<ProviderStatus>): ProviderStatus {
   return {
@@ -61,6 +63,15 @@ const CLAUDE_OLD = {
   }),
 };
 
+const CLAUDE_SIGNED_OUT = {
+  ...READY,
+  "claude-code": status("claude", {
+    signIn: { state: "signed-out" },
+    signInLabel: "Not signed in",
+    help: "Sign in by running `claude auth login` in a terminal.",
+  }),
+};
+
 function installs(answer: unknown) {
   invoke.mockImplementation(async (channel: string) => {
     if (channel === "chat_saved_latest") return { status: "saved", damaged: 0, chat: null };
@@ -81,6 +92,7 @@ beforeEach(() => {
   useChatStore.setState(initialChat, true);
   useChatListStore.setState(initialList, true);
   useProviderStatusStore.setState(initialStatus, true);
+  useTerminalChatStore.setState(initialTerminals, true);
 });
 
 describe("the empty chat before anything is typed", () => {
@@ -113,10 +125,41 @@ describe("the empty chat before anything is typed", () => {
 
   it("shows nothing and keeps Send on when the program is ready or the check fails", async () => {
     render(<ChatView />);
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("provider_status", { signIn: false }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("provider_status", { signIn: false, signInFor: "claude-code" }));
     expect(document.querySelector("[data-cv-chat-provider-notice]")).toBeNull();
     fireEvent.change(box(), { target: { value: "hello" } });
     expect(send()).toBeEnabled();
+  });
+
+  it("says Claude Code is not signed in before anything is typed, turns Send off and offers a terminal to sign in", async () => {
+    installs(CLAUDE_SIGNED_OUT);
+    render(<ChatView />);
+    expect(await screen.findByText("Claude Code is not signed in")).toBeInTheDocument();
+    const callout = document.querySelector("[data-cv-chat-provider-notice]")!;
+    expect(callout.textContent).toContain("Sign in by running claude auth login in a terminal.");
+    fireEvent.change(box(), { target: { value: "hello" } });
+    expect(send()).toBeDisabled();
+    expect(send()).toHaveAttribute("title", "Claude Code is not signed in");
+    expect(invoke).toHaveBeenCalledWith("provider_status", { signIn: false, signInFor: "claude-code" });
+    fireEvent.click(document.querySelector("[data-cv-chat-sign-in-terminal]")!);
+    expect(useTerminalChatStore.getState().chats.map((c) => c.provider)).toEqual(["claude"]);
+  });
+
+  it("does not start Codex to read its sign-in when Codex is picked, and clears the Claude notice", async () => {
+    installs(CLAUDE_SIGNED_OUT);
+    render(<ChatView />);
+    await screen.findByText("Claude Code is not signed in");
+    invoke.mockClear();
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("provider_status", { signIn: false }));
+    expect(invoke).not.toHaveBeenCalledWith("provider_status", expect.objectContaining({ signInFor: expect.anything() }));
+    expect(document.querySelector("[data-cv-chat-provider-notice]")).toBeNull();
+  });
+
+  it("asks once when several chat views ask for the same check at the same time", async () => {
+    const { useProviderStatusStore: store } = await import("../../../stores/providerStatusStore");
+    await Promise.all([store.getState().check("claude"), store.getState().check("claude"), store.getState().check("claude")]);
+    expect(invoke.mock.calls.filter(([channel]) => channel === "provider_status")).toHaveLength(1);
   });
 
   it("checks again from the notice, and clears it once the program is there", async () => {

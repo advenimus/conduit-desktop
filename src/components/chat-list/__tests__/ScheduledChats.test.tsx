@@ -100,6 +100,17 @@ describe("scheduled chats in the chat list", () => {
     expect(within(group).getByText(/Run a chat on a timer, like a nightly check/)).toBeInTheDocument();
   });
 
+  it("names the scheduled chat a run belongs to on the run's row, while that scheduled chat exists", async () => {
+    render(<><ChatList /><ChatListDialogs /></>);
+    const title = await screen.findByText("Check the backups on nas-01.");
+    const entry = title.closest<HTMLElement>("[data-cv-chat-entry]")!;
+    await waitFor(() => expect(entry.querySelector("[data-cv-chat-schedule-name]")?.textContent).toBe("From Backup check"));
+    expect(entry.querySelector("[data-cv-chat-scheduled]")?.getAttribute("title")).toBe("Scheduled run of Backup check");
+    useScheduledChatsStore.setState({ items: [] });
+    await waitFor(() => expect(entry.querySelector("[data-cv-chat-schedule-name]")).toBeNull());
+    expect(entry.querySelector("[data-cv-chat-scheduled]")?.getAttribute("title")).toBe("Scheduled run");
+  });
+
   it("marks each run in the list as a scheduled run, where it shows as a normal chat", async () => {
     render(<><ChatList /><ChatListDialogs /></>);
     const title = await screen.findByText("Check the backups on nas-01.");

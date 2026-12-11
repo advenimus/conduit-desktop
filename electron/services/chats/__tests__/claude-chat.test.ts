@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
 import type { ChatEvent } from '../chat-events.js';
+import { signedOutChatMessage } from '../../ai/providers/provider-help.js';
 import { resumePoint } from '../chat-record.js';
 import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
 import { ApprovalQueue } from '../../approval-queue.js';
@@ -154,6 +155,42 @@ describe('the reply as chat events', () => {
     await settle();
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: 'Prompt is too long' });
   });
+
+  it('says in plain words how to sign in when Claude Code is not signed in, and keeps its own words as detail', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.emit({ ...assistant('msg_5', [{ type: 'text', text: 'Not logged in · Please run /login' }]), error: 'authentication_failed' });
+    fake.emit({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login', session_id: 's-1' });
+    await settle();
+    expect(events.some((e) => e.type === 'text_delta')).toBe(false);
+    expect(events.at(-1)).toEqual({
+      type: 'turn_ended',
+      outcome: 'error',
+      message: signedOutChatMessage('claude'),
+      detail: 'Not logged in · Please run /login',
+    });
+    expect(signedOutChatMessage('claude')).toContain('`claude auth login`');
+  });
+
+  it('turns a sign-in refusal that only shows in the result text into the same plain words', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.emit({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key · Please run /login', session_id: 's-1' });
+    await settle();
+    expect(events.at(-1)).toMatchObject({ type: 'turn_ended', outcome: 'error', message: signedOutChatMessage('claude') });
+  });
+
+  it('does not take other failures for a lost sign-in', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.emit({ ...assistant('msg_6', [{ type: 'text', text: 'Slow down' }]), error: 'rate_limit' });
+    fake.emit({ type: 'result', subtype: 'success', is_error: true, result: 'Rate limited', session_id: 's-1' });
+    await settle();
+    expect(events.at(-1)).toMatchObject({ message: 'Claude could not finish this reply.' });
+  });
 });
 
 describe("the chat's start and end", () => {
@@ -190,6 +227,15 @@ describe("the chat's start and end", () => {
     const { chat, released } = chatWith(fake, { query: () => { throw new Error('spawn failed'); } });
     await expect(chat.send('hi')).rejects.toThrow('spawn failed');
     expect(released).toEqual(['token-1']);
+  });
+
+  it('says how to sign in when Claude Code exits because it is not signed in', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('hi');
+    fake.finish(new Error('Claude Code returned an error result: Not logged in · Please run /login'));
+    await settle();
+    expect(events.at(-1)).toMatchObject({ type: 'ended', message: signedOutChatMessage('claude') });
   });
 
   it('says the chat ended when Claude stops, ends the token and takes no more messages', async () => {

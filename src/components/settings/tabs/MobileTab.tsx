@@ -45,7 +45,7 @@ export default function MobileTab() {
   const oneDeviceAtATime = useAiStore((s) => s.tierCapabilities?.vault_max_open_devices === 1);
   return (
     <div className="space-y-6">
-      <SectionHeader title="Conduit for iPhone and iPad" description="Take your vaults with you, and answer your agent from your phone." />
+      <SectionHeader title="Get the phone app" description="Conduit for iPhone and iPad takes your vaults with you and lets you answer your agent from your phone." />
 
       {/* App Store card */}
       <div className="overflow-hidden rounded-md border border-card-border">
