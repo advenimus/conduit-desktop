@@ -15,23 +15,38 @@ interface ProviderStatusState {
 
 const ENGINE_OF = { claude: "claude-code", codex: "codex" } as const;
 
+/**
+ * Only Claude's sign-in is read here: `claude auth status` is a short command. Codex's takes a whole
+ * app-server start, so a Codex chat meets a lost sign-in when it sends, and says it in plain words then.
+ */
+const SIGN_IN_READ_HERE: ReadonlySet<ChatProvider> = new Set(["claude"]);
+
 /** The newest check wins: a slower answer to an older one (another provider's) is dropped. */
 let checkNumber = 0;
+/** The check running now, so several chat views asking for the same one share it. */
+let running: { provider: ChatProvider | undefined; done: Promise<void> } | null = null;
 
 export const useProviderStatusStore = create<ProviderStatusState>((set) => ({
   statuses: null,
   checking: false,
-  check: async (provider) => {
+  check: (provider) => {
+    const reads = provider !== undefined && SIGN_IN_READ_HERE.has(provider) ? provider : undefined;
+    if (running !== null && running.provider === reads) return running.done;
     const asked = ++checkNumber;
     set({ checking: true });
-    try {
-      const statuses = await invoke<Statuses>("provider_status", provider ? { signIn: false, signInFor: ENGINE_OF[provider] } : { signIn: false });
-      if (asked === checkNumber) set({ statuses });
-    } catch (err) {
-      console.warn("[chat] could not check the provider programs", err);
-    } finally {
-      if (asked === checkNumber) set({ checking: false });
-    }
+    const done = (async () => {
+      try {
+        const statuses = await invoke<Statuses>("provider_status", reads ? { signIn: false, signInFor: ENGINE_OF[reads] } : { signIn: false });
+        if (asked === checkNumber) set({ statuses });
+      } catch (err) {
+        console.warn("[chat] could not check the provider programs", err);
+      } finally {
+        if (asked === checkNumber) set({ checking: false });
+        if (running?.done === done) running = null;
+      }
+    })();
+    running = { provider: reads, done };
+    return done;
   },
 }));
 

@@ -41,7 +41,7 @@ async function providerCheckOnStandIns(ctx) {
   await flows.enterLocalMode(device);
   await flows.createVault(device, vaultAt(ctx, 'ch1'), PASSWORD);
 
-  ctx.check((await ctx.providerSpawns(device)).every((s) => s.args.join(' ') === '--version'), 'before Settings, AI opens, the app only asked each program for its version, which the empty chat does to warn before anything is typed');
+  ctx.check((await ctx.providerSpawns(device)).every((s) => ['--version', 'auth status --json'].includes(s.args.join(' '))), 'before Settings, AI opens, the app only asked each program for its version, and Claude how it is signed in, which the empty chat does to warn before anything is typed');
 
   await openSettings(device, 'ai/agent');
   await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Sign-in not checked yet'), { label: 'the install check in Settings, AI' });
@@ -49,7 +49,7 @@ async function providerCheckOnStandIns(ctx) {
   ctx.check(installed.claude.startsWith('ClaudeReady') && installed.claude.includes('Version 2.1.335, tested'), `Claude shows its tested version: ${JSON.stringify(installed.claude)}`);
   ctx.check(installed.codex.startsWith('CodexReady') && installed.codex.includes('Version 0.173.0, tested'), `Codex shows its tested version: ${JSON.stringify(installed.codex)}`);
   const onOpening = new Set((await ctx.providerSpawns(device)).map(startLine));
-  ctx.checkEqual([...onOpening].sort(), ['claude --version', 'codex --version'], 'opening Settings, AI only asked each program its version');
+  ctx.check(['claude --version', 'codex --version'].every((l) => onOpening.has(l)) && [...onOpening].every((l) => ['claude --version', 'codex --version', 'claude auth status --json'].includes(l)), `opening Settings, AI only asked each program its version: ${[...onOpening].join(' | ')}`);
 
   await ctx.ui.clickText(device, 'Check sign-in', { exact: true });
   await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Signed in with ChatGPT plan'), { label: 'the sign-in check in Settings, AI' });
@@ -62,7 +62,8 @@ async function providerCheckOnStandIns(ctx) {
 
   const starts = (await ctx.providerSpawns(device)).map(startLine);
   ctx.checkEqual([...new Set(starts)].sort(), ['claude --version', 'claude auth status --json', 'codex --version', 'codex app-server'], 'every start the app made went to a stand-in');
-  ctx.checkEqual(starts.filter((s) => !s.endsWith('--version')).sort(), ['claude auth status --json', 'codex app-server'], 'the sign-in was asked once, on request');
+  ctx.checkEqual(starts.filter((s) => s === 'codex app-server').length, 1, 'Codex was asked how it is signed in once, on request, and the empty chat never started it for that');
+  ctx.check(starts.filter((s) => !s.endsWith('--version')).every((s) => ['claude auth status --json', 'codex app-server'].includes(s)), 'the only other starts were the sign-in questions');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
   ctx.step(`Settings, AI shows: ${signedIn.claude.split('\n').join(' | ')}; ${signedIn.codex.split('\n').join(' | ')}`);
@@ -1028,6 +1029,26 @@ async function lockVaultInUse(ctx) {
   ctx.step('locking a vault a chat used warned, paused the chat and took its question down; unlocking and Continue carried it on');
 }
 
+/** A Claude Code that is installed but not signed in is found before the first message, not after it. */
+async function claudeSignedOut(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['signed-out'], codex: ['account-read-chatgpt'] });
+  const device = await openChatTab(ctx, 'ch50', standIns);
+  await ctx.ui.waitForText(device, 'Claude Code is not signed in');
+  const notice = await device.page.evaluate(() => document.querySelector('[data-cv-chat-provider-notice]')?.textContent ?? null);
+  ctx.check(notice?.includes('claude auth login'), `the warning says how to sign in: ${notice}`);
+  ctx.check(await device.page.evaluate(() => document.querySelector('[data-cv-chat-sign-in-terminal]') !== null), 'the warning offers a terminal to sign in');
+  await ctx.ui.typeInto(device, '[data-cv-chat] textarea[aria-label="Message"]', 'Hello');
+  ctx.check(await device.page.evaluate(() => document.querySelector('[data-cv-chat] button[aria-label="Send"]')?.disabled === true), 'Send is off before anything is sent');
+  const spawns = (await ctx.providerSpawns(device)).map(startLine);
+  ctx.check(spawns.includes('claude auth status --json'), `the app asked Claude how it is signed in: ${spawns.join(' | ')}`);
+  ctx.check(!spawns.some((l) => l.includes('stream-json')), 'no chat process was started');
+  await ctx.shot(device, 'claude-signed-out');
+  await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitFor(async () => device.page.evaluate(() => document.querySelector('[data-cv-chat-provider-notice]') === null), { label: 'the warning goes away for Codex, which is signed in' });
+  ctx.check(!(await ctx.providerSpawns(device)).some((s) => s.program === 'codex' && s.args.includes('app-server')), 'picking Codex did not start it to read its sign-in');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
+}
+
 const PENDING = [];
 
 export default {
@@ -1039,6 +1060,12 @@ export default {
       title: 'Settings, AI shows each provider\'s program, version and sign-in method, and every program start reaches a stand-in',
       needsBackend: false,
       run: onProviderStandIns(providerCheckOnStandIns),
+    },
+    {
+      id: 'claude-signed-out',
+      title: 'A Claude Code that is not signed in is named in the empty chat before anything is sent, with Send off and a terminal to sign in; Codex, which is signed in, shows no warning',
+      needsBackend: false,
+      run: onProviderStandIns(claudeSignedOut),
     },
     {
       id: 'send-and-reply',

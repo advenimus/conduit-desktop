@@ -381,6 +381,26 @@ describe('the Claude stand-in through the Agent SDK', () => {
     prompt.end();
   });
 
+  it('acts out a Claude Code that is not signed in: auth status says so, and the Agent SDK message turns into the plain sign-in line', async () => {
+    const s = standIn('signed-out');
+    const status = JSON.parse(execFileSync(s.executable, ['auth', 'status', '--json'], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: s.configDir } }));
+    expect(status.loggedIn).toBe(false);
+    const { ClaudeStream } = await import('../../electron/services/chats/claude-stream.js');
+    const { signedOutChatMessage } = await import('../../electron/services/ai/providers/provider-help.js');
+    const prompt = promptStream();
+    const q = query({ prompt: prompt.iterable, options: chatOptions(s, chatFolder()) });
+    prompt.send('Hello.');
+    const stream = new ClaudeStream();
+    const events: Array<{ type: string; message?: string; detail?: string }> = [];
+    for await (const msg of q) {
+      events.push(...stream.events(msg));
+      if (msg.type === 'result') break;
+    }
+    prompt.end();
+    expect(events.some((e) => e.type === 'text_delta')).toBe(false);
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: signedOutChatMessage('claude'), detail: 'Not logged in · Please run /login' });
+  });
+
   it('sends every MCP call to canUseTool, read-only ones included, so all three modes are decided there', async () => {
     const s = standIn('mode-full-auto');
     const asked: string[] = [];

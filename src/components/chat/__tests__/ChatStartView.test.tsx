@@ -145,13 +145,21 @@ describe("the empty chat before anything is typed", () => {
     expect(useTerminalChatStore.getState().chats.map((c) => c.provider)).toEqual(["claude"]);
   });
 
-  it("asks how Codex is signed in when Codex is picked, and clears the Claude notice", async () => {
+  it("does not start Codex to read its sign-in when Codex is picked, and clears the Claude notice", async () => {
     installs(CLAUDE_SIGNED_OUT);
     render(<ChatView />);
     await screen.findByText("Claude Code is not signed in");
+    invoke.mockClear();
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("provider_status", { signIn: false, signInFor: "codex" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("provider_status", { signIn: false }));
+    expect(invoke).not.toHaveBeenCalledWith("provider_status", expect.objectContaining({ signInFor: expect.anything() }));
     expect(document.querySelector("[data-cv-chat-provider-notice]")).toBeNull();
+  });
+
+  it("asks once when several chat views ask for the same check at the same time", async () => {
+    const { useProviderStatusStore: store } = await import("../../../stores/providerStatusStore");
+    await Promise.all([store.getState().check("claude"), store.getState().check("claude"), store.getState().check("claude")]);
+    expect(invoke.mock.calls.filter(([channel]) => channel === "provider_status")).toHaveLength(1);
   });
 
   it("checks again from the notice, and clears it once the program is there", async () => {
