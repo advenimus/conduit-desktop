@@ -8,7 +8,7 @@ import { vaultAt } from './scenario-helpers.mjs';
 const PASSWORD = 'verify-chat-list-resize-password-1';
 const DIALOG = '[data-dialog-content]';
 
-function sizeWindow(ctx, device, w, h) {
+export function sizeWindow(ctx, device, w, h) {
   return ctx.ui.mainEval(device, ({ BrowserWindow }, s) => {
     const win = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && !x.webContents.getURL().includes('.html'));
     win.setMinimumSize(1024, 700);

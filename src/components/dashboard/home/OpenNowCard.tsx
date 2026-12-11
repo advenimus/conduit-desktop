@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { CircleFilledIcon } from "../../../lib/icons";
 import { isPinnedTab } from "../../../lib/dashboardSessions";
 import { sessionStatusText } from "../../../lib/sessionStatus";
-import { focusSession } from "../../../lib/focusSession";
+import { showSession } from "../../../lib/showSession";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useSessionStore, type Session, type SessionType } from "../../../stores/sessionStore";
 import { Card, cx, ListRow, SectionHeader, type IconSource } from "../../ui";
@@ -64,7 +64,7 @@ export default function OpenNowCard() {
               key={session.id}
               leading={entry ? <EntryIcon entry={entry} /> : (TYPE_ICONS[session.type] ?? "terminal")}
               meta={<StatusMeta session={session} />}
-              onClick={() => focusSession(session.id)}
+              onClick={() => showSession(session.id)}
             >
               {session.title}
             </ListRow>

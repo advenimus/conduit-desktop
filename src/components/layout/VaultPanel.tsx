@@ -5,7 +5,6 @@ import { Button, Callout, IconButton, SearchInput, cx } from "../ui";
 import VaultList from "../vault-panel/VaultList";
 import { bringToFront } from "../vault-panel/useVaultSections";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
-import OpenSessionsList from "./shell/OpenSessionsList";
 import VaultSwitcherMenu from "../vault/VaultSwitcherMenu";
 import { useEntryStore } from "../../stores/entryStore";
 import type { VaultEntriesShape } from "../../stores/vault-entries";
@@ -212,11 +211,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           {vaultMenu}
           {inPane && <IconButton icon="chevronRight" label="Hide vaults" title={withShortcut("Hide vaults", { key: "b" })} onClick={toggleVaults} />}
         </div>
-      </div>
-
-      {/* Open sessions sit above every vault, outside any one vault's section. */}
-      <div data-cv-open-sessions-slot="" className="contents">
-        <OpenSessionsList />
       </div>
 
       {/* Admin onboarding card */}

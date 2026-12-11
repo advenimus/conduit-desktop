@@ -2,10 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Button, IconSlot } from "../ui";
 import type { ChatMessage } from "../../lib/chatEvents";
 import { openedSessionId } from "../../lib/chatSessions";
-import { invoke } from "../../lib/electron";
 import { openBesideChat } from "../../lib/openBesideChat";
+import { endSession } from "../../lib/showSession";
 import { useOpenSessionsStore, type OpenSession } from "../../stores/openSessionsStore";
-import { useSessionStore } from "../../stores/sessionStore";
 import { toast } from "../common/Toast";
 
 type Part = Extract<ChatMessage, { role: "part" }>;
@@ -26,18 +25,11 @@ function summary(part: Part): string {
   return `${part.how === "rewound" ? "Rewound" : "Switched back"} at ${time}. ${what}. What the agent did there stays done.`;
 }
 
-/** A session with a tab closes from its tab; one no tab shows (an agent's) closes in the main process. */
-async function closeSession(sessionId: string): Promise<void> {
-  const sessions = useSessionStore.getState();
-  if (sessions.sessions.some((s) => s.id === sessionId)) await sessions.closeSession(sessionId);
-  else await invoke("open_session_close", { sessionId });
-}
-
 /** Sessions opened in the hidden part stay live with no card in the chat, so the marker lists them. */
 function StillOpen({ sessions }: { sessions: readonly OpenSession[] }) {
   if (sessions.length === 0) return null;
   const close = (session: OpenSession) =>
-    closeSession(session.sessionId).catch((err) => toast.error(`${session.name} did not close`, errorText(err)));
+    endSession(session.sessionId).catch((err) => toast.error(`${session.name} did not close`, errorText(err)));
   return (
     <div className="flex flex-col gap-1 border-t border-divider px-3 py-2">
       <span className="text-meta text-ink-faint">Opened in this part and still open:</span>

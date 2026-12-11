@@ -90,16 +90,23 @@ export function deviceAgentHelper(device) {
 export async function connectMcp(device, { clientName = 'conduit-verify' } = {}) {
   const helper = deviceAgentHelper(device);
   if (!fs.existsSync(helper)) throw new Error(`Agent helper not built: ${helper} is missing (run buildForRun first)`);
+  return connectServer(device, { command: helper, args: [], env: mcpServerEnv(device) }, { clientName, logName: `${device.name}.mcp.log` });
+}
+
+/**
+ * Connects an MCP client to the tool server config a chat's provider was handed (`command`, `args` and the
+ * real `env`, session token included, as a stand-in that exposes its MCP config logs it). Its calls are the
+ * chat's own agent's. The token only works while that chat's provider process is alive.
+ */
+export function connectChatServer(device, server, { clientName = 'conduit-chat-agent' } = {}) {
+  return connectServer(device, { command: server.command, args: server.args ?? [], env: server.env ?? {} }, { clientName, logName: `${device.name}.mcp-chat.log` });
+}
+
+async function connectServer(device, { command, args, env }, { clientName, logName }) {
   const { Client } = mcpRequire('@modelcontextprotocol/sdk/client/index.js');
   const { StdioClientTransport } = mcpRequire('@modelcontextprotocol/sdk/client/stdio.js');
-  const logFile = device.run.logPath(`${device.name}.mcp.log`);
-  const transport = new StdioClientTransport({
-    command: helper,
-    args: [],
-    cwd: device.root,
-    env: mcpServerEnv(device),
-    stderr: 'pipe',
-  });
+  const logFile = device.run.logPath(logName);
+  const transport = new StdioClientTransport({ command, args, cwd: device.root, env, stderr: 'pipe' });
   transport.stderr?.on('data', (chunk) => fs.appendFileSync(logFile, redact(chunk.toString())));
   // The app names agents after the MCP client, so promo footage can show "claude-code" as Claude Code.
   const client = new Client({ name: clientName, version: '1.0.0' });
