@@ -1,9 +1,9 @@
-// Vault lifecycle flows: rename from the vault's row menu, answer an unlock dialog the app opened by
+// Vault lifecycle flows: rename from the Vault menu, answer an unlock dialog the app opened by
 // itself (after [Open it]), Recently deleted over IPC for polling, and the idle auto-lock's inputs
 // (system idle time and the OS screen lock) driven from the device's main process.
 
 import { bodyText, clickSelector, invoke, mainEval, typeInto, waitFor, waitForText } from './ui.mjs';
-import { toastLog, toastMark } from './ui-forms.mjs';
+import { clickMenuItem, toastLog, toastMark } from './ui-forms.mjs';
 import { waitForUnlockOutcome } from './flows.mjs';
 
 const RENAME_DIALOG_TEXT = 'Change the display name of this vault';
@@ -11,28 +11,13 @@ const RENAME_INPUT = 'input[placeholder="Enter new vault name"]';
 const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 
-/** Right-clicks the head of the vault in front in the Vaults pane and answers its menu with item `id`. */
-async function frontVaultRowMenu(device, id) {
-  await mainEval(device, ({ ipcMain }, answer) => {
-    ipcMain.removeHandler('show_context_menu_popup');
-    ipcMain.handle('show_context_menu_popup', async () => answer);
-  }, id, { label: 'stub the popup menu' });
-  await waitFor(() => device.page.evaluate(() => {
-    const head = document.querySelector('[data-cv-vault-section][aria-current="true"] [data-cv-vault-head]');
-    if (!head) return false;
-    const r = head.getBoundingClientRect();
-    head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5 }));
-    return true;
-  }), { timeoutMs: 15_000, label: `${device.name}: menu of the vault in front` });
-}
-
 /**
- * The vault's row menu > Rename..., types `newName` and submits. Resolves with the toast
+ * Vault menu > Rename Vault..., types `newName` and submits. Resolves with the toast
  * ('Vault renamed to "<name>"'); throws with the dialog's error text when the rename fails.
  */
 export async function renameVaultFromMenu(device, newName, { timeoutMs = 30_000 } = {}) {
   const mark = await toastMark(device);
-  await frontVaultRowMenu(device, 'rename');
+  await clickMenuItem(device, 'Rename Vault...');
   await waitForText(device, RENAME_DIALOG_TEXT, { timeoutMs: 15_000 });
   await typeInto(device, RENAME_INPUT, newName);
   await clickSelector(device, SUBMIT);

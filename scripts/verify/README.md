@@ -646,7 +646,7 @@ A local edit publishes 2 s after the last edit, so `killDevice` right after an e
 
 ### Lifecycle flows (`lib/lifecycle-flows.mjs`)
 
-`renameVaultFromMenu(d, name)` (the front vault's row menu > Rename..., resolves with the toast 'Vault renamed to
+`renameVaultFromMenu(d, name)` (File > Rename Vault..., resolves with the toast 'Vault renamed to
 "<name>"'), `unlockShownDialog(d, password)` (the unlock dialog the app opened by itself, for example
 after the "Saved as a separate vault." toast's [Open it] or a recent vault clicked in the hub; returns
 the unlock outcome), `recentlyDeletedIpc(d)` / `waitRecentlyDeleted(d, pred)` (poll
