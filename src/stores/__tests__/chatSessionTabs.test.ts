@@ -15,7 +15,7 @@ const { useVaultStore } = await import("../vaultStore");
 const { ensurePinnedTabs } = await import("../../lib/openHome");
 const { useOpenSessionsStore } = await import("../openSessionsStore");
 const { CHAT_SHARE_DEFAULT, clampChatShare, chatSessionsOf, shownChatSession, useChatSessionTabsStore, watchChatOwnedSessions } = await import("../chatSessionTabsStore");
-const { popOutSession, showSession } = await import("../../lib/showSession");
+const { chatToMoveBackTo, moveSessionBackToChat, popOutSession, showSession } = await import("../../lib/showSession");
 
 const layout = () => useLayoutStore.getState();
 const sessions = () => useSessionStore.getState();
@@ -98,6 +98,35 @@ describe("pop out", () => {
     expect(firstPane().sessionIds).toContain("s-1");
     expect(firstPane().activeSessionId).toBe("s-1");
     expect(sessions().activeSessionId).toBe("s-1");
+  });
+});
+
+describe("move back to chat", () => {
+  const owned = { sessionId: "s-1", name: "Terminal", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "chat", chatId: "chat-1", name: "Patch" }, takenOver: false } as const;
+
+  it("puts a popped-out session back as its chat's sub-tab, out of its pane, and shows it there", () => {
+    useOpenSessionsStore.setState({ sessions: [owned] });
+    sessions().addSession(SHELL, { activate: false });
+    popOutSession("s-1");
+    expect(chatToMoveBackTo("s-1")).toBe("chat-1");
+
+    moveSessionBackToChat("s-1", "chat-1");
+
+    expect(sessions().sessions.find((s) => s.id === "s-1")?.chatId).toBe("chat-1");
+    expect(placed()).not.toContain("s-1");
+    expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
+    expect(useChatSessionTabsStore.getState().shownByChat["chat-1"]).toBe("s-1");
+    expect(openChat).toHaveBeenCalledWith("chat-1");
+    expect(chatToMoveBackTo("s-1")).toBeNull();
+  });
+
+  it("is offered only for a chat's session that has a tab of its own", () => {
+    useOpenSessionsStore.setState({ sessions: [owned, { ...owned, sessionId: "s-mine", openedBy: { kind: "manual" } }] });
+    sessions().addSession(SHELL, { activate: false });
+    sessions().addSession({ id: "s-mine", type: "ssh", title: "nas", status: "connected" }, { activate: false });
+    expect(chatToMoveBackTo("s-1")).toBeNull();
+    expect(chatToMoveBackTo("s-mine")).toBeNull();
+    expect(chatToMoveBackTo("s-none")).toBeNull();
   });
 });
 
