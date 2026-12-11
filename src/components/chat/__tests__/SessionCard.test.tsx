@@ -39,7 +39,7 @@ describe("SessionCard", () => {
     expect(card()?.textContent).toContain("RDP");
     expect(card()?.textContent).toContain("Agent is using it");
     expect(screen.getByTestId("preview")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open in tab" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open in tab" })).toBeNull();
   });
 
   it("Take over always opens the full tab beside the chat, then takes the session over", async () => {
@@ -50,11 +50,21 @@ describe("SessionCard", () => {
     expect(invoke).toHaveBeenCalledWith("session_take_over", { sessionId: "s-dc" });
   });
 
-  it("Open in tab opens the full tab and leaves the agent driving", () => {
+  it("clicking the live picture shows the session and leaves the agent driving", () => {
     render(<SessionCard sessionId="s-dc" />);
-    fireEvent.click(screen.getByRole("button", { name: "Open in tab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show session" }));
     expect(openBesideChat).toHaveBeenCalledWith(DC);
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("the live picture works from the keyboard", () => {
+    render(<SessionCard sessionId="s-dc" />);
+    const picture = screen.getByRole("button", { name: "Show session" });
+    expect(picture.tabIndex).toBe(0);
+    fireEvent.keyDown(picture, { key: "Enter" });
+    fireEvent.keyDown(picture, { key: " " });
+    fireEvent.keyDown(picture, { key: "a" });
+    expect(openBesideChat).toHaveBeenCalledTimes(2);
   });
 
   it("after Take over says the user has control, and Hand back gives it to the agent", async () => {
@@ -68,13 +78,13 @@ describe("SessionCard", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("session_hand_back", { sessionId: "s-dc" }));
   });
 
-  it("a session the user opened offers only Open in tab", () => {
+  it("a session the user opened has no Take over, only its live picture to show it", () => {
     useOpenSessionsStore.setState({ sessions: [{ ...DC, openedBy: { kind: "manual" } }] });
     render(<SessionCard sessionId="s-dc" />);
     expect(card()?.dataset.cvSessionCard).toBe("manual");
     expect(card()?.textContent).toContain("Opened by you");
     expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Open in tab" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show session" })).toBeTruthy();
   });
 
   it("a session that ended shows as closed, with no picture and no actions", () => {

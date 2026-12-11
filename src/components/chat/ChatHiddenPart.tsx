@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { Button, IconSlot } from "../ui";
 import type { ChatMessage } from "../../lib/chatEvents";
 import { openedSessionId } from "../../lib/chatSessions";
-import { openBesideChat } from "../../lib/openBesideChat";
 import { endSession } from "../../lib/showSession";
 import { useOpenSessionsStore, type OpenSession } from "../../stores/openSessionsStore";
 import { toast } from "../common/Toast";
@@ -37,7 +36,6 @@ function StillOpen({ sessions }: { sessions: readonly OpenSession[] }) {
         <div key={session.sessionId} data-cv-hidden-session={session.sessionId} className="flex h-7 items-center gap-1.5 text-label">
           <IconSlot icon="terminal" size={12} className="text-ink-faint" />
           <span className="min-w-0 flex-1 truncate text-ink">{session.name}</span>
-          <Button size="sm" variant="ghost" icon="externalLink" onClick={() => openBesideChat(session)}>Open in tab</Button>
           <Button size="sm" variant="ghost" icon="close" onClick={() => void close(session)}>Close</Button>
         </div>
       ))}
