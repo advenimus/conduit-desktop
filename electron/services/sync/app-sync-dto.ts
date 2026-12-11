@@ -363,7 +363,7 @@ export interface SyncStateResponse {
   /** Current side-file tuples; echo them in sync_confirm_side_files. */
   readonly sideFiles: readonly SideFileTuple[];
   readonly notices: readonly LocalNotice[];
-  /** Vaults with changes that exist only on this device (VaultHub, 5.11). */
+  /** Vaults with changes that exist only on this device (the Vaults pane, 5.11). */
   readonly pendingVaults: readonly PendingVault[];
   /** Displaced: the vault is locked here, connections keep running. */
   readonly softLocked: boolean;

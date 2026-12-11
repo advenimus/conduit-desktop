@@ -9,7 +9,7 @@ import { SELECTORS, clickIn, evaluateIn, existsIn, textIn } from './selectors.mj
 /** Settings dialog tab ids (src/components/settings/SettingsNav.tsx). */
 export const SETTINGS_TABS = ['general', 'appearance', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'ai/activity', 'backup', 'sync', 'mobile', 'remotes', 'team', 'account'];
 const SETTINGS_ROOT = SELECTORS.settingsRoot.hook;
-const IDLE_LOCK_SELECT = 'select[aria-label="Lock the vault when idle"]';
+const IDLE_LOCK_SELECT = 'select[aria-label="Lock vaults when idle"]';
 const SYNC_TOOL_BUTTONS = ['Review changes', 'Recently deleted', 'Other copies'];
 const CHANGE_PW_TITLE = 'Change Password';
 export const ERASE_DELETED_TEXT = 'Also permanently delete items in Recently deleted';
@@ -107,7 +107,7 @@ export async function setExternalAgentMode(device, mode) {
   return before;
 }
 
-/** Security tab: "Lock the vault when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
+/** Security tab: "Lock vaults when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
 export async function setIdleLockMinutes(device, minutes) {
   await openSettings(device, 'security');
   await selectOption(device, `${SETTINGS_ROOT} ${IDLE_LOCK_SELECT}`, minutes);

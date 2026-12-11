@@ -232,7 +232,8 @@ export function readSettings(): AppSettings {
       const backups = readLocalBackupSettings(rawRecord);
       parsed.local_backups = { ...backups.value.local_backups };
       parsed.local_backup_legacy = backups.value.local_backup_legacy;
-      if (backups.migrated) persistLocalBackupMigration(filePath, backups.value);
+      // Only a legacy setting to adopt needs writing: it must not grow with vault files known later.
+      if (backups.migrated && backups.value.local_backup_legacy !== null) persistLocalBackupMigration(filePath, backups.value);
     }
     // Migrate existing users: if file existed but had no onboarding_completed,
     // mark as completed so existing users don't see the wizard

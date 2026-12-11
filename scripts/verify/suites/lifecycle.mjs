@@ -281,7 +281,7 @@ async function damagedWorkingCopy(ctx) {
 
 async function idleSelect(ctx, device) {
   await openSettings(device, 'security');
-  const value = await ctx.ui.withTimeout(device.page.evaluate(() => document.querySelector('select[aria-label="Lock the vault when idle"]')?.value ?? null), 10_000, 'read idle select');
+  const value = await ctx.ui.withTimeout(device.page.evaluate(() => document.querySelector('select[aria-label="Lock vaults when idle"]')?.value ?? null), 10_000, 'read idle select');
   await cancelSettings(device);
   return value;
 }

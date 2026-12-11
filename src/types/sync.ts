@@ -317,6 +317,16 @@ export interface DeviceLimit {
   readonly source: DeviceLimitSource;
 }
 
+/** sync_ownership_list: one held personal vault's ownership answer. */
+export interface VaultOwnershipRow {
+  readonly lineageId: string;
+  readonly fileName: string;
+  readonly path: string;
+  /** The merge engine runs for it (it can make its own copy while open). */
+  readonly engine: boolean;
+  readonly ownership: VaultOwnership | null;
+}
+
 export interface OpenVaultInfo {
   readonly lineageId: string;
   readonly path: string;
@@ -339,16 +349,6 @@ export type VaultOwnership =
   | { readonly kind: 'grace'; readonly untilMs: number }
   | { readonly kind: 'unowned' }
   | { readonly kind: 'unknown' };
-
-/** sync_ownership_list: one open personal vault's ownership answer (mirrors app-sync-dto.ts). */
-export interface VaultOwnershipRow {
-  readonly lineageId: string;
-  readonly fileName: string;
-  readonly path: string;
-  /** The merge engine runs for it (it can make its own copy while open). */
-  readonly engine: boolean;
-  readonly ownership: VaultOwnership | null;
-}
 
 export interface SyncStateResponse {
   /** Multi-device sync on this device (settings personal_sync_enabled; no UI, support only). */
