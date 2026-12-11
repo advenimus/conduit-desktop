@@ -6,7 +6,8 @@ import { dashboardApi } from "../../../../lib/dashboardApi";
 import { openDashboardForEntry } from "../../../../lib/openDashboard";
 import type { AiActivityItem } from "../../../../types/dashboard";
 import { entry, minutesAgo } from "../../__tests__/fixtures";
-import { seedHomeStores } from "./homeTestStores";
+import { useVaultStore } from "../../../../stores/vaultStore";
+import { seedHomeStores, type SeededVault } from "./homeTestStores";
 
 vi.hoisted(() => {
   Object.assign(globalThis, { electron: { invoke: async () => null, on: () => () => undefined } });
@@ -54,8 +55,8 @@ describe("AiActivityCard", () => {
   it("shows the header, labels, targets, badges and times", async () => {
     setup();
     await screen.findByText("AI activity");
-    expect(activity).toHaveBeenCalledWith({ limit: 5 });
-    expect(screen.getByText("Recent tool calls from AI agents on this device")).toBeInTheDocument();
+    expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L1");
+    expect(screen.getByText("Recent tool calls from AI agents on this device, in every vault")).toBeInTheDocument();
     expect(screen.getByText("Terminal execute · web-01")).toBeInTheDocument();
     expect(screen.getByText("Website screenshot · Intranet")).toBeInTheDocument();
     expect(screen.getByText("Entry list")).toBeInTheDocument();
@@ -81,7 +82,7 @@ describe("AiActivityCard", () => {
     await screen.findByText("AI activity");
     expect(screen.getAllByRole("button")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: /Terminal execute/ }));
-    expect(openDashboardForEntry).toHaveBeenCalledWith("e1");
+    await waitFor(() => expect(openDashboardForEntry).toHaveBeenCalledWith("e1"));
   });
 
   it("hides without an audit log, without items, or on error", async () => {
@@ -140,5 +141,55 @@ describe("AiActivityCard", () => {
     await act(async () => undefined);
     expect(activity).toHaveBeenCalledTimes(3);
     behind.unmount();
+  });
+});
+
+describe("AiActivityCard over several vaults", () => {
+  const TWO: SeededVault[] = [
+    { id: "L1", name: "Work", entries: [entry({ id: "e1", name: "web-01", entry_type: "ssh" })] },
+    { id: "L2", name: "Lab", entries: [entry({ id: "e2", name: "lab-dc", entry_type: "rdp" })] },
+  ];
+
+  function setupTwo(items: AiActivityItem[], vaults: SeededVault[] = TWO) {
+    activity.mockResolvedValue({ items, logFound: true });
+    seedHomeStores({ vaults });
+    const activateVault = vi.fn(async (id: string) => {
+      useVaultStore.setState({ activeVaultId: id });
+    });
+    useVaultStore.setState({ activateVault } as never);
+    return { activateVault, ...render(<AiActivityCard />) };
+  }
+
+  it("names the vault of each row whose entry it finds, in whichever vault it is", async () => {
+    setupTwo([item({ tool: "terminal_execute", entryId: "e1" }), item({ tool: "rdp_screenshot", entryId: "e2" }), item({ tool: "entry_list" })]);
+    await screen.findByText("AI activity");
+    expect(screen.getByText("Terminal execute · web-01")).toBeInTheDocument();
+    expect(screen.getByText("Rdp screenshot · lab-dc")).toBeInTheDocument();
+    const metaOf = (label: string) => screen.getByText(label).closest(".h-row")!.textContent;
+    expect(metaOf("Terminal execute · web-01")).toContain("Work");
+    expect(metaOf("Rdp screenshot · lab-dc")).toContain("Lab");
+    expect(metaOf("Entry list")).not.toMatch(/Work|Lab/);
+  });
+
+  it("names no vault when only one is open", async () => {
+    setup();
+    await screen.findByText("AI activity");
+    expect(screen.getByText("Terminal execute · web-01").closest(".h-row")!.textContent).not.toContain("Work");
+  });
+
+  it("brings the entry's vault to front before it opens the entry's info", async () => {
+    const { activateVault } = setupTwo([item({ tool: "rdp_screenshot", entryId: "e2" })]);
+    await screen.findByText("AI activity");
+    fireEvent.click(screen.getByRole("button", { name: /Rdp screenshot/ }));
+    await waitFor(() => expect(openDashboardForEntry).toHaveBeenCalledWith("e2"));
+    expect(activateVault).toHaveBeenCalledWith("L2");
+  });
+
+  it("asks the log through an unlocked vault when the first is locked", async () => {
+    setupTwo(ITEMS, [
+      { id: "L1", name: "Work", unlocked: false },
+      { id: "L2", name: "Lab", entries: [entry({ id: "e2", name: "lab-dc", entry_type: "rdp" })] },
+    ]);
+    await waitFor(() => expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L2"));
   });
 });

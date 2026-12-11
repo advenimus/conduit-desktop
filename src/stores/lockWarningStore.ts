@@ -10,7 +10,8 @@ export interface ChatInVault {
 }
 
 interface Asking {
-  vaultName: string;
+  /** The one vault the lock is for; null when it locks every open vault. */
+  vaultName: string | null;
   chats: ChatInVault[];
   answer: (goAhead: boolean) => void;
 }
@@ -28,20 +29,24 @@ function titleOf(chatId: string): string {
   return useChatListStore.getState().items.find((c) => c.chatId === chatId)?.title ?? UNNAMED_CHAT;
 }
 
-/**
- * Before the user locks one open vault: true to go ahead. When chats are using the vault, the user is
- * warned and names them first; the lock then pauses them.
- */
-export async function confirmVaultLock(vaultId: string, vaultName: string): Promise<boolean> {
-  let using: { chatId: string; sessions: string[] }[];
-  try {
-    using = (await invoke<{ chats?: { chatId: string; sessions: string[] }[] } | null>("vault_lock_chats_in_use", { vaultId }))?.chats ?? [];
-  } catch (err) {
-    // A lock the user asked for is never held back: the chats still pause as it locks.
-    console.warn("[vault] could not check which chats use the vault before locking it", err);
-    return true;
+type ChatUse = { chatId: string; sessions: string[] };
+
+async function chatsUsing(vaultId: string): Promise<ChatUse[]> {
+  return (await invoke<{ chats?: ChatUse[] } | null>("vault_lock_chats_in_use", { vaultId }))?.chats ?? [];
+}
+
+/** A chat that uses several of the vaults is named once, with its sessions from all of them. */
+function mergeChats(perVault: readonly ChatUse[][]): ChatUse[] {
+  const merged = new Map<string, Set<string>>();
+  for (const use of perVault.flat()) {
+    const sessions = merged.get(use.chatId) ?? new Set<string>();
+    use.sessions.forEach((name) => sessions.add(name));
+    merged.set(use.chatId, sessions);
   }
-  if (using.length === 0) return true;
+  return [...merged].map(([chatId, sessions]) => ({ chatId, sessions: [...sessions] }));
+}
+
+async function askFirst(vaultName: string | null, using: readonly ChatUse[]): Promise<boolean> {
   await useChatListStore.getState().refresh();
   const chats = using.map((c) => ({ chatId: c.chatId, title: titleOf(c.chatId), sessions: c.sessions }));
   useLockWarningStore.getState().asking?.answer(false);
@@ -52,4 +57,34 @@ export async function confirmVaultLock(vaultId: string, vaultName: string): Prom
     };
     useLockWarningStore.setState({ asking: { vaultName, chats, answer } });
   });
+}
+
+/**
+ * Before the user locks one open vault: true to go ahead. When chats are using the vault, the user is
+ * warned and names them first; the lock then pauses them.
+ */
+export async function confirmVaultLock(vaultId: string, vaultName: string): Promise<boolean> {
+  let using: ChatUse[];
+  try {
+    using = await chatsUsing(vaultId);
+  } catch (err) {
+    // A lock the user asked for is never held back: the chats still pause as it locks.
+    console.warn("[vault] could not check which chats use the vault before locking it", err);
+    return true;
+  }
+  return using.length === 0 ? true : askFirst(vaultName, using);
+}
+
+/** The same warning before every open vault locks at once: each chat that uses any of them, named once. */
+export async function confirmLockAll(vaultIds: readonly string[]): Promise<boolean> {
+  const perVault = await Promise.all(
+    vaultIds.map((id) =>
+      chatsUsing(id).catch((err: unknown) => {
+        console.warn("[vault] could not check which chats use a vault before locking every vault", err);
+        return [] as ChatUse[];
+      }),
+    ),
+  );
+  const using = mergeChats(perVault);
+  return using.length === 0 ? true : askFirst(null, using);
 }

@@ -1,12 +1,12 @@
 /**
- * The recent-vault and team-vault context menus of the Vault Hub and the vault menu (docs/AUTO_UNLOCK.md
- * 2.6), so both stay the same. A change that would forget a saved unlock asks first through the
+ * The recent-vault and team-vault context menus of the vault menu (docs/AUTO_UNLOCK.md 2.6), and the
+ * startup changes the Vaults panel's row menu shares with them. A change that would forget a saved unlock asks first through the
  * store's confirm slot, which StartupConfirmHost renders.
  */
 
 import type React from "react";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
-import { opensAtStartup, savedPathsOf, startupVaultsOf, useStartupVaultStore, type StartupStatus, type StartupVaultChoice } from "../../stores/startupVaultStore";
+import { opensAtStartup, savedPathsOf, useStartupVaultStore, type StartupStatus, type StartupVaultChoice } from "../../stores/startupVaultStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import type { TeamVaultSummary } from "../../stores/teamStore";
 import { errorText } from "../../lib/errorText";
@@ -21,7 +21,7 @@ async function currentStatus(): Promise<StartupStatus | null> {
 }
 
 /** "Open at Startup": this vault opens at start too; the others keep opening, each with its own saved unlock. */
-async function addStartup(choice: StartupVaultChoice, name: string): Promise<void> {
+export async function addStartup(choice: StartupVaultChoice, name: string): Promise<void> {
   try {
     await useStartupVaultStore.getState().addStartup(choice);
     toastStartupSet(name);
@@ -31,7 +31,7 @@ async function addStartup(choice: StartupVaultChoice, name: string): Promise<voi
 }
 
 /** "Stop Opening at Startup": only this vault, and its saved unlock with it. */
-async function removeStartup(choice: StartupVaultChoice, name: string): Promise<void> {
+export async function removeStartup(choice: StartupVaultChoice, name: string): Promise<void> {
   try {
     const { forgot } = await useStartupVaultStore.getState().removeStartup(choice);
     toastStartupCleared(name, forgot);
@@ -77,30 +77,4 @@ export async function openTeamVaultMenu(e: React.MouseEvent, vault: TeamVaultSum
   ]);
   if (selected === "start") await addStartup({ kind: "team", teamVaultId: vault.id }, vault.name);
   else if (selected === "stop") await removeStartup({ kind: "team", teamVaultId: vault.id }, vault.name);
-}
-
-function listNames(names: readonly string[]): string {
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-/** Hub "Clear All": asks first only when it would forget a saved unlock (spec 2.6). */
-export async function clearRecentVaultsWithConfirm(): Promise<void> {
-  const status = await currentStatus();
-  const startupPaths = (startupVaultsOf(status) ?? []).flatMap((v) => (v.kind === "personal" ? [v.path] : []));
-  const saved = savedPathsOf(status);
-  const clear = async () => {
-    await useVaultStore.getState().clearRecentVaults();
-    await useStartupVaultStore.getState().refresh();
-    for (const p of startupPaths) toastStartupCleared(vaultName(p), saved.includes(p));
-  };
-  if (saved.length === 0) {
-    await clear();
-    return;
-  }
-  useStartupVaultStore.getState().askConfirm({
-    title: "Clear recent vaults?",
-    message: `${listNames(saved.map(vaultName))} ${saved.length === 1 ? "unlocks" : "unlock"} automatically at startup. Clearing the list turns that off.`,
-    confirmLabel: "Clear All",
-    run: clear,
-  });
 }

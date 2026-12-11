@@ -14,6 +14,11 @@ describe("shortcut labels", () => {
     expect(shortcutLabel({ key: "," }, false)).toBe("Ctrl+,");
   });
 
+  it("names Alt and the arrow keys", () => {
+    expect(shortcutLabel({ key: "Down", alt: true }, true)).toBe("⌘⌥↓");
+    expect(shortcutLabel({ key: "Up", alt: true }, false)).toBe("Ctrl+Alt+Up");
+  });
+
   it("puts the shortcut in brackets after the name", () => {
     expect(withShortcut("New entry", { key: "e" }, true)).toBe("New entry (⌘E)");
     expect(withShortcut("Hide vaults", { key: "b" }, false)).toBe("Hide vaults (Ctrl+B)");

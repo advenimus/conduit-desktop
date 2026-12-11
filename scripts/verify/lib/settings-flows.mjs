@@ -1,15 +1,15 @@
 // Settings flows: open the Settings dialog on a tab, save or cancel it, the Security tab's idle
 // lock, the Sync tab (status, Sync now, review tools, devices, notices), and the master password
-// change (Vault menu > Change Password...).
+// change (the vault row menu > Change password...).
 
 import { bodyText, clickSelector, clickText, dispatchDocumentEvent, typeInto, waitFor, withTimeout } from './ui.mjs';
-import { clickMenuItem, selectOption, setCheckbox } from './ui-forms.mjs';
+import { selectOption, setCheckbox, vaultRowMenu } from './ui-forms.mjs';
 import { SELECTORS, clickIn, evaluateIn, existsIn, textIn } from './selectors.mjs';
 
 /** Settings dialog tab ids (src/components/settings/SettingsNav.tsx). */
-export const SETTINGS_TABS = ['general', 'appearance', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'ai/activity', 'backup', 'sync', 'mobile', 'remotes', 'team', 'account'];
+export const SETTINGS_TABS = ['general', 'appearance', 'vaults', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'ai/activity', 'backup', 'sync', 'mobile', 'remotes', 'team', 'account'];
 const SETTINGS_ROOT = SELECTORS.settingsRoot.hook;
-const IDLE_LOCK_SELECT = 'select[aria-label="Lock the vault when idle"]';
+const IDLE_LOCK_SELECT = 'select[aria-label="Lock vaults when idle"]';
 const SYNC_TOOL_BUTTONS = ['Review changes', 'Recently deleted', 'Other copies'];
 const CHANGE_PW_TITLE = 'Change Password';
 export const ERASE_DELETED_TEXT = 'Also permanently delete items in Recently deleted';
@@ -107,9 +107,9 @@ export async function setExternalAgentMode(device, mode) {
   return before;
 }
 
-/** Security tab: "Lock the vault when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
+/** Vaults > All vaults: "Lock vaults when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
 export async function setIdleLockMinutes(device, minutes) {
-  await openSettings(device, 'security');
+  await openSettings(device, 'vaults');
   await selectOption(device, `${SETTINGS_ROOT} ${IDLE_LOCK_SELECT}`, minutes);
   const shown = await withTimeout(device.page.evaluate((sel) => document.querySelector(sel)?.value, `${SETTINGS_ROOT} ${IDLE_LOCK_SELECT}`), 10_000, 'read idle select');
   if (shown !== String(minutes)) throw new Error(`${device.name}: idle lock select shows ${shown} after choosing ${minutes}`);
@@ -184,12 +184,12 @@ export async function syncTabNoticeAction(device, text, label) {
 }
 
 /**
- * Vault menu > Change Password..., fills the three fields and submits. Resolves {ok: true} when the
+ * The vault row menu > Change password..., fills the three fields and submits. Resolves {ok: true} when the
  * dialog closes, {ok: false, error} when it shows an error. {eraseRecentlyDeleted: true} ticks "Also
  * permanently delete items in Recently deleted" (shown only for a synced vault) first.
  */
-export async function changeMasterPassword(device, currentPassword, newPassword, { timeoutMs = 60_000, eraseRecentlyDeleted = false } = {}) {
-  await clickMenuItem(device, 'Change Password...');
+export async function changeMasterPassword(device, currentPassword, newPassword, { timeoutMs = 60_000, eraseRecentlyDeleted = false, vaultName = null } = {}) {
+  await vaultRowMenu(device, 'change-password', { vaultName });
   await waitFor(async () => (await bodyText(device)).includes('Update the master password for this vault'), { timeoutMs: 15_000, label: `${device.name}: Change Password dialog` });
   await typeInto(device, 'input[placeholder="Enter current password"]', currentPassword);
   await typeInto(device, 'input[placeholder="Enter new password"]', newPassword);

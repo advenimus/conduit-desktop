@@ -7,8 +7,6 @@ import TeamVaultUnlock from "../TeamVaultUnlock";
 import DeviceSetupDialog from "../DeviceSetupDialog";
 import DeviceAuthApprovalDialog from "../DeviceAuthApprovalDialog";
 import AuditLogViewer from "../AuditLogViewer";
-import CredentialManager from "../CredentialManager";
-import CredentialForm from "../CredentialForm";
 import CredentialPicker from "../CredentialPicker";
 import PasswordHistoryDialog from "../PasswordHistoryDialog";
 import { useTeamStore } from "../../../stores/teamStore";
@@ -255,76 +253,6 @@ describe("AuditLogViewer (standalone)", () => {
     expect(screen.getByText("Audit logs are retained for 2 years.")).toBeInTheDocument();
     expect(footer()).toEqual(["Close"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
-  });
-});
-
-describe("CredentialManager", () => {
-  beforeEach(() => {
-    replies = { vault_exists: { value: true }, vault_is_unlocked: { value: true }, settings_get: { value: {} }, credential_list: { value: CREDENTIALS } };
-    useVaultStore.setState({ isUnlocked: true, credentials: CREDENTIALS });
-  });
-
-  it("keeps its title, count, search, Add, rows and footer note; Escape closes, scrim does not", async () => {
-    const onClose = vi.fn();
-    await show(<CredentialManager onClose={onClose} />);
-    expect(title()).toBe("Credentials");
-    expect(screen.getByText("2 stored").closest("[data-cv-dialog-subtitle]")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Lock vault" })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Search credentials...")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
-    expect(screen.getByText("Domain Admin")).toBeInTheDocument();
-    expect(screen.getByText("SSH Key")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Edit credential" })).toHaveLength(2);
-    expect(screen.getByText("Credentials are encrypted with AES-256-GCM")).toBeInTheDocument();
-    expectCloseBehavior(onClose, { escape: true, scrim: false, button: true });
-  });
-
-  it("does not close on Escape while its form or a delete confirm is open", async () => {
-    const onClose = vi.fn();
-    await show(<CredentialManager onClose={onClose} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete credential" })[0]);
-    expect(screen.getByText('Delete "Domain Admin"?')).toBeInTheDocument();
-    pressEscape();
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByRole("heading", { name: "New Credential" })).toBeInTheDocument();
-    pressEscape();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "New Credential" })).toBeNull();
-  });
-});
-
-describe("CredentialForm", () => {
-  it("keeps every field in order with Cancel then Create; Escape and the close button close, the scrim does not", async () => {
-    const onClose = vi.fn();
-    await show(<CredentialForm onClose={onClose} onSaved={vi.fn()} />);
-    expect(title()).toBe("New Credential");
-    const labels = Array.from(dialog().querySelectorAll("span.mb-1.font-semibold")).map((el) => el.textContent?.trim());
-    expect(labels).toEqual(["Name*", "Type", "Username", "Password", "Domain", "Private Key", "Tags"]);
-    expect(within(screen.getByRole("radiogroup", { name: "Type" })).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Generic", "SSH Key"]);
-    expect(screen.getByText("One-Time Password (TOTP)")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Import QR Code" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enter Secret Key" })).toBeInTheDocument();
-    expect(screen.getByTitle("Password Generator")).toBeInTheDocument();
-    expect(screen.getByTitle("SSH Key Generator")).toBeInTheDocument();
-    expect(footer()).toEqual(["Cancel", "Create"]);
-    expectCloseBehavior(onClose, { escape: true, scrim: false, button: true });
-  });
-
-  it("submits through its form and titles a preset type", async () => {
-    replies = { credential_create: { value: { id: "c9" } }, credential_list: { value: [] } };
-    const onSaved = vi.fn();
-    await show(<CredentialForm presetType="ssh_key" onClose={vi.fn()} onSaved={onSaved} />);
-    expect(title()).toBe("New SSH Key Credential");
-    expect(screen.getByText("SSH Key Metadata")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: "Key" } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    });
-    expect(invoke).toHaveBeenCalledWith("credential_create", expect.objectContaining({ name: "Key", credential_type: "ssh_key" }));
-    expect(onSaved).toHaveBeenCalled();
   });
 });
 

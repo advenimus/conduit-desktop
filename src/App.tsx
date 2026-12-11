@@ -7,10 +7,8 @@ import { invoke } from "./lib/electron";
 import QuickConnect from "./components/connections/QuickConnect";
 import { useDialogOpen } from "./hooks/useDialogOpen";
 import SettingsDialog, { type SettingsTab } from "./components/settings/SettingsDialog";
-import CredentialManager from "./components/vault/CredentialManager";
 import UnlockDialog from "./components/vault/UnlockDialog";
 import CloudRestoreDialog from "./components/vault/CloudRestoreDialog";
-import VaultHub from "./components/vault/VaultHub";
 import EntryDialog from "./components/entries/EntryDialog";
 import FolderDialog from "./components/entries/FolderDialog";
 import { readNewEntryRequest } from "./components/entries/createMenu";
@@ -62,6 +60,7 @@ import VaultSettingsDialog from "./components/vault/VaultSettingsDialog";
 import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
 import SyncBanners from "./components/sync/SyncBanners";
+import TrustEndedNotices from "./components/vault/TrustEndedNotices";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
 import { useFreeze } from "./lib/native-freeze";
@@ -69,12 +68,15 @@ import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner } from "./components/ui";
 import FullScreenSpinner from "./components/common/FullScreenSpinner";
 import { useStartupVaultStore } from "./stores/startupVaultStore";
-import { goToVaultHubFromStartup, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
+import { skipStartupVault, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
 import { handleAutoUnlockEvent, watchVaultForStartupStatus } from "./lib/startup-vault-events";
 import StartupConfirmHost from "./components/vault/StartupConfirmHost";
 import { installPinnedTabGuard, openHome } from "./lib/openHome";
 import { preloadHomeSettings } from "./components/dashboard/home/useHomeSettings";
-import { isPinnedTab } from "./lib/dashboardSessions";
+import { closeActiveTab } from "./lib/closeTab";
+import { lockAllVaultsAsked, runMenuAction } from "./lib/menuActions";
+import MenuDialogs from "./components/menu/MenuDialogs";
+import { useMenuReport } from "./hooks/useMenuReport";
 
 /**
  * Notification controllers — manage toast + update state and push to overlay window.
@@ -147,11 +149,13 @@ installStartupInputReporters();
 function App() {
   const [showQuickConnect, setShowQuickConnect] = useState(false);
   const [showSettings, setShowSettings] = useState<SettingsTab | false>(false);
-  const [showCredentials, setShowCredentials] = useState(false);
+  const [settingsVaultId, setSettingsVaultId] = useState<string | null>(null);
   const [showEntryDialog, setShowEntryDialog] = useState(false);
   const [newEntryRequest, setNewEntryRequest] = useState<ReturnType<typeof readNewEntryRequest>>({ folderId: null });
   const [showFolderDialog, setShowFolderDialog] = useState(false);
   const [showUnlockDialog, setShowUnlockDialog] = useState(false);
+  // Each request for the unlock form starts a fresh dialog, even while one is still showing (for example its Quick Unlock offer for the vault just opened).
+  const [unlockRequest, setUnlockRequest] = useState(0);
   const [showCloudRestore, setShowCloudRestore] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [showPasswordGenerator, setShowPasswordGenerator] = useState(false);
@@ -174,9 +178,16 @@ function App() {
   const [whatsNewVersion, setWhatsNewVersion] = useState<string | undefined>(undefined);
   const whatsNewChecked = useRef(false);
   const onboardingChecked = useRef(false);
-  const { showVaultHub, autoConnectInProgress } = useVaultStore();
+  const autoConnectInProgress = useVaultStore((s) => s.autoConnectInProgress);
   const startupPending = useStartupVaultStore((s) => s.pending);
   const startupOpening = useStartupVaultStore((s) => s.opening);
+  const nothingOpen = useVaultStore((s) => s.openVaults.length === 0);
+  const startupSettled = !startupPending && !startupOpening;
+
+  // With no vault open, the Vaults pane is where to open one: it comes forward once each time that happens.
+  useEffect(() => {
+    if (nothingOpen && startupSettled) useShellStore.getState().showVaults();
+  }, [nothingOpen, startupSettled]);
   const startupRan = useRef(false);
   const { isAuthenticated, isInitializing, authMode, handleAuthStateChanged } = useAuthStore();
   // Derive a stable key from profile tier/team status so the tier capabilities
@@ -188,6 +199,7 @@ function App() {
 
   // Initialize hooks
   useKeyboardShortcuts();
+  useMenuReport();
   useAppearance();
   useBackupStates();
 
@@ -444,7 +456,7 @@ function App() {
   // Native web views paint over HTML, so these overlays freeze them while open.
   const vaultMenuOpen = useShellStore((s) => s.menuOpen); // can spill past the vault panel over the sessions
   const anyOverlayOpen =
-    showQuickConnect || !!showSettings || showCredentials || showEntryDialog || showFolderDialog || showUnlockDialog || showCloudRestore || showAbout || showPasswordGenerator || showSshKeyGenerator || showImportDialog || showDeviceSetup || showCreateTeamVault || !!teamVaultToUnlock || !!editingEntryId || !!editingFolderId || !!pendingDeviceAuth || !!showVaultSettings || !!showExportDialog || showVaultImportDialog || !!feedbackType || showWhatsNew;
+    showQuickConnect || !!showSettings || showEntryDialog || showFolderDialog || showUnlockDialog || showCloudRestore || showAbout || showPasswordGenerator || showSshKeyGenerator || showImportDialog || showDeviceSetup || showCreateTeamVault || !!teamVaultToUnlock || !!editingEntryId || !!editingFolderId || !!pendingDeviceAuth || !!showVaultSettings || !!showExportDialog || showVaultImportDialog || !!feedbackType || showWhatsNew;
   useFreeze(anyOverlayOpen, "legacy", "App overlay flags");
   useFreeze(vaultMenuOpen, "sidebar", "vault menu");
 
@@ -483,10 +495,10 @@ function App() {
   useEffect(() => {
     const handleQuickConnect = () => setShowQuickConnect(true);
     const handleSettings = (e: Event) => {
-      const tab = (e as CustomEvent).detail?.tab ?? "general";
-      setShowSettings(tab);
+      const detail = (e as CustomEvent).detail;
+      setSettingsVaultId(typeof detail?.vaultId === "string" ? detail.vaultId : null);
+      setShowSettings(detail?.tab ?? "general");
     };
-    const handleCredentials = () => setShowCredentials(true);
     const handleNewEntry = (e: Event) => {
       setNewEntryRequest(readNewEntryRequest((e as CustomEvent).detail));
       setShowEntryDialog(true);
@@ -508,11 +520,7 @@ function App() {
       useSessionStore.getState().createLocalShell();
     };
     const handleCloseTab = () => {
-      const layoutState = useLayoutStore.getState();
-      const pane = findLeaf(layoutState.root, layoutState.focusedPaneId);
-      if (pane?.activeSessionId && !isPinnedTab(pane.activeSessionId)) {
-        useSessionStore.getState().closeSession(pane.activeSessionId);
-      }
+      closeActiveTab();
     };
     const handleNextTab = () => {
       const layoutState = useLayoutStore.getState();
@@ -558,10 +566,10 @@ function App() {
       }
     };
     const handleLockVault = () => {
-      useVaultStore.getState().lockVault();
-      useEntryStore.setState({ entries: [], folders: [] });
+      void lockAllVaultsAsked();
     };
     const handleUnlockVault = () => {
+      setUnlockRequest((n) => n + 1);
       setShowUnlockDialog(true);
     };
     const handleAbout = () => setShowAbout(true);
@@ -619,7 +627,6 @@ function App() {
     document.addEventListener(OPEN_FEEDBACK_EVENT, handleOpenFeedback);
     document.addEventListener("conduit:quick-connect", handleQuickConnect);
     document.addEventListener("conduit:settings", handleSettings);
-    document.addEventListener("conduit:credentials", handleCredentials);
     document.addEventListener("conduit:new-entry", handleNewEntry);
     document.addEventListener("conduit:new-folder", handleNewFolder);
     document.addEventListener("conduit:edit-entry", handleEditEntry);
@@ -731,18 +738,17 @@ function App() {
       const fp = filePath as string;
       if (!fp?.endsWith(".conduit")) return;
       console.log("[App] File association received while running:", fp);
-      useVaultStore.getState().setShowVaultHub(false);
       await openVaultFile(fp);
     });
 
     // Listen for native menu actions from Electron main process
     const unlistenMenu = window.electron.on("menu-action", (action: unknown) => {
       const a = action as string;
+      if (runMenuAction(a)) return;
       if (a === "new-vault") document.dispatchEvent(new CustomEvent("conduit:new-vault"));
       else if (a === "open-vault") document.dispatchEvent(new CustomEvent("conduit:open-vault"));
       else if (a === "new-entry") document.dispatchEvent(new CustomEvent("conduit:new-entry"));
       else if (a === "new-folder") document.dispatchEvent(new CustomEvent("conduit:new-folder"));
-      else if (a === "lock-vault") document.dispatchEvent(new CustomEvent("conduit:lock-vault"));
       else if (a === "settings") document.dispatchEvent(new CustomEvent("conduit:settings"));
       else if (a === "home") openHome();
       else if (a === "about") document.dispatchEvent(new CustomEvent("conduit:about"));
@@ -757,12 +763,6 @@ function App() {
       else if (a === "submit-feedback") setFeedbackType("feedback");
       else if (a === "check-for-updates") document.dispatchEvent(new CustomEvent("conduit:check-for-updates"));
       else if (a === "install-update") invoke("install_update").catch(console.error);
-      else if (a === "sign-out") useAuthStore.getState().signOut();
-      else if (a === "close-all-sessions") {
-        useSessionStore.getState().clearAll();
-        useLayoutStore.getState().resetLayout();
-        toast.info("All sessions closed");
-      }
       else if (a === "dev:test-toast") toast.success("Test toast notification", "Triggered from View menu");
     });
 
@@ -795,7 +795,6 @@ function App() {
       document.removeEventListener(OPEN_FEEDBACK_EVENT, handleOpenFeedback);
       document.removeEventListener("conduit:quick-connect", handleQuickConnect);
       document.removeEventListener("conduit:settings", handleSettings);
-      document.removeEventListener("conduit:credentials", handleCredentials);
       document.removeEventListener("conduit:new-entry", handleNewEntry);
       document.removeEventListener("conduit:new-folder", handleNewFolder);
       document.removeEventListener("conduit:edit-entry", handleEditEntry);
@@ -867,7 +866,7 @@ function App() {
       return (
         <FullScreenSpinner
           text={startupOpening.text}
-          onGoToHub={startupOpening.cancellable ? goToVaultHubFromStartup : undefined}
+          onSkip={startupOpening.cancellable ? skipStartupVault : undefined}
         />
       );
     }
@@ -882,12 +881,14 @@ function App() {
       return <FullScreenSpinner text="Loading..." />;
     }
 
-    // Dialogs that need no open vault: the Hub and the main layout both host them, so Settings, About and What's New open from either.
+    // Dialogs that need no open vault: Settings, About, What's New and feedback.
     const sharedDialogs = (
       <>
+        <MenuDialogs />
         {showSettings !== false && (
           <SettingsDialog
             initialTab={showSettings}
+            initialVaultId={settingsVaultId}
             onClose={() => setShowSettings(false)}
           />
         )}
@@ -917,69 +918,6 @@ function App() {
       </>
     );
 
-    // Vault Hub — full-screen landing page (stays until explicitly dismissed)
-    if (showVaultHub) {
-      return (
-        <div className="flex flex-col h-screen bg-editor text-ink">
-          <div data-cv-top-banners="" className="contents">
-            {authMode === 'cached' && <OfflineBanner />}
-          </div>
-          <VaultHub />
-          {/* Overlay dialogs that can appear on top of hub */}
-          {showUnlockDialog && (
-            <UnlockDialog
-              onSuccess={() => {
-                setShowUnlockDialog(false);
-                useVaultStore.getState().setShowVaultHub(false);
-                useEntryStore.getState().loadAll();
-              }}
-              onCancel={() => {
-                setShowUnlockDialog(false);
-              }}
-            />
-          )}
-          {showCloudRestore && (
-            <CloudRestoreDialog
-              onRestore={() => {
-                setShowCloudRestore(false);
-                useVaultStore.getState().setShowVaultHub(false);
-                useEntryStore.getState().loadAll();
-              }}
-              onCreateNew={() => {
-                setShowCloudRestore(false);
-                useVaultStore.getState().clearError();
-                setShowUnlockDialog(true);
-              }}
-            />
-          )}
-          {teamVaultToUnlock && (
-            <TeamVaultUnlock
-              teamVaultId={teamVaultToUnlock.id}
-              vaultName={teamVaultToUnlock.name}
-              onSuccess={() => {
-                setTeamVaultToUnlock(null);
-                useVaultStore.getState().setShowVaultHub(false);
-                useEntryStore.getState().loadAll();
-              }}
-              onCancel={() => setTeamVaultToUnlock(null)}
-            />
-          )}
-          {showDeviceSetup && (
-            <DeviceSetupDialog
-              onComplete={() => {
-                setShowDeviceSetup(false);
-                useTeamStore.getState().loadTeamVaults();
-              }}
-              onSkip={() => setShowDeviceSetup(false)}
-            />
-          )}
-          <StartUnlockDialog />
-          {sharedDialogs}
-          <SyncLayer />
-        </div>
-      );
-    }
-
     return (
       <div data-cv-app-shell="" className="flex flex-col h-screen bg-editor text-ink">
         <div data-cv-accent-line className="h-[2px] shrink-0 bg-accent" />
@@ -999,9 +937,6 @@ function App() {
         {sharedDialogs}
         {showQuickConnect && (
           <QuickConnect onClose={() => setShowQuickConnect(false)} />
-        )}
-        {showCredentials && (
-          <CredentialManager onClose={() => setShowCredentials(false)} />
         )}
         {showEntryDialog && (
           <EntryDialog
@@ -1034,9 +969,9 @@ function App() {
         )}
         {showUnlockDialog && (
           <UnlockDialog
+            key={unlockRequest}
             onSuccess={() => {
               setShowUnlockDialog(false);
-              useVaultStore.getState().setShowVaultHub(false);
               useEntryStore.getState().loadAll();
             }}
             onCancel={() => {
@@ -1048,7 +983,6 @@ function App() {
           <CloudRestoreDialog
             onRestore={() => {
               setShowCloudRestore(false);
-              useVaultStore.getState().setShowVaultHub(false);
               useEntryStore.getState().loadAll();
             }}
             onCreateNew={() => {
@@ -1139,6 +1073,7 @@ function App() {
         <TrustVaultDialog />
         <StartUnlockDialog />
         <NeedsYouNotices />
+        <TrustEndedNotices />
         <TrayShows />
 
         <SyncLayer />

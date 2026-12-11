@@ -49,7 +49,7 @@ vi.mock('../team-trust-ipc.js', async () => {
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
 const { readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
-const { registerVaultTrustHandlers, isVaultTrusted, VAULT_TRUST_CHANGED_EVENT } = await import('../vault-trust.js');
+const { registerVaultTrustHandlers, isVaultTrusted, VAULT_TRUST_CHANGED_EVENT, VAULT_TRUST_ENDED_EVENT } = await import('../vault-trust.js');
 const { teamTrust } = await import('../team-trust-ipc.js');
 registerSettingsHandlers();
 registerVaultTrustHandlers();
@@ -192,7 +192,13 @@ describe('a team vault', () => {
     teamRows.allowed = false;
     await teamTrust().refresh();
     expect(readSettings().trusted_vaults.map((r) => r.vaultId)).toEqual(['lin-1']);
-    expect(sent).toEqual([{ channel: VAULT_TRUST_CHANGED_EVENT, payload: [expect.objectContaining({ vaultId: 'lin-1' })] }]);
+    expect(sent).toEqual([
+      { channel: VAULT_TRUST_CHANGED_EVENT, payload: [expect.objectContaining({ vaultId: 'lin-1' })] },
+      {
+        channel: VAULT_TRUST_ENDED_EVENT,
+        payload: { cause: 'lost-rights', vaults: [{ vaultId: 'tv-1', kind: 'team', path: null }, { vaultId: 'tv-2', kind: 'team', path: null }] },
+      },
+    ]);
     sent.length = 0;
     await teamTrust().refresh();
     expect(sent).toEqual([]);

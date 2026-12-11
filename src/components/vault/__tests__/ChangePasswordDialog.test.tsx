@@ -3,6 +3,7 @@ import { render, screen, fireEvent, cleanup, act } from "@testing-library/react"
 import ChangePasswordDialog from "../ChangePasswordDialog";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { toast } from "../../common/Toast";
 import type { SyncStateResponse } from "../../../types/sync";
 
 vi.mock("../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -87,6 +88,23 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
     fill("old-password-1", "new-password-1");
     await submit();
     expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "L", eraseRecentlyDeleted: false }));
+  });
+});
+
+describe("ChangePasswordDialog: names its vault", () => {
+  it("says the master password of the vault it changed, by that vault's name", async () => {
+    useVaultStore.setState({
+      openVaults: [
+        { id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", displayName: "Lab", unlocked: true, lockedReason: null },
+        { id: "M", kind: "personal", name: null, teamId: null, path: "/cloud/Home.conduit", displayName: "Home", unlocked: true, lockedReason: null },
+      ],
+      activeVaultId: "L",
+    });
+    render(<ChangePasswordDialog vaultId="M" onClose={vi.fn()} />);
+    fill("old-password-1", "new-password-1");
+    await submit();
+    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "M" }));
+    expect(toast.success).toHaveBeenCalledWith("Master password of Home changed");
   });
 });
 

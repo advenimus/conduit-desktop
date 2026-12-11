@@ -1,7 +1,7 @@
 import {
   KeyboardIcon, PaletteIcon, RobotIcon, FloppyIcon, UsersIcon, UserIcon,
   TerminalIcon, DesktopIcon, EyeIcon, GlobeIcon,
-  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon,
+  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon, LockIcon,
 } from "../../lib/icons";
 import { NavList, type NavEntry } from "../ui";
 import type { SettingsTab } from "./SettingsHelpers";
@@ -9,7 +9,21 @@ import type { SettingsTab } from "./SettingsHelpers";
 export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
   { id: "general", icon: KeyboardIcon, label: "General" },
   { id: "appearance", icon: PaletteIcon, label: "Appearance" },
-  { id: "security", icon: FingerprintIcon, label: "Security" },
+  { id: "ai/agent", icon: RobotIcon, label: "Chats and agents" },
+  { id: "ai/activity", icon: HistoryIcon, label: "Agent activity" },
+  {
+    kind: "group",
+    id: "vaults-group",
+    icon: LockIcon,
+    label: "Vaults",
+    defaultExpanded: true,
+    children: [
+      { id: "vaults", icon: LockIcon, label: "All vaults" },
+      { id: "security", icon: FingerprintIcon, label: "Security" },
+      { id: "backup", icon: FloppyIcon, label: "Backup" },
+      { id: "sync", icon: CloudSyncIcon, label: "Sync" },
+    ],
+  },
   {
     kind: "group",
     id: "sessions",
@@ -23,10 +37,6 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
       { id: "sessions/web", icon: GlobeIcon, label: "Web" },
     ],
   },
-  { id: "ai/agent", icon: RobotIcon, label: "AI" },
-  { id: "ai/activity", icon: HistoryIcon, label: "Agent activity" },
-  { id: "backup", icon: FloppyIcon, label: "Backup" },
-  { id: "sync", icon: CloudSyncIcon, label: "Sync" },
   { id: "remotes", icon: DeviceMobileIcon, label: "Phone" },
   { id: "team", icon: UsersIcon, label: "Team" },
   { id: "account", icon: UserIcon, label: "Account" },

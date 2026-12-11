@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { dashboardApi } from "../../../lib/dashboardApi";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { isUnreportedId } from "../../../stores/open-vault-list";
 import {
   AI_ACTIVITY_POLL_MS,
   HOME_AI_ACTIVITY_LIMIT,
@@ -13,10 +14,15 @@ import { useSessionIdsKey } from "./useDebounced";
 
 const SESSION_CHANGE_DEBOUNCE_MS = 750;
 
+/** A recent connection with the open vault its entry is in. */
+export interface VaultRecentConnection extends RecentConnection {
+  readonly vaultId: string;
+}
+
 interface HomeFeedsState {
   /** null hides the card: no log, a failed load, or nothing loaded yet. */
   readonly aiActivity: readonly AiActivityItem[] | null;
-  readonly recent: readonly RecentConnection[] | null;
+  readonly recent: readonly VaultRecentConnection[] | null;
   /** Bumped by Clear connection history and by every vault unlock or switch. */
   readonly historyVersion: number;
 }
@@ -30,9 +36,14 @@ let aiWatchers = 0;
 let aiTimer: ReturnType<typeof setInterval> | null = null;
 let aiLoading: Promise<void> | null = null;
 
+/** Any unlocked vault: the activity log covers every vault, and the call only needs one to be open. */
+function anyUnlockedVault(): string | undefined {
+  return useVaultStore.getState().openVaults.find((v) => v.unlocked && !isUnreportedId(v.id))?.id;
+}
+
 function loadAiActivity(): Promise<void> {
   aiLoading ??= dashboardApi
-    .aiActivity({ limit: HOME_AI_ACTIVITY_LIMIT })
+    .aiActivity({ limit: HOME_AI_ACTIVITY_LIMIT }, anyUnlockedVault())
     .then(
       (res) => useHomeFeeds.setState({ aiActivity: res.logFound ? res.items : null }),
       (err: unknown) => {
@@ -75,16 +86,31 @@ export function useAiActivityFeed(active: boolean): readonly AiActivityItem[] | 
   return useHomeFeeds((s) => s.aiActivity);
 }
 
-// ---------- Recently connected: one load per change of the session ids or the history version ----------
+// ---------- Recently connected: every unlocked vault's history, newest first ----------
 
 let recentKey: string | null = null;
+
+function unlockedVaultIds(): string[] {
+  return useVaultStore.getState().openVaults.filter((v) => v.unlocked && !isUnreportedId(v.id)).map((v) => v.id);
+}
+
+/** Every vault's rows, merged by time and cut to the Home limit. */
+export function mergeRecent(perVault: readonly (readonly VaultRecentConnection[])[], limit: number): VaultRecentConnection[] {
+  return perVault
+    .flat()
+    .sort((a, b) => (a.lastStartedAt < b.lastStartedAt ? 1 : a.lastStartedAt > b.lastStartedAt ? -1 : 0))
+    .slice(0, limit);
+}
 
 function requestRecent(key: string): void {
   if (key === recentKey) return;
   recentKey = key;
-  dashboardApi.historyRecent({ limit: HOME_RECENT_LIMIT }).then(
-    (rows) => {
-      if (recentKey === key) useHomeFeeds.setState({ recent: rows });
+  const ids = unlockedVaultIds();
+  Promise.all(
+    ids.map((vaultId) => dashboardApi.historyRecent({ limit: HOME_RECENT_LIMIT }, vaultId).then((rows) => rows.map((r) => ({ ...r, vaultId })))),
+  ).then(
+    (perVault) => {
+      if (recentKey === key) useHomeFeeds.setState({ recent: mergeRecent(perVault, HOME_RECENT_LIMIT) });
     },
     (err: unknown) => {
       console.warn("[home] connection_history_recent failed:", err);
@@ -95,13 +121,14 @@ function requestRecent(key: string): void {
   );
 }
 
-/** Loads when an active Home view sees new session ids (750 ms debounce) or a new history version. */
-export function useRecentConnectionsFeed(active: boolean): readonly RecentConnection[] | null {
+/** Loads when an active Home view sees new session ids (750 ms debounce), another set of open vaults, or a new history version. */
+export function useRecentConnectionsFeed(active: boolean): readonly VaultRecentConnection[] | null {
   const sessionsKey = useSessionIdsKey(SESSION_CHANGE_DEBOUNCE_MS);
   const version = useHomeFeeds((s) => s.historyVersion);
+  const vaultsKey = useVaultStore((s) => s.openVaults.filter((v) => v.unlocked).map((v) => v.id).join(","));
   useEffect(() => {
-    if (active) requestRecent(`${version}\n${sessionsKey}`);
-  }, [active, version, sessionsKey]);
+    if (active) requestRecent(`${version}\n${vaultsKey}\n${sessionsKey}`);
+  }, [active, version, vaultsKey, sessionsKey]);
   return useHomeFeeds((s) => s.recent);
 }
 
@@ -116,10 +143,8 @@ export function resetHomeFeeds(): void {
   useHomeFeeds.setState({ aiActivity: null, recent: null, historyVersion: 0 });
 }
 
-// Another vault, or the same one after a lock, has other history: drop the rows, and load again
-// once a vault is open (a locked vault answers with no rows).
+// A vault opened or locked: its history joins or leaves; with none open the rows go.
 useVaultStore.subscribe((state, prev) => {
-  if (state.isUnlocked === prev.isUnlocked && state.currentVaultPath === prev.currentVaultPath && state.teamVaultId === prev.teamVaultId) return;
-  if (!state.isUnlocked) useHomeFeeds.setState({ recent: null });
-  else useHomeFeeds.setState((s) => ({ recent: null, historyVersion: s.historyVersion + 1 }));
+  if (state.openVaults === prev.openVaults) return;
+  if (!state.openVaults.some((v) => v.unlocked)) useHomeFeeds.setState({ recent: null });
 });

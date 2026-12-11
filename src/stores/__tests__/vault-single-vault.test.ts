@@ -22,7 +22,6 @@ beforeEach(() => {
     vaultType: "personal",
     teamVaultId: null,
     lockedReason: null,
-    showVaultHub: false,
     currentVaultPath: "/vaults/mine.conduit",
   });
 });
@@ -30,24 +29,24 @@ beforeEach(() => {
 const tabIds = () => useSessionStore.getState().sessions.map((s) => s.id);
 
 describe("lock in the vault store", () => {
-  it("Lock asks the main process to lock, closes the tabs and goes to the hub", async () => {
+  it("Lock asks the main process to lock, closes the tabs and shows locked", async () => {
     await useVaultStore.getState().lockVault();
     expect(channels()).toEqual(["vault_lock"]);
     expect(tabIds()).not.toContain(SHELL.id);
-    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, lockedReason: null, showVaultHub: true });
+    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, lockedReason: null });
   });
 
   it("a soft lock keeps the tabs open and records why", () => {
     useVaultStore.getState().setSoftLocked("open_elsewhere");
     expect(tabIds()).toEqual([SHELL.id]);
-    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, lockedReason: "open_elsewhere", showVaultHub: false });
+    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, lockedReason: "open_elsewhere" });
     expect(channels()).toEqual([]);
   });
 
-  it("a lock the main process made (idle, screen lock, window close) clears the reason and shows the hub", () => {
+  it("a lock the main process made (idle, screen lock, window close) clears the reason and shows locked", () => {
     useVaultStore.setState({ lockedReason: "open_elsewhere" });
     useVaultStore.getState().setLocked();
-    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, lockedReason: null, showVaultHub: true });
+    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, lockedReason: null });
   });
 });
 
@@ -60,12 +59,12 @@ describe("several vaults open (replaces: the store holds one vault)", () => {
     expect(useVaultStore.getState()).toMatchObject({ isUnlocked: true, vaultType: "team", teamVaultId: "tv-1" });
   });
 
-  it("closing the team vault asks the main process what is still open; with nothing open, the hub shows", async () => {
+  it("closing the team vault asks the main process what is still open; with nothing open, nothing is unlocked", async () => {
     useVaultStore.setState({ vaultType: "team", teamVaultId: "tv-1" });
     invoke.mockImplementation(async (ch) => (ch === "open_vaults_list" ? { vaults: [], activeId: null } : null));
     await useVaultStore.getState().closeTeamVault();
     expect(channels()).toEqual(["team_vault_close", "open_vaults_list"]);
-    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, vaultType: "personal", teamVaultId: null, showVaultHub: true });
+    expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, vaultType: "personal", teamVaultId: null });
   });
 
   it("one unlocked flag covers whichever vault is open: a system lock with a team vault open keeps the team type", () => {

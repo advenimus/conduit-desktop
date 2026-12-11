@@ -1,8 +1,6 @@
 import { useEffect } from "react";
 import { invoke, listenSync } from "../../lib/electron";
-import { showChat, showNewChat } from "../../lib/showChat";
-import { useChatListStore } from "../../stores/chatListStore";
-import { useShellStore } from "../../stores/shellStore";
+import { showChat, showNeedsYou, showNewChat } from "../../lib/showChat";
 
 export const TRAY_SHOW_EVENT = "tray:show";
 
@@ -11,10 +9,7 @@ type WindowShows = { kind: "chat"; chatId: string } | { kind: "needs_you" } | { 
 function apply(shows: WindowShows | null): void {
   if (shows?.kind === "chat") showChat(shows.chatId);
   else if (shows?.kind === "new_chat") showNewChat();
-  else if (shows?.kind === "needs_you") {
-    useShellStore.getState().showChats();
-    useChatListStore.getState().setView("needs_you");
-  }
+  else if (shows?.kind === "needs_you") showNeedsYou();
 }
 
 function take(): void {

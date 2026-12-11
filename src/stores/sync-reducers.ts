@@ -119,7 +119,7 @@ function normalizePath(p: string): string {
   return p.replace(/\\/g, "/").toLowerCase();
 }
 
-/** VaultHub: does this recent-vault path have changes that exist only on this device? */
+/** Vaults pane: does this recent-vault path have changes that exist only on this device? */
 export function isPendingPath(state: SyncStateResponse | null, vaultPath: string): boolean {
   if (state === null) return false;
   const target = normalizePath(vaultPath);

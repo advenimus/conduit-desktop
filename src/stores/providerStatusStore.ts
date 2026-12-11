@@ -34,7 +34,7 @@ export const useProviderStatusStore = create<ProviderStatusState>((set) => ({
     if (running !== null && running.provider === reads) return running.done;
     const asked = ++checkNumber;
     set({ checking: true });
-    const done = (async () => {
+    const done: Promise<void> = (async () => {
       try {
         const statuses = await invoke<Statuses>("provider_status", reads ? { signIn: false, signInFor: ENGINE_OF[reads] } : { signIn: false });
         if (asked === checkNumber) set({ statuses });
@@ -42,9 +42,10 @@ export const useProviderStatusStore = create<ProviderStatusState>((set) => ({
         console.warn("[chat] could not check the provider programs", err);
       } finally {
         if (asked === checkNumber) set({ checking: false });
-        if (running?.done === done) running = null;
       }
-    })();
+    })().finally(() => {
+      if (running?.done === done) running = null;
+    });
     running = { provider: reads, done };
     return done;
   },

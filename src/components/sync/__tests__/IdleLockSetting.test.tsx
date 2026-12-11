@@ -4,7 +4,7 @@ import IdleLockSetting, { idleLockOptions, normalizeIdleMinutes } from "../IdleL
 
 afterEach(() => cleanup());
 
-const menu = () => screen.getByRole("combobox", { name: "Lock the vault when idle" }) as HTMLSelectElement;
+const menu = () => screen.getByRole("combobox", { name: "Lock vaults when idle" }) as HTMLSelectElement;
 
 describe("IdleLockSetting", () => {
   it("shows a stored value the menu does not list as Custom, the way the main process honors it", () => {

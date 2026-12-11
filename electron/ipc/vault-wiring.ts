@@ -19,6 +19,7 @@ import { softLockVault } from './vault-lock-flow.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { readSettings, updateLastVaultContext, updateRecentVaults } from './settings.js';
 import { personalVaultOf, type PersonalTarget } from './personal-target.js';
+import { vaultBackupSetting } from './local-backup-store.js';
 
 const WATCHER_RELOAD_DEBOUNCE_MS = 1000;
 const WRITE_LOCK_RELEASE_MS = 500;
@@ -89,17 +90,18 @@ function ensureVaultId(vault: ConduitVault): void {
   }
 }
 
+/** The vault's own local backup setting: another vault's choice never turns it on or off. */
 function configureLocalBackup(state: AppState, target: PersonalTarget, masterPassword: string, snapshot: SnapshotWriter | undefined): void {
   try {
-    const settings = readSettings();
-    if (settings.local_backup_enabled && settings.local_backup_path) {
+    const backup = vaultBackupSetting(target);
+    if (backup.enabled && backup.path) {
       state.backupSlotOf(target.vault).localBackup.configure({
         masterPassword,
         vaultId: target.vault.getVaultId(),
         vaultPath: target.path,
         enabled: true,
-        backupPath: settings.local_backup_path,
-        retentionDays: settings.local_backup_retention_days,
+        backupPath: backup.path,
+        retentionDays: backup.retention_days,
         snapshot,
       });
     }

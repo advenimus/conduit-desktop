@@ -30,9 +30,10 @@ vi.mock("../../../stores/tierStore", () => ({ useTierStore: (select: (s: unknown
 vi.mock("../../sync/SyncDevicesList", () => ({ default: () => <div>devices</div> }));
 vi.mock("../../sync/SyncNoticeList", () => ({ default: () => null }));
 
-vi.mock("../../vault-panel/useFrontVaultName", () => ({ useFrontVaultName: () => "Northwind Infrastructure" }));
-
 import SyncTab from "../tabs/SyncTab";
+import type { SettingsVault } from "../vaults/settingsVault";
+
+const NORTHWIND: SettingsVault = { id: "L-north", kind: "personal", name: "Northwind Infrastructure", path: "/v/Northwind.conduit", unlocked: true };
 
 function syncState(killSwitch: boolean) {
   return {
@@ -54,7 +55,7 @@ beforeEach(() => {
 
 describe("Settings > Sync hooks (B4, B7, B36, B37)", () => {
   it("names its sections with h3 and exposes status, detail and plan through their hooks", () => {
-    render(<div data-cv-settings=""><SyncTab /></div>);
+    render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
     expect([...root().querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Multi-device sync", "Vault: Northwind Infrastructure", "Devices"]);
 
     const status = cv.pickOne(root(), S.syncStatus);
@@ -66,8 +67,15 @@ describe("Settings > Sync hooks (B4, B7, B36, B37)", () => {
     expect(cv.pickAll(root(), S.syncPaused)).toHaveLength(0);
   });
 
+  it("a team vault, or no vault, gets only the plan section", () => {
+    const { rerender } = render(<div data-cv-settings=""><SyncTab vault={{ ...NORTHWIND, kind: "team", path: null }} /></div>);
+    expect([...root().querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Multi-device sync"]);
+    rerender(<div data-cv-settings=""><SyncTab vault={null} /></div>);
+    expect([...root().querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Multi-device sync"]);
+  });
+
   it("keeps the button texts the flows click", () => {
-    render(<div data-cv-settings=""><SyncTab /></div>);
+    render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
     expect(screen.getByRole("button", { name: "Sync now" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review changes (2)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Recently deleted" })).toBeInTheDocument();
@@ -76,7 +84,7 @@ describe("Settings > Sync hooks (B4, B7, B36, B37)", () => {
 
   it("marks the paused note while the kill switch is on", () => {
     sync.state = syncState(true);
-    render(<div data-cv-settings=""><SyncTab /></div>);
+    render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
     const paused = cv.pickAll(root(), S.syncPaused);
     expect(paused.map((p) => p.textContent)).toEqual(["Conduit paused syncing for now. Your changes are saved on this device."]);
     expect(paused[0].className).toContain("text-warning");

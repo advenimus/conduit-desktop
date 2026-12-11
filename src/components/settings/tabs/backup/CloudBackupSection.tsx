@@ -43,12 +43,14 @@ function NoticeLine({ notice }: { notice: CloudBackupNotice }) {
 }
 
 interface CloudBackupSectionProps {
+  /** The vault picked at the top of Settings > Vaults. */
+  vaultId: string;
   allowed: boolean;
   onOpenManager: () => void;
 }
 
 /** Settings > Backup > Cloud Backup (signed in): the toggle, Back Up Now, delete and the history. */
-export function CloudBackupSection({ allowed, onOpenManager }: CloudBackupSectionProps) {
+export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBackupSectionProps) {
   const { cloudSyncState, enableCloudSync, disableCloudSync, syncNow, deleteCloudVault } = useVaultStore();
   const [syncing, setSyncing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -57,8 +59,8 @@ export function CloudBackupSection({ allowed, onOpenManager }: CloudBackupSectio
     if (!allowed) return;
     setSyncing(true);
     try {
-      if (cloudSyncState?.enabled) await disableCloudSync();
-      else await enableCloudSync();
+      if (cloudSyncState?.enabled) await disableCloudSync(vaultId);
+      else await enableCloudSync(vaultId);
     } catch (err) {
       console.error("[backup] Failed to toggle cloud backup:", err);
       toast.error("Could not change cloud backup", errorText(err, "Try again."));
@@ -70,7 +72,7 @@ export function CloudBackupSection({ allowed, onOpenManager }: CloudBackupSectio
   const backUpNow = async () => {
     setSyncing(true);
     try {
-      await syncNow();
+      await syncNow(vaultId);
     } catch (err) {
       toast.error("Cloud backup failed", errorText(err, "Try again."));
     } finally {
@@ -80,8 +82,8 @@ export function CloudBackupSection({ allowed, onOpenManager }: CloudBackupSectio
 
   const deleteBackup = async () => {
     try {
-      await deleteCloudVault();
-      await disableCloudSync();
+      await deleteCloudVault(vaultId);
+      await disableCloudSync(vaultId);
     } catch (err) {
       console.error("[backup] Failed to delete cloud backup:", err);
       toast.error("Could not delete the cloud backup", errorText(err, "Try again."));

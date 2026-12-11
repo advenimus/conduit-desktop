@@ -33,6 +33,13 @@ import type { TrustPolicy } from './trusted-stay-open.js';
 import { teamTrust } from './team-trust-ipc.js';
 
 export const VAULT_TRUST_CHANGED_EVENT = 'vault-trust:changed';
+/** Trust ended by itself: the window shows one notice per vault, with the cause. */
+export const VAULT_TRUST_ENDED_EVENT = 'vault-trust:ended';
+
+export interface TrustEndedNotice {
+  readonly cause: TrustEndCause;
+  readonly vaults: readonly Pick<TrustRecord, 'vaultId' | 'kind' | 'path'>[];
+}
 export const TEAM_TRUST_UNCHECKED_MESSAGE = "Conduit couldn't check your team's agent trust setting. Check your connection and try again.";
 
 const LOG = '[trust]';
@@ -124,11 +131,22 @@ function windowShown(state: AppState): boolean {
   return win !== null && !win.isDestroyed() && win.isVisible();
 }
 
-/** Clears the ended records' trust everywhere: the window is told, and with the window closed each vault locks. */
-async function afterEnded(state: AppState, ended: readonly TrustRecord[], cause: TrustEndCause): Promise<void> {
+function tellEnded(state: AppState, ended: readonly TrustRecord[], cause: TrustEndCause): void {
+  const win = state.getMainWindow();
+  if (!win || win.isDestroyed()) return;
+  const notice: TrustEndedNotice = { cause, vaults: ended.map((r) => ({ vaultId: r.vaultId, kind: r.kind, path: r.path })) };
+  win.webContents.send(VAULT_TRUST_ENDED_EVENT, notice);
+}
+
+/**
+ * Clears the ended records' trust everywhere: the window is told (with a notice per vault when trust
+ * ended by itself, not on a sign-out the user chose), and with the window closed each vault locks.
+ */
+async function afterEnded(state: AppState, ended: readonly TrustRecord[], cause: TrustEndCause, notify = true): Promise<void> {
   if (ended.length === 0) return;
   console.info(`${LOG} trust ended`, { cause, vaults: ended.length });
   announce(state);
+  if (notify) tellEnded(state, ended, cause);
   if (windowShown(state)) return;
   for (const r of ended) {
     try {
@@ -140,9 +158,9 @@ async function afterEnded(state: AppState, ended: readonly TrustRecord[], cause:
   }
 }
 
-/** Ends trust of every vault on this computer (sign-out). */
+/** Ends trust of every vault on this computer (a sign-out the user chose, so no notice). */
 export async function endAllTrust(state: AppState, cause: TrustEndCause): Promise<void> {
-  await afterEnded(state, endTrust(store, () => true), cause);
+  await afterEnded(state, endTrust(store, () => true), cause, false);
 }
 
 /** Ends trust of the vault a signal names: by its id, or the personal vault trusted at its file. */

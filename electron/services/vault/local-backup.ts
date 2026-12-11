@@ -38,6 +38,16 @@ function fileVaultId(vaultId: string): string {
   return vaultId.replace(/[^A-Za-z0-9-]/g, '_').slice(0, MAX_FILE_VAULT_ID_LENGTH);
 }
 
+/** Whether `folder` already holds backups named for this vault id (the unnamed ones of older builds do not count). */
+export function folderHasBackupsOf(folder: string, vaultId: string): boolean {
+  const prefix = `${VAULT_PREFIX}${fileVaultId(vaultId)}-`;
+  try {
+    return fs.readdirSync(folder).some((name) => name.startsWith(prefix) && name.endsWith(ENC_EXT));
+  } catch {
+    return false;
+  }
+}
+
 export type LocalBackupStatus = 'idle' | 'backing-up' | 'backed-up' | 'error' | 'disabled';
 
 export interface LocalBackupState {

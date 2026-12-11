@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useSyncStore } from "../../../stores/syncStore";
-import { useVaultStore } from "../../../stores/vaultStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { activeStatus } from "../../../stores/sync-reducers";
@@ -10,7 +9,7 @@ import SyncDevicesList from "../../sync/SyncDevicesList";
 import SyncNoticeList from "../../sync/SyncNoticeList";
 import { Button, Card, SectionHeader } from "../../ui";
 import { HINT } from "../settings-styles";
-import { useFrontVaultName } from "../../vault-panel/useFrontVaultName";
+import type { SettingsVault } from "../vaults/settingsVault";
 import { deviceCapText, deviceLimitText, ownerLineText, releaseAfterText, statusDetail, statusLabel } from "../../sync/sync-copy";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -92,9 +91,13 @@ function OwnerBlock() {
   );
 }
 
-/** Settings > Sync: plan limit, status, devices and review tools. Sync itself has no on/off switch. */
-export default function SyncTab() {
-  const vaultType = useVaultStore((s) => s.vaultType);
+/**
+ * Settings > Vaults > Sync: plan limit, then status, devices and review tools of the vault picked at
+ * the top (the picker brings it to front, and the sync store follows the front vault). Sync itself
+ * has no on/off switch.
+ */
+export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
+  const vaultType = vault?.kind ?? null;
   const stateLimit = useSyncStore((s) => s.state?.deviceLimit ?? null);
   const tierLimit = useTierStore((s) => s.maxOpenDevices);
   const engineRunning = useSyncStore((s) => activeStatus(s.state) !== null);
@@ -102,7 +105,6 @@ export default function SyncTab() {
   const stateCap = useSyncStore((s) => s.state?.deviceCap ?? null);
   const tierCap = useTierStore((s) => s.accountMaxActiveDevices);
   const capText = deviceCapText(stateCap ?? tierCap);
-  const vaultName = useFrontVaultName();
 
   useEffect(() => {
     void useSyncStore.getState().refresh();
@@ -122,7 +124,7 @@ export default function SyncTab() {
         {killSwitch && <p data-cv-sync-paused="" className="mt-2 text-meta text-warning">Conduit paused syncing for now. Your changes are saved on this device.</p>}
       </Section>
       {vaultType === "personal" && (
-        <Section title={vaultName ? `Vault: ${vaultName}` : "This vault"}>
+        <Section title={`Vault: ${vault?.name ?? ""}`}>
           <OwnerBlock />
           <StatusBlock />
         </Section>

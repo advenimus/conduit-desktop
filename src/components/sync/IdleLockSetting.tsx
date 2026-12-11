@@ -30,7 +30,7 @@ interface IdleLockSettingProps {
   onChange: (minutes: number) => void;
 }
 
-/** "Lock the vault when idle" (off by default); saved with the Settings dialog. */
+/** "Lock vaults when idle" (off by default), for every vault on this computer; saved with the Settings dialog. */
 export default function IdleLockSetting({ minutes, onChange }: IdleLockSettingProps) {
   const value = normalizeIdleMinutes(minutes);
   return (
@@ -38,12 +38,12 @@ export default function IdleLockSetting({ minutes, onChange }: IdleLockSettingPr
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <IconSlot icon="clock" size={20} className={cx("shrink-0", value > 0 ? "text-link" : "text-ink-faint")} />
         <div className="min-w-0">
-          <p className="text-body font-semibold text-ink">Lock the vault when idle</p>
-          <p className={`mt-0.5 ${HINT}`}>Locks when this computer is idle or its screen locks. Open connections close.</p>
+          <p className="text-body font-semibold text-ink">Lock vaults when idle</p>
+          <p className={`mt-0.5 ${HINT}`}>Locks every vault that is not trusted when this computer is idle or its screen locks. Their open connections close. Trusted vaults stay open.</p>
         </div>
       </div>
       <div className="w-40 shrink-0">
-        <Select value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Lock the vault when idle">
+        <Select value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Lock vaults when idle">
           {idleLockOptions(value).map((o) => (
             <option key={o.minutes} value={o.minutes}>{o.label}</option>
           ))}

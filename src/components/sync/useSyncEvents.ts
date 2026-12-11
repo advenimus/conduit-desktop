@@ -44,7 +44,8 @@ function onDisplaced(ev: DisplacedEvent): void {
   useEntryStore.getState().clearSelection();
   useEntryStore.setState({ entries: [], folders: [] });
   if (ev.reason === "yielded") {
-    toast.info("Vault locked on this device.", `It stays open on ${deviceNameOr(ev.byDeviceName)}.`);
+    const name = ev.fileName?.replace(/\.conduit$/, "") || "The vault";
+    toast.info(`${name} locked on this device.`, `It stays open on ${deviceNameOr(ev.byDeviceName)}.`);
     return;
   }
   useSyncStore.getState().setDisplaced(ev);

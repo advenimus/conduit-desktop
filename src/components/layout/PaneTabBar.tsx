@@ -16,6 +16,7 @@ import { useSessionStore, type Session, type SessionType } from "../../stores/se
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
 import { useEntryStore } from "../../stores/entryStore";
 import { useShellStore, selectLeftPane } from "../../stores/shellStore";
+import WaitingCount, { useWaitingCount } from "../chat-list/WaitingCount";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { invoke } from "../../lib/electron";
@@ -458,9 +459,18 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
 /** With no side pane on the left, the top-left tab strip brings the chat list back. */
 function ShowChatsButton() {
   const toggleChats = useShellStore((s) => s.toggleChats);
+  const waiting = useWaitingCount();
   return (
     <div className="cv-tabstrip-slot">
-      <IconButton icon="list" label="Show chats" data-cv-show-chats="" className="mx-1" onClick={toggleChats} />
+      <span className="relative mx-1 inline-flex">
+        <IconButton
+          icon="list"
+          label={waiting > 0 ? `Show chats (${waiting} waiting for you)` : "Show chats"}
+          data-cv-show-chats=""
+          onClick={toggleChats}
+        />
+        <WaitingCount className="pointer-events-none absolute -right-1.5 -top-1" />
+      </span>
     </div>
   );
 }

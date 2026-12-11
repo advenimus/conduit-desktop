@@ -5,14 +5,14 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("../../../lib/electron", () => ({ invoke, listen: vi.fn(async () => () => undefined), listenSync: vi.fn(() => () => undefined) }));
 
 import LockVaultWarning from "../LockVaultWarning";
-import { confirmVaultLock } from "../../../stores/lockWarningStore";
+import { confirmLockAll, confirmVaultLock } from "../../../stores/lockWarningStore";
 import { useChatListStore } from "../../../stores/chatListStore";
 
 const chat = (chatId: string, title: string) => ({ chatId, provider: "claude", title, createdAt: 0, updatedAt: 0, pinned: false, archived: false, live: true, running: true, paused: false });
 
-function answers(using: { chatId: string; sessions: string[] }[]) {
-  invoke.mockImplementation(async (channel: string) => {
-    if (channel === "vault_lock_chats_in_use") return { chats: using };
+function answers(using: { chatId: string; sessions: string[] }[] | Record<string, { chatId: string; sessions: string[] }[]>) {
+  invoke.mockImplementation(async (channel: string, args?: { vaultId?: string }) => {
+    if (channel === "vault_lock_chats_in_use") return { chats: Array.isArray(using) ? using : using[args?.vaultId ?? ""] ?? [] };
     if (channel === "chat_list") return { chats: [chat("patch", "Patch Harbor domain controller"), chat("audit", "Audit admin accounts")] };
     if (channel === "open_vaults_list") return { vaults: [], activeId: null };
     return undefined;
@@ -66,5 +66,62 @@ describe("locking a vault that chats are using", () => {
     expect(text).toContain("If you lock it, the chats pause. They can carry on after you unlock the vault again.");
     fireEvent.click(screen.getByRole("button", { name: "Lock and pause 2 chats" }));
     expect(await done).toBe(true);
+  });
+});
+
+describe("locking every open vault at once", () => {
+  it("goes ahead at once when no chat uses any of them", async () => {
+    answers([]);
+    render(<LockVaultWarning />);
+    let ok = false;
+    await act(async () => void (ok = await confirmLockAll(["lin-work", "lin-home"])));
+    expect(invoke).toHaveBeenCalledWith("vault_lock_chats_in_use", { vaultId: "lin-work" });
+    expect(invoke).toHaveBeenCalledWith("vault_lock_chats_in_use", { vaultId: "lin-home" });
+    expect(ok).toBe(true);
+    expect(dialog()).toBeNull();
+  });
+
+  it("asks once, naming each chat once with its sessions from every vault, and Cancel locks nothing", async () => {
+    answers({
+      "lin-work": [{ chatId: "patch", sessions: ["hd-dc01"] }],
+      "lin-home": [{ chatId: "patch", sessions: ["nas-01", "hd-dc01"] }, { chatId: "audit", sessions: [] }],
+    });
+    render(<LockVaultWarning />);
+    let done: Promise<boolean> = Promise.resolve(true);
+    act(() => void (done = confirmLockAll(["lin-work", "lin-home"])));
+    await waitFor(() => expect(dialog()).not.toBeNull());
+    const text = dialog()!.textContent ?? "";
+    expect(text).toContain("Lock all vaults?");
+    expect(text).toContain("2 chats are using your vaults right now.");
+    expect(text.match(/Patch Harbor domain controller/g)).toHaveLength(1);
+    expect(text).toContain("2 sessions open: hd-dc01, nas-01");
+    expect(text).toContain("Audit admin accounts");
+    expect(text).toContain("If you lock them, those sessions close and the chats pause. They can carry on after you unlock the vaults again.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await done).toBe(false);
+  });
+
+  it("goes ahead, pausing the chats, when the user says so", async () => {
+    answers({ "lin-work": [{ chatId: "patch", sessions: [] }] });
+    render(<LockVaultWarning />);
+    let done: Promise<boolean> = Promise.resolve(false);
+    act(() => void (done = confirmLockAll(["lin-work", "lin-home"])));
+    await waitFor(() => expect(dialog()).not.toBeNull());
+    expect(dialog()!.textContent).toContain("1 chat is using your vaults right now.");
+    fireEvent.click(screen.getByRole("button", { name: "Lock and pause 1 chat" }));
+    expect(await done).toBe(true);
+  });
+
+  it("never holds a lock back when a vault cannot say which chats use it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "vault_lock_chats_in_use") throw new Error("gone");
+      return undefined;
+    });
+    render(<LockVaultWarning />);
+    let ok = false;
+    await act(async () => void (ok = await confirmLockAll(["lin-work"])));
+    expect(ok).toBe(true);
+    warn.mockRestore();
   });
 });

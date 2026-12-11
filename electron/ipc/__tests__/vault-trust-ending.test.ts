@@ -107,6 +107,14 @@ afterEach(() => {
   fs.rmSync(dataDir.current, { recursive: true, force: true });
 });
 
+/** The notice that both personal vaults' trust ended, for `cause`. */
+function endedNotice(cause: string) {
+  return {
+    channel: trust.VAULT_TRUST_ENDED_EVENT,
+    payload: { cause, vaults: ['lin-1', 'lin-2'].map((vaultId) => ({ vaultId, kind: 'personal', path: expect.any(String) })) },
+  };
+}
+
 describe('what trust records', () => {
   it('names the account signed in when it was granted, with no use yet', () => {
     expect(readSettings().trusted_vaults[0]).toEqual({ vaultId: 'lin-1', kind: 'personal', path: path.join(dataDir.current, 'home.conduit'), grantedAt: GRANTED, accountId: 'user-a', usedAt: null });
@@ -120,7 +128,7 @@ describe('30 days with no agent use', () => {
     vi.setSystemTime(GRANTED + 30 * DAY);
     expect(await call('vault_trust_list')).toEqual([]);
     expect(trustedIds()).toEqual([]);
-    expect(sent).toEqual([{ channel: trust.VAULT_TRUST_CHANGED_EVENT, payload: [] }]);
+    expect(sent).toEqual([{ channel: trust.VAULT_TRUST_CHANGED_EVENT, payload: [] }, endedNotice('unused')]);
   });
 
   it('an expired vault is not trusted even before the records are reviewed', () => {
@@ -141,7 +149,7 @@ describe('30 days with no agent use', () => {
     vi.setSystemTime(GRANTED + 31 * DAY);
     await trust.reviewTrustNow(state);
     expect(trustedIds()).toEqual([]);
-    expect(sent).toEqual([{ channel: trust.VAULT_TRUST_CHANGED_EVENT, payload: [] }]);
+    expect(sent).toEqual([{ channel: trust.VAULT_TRUST_CHANGED_EVENT, payload: [] }, endedNotice('unused')]);
   });
 });
 
@@ -151,6 +159,7 @@ describe('signing out', () => {
     await trust.endAllTrust(state, 'sign-out');
     expect(trustedIds()).toEqual([]);
     expect(sent.at(-1)).toEqual({ channel: trust.VAULT_TRUST_CHANGED_EVENT, payload: [] });
+    expect(sent.some((m) => m.channel === trust.VAULT_TRUST_ENDED_EVENT)).toBe(false);
   });
 
   it('or the account ending on its own, ends trust at the next review', async () => {
@@ -170,9 +179,13 @@ describe('signing out', () => {
 });
 
 describe('a signal from sync', () => {
-  it('ends trust of the vault it names, and only that vault', async () => {
+  it('ends trust of the vault it names, and only that vault, with a notice naming it and why', async () => {
     await trust.endTrustBy(state, { vaultId: 'lin-2', path: null, cause: 'password-change' });
     expect(trustedIds()).toEqual(['lin-1']);
+    expect(sent.at(-1)).toEqual({
+      channel: trust.VAULT_TRUST_ENDED_EVENT,
+      payload: { cause: 'password-change', vaults: [{ vaultId: 'lin-2', kind: 'personal', path: expect.any(String) }] },
+    });
   });
 
   it('naming a file ends trust of the personal vault trusted at that file', async () => {
@@ -251,7 +264,8 @@ describe('a team vault', () => {
     expect(await teamTrust().refresh()).toBe(true);
     await vi.waitFor(() => expect(locked).toEqual(['tv-1 window-close']));
     expect(trustedIds()).toEqual(['lin-1', 'lin-2']);
-    expect(sent.at(-1)?.channel).toBe(trust.VAULT_TRUST_CHANGED_EVENT);
+    expect(sent.at(-2)?.channel).toBe(trust.VAULT_TRUST_CHANGED_EVENT);
+    expect(sent.at(-1)).toEqual({ channel: trust.VAULT_TRUST_ENDED_EVENT, payload: { cause: 'lost-rights', vaults: [{ vaultId: 'tv-1', kind: 'team', path: null }] } });
   });
 
   it('with the window shown, leaving the team ends its trust and leaves the vault as it was', async () => {

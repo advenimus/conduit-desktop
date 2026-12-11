@@ -1,8 +1,11 @@
 import { useState, useCallback, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { invoke } from "../../lib/electron";
-import { useEntryStore } from "../../stores/entryStore";
+import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { useImportTarget } from "../import/importTarget";
 import { FolderIcon, FolderOpenIcon, LockIcon } from "../../lib/icons";
-import { Button, Callout, Dialog, FormField, IconButton, TextInput } from "../ui";
+import { Button, Callout, Dialog, FormField, IconButton, Select, TextInput } from "../ui";
 import { ResultSummary, WorkingState } from "./TransferStates";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 
@@ -26,12 +29,19 @@ export default function ExportDialog({ onClose }: Props) {
   const [resultCounts, setResultCounts] = useState<{ folderCount: number; entryCount: number } | null>(null);
   const [outputPath, setOutputPath] = useState<string | null>(null);
 
-  const folders = useEntryStore((s) => s.folders);
+  // Which vault: the only open one, or the one the user picks (as Import asks where to import).
+  const source = useImportTarget();
+  const sourceId = source.vaultId ?? null;
+  const sourceName = source.choices.find((c) => c.id === sourceId)?.label ?? null;
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  const lists = useEntryStore(useShallow((s) => ({ entries: s.entries, hiddenEntries: s.hiddenEntries, folders: s.folders, byVault: s.byVault, shownVaultId: s.shownVaultId })));
+  const folders = useMemo(() => (sourceId === null ? [] : vaultEntriesOf(lists, sourceId, frontId).folders), [lists, sourceId, frontId]);
 
   const canClose = step !== "exporting";
   const passphraseMismatch = confirmPassphrase.length > 0 && passphrase !== confirmPassphrase;
   const passphraseWeak = passphrase.length > 0 && passphrase.length < 8;
   const canExport =
+    sourceId !== null &&
     passphrase.length >= 8 &&
     passphrase === confirmPassphrase &&
     (scope === "full" || selectedFolderIds.size > 0);
@@ -60,12 +70,11 @@ export default function ExportDialog({ onClose }: Props) {
       setStep("exporting");
       setOutputPath(path);
 
-      const result = await vaultInvoke<{ folderCount: number; entryCount: number }>("export_execute", {
-        scope,
-        folderIds: scope === "folder" ? [...selectedFolderIds] : undefined,
-        passphrase,
-        outputPath: path,
-      });
+      const result = await vaultInvoke<{ folderCount: number; entryCount: number }>(
+        "export_execute",
+        { scope, folderIds: scope === "folder" ? [...selectedFolderIds] : undefined, passphrase, outputPath: path },
+        sourceId,
+      );
 
       setResultCounts(result);
       setPassphrase("");
@@ -75,7 +84,7 @@ export default function ExportDialog({ onClose }: Props) {
       setError(err instanceof Error ? err.message : String(err));
       setStep("configure");
     }
-  }, [canExport, scope, selectedFolderIds, passphrase]);
+  }, [canExport, scope, selectedFolderIds, passphrase, sourceId]);
 
   // Build folder tree for picker
   const folderTree = useMemo(() => buildFolderTree(folders), [folders]);
@@ -108,6 +117,27 @@ export default function ExportDialog({ onClose }: Props) {
     >
       {step === "configure" && (
         <div className="space-y-4">
+          {source.asks ? (
+            <FormField label="Export from" description="More than one vault is open.">
+              <Select
+                aria-label="Export from"
+                value={sourceId ?? ""}
+                onChange={(e) => {
+                  source.choose(e.target.value || null);
+                  setSelectedFolderIds(new Set());
+                }}
+              >
+                <option value="">Choose a vault</option>
+                {source.choices.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          ) : (
+            sourceName && <p data-cv-export-source="" className="text-body text-ink-secondary">Exporting from <span className="font-semibold text-ink">{sourceName}</span></p>
+          )}
           <div>
             <label className="block text-label font-semibold text-ink-secondary mb-2">What to Export</label>
             <div className="space-y-2">
@@ -120,7 +150,7 @@ export default function ExportDialog({ onClose }: Props) {
                   className="accent-(--c-accent)"
                 />
                 <div>
-                  <div className="font-medium text-ink">Entire Vault</div>
+                  <div className="font-medium text-ink">Whole vault</div>
                   <div className="text-meta text-ink-muted">All folders and entries</div>
                 </div>
               </label>
@@ -160,7 +190,7 @@ export default function ExportDialog({ onClose }: Props) {
                   </div>
                 ) : (
                   <div className="py-4 text-center text-ink-faint">
-                    No folders in vault
+                    {sourceId === null ? "Choose a vault first" : "No folders in this vault"}
                   </div>
                 )}
               </div>

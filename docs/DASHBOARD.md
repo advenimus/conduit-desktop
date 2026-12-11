@@ -2,6 +2,8 @@
 
 Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the R3-DASHBOARD line "texts and order unchanged" in `docs/VISUAL_REDESIGN.md` for the Home dashboard, the folder dashboard and the entry dashboard.
 
+**Since 2026-12-11 (the vault scope build) Home covers every open vault.** The header counts each open vault by name and every card lists rows from all open vaults, naming the vault on each row when several are open. The quick bar, Open now, Vault status and Overview are gone, and the app opens on the Chat tab. `docs/FEATURES.md` (Home Dashboard) describes Home as built; this spec stays as the record of the first build.
+
 Four builders implement it in parallel from the commit that adds this file. Section 10 lists the work packages. No file belongs to two packages. The contract files (section 9.1) are already written and are frozen: a builder who thinks a contract must change stops and asks the lead.
 
 **Evidence tags.** [V] verified by reading the code at this commit. [A] assumed; the package that owns the code confirms it.
@@ -90,7 +92,7 @@ Sections top to bottom. Each is hidden when the user turns it off in Customize, 
 |   Welcome back, Chris                                          [Customize]    |
 |   12 entries . 3 credentials . 4 folders                                      |
 |                                                                               |
-|   [Q Search entries and folders...          ] [Quick Connect Cmd+N] [+ New Entry]
+|   [Q Search entries and folders...          ] [Quick Connect Cmd+Shift+K] [+ New Entry]
 |   +-------------------------------------------------------------------------+ |
 |   | > web-01                                                            SSH | |  results only
 |   |   web-02                                                            SSH | |  while typing
@@ -134,7 +136,7 @@ When every section is hidden in Customize, the page shows one line under the hea
 
 ### 4.2 Quick bar (section id `quick`)
 
-Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘N" on macOS or "Ctrl+N" elsewhere (as today), `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
+Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘⇧K" on macOS or "Ctrl+Shift+K" elsewhere, `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
 
 Search:
 
@@ -391,7 +393,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | Counts | {n} entry / {n} entries · {n} credential / {n} credentials · {n} folder / {n} folders |
 | Customize button | Customize |
 | Search placeholder | Search entries and folders... |
-| Quick Connect | Quick Connect (Kbd ⌘N or Ctrl+N) |
+| Quick Connect | Quick Connect (Kbd ⌘⇧K or Ctrl+Shift+K) |
 | New Entry | New Entry; disabled reason: View-only access |
 | No search match | No entries or folders match |
 | Result type labels | SSH, RDP, VNC, Web, Command, Document, Credential, Folder |

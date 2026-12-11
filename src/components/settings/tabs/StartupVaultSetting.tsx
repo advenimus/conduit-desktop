@@ -105,7 +105,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
         title="Open at startup"
         description={
           <>
-            What Conduit shows when it starts. Hold {keys} while it starts to go to the Vault Hub once.
+            Which vaults open when Conduit starts. Hold {keys} while it starts to open none, once.
           </>
         }
       >
@@ -116,7 +116,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
               {`${list?.length ?? 0} vaults`}
             </option>
           )}
-          <option value="hub">Vault Hub</option>
+          <option value="hub">No vault</option>
           {personalPaths.length > 0 && (
             <optgroup label="Personal vaults">
               {personalPaths.map((p) => (
@@ -138,12 +138,12 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
         </Select>
         {value === "automatic" && (
           <p className="mt-1 text-label text-ink-muted">
-            Conduit reconnects to the team vault you used last, like today. Otherwise it shows the Vault Hub.
+            Conduit reconnects to the team vault you used last. Otherwise no vault opens.
           </p>
         )}
         {value === SEVERAL && (
           <p className="mt-1 text-label text-ink-muted">
-            Opens {(list ?? []).map(itemName).join(", ")}. Right-click a vault in the Vault Hub to add or remove it.
+            Opens {(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane: Open at startup or Stop opening at startup.
           </p>
         )}
         {(list ?? []).some((v) => v.kind === "team") && <p className="mt-1 text-label text-ink-muted">Team vaults open without a password on this computer.</p>}

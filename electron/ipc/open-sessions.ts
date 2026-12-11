@@ -58,6 +58,11 @@ export function pushOpenSessions(
   drivers.onChange(push);
 }
 
+/** The sessions the user opened themselves; a chat's or an outside agent's are not in it. */
+export function sessionsOpenedByUser(registry: Pick<SessionRegistry, 'values'>): string[] {
+  return [...registry.values()].filter((r) => r.origin.openedBy.kind === 'manual').map((r) => r.session_id);
+}
+
 function sessionIdOf(args: unknown): string {
   const id = (args as { sessionId?: unknown } | null)?.sessionId;
   if (typeof id !== 'string' || id.length === 0) throw new Error('No session was named.');
@@ -78,5 +83,11 @@ export function registerOpenSessionHandlers(): void {
     const id = sessionIdOf(args);
     if (state.mcpConnections.get(id) === undefined) return;
     await state.closeSessions([id]);
+  });
+  // Tools, Close My Sessions: only what the user opened; the sessions of chats and outside agents stay.
+  ipcMain.handle('sessions_close_mine', async () => {
+    const ids = sessionsOpenedByUser(state.mcpConnections);
+    await state.closeSessions(ids);
+    return { closed: ids.length };
   });
 }

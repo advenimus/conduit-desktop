@@ -127,6 +127,8 @@ interface VaultState {
   /** Brings an open vault to front: no password, nothing closes. */
   activateVault: (vaultId: string) => Promise<void>;
   refreshPanelLists: () => Promise<void>;
+  /** Locks every open vault and stays in the app shell, where each shows as a locked row. */
+  lockAllVaults: () => Promise<void>;
   /** Locks one open vault; the others stay open. */
   lockOneVault: (vaultId: string) => Promise<void>;
   /** Locks the vault and stops it opening at start; it shows as a locked row. */
@@ -166,8 +168,7 @@ interface VaultState {
   teamSyncState: TeamSyncState | null;
   syncFailures: number;
 
-  // Vault Hub
-  showVaultHub: boolean;
+  // Startup team vault connect
   autoConnectInProgress: boolean;
   autoConnectError: string | null;
 
@@ -239,13 +240,13 @@ interface VaultState {
 
   // Cloud sync
   checkCloudVault: () => Promise<boolean>;
-  enableCloudSync: () => Promise<void>;
-  disableCloudSync: () => Promise<void>;
-  syncNow: () => Promise<void>;
+  enableCloudSync: (vaultId?: string | null) => Promise<void>;
+  disableCloudSync: (vaultId?: string | null) => Promise<void>;
+  syncNow: (vaultId?: string | null) => Promise<void>;
   restoreFromCloud: (masterPassword: string) => Promise<void>;
-  deleteCloudVault: () => Promise<void>;
+  deleteCloudVault: (vaultId?: string | null) => Promise<void>;
   setCloudSyncState: (state: CloudSyncState) => void;
-  fetchCloudSyncState: () => Promise<void>;
+  fetchCloudSyncState: (vaultId?: string | null) => Promise<void>;
 
   // Cloud backup history
   listCloudBackups: () => Promise<void>;
@@ -253,14 +254,14 @@ interface VaultState {
   getCloudBackupRetention: () => Promise<void>;
 
   // Local backup
-  fetchLocalBackupState: () => Promise<void>;
+  fetchLocalBackupState: (vaultId?: string | null) => Promise<void>;
   setLocalBackupState: (state: LocalBackupState) => void;
-  enableLocalBackup: (backupPath: string) => Promise<void>;
-  disableLocalBackup: () => Promise<void>;
-  localBackupNow: () => Promise<void>;
-  listLocalBackups: () => Promise<void>;
-  deleteLocalBackup: (fullPath: string) => Promise<void>;
-  updateLocalBackupSettings: (opts: { retentionDays?: number }) => Promise<void>;
+  enableLocalBackup: (backupPath: string, vaultId?: string | null) => Promise<void>;
+  disableLocalBackup: (vaultId?: string | null) => Promise<void>;
+  localBackupNow: (vaultId?: string | null) => Promise<void>;
+  listLocalBackups: (vaultId?: string | null) => Promise<void>;
+  deleteLocalBackup: (fullPath: string, vaultId?: string | null) => Promise<void>;
+  updateLocalBackupSettings: (opts: { retentionDays?: number }, vaultId?: string | null) => Promise<void>;
   selectLocalBackupFolder: () => Promise<string | null>;
 
   // Team vault
@@ -273,13 +274,10 @@ interface VaultState {
 
   // Recent vaults management
   removeRecentVault: (vaultPath: string) => Promise<void>;
-  clearRecentVaults: () => Promise<void>;
 
-  // Vault Hub
-  setShowVaultHub: (show: boolean) => void;
+  // Startup team vault connect
   setAutoConnectInProgress: (inProgress: boolean) => void;
   setAutoConnectError: (error: string | null) => void;
-  returnToHub: () => void;
 
   // Biometric unlock
   checkBiometric: () => Promise<void>;
@@ -312,7 +310,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
   teamVaultId: null,
   teamSyncState: null,
   syncFailures: 0,
-  showVaultHub: true,
   autoConnectInProgress: false,
   autoConnectError: null,
   biometricAvailable: false,
@@ -369,7 +366,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       useEntryStore.getState().clearSelection();
       set({ credentials: [] });
     }
-    if (get().openVaults.length === 0) set({ showVaultHub: true });
     // The locked vault's lists go; the vault now in front (if any) shows its own.
     await useEntryStore.getState().loadAll();
   },
@@ -440,15 +436,32 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       useEntryStore.getState().clearSelection();
       useLayoutStore.getState().resetLayout();
       useSyncStore.getState().resetForLock();
-      set({ ...updateActive(get(), false, null), credentials: [], showVaultHub: true });
+      set({ ...updateActive(get(), false, null), credentials: [] });
     } catch (err) {
       console.error("Failed to lock vault:", err);
     }
   },
 
+  lockAllVaults: async () => {
+    try {
+      await invoke("vault_lock");
+    } catch (err) {
+      console.error("Failed to lock the vaults:", err);
+      return;
+    }
+    useSessionStore.getState().clearAll();
+    useEntryStore.getState().clearSelection();
+    useLayoutStore.getState().resetLayout();
+    useSyncStore.getState().resetForLock();
+    set({ ...updateActive(get(), false, null), credentials: [] });
+    await get().refreshOpenVaults();
+    await get().refreshPanelLists();
+    useEntryStore.setState({ entries: [], folders: [] });
+  },
+
   setLocked: () => {
     useSyncStore.getState().resetForLock();
-    set({ ...updateActive(get(), false, null), credentials: [], showVaultHub: true });
+    set({ ...updateActive(get(), false, null), credentials: [] });
   },
 
   setSoftLocked: (reason: SoftLockReason = "open_elsewhere") => {
@@ -488,7 +501,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       useEntryStore.getState().clearSelection();
       await get().refreshOpenVaults();
       if (result.unlocked === true) {
-        set({ isLoading: false, vaultExists: true, currentVaultPath: resultPath, showVaultHub: false });
+        set({ isLoading: false, vaultExists: true, currentVaultPath: resultPath });
         await get().loadCredentials();
         await useEntryStore.getState().loadAll();
         await get().checkBiometric();
@@ -647,19 +660,20 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     }
   },
 
-  enableCloudSync: async () => {
+  enableCloudSync: async (vaultId) => {
     try {
-      await invoke("cloud_sync_enable", { vaultId: personalInFront(get()) });
-      await get().fetchCloudSyncState();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("cloud_sync_enable", { vaultId: named });
+      await get().fetchCloudSyncState(named);
     } catch (err) {
       console.error("Failed to enable cloud sync:", err);
       throw err;
     }
   },
 
-  disableCloudSync: async () => {
+  disableCloudSync: async (vaultId) => {
     try {
-      await invoke("cloud_sync_disable", { vaultId: personalInFront(get()) });
+      await invoke("cloud_sync_disable", { vaultId: vaultId ?? personalInFront(get()) });
       set({ cloudSyncState: { status: "disabled", lastSyncedAt: null, error: null, enabled: false, notice: null } });
     } catch (err) {
       console.error("Failed to disable cloud sync:", err);
@@ -667,10 +681,11 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     }
   },
 
-  syncNow: async () => {
+  syncNow: async (vaultId) => {
     try {
-      await invoke("cloud_sync_now", { vaultId: personalInFront(get()) });
-      await get().fetchCloudSyncState();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("cloud_sync_now", { vaultId: named });
+      await get().fetchCloudSyncState(named);
     } catch (err) {
       console.error("Failed to sync:", err);
       throw err;
@@ -698,9 +713,9 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     }
   },
 
-  deleteCloudVault: async () => {
+  deleteCloudVault: async (vaultId) => {
     try {
-      await invoke("cloud_vault_delete", { vaultId: personalInFront(get()) });
+      await invoke("cloud_vault_delete", { vaultId: vaultId ?? personalInFront(get()) });
       set({ cloudVaultExists: false });
     } catch (err) {
       console.error("Failed to delete cloud vault:", err);
@@ -712,9 +727,9 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     set({ cloudSyncState: state });
   },
 
-  fetchCloudSyncState: async () => {
+  fetchCloudSyncState: async (vaultId) => {
     try {
-      const state = await invoke<CloudSyncState>("cloud_sync_get_state", { vaultId: personalInFront(get()) });
+      const state = await invoke<CloudSyncState>("cloud_sync_get_state", { vaultId: vaultId ?? personalInFront(get()) });
       set({ cloudSyncState: state });
     } catch (err) {
       console.error("Failed to fetch cloud sync state:", err);
@@ -766,9 +781,9 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
 
   // ── Local backup ──────────────────────────────────────────────
 
-  fetchLocalBackupState: async () => {
+  fetchLocalBackupState: async (vaultId) => {
     try {
-      const state = await invoke<LocalBackupState>("local_backup_get_state", { vaultId: personalInFront(get()) });
+      const state = await invoke<LocalBackupState>("local_backup_get_state", { vaultId: vaultId ?? personalInFront(get()) });
       set({ localBackupState: state });
     } catch (err) {
       console.error("Failed to fetch local backup state:", err);
@@ -779,20 +794,21 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     set({ localBackupState: state });
   },
 
-  enableLocalBackup: async (backupPath: string) => {
+  enableLocalBackup: async (backupPath: string, vaultId) => {
     try {
-      await invoke("local_backup_enable", { backupPath, vaultId: personalInFront(get()) });
-      await get().fetchLocalBackupState();
-      await get().listLocalBackups();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_enable", { backupPath, vaultId: named });
+      await get().fetchLocalBackupState(named);
+      await get().listLocalBackups(named);
     } catch (err) {
       console.error("Failed to enable local backup:", err);
       throw err;
     }
   },
 
-  disableLocalBackup: async () => {
+  disableLocalBackup: async (vaultId) => {
     try {
-      await invoke("local_backup_disable", { vaultId: personalInFront(get()) });
+      await invoke("local_backup_disable", { vaultId: vaultId ?? personalInFront(get()) });
       set({
         localBackupState: {
           status: "disabled",
@@ -809,21 +825,22 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     }
   },
 
-  localBackupNow: async () => {
+  localBackupNow: async (vaultId) => {
     try {
-      await invoke("local_backup_now", { vaultId: personalInFront(get()) });
-      await get().fetchLocalBackupState();
-      await get().listLocalBackups();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_now", { vaultId: named });
+      await get().fetchLocalBackupState(named);
+      await get().listLocalBackups(named);
     } catch (err) {
       console.error("Failed to run local backup:", err);
       throw err;
     }
   },
 
-  listLocalBackups: async () => {
+  listLocalBackups: async (vaultId) => {
     set({ loadingLocalBackups: true });
     try {
-      const backups = await invoke<LocalBackupEntry[]>("local_backup_list", { vaultId: personalInFront(get()) });
+      const backups = await invoke<LocalBackupEntry[]>("local_backup_list", { vaultId: vaultId ?? personalInFront(get()) });
       set({ localBackups: backups, loadingLocalBackups: false });
     } catch (err) {
       console.error("Failed to list local backups:", err);
@@ -831,20 +848,22 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     }
   },
 
-  deleteLocalBackup: async (fullPath: string) => {
+  deleteLocalBackup: async (fullPath: string, vaultId) => {
     try {
-      await invoke("local_backup_delete", { fullPath, vaultId: personalInFront(get()) });
-      await get().listLocalBackups();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_delete", { fullPath, vaultId: named });
+      await get().listLocalBackups(named);
     } catch (err) {
       console.error("Failed to delete local backup:", err);
       throw err;
     }
   },
 
-  updateLocalBackupSettings: async (opts) => {
+  updateLocalBackupSettings: async (opts, vaultId) => {
     try {
-      await invoke("local_backup_update_settings", { ...opts, vaultId: personalInFront(get()) });
-      await get().fetchLocalBackupState();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_update_settings", { ...opts, vaultId: named });
+      await get().fetchLocalBackupState(named);
     } catch (err) {
       console.error("Failed to update local backup settings:", err);
       throw err;
@@ -895,12 +914,10 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       });
       await get().refreshOpenVaults();
       clearSessionsIfNothingOpen(get().openVaults);
-      // The personal vault still open comes to front; with nothing open the hub shows.
+      // The personal vault still open comes to front; with nothing open the Vaults pane says so.
       if (get().isUnlocked) {
         await get().loadCredentials();
         await useEntryStore.getState().loadAll();
-      } else {
-        set({ showVaultHub: true });
       }
       // Clear permission state
       useTeamStore.setState({
@@ -945,11 +962,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     }
   },
 
-  // ── Vault Hub ──────────────────────────────────────────────
-
-  setShowVaultHub: (show: boolean) => {
-    set({ showVaultHub: show });
-  },
+  // ── Startup team vault connect ─────────────────────────────
 
   setAutoConnectInProgress: (inProgress: boolean) => {
     set({ autoConnectInProgress: inProgress });
@@ -964,18 +977,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     set({ recentVaults: updated });
   },
 
-  clearRecentVaults: async () => {
-    await invoke("settings_clear_recent_vaults");
-    set({ recentVaults: [] });
-  },
-
-  returnToHub: () => {
-    set({
-      showVaultHub: true,
-      autoConnectInProgress: false,
-      autoConnectError: null,
-    });
-  },
 
   // ── Biometric unlock ────────────────────────────────────────────
 

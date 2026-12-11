@@ -8,6 +8,7 @@ import { registerApprovalHandlers } from './approval.js';
 import { registerTrayHandlers, trayMayHaveChanged } from './tray.js';
 import { registerStartAtLoginHandlers } from './start-at-login.js';
 import { systemStartAtLogin } from './tray-system.js';
+import { registerWindowActionHandlers } from './window-actions.js';
 import { registerEntryHandlers } from './entry.js';
 import { registerEntryLoginHandlers } from './entry-login.js';
 import { registerEntrySecretHandlers } from './entry-secrets.js';
@@ -86,6 +87,7 @@ export function registerIpcHandlers(): void {
   registerApprovalHandlers();
   registerTrayHandlers();
   registerStartAtLoginHandlers(systemStartAtLogin(), trayMayHaveChanged);
+  registerWindowActionHandlers();
   registerAgentActivityHandlers();
   registerPairingHandlers();
 

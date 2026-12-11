@@ -11,7 +11,7 @@ import { deviceCapText, ownerLineText, releaseAfterText } from "../sync-copy";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useAuthStore } from "../../../stores/authStore";
-import type { DisplacedEvent, OpenErrorPayload, SyncStateResponse, TakeoverHolder, VaultOwnership } from "../../../types/sync";
+import type { DisplacedEvent, OpenErrorPayload, SyncStateResponse, TakeoverHolder, VaultOwnership, VaultOwnershipRow } from "../../../types/sync";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 
@@ -59,6 +59,14 @@ function stateWith(ownership: VaultOwnership | null): SyncStateResponse {
   };
 }
 
+function ownershipRows(ownership: VaultOwnership | null, engine = true): VaultOwnershipRow[] {
+  return [{ lineageId: "L", fileName: "Vault.conduit", path: "/cloud/Vault.conduit", engine, ownership }];
+}
+
+function listOwnership(rows: readonly VaultOwnershipRow[]): void {
+  invoke.mockImplementation(async (channel) => (channel === "sync_ownership_list" ? rows : null));
+}
+
 beforeEach(() => {
   invoke.mockResolvedValue(null);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
@@ -68,7 +76,7 @@ beforeEach(() => {
     isUnlocked: true,
     vaultType: "personal",
     currentVaultPath: "/cloud/Vault.conduit",
-    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", unlocked: true, lockedReason: null }],
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", displayName: "Lab", unlocked: true, lockedReason: null }],
     activeVaultId: "L",
   });
   useAuthStore.setState({ user: { id: "u1", email: "me@example.com" } as never, isAuthenticated: true });
@@ -190,44 +198,83 @@ describe("S6, S9, S3", () => {
 });
 
 describe("banners (S7, S7b, S21, S22)", () => {
-  it("S7 grace: date, email and the four actions", () => {
+  it("S7 grace: vault name, date, email and the four actions", async () => {
     const until = new Date(2026, 9, 13).getTime();
-    useSyncStore.setState({ state: stateWith({ kind: "grace", untilMs: until }) });
+    listOwnership(ownershipRows({ kind: "grace", untilMs: until }));
     render(<SyncBanners />);
-    const text = screen.getByText(/belongs to another Conduit account\. You can use it until/);
+    const text = await screen.findByText(/Lab belongs to another Conduit account\. You can use it until/);
     expect(text.textContent).toContain("The owner can move it into a Team vault and invite you. Signed in as me@example.com.");
     const banner = text.closest('[role="status"]') as HTMLElement;
     expect([...banner.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Switch account", "Later", "Try Team free", "Make my own copy"]);
   });
 
-  it("a private vault (no engine) gets no [Make my own copy] while open", () => {
-    const state = stateWith({ kind: "grace", untilMs: Date.now() + 1_000_000 });
-    useSyncStore.setState({ state: { ...state, vault: { ...state.vault!, shared: false, engine: false } } });
+  it("Make my own copy names the vault's file and its id", async () => {
+    invoke.mockImplementation(async (channel) => {
+      if (channel === "sync_ownership_list") return ownershipRows({ kind: "grace", untilMs: Date.now() + 1_000_000 });
+      if (channel === "vault_pick_file") return "/cloud/Copy.conduit";
+      return null;
+    });
     render(<SyncBanners />);
-    expect(screen.queryByText("Make my own copy")).toBeNull();
-    expect(screen.getByText("Try Team free")).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("Make my own copy"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_make_separate_vault", expect.objectContaining({ targetPath: "/cloud/Copy.conduit", lineageId: "L" })));
   });
 
-  it("[Later] hides the grace banner for the day", () => {
-    useSyncStore.setState({ state: stateWith({ kind: "grace", untilMs: Date.now() + 1_000_000 }) });
+  it("a private vault (no engine) gets no [Make my own copy] while open", async () => {
+    listOwnership(ownershipRows({ kind: "grace", untilMs: Date.now() + 1_000_000 }, false));
+    render(<SyncBanners />);
+    expect(await screen.findByText("Try Team free")).toBeInTheDocument();
+    expect(screen.queryByText("Make my own copy")).toBeNull();
+  });
+
+  it("[Later] hides the grace banner for the day", async () => {
+    listOwnership(ownershipRows({ kind: "grace", untilMs: Date.now() + 1_000_000 }));
     const { rerender } = render(<SyncBanners />);
-    fireEvent.click(screen.getByText("Later"));
+    fireEvent.click(await screen.findByText("Later"));
     rerender(<SyncBanners />);
     expect(screen.queryByText(/You can use it until/)).toBeNull();
   });
 
-  it("S7b owner: release opens S12 and is disabled during the cooldown", () => {
-    useSyncStore.setState({ state: stateWith({ kind: "owner", releaseAfterMs: null, sharedUntilMs: Date.now() + 86_400_000 }) });
+  it("each open personal vault with an ownership notice gets its own banner naming it", async () => {
+    useVaultStore.setState({
+      openVaults: [
+        { id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", displayName: "Lab", unlocked: true, lockedReason: null },
+        { id: "M", kind: "personal", name: null, teamId: null, path: "/cloud/Home.conduit", displayName: "Home", unlocked: true, lockedReason: null },
+      ],
+    });
+    const until = Date.now() + 1_000_000;
+    invoke.mockImplementation(async (channel) =>
+      channel === "sync_ownership_list"
+        ? [
+            { lineageId: "L", fileName: "Vault.conduit", path: "/cloud/Vault.conduit", engine: true, ownership: { kind: "grace", untilMs: until } },
+            { lineageId: "M", fileName: "Home.conduit", path: "/cloud/Home.conduit", engine: true, ownership: { kind: "owner", releaseAfterMs: null, sharedUntilMs: until } },
+          ]
+        : null,
+    );
     render(<SyncBanners />);
-    expect(screen.getByText(/Another Conduit account is using this vault until/)).toBeInTheDocument();
+    expect(await screen.findByText(/Lab belongs to another Conduit account/)).toBeInTheDocument();
+    expect(screen.getByText(/Another Conduit account is using Home until/)).toBeInTheDocument();
+  });
+
+  it("S7b owner: release brings that vault to front, opens S12 and is disabled during the cooldown", async () => {
+    listOwnership(ownershipRows({ kind: "owner", releaseAfterMs: null, sharedUntilMs: Date.now() + 86_400_000 }));
+    render(<SyncBanners />);
+    expect(await screen.findByText(/Another Conduit account is using Lab until/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Release this vault..."));
-    expect(useSyncStore.getState().releaseDialogOpen).toBe(true);
+    await waitFor(() => expect(useSyncStore.getState().releaseDialogOpen).toBe(true));
     cleanup();
     const releaseAfterMs = Date.now() + 86_400_000;
-    useSyncStore.setState({ state: stateWith({ kind: "owner", releaseAfterMs, sharedUntilMs: Date.now() + 86_400_000 }) });
+    listOwnership(ownershipRows({ kind: "owner", releaseAfterMs, sharedUntilMs: Date.now() + 86_400_000 }));
     render(<SyncBanners />);
-    expect(screen.getByText("Release this vault...")).toBeDisabled();
+    expect(await screen.findByText("Release this vault...")).toBeDisabled();
     expect(screen.getByText(new RegExp(releaseAfterText(releaseAfterMs).replace(/[.]/g, "\\.")))).toBeInTheDocument();
+  });
+
+  it("a vault that is not unlocked gets no grace banner", async () => {
+    useVaultStore.setState({ openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", displayName: "Lab", unlocked: false, lockedReason: null }] });
+    listOwnership(ownershipRows({ kind: "grace", untilMs: Date.now() + 1_000_000 }));
+    render(<SyncBanners />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_ownership_list", undefined));
+    expect(screen.queryByText(/belongs to another Conduit account/)).toBeNull();
   });
 
   it("[Open now] on a running wait names the personal vault in front", () => {
@@ -243,13 +290,15 @@ describe("banners (S7, S7b, S21, S22)", () => {
     expect(invoke).toHaveBeenCalledWith("vault_session_open_now", { lineageId: "L" });
   });
 
-  it("S21 and S22 soft-lock banners", () => {
-    useVaultStore.setState({ lockedReason: "not_owner" });
+  it("S21 and S22 soft-lock banners name their vault", () => {
+    const lock = (lockedReason: "not_owner" | "update_required") =>
+      useVaultStore.setState({ openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", displayName: "Lab", unlocked: false, lockedReason }] });
+    lock("not_owner");
     const { rerender } = render(<SyncBanners />);
-    expect(screen.getByText("This vault belongs to another Conduit account. Your open connections keep running.")).toBeInTheDocument();
-    useVaultStore.setState({ lockedReason: "update_required" });
+    expect(screen.getByText("Lab belongs to another Conduit account. Your open connections keep running.")).toBeInTheDocument();
+    lock("update_required");
     rerender(<SyncBanners />);
-    expect(screen.getByText("Update Conduit to use this vault. Your open connections keep running.")).toBeInTheDocument();
+    expect(screen.getByText("Update Conduit to use Lab. Your open connections keep running.")).toBeInTheDocument();
     expect(screen.getByText("Update Conduit")).toBeInTheDocument();
   });
 });
