@@ -3,6 +3,8 @@ import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
 import { toast } from "../common/Toast";
+import { useVaultStore } from "../../stores/vaultStore";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
 import { Button, Callout, Checkbox, Dialog, FormField, IconButton, TextInput } from "../ui";
 
 interface ChangePasswordDialogProps {
@@ -12,6 +14,10 @@ interface ChangePasswordDialogProps {
 }
 
 const MIN_PASSWORD_LENGTH = 8;
+
+function vaultNameOf(vaultId: string): string {
+  return namedOpenVaults(useVaultStore.getState().openVaults).find((v) => v.id === vaultId)?.name ?? "the vault";
+}
 
 export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswordDialogProps) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -47,7 +53,7 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
         newPassword,
         eraseRecentlyDeleted: engineSync && eraseDeleted,
       });
-      toast.success("Vault password changed successfully");
+      toast.success(`Master password of ${vaultNameOf(vaultId)} changed`);
       onClose();
     } catch (err) {
       // invoke() rejects with an Error, so its message is the reason (a wrong current password, say).

@@ -12,8 +12,14 @@ import { toast } from "../../common/Toast";
 import { Button, Checkbox, FormField, Popover, Select } from "../../ui";
 import { passwordPeriodText } from "./attention";
 import { useHomeSettings } from "./useHomeSettings";
+import { useHomeVaults } from "./homeVaults";
 
 const NEVER = "never";
+
+function listNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "the open vaults";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
 
 function GroupLabel({ children }: { children: string }) {
   return <p className="text-meta font-semibold text-ink-muted">{children}</p>;
@@ -33,10 +39,14 @@ export default function CustomizeMenu({ onHistoryCleared }: { onHistoryCleared: 
     update({ hidden: HOME_SECTION_IDS.filter((x) => hidden.has(x)) });
   };
 
+  const homeVaults = useHomeVaults();
+  const vaultNames = homeVaults.map((h) => h.vault.name);
+
+  // Clears the history of every open vault, as the confirm names them.
   const clearHistory = async () => {
     setConfirming(false);
     try {
-      await dashboardApi.historyClear();
+      await Promise.all(homeVaults.map((h) => dashboardApi.historyClear(h.vault.id)));
       toast.success("Connection history cleared");
       onHistoryCleared();
     } catch (err) {
@@ -110,7 +120,7 @@ export default function CustomizeMenu({ onHistoryCleared }: { onHistoryCleared: 
       {confirming && (
         <ConfirmDialog
           title="Clear connection history?"
-          message="This removes the list of past connections for this vault on this device. Your entries do not change."
+          message={`This removes the list of past connections of ${listNames(vaultNames)} on this device. Your entries do not change.`}
           confirmLabel="Clear history"
           variant="danger"
           onConfirm={() => void clearHistory()}
