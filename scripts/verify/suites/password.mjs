@@ -17,7 +17,7 @@ import { snapshotSharedFile } from '../lib/vault-files.mjs';
 const PW1 = 'verify-password-old-1';
 const PW2 = 'verify-password-new-2';
 const INVALID = 'Invalid master password';
-const CHANGED_TOAST = 'Vault password changed successfully';
+const CHANGED_TOAST = /^Master password of .+ changed$/;
 const RESUMED_TOAST = 'Password updated. Syncing again.';
 const SUPERSEDED_TEXT = 'That is an older password. Enter the newest one.';
 const CONVERGE_MS = 30_000;

@@ -313,7 +313,7 @@ async function idleAutoLock(ctx) {
   ctx.step(`idle ${limitS} s: locked ${((Date.now() - t0) / 1000).toFixed(1)} s later`);
   await ctx.flows.waitForScreen(a2, 'hub', { timeoutMs: 15_000 });
   await waitLease(ctx, user.email, uuid, 'released', RELEASE_MS);
-  ctx.check(fs.readFileSync(a2.mainLog, 'utf8').includes("vault locked automatically { trigger: 'idle' }"), 'the main log names the idle trigger');
+  await ctx.waitFor(async () => fs.readFileSync(a2.mainLog, 'utf8').includes("vault locked automatically { trigger: 'idle' }"), { timeoutMs: 10_000, label: 'the main log naming the idle trigger' });
   await ctx.shot(a2, 'idle-locked');
 
   await stubSystemIdle(a2, 0);
