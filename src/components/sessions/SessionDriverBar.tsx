@@ -1,15 +1,20 @@
 import { Button, IconSlot, cx } from "../ui";
 import { drivingOf, handBackSession, takeOverSession, useOpenSession } from "../../lib/sessionDriving";
 import ManualSessionBar from "./ManualSessionBar";
+import { useSessionStore } from "../../stores/sessionStore";
+import { moveSessionBackToChat } from "../../lib/showSession";
 
 /**
  * The one bar over a session's full tab. An agent's session: who is driving it, with Take over or
- * Hand back. A session the user opened to an asset: Start a chat about it.
+ * Hand back, and Back to chat once a chat's session was popped out of its chat. A session the user
+ * opened to an asset: Start a chat about it.
  */
 export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
   const session = useOpenSession(sessionId);
   const driving = drivingOf(session);
+  const inChatTab = useSessionStore((s) => s.sessions.some((t) => t.id === sessionId && t.chatId !== undefined));
   if (!session) return null;
+  const poppedOutOf = session.openedBy.kind === "chat" && !inChatTab ? session.openedBy.chatId : null;
   if (driving.kind === "user") return <ManualSessionBar sessionId={sessionId} />;
   const user = driving.kind === "taken_over";
 
@@ -32,6 +37,11 @@ export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
           <b className="font-semibold text-ink">{driving.agent} is driving {session.name}.</b>{" "}
           <span className="text-ink-muted">You can watch. Your keys and clicks do nothing until you take over.</span>
         </span>
+      )}
+      {poppedOutOf && (
+        <Button size="sm" variant="ghost" icon="message" data-cv-back-to-chat={sessionId} onClick={() => moveSessionBackToChat(sessionId, poppedOutOf)}>
+          Back to chat
+        </Button>
       )}
       {user ? (
         <Button size="sm" icon="robot" onClick={() => void handBackSession(sessionId, session.name)}>Hand back</Button>

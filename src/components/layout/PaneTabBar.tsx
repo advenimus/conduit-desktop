@@ -33,6 +33,7 @@ import type { EntryMeta } from "../../types/entry";
 import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
 import SessionStatusDot from "../sessions/SessionStatusDot";
+import { chatToMoveBackTo, moveSessionBackToChat } from "../../lib/showSession";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
   local_shell: <TerminalIcon size={16} />,
@@ -78,7 +79,7 @@ function newTabMenuItems(cliAgentsEnabled: boolean): PopupMenuItem[] {
   ];
 }
 
-function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined): PopupMenuItem[] {
+function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined, backToChat: boolean): PopupMenuItem[] {
   const entryId = session?.entryId;
   const items: PopupMenuItem[] = [{ id: "rename", label: "Rename", icon: "textCursor" }];
   if (entryId && session?.type !== "dashboard" && session?.type !== "document") {
@@ -100,8 +101,9 @@ function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined
   if (entryId) {
     items.push({ id: "copy_password", label: "Copy Password", icon: "key" });
   }
+  items.push({ id: "sep2", label: "", type: "separator" });
+  if (backToChat) items.push({ id: "back_to_chat", label: "Move Back to Chat", icon: "message" });
   items.push(
-    { id: "sep2", label: "", type: "separator" },
     { id: "split_right", label: "Split Right", icon: "splitHorizontal" },
     { id: "split_down", label: "Split Down", icon: "splitVertical" },
     { id: "sep3", label: "", type: "separator" },
@@ -253,6 +255,11 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       case "split_down":
         useLayoutStore.getState().splitPane(paneId, "vertical", session.id);
         break;
+      case "back_to_chat": {
+        const chatId = chatToMoveBackTo(session.id);
+        if (chatId) moveSessionBackToChat(session.id, chatId);
+        break;
+      }
       case "close":
         useSessionStore.getState().closeSession(session.id);
         break;
@@ -269,7 +276,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       ? useEntryStore.getState().entries.find((en) => en.id === session.entryId)
       : undefined;
 
-    const selected = await showContextMenu(e.clientX, e.clientY, tabMenuItems(session, entry));
+    const selected = await showContextMenu(e.clientX, e.clientY, tabMenuItems(session, entry, chatToMoveBackTo(sessionId) !== null));
     if (!selected || !session) return;
     try {
       await runTabMenuAction(selected, session);
