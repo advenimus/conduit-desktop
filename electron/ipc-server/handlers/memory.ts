@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
+import { settingsMemoryHome } from '../../services/memory/app-memory-home.js';
 import type { MemoryAbout } from '../../services/memory/memory-model.js';
 import { forgetMemories, listMemories, MemoryError, saveMemory, type MemoryChange } from '../../services/memory/memory-store.js';
 import type { Caller, ChatRef } from '../../services/request-caller.js';
@@ -51,7 +52,7 @@ export function handleMemoryRequest(
   reach: VaultReach | null,
 ): IpcResponse {
   const p = request.payload ?? {};
-  const ports = appMemoryPorts(state.openVaults, reach);
+  const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome);
   try {
     switch (request.type) {
       case 'MemorySave': {

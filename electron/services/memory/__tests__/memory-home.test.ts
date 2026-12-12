@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { recentAgentMemories, undoHomeMemory } from '../memory-home.js';
 import { listMemories, saveMemory } from '../memory-store.js';
-import { makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
+import { agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
 
 const claude = { kind: 'agent' as const, name: 'Claude' };
 const codex = { kind: 'agent' as const, name: 'Codex' };
@@ -21,7 +21,7 @@ describe('the memories the Home card lists', () => {
     clock.tick();
     saveMemory(ports, { text: 'I wrote this myself', about: 'you' }, person);
     clock.tick();
-    saveMemory(ports, { text: 'Deploys happen on Fridays', about: 'vault', vault: 'Lab' }, codex);
+    agentTeamMemory(lab, 'Deploys happen on Fridays', codex, clock.now);
 
     const listed = recentAgentMemories(ports, 10);
 
@@ -37,8 +37,7 @@ describe('the memories the Home card lists', () => {
     const clock = tickingClock();
     const ports = portsOf([personal, lab], clock);
     const mine = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
-    clock.tick();
-    saveMemory(ports, { text: 'Deploys happen on Fridays', about: 'vault', vault: 'Lab' }, claude);
+    agentTeamMemory(lab, 'Deploys happen on Fridays', claude, clock.tick());
     clock.tick();
     saveMemory(ports, { text: 'I like short answers, always', about: 'you', replaces: [mine.id] }, person);
 
@@ -49,9 +48,10 @@ describe('the memories the Home card lists', () => {
   it('marks a team memory an agent wrote that nobody has kept yet, and never a personal one', () => {
     const personal = makeVault('Personal');
     const lab = makeVault('Lab', 'team');
-    const ports = portsOf([personal, lab], tickingClock());
+    const clock = tickingClock();
+    const ports = portsOf([personal, lab], clock);
     saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
-    saveMemory(ports, { text: 'Deploys happen on Fridays', about: 'vault', vault: 'Lab' }, claude);
+    agentTeamMemory(lab, 'Deploys happen on Fridays', claude, clock.now);
 
     const waiting = Object.fromEntries(recentAgentMemories(ports, 10).map((m) => [m.vault.name, m.waitingForReview]));
 

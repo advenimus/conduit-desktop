@@ -51,6 +51,7 @@ function world() {
   const registry = new OpenVaultRegistry<ConduitVault>();
   registry.open({ id: 'v-home', kind: 'personal', vault: home });
   registry.open({ id: 'v-work', kind: 'personal', vault: work });
+  const memoryHome = () => ({ path: home.getFilePath(), lineageId: 'v-home' });
   const reaches = new ChatReaches();
   const published: ChatEventEnvelope[] = [];
   const sent: string[][] = [];
@@ -61,7 +62,7 @@ function world() {
     () => `0000000${++n}-0000-4000-8000-000000000000`,
     () => {},
     {},
-    { now: () => Date.now(), closeSessions: async () => {}, reaches, memories: (chatId) => chatMemories(appMemoryPorts(registry, reaches.of(chatId))) },
+    { now: () => Date.now(), closeSessions: async () => {}, reaches, memories: (chatId) => chatMemories(appMemoryPorts(registry, reaches.of(chatId), memoryHome)) },
   );
   const scheduler = new Scheduler({
     store: { load: async () => [], save: async () => {} },
@@ -73,7 +74,7 @@ function world() {
     changed: () => {},
     plan: { runsAllowed: async () => true },
   });
-  const everyone = () => appMemoryPorts(registry, null);
+  const everyone = () => appMemoryPorts(registry, null, memoryHome);
   return {
     home,
     work,

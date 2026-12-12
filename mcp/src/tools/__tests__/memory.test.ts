@@ -26,6 +26,7 @@ describe('memory tools', () => {
       /secret_create/, /!!value!!/, // no secrets
       /300 characters/, /one line/i,
       /about/, /ask the user once/i, // where it lands (decision 7)
+      /saved_to_home_instead/, /team did not get it/i, // a team vault save kept at home (M4.2)
       /Undo/,
     ]) expect([rule.source, rule.test(save)]).toEqual([rule.source, true]);
     expect(buildToolRegistry().get('memory_forget')!.definition.description).toMatch(/Undo/);

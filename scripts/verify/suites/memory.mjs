@@ -4,7 +4,7 @@
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
-import { forgetAndUndo, homeCard, reachesSecondDevice, saveLoadUndo, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
+import { forgetAndUndo, homeCard, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
 export default {
   id: 'memory',
@@ -27,6 +27,12 @@ export default {
       title: 'A memory still loads after a master password change of its synced vault',
       needsBackend: false,
       run: onProviderStandIns(survivesPasswordChange),
+    },
+    {
+      id: 'several-vaults',
+      title: 'Two personal vaults: a chat limited to one never loads the other\'s memories; "about you" loads in both; a locked home shows the locked vaults line',
+      needsBackend: false,
+      run: onProviderStandIns(severalVaults),
     },
     {
       id: 'home-card',

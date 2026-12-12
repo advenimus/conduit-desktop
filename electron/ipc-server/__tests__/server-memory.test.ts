@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+const settings = vi.hoisted(() => ({ recent_vaults: [] as string[] }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }) }));
 
 const { handleRequest } = await import('../server.js');
 const { ConduitVault } = await import('../../services/vault/vault.js');
@@ -68,6 +69,7 @@ const payloadOf = (r: { payload: unknown }) => r.payload as Record<string, unkno
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-server-memory-'));
   personal = vaultIn('Personal');
+  settings.recent_vaults = [personal.getFilePath()];
   resetSessionClaimsForTest();
   provider = 'claude';
   state = fakeState();
@@ -109,6 +111,18 @@ describe("a Conduit chat's memory requests", () => {
     expect(forgot).toEqual({ forgotten: [{ id: saved.id, vault: { id: 'lin-personal', name: 'Personal' } }] });
     expect(state.notes[1].event).toMatchObject({ type: 'memory_changed', change: { action: 'forgotten', memory_id: saved.id } });
     expect(payloadOf(await call('MemoryList', {})).memories).toEqual([]);
+  });
+
+  it('keep a save meant for a team vault in the memory home and tell the agent the team did not get it', async () => {
+    const team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+
+    const saved = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
+
+    expect(saved).toMatchObject({ vault: { id: 'lin-personal', name: 'Personal' }, about: 'you', status: 'saved_to_home_instead', message: expect.stringContaining('Tell the user the team did not get it.') });
+    expect(team.listEntries()).toEqual([]);
+    expect(state.notes).toEqual([{ chatId: CHAT.id, event: expect.objectContaining({ change: expect.objectContaining({ action: 'saved', vault: { id: 'lin-personal', name: 'Personal' } }) }) }]);
+    team.lock();
   });
 
   it("save, list and forget the same for a Codex chat's agent, which the memory names as its author", async () => {
