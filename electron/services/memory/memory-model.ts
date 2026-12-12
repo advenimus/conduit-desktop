@@ -100,7 +100,11 @@ export function savedByLabel(editor: MemoryEditor, at: string): string {
 /** `waiting`: a team memory an agent saved or changed, which waits for a person to keep it (M4.5). */
 export type SavedChange = { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; waiting?: true };
 export type EditedChange = { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string; waiting?: true };
-export type ForgottenChange = { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };
+/** `last_editor` and `reviewed_at` as the memory had them, so Undo makes it again as it was; `masked`: its text held a plaintext secret the note does not keep. */
+export type ForgottenChange = {
+  action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor;
+  last_editor?: MemoryEditor & { at: string }; reviewed_at?: string; masked?: true;
+};
 
 /** Repeats merged into one memory: it keeps the first id's place and the others are forgotten. */
 export interface TidyMerge {

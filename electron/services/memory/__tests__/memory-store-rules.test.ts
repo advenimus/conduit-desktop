@@ -149,22 +149,6 @@ describe('Undo of a note', () => {
     expect(listMemories(ports, {}).memories.map((m) => m.text)).toEqual([`Lab Wi-Fi: {{secret:${secretId}|${personal.vault.getEntryMeta(secretId).name}}}`]);
   });
 
-  it('brings a forgotten team memory back kept, by the user, with its first author and no tags', () => {
-    const lab = makeVault('Lab', 'team');
-    const clock = tickingClock();
-    const ports = portsOf([lab], clock, { team: { [lab.id]: 'allowed' }, home: null });
-    const id = agentTeamMemory(lab, 'Deploys on Fridays', claude, clock.now);
-    const [forgotten] = forgetMemories(ports, { ids: [id] }, claude);
-    clock.tick();
-
-    undoMemoryChange(ports, anyRole, forgotten);
-
-    const [entry] = lab.vault.listEntries();
-    expect(entry).toMatchObject({ name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [] });
-    expect(readMemory(entry.config)).toMatchObject({ author: claude, last_editor: { kind: 'user', device: 'desktop', at: clock.now }, reviewed_at: clock.now });
-    expect(listMemories(ports, {}).memories.map((m) => m.waiting_for_review)).toEqual([false]);
-  });
-
   it('puts the earlier text back as a kept revision by the user', () => {
     const lab = makeVault('Lab', 'team');
     const clock = tickingClock();

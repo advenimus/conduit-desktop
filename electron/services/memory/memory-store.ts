@@ -9,7 +9,7 @@ export type { MemoryChange } from './memory-model.js';
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
-import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
+import { isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 export { MemoryError };
@@ -322,9 +322,13 @@ export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[
     if (refused) throw new MemoryError('TEAM_MEMORY_READ_ONLY', `Agents can't change the team memories in "${ref.name}": ${refused} Nothing was forgotten. Tell the user.`);
   }
   const changes = found.map(({ ref, entry, meta }): ForgottenChange => {
-    const text = forAgent(openMemoryText(ref.vault, entry.config));
+    const opened = openMemoryText(ref.vault, entry.config);
+    const text = forAgent(opened);
     ref.vault.deleteEntry(entry.id);
-    return { action: 'forgotten', vault: { id: ref.id, name: ref.name }, memory_id: entry.id, text, about: meta.about, author: meta.author };
+    return {
+      action: 'forgotten', vault: { id: ref.id, name: ref.name }, memory_id: entry.id, text, about: meta.about, author: meta.author, last_editor: meta.last_editor,
+      ...(meta.reviewed_at !== undefined ? { reviewed_at: meta.reviewed_at } : {}), ...(text !== opened ? { masked: true as const } : {}),
+    };
   });
   ports.uses.drop(changes.map((c) => c.memory_id));
   return changes;
@@ -356,17 +360,10 @@ function planUndo(ports: MemoryPorts, roles: VaultRoles, change: MemoryChange): 
   }
   const ref = vaultOfChange(ports, roles, change);
   if (change.action === 'forgotten') {
+    if (change.masked) throw new MemoryError('SECRET_GONE', 'This memory held a secret in plain text, which was not kept when it was forgotten, so it cannot come back. Save it again.');
     const gone = [...referencedSecretIds(change.text)].filter((id) => !hasEntry(ref, id));
     if (gone.length > 0) throw new MemoryError('SECRET_GONE', 'This memory held a secret that was deleted with it, so it cannot come back. Save it again.');
-    return () => {
-      const at = ports.now();
-      const config = newMemoryConfig(ref.vault, { text: change.text, about: change.about, editor: change.author, at, kept: true });
-      const meta = config.memory as MemoryMeta;
-      ref.vault.createEntry({
-        id: uuidv4(), name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [],
-        config: { ...config, memory: { ...meta, last_editor: { ...USER, at } } },
-      });
-    };
+    return () => ref.vault.createEntry({ id: uuidv4(), name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: restoredConfig(ref.vault, change, ports.now()) });
   }
   const found = memoryIn(ref, change.memory_id);
   if (!found) throw new MemoryError('NOT_FOUND', GONE);
@@ -378,6 +375,14 @@ function planUndo(ports: MemoryPorts, roles: VaultRoles, change: MemoryChange): 
     ref.vault.updateEntry(found.entry.id, { config: next });
     refreshOrphans(ref.vault, found.entry.id);
   };
+}
+
+/** A forgotten memory as it was: who saved it, who changed it last and when, and whether a person kept it. A note from before notes held that comes back kept, by its author, now. */
+function restoredConfig(cipher: MemoryVaultRef['vault'], change: ForgottenChange, now: string): Record<string, unknown> {
+  const { at, ...editor } = change.last_editor ?? { ...change.author, at: now };
+  const config = newMemoryConfig(cipher, { text: change.text, about: change.about, editor, at, kept: change.last_editor === undefined });
+  const reviewed = change.last_editor !== undefined && change.reviewed_at !== undefined ? { reviewed_at: change.reviewed_at } : {};
+  return { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: change.author, ...reviewed } };
 }
 
 /**

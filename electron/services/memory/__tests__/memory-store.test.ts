@@ -78,6 +78,7 @@ describe('forgetting a memory', () => {
 
     expect(changes).toEqual([{
       action: 'forgotten', vault: { id: home.id, name: 'Personal' }, memory_id: gone.id, text: 'I like short answers', about: 'you', author: claude,
+      last_editor: { ...claude, at: '2026-12-12T10:00:00.000Z' }, reviewed_at: '2026-12-12T10:00:00.000Z',
     }]);
     expect(() => home.vault.getEntryMeta(gone.id)).toThrow();
     expect(chatMemories(ports).vaults[0].memories.map((m) => m.id)).toEqual([kept.id]);
