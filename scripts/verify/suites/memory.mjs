@@ -6,6 +6,7 @@ import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { codexSharesMemory, phoneChatLoadsMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
 import { teamMemories, teamReview } from '../lib/memory-team-scenarios.mjs';
 import { noPersonalVault } from '../lib/memory-no-home-scenario.mjs';
+import { rawData } from '../lib/memory-raw-scenario.mjs';
 import { settingsPage } from '../lib/memory-settings-scenario.mjs';
 import { forgetAndUndo, homeCard, loadCapAndTidy, memoryOffChat, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
@@ -102,6 +103,12 @@ export default {
       title: "A scheduled run loads the memories there are when it starts, and what its agent saves shows as a note in the run's chat",
       needsBackend: true,
       run: onProviderStandIns(scheduledRunLoadsMemory),
+    },
+    {
+      id: 'raw-data',
+      title: 'After saving, correcting, editing and syncing memories in a personal and a team vault, the raw vault file and the raw team rows hold no memory text and no earlier revision',
+      needsBackend: true,
+      run: onProviderStandIns(rawData),
     },
   ],
 };

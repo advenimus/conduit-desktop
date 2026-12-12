@@ -709,7 +709,7 @@ async function rewindBranch(ctx) {
   const device = await openChatTab(ctx, 'ch10', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
   for (const [i, text] of [APPLE, BANANA, CHERRY].entries()) await sendInChat(ctx, device, text, i + 1);
-  const original = standIns.claude.state().ids['00000000-0000-4000-8000-000000000003'];
+  const original = standIns.claude.state().ids[0]['00000000-0000-4000-8000-000000000003'];
 
   await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
