@@ -1,6 +1,6 @@
 import {
   KeyboardIcon, PaletteIcon, RobotIcon, FloppyIcon, UsersIcon, UserIcon,
-  TerminalIcon, DesktopIcon, EyeIcon, GlobeIcon,
+  TerminalIcon, DesktopIcon, EyeIcon, GlobeIcon, SparklesIcon,
   KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon, LockIcon,
 } from "../../lib/icons";
 import { NavList, type NavEntry } from "../ui";
@@ -11,6 +11,7 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
   { id: "appearance", icon: PaletteIcon, label: "Appearance" },
   { id: "ai/agent", icon: RobotIcon, label: "Chats and agents" },
   { id: "ai/activity", icon: HistoryIcon, label: "Agent activity" },
+  { id: "memory", icon: SparklesIcon, label: "Memory" },
   {
     kind: "group",
     id: "vaults-group",

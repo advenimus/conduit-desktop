@@ -8,7 +8,8 @@ import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.j
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
 import { appMemoryUses } from '../../services/memory/app-memory-uses.js';
-import { settingsMemoryHome } from '../../services/memory/app-memory-home.js';
+import { settingsMemoryHome, settingsUseMemory } from '../../services/memory/app-memory-home.js';
+import { MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL } from '../../services/memory/memory-switch.js';
 import type { MemoryAbout } from '../../services/memory/memory-model.js';
 import { tidyMemories, type TidyInput } from '../../services/memory/memory-tidy.js';
 import { forgetMemories, listMemories, MemoryError, saveMemory, type MemoryChange } from '../../services/memory/memory-store.js';
@@ -64,6 +65,7 @@ export function handleMemoryRequest(
   chat: ChatRef,
   reach: VaultReach | null,
 ): IpcResponse {
+  if (!settingsUseMemory()) return errorResponse(MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL);
   const p = request.payload ?? {};
   const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appMemoryUses());
   try {
