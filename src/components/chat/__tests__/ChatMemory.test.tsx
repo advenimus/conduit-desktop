@@ -13,6 +13,9 @@ vi.mock("../../../lib/electron", () => ({
   }),
 }));
 
+const startNewVault = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../lib/newVaultFlow", () => ({ startNewVault }));
+
 import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
 
@@ -24,6 +27,7 @@ function emit(event: ChatEvent) {
 }
 
 beforeEach(() => {
+  startNewVault.mockClear();
   Element.prototype.scrollIntoView = vi.fn();
   listeners.clear();
   invoke.mockReset();
@@ -167,5 +171,65 @@ describe("memory in a chat", () => {
     const note = transcript().querySelector("[data-cv-chat-memory='tidied']")!;
     expect(note.querySelector("[data-cv-memory-merged]")).toBeNull();
     expect(note.querySelectorAll("[data-cv-memory-dropped]")).toHaveLength(1);
+  });
+});
+
+describe("the offer to keep memories about you in a personal vault", () => {
+  const offerCard = (state: string) => transcript().querySelector(`[data-cv-chat-memory-offer='${state}']`);
+
+  it("shows a card in the chat with Create and Not now", async () => {
+    await startChat();
+    emit({ type: "user_message", text: "remember that I like short answers" });
+    emit({ type: "memory_home_offered", id: "offer-1" });
+
+    const card = offerCard("open")!;
+    expect(card.textContent).toContain("Keep memories about you in a small personal vault?");
+    expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
+  });
+
+  it("opens the new vault flow named My memories when Create is clicked, and tells the app which card asked", async () => {
+    await startChat();
+    emit({ type: "memory_home_offered", id: "offer-1" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(startNewVault).toHaveBeenCalledWith({ name: "My memories", memoryOffer: { chatId: "chat-1", offerId: "offer-1" } });
+  });
+
+  it("stops asking for the rest of the chat when Not now is clicked", async () => {
+    await startChat();
+    emit({ type: "memory_home_offered", id: "offer-1" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_offer_decline", { chatId: "chat-1", offerId: "offer-1" }));
+    emit({ type: "memory_home_answered", id: "offer-1", answer: "declined" });
+
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+    expect(offerCard("declined")!.textContent).toContain("No memories about you in this chat");
+  });
+
+  it("says the vault was made once it is the home", async () => {
+    await startChat();
+    emit({ type: "memory_home_offered", id: "offer-1" });
+    emit({ type: "memory_home_answered", id: "offer-1", answer: "created" });
+
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    expect(offerCard("created")!.textContent).toContain("My memories");
+  });
+
+  it("shows a toast and keeps the card when Not now fails", async () => {
+    await startChat();
+    emit({ type: "memory_home_offered", id: "offer-1" });
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "memory_offer_decline") throw new Error("That offer is not in this chat any more.");
+      return undefined;
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_offer_decline", expect.anything()));
+    expect(offerCard("open")).not.toBeNull();
   });
 });

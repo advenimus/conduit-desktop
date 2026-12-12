@@ -62,10 +62,14 @@ export class MemoryError extends Error {
 
 const optionOf = (ref: MemoryVaultRef): VaultOption => ({ id: ref.id, name: ref.name, lockReason: null, unlocked: ref.usable });
 
+export const NO_MEMORY_HOME_CODE = 'NO_MEMORY_HOME';
+export const NO_MEMORY_HOME_MESSAGE =
+  "There is no personal vault to keep memories about the user in, so this memory was not saved. Tell the user once in this chat that you can't keep memories about them. If you already said so in this chat, say nothing more about it.";
+
 /** The usable memory home, or a refusal that names it. */
 export function homeOf(ports: MemoryPorts): MemoryVaultRef {
   const home = ports.home();
-  if (home === null) throw new MemoryError('NO_MEMORY_HOME', 'There is no personal vault to keep memories about the user in.');
+  if (home === null) throw new MemoryError(NO_MEMORY_HOME_CODE, NO_MEMORY_HOME_MESSAGE);
   if (home.kind === 'closed') throw new MemoryError('VAULT_NOT_OPEN', `The vault "${home.name}" that keeps memories about the user is not open. Ask the user to open it.`);
   if (!home.ref.usable) throw new MemoryError('VAULT_LOCKED', `The vault "${home.ref.name}" that keeps memories about the user is locked. Ask the user to unlock it.`);
   return home.ref;

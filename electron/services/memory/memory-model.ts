@@ -138,3 +138,6 @@ export interface HomeMemory {
   /** A team memory an agent wrote or changed that no person has kept yet (M4.5). */
   waitingForReview: boolean;
 }
+
+/** The name the new personal vault is offered with when a user has no memory home (spec M4.9). */
+export const HOME_OFFER_NAME = 'My memories';

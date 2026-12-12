@@ -5,6 +5,7 @@
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
 import { teamMemories, teamReview } from '../lib/memory-team-scenarios.mjs';
+import { noPersonalVault } from '../lib/memory-no-home-scenario.mjs';
 import { settingsPage } from '../lib/memory-settings-scenario.mjs';
 import { forgetAndUndo, homeCard, loadCapAndTidy, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
@@ -71,6 +72,12 @@ export default {
       title: "An editor's agent saves a team memory that waits for review: a second member's chat does not load it; they keep it from To review and their next chat loads it; a viewer sees no list",
       needsBackend: true,
       run: onProviderStandIns(teamReview),
+    },
+    {
+      id: 'no-personal-vault',
+      title: 'A Teams account with only a team vault: the "about you" save is refused with a card; Not now stops the card in that chat; Create makes My memories, the waiting save lands there and a new chat loads it',
+      needsBackend: true,
+      run: onProviderStandIns(noPersonalVault),
     },
     {
       id: 'codex-chat',

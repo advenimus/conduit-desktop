@@ -6,7 +6,7 @@ import ChatHiddenPart from "./ChatHiddenPart";
 import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
 import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
-import { MemoriesLine, MemoryNote } from "./ChatMemoryNotes";
+import { MemoriesLine, MemoryNote, MemoryOfferCard, type MemoryOfferActions } from "./ChatMemoryNotes";
 import { toolDisplayName } from "../../lib/toolName";
 import { toolErrorLine } from "../../lib/toolErrorLine";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
@@ -128,10 +128,12 @@ interface ListProps {
   onUndoMemory?: (note: string) => void;
   /** Keep on the note of a team memory waiting for review. */
   onKeepMemory?: (note: string) => void;
+  /** Create and Not now on the offer of a personal vault for memories; absent where there is no chat to answer in. */
+  memoryOffer?: MemoryOfferActions;
 }
 
 /** The messages in order; a hidden part's marker draws its own messages read only. */
-function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory }: ListProps) {
+function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer }: ListProps) {
   const last = messages[messages.length - 1];
   return (
     <>
@@ -144,11 +146,12 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
         if (message.role === "note") return <Note key={message.id} message={message} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;
         if (message.role === "memory") return <MemoryNote key={message.id} message={message} onUndo={onUndoMemory} onKeep={onKeepMemory} />;
+        if (message.role === "memory_offer") return <MemoryOfferCard key={message.id} message={message} actions={memoryOffer} />;
         if (message.role === "part") {
           return (
             <ChatHiddenPart key={`${message.id}:${message.at}`} part={message} onSwitchBack={actions?.onSwitchBack} busy={actions?.busy ?? true}>
               <div className="flex flex-col gap-4">
-                <MessageList messages={message.hidden} running={false} cards={false} noticeTool={null} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} />
+                <MessageList messages={message.hidden} running={false} cards={false} noticeTool={null} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} />
               </div>
             </ChatHiddenPart>
           );
@@ -170,6 +173,7 @@ export default function ChatMessages({
   actions,
   onUndoMemory,
   onKeepMemory,
+  memoryOffer,
 }: {
   transcript: ChatTranscript;
   pending: string | null;
@@ -177,6 +181,7 @@ export default function ChatMessages({
   actions?: ChatRewindActions;
   onUndoMemory?: (note: string) => void;
   onKeepMemory?: (note: string) => void;
+  memoryOffer?: MemoryOfferActions;
 }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -188,7 +193,7 @@ export default function ChatMessages({
 
   return (
     <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
-      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} />
+      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} />
       {pending !== null && <UserMessage text={pending} />}
       {waitingForText && (
         <p data-cv-chat-working="" className="flex items-center gap-2 text-label text-ink-muted">
