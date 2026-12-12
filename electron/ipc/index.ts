@@ -38,6 +38,7 @@ import { registerExportImportHandlers } from './export-import.js';
 import { registerLocalBackupHandlers } from './local-backup.js';
 import { registerEngineHandlers } from './engine.js';
 import { registerChatHandlers } from './chats.js';
+import { registerMemoryHomeHandlers } from './memory-home.js';
 import { registerMemoryNoteHandlers } from './memory-notes.js';
 import { appSavedChats } from '../services/chats/app-saved-chats.js';
 import { appMemoryPorts } from '../services/memory/app-memory.js';
@@ -148,6 +149,7 @@ export function registerIpcHandlers(): void {
     ports: () => appMemoryPorts(state.openVaults, null),
     note: (chatId, event) => state.chatHost.note(chatId, event),
   }));
+  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null) }));
   registerScheduledHandlers();
   registerRemoteLinks();
   registerRemotesHandlers();

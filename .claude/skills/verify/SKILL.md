@@ -63,6 +63,7 @@ not fail the run (unless `--strict`).
 - `save-load-undo`: the chat's agent saves a memory and the chat shows "Memory saved" with the text, the vault and Undo; a new chat shows "1 memory loaded"; Undo removes it and the next chat loads none.
 - `forget-and-undo`: the agent forgets a memory with a "Memory forgotten" note; Undo brings it back for the next chat.
 - `password-change`: a memory saved before a master password change of its synced vault still loads after it.
+- `home-card`: a memory the agent saved shows on Home's Agent learnings card with its text, agent and Undo; Undo there removes it and the next chat loads none.
 - `second-device`: a memory saved on one Pro device reaches the second through sync; a chat there loads it and none of its lists shows it.
 
 **pairing** (phones paired to a host, through the real relay service; `npm run verify:pairing`, about a minute)

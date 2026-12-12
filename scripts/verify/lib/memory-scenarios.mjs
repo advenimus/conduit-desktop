@@ -13,6 +13,8 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const MODE = `${CHAT} select[aria-label="Approval mode"]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
+const HOME_TAB = '[data-tabbar] [data-cv-tab="__home__"]';
+const HOME_MEMORY_ROW = '[data-cv-memory-row]';
 const MEMORY_TEXT = 'I like short answers';
 const SYNC_PASSWORD = 'verify-memory-password-3';
 
@@ -200,4 +202,48 @@ export async function survivesPasswordChange(ctx) {
   ctx.check((await memoryView(device)).loaded?.includes('1 memory loaded'), 'and shows "1 memory loaded"');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
   ctx.step('a new chat loaded the memory after the password change');
+}
+
+/** What Home's "Agent learnings" card shows of memory: each memory row's text and whether it offers Undo. */
+function homeMemoryRows(device) {
+  return device.page.evaluate((row) => [...document.querySelectorAll(row)].map((el) => ({
+    text: el.textContent,
+    undo: [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Undo'),
+  })), HOME_MEMORY_ROW);
+}
+
+/**
+ * A memory the agent saved shows on Home's "Agent learnings" card with its text, agent and Undo. Undo
+ * there removes the row and the memory, and the next chat does not load it.
+ */
+export async function homeCard(ctx) {
+  const { standIns, device } = await setUp(ctx, 'mem5', 2, 'verify-memory-password-5');
+  await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
+  const agent = await chatAgent(ctx, device, standIns);
+  const saved = await agent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
+  ctx.checkEqual(saved.status, 'saved', 'the agent saved a memory');
+  await ctx.flows.addEntry(device, { name: 'web-01', host: '10.9.0.1', port: 22 });
+
+  await ctx.ui.clickSelector(device, HOME_TAB);
+  await ctx.ui.waitFor(async () => (await homeMemoryRows(device)).length === 1, { label: 'the memory on the Agent learnings card' });
+  const [row] = await homeMemoryRows(device);
+  for (const part of [MEMORY_TEXT, 'Claude']) ctx.check(row.text.includes(part), `the row shows "${part}": ${row.text}`);
+  ctx.check(row.undo, 'the row offers Undo');
+  ctx.checkEqual(await entryNames(ctx, device), ['web-01'], "the memory is in none of the window's entry lists");
+  await ctx.ui.dispatchDocumentEvent(device, 'conduit:theme-change', { theme: 'dark' });
+  await ctx.ui.waitFor(() => device.page.evaluate(() => document.documentElement.classList.contains('dark')), { label: 'the dark theme' });
+  await ctx.ui.waitFor(() => device.page.evaluate(() => document.getAnimations().length === 0), { label: 'the theme change settled' });
+  await ctx.shot(device, 'memory-home-card');
+  ctx.step('the memory the agent saved shows on Home with its text, agent and Undo');
+
+  await ctx.ui.clickText(device, 'Undo', { exact: true, selector: `${HOME_MEMORY_ROW} button` });
+  await ctx.ui.waitFor(async () => (await homeMemoryRows(device)).length === 0, { label: 'the row gone from Home' });
+  ctx.checkEqual((await agent.callTool('memory_list', {})).memories, [], 'Undo from Home removed the memory from the vault');
+  ctx.step('Undo on Home removed the row and the memory');
+
+  await ctx.ui.clickSelector(device, CHAT_TAB);
+  const chatId = await newChat(ctx, device, 'Hi.');
+  ctx.checkEqual(await firstLoad(ctx, device, chatId), null, 'the next chat loads no memory');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('the next chat loaded no memory');
 }

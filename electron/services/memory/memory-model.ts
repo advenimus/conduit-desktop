@@ -92,3 +92,17 @@ export type MemoryChange =
   | { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string }
   | { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string }
   | { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };
+
+/** A memory on the Home "Agent learnings" card: opened text, for the window to show (spec M4.5). */
+export interface HomeMemory {
+  id: string;
+  vault: { id: string; name: string };
+  about: MemoryAbout;
+  text: string;
+  /** The agent that saved or changed it ("Claude", "Codex"). */
+  agent: string;
+  /** When it was saved or last changed. */
+  at: string;
+  /** A team memory an agent wrote or changed that no person has kept yet (M4.5). */
+  waitingForReview: boolean;
+}
