@@ -157,6 +157,7 @@ Everything else listed here before is now covered by resolved tickets. Build-tim
 
 - Still foggy: whether the provider route holds. Provider programs change almost daily, and Ask Anthropic and OpenAI in writing (22) is open and optional. A policy change or a breaking update could force design changes late, and no ticket can settle that now.
 - Still foggy: Windows and Linux behavior. Hidden web sessions, VNC login, tray, start at login and key storage were tested only on macOS or not at all. The spikes owed in step 4 of Phasing and migration could change that step's design.
+- Sealed records: every vault record in personal vault files and team rows stored as one sealed blob per record with the vault key; only ids, folder and parent ids, version, timestamps and type stay readable for sync and server rules; dual-read rollout, write switch when all devices on the account or team are new enough, then a migration and server column clearing.
 
 ## Out of scope
 

@@ -996,7 +996,7 @@ The owner decided memory on 2026-12-12 (21 decisions, all final). This part stat
 
 ## M2. Solution
 
-- A **memory** is one short line about the user and how they work. It lives inside a vault: stored, synced and shared with that vault, like any entry.
+- A **memory** is one short line about the user and how they work. It lives inside a vault: sealed with that vault's key, synced with it and shared with whoever can open it.
 - Every chat gets its memories when it starts: Claude chats, Codex chats and scheduled runs alike.
 - The agent saves memories on its own. A "Memory saved" note with Undo shows in the chat. "Remember that..." and "forget that..." work in any chat.
 - A memory lands in exactly one vault: the vault it is about. Memories about the user ("about you") go to the user's **memory home**, a personal vault the user picks.
@@ -1011,7 +1011,7 @@ The owner decided memory on 2026-12-12 (21 decisions, all final). This part stat
 Owner decisions, numbered as decided:
 
 1. Memory is separate from the knowledge base: short one-line notes about the user and how they work, loaded into every chat at start. The knowledge base stays long articles about machines and folders, read on demand. A memory about one machine is moved into that machine's knowledge base.
-2. Memories live inside vaults: stored with the vault, synced with it, shared with whoever can open it. Team vault memories are the team's.
+2. Memories live inside vaults: encrypted with the vault's key, synced with it, shared with whoever can open it. Team vault memories are the team's. (Sealing of the memory text in both personal and team vaults decided 2026-12-12.)
 3. The agent saves on its own; a "Memory saved" note with Undo shows in the chat. "Remember that..." and "forget that..." work in any chat.
 4. No secrets in memories: a secret becomes a vault secret and the memory holds only its reference (the knowledge base rule).
 5. Claude chats, Codex chats and scheduled chats all load and save memories.
@@ -1100,17 +1100,17 @@ Owner decisions, numbered as decided:
 
 ### M4.1 How a memory is stored
 
-Each memory is one ordinary entry in its vault: a hidden document. Shape (`config` is the entry's existing JSON column; every key is a top-level key, so each is its own synced register):
+Each memory is one ordinary entry in its vault: a hidden document whose text is sealed with the vault's key. Shape (`config` is the entry's existing JSON column; every key is a top-level key, so each is its own synced register):
 
 ```ts
 type MemoryEntry = {
   entry_type: 'document';
-  name: 'Memory';                    // fixed: the text never goes in the name
+  name: 'Memory';                    // fixed and neutral
+  notes: null;                       // always empty
   folder_id: null;
   parent_entry_id: null;
   tags: [];
   config: {
-    content: string;                 // the memory: one line, at most 300 characters; secrets only as refs
     memory: {
       v: 1;
       about: 'you' | 'vault';        // 'you' only in a memory home
@@ -1118,24 +1118,30 @@ type MemoryEntry = {
       last_editor: Editor & { at: string };
       reviewed_at?: string;          // KB section 5 rule; team memories: set when a person keeps it
     };
-    memory_history: { at: string; author: Editor; reason?: string; content: string }[];
+    memory_text: Sealed;             // the memory: one line, at most 300 characters; secrets only as refs
+    memory_history: { at: string; author: Editor; reason?: string; text: Sealed }[];
     embedded: {};                    // hide marker for apps that predate memory (see below)
   };
 };
+type Sealed = string;                // base64 of the vault crypto's AES-256-GCM output (nonce, ciphertext, tag) of the UTF-8 text
 type Editor = { kind: 'agent' | 'user'; name?: string; person?: string; device?: 'desktop' | 'ios' };
 // name: the agent's display name ("Claude", "Codex"); person: the account's name, set in team vaults only
 ```
 
 Why each part:
 
-- **An ordinary entry.** Personal vault sync, team sync, backups, conflicts, key rotation and the server's role rules already cover entries. Nothing in the schema changes: `schema_version` stays 10 and `sync_format` stays 1.
-- **One entry per memory.** Two devices that change different memories never conflict. A memory changed on two devices at once conflicts like a document body: the user picks, or keeps both, which makes two memories the next tidy merges.
-- **The text is the document body (`config.content`)**, one line of at most 300 characters; a longer or multi-line text is refused. The knowledge base rules for a body apply unchanged: `!!value!!` becomes a vault secret nested under the memory and the text keeps a ref; plaintext spans reach agents as `[SECRET_n]`; deleting the memory deletes its secrets (KB contract 1.4). The orphan rule (KB contract 3.3) also reads `config.memory_history`.
-- **The name is always "Memory".** In a team vault the name and notes columns are plain on the server and `config` is encrypted with the vault key. Keeping the text out of the name keeps it inside the encrypted part.
-- **Review and Undo use the knowledge base's revision rules (KB contract section 5)** on `config.memory` and `config.memory_history`: unseen agent edit, baseline, Keep and Undo, the 20-revision history, and the automatic conflict resolution of section 5.1. The same pure functions serve both.
+- **An ordinary entry.** Personal vault sync, team sync, backups and the server's role rules already cover entries. Nothing in the schema changes: `schema_version` stays 10 and `sync_format` stays 1. Older apps never read memory text, so sealing it needs no format change.
+- **The text is sealed with the vault's key**, in personal and team vaults alike. Sealing uses the existing vault crypto, the same functions and key that seal passwords: the personal vault's key, or the team vault's encryption key. Both the current text and every revision are sealed, so the text never appears in plain text in a personal vault file or in a team row on the server. A text is sealed once when it is written; an unchanged text is never sealed again, so a read or a sync never makes a new value.
+- **Name and notes stay neutral.** The name is always "Memory" and the notes are empty, so nothing about the memory sits outside the sealed value.
+- **Only the main process opens a memory.** Chat loading, `memory_list`, search, tidy and the Settings, Memory page decrypt in the main process. The window gets memory text only as the Settings page and the chat notes show it, never a sealed value or a key: memory entries are left out of the entry data the window receives. Document and entry tools refuse a memory's id and point to `memory_list`.
+- **Key changes re-seal memories.** A master password change, a move to a newer key epoch, and the re-encryption of restore snapshots re-seal memory text and history wherever they re-encrypt passwords today. A move to another vault, export and import treat memory text as they treat passwords: opened with the old key, sealed with the new one.
+- **One entry per memory.** Two devices that change different memories never conflict.
+- **Conflicts resolve per memory, by themselves.** A memory changed on two devices at once conflicts on `config.memory`, `config.memory_text` and `config.memory_history`. Right after the merge, apps write one value over each, chosen only from the versions, as KB contract 5.1 does, so two devices that resolve at the same time write the same value: `config.memory` by the KB 5.1 rule (greatest `last_editor.at`, then the greater JSON text; greatest `reviewed_at` of all versions); `config.memory_text` is the winning version's sealed value, copied as is; `config.memory_history` is every revision of every version without duplicates (same `at` and same sealed `text`), sorted by `at` and then sealed `text`, then built up with the KB section 5 append rule. Nothing is sealed again while resolving, so the result does not depend on random nonces. The losing text is not lost: every save appends its own revision, so it stays in the history and Undo or Restore can bring it back.
+- **The knowledge base rules for a body apply to the text before it is sealed.** One line of at most 300 characters; a longer or multi-line text is refused. `!!value!!` becomes a vault secret nested under the memory and the text keeps a ref; plaintext spans reach agents as `[SECRET_n]`; deleting the memory deletes its secrets (KB contract 1.4). The orphan rule (KB contract 3.3) also reads the opened memory text and history.
+- **Review and Undo use the knowledge base's revision rules (KB contract section 5)** on `config.memory` and `config.memory_history`: unseen agent edit, baseline, Keep and Undo, the 20-revision history. The same pure functions serve both; they compare and sort sealed revisions without opening them.
 - **`config.embedded: {}` hides it in apps that predate memory.** KB contract 1.3 already makes every app since desktop 0.18.1 and iOS 1.1.1 leave out of every list, count and search any entry whose `config.kb` or `config.embedded` holds an object. On a document, no shipped code reads anything else from `embedded`: every embedded secret path also checks for a credential (verified in desktop 0.18.3, the integration branch, and the iOS app's main branch). Contract 1.3 gains a third key for new apps: an entry whose `config.memory` holds an object is hidden too, and an embedded secret is a credential only.
-- **Apps from before the knowledge base** (desktop 0.18.0, iOS 1.1.0) show a memory as a document named "Memory", as they show articles (KB contract section 10).
-- **A contract for both apps.** The record, the hide rule, the load order and cap, and the review rules go in a memory contract document beside the knowledge base contract, with test vectors both apps run, in the same way.
+- **Apps from before the knowledge base** (desktop 0.18.0, iOS 1.1.0) show a memory as an empty document named "Memory", as they show articles (KB contract section 10).
+- **A contract for both apps.** The record, the sealing, the hide rule, the conflict rule, the load order and cap, and the review rules go in a memory contract document beside the knowledge base contract, with test vectors both apps run, in the same way. It says how the phone will open memory text later: with the key it already uses to open passwords in that vault.
 
 Deleting a memory deletes its entry. Undo of a forget makes a new entry with the same text and metadata.
 
@@ -1151,7 +1157,7 @@ Deleting a memory deletes its entry. Undo of a forget makes a new entry with the
 ### M4.3 What a chat loads, and how it reaches the agent
 
 - **When.** Once, when the chat's first message is sent, and at the start of each scheduled run. Memories saved later reach later chats. A rewind to before the first message loads them again.
-- **From where.** The kept memories of every open vault in the chat's reach, plus the "about you" memories of the memory home when it is open, even when the home is outside the chat's chosen vaults. A home outside the reach gives only its "about you" memories.
+- **From where.** The kept memories, opened in the main process, of every open vault in the chat's reach, plus the "about you" memories of the memory home when it is open, even when the home is outside the chat's chosen vaults. A home outside the reach gives only its "about you" memories.
 - **Left out.** Team memories waiting for review; vaults that are locked (counted for the line); everything in a chat with memory off.
 - **Order and cap.** Most used first, then newest change. Memories are added in that order while their text totals at most 4,000 characters; the rest are left out and counted.
 - **Uses** are counted on this computer only, beside the saved chats, as memory ids and counts, never text. A use is a save or a repeat save of the same memory, an edit, a Keep from review, or a `memory_list` result the agent asked for. Writing a count into the vault on every chat would make sync traffic and conflicts on every device, and a team viewer could not write it.
@@ -1198,11 +1204,11 @@ memory_tidy(args: { merge?: { ids: string[]; text: string }[]; forget?: string[]
 - **Desktop:** reads it in the same query and at the same times as the agent trust setting (D12): when a team vault opens, when Settings, Team opens, and every 5 minutes while a team vault is open. Until it has an answer, agent saves to that team's vaults go to the memory home.
 - **Screens:** Settings, Team shows "Agents can save team memories" next to "Agent trust". Admins change it; members see it read only.
 - **Audit of saves:** an agent's save in a team vault is an agent change in a team vault, already logged with the agent's name, the tool and the approval (D12). The row names the entry "Memory" and never holds the memory's text.
-- **Who saved it:** `author.person` and `last_editor.person` hold the account's name in team vaults, shown as "Saved by Chris's agent, Dec 12" or "Saved by Chris, Dec 12".
+- **Who saved it:** `author.person` and `last_editor.person` hold the account's name in team vaults (inside the team row's encrypted config), shown as "Saved by Chris's agent, Dec 12" or "Saved by Chris, Dec 12".
 
 ### M4.7 Settings and the per-chat choice
 
-- **Settings, Memory:** one group per open vault; locked vaults listed with Unlock. Each memory can be edited, deleted or moved. A move goes only to a vault the user can write; the memory's secrets move with it under new ids and its refs are rewritten. The page also holds the To review list, the memory home picker, a warning on each vault whose kept memories total more than the 4,000-character cap, and the "Use memory" switch.
+- **Settings, Memory:** one group per open vault; locked vaults listed with Unlock. Each memory can be edited, deleted or moved. A move goes only to a vault the user can write; the text is sealed again with the target vault's key, the memory's secrets move with it under new ids and its refs are rewritten. The page also holds the To review list, the memory home picker, a warning on each vault whose kept memories total more than the 4,000-character cap, and the "Use memory" switch.
 - **"Use memory"** is per computer, kept in the app's settings like the startup vault. Off: every chat on this computer behaves as a chat with memory off. Memories are kept.
 - **Per chat:** New chat has "Don't use memory", off by default. It is fixed for the chat and saved with it, like the approval mode at start. Such a chat's first message says only that memory is off in this chat. Such a chat shows a "Memory off" tag in its header; with the Settings switch off every chat shows it, with a tooltip saying where to turn memory back on.
 - **Scheduled chats** have the same choice in their setup; each run follows it.
@@ -1222,26 +1228,27 @@ Memory works on every plan. Team memories live in team vaults, which need Teams.
 
 ### M4.11 Phone and older apps
 
-- Memories reach the phone in the vault it already syncs, hidden from its lists by the hide rule.
+- Memories reach the phone in the vault it already syncs, sealed, and hidden from its lists by the hide rule.
 - The phone shows no memory screens yet; the chat events for memory are skipped on the phone.
 - Older desktop builds and the current iOS app keep working: memories are hidden there, and sync, backups and conflicts treat them as entries.
-- The memory contract document is written for the iOS app, with test vectors, so a later phone release can show and edit memories by the same rules.
+- The memory contract document is written for the iOS app, with test vectors, so a later phone release can show and edit memories by the same rules. It opens memory text with the key it already uses for that vault's passwords.
 
 ### M4.12 The main-process memory module
 
-One module owns memory. Its public operations: what a chat loads given its reach and memory choice; save, forget, list and tidy for an agent in a chat; Undo of a note; Keep from review; and edit, move, delete and the overview for Settings. It reaches vaults through one narrow port (open and locked vaults with kind, name and the user's role; read and write entries), plus the memory home, the team switch reader, the uses store and a clock. The record format, the order and cap, and the block text are pure functions shared with the window.
+One module owns memory. Its public operations: what a chat loads given its reach and memory choice; save, forget, list and tidy for an agent in a chat; Undo of a note; Keep from review; and edit, move, delete and the overview for Settings. It reaches vaults through one narrow port (open and locked vaults with kind, name and the user's role; read and write entries; seal and open text with the vault's key), plus the memory home, the team switch reader, the uses store and a clock. The record format, the order and cap, and the block text are pure functions shared with the window.
 
 ## M5. Testing decisions
 
 - **The main seam is the memory module's public interface**, tested with fake vaults: save, forget, list, tidy and Undo; what a chat loads for a reach, with locked vaults, a home inside and outside the reach, the cap and the order; the role, switch and memory-off rules. Tests name behaviours in glossary words. Prior art: the knowledge store tests, which save articles through a fake vault, and the chat host reach tests.
-- **The record and the hide rule** have contract vectors like the knowledge base's (`hidden`, `revisions`, `autoresolve`): a memory is hidden by the shipped rule and the new one, and is never read as an article or an embedded secret. Prior art: the knowledge base contract vector tests both apps run.
+- **The record and the hide rule** have contract vectors like the knowledge base's (`hidden`, `revisions`, `autoresolve`): a memory is hidden by the shipped rule and the new one, and is never read as an article or an embedded secret; two versions of one memory resolve to the same value on any device. Prior art: the knowledge base contract vector tests both apps run.
+- **Sealing** is proven by tests that read the raw storage: the personal vault file and the team row as the server holds it never contain a memory's text or any revision of it, also after an edit, a merge, a move and a master password change; the entry data sent to the window holds no sealed value. Prior art: the tests that prove saved secrets never reach the window.
 - **The start block** is tested through the first message as the provider gets it, as the chat context tests do today, with provider stand-ins for both Claude and Codex (prior art: the chat host run and rewind tests).
 - **The tools** are tested in the MCP package through the tool registry: class Look in the one class map, descriptions carrying the rules, the vault parameter rule. Prior art: the tool class map tests, the knowledge tool tests and the vault parameter tests. The main-process side is tested as chat requests through the socket, as the chat vault reach tests do.
 - **The team switch** is tested on the server (admin only, direct update refused, one audit row per change) and in the desktop reader (read with agent trust, fails closed until read). Prior art: the team agent trust server test and the desktop team trust and team trust policy tests.
 - **UI** is tested with the existing React component tests: the saved note and its Undo, Settings, Memory, the To review list, the Home card and the "Memory off" tag. Prior art: the knowledge UI tests.
 - **Live suite `memory`** (new) on the existing harness with provider stand-ins: save and load across chats, Undo, several vaults, locked vault line, memory off, team switch and review, a memory reaching a second device hidden from its lists. Prior art: the `chats`, `trust` and `scheduled` suites.
 - **Real-provider suite:** a few memory scenarios per provider before release (remember, forget, a one-time task not saved).
-- **Mutation, held to 80 percent:** the no-secrets check and the who-may-save checks (Conduit chat, memory off, reach and home, team role, team switch). They join the security list in the testing rules. Everything else is report-only.
+- **Mutation, held to 80 percent:** the sealing of memory text, the no-secrets check and the who-may-save checks (Conduit chat, memory off, reach and home, team role, team switch). They join the security list in the testing rules. Everything else is report-only.
 
 ## M6. Out of scope
 
@@ -1251,6 +1258,7 @@ One module owns memory. Its public operations: what a chat loads given its reach
 - Bringing in Claude Code's or Codex's own memories.
 - Moving memories into the knowledge base by themselves. The agent moves a fact about one machine with `kb_write` and `memory_forget`.
 - Memories shared with chosen people only. A memory is shared exactly as its vault is.
+- Sealing every vault record (entries, folders, history) for personal vaults and team vaults is a separate project that follows memory; when it lands, memory's own sealing becomes part of it.
 
 ## M7. Further notes
 
@@ -1259,10 +1267,10 @@ How a memory is stored, the options compared:
 | Option | Older apps | Sync and roles | Verdict |
 |---|---|---|---|
 | A new entry type `memory` | Breaks: both apps' local vault tables only allow the seven known types, so a memory row fails to save there; the server's team table refuses it; the iOS team reader would show it as a credential | Needs a schema change on both apps and the server | Rejected |
-| A knowledge base document with kind `memory` | Hidden from the tree, but listed in the Vault Knowledge view, the review queue and the "Agent learnings" card of every shipped app, since they list every article whatever its kind | Works unchanged | Rejected: clutter in every shipped app, and memory is meant to be separate from the knowledge base |
+| A knowledge base document with kind `memory` | Hidden from the tree, but listed in the Vault Knowledge view, the review queue and the "Agent learnings" card of every shipped app, since they list every article whatever its kind; those apps would also read and save its body as plain text | Works unchanged | Rejected: clutter in every shipped app, the text could not stay sealed, and memory is meant to be separate from the knowledge base |
 | One document per vault holding every memory | Same as the line above, or a visible document | Every change to any memory conflicts with every other | Rejected |
 | A dedicated table or column | Unaffected | A new synced column needs `sync_format 2`, which shipped apps treat as a newer format and stop syncing that vault; team vaults need a new table, new rules and new sync code on both apps | Rejected |
-| A hidden document (chosen) | Hidden everywhere since desktop 0.18.1 and iOS 1.1.1; earlier apps show a document named "Memory" | Unchanged for personal and team vaults; server role rules apply | Chosen |
+| A hidden document with its text sealed with the vault key (chosen) | Hidden everywhere since desktop 0.18.1 and iOS 1.1.1; earlier apps show an empty document named "Memory"; no app before memory reads the text, so sealing needs no format change | Unchanged for personal and team vaults; conflicts resolve per memory without sealing again; server role rules apply | Chosen |
 
 Readings of the owner's decisions made while writing this part:
 

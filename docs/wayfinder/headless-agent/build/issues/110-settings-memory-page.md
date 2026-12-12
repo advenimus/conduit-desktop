@@ -1,6 +1,6 @@
 # 110: Settings, Memory page
 
-**What to build:** A Settings, Memory page (decision 17, spec M4.7). It lists every memory grouped by open vault, each with its text, who saved it and when; locked vaults are listed with Unlock. The user can edit, delete or move a memory. A move goes only to a vault the user can write; the memory's secrets move with it under new ids and its refs are rewritten. Edits here are the user's own revisions. Team memories are read only for viewers. The page holds the memory home picker (personal vaults only), a warning on each vault whose kept memories total more than the 4,000-character load cap, and a "Use memory" switch kept per computer: off, no chat on this computer loads or saves memories, and memories are kept. The To review list joins this page in 113.
+**What to build:** A Settings, Memory page (decision 17, spec M4.7). It lists every memory grouped by open vault, each with its text, who saved it and when; locked vaults are listed with Unlock. The user can edit, delete or move a memory. A move goes only to a vault the user can write; the text is sealed again with the target vault's key, the memory's secrets move with it under new ids and its refs are rewritten. The page gets memory text from the main process, never a sealed value. Edits here are the user's own revisions. Team memories are read only for viewers. The page holds the memory home picker (personal vaults only), a warning on each vault whose kept memories total more than the 4,000-character load cap, and a "Use memory" switch kept per computer: off, no chat on this computer loads or saves memories, and memories are kept. The To review list joins this page in 113.
 
 **Blocked by:** 108 (Memory across several vaults)
 
@@ -11,7 +11,7 @@
 **Type:** AFK
 
 - [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit (memory module): the overview groups by vault and leaves out locked vaults' memories; edit writes a user revision; delete removes the memory and its secrets; move recreates the memory in the target vault with its secrets under new ids and rewritten refs, and removes it from the source; a move to a vault the user cannot write is refused.
+- [ ] Unit (memory module): the overview groups by vault and leaves out locked vaults' memories; edit writes a user revision; delete removes the memory and its secrets; move recreates the memory in the target vault, sealed with that vault's key, with its secrets under new ids and rewritten refs, and removes it from the source; a move to a vault the user cannot write is refused.
 - [ ] Unit: the over-cap warning appears exactly when a vault's kept memories total more than 4,000 characters; the home picker offers personal vaults only.
 - [ ] Unit: with "Use memory" off, no chat loads memories and every memory tool is refused with "Memory is off in this chat."; the setting survives a restart.
 - [ ] UI component tests: the page's groups, edit, delete with confirm, move, the home picker, the warning, the switch, read only team memories for a viewer.
