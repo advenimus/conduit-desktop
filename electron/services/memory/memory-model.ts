@@ -92,7 +92,9 @@ export function savedByLabel(editor: MemoryEditor, at: string): string {
   const who = editor.kind === 'agent'
     ? (person ? `${person}'s agent` : agent || 'an agent')
     : (person || 'a person');
-  return `Saved by ${who}, ${SHORT_DATE.format(new Date(at))}`;
+  const when = new Date(at);
+  // A time another device wrote badly drops the date, never the memory.
+  return Number.isNaN(when.getTime()) ? `Saved by ${who}` : `Saved by ${who}, ${SHORT_DATE.format(when)}`;
 }
 
 /**

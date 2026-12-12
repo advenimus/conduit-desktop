@@ -62,6 +62,15 @@ describe("an agent's save to a team vault", () => {
     expect(texts(home)).toHaveLength(2);
   });
 
+  it('goes to the memory home when the reader gives an answer it does not know', () => {
+    const home = makeVault('Personal');
+    const team = makeVault('Acme Ops', 'team');
+    const ports = portsOf([home, team], { now: AT }, { team: { [team.id]: 'maybe' as TeamMemoryAnswer } });
+
+    expect(save(ports, 'Restart servers only after 6 pm')).toMatchObject({ vault: { id: home.id }, status: 'saved_to_home_instead', message: expect.stringContaining('not yet checked') });
+    expect(team.vault.listEntries()).toEqual([]);
+  });
+
   it('goes to the memory home until the switch and role have been read', () => {
     const { home, team, ports } = world('unknown');
 
@@ -133,6 +142,7 @@ describe('who saved a team memory', () => {
     expect(savedByLabel({ kind: 'agent' }, AT)).toBe('Saved by an agent, Dec 12');
     expect(savedByLabel({ kind: 'user' }, AT)).toBe('Saved by a person, Dec 12');
     expect(savedByLabel({ kind: 'agent', name: 'Claude', person: '  ' }, '2026-01-03T15:00:00.000Z')).toBe('Saved by Claude, Jan 3');
+    expect(savedByLabel({ kind: 'agent', name: 'Claude', person: 'Chris' }, 'not a time')).toBe("Saved by Chris's agent");
   });
 });
 
