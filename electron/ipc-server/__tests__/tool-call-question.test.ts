@@ -266,7 +266,7 @@ describe('a question in a chat about setting up a scheduled chat', () => {
       changed: () => {},
       plan: { runsAllowed: async () => true },
     });
-    const made = await scheduler.create({ name: 'Nightly', instructions: 'x', provider: 'codex', model: null, effort: null, approvalMode: 'ask', reach: { kind: 'all' }, timing: { kind: 'daily', hour: 1, minute: 0 } });
+    const made = await scheduler.create({ name: 'Nightly', instructions: 'x', provider: 'codex', model: null, effort: null, approvalMode: 'ask', reach: { kind: 'all' }, memoryOff: false, timing: { kind: 'daily', hour: 1, minute: 0 } });
     scheduler.stop();
     return { ...at, state: { ...at.state, scheduledChats: scheduler } as ToolCallState, id: made.id };
   }

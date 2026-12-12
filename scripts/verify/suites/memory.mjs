@@ -7,7 +7,7 @@ import { codexSharesMemory, phoneChatLoadsMemory, scheduledRunLoadsMemory } from
 import { teamMemories, teamReview } from '../lib/memory-team-scenarios.mjs';
 import { noPersonalVault } from '../lib/memory-no-home-scenario.mjs';
 import { settingsPage } from '../lib/memory-settings-scenario.mjs';
-import { forgetAndUndo, homeCard, loadCapAndTidy, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
+import { forgetAndUndo, homeCard, loadCapAndTidy, memoryOffChat, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
 export default {
   id: 'memory',
@@ -30,6 +30,12 @@ export default {
       title: 'A memory still loads after a master password change of its synced vault',
       needsBackend: false,
       run: onProviderStandIns(survivesPasswordChange),
+    },
+    {
+      id: 'memory-off',
+      title: 'A chat started with "Don\'t use memory" loads none, shows the tag and refuses every memory tool; the next normal chat still loads memories',
+      needsBackend: false,
+      run: onProviderStandIns(memoryOffChat),
     },
     {
       id: 'several-vaults',

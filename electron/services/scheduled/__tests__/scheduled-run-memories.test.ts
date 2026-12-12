@@ -92,7 +92,7 @@ function world() {
 
 type World = ReturnType<typeof world>;
 
-async function schedule(w: World, reach: VaultReach) {
+async function schedule(w: World, reach: VaultReach, memoryOff = false) {
   await w.scheduler.start();
   await w.scheduler.create({
     name: 'Patch report',
@@ -102,6 +102,7 @@ async function schedule(w: World, reach: VaultReach) {
     effort: null,
     approvalMode: 'full_auto',
     reach,
+    memoryOff,
     timing: { kind: 'hours', every: 1, from: START },
   });
 }
@@ -175,5 +176,20 @@ describe("a scheduled run's memories", () => {
     expect(first).toContain("Memories from 1 locked vault aren't loaded.");
     expect(first).toContain('I like short answers');
     expect(w.events().filter((e) => e.type === 'memories_loaded')).toEqual([{ type: 'memories_loaded', count: 1, locked: 1, unreadable: 0 }]);
+  });
+
+  it('are not loaded by any run of a scheduled chat set to not use memory, which the run is told', async () => {
+    const w = world();
+    await schedule(w, { kind: 'all' }, true);
+    w.save('I like short answers');
+    const first = await nextRun(w);
+    const second = await nextRun(w);
+    for (const text of [first, second]) {
+      expect(text.startsWith('Context from Conduit: memory is off in this chat.')).toBe(true);
+      expect(text).not.toContain('short answers');
+      expect(text).toContain('this chat is a run of the scheduled chat "Patch report"');
+      expect(text.endsWith('\n\nPatch the web servers.')).toBe(true);
+    }
+    expect(w.events().some((e) => e.type === 'memories_loaded')).toBe(false);
   });
 });

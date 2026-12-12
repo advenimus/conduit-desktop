@@ -17,7 +17,7 @@ describe('requests from a paired phone', () => {
 
   it('takes only the provider, approval mode and vault reach of a new chat, and its first message', () => {
     const parsed = parseRemoteRequest(
-      req('chat.start', { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], text: 'go', model: 'x', context: { kind: 'entry' } }),
+      req('chat.start', { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], text: 'go', model: 'x', context: { kind: 'entry' }, memoryOff: true }),
     );
     expect(parsed).toEqual({
       ok: true,

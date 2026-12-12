@@ -20,6 +20,7 @@ const SAVED: ScheduledChat = {
   effort: "high",
   approvalMode: "ask",
   reach: { kind: "all" },
+  memoryOff: false,
   timing: { kind: "daily", hour: 9, minute: 0 },
   paused: false,
   createdAt: 1,

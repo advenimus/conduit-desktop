@@ -207,7 +207,7 @@ async function answerRequest(
   // A scheduled chat call that could not run is refused before anyone is asked about it.
   const preview = previewScheduledRequest(request, scheduledDeps(state, chatReaches.of(toolCallPasses.chatOf(request.token)?.id)));
   if ('refused' in preview) return preview.refused;
-  const memoryRefusal = memoryCallerRefusal(request.type, caller, toolCallPasses.chatOf(request.token));
+  const memoryRefusal = memoryCallerRefusal(request.type, caller, toolCallPasses.chatOf(request.token), (chatId) => state.chatHost.isMemoryOff(chatId));
   if (memoryRefusal) return memoryRefusal;
 
   const agent = parseAgentIdentity(request.agent);

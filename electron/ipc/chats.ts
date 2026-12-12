@@ -152,8 +152,15 @@ function approvalModeOf(raw: unknown, name: string): ApprovalMode {
   return mode as ApprovalMode;
 }
 
+function memoryOffOf(raw: unknown): boolean {
+  const value = field(raw, 'memoryOff');
+  if (value !== undefined && typeof value !== 'boolean') throw new Error('Say whether to start the chat with memory off.');
+  return value === true;
+}
+
 function startOptionsOf(raw: unknown, deps: ChatIpcDeps): ChatStartOptions {
   const options: ChatStartOptions = {};
+  if (memoryOffOf(raw)) options.memoryOff = true;
   options.approvalMode = field(raw, 'approvalMode') === undefined ? savedChatMode(deps.lastApprovalMode()) : approvalModeOf(raw, 'approvalMode');
   if (field(raw, 'reach') !== undefined) options.reach = reachOf(raw, deps, null);
   if (field(raw, 'model') !== undefined && field(raw, 'model') !== null) options.model = modelOf(raw);

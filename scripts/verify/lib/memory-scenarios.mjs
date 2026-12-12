@@ -14,6 +14,8 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const MODE = `${CHAT} select[aria-label="Approval mode"]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
+const MEMORY_CHOICE = `${CHAT} [data-cv-chat-memory-choice]`;
+const MEMORY_OFF_TAG = `${CHAT} [data-cv-chat-memory-off]`;
 const HOME_TAB = '[data-tabbar] [data-cv-tab="__home__"]';
 const HOME_MEMORY_ROW = '[data-cv-memory-row]';
 export const MEMORY_TEXT = 'I like short answers';
@@ -37,8 +39,8 @@ async function sendAndWait(ctx, device, text) {
 
 const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' };
 
-/** A new chat in Full auto (memory tools are Look, which asks in Ask mode), with its first message sent. A chat opens on the provider used last; `provider` picks one. */
-export async function newChat(ctx, device, text, { first = false, provider = null } = {}) {
+/** A new chat in Full auto (memory tools are Look, which asks in Ask mode), with its first message sent. A chat opens on the provider used last; `provider` picks one; `memoryOff` picks "Don't use memory". */
+export async function newChat(ctx, device, text, { first = false, provider = null, memoryOff = false } = {}) {
   if (first) {
     await ctx.ui.clickSelector(device, CHAT_TAB);
   } else {
@@ -50,6 +52,7 @@ export async function newChat(ctx, device, text, { first = false, provider = nul
     await ctx.ui.waitForText(device, `Chat with ${PROVIDER_NAMES[provider]}`);
   }
   await selectOption(device, MODE, 'full_auto');
+  if (memoryOff) await ctx.ui.clickSelector(device, MEMORY_CHOICE);
   await sendAndWait(ctx, device, text);
   const [latest] = (await ctx.ui.invoke(device, 'chat_list')).chats;
   return latest.chatId;
@@ -209,6 +212,42 @@ export async function survivesPasswordChange(ctx) {
   ctx.check((await memoryView(device)).loaded?.includes('1 memory loaded'), 'and shows "1 memory loaded"');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
   ctx.step('a new chat loaded the memory after the password change');
+}
+
+/**
+ * A chat started with "Don't use memory" loads none and shows the "Memory off" tag; the agent's attempt
+ * to remember is refused; the next normal chat still loads the memory.
+ */
+export async function memoryOffChat(ctx) {
+  const { standIns, device } = await setUp(ctx, 'memoff', 3, 'verify-memory-password-5');
+  await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
+  const saver = await chatAgent(ctx, device, standIns);
+  ctx.checkEqual((await saver.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' })).status, 'saved', 'a normal chat saved a memory');
+  ctx.step('a normal chat saved a memory');
+
+  const quiet = await newChat(ctx, device, 'Hi.', { memoryOff: true });
+  ctx.checkEqual(await firstLoad(ctx, device, quiet), null, 'the chat started with "Don\'t use memory" loaded no memory');
+  ctx.checkEqual((await memoryView(device)).loaded, null, 'and shows no memories line');
+  const tag = await device.page.evaluate((selector) => document.querySelector(selector)?.textContent ?? null, MEMORY_OFF_TAG);
+  ctx.check(tag?.includes('Memory off'), `the header shows the "Memory off" tag: ${tag}`);
+  ctx.check((await savedEvents(ctx, device, quiet)).some((e) => e.type === 'memory_off'), 'the choice is saved with the chat');
+  await ctx.shot(device, 'memory-off-tag');
+  ctx.step('the chat with memory off loaded none and shows its tag');
+
+  const quietAgent = await chatAgent(ctx, device, standIns);
+  for (const [tool, args] of [['memory_save', { text: 'I like long answers', about: 'you' }], ['memory_list', {}], ['memory_forget', { ids: ['none'] }]]) {
+    const refused = await quietAgent.callToolRaw(tool, args);
+    ctx.check(refused.isError && refused.text.includes('Memory is off in this chat.'), `${tool} is refused with "Memory is off in this chat.": ${refused.text}`);
+  }
+  ctx.checkEqual((await memoryView(device)).notes, [], 'a refused attempt left no note in the chat');
+  ctx.step('every memory tool was refused in the chat with memory off');
+
+  const normal = await newChat(ctx, device, 'Hello again.');
+  ctx.checkEqual((await firstLoad(ctx, device, normal))?.count, 1, 'the next normal chat still loads the memory');
+  const tagAfter = await device.page.evaluate((selector) => document.querySelector(selector), MEMORY_OFF_TAG);
+  ctx.checkEqual(tagAfter, null, 'and shows no Memory off tag');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('the next normal chat loaded the memory');
 }
 
 /** A chat started over IPC as New chat does, reaching only `vaultIds`, with its first message's turn ended. */

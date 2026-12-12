@@ -115,6 +115,8 @@ interface ChatState {
   chooseEffort: (effort: ChatEffort | null) => Promise<void>;
   /** Picks the vaults the next chat can reach, or changes the open chat's reach. Rejects with a message for the user. */
   chooseReach: (reach: VaultReach) => Promise<void>;
+  /** Picks "Don't use memory" for the next chat; a chat that started keeps the choice it started with. */
+  chooseMemoryOff: (off: boolean) => void;
   /** Empties the pane for a new chat; the chat that showed keeps running. */
   newChat: () => Promise<void>;
   /** Shows a chat in the pane: one running here as it is now, any other read from its saved file. */
@@ -137,7 +139,7 @@ interface ChatState {
   receive: (envelope: ChatEventEnvelope) => void;
 }
 
-function startArgs(provider: ChatProvider, model: string | null, effort: ChatEffort | null, context: ChatContext | null, approvalMode: ApprovalMode | null, reach: VaultReach) {
+function startArgs(provider: ChatProvider, model: string | null, effort: ChatEffort | null, context: ChatContext | null, approvalMode: ApprovalMode | null, reach: VaultReach, memoryOff: boolean) {
   return {
     provider,
     ...(model !== null ? { model } : {}),
@@ -145,6 +147,7 @@ function startArgs(provider: ChatProvider, model: string | null, effort: ChatEff
     ...(context ? { context } : {}),
     ...(approvalMode !== null ? { approvalMode } : {}),
     ...(reach.kind === "chosen" ? { reach: reachArg(reach) } : {}),
+    ...(memoryOff ? { memoryOff: true } : {}),
   };
 }
 
@@ -153,9 +156,9 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 const chatDefaults = (): ChatDefaults => useSettingsStore.getState().chatDefaults;
 
 /** An empty chat on the provider's default model and effort (Settings > AI > New chats). */
-function freshTranscript(provider: ChatProvider, approvalMode: ApprovalMode | null, reach?: VaultReach, defaults = chatDefaults()): ChatTranscript {
+function freshTranscript(provider: ChatProvider, approvalMode: ApprovalMode | null, reach?: VaultReach, defaults = chatDefaults(), memoryOff = false): ChatTranscript {
   const { model, effort } = startingChoice(defaults, provider);
-  return newTranscript(provider, model, approvalMode, reach, effort);
+  return newTranscript(provider, model, approvalMode, reach, effort, memoryOff);
 }
 
 /** The provider a new chat starts on: the one set in Settings, else the one shown last. */
@@ -221,15 +224,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!chatId) {
       const draft = get().draft;
       const stillShown = () => get().chatId === null && get().draft === draft;
-      const { provider, model, effort, approvalMode, reach } = get().transcript;
+      const { provider, model, effort, approvalMode, reach, memoryOff } = get().transcript;
       try {
-        chatId = (await invoke<{ chatId: string }>("chat_start", startArgs(provider, model, effort, get().context, approvalMode, reach))).chatId;
+        chatId = (await invoke<{ chatId: string }>("chat_start", startArgs(provider, model, effort, get().context, approvalMode, reach, memoryOff))).chatId;
       } catch (err) {
         if (stillShown()) set({ sendError: errorText(err), pending: null });
         return false;
       }
       if (approvalMode !== null) set({ lastMode: approvalMode });
-      unstarted = newTranscript(provider, model, approvalMode, reach, effort);
+      unstarted = newTranscript(provider, model, approvalMode, reach, effort, memoryOff);
       const slot: ChatSlot = { transcript: unstarted, pending: text, sendError: null };
       const started = chatId;
       if (stillShown()) set({ chatId: started, ...slot });
@@ -249,7 +252,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   chooseProvider: (provider) => {
-    if (get().chatId === null) set((s) => ({ transcript: freshTranscript(provider, s.transcript.approvalMode, s.transcript.reach), sendError: null, providerCarried: false }));
+    if (get().chatId === null) set((s) => ({ transcript: freshTranscript(provider, s.transcript.approvalMode, s.transcript.reach, chatDefaults(), s.transcript.memoryOff), sendError: null, providerCarried: false }));
   },
 
   loadLastMode: async () => {
@@ -312,6 +315,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (get().chatId === chatId) set((s) => ({ transcript: { ...s.transcript, reach: before } }));
       throw err;
     }
+  },
+
+  chooseMemoryOff: (off) => {
+    if (get().chatId === null) set((s) => ({ transcript: { ...s.transcript, memoryOff: off } }));
   },
 
   newChat: async () => {
@@ -425,7 +432,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const { transcript } = get();
     const context: ChatContext = { kind: "carry_over", from: transcript.provider, summary: carryOverSummary(transcript) };
     await get().newChat();
-    set((s) => ({ transcript: freshTranscript(provider, s.lastMode), context, providerCarried: false }));
+    set((s) => ({ transcript: freshTranscript(provider, s.lastMode, undefined, chatDefaults(), transcript.memoryOff), context, providerCarried: false }));
     if (model !== undefined) await get().chooseModel(model);
   },
 
@@ -479,7 +486,7 @@ function followDefaults(before: ChatDefaults, after: ChatDefaults): void {
   const untouched = t.model === was.model && t.effort === was.effort && (before.provider === null || before.provider === t.provider);
   if (!untouched) return;
   const provider = after.provider ?? t.provider;
-  const next = freshTranscript(provider, t.approvalMode, t.reach, after);
+  const next = freshTranscript(provider, t.approvalMode, t.reach, after, t.memoryOff);
   if (next.provider === t.provider && next.model === t.model && next.effort === t.effort) return;
   useChatStore.setState({ transcript: next, ...(provider !== t.provider ? { providerCarried: false, sendError: null } : {}) });
 }

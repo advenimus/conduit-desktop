@@ -18,7 +18,7 @@ const WHERE =
 const NO_SECRETS =
   'Never put a secret in a memory: make it a vault secret with secret_create and keep only its {{secret:<id>}} ref. A ' +
   '!!value!! is turned into a vault secret for you; a saved password written in plain text is refused.';
-const ONLY_CHATS = 'Works in Conduit chats only.';
+const ONLY_CHATS = 'Works in Conduit chats only, and is refused when memory is off in the chat.';
 
 export function memorySaveDefinition() {
   return {

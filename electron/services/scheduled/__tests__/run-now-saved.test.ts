@@ -63,6 +63,7 @@ const setup = {
   effort: null,
   approvalMode: 'full_auto' as const,
   reach: { kind: 'chosen' as const, vaults: [{ id: 'v-home', name: 'Home' }] },
+  memoryOff: false,
   timing: { kind: 'daily' as const, hour: 9, minute: 0 },
 };
 

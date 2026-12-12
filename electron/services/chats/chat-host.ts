@@ -20,6 +20,7 @@ import { ALL_OPEN_VAULTS, savedReach, type VaultReach } from './vault-reach.js';
 import type { ChatReaches } from './chat-reach.js';
 import { VAULT_PAUSE_LABEL, vaultPauseNote } from './vault-pause-note.js';
 import { memoryBlock, type BlockMemories } from '../memory/memory-block.js';
+import { MEMORY_OFF_LINE, savedMemoryOff } from '../memory/memory-off.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -124,6 +125,8 @@ export interface ChatStartOptions {
   approvalMode?: ApprovalMode;
   /** The vaults the chat can reach; absent: every open vault, including vaults opened later. */
   reach?: VaultReach;
+  /** "Don't use memory": the chat loads and saves no memories. Fixed for the chat and saved with it. */
+  memoryOff?: boolean;
   /** The chat is a run of this scheduled chat, for this run time; recorded with its first event. `late`: it started well after that time. */
   run?: { scheduleId: string; due: number; late?: boolean };
 }
@@ -162,6 +165,8 @@ export class ChatHost {
   private readonly reachRecorders = new Map<string, (event: ChatEvent) => void>();
   /** Settles the wait of `firstEvent` for a chat that has not published anything yet. */
   private readonly firstEvents = new Map<string, { promise: Promise<void>; settle: () => void }>();
+  /** The chats started with memory off; the choice is the chat's for as long as it is open. */
+  private readonly memoryOffChats = new Set<string>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -203,6 +208,7 @@ export class ChatHost {
       this.rules?.begin(chatId, rules.mode ?? 'ask', emit, rules.passes);
       this.options.reaches?.begin(chatId, savedReach(saved));
       this.reachRecorders.set(chatId, emit);
+      if (savedMemoryOff(saved)) this.memoryOffChats.add(chatId);
       const firstMessage = saved.find((e): e is Extract<ChatEvent, { type: 'user_message' }> => e.type === 'user_message')?.text ?? null;
       const chat = await resumer(chatId, emit, { ...point, lines: chatLines(saved), firstMessage });
       if (state.closed) {
@@ -302,6 +308,10 @@ export class ChatHost {
     this.options.reaches?.begin(chatId, reach);
     this.reachRecorders.set(chatId, record);
     if (reach.kind === 'chosen') record({ type: 'vault_reach', reach });
+    if (options.memoryOff) {
+      this.memoryOffChats.add(chatId);
+      record({ type: 'memory_off' });
+    }
     if (options.effort) record({ type: 'effort', current: options.effort });
     if (options.run) record({ type: 'scheduled_run', schedule_id: options.run.scheduleId, due: options.run.due, ...(options.run.late ? { late: true } : {}) });
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null, effort: options.effort ?? null }));
@@ -416,6 +426,11 @@ export class ChatHost {
     else this.publish({ chatId, event });
   }
 
+  /** Memory is off for the chat: it was started with memory off, or "Use memory" is off on this computer. Nothing loads and every memory tool is refused. */
+  isMemoryOff(chatId: string): boolean {
+    return this.memoryOffChats.has(chatId) || this.options.memoryOn?.() === false;
+  }
+
   /** The chat's card offering a personal vault for memories as its events show it; null when it never had one. */
   memoryOffer(chatId: string): ReturnType<typeof memoryOfferOf> {
     const transcript = this.transcripts.get(chatId);
@@ -462,7 +477,8 @@ export class ChatHost {
 
   /** Loads the chat's memories once and tells the chat how many it got; a failure gives none, and says so. */
   private memoryBlockOf(chatId: string, first: FirstMessage): string | null {
-    if (!this.options.memories || this.options.memoryOn?.() === false) return null;
+    if (this.isMemoryOff(chatId)) return MEMORY_OFF_LINE;
+    if (!this.options.memories) return null;
     if (first.memories) return first.memories.block;
     let loaded: BlockMemories;
     try {
@@ -566,6 +582,7 @@ export class ChatHost {
     this.stillBusy(chatId);
     this.rules?.end(chatId);
     this.reachRecorders.delete(chatId);
+    this.memoryOffChats.delete(chatId);
     // In the same turn as the chat's close, so no request of its token runs between with no reach.
     this.options.reaches?.end(chatId);
     this.options.ended?.(chatId);

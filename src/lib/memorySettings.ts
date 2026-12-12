@@ -3,6 +3,7 @@ import { invoke, listenSync } from "./electron";
 import { errorText } from "./errorText";
 import { useVaultStore } from "../stores/vaultStore";
 import { toast } from "../components/common/Toast";
+import { useMemorySwitchStore } from "../stores/memorySwitchStore";
 import type { MemoryHomeView, MemoryOverview, MemorySettingsView, OverviewMemory, OverviewVault } from "../../electron/services/memory/memory-overview-model";
 
 export type { MemoryHomeView, MemoryOverview, MemorySettingsView, OverviewMemory, OverviewVault };
@@ -96,7 +97,9 @@ export function useMemorySettings(): MemorySettings {
         attempt("undo this change", () => invoke("memory_review_undo", { vaultId, memoryId }), { title: "Change undone", message: "The last kept text is back." }),
       move: (vaultId, memoryId, targetVaultId, targetName) =>
         attempt("move this memory", () => invoke("memory_move", { vaultId, memoryId, targetVaultId }), { title: "Memory moved", message: `It is now in ${targetName}.` }),
-      setUseMemory: async (on) => void (await attempt("change Use memory", () => invoke("memory_use_set", { on }))),
+      setUseMemory: async (on) => {
+        if (await attempt("change Use memory", () => invoke("memory_use_set", { on }))) useMemorySwitchStore.getState().set(on);
+      },
       setHome: async (vaultId) => void (await attempt("change the memory home", () => invoke("memory_home_set", { vaultId }))),
     }),
     [overview, settings, failed, attempt],

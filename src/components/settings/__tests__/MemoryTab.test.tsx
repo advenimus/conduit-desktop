@@ -261,6 +261,18 @@ describe("Settings, Memory: the home picker and the switch", () => {
     await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Use memory" })));
     expect(lastCall("memory_use_set")).toEqual({ on: true });
   });
+
+  it("tells the chat pane the switch changed, so its Memory off tag follows", async () => {
+    const { useMemorySwitchStore } = await import("../../../stores/memorySwitchStore");
+    useMemorySwitchStore.setState({ on: true });
+    await renderPage();
+    settings = { ...SETTINGS, useMemory: false };
+    await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Use memory" })));
+    expect(useMemorySwitchStore.getState().on).toBe(false);
+    settings = SETTINGS;
+    await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Use memory" })));
+    expect(useMemorySwitchStore.getState().on).toBe(true);
+  });
 });
 
 describe("Settings, Memory: To review", () => {

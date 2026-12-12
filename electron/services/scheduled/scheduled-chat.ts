@@ -33,6 +33,11 @@ function instructionsOf(raw: unknown): string {
   return raw;
 }
 
+function memoryOffOf(raw: unknown): boolean {
+  if (raw !== undefined && typeof raw !== 'boolean') throw new Error('Say whether the scheduled chat runs with memory off.');
+  return raw === true;
+}
+
 function timingOf(raw: unknown, now: number): ScheduleTiming {
   const fields = fieldsOf(raw);
   // An hours schedule counts from when it is set, never from a time the window names.
@@ -61,6 +66,7 @@ export function scheduledInput(raw: unknown, vaultName: (vaultId: string) => str
     effort: readEffort(r.provider as ChatProvider, r.effort, model),
     approvalMode: r.approvalMode,
     reach: chosenReach(r.reach, vaultName),
+    memoryOff: memoryOffOf(r.memoryOff),
     timing: timingOf(r.timing, now),
   };
 }
@@ -76,6 +82,7 @@ export function readScheduledChat(raw: unknown): ScheduledChat | null {
   const told = typeof r.instructions === 'string' && r.instructions !== '' && r.instructions.length <= INSTRUCTIONS_MAX;
   if (!isChatId(r.id) || (r.ownerId !== null && typeof r.ownerId !== 'string') || !named || !told) return null;
   if (!PROVIDERS.includes(r.provider as ChatProvider) || !isModel(r.model) || !isMode(r.approvalMode) || !timing) return null;
+  if (r.memoryOff !== undefined && typeof r.memoryOff !== 'boolean') return null;
   if (typeof r.paused !== 'boolean' || !isTime(r.createdAt) || !isTime(r.since)) return null;
   if (r.lastRunChatId !== null && !isChatId(r.lastRunChatId)) return null;
   return {
@@ -88,6 +95,7 @@ export function readScheduledChat(raw: unknown): ScheduledChat | null {
     effort: usableEffort(r.effort),
     approvalMode: r.approvalMode,
     reach: readReach(r.reach),
+    memoryOff: r.memoryOff === true,
     timing,
     paused: r.paused,
     createdAt: r.createdAt,

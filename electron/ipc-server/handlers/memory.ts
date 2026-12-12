@@ -10,6 +10,7 @@ import { logAudit } from '../../services/audit.js';
 import type { AppState } from '../../services/state.js';
 import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
+import { memoryRefusal } from '../../services/memory/memory-off.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
 import { appTeamMemory } from '../../ipc/team-memory-reader.js';
 import { appMemoryUses } from '../../services/memory/app-memory-uses.js';
@@ -31,20 +32,22 @@ import { errorResponse, successResponse, type IpcResponse } from '../ipc-respons
 import { vaultFailure } from '../vault-guard.js';
 
 export const MEMORY_REQUEST_TYPES = new Set(['MemorySave', 'MemoryForget', 'MemoryList', 'MemoryTidy']);
-export const CONDUIT_CHATS_ONLY_CODE = 'CONDUIT_CHATS_ONLY';
-export const CONDUIT_CHATS_ONLY = 'Memory works in Conduit chats only.';
 
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
-/** A memory request needs a chat: its reach, its memory choice and a place for the note. */
-export function memoryCallerRefusal(type: string, caller: Caller, chat: ChatRef | null): IpcResponse | null {
+/**
+ * A memory request needs a chat: its reach, its memory choice and a place for the note. Memory off for
+ * the chat refuses it too, in this order: Conduit chat first, then memory on.
+ */
+export function memoryCallerRefusal(type: string, caller: Caller, chat: ChatRef | null, memoryOff: (chatId: string) => boolean = () => false): IpcResponse | null {
   if (!MEMORY_REQUEST_TYPES.has(type)) return null;
-  return caller === 'conduit' && chat !== null ? null : errorResponse(CONDUIT_CHATS_ONLY_CODE, CONDUIT_CHATS_ONLY);
+  const refusal = memoryRefusal({ conduitChat: caller === 'conduit' && chat !== null, memoryOff: chat !== null && memoryOff(chat.id) });
+  return refusal ? errorResponse(refusal.code, refusal.message) : null;
 }
 
 export interface MemoryRequestState extends Pick<AppState, 'teamService' | 'teamVaultManager'> {
   readonly openVaults: MemoryVaultRegistry;
-  readonly chatHost: OfferChatHost & { providerOf(chatId: string): ChatProvider };
+  readonly chatHost: OfferChatHost & { providerOf(chatId: string): ChatProvider; isMemoryOff(chatId: string): boolean };
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);

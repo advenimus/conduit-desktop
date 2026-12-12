@@ -18,6 +18,7 @@ import { ToolCallPasses } from '../tool-call-passes.js';
 import { ChatApprovals } from '../chat-approvals.js';
 import { resumePoint } from '../chat-record.js';
 import type { BlockMemories } from '../../memory/memory-block.js';
+import { MEMORY_OFF_LINE } from '../../memory/memory-off.js';
 
 interface ClaudeStandIn { executable: string; configDir: string; state(): { diverged: string | null }; close(): void }
 const { createClaudeStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
@@ -122,6 +123,26 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     expect(texts.at(-1)).toBe('What was the code word?');
     expect(after.events().some((e) => e.type === 'memories_loaded')).toBe(false);
     after.host.closeAll();
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('with memory off carry only the memory off line: no memory block, and the chat saves the choice', async () => {
+    const standIn = createClaudeStandIn({ tapes: ['resume-after-restart'] });
+    cleanups.push(() => standIn.close());
+    vi.stubEnv('CLAUDE_CONFIG_DIR', standIn.configDir);
+    cleanups.push(() => vi.unstubAllEnvs());
+
+    const run = appRun(standIn, folder());
+    const chatId = run.host.start('claude', { memoryOff: true });
+    await run.turn(() => run.host.send(chatId, 'Remember the code word PELICAN. Reply ok.'));
+    const saved: ChatEvent[] = run.events();
+    run.host.closeAll();
+
+    const [first] = await userTexts(resumePoint(saved)!.conversationId);
+    expect(first).toBe(`${MEMORY_OFF_LINE}\n\nRemember the code word PELICAN. Reply ok.`);
+    expect(first).not.toContain('<memories>');
+    expect(saved.some((e) => e.type === 'memories_loaded')).toBe(false);
+    expect(saved.filter((e) => e.type === 'memory_off')).toEqual([{ type: 'memory_off' }]);
     expect(standIn.state().diverged).toBeNull();
   });
 

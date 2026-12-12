@@ -30,6 +30,8 @@ function setup(reach: VaultReach | null = null) {
   return { scheduler, send, open, deps };
 }
 
+const NEW_SETUP_OFF = { memoryOff: true } as const;
+
 const NEW = {
   name: 'Backup check',
   instructions: 'Check the backups on nas-01.',
@@ -187,8 +189,8 @@ describe('scheduled chats an agent sets up, once the user allowed it', () => {
 
   it("keeps the effort the user set in the app when the agent changes other parts, and shows no effort to the agent", async () => {
     const { send, scheduler, id } = await withOne();
-    const { name, instructions, provider, model, approvalMode, reach, timing } = scheduler.list()[0];
-    await scheduler.update(id, { name, instructions, provider, model, effort: 'high', approvalMode, reach, timing });
+    const { name, instructions, provider, model, approvalMode, reach, memoryOff, timing } = scheduler.list()[0];
+    await scheduler.update(id, { name, instructions, provider, model, effort: 'high', approvalMode, reach, memoryOff, timing });
     await send('ScheduledChatUpdate', { scheduled_chat_id: id, name: 'Renamed', provider: 'codex' });
     expect(scheduler.list().map((c) => [c.name, c.provider, c.effort])).toEqual([['Renamed', 'codex', 'high']]);
   });
@@ -275,5 +277,17 @@ describe('what a question about an agent\'s scheduled chat call shows, before an
     expect(refusal(preview(deps, 'ScheduledChatUpdate', { scheduled_chat_id: 'nope', name: 'x' }))).toMatchObject({ code: 'NOT_FOUND' });
     expect(refusal(preview(deps, 'ScheduledChatDelete', {}))).toMatchObject({ code: 'INVALID_ARGUMENT' });
     expect(refusal(previewScheduledRequest({ type: 'ScheduledChatList' }, { ...deps, scheduler: null }))).toMatchObject({ code: 'NOT_READY' });
+  });
+});
+
+describe('the memory off choice of a scheduled chat', () => {
+  it('is never changed by an agent: an update keeps it, and an agent\'s new scheduled chat uses memory', async () => {
+    const { send, scheduler } = setup();
+    expect((await send('ScheduledChatCreate', { ...NEW, memory_off: true })).type).toBe('Success');
+    expect(scheduler.list()[0].memoryOff).toBe(false);
+    const { id: _id, ...made } = scheduler.list()[0];
+    const quiet = await scheduler.create({ ...made, ...NEW_SETUP_OFF, name: 'Quiet' });
+    await send('ScheduledChatUpdate', { scheduled_chat_id: quiet.id, name: 'Renamed', instructions: 'Different words.' });
+    expect(scheduler.list().find((c) => c.id === quiet.id)).toMatchObject({ name: 'Renamed', memoryOff: true });
   });
 });

@@ -122,12 +122,12 @@ describe("a chat's memories", () => {
 });
 
 describe('with "Use memory" off in Settings', () => {
-  it('a chat loads no memories at all: nothing is read, nothing is added to the first message, nothing is shown', async () => {
+  it('a chat loads no memories at all: nothing is read, only the memory off line is added to the first message, no memories line is shown', async () => {
     const loads: string[] = [];
     const { h, made, events } = host((chatId) => (loads.push(chatId), ONE), () => false);
     await h.send(h.start('claude'), 'hi');
     expect(loads).toEqual([]);
-    expect(made[0].sent[0]).toBe('hi');
+    expect(made[0].sent[0]).toBe('Context from Conduit: memory is off in this chat.\n\nhi');
     expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
   });
 
@@ -137,7 +137,7 @@ describe('with "Use memory" off in Settings', () => {
     await h.send(h.start('claude'), 'off');
     on = true;
     await h.send(h.start('claude'), 'on');
-    expect([made[0].sent[0], made[1].sent[0].startsWith('Context from Conduit: memories')]).toEqual(['off', true]);
+    expect([made[0].sent[0], made[1].sent[0].startsWith('Context from Conduit: memories')]).toEqual(['Context from Conduit: memory is off in this chat.\n\noff', true]);
   });
 });
 

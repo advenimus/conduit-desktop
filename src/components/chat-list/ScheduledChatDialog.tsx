@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Button, Callout, Dialog, FormField, Select, TextInput, Textarea } from "../ui";
+import { Button, Callout, Checkbox, Dialog, FormField, Select, TextInput, Textarea } from "../ui";
 import ChatReachPicker from "../chat/ChatReachPicker";
 import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
 import { WEEKDAYS } from "../../lib/scheduleLabels";
@@ -36,6 +36,7 @@ interface Draft {
   effort: ChatEffort | null;
   approvalMode: ApprovalMode;
   reach: VaultReach;
+  memoryOff: boolean;
   repeats: Repeats;
   time: string;
   weekday: number;
@@ -48,7 +49,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** A new scheduled chat starts on the provider, model and effort set for new chats. */
 function draftOf(chat: ScheduledChat | null, defaults: ChatDefaults): Draft {
   const provider = defaults.provider ?? "claude";
-  const blank: Draft = { name: "", instructions: "", provider, ...startingChoice(defaults, provider), approvalMode: "ask_for_changes", reach: { kind: "all" }, repeats: "daily", time: "09:00", weekday: 1, day: 1, every: 6 };
+  const blank: Draft = { name: "", instructions: "", provider, ...startingChoice(defaults, provider), approvalMode: "ask_for_changes", reach: { kind: "all" }, memoryOff: false, repeats: "daily", time: "09:00", weekday: 1, day: 1, every: 6 };
   if (!chat) return blank;
   const t = chat.timing;
   const timed = t.kind === "hours" ? {} : { time: `${pad(t.hour)}:${pad(t.minute)}` };
@@ -62,6 +63,7 @@ function draftOf(chat: ScheduledChat | null, defaults: ChatDefaults): Draft {
     effort: chat.effort,
     approvalMode: chat.approvalMode,
     reach: chat.reach,
+    memoryOff: chat.memoryOff,
     repeats: t.kind,
     ...(t.kind === "weekly" ? { weekday: t.weekday } : {}),
     ...(t.kind === "monthly" ? { day: t.day } : {}),
@@ -86,6 +88,7 @@ function formOf(d: Draft): ScheduledChatForm {
     effort: d.effort,
     approvalMode: d.approvalMode,
     reach: d.reach.kind === "all" ? "all" : d.reach.vaults.map((v) => v.id),
+    memoryOff: d.memoryOff,
     timing: timingOf(d),
   };
 }
@@ -286,6 +289,9 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
           <span className="mb-1 block text-label font-semibold text-ink-secondary">Can reach</span>
           <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} className="w-full" />
         </div>
+        <Checkbox checked={draft.memoryOff} onChange={(memoryOff) => set({ memoryOff })} description="Each run loads no memories and saves none.">
+          Don't use memory
+        </Checkbox>
         {error && <Callout tone="danger">{error}</Callout>}
       </div>
     </Dialog>

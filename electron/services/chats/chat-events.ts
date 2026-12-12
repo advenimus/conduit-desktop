@@ -87,6 +87,8 @@ export type ChatEvent =
   | { type: 'switched_back'; id: string; at: number }
   /** Which open vaults the chat can reach, when it starts limited and whenever it changes. */
   | { type: 'vault_reach'; reach: VaultReach }
+  /** The chat was started with "Don't use memory": it loads and saves no memories. Fixed for the chat. */
+  | { type: 'memory_off' }
   /** The chat is a run of the scheduled chat `schedule_id`, started for the run time `due` (ms); `late`: it started well after that time. Not secret. */
   | { type: 'scheduled_run'; schedule_id: string; due: number; late?: true }
   /**
@@ -193,6 +195,8 @@ export interface ChatTranscript {
   approvalMode: ApprovalMode | null;
   /** Which open vaults the chat can reach. */
   reach: VaultReach;
+  /** The chat was started with memory off. */
+  memoryOff: boolean;
 }
 
 export function newTranscript(
@@ -201,8 +205,9 @@ export function newTranscript(
   approvalMode: ApprovalMode | null = null,
   reach: VaultReach = ALL_OPEN_VAULTS,
   effort: ChatEffort | null = null,
+  memoryOff = false,
 ): ChatTranscript {
-  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], effort, approvalMode, reach };
+  return { provider, messages: [], running: false, ended: false, continuable: false, signIn: null, model, modelChoices: [], effort, approvalMode, reach, memoryOff };
 }
 
 /** The next free message id; after a rewind cut the list short, the ids of the messages kept stay unique. */
@@ -299,6 +304,8 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return { ...t, approvalMode: event.mode };
     case 'vault_reach':
       return { ...t, reach: readReach(event.reach) };
+    case 'memory_off':
+      return { ...t, memoryOff: true };
     case 'notice':
       return withMessage(t, { role: 'note', tone: 'info', text: event.text });
     case 'ended': {
