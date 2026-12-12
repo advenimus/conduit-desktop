@@ -38,6 +38,9 @@ import { registerExportImportHandlers } from './export-import.js';
 import { registerLocalBackupHandlers } from './local-backup.js';
 import { registerEngineHandlers } from './engine.js';
 import { registerChatHandlers } from './chats.js';
+import { registerMemoryNoteHandlers } from './memory-notes.js';
+import { appSavedChats } from '../services/chats/app-saved-chats.js';
+import { appMemoryPorts } from '../services/memory/app-memory.js';
 import { registerScheduledHandlers } from './scheduled.js';
 import { registerTeamCryptoHandlers } from './team-crypto.js';
 import { registerTeamHandlers } from './team.js';
@@ -139,6 +142,12 @@ export function registerIpcHandlers(): void {
 
   // ── Native chats ────────────────────────────────────────────────────
   registerChatHandlers();
+  registerMemoryNoteHandlers(() => ({
+    saved: appSavedChats(),
+    viewerId: () => state.authService.getAuthState().user?.id ?? null,
+    ports: () => appMemoryPorts(state.openVaults, null),
+    note: (chatId, event) => state.chatHost.note(chatId, event),
+  }));
   registerScheduledHandlers();
   registerRemoteLinks();
   registerRemotesHandlers();
