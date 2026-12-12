@@ -20,6 +20,7 @@ import { EXTERNAL_AGENT_MODE_START, savedExternalAgentMode, type ApprovalMode } 
 import { parseTrustRecords, type TrustRecord } from './vault-trust-rules.js';
 import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } from './hidden-team-vaults.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../services/chats/chat-defaults.js';
+import { parseMemoryHome, type HomeVault } from '../services/memory/default-home.js';
 import { readLocalBackupSettings, type LegacyLocalBackup, type VaultLocalBackup } from './local-backup-settings.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
@@ -140,6 +141,10 @@ export interface AppSettings {
   chat_defaults: ChatDefaults;
   // Trusted vaults on this computer; non-secret records changed only through vault_trust_grant and vault_trust_remove
   trusted_vaults: TrustRecord[];
+  // "Use memory" in Settings > Memory: off, no chat on this computer loads or saves memories; changed only through memory_use_set
+  use_memory: boolean;
+  // The personal vault the user picked to hold memories about them; null = the default; changed only through memory_home_set
+  memory_home: HomeVault | null;
 }
 
 const REMOVED_AGENT_PANEL_KEYS = ['default_engine', 'engine_picker_completed', 'removed_agent_notice', 'cached_engine_models'];
@@ -184,6 +189,8 @@ const defaultSettings: AppSettings = {
   chat_auto_delete_days: 0,
   chat_defaults: NO_CHAT_DEFAULTS,
   trusted_vaults: [],
+  use_memory: true,
+  memory_home: null,
 };
 
 export function settingsPath(): string {
@@ -250,6 +257,8 @@ export function readSettings(): AppSettings {
     parsed.allow_external_agents = raw.allow_external_agents === true;
     parsed.external_agent_mode = savedExternalAgentMode(raw.external_agent_mode);
     parsed.desktop_notifications = raw.desktop_notifications !== false;
+    parsed.use_memory = raw.use_memory !== false;
+    parsed.memory_home = parseMemoryHome(raw.memory_home);
     // Remove stale default_ai_model from old settings files
     if ('default_ai_model' in parsed) {
       delete (parsed as Record<string, unknown>).default_ai_model;
@@ -388,6 +397,8 @@ export function registerSettingsHandlers(): void {
       hidden_team_vaults: stored.hidden_team_vaults,
       local_backups: stored.local_backups,
       local_backup_legacy: stored.local_backup_legacy,
+      use_memory: stored.use_memory,
+      memory_home: stored.memory_home,
     };
     const before = stored.allow_external_agents;
     writeSettings(settings);

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-const settings = vi.hoisted(() => ({ recent_vaults: [] as string[] }));
+const settings = vi.hoisted(() => ({ recent_vaults: [] as string[], use_memory: true }));
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }) }));
 
 const { handleRequest } = await import('../server.js');
@@ -70,6 +70,7 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-server-memory-'));
   personal = vaultIn('Personal');
   settings.recent_vaults = [personal.getFilePath()];
+  settings.use_memory = true;
   resetSessionClaimsForTest();
   provider = 'claude';
   state = fakeState();
@@ -132,6 +133,24 @@ describe("a Conduit chat's memory requests", () => {
     expect(payloadOf(await call('MemoryList', {})).memories).toEqual([expect.objectContaining({ id: saved.id, saved_by: { kind: 'agent', name: 'Codex' } })]);
     await call('MemoryForget', { ids: [saved.id] });
     expect(state.notes.map((n) => [n.chatId, (n.event as { change: { action: string } }).change.action])).toEqual([[CHAT.id, 'saved'], [CHAT.id, 'forgotten']]);
+  });
+
+  it('are all refused while "Use memory" is off in Settings, and change nothing; they work again once it is on', async () => {
+    const saved = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    state.notes.length = 0;
+    settings.use_memory = false;
+
+    const results = [
+      await call('MemorySave', { text: 'I like tea', about: 'you' }),
+      await call('MemoryForget', { ids: [saved.id] }),
+      await call('MemoryList', {}),
+    ].map(payloadOf);
+
+    expect(results).toEqual(Array(3).fill({ code: 'MEMORY_OFF', message: 'Memory is off in this chat.' }));
+    expect(personal.listEntries()).toHaveLength(1);
+    expect(state.notes).toEqual([]);
+    settings.use_memory = true;
+    expect(payloadOf(await call('MemoryList', {})).memories).toHaveLength(1);
   });
 
   it('answer a refusal the agent can act on', async () => {

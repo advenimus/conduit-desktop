@@ -30,9 +30,9 @@ function openRef(ports: MemoryPorts, vaultId: string): MemoryVaultRef {
 
 function locate(ports: MemoryPorts, roles: VaultRoles, { vaultId, memoryId }: MemoryTarget) {
   const ref = openRef(ports, vaultId);
+  if (!canWriteVault(ref, roles)) throw READ_ONLY(ref.name);
   const found = memoryIn(ref, memoryId);
   if (!found) throw new MemoryError('NOT_FOUND', 'This memory is gone already.');
-  if (!canWriteVault(ref, roles)) throw READ_ONLY(ref.name);
   return found;
 }
 
