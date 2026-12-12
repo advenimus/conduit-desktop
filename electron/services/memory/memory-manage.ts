@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { createPlannedSecrets, ownedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { formatSecretRef, parseRefs } from '../secrets/secret-refs.js';
-import { MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
+import { MEMORY_META_KEY, MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { canWriteVault, readOnlyRefusal, type VaultRoles } from './memory-reach.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
@@ -54,7 +54,7 @@ const NOT_WAITING = () => new MemoryError('NOT_WAITING', 'This memory is not wai
 function markKept(ref: MemoryVaultRef, entry: { id: string; config: Record<string, unknown> }, meta: MemoryMeta): void {
   const newest = readMemoryHistory(entry.config).at(-1)?.at ?? meta.last_editor.at;
   const reviewed_at = newest > meta.last_editor.at ? newest : meta.last_editor.at;
-  ref.vault.updateEntry(entry.id, { config: { ...entry.config, memory: { ...meta, reviewed_at } } });
+  ref.vault.updateEntry(entry.id, { config: { ...entry.config, [MEMORY_META_KEY]: { ...meta, reviewed_at } } });
 }
 
 /** Keep from review: chats load the memory as it is now. A use of it. `at`: the change the user was shown; Keep refuses once the memory changed again. */
@@ -128,7 +128,7 @@ export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   const id = uuidv4();
   const { at, ...lastEditor } = meta.last_editor;
   const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: lastEditor, at, kept: true });
-  const written = { ...config, memory: { ...(config.memory as MemoryMeta), author: meta.author } };
+  const written = { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: meta.author } };
   try {
     target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: written });
     createPlannedSecrets(target.vault, id, moved.secrets);
