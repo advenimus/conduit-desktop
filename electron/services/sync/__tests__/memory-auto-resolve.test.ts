@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { getRegister } from '../state-view.js';
 import { memoryAutoResolutions } from '../memory-auto-resolve.js';
-import { app, applyResolution, entryKey, keysFor, makeCtx, ringOf, stateOf } from './conflicts-fixtures.js';
+import { listConflicts } from '../conflicts.js';
+import { app, applyResolution, entryKey, implicitFor, keysFor, makeCtx, ringOf, stateOf } from './conflicts-fixtures.js';
 
 const ctx = makeCtx(ringOf(keysFor('pw', 'salt')));
 const editor = (kind: 'agent' | 'user', at: string) => ({ kind, ...(kind === 'agent' ? { name: 'Claude' } : {}), at });
@@ -57,5 +58,14 @@ describe('two versions of one memory', () => {
     const content = entryKey('m1', 'config.content');
     const state = stateOf([{ key: content, sibs: [app(content, 7, 1007, '"a"'), app(content, 9, 1009, '"b"')] }]);
     expect(memoryAutoResolutions(state, ctx)).toEqual([]);
+  });
+});
+
+describe('a memory conflict shown before it settles', () => {
+  it('never carries a sealed text or revision to the window', () => {
+    const cctx = { implicit: implicitFor(ctx), structural: [], snoozed: new Set<string>(), candidateLabels: new Map(), repairedKeys: new Set<string>() };
+    const shown = JSON.stringify(listConflicts(conflicted('phone-first'), cctx as never));
+    expect(shown).toContain('m1');
+    expect(shown).not.toContain('sealed-');
   });
 });

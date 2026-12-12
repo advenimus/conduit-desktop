@@ -14,6 +14,9 @@ import { chooseVault, listedVaults, type VaultChoice, type VaultOption, type Vau
 import { lockedMessageOf, vaultFailure, VAULT_LOCKED_CODE, type LockedReasonCode } from './vault-guard.js';
 import { entryIdsOf, vaultUseOf } from './vault-requests.js';
 import { vaultNameOf } from '../services/vault-name.js';
+import { isMemoryEntry } from '../services/memory/memory-model.js';
+
+export const MEMORY_ENTRY_CODE = 'MEMORY_ENTRY';
 
 /** The slice of a vault every request vault reads. */
 export interface ReachedVault {
@@ -212,7 +215,10 @@ export function pairingRefusal(request: VaultRequest, state: RequestVaultState, 
     if (session?.origin.vault && !sameVault(session.origin.vault, ref)) return wrongVaultResponse(state, id, session.origin.vault, label.name);
     const entryId = session?.origin.entryId ?? id;
     try {
-      vault.getEntryMeta(entryId);
+      const entry = vault.getEntryMeta(entryId) as { entry_type?: string; config?: unknown } | null;
+      if (entry && isMemoryEntry({ entry_type: entry.entry_type ?? '', config: entry.config })) {
+        return errorResponse(MEMORY_ENTRY_CODE, `${entryId} is a memory. Read memories with memory_list and change them with memory_save and memory_forget.`);
+      }
     } catch (e) {
       const failure = vaultFailure('NOT_FOUND', e);
       if ((failure.payload as { code: string }).code === VAULT_LOCKED_CODE) return failure;

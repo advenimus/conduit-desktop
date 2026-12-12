@@ -13,6 +13,7 @@ function fakeVault(file: string, entries: string[] = []) {
     getFilePath: () => file,
     getEntryMeta: (id: string) => {
       if (v.blocked) throw Object.assign(new Error('Vault is locked'), { name: 'VaultLockedError', reason: 'open_elsewhere' });
+      if (id === 'memory-1') return { id, entry_type: 'document', config: { memory: { v: 1, about: 'you' }, embedded: {} } };
       if (!entries.includes(id)) throw new Error(`Entry not found: ${id}`);
       return { id };
     },
@@ -225,6 +226,23 @@ describe('an entry must be in the vault the request names', () => {
     });
     expect(pairingRefusal({ type: 'EntryGetInfo', payload: { id: 's-shell' } }, state, named('tv-clinic'))).toMatchObject({ payload: { code: 'NOT_FOUND' } });
     registry.close('lin-work');
+  });
+
+  it('refuses a memory\'s id to every entry, document and knowledge tool, pointing to memory_list', () => {
+    const { state, named } = twoVaults();
+    for (const request of [
+      { type: 'EntryGetInfo', payload: { id: 'memory-1' } },
+      { type: 'EntryGetDocument', payload: { id: 'memory-1' } },
+      { type: 'DocumentUpdate', payload: { id: 'memory-1', content: 'x' } },
+      { type: 'EntryUpdateNotes', payload: { id: 'memory-1', notes: 'x' } },
+      { type: 'KbRead', payload: { article_id: 'memory-1' } },
+      { type: 'SecretCreate', payload: { owner_id: 'memory-1' } },
+    ]) {
+      expect(pairingRefusal(request, state, named('lin-work'))).toEqual({
+        type: 'Error',
+        payload: { code: 'MEMORY_ENTRY', message: 'memory-1 is a memory. Read memories with memory_list and change them with memory_save and memory_forget.' },
+      });
+    }
   });
 
   it('answers locked when the vault locked or blocks reads', () => {

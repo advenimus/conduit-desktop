@@ -12,6 +12,7 @@ import { cloneBorrowedSecrets, createWithSecrets, updateWithSecrets } from '../s
 import { buildRdpFileText, rdpFileGatewayConfig } from '../services/rdp/rdp-file.js';
 import { listedVault, logVaultAudit, vaultFor, type TargetVault } from './named-vault.js';
 import { entryForWindow, metaForWindow, restoredWindowText } from '../services/window-secrets.js';
+import { isMemoryEntry } from '../services/memory/memory-model.js';
 
 type Named<T> = T & { vaultId?: unknown };
 
@@ -30,17 +31,26 @@ function checkConnectionLimit(state: AppState, target: TargetVault<ConduitVault>
   if (connectionCount >= maxConn) throw new Error('TIER_LIMIT_REACHED');
 }
 
+const MEMORY_REFUSAL = 'This entry is a memory. Memories are opened and changed only through Settings, Memory and the chat notes.';
+
+/** The entry `id`, refused when it is a memory: the window never gets or changes one as an entry (spec M4.1). */
+function entryNotMemory(vault: ConduitVault, id: string): void {
+  if (isMemoryEntry(vault.getEntryMeta(id))) throw new Error(MEMORY_REFUSAL);
+}
+
 export function registerEntryHandlers(): void {
   const state = AppState.getInstance();
 
   // ── entry_list ──────────────────────────────────────────────────
   ipcMain.handle('entry_list', async (_e, args?: Named<object>) => {
-    return (listedVault(state, args)?.listEntries() ?? []).map(metaForWindow);
+    return (listedVault(state, args)?.listEntries() ?? []).filter((e) => !isMemoryEntry(e)).map(metaForWindow);
   });
 
   // ── entry_get (which secrets are saved, never their values) ───
   ipcMain.handle('entry_get', async (_e, args: Named<{ id: string }>) => {
-    return entryForWindow(vaultFor(state, args).vault.getEntry(args.id));
+    const { vault } = vaultFor(state, args);
+    entryNotMemory(vault, args.id);
+    return entryForWindow(vault.getEntry(args.id));
   });
 
   // ── entry_create ──────────────────────────────────────────────
@@ -101,6 +111,7 @@ export function registerEntryHandlers(): void {
   ipcMain.handle('entry_duplicate', async (_e, args: Named<{ id: string }>) => {
     const target = vaultFor(state, args);
     const vault = target.vault;
+    entryNotMemory(vault, args.id);
     const original = vault.getEntryMeta(args.id);
     checkConnectionLimit(state, target, original.entry_type);
 
@@ -143,6 +154,7 @@ export function registerEntryHandlers(): void {
     const target = vaultFor(state, args);
     const vault = target.vault;
     const { id, vaultId: _vaultId, ...sent } = args;
+    entryNotMemory(vault, id);
     const input = restoredWindowText(vault.getEntryMeta(id), sent);
 
     let previousName: string | undefined;
@@ -199,6 +211,7 @@ export function registerEntryHandlers(): void {
   // ── entry_delete ──────────────────────────────────────────────
   ipcMain.handle('entry_delete', async (_e, args: Named<{ id: string }>) => {
     const target = vaultFor(state, args);
+    entryNotMemory(target.vault, args.id);
     let entryName: string | undefined;
     let entryType: string | undefined;
     try {
@@ -225,6 +238,7 @@ export function registerEntryHandlers(): void {
   ) => {
     const target = vaultFor(state, args);
     const vault = target.vault;
+    entryNotMemory(vault, args.id);
     let meta: { name?: string; folder_id?: string | null; parent_entry_id?: string | null } = {};
     try {
       const m = vault.getEntryMeta(args.id);
