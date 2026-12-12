@@ -219,7 +219,7 @@ export async function survivesPasswordChange(ctx) {
  * to remember is refused; the next normal chat still loads the memory.
  */
 export async function memoryOffChat(ctx) {
-  const { standIns, device } = await setUp(ctx, 'mem5', 3, 'verify-memory-password-5');
+  const { standIns, device } = await setUp(ctx, 'memoff', 3, 'verify-memory-password-5');
   await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
   const saver = await chatAgent(ctx, device, standIns);
   ctx.checkEqual((await saver.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' })).status, 'saved', 'a normal chat saved a memory');
