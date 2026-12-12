@@ -337,7 +337,7 @@ describe('a chat with no memory home', () => {
   it('still saves a memory about a team vault the user may change, with no card', async () => {
     teamReader.answers = { 'tv-acme': 'allowed' };
     const saved = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
-    expect(saved).toMatchObject({ vault: { id: 'tv-acme' }, status: 'saved' });
+    expect(saved).toMatchObject({ vault: { id: 'tv-acme' }, status: 'waiting_for_review' });
     expect(offered()).toEqual([]);
   });
 

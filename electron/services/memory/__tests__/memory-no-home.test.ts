@@ -36,6 +36,6 @@ describe('a save that needs the memory home when there is none', () => {
 
     const saved = saveMemory(ports, { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }, claude);
 
-    expect(saved).toMatchObject({ vault: { id: team.id }, status: 'saved' });
+    expect(saved).toMatchObject({ vault: { id: team.id }, status: 'waiting_for_review' });
   });
 });
