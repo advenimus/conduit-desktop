@@ -8,7 +8,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
-vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
+const mainWindow = vi.hoisted(() => ({ sent: [] as string[] }));
+vi.mock('../../services/state.js', () => ({
+  AppState: { getInstance: () => ({ getMainWindow: () => ({ isDestroyed: () => false, webContents: { send: (channel: string) => void mainWindow.sent.push(channel) } }) }) },
+}));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 const settings = vi.hoisted(() => ({ recent_vaults: [] as string[], use_memory: true, memory_home: null as { path: string; lineageId: string | null } | null }));
 const teamReader = vi.hoisted(() => ({ answers: {} as Record<string, string>, person: 'Chris' as string | null }));
@@ -38,7 +41,7 @@ const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { readMemory } = await import('../../services/memory/memory-model.js');
 const { applyChatEvents, memoryOfferOf, newTranscript } = await import('../../services/chats/chat-events.js');
 const { registerMemoryOfferHandlers } = await import('../../ipc/memory-offer.js');
-const { appMemoryOfferDeps } = await import('../handlers/memory.js');
+const { appMemoryOfferDeps, handleMemoryRequest, memoryCallerRefusal } = await import('../handlers/memory.js');
 
 type Vault = InstanceType<typeof ConduitVault>;
 
@@ -95,6 +98,7 @@ beforeEach(() => {
   settings.recent_vaults = [personal.getFilePath()];
   settings.use_memory = true;
   settings.memory_home = null;
+  mainWindow.sent.length = 0;
   resetSessionClaimsForTest();
   provider = 'claude';
   teamReader.answers = {};
@@ -419,5 +423,121 @@ describe('a chat with no memory home', () => {
     expect(state.notes.map((n) => (n.event as { type: string }).type)).toEqual(['memory_home_offered', 'memory_home_answered', 'notice']);
     expect(state.notes[2]!.event).toMatchObject({ text: expect.stringMatching(/^A memory the agent tried to keep was not saved: .*locked/) });
     expect(fresh.isUnlocked()).toBe(false);
+  });
+});
+
+describe('who may ask for memory', () => {
+  const chat = { id: 'chat-1', name: 'A chat' };
+
+  it('only a Conduit chat with a chat behind it; anything else gets the same refusal', () => {
+    const only = { code: 'CONDUIT_CHATS_ONLY', message: 'Memory works in Conduit chats only.' };
+    const answer = (r: ReturnType<typeof memoryCallerRefusal>) => (r === null ? null : r.payload);
+
+    expect(answer(memoryCallerRefusal('MemorySave', 'outside', chat))).toEqual(only);
+    expect(answer(memoryCallerRefusal('MemoryList', 'conduit', null))).toEqual(only);
+    expect(answer(memoryCallerRefusal('MemorySave', 'outside', null))).toEqual(only);
+    expect(memoryCallerRefusal('MemorySave', 'conduit', chat)).toBeNull();
+  });
+
+  it('refuses a chat with memory off, and asks about no chat when there is none', () => {
+    const off = (id: string) => id === chat.id;
+
+    expect(memoryCallerRefusal('MemorySave', 'conduit', chat, off)?.payload).toEqual({ code: 'MEMORY_OFF', message: 'Memory is off in this chat.' });
+    expect(memoryCallerRefusal('MemorySave', 'conduit', { id: 'other', name: 'Other' }, off)).toBeNull();
+    expect(memoryCallerRefusal('MemorySave', 'conduit', chat)).toBeNull();
+  });
+
+  it('has nothing to say about a request that is not about memory', () => {
+    expect(memoryCallerRefusal('EntryList', 'outside', null)).toBeNull();
+  });
+});
+
+describe("a Conduit chat's memory requests, in detail", () => {
+  const messageOf = (r: { payload: unknown }) => payloadOf(r).message as string;
+
+  it('tell the window an entry changed after a change, and say nothing when a save changed nothing', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    expect(mainWindow.sent).toEqual(['vault:entry-changed']);
+    expect(state.notes).toHaveLength(1);
+
+    const again = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you', replaces: [(payloadOf(await call('MemoryList', {})).memories as { id: string }[])[0].id] }));
+
+    expect(again).toMatchObject({ status: 'saved' });
+    expect(mainWindow.sent).toEqual(['vault:entry-changed']);
+    expect(state.notes).toHaveLength(1);
+  });
+
+  it('read a text and an about that are not strings the way the tool says: refused, with what to send', async () => {
+    const noText = payloadOf(await call('MemorySave', { about: 'you' }));
+    const badAbout = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'nobody' }));
+
+    expect(noText.code).toBe('INVALID_ARGUMENT');
+    expect(badAbout).toMatchObject({ code: 'INVALID_ARGUMENT', message: 'about must be "you" (about the user) or "vault" (about the vault it is saved in).' });
+    expect(personal.listEntries()).toEqual([]);
+  });
+
+  it('list only what holds the query, and ignore a query that is not text', async () => {
+    await call('MemorySave', { text: 'I use zsh', about: 'you' });
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+
+    const found = payloadOf(await call('MemoryList', { query: 'ZSH' })).memories as { text: string }[];
+    const all = payloadOf(await call('MemoryList', { query: 42 })).memories as { text: string }[];
+
+    expect(found.map((m) => m.text)).toEqual(['I use zsh']);
+    expect(all).toHaveLength(2);
+  });
+
+  it('forget only the ids that are text', async () => {
+    const saved = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' }));
+
+    const forgotten = payloadOf(await call('MemoryForget', { ids: [saved.id, 7, null] }));
+
+    expect(forgotten).toEqual({ forgotten: [{ id: saved.id, vault: { id: 'lin-personal', name: 'Personal' } }] });
+  });
+
+  it('tidy with only a forget, and refuse a merge that is not a list of ids and a text', async () => {
+    const a = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' })).id as string;
+    const b = payloadOf(await call('MemorySave', { text: 'I use windows', about: 'you' })).id as string;
+    const shape = 'merge is a list of { ids: [two or more memory ids], text: "the merged memory" }.';
+    const bad = [
+      'zsh',
+      [{ ids: 'a', text: 'x' }],
+      [{ ids: [a, 5], text: 'x' }],
+      [{ ids: [a, b] }],
+      [{ ids: [a, b], text: 5 }],
+      [null],
+    ];
+
+    for (const merge of bad) expect(payloadOf(await call('MemoryTidy', { merge }))).toEqual({ code: 'INVALID_ARGUMENT', message: shape });
+    const tidied = payloadOf(await call('MemoryTidy', { forget: [b] }));
+
+    expect(tidied).toEqual({ merged: [], dropped: [{ id: b, vault: { id: 'lin-personal', name: 'Personal' } }] });
+  });
+
+  it('answer an unknown memory request and an unexpected failure with a code', async () => {
+    expect(handleMemoryRequest({ type: 'MemoryBogus' }, state as unknown as Parameters<typeof handleMemoryRequest>[1], CHAT, null).payload).toEqual({ code: 'UNKNOWN_REQUEST', message: 'Unknown memory request MemoryBogus' });
+    const created = personal.createEntry.bind(personal);
+    personal.createEntry = (() => {
+      throw new Error('disk full');
+    }) as typeof created;
+
+    const failed = await call('MemorySave', { text: 'I use zsh', about: 'you' });
+
+    expect(payloadOf(failed)).toMatchObject({ code: 'MEMORY_ERROR' });
+    expect(messageOf(failed)).toContain('disk full');
+    expect(state.notes).toEqual([]);
+  });
+
+  it('tell the chat a held save failed with the reason, or a plain line when there is none', () => {
+    const deps = appMemoryOfferDeps(state as unknown as Parameters<typeof appMemoryOfferDeps>[0]);
+    const save = { input: { text: 'I use zsh', about: 'you' as const }, editor: { kind: 'agent' as const, name: 'Claude' } };
+
+    deps.failed(CHAT.id, save, new Error('The vault is locked.'));
+    deps.failed(CHAT.id, save, 'broken');
+
+    expect(state.notes.map((n) => (n.event as { text: string }).text)).toEqual([
+      'A memory the agent tried to keep was not saved: The vault is locked.',
+      'A memory the agent tried to keep was not saved: Conduit could not save it.',
+    ]);
   });
 });

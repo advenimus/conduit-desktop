@@ -30,4 +30,20 @@ describe('the roles Settings, Memory checks', () => {
     const signedOut = await vaultRolesOf(registry(), members({ 'tv-1': [{ user_id: 'me', role: 'admin' }] }), null);
     expect(signedOut({ id: 'tv-1', kind: 'team' })).toBeNull();
   });
+
+  it('ask the server about team vaults only, and about none when nobody is signed in', async () => {
+    const asked: string[] = [];
+    const listMembers = async (id: string) => {
+      asked.push(id);
+      return [{ user_id: 'me', role: 'admin' as const }];
+    };
+
+    const roles = await vaultRolesOf(registry(), listMembers, 'me');
+    expect(asked.sort()).toEqual(['tv-1', 'tv-2']);
+    expect(roles({ id: 'lin-a', kind: 'personal' })).toBeNull();
+
+    asked.length = 0;
+    await vaultRolesOf(registry(), listMembers, null);
+    expect(asked).toEqual([]);
+  });
 });
