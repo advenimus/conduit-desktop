@@ -15,6 +15,7 @@ import type { VaultReach } from '../../chats/vault-reach.js';
 import { ConduitVault } from '../../vault/vault.js';
 import { isUsable, OpenVaultRegistry } from '../../open-vaults.js';
 import { appMemoryPorts } from '../../memory/app-memory.js';
+import { inMemoryUses } from '../../memory/memory-uses.js';
 import { chatMemories, forgetMemories, saveMemory } from '../../memory/memory-store.js';
 
 const NO_TEAM = { agentMemory: () => 'unknown' as const, person: () => null };
@@ -54,6 +55,7 @@ function world() {
   registry.open({ id: 'v-home', kind: 'personal', vault: home });
   registry.open({ id: 'v-work', kind: 'personal', vault: work });
   const memoryHome = () => ({ path: home.getFilePath(), lineageId: 'v-home' });
+  const uses = inMemoryUses();
   const reaches = new ChatReaches();
   const published: ChatEventEnvelope[] = [];
   const sent: string[][] = [];
@@ -64,7 +66,7 @@ function world() {
     () => `0000000${++n}-0000-4000-8000-000000000000`,
     () => {},
     {},
-    { now: () => Date.now(), closeSessions: async () => {}, reaches, memories: (chatId) => chatMemories(appMemoryPorts(registry, reaches.of(chatId), memoryHome, NO_TEAM)) },
+    { now: () => Date.now(), closeSessions: async () => {}, reaches, memories: (chatId) => chatMemories(appMemoryPorts(registry, reaches.of(chatId), memoryHome, uses, NO_TEAM)) },
   );
   const scheduler = new Scheduler({
     store: { load: async () => [], save: async () => {} },
@@ -76,7 +78,7 @@ function world() {
     changed: () => {},
     plan: { runsAllowed: async () => true },
   });
-  const everyone = () => appMemoryPorts(registry, null, memoryHome, NO_TEAM);
+  const everyone = () => appMemoryPorts(registry, null, memoryHome, uses, NO_TEAM);
   return {
     home,
     work,

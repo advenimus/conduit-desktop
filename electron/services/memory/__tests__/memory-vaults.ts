@@ -7,6 +7,7 @@ import path from 'node:path';
 import { ConduitVault } from '../../vault/vault.js';
 import { MEMORY_NAME, type MemoryEditor } from '../memory-model.js';
 import { newMemoryConfig } from '../memory-seal.js';
+import { inMemoryUses, type MemoryUses } from '../memory-uses.js';
 import type { MemoryHome, MemoryPorts, MemoryVaultRef } from '../memory-store.js';
 import type { TeamMemoryAnswer } from '../memory-reach.js';
 
@@ -73,6 +74,8 @@ export interface PortsOptions {
   team?: Readonly<Record<string, TeamMemoryAnswer>>;
   /** The account's name; none by default. */
   person?: string | null;
+  /** The uses kept for the chat; empty by default. */
+  uses?: MemoryUses;
 }
 
 export function portsOf(
@@ -80,6 +83,7 @@ export function portsOf(
   clock: { now: string } = { now: '2026-12-12T10:00:00.000Z' },
   options: PortsOptions = {},
 ): MemoryPorts {
+  const uses = options.uses ?? inMemoryUses();
   const home = options.home !== undefined ? options.home : (vaults.find((v) => v.kind === 'personal') ?? null);
   return {
     vaults: (): MemoryVaultRef[] => (options.reach ?? vaults).map(refOf),
@@ -91,6 +95,7 @@ export function portsOf(
     openVaults: () => vaults.map(refOf),
     teamMemory: (vaultId) => options.team?.[vaultId] ?? 'unknown',
     person: () => options.person ?? null,
+    uses,
     now: () => clock.now,
   };
 }

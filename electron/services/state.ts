@@ -46,6 +46,7 @@ import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
 import { chatMemories } from './memory/memory-store.js';
 import { appMemoryPorts } from './memory/app-memory.js';
 import { appTeamMemory } from '../ipc/team-memory-reader.js';
+import { appMemoryUses } from './memory/app-memory-uses.js';
 import { settingsMemoryHome } from './memory/app-memory-home.js';
 import { appSavedChatsTap, openVaultsScrub } from './chats/app-saved-chats.js';
 import { randomUUID } from 'node:crypto';
@@ -269,7 +270,7 @@ export class AppState {
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
         reaches: chatReaches,
         isVaultOpen: (vaultId) => isVaultOpenIn(this.openVaults, vaultId),
-        memories: (chatId) => chatMemories(appMemoryPorts(this.openVaults, chatReaches.of(chatId), settingsMemoryHome, appTeamMemory())),
+        memories: (chatId) => chatMemories(appMemoryPorts(this.openVaults, chatReaches.of(chatId), settingsMemoryHome, appMemoryUses(), appTeamMemory())),
         ended: (chatId) => {
           chatVaultActs.end(chatId);
           this.chatWorkChanged();

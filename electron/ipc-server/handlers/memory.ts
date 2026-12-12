@@ -12,16 +12,18 @@ import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.j
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
 import { appTeamMemory } from '../../ipc/team-memory-reader.js';
+import { appMemoryUses } from '../../services/memory/app-memory-uses.js';
 import { settingsMemoryHome } from '../../services/memory/app-memory-home.js';
-import { memoryAuditEvent } from '../../services/memory/memory-audit.js';
+import { memoryAuditEvents } from '../../services/memory/memory-audit.js';
 import type { MemoryAbout } from '../../services/memory/memory-model.js';
+import { tidyMemories, type TidyInput } from '../../services/memory/memory-tidy.js';
 import { forgetMemories, listMemories, MemoryError, saveMemory, type MemoryChange } from '../../services/memory/memory-store.js';
 import type { Caller, ChatRef } from '../../services/request-caller.js';
 import { notifyRendererEntryChanged } from '../entry-helpers.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
 import { vaultFailure } from '../vault-guard.js';
 
-export const MEMORY_REQUEST_TYPES = new Set(['MemorySave', 'MemoryForget', 'MemoryList']);
+export const MEMORY_REQUEST_TYPES = new Set(['MemorySave', 'MemoryForget', 'MemoryList', 'MemoryTidy']);
 export const CONDUIT_CHATS_ONLY_CODE = 'CONDUIT_CHATS_ONLY';
 export const CONDUIT_CHATS_ONLY = 'Memory works in Conduit chats only.';
 
@@ -41,6 +43,17 @@ export interface MemoryRequestState extends Pick<AppState, 'teamService' | 'team
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []);
 
+function merges(v: unknown): NonNullable<TidyInput['merge']> {
+  if (v === undefined) return [];
+  const bad = () => new MemoryError('INVALID_ARGUMENT', 'merge is a list of { ids: [two or more memory ids], text: "the merged memory" }.');
+  if (!Array.isArray(v)) throw bad();
+  return v.map((item) => {
+    const { ids: mergeIds, text } = (item ?? {}) as Record<string, unknown>;
+    if (!Array.isArray(mergeIds) || mergeIds.some((id) => typeof id !== 'string') || typeof text !== 'string') throw bad();
+    return { ids: mergeIds as string[], text };
+  });
+}
+
 function aboutOf(v: unknown): MemoryAbout {
   if (v === 'you' || v === 'vault') return v;
   throw new MemoryError('INVALID_ARGUMENT', 'about must be "you" (about the user) or "vault" (about the vault it is saved in).');
@@ -49,8 +62,10 @@ function aboutOf(v: unknown): MemoryAbout {
 function noted(state: MemoryRequestState, chat: ChatRef, change: MemoryChange, agent: string): void {
   state.chatHost.note(chat.id, { type: 'memory_changed', id: randomUUID(), change });
   notifyRendererEntryChanged();
-  const inTeam = state.openVaults.list().some((v) => v.id === change.vault.id && v.kind === 'team');
-  if (inTeam) logAudit(state, memoryAuditEvent(change, { name: agent, approval: recordedApproval(notedApprovals(), 'ran') }));
+  const teamVaults = new Set(state.openVaults.list().filter((v) => v.kind === 'team').map((v) => v.id));
+  for (const event of memoryAuditEvents(change, { name: agent, approval: recordedApproval(notedApprovals(), 'ran') })) {
+    if (event.teamVaultId !== undefined && teamVaults.has(event.teamVaultId)) logAudit(state, event);
+  }
 }
 
 export function handleMemoryRequest(
@@ -60,7 +75,7 @@ export function handleMemoryRequest(
   reach: VaultReach | null,
 ): IpcResponse {
   const p = request.payload ?? {};
-  const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appTeamMemory());
+  const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appMemoryUses(), appTeamMemory());
   const agent = PROVIDER_NAMES[state.chatHost.providerOf(chat.id)];
   const editor = { kind: 'agent' as const, name: agent };
   try {
@@ -74,6 +89,14 @@ export function handleMemoryRequest(
         const changes = forgetMemories(ports, { ids: ids(p.ids) }, editor);
         for (const change of changes) noted(state, chat, change, agent);
         return successResponse({ forgotten: changes.map((c) => ({ id: c.memory_id, vault: c.vault })) });
+      }
+      case 'MemoryTidy': {
+        const change = tidyMemories(ports, { merge: merges(p.merge), forget: ids(p.forget) }, editor);
+        noted(state, chat, change, agent);
+        return successResponse({
+          merged: change.merged.map((m) => ({ id: m.memory_id, vault: m.vault, absorbed: m.absorbed.map((a) => a.memory_id) })),
+          dropped: change.dropped.map((d) => ({ id: d.memory_id, vault: d.vault })),
+        });
       }
       case 'MemoryList':
         return successResponse(listMemories(ports, { query: str(p.query) }));

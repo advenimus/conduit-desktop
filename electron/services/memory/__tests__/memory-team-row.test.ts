@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inMemoryUses } from '../memory-uses.js';
 import { FakeTeamServer } from '../../vault/__tests__/team-sync-fake-server.js';
 
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }));
@@ -48,7 +49,7 @@ afterEach(() => {
 describe('a memory in a team vault', () => {
   it('reaches the server row with its text sealed, also inside the sealed config', async () => {
     const ref = { id: 'team-vault-1', name: 'Acme', kind: 'team' as const, vault, usable: true };
-    const ports = { vaults: () => [ref], unopened: () => [], home: () => null, openVaults: () => [ref], teamMemory: () => 'unknown' as const, person: () => 'Chris', now: () => new Date().toISOString() };
+    const ports = { vaults: () => [ref], unopened: () => [], home: () => null, openVaults: () => [ref], uses: inMemoryUses(), teamMemory: () => 'unknown' as const, person: () => 'Chris', now: () => new Date().toISOString() };
     const saved = saveMemory(ports, { text: 'Acme restarts servers only after 6 pm', about: 'vault' }, { kind: 'user', device: 'desktop' });
     await vi.advanceTimersByTimeAsync(5_000);
 

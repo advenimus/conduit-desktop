@@ -128,7 +128,7 @@ describe("a Codex chat's memory tools", () => {
     await start();
     const config = s.state().log.find((e) => e.kind === 'client' && e.method === 'thread/start')!.params.config;
     const [server] = Object.keys(config).filter((k) => /^mcp_servers\.[^.]+$/.test(k));
-    for (const tool of ['memory_save', 'memory_forget', 'memory_list']) expect(config[server].tools[tool]).toEqual({ approval_mode: 'prompt' });
+    for (const tool of ['memory_save', 'memory_forget', 'memory_list', 'memory_tidy']) expect(config[server].tools[tool]).toEqual({ approval_mode: 'prompt' });
     expect(config['features.memories']).toBe(false);
   });
 });

@@ -60,6 +60,7 @@ describe('what a chat loads', () => {
         ],
       }],
       count: 2,
+      leftOut: 0,
       locked: 0,
       unreadable: 0,
     });
@@ -96,7 +97,7 @@ describe('listing memories', () => {
     const ports = portsOf([home]);
     const saved = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
     expect(listMemories(ports, {})).toEqual({
-      memories: [{ id: saved.id, vault: { id: home.id, name: 'Personal' }, about: 'you', text: 'I like short answers', saved_by: claude, at: '2026-12-12T10:00:00.000Z' }],
+      memories: [{ id: saved.id, vault: { id: home.id, name: 'Personal' }, about: 'you', text: 'I like short answers', saved_by: claude, at: '2026-12-12T10:00:00.000Z', loaded: true, stale: false }],
       skipped_vaults: [],
       unreadable: 0,
     });

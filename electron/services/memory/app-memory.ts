@@ -8,6 +8,7 @@ import { vaultFileName, vaultNameOf } from '../vault-name.js';
 import { reachesVault, type VaultReach } from '../chats/vault-reach.js';
 import type { MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef, TeamMemoryAnswer } from './memory-store.js';
 import type { HomeVault } from './default-home.js';
+import type { MemoryUses } from './memory-uses.js';
 
 /** The team switch reader (read with agent trust) and the signed-in account's name. */
 export interface TeamMemoryReader {
@@ -35,12 +36,13 @@ function homeAmong(opened: readonly OpenVault<unknown>[], home: HomeVault | null
 
 /**
  * `reach` null: every open vault, as for the user's own Undo. `home`: the memory home as the
- * settings name it. `team`: whether agents may save in each team vault, and who the user is.
+ * settings name it. `uses`: the uses kept on this computer. `team`: whether agents may save in each team vault, and who the user is.
  */
 export function appMemoryPorts(
   openVaults: MemoryVaultRegistry,
   reach: VaultReach | null,
   home: () => HomeVault | null,
+  uses: MemoryUses,
   team: TeamMemoryReader,
   now: () => string = () => new Date().toISOString(),
 ): MemoryPorts {
@@ -52,6 +54,7 @@ export function appMemoryPorts(
     openVaults: all,
     teamMemory: (vaultId) => team.agentMemory(vaultId),
     person: () => team.person(),
+    uses,
     now,
   };
 }

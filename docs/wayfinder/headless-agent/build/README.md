@@ -185,7 +185,7 @@ Every ticket from 001 to 105 is built and merged on the private integration bran
 | [106](issues/106-save-and-load-a-memory-in-one-vault.md) | Save and load a memory in one vault | Memory | AFK | built on its own branch (`build/mem-106`) | None |
 | [107](issues/107-codex-and-scheduled-chats-use-memory.md) | Codex and scheduled chats use memory | Memory | AFK | built on its own branch (`build/mem-107`) | 106 |
 | [108](issues/108-memory-across-several-vaults.md) | Memory across several vaults | Memory | AFK | built on its own branch (`build/mem-108`) | 106 |
-| [109](issues/109-memory-load-cap-and-tidy-up.md) | Memory load cap and tidy-up | Memory | AFK | ready-for-agent | 108 |
+| [109](issues/109-memory-load-cap-and-tidy-up.md) | Memory load cap and tidy-up | Memory | AFK | built on its own branch (`build/mem-109`) | 108 |
 | [110](issues/110-settings-memory-page.md) | Settings, Memory page | Memory | AFK | ready-for-agent | 108 |
 | [111](issues/111-a-chat-with-memory-off.md) | A chat with memory off | Memory | AFK | ready-for-agent | 106 |
 | [112](issues/112-team-memories-and-the-admin-switch.md) | Team memories and the admin switch | Memory | AFK | built on its own branch (`build/mem-112`) | 108 |

@@ -106,6 +106,7 @@ export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = Object.freeze({
   memory_save: 'look',
   memory_forget: 'look',
   memory_list: 'look',
+  memory_tidy: 'look',
 
   // Scheduled chats: the user sets them up in the app; an agent's change always asks
   scheduled_chat_list: 'look',

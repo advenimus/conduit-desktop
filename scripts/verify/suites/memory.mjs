@@ -5,7 +5,7 @@
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
 import { teamMemories } from '../lib/memory-team-scenarios.mjs';
-import { forgetAndUndo, homeCard, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
+import { forgetAndUndo, homeCard, loadCapAndTidy, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
 export default {
   id: 'memory',
@@ -34,6 +34,12 @@ export default {
       title: 'Two personal vaults: a chat limited to one never loads the other\'s memories; "about you" loads in both; a locked home shows the locked vaults line',
       needsBackend: false,
       run: onProviderStandIns(severalVaults),
+    },
+    {
+      id: 'load-cap-and-tidy',
+      title: 'A vault over the 4,000-character cap leaves memories out with a line; a tidy shrinks it with one note; one Undo brings every memory back',
+      needsBackend: false,
+      run: onProviderStandIns(loadCapAndTidy),
     },
     {
       id: 'home-card',

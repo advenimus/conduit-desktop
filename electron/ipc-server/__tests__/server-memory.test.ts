@@ -17,6 +17,12 @@ vi.mock('../../ipc/team-memory-reader.js', () => ({
 }));
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }) }));
 
+vi.mock('../../services/memory/app-memory-uses.js', async () => {
+  const { inMemoryUses } = await import('../../services/memory/memory-uses.js');
+  const uses = inMemoryUses();
+  return { appMemoryUses: () => uses };
+});
+
 const { handleRequest } = await import('../server.js');
 const { ConduitVault } = await import('../../services/vault/vault.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
@@ -154,6 +160,25 @@ describe("a Conduit chat's memory requests", () => {
     team.lock();
   });
 
+  it("log each part of a tidy in a team vault to the team, and nothing for a personal vault", async () => {
+    const team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+    teamReader.answers = { 'tv-acme': 'allowed' };
+    const first = payloadOf(await call('MemorySave', { text: 'Deploys on Tuesday', about: 'vault', vault: 'Acme Ops' }));
+    const second = payloadOf(await call('MemorySave', { text: 'We deploy Tuesdays', about: 'vault', vault: 'Acme Ops' }));
+    const mine = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    state.audits.splice(0);
+
+    await call('MemoryTidy', { merge: [{ ids: [first.id, second.id], text: 'Deploys go out on Tuesdays' }], forget: [mine.id] });
+
+    expect(state.audits.map((e) => [e.action, e.targetId, e.teamVaultId, (e.details as Record<string, unknown>).tool])).toEqual([
+      ['entry_update', first.id, 'tv-acme', 'memory_tidy'],
+      ['entry_delete', second.id, 'tv-acme', 'memory_tidy'],
+    ]);
+    expect(JSON.stringify(state.audits)).not.toMatch(/Tuesday|short answers/);
+    team.lock();
+  });
+
   it("refuse a forget of a team memory the agent may not change, and log nothing", async () => {
     const team = vaultIn('Acme');
     state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
@@ -179,6 +204,35 @@ describe("a Conduit chat's memory requests", () => {
     expect(state.notes.map((n) => [n.chatId, (n.event as { change: { action: string } }).change.action])).toEqual([[CHAT.id, 'saved'], [CHAT.id, 'forgotten']]);
   });
 
+  it('mark loaded and stale in the list', async () => {
+    const saved = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    expect(payloadOf(await call('MemoryList', {})).memories).toEqual([expect.objectContaining({ id: saved.id, loaded: true, stale: false })]);
+  });
+
+  it('tidy: merge repeats and drop a wrong memory with one note, and answer what changed', async () => {
+    const a = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' })).id as string;
+    const b = payloadOf(await call('MemorySave', { text: 'My shell is zsh', about: 'you' })).id as string;
+    const wrong = payloadOf(await call('MemorySave', { text: 'I use Windows', about: 'you' })).id as string;
+    state.notes.length = 0;
+
+    const tidied = payloadOf(await call('MemoryTidy', { merge: [{ ids: [a, b], text: 'My shell is zsh' }], forget: [wrong] }));
+
+    expect(tidied).toEqual({
+      merged: [{ id: a, vault: { id: 'lin-personal', name: 'Personal' }, absorbed: [b] }],
+      dropped: [{ id: wrong, vault: { id: 'lin-personal', name: 'Personal' } }],
+    });
+    expect(state.notes).toEqual([{ chatId: CHAT.id, event: { type: 'memory_changed', id: expect.any(String), change: expect.objectContaining({ action: 'tidied' }) } }]);
+    expect(payloadOf(await call('MemoryList', {})).memories).toEqual([expect.objectContaining({ id: a, text: 'My shell is zsh' })]);
+  });
+
+  it('tidy: answer a refusal the agent can act on, and add no note', async () => {
+    const a = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' })).id as string;
+    state.notes.length = 0;
+    expect(payloadOf(await call('MemoryTidy', { merge: [{ ids: [a], text: 'x' }] }))).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('at least two') });
+    expect(payloadOf(await call('MemoryTidy', {}))).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(state.notes).toEqual([]);
+  });
+
   it('answer a refusal the agent can act on', async () => {
     const refused = payloadOf(await call('MemorySave', { text: 'one\ntwo', about: 'you' }));
     expect(refused).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('one line') });
@@ -191,7 +245,7 @@ describe('a memory request from anything but a Conduit chat', () => {
     stopAllowing();
     const terminal = agentSessionTokens.forTerminalChat('Claude Code in a terminal');
     for (const from of [null, terminal.env.CONDUIT_AGENT_TOKEN]) {
-      for (const type of ['MemorySave', 'MemoryForget', 'MemoryList']) {
+      for (const type of ['MemorySave', 'MemoryForget', 'MemoryList', 'MemoryTidy']) {
         const response = payloadOf(await call(type, { text: 'I like short answers', about: 'you', ids: ['x'] }, from));
         expect(response).toEqual({ code: 'CONDUIT_CHATS_ONLY', message: 'Memory works in Conduit chats only.' });
       }
