@@ -82,3 +82,13 @@ export function memoryTextProblem(text: string): string | null {
   if (Array.from(text).length > MEMORY_TEXT_MAX) return `A memory is at most ${MEMORY_TEXT_MAX} characters. Keep it short.`;
   return null;
 }
+
+/**
+ * One change an agent made, as the chat's note shows it and its Undo reverses it (spec M4.5). It
+ * holds all Undo needs, so Undo works after a restart. `at` is the change's time: Undo refuses
+ * once the memory changed again.
+ */
+export type MemoryChange =
+  | { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string }
+  | { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string }
+  | { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };

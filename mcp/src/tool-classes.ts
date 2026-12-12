@@ -102,6 +102,11 @@ export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = Object.freeze({
   kb_import_notes: 'act',
   kb_dismiss_migration: 'look',
 
+  // Memory: saves at once and the chat's note has Undo, like the knowledge tools
+  memory_save: 'look',
+  memory_forget: 'look',
+  memory_list: 'look',
+
   // Scheduled chats: the user sets them up in the app; an agent's change always asks
   scheduled_chat_list: 'look',
   scheduled_chat_create: 'always-ask',

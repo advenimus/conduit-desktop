@@ -5,11 +5,12 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+export type { MemoryChange };
 import { createPlannedSecrets, refreshOrphans, type SecretVault } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
 import { chooseVault, type VaultOption } from '../../ipc-server/vault-choice.js';
-import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
+import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig, type MemoryCipher } from './memory-seal.js';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { referencedSecretIds } from '../secrets/secret-refs.js';
@@ -221,10 +222,6 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
   return out;
 }
 
-export type MemoryChange =
-  | { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string }
-  | { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string }
-  | { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };
 
 interface FoundMemory {
   ref: MemoryVaultRef;
@@ -252,7 +249,7 @@ function findMemory(ports: MemoryPorts, id: string): FoundMemory {
   throw new MemoryError('NOT_FOUND', `No memory with id ${id} in the vaults this chat can reach. memory_list lists them.`);
 }
 
-export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }, _editor: MemoryEditor): MemoryChange[] {
+export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }): MemoryChange[] {
   const found = args.ids.map((id) => findMemory(ports, id));
   return found.map(({ ref, entry, meta }) => {
     const text = openMemoryText(ref.vault, entry.config);

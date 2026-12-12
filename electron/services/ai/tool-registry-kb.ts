@@ -114,4 +114,22 @@ export const KB_AND_SECRET_TOOLS: ToolRegistryEntry[] = [
     parameters: obj({ vault: VAULT_PARAM, secret: s('Secret id or ref'), purpose: s('Why it is needed') }, ['secret', 'purpose']),
     ipcType: 'CredentialGet',
   },
+  {
+    name: 'memory_save',
+    description: 'Save one short line about the user and how they work, for every later chat: lasting things the user said or showed; never one-time tasks, guesses or a fact about one machine (use kb_write). No secrets. Conduit chats only.',
+    parameters: obj({ text: s('One line, at most 300 characters'), about: s('you or vault'), vault: s('For about vault: the vault id or name'), replaces: { type: 'array', items: { type: 'string' } } }, ['text', 'about']),
+    ipcType: 'MemorySave',
+  },
+  {
+    name: 'memory_forget',
+    description: 'Forget memories by id. The chat shows a note with Undo. Conduit chats only.',
+    parameters: obj({ ids: { type: 'array', items: { type: 'string' } } }, ['ids']),
+    ipcType: 'MemoryForget',
+  },
+  {
+    name: 'memory_list',
+    description: 'List the memories this chat may load, with id, vault, text, who saved it and when. Conduit chats only.',
+    parameters: obj({ query: s('Only memories whose text holds these words') }),
+    ipcType: 'MemoryList',
+  },
 ];

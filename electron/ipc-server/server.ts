@@ -59,6 +59,7 @@ import { listConnections } from './connection-list.js';
 import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
 import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/knowledge.js';
+import { handleMemoryRequest, memoryCallerRefusal, MEMORY_REQUEST_TYPES } from './handlers/memory.js';
 import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { DOCUMENT_REQUEST_TYPES, handleDocumentRequest } from './handlers/documents.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
@@ -206,6 +207,8 @@ async function answerRequest(
   // A scheduled chat call that could not run is refused before anyone is asked about it.
   const preview = previewScheduledRequest(request, scheduledDeps(state, chatReaches.of(toolCallPasses.chatOf(request.token)?.id)));
   if ('refused' in preview) return preview.refused;
+  const memoryRefusal = memoryCallerRefusal(request.type, caller, toolCallPasses.chatOf(request.token));
+  if (memoryRefusal) return memoryRefusal;
 
   const agent = parseAgentIdentity(request.agent);
   const gate = { caller, agentName: conduitNameOf(request, externalAgents) ?? agentDisplayName(agent), connection: { stopped: signal, waiting } };
@@ -241,6 +244,11 @@ async function dispatchRequest(
   if (DOCUMENT_REQUEST_TYPES.has(request.type)) return handleDocumentRequest(request, state, agent, reached);
   if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
   if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
+  if (MEMORY_REQUEST_TYPES.has(request.type)) {
+    const chat = currentChat();
+    if (chat === null) return memoryCallerRefusal(request.type, 'outside', null)!;
+    return handleMemoryRequest(request, state, chat, chatReaches.of(chat.id));
+  }
   if (VNC_REQUEST_TYPES.has(request.type)) return handleVncRequest(request, state);
   if (SCHEDULED_REQUEST_TYPES.has(request.type)) return handleScheduledRequest(request, scheduledDeps(state, chatReaches.of(currentChat()?.id)));
   try {

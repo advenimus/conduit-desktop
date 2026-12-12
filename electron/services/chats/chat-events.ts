@@ -8,6 +8,9 @@ import { rewound, switchedBack } from './chat-rewind.js';
 import { ALL_OPEN_VAULTS, readReach, type VaultReach } from './vault-reach.js';
 import { pausedLine } from './vault-pause-note.js';
 import { lateRunLine } from '../scheduled/run-notes.js';
+import type { MemoryChange } from '../memory/memory-model.js';
+
+export type { MemoryChange };
 
 export type { VaultReach };
 
@@ -90,7 +93,16 @@ export type ChatEvent =
    * A vault the chat used locked: the chat stopped and waits for Continue. `closed` names its sessions
    * in that vault that closed with it (none when another device took the vault: they stay up).
    */
-  | { type: 'paused'; reason: 'vault_locked'; vault: PausedVault; cause: VaultLockCause; closed: { id: string; name: string }[] };
+  | { type: 'paused'; reason: 'vault_locked'; vault: PausedVault; cause: VaultLockCause; closed: { id: string; name: string }[] }
+  /**
+   * The memories the chat got with its first message (spec M4.3): how many, and how many vaults in its
+   * reach were locked or could not be read, so their memories were left out.
+   */
+  | { type: 'memories_loaded'; count: number; locked: number; unreadable: number }
+  /** The agent saved, edited or forgot a memory; `id` names the note its Undo refers to. */
+  | { type: 'memory_changed'; id: string; change: MemoryChange }
+  /** The user undid the note `id`. */
+  | { type: 'memory_undone'; id: string };
 
 /** The vault a chat paused for: enough to name it and to unlock it again from the chat. */
 export interface PausedVault {
@@ -145,6 +157,10 @@ export type ChatMessage =
   | { role: 'user'; id: string; text: string; context?: string; messageId?: string }
   | { role: 'agent'; id: string; blocks: AgentBlock[] }
   | { role: 'note'; id: string; tone: 'info' | 'error'; text: string; detail?: string }
+  /** The line above the first message about the memories the chat got. */
+  | { role: 'memories'; id: string; count: number; locked: number; unreadable: number }
+  /** "Memory saved" or "Memory forgotten", with Undo; `note` is the memory_changed event's id. */
+  | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean }
   /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
   | { role: 'part'; id: string; how: 'rewound' | 'switched_back'; at: number; hidden: ChatMessage[] };
 
@@ -300,7 +316,22 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return t;
     case 'paused':
       return withMessage({ ...t, running: false, ended: true }, { role: 'note', tone: 'info', text: pausedLine(event) });
+    case 'memories_loaded':
+      return withMessage(t, { role: 'memories', count: event.count, locked: event.locked, unreadable: event.unreadable });
+    case 'memory_changed':
+      return withMessage(t, { role: 'memory', note: event.id, change: event.change, undone: false });
+    case 'memory_undone':
+      return markUndone(t, event.id);
   }
+}
+
+/** The memory note `note` shown as undone, wherever it is, hidden parts included. */
+function markUndone(t: ChatTranscript, note: string): ChatTranscript {
+  const change = (m: ChatMessage): ChatMessage => {
+    if (m.role === 'part') return { ...m, hidden: m.hidden.map(change) };
+    return m.role === 'memory' && m.note === note ? { ...m, undone: true } : m;
+  };
+  return { ...t, messages: t.messages.map(change) };
 }
 
 /** The transcript with every picture shown as no longer kept, after the user deleted them. */

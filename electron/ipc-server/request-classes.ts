@@ -107,6 +107,11 @@ const REQUEST_TOOLS: Readonly<Record<string, string>> = Object.freeze({
   KbImportNotes: 'kb_import_notes',
   KbDismissMigration: 'kb_dismiss_migration',
 
+  // Memory
+  MemorySave: 'memory_save',
+  MemoryForget: 'memory_forget',
+  MemoryList: 'memory_list',
+
   // Scheduled chats
   ScheduledChatList: 'scheduled_chat_list',
   ScheduledChatCreate: 'scheduled_chat_create',

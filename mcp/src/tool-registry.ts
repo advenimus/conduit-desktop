@@ -87,6 +87,11 @@ import {
   kbImportNotesDefinition, kbImportNotes,
   kbDismissMigrationDefinition, kbDismissMigration,
 } from './tools/knowledge.js';
+import {
+  memorySaveDefinition, memorySave,
+  memoryForgetDefinition, memoryForget,
+  memoryListDefinition, memoryList,
+} from './tools/memory.js';
 
 // Connection tools
 import {
@@ -221,6 +226,9 @@ export function buildToolRegistry(classes: Readonly<Record<string, ToolClass>> =
   add(kbArchiveDefinition(), kbArchive as ToolHandler);
   add(kbImportNotesDefinition(), kbImportNotes as ToolHandler);
   add(kbDismissMigrationDefinition(), kbDismissMigration as ToolHandler);
+  add(memorySaveDefinition(), memorySave as ToolHandler);
+  add(memoryForgetDefinition(), memoryForget as ToolHandler);
+  add(memoryListDefinition(), memoryList as ToolHandler);
 
   // Connections
   add(connectionListDefinition(), connectionList as ToolHandler);

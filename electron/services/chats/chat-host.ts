@@ -399,6 +399,16 @@ export class ChatHost {
     return true;
   }
 
+  /**
+   * Adds an event Conduit itself tells the chat, such as a memory note: shown and saved like the
+   * chat's own events. A chat not open here is saved and shown all the same.
+   */
+  note(chatId: string, event: ChatEvent): void {
+    const emit = this.emitters.get(chatId);
+    if (emit) emit(event);
+    else this.publish({ chatId, event });
+  }
+
   /** The provider a chat started on; it never changes. */
   providerOf(chatId: string): ChatProvider {
     this.open(chatId);

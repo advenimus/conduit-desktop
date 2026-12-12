@@ -94,6 +94,7 @@ export function defaultRateLimits(): Map<string, ToolRateLimit> {
   limits.set('kb_search', { requestsPerMinute: 60, burst: 10 });
   limits.set('kb_read', { requestsPerMinute: 120, burst: 20 });
   limits.set('kb_write', { requestsPerMinute: 30, burst: 5 });
+  limits.set('memory_save', { requestsPerMinute: 30, burst: 5 });
   limits.set('kb_log', { requestsPerMinute: 30, burst: 5 });
   limits.set('kb_verify', { requestsPerMinute: 30, burst: 5 });
   limits.set('kb_archive', { requestsPerMinute: 30, burst: 5 });
