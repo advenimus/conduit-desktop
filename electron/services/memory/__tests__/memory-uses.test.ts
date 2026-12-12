@@ -44,7 +44,20 @@ describe('what counts as a use', () => {
     expect(ports.uses.of(saved.id)).toEqual({ count: 3, at: clock.now });
   });
 
-  it('counts each memory a memory_list result holds once, and none that were left out of it', () => {
+  it('counts a memory_list with no query, or an empty one, as no use of any memory, so listing never resets a stale clock', () => {
+    const home = makeVault('Personal');
+    const ports = portsOf([home]);
+    const zsh = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
+    const mac = saveMemory(ports, { text: 'I am on a Mac', about: 'you' }, claude);
+
+    listMemories(ports, {});
+    listMemories(ports, { query: '' });
+    listMemories(ports, { query: '   ' });
+
+    expect([zsh.id, mac.id].map((id) => ports.uses.of(id))).toEqual([{ count: 1, at }, { count: 1, at }]);
+  });
+
+  it('counts each memory a memory_list lookup holds once, and none that were left out of it', () => {
     const home = makeVault('Personal');
     const ports = portsOf([home]);
     const zsh = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
@@ -87,7 +100,7 @@ describe('the uses kept on this computer', () => {
     const home = makeVault('Personal');
     const ports = portsOf([home], { now: at }, { uses: fileMemoryUses(() => file) });
     const saved = saveMemory(ports, { text: 'My password hint is the cat', about: 'you' }, claude);
-    listMemories(ports, {});
+    listMemories(ports, { query: 'password' });
 
     const written = fs.readFileSync(file, 'utf8');
     expect(JSON.parse(written)).toEqual({ v: 1, uses: { [saved.id]: { n: 2, at } } });
@@ -171,13 +184,22 @@ describe('stale memories', () => {
     expect([old, recent].map((id) => staleAt(home, id, after(300)))).toEqual([true, false]);
   });
 
-  it('is marked before the list itself counts as a use', () => {
+  it('stays marked when the agent lists again, since a list with no query is no use', () => {
     const home = makeVault('Personal');
     const ports = portsOf([home], { now: at });
     const saved = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
     const later = portsOf([home], { now: after(400) }, { uses: ports.uses });
     expect(listMemories(later, {}).memories[0]).toMatchObject({ id: saved.id, stale: true });
-    expect(listMemories(later, {}).memories[0]).toMatchObject({ id: saved.id, stale: false });
+    expect(listMemories(later, {}).memories[0]).toMatchObject({ id: saved.id, stale: true });
+  });
+
+  it('is marked before a lookup counts as a use of the memory it finds', () => {
+    const home = makeVault('Personal');
+    const ports = portsOf([home], { now: at });
+    const saved = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
+    const later = portsOf([home], { now: after(400) }, { uses: ports.uses });
+    expect(listMemories(later, { query: 'zsh' }).memories[0]).toMatchObject({ id: saved.id, stale: true });
+    expect(listMemories(later, { query: 'zsh' }).memories[0]).toMatchObject({ id: saved.id, stale: false });
   });
 });
 

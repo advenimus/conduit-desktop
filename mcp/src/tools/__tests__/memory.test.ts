@@ -52,6 +52,8 @@ describe('memory tools', () => {
     expect(list).toMatch(/loaded/);
     expect(list).toMatch(/stale/);
     expect(list).toMatch(/180 days/);
+    expect(list).toMatch(/query counts as a use/);
+    expect(list).toMatch(/no query does not/);
   });
 
   it('send their requests to the app as given', async () => {

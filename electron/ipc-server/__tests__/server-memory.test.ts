@@ -140,7 +140,7 @@ describe("a Conduit chat's memory requests", () => {
     expect(state.notes.map((n) => [n.chatId, (n.event as { change: { action: string } }).change.action])).toEqual([[CHAT.id, 'saved'], [CHAT.id, 'forgotten']]);
   });
 
-  it('mark loaded and stale in the list, and count the memories it lists as used', async () => {
+  it('mark loaded and stale in the list', async () => {
     const saved = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
     expect(payloadOf(await call('MemoryList', {})).memories).toEqual([expect.objectContaining({ id: saved.id, loaded: true, stale: false })]);
   });

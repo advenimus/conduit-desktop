@@ -226,7 +226,7 @@ export interface MemoryList {
   unreadable: number;
 }
 
-/** Every memory the chat may load, optionally only those whose text holds `query`. Each one listed counts as a use. */
+/** Every memory the chat may load, optionally only those whose text holds `query`. Only a lookup with a query counts as a use, of the memories it returns. */
 export function listMemories(ports: MemoryPorts, args: { query?: string }): MemoryList {
   const query = args.query?.trim().toLowerCase() ?? '';
   const out: MemoryList = { memories: [], skipped_vaults: closedSources(ports).map(({ id, name }) => ({ id, name, reason: 'locked' })), unreadable: 0 };
@@ -250,7 +250,7 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
       loaded: loaded.has(c.id), stale: isStale(c.at, ports.uses.of(c.id), now),
     });
   }
-  ports.uses.record(out.memories.map((m) => m.id), now);
+  if (query) ports.uses.record(out.memories.map((m) => m.id), now);
   return out;
 }
 
