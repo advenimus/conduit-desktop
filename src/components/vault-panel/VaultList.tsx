@@ -166,6 +166,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
         return (
         <div
           key={vault.key}
+          className="border-b border-control last:border-b-0"
           // Working in a vault, with the pointer or the keyboard, brings it to front, so the screens that show one vault follow.
           onPointerDownCapture={(e) => bringToFrontFrom(e.target, vault)}
           onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}

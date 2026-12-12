@@ -114,6 +114,16 @@ describe("the Vaults panel with several vaults", () => {
     expect(within(sectionOf("Northwind IT")).getByText("hd-backup")).toBeTruthy();
   });
 
+  it("draws a divider under every vault group but the last", async () => {
+    await setup();
+    const groups = sections().map((s) => s.parentElement!);
+    expect(groups.length).toBeGreaterThan(1);
+    for (const group of groups) {
+      expect(group.className).toContain("border-b");
+      expect(group.className).toContain("last:border-b-0");
+    }
+  });
+
   it("marks each vault open or locked, greys a locked vault and offers Unlock instead of Lock", async () => {
     await setup();
     const old = sectionOf("Old servers");
