@@ -212,14 +212,14 @@ export async function survivesPasswordChange(ctx) {
 }
 
 /** A chat started over IPC as New chat does, reaching only `vaultIds`, with its first message's turn ended. */
-async function chatReaching(ctx, device, vaultIds, text) {
+export async function chatReaching(ctx, device, vaultIds, text) {
   const { chatId } = await ctx.ui.invoke(device, 'chat_start', { provider: 'claude', approvalMode: 'full_auto', reach: vaultIds });
   await ctx.ui.invoke(device, 'chat_send', { chatId, text });
   await ctx.ui.waitFor(async () => (await savedEvents(ctx, device, chatId)).some((e) => e.type === 'turn_ended'), { label: `the first turn of the chat reaching ${vaultIds.length} vault(s)` });
   return chatId;
 }
 
-const texts = (listed) => listed.memories.map((m) => m.text).sort();
+export const texts = (listed) => listed.memories.map((m) => m.text).sort();
 
 /**
  * Two personal vaults, Home (the memory home: it opens at start) and Work. A memory about Home is not
