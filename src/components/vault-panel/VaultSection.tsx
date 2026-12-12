@@ -44,6 +44,9 @@ interface VaultSectionProps {
 /** Lines the tag row up under the name: padding, chevron, gap, lock icon, gap. */
 const TAGS_INDENT = "pl-[50px]";
 
+/** The tree hangs from a guide line under the chevron's middle: padding, button padding, half the 20px chevron box, less half the line. */
+const BODY_GUIDE = "ml-[15px] border-l border-control pb-1";
+
 const TRUSTED_TITLE = "Trusted: agents may use this vault without asking you to unlock it. Click to stop trusting it.";
 const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault, which is the safe default. Click to let agents use it without asking.";
 
@@ -214,7 +217,9 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           )}
         </div>
       </div>
-      {open && !collapsed && <div data-cv-vault-body="">{children}</div>}
+      {open && !collapsed && <div data-cv-vault-body="" className={BODY_GUIDE}>
+          {children}
+        </div>}
     </section>
   );
 }
