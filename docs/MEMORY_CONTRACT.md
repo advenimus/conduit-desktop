@@ -174,15 +174,17 @@ The desktop adds three event types to a chat's saved events. They reach a phone 
 as every saved event does (`docs/REMOTE_LINK.md`, What events carry), scrubbed of secret values:
 
 ```
-{ type: 'memories_loaded', count, locked, unreadable, leftOut?, failed? }
+{ type: 'memories_loaded', count, locked, unreadable, leftOut?, unreadVaults?, failed? }
 { type: 'memory_changed', id, change }     change.action: 'saved' | 'edited' | 'forgotten' | 'tidied'
 { type: 'memory_undone', id }
 ```
 
 `memories_loaded` is the line above the first message ("12 memories loaded"). `memory_changed` is a
 note with Undo; `memory_undone` marks the note with that `id` as undone. A change holds the vault's
-id and name, the memory id, the text as the agent wrote it (opened, scrubbed of secret values) and
-what Undo needs.
+id and name, the memory id, the text as the agent wrote it (opened, scrubbed of secret values, with
+plaintext `!!value!!` spans shown as `[SECRET_n]`) and what Undo needs: a forget also holds the
+memory's `last_editor` and `reviewed_at`, and `masked: true` when its text held a plaintext span (Undo
+then refuses). `unreadVaults` counts vaults in reach that could not be read at all, apart from locked ones.
 
 **The phone skips them.** An event type an app does not know adds nothing to its transcript and
 raises no error. The phone shows no memory screens yet, so it skips all three.
