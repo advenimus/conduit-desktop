@@ -13,7 +13,8 @@ import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
 import { appTeamMemory } from '../../ipc/team-memory-reader.js';
 import { appMemoryUses } from '../../services/memory/app-memory-uses.js';
-import { settingsMemoryHome } from '../../services/memory/app-memory-home.js';
+import { settingsMemoryHome, settingsUseMemory } from '../../services/memory/app-memory-home.js';
+import { MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL } from '../../services/memory/memory-switch.js';
 import { memoryAuditEvents } from '../../services/memory/memory-audit.js';
 import type { MemoryAbout } from '../../services/memory/memory-model.js';
 import { tidyMemories, type TidyInput } from '../../services/memory/memory-tidy.js';
@@ -74,6 +75,7 @@ export function handleMemoryRequest(
   chat: ChatRef,
   reach: VaultReach | null,
 ): IpcResponse {
+  if (!settingsUseMemory()) return errorResponse(MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL);
   const p = request.payload ?? {};
   const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appMemoryUses(), appTeamMemory());
   const agent = PROVIDER_NAMES[state.chatHost.providerOf(chat.id)];

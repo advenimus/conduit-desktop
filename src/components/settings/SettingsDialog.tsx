@@ -11,6 +11,7 @@ import SessionVncTab from "./tabs/SessionVncTab";
 import SessionWebTab from "./tabs/SessionWebTab";
 import AiTab from "./tabs/AiTab";
 import AgentActivityTab from "./tabs/AgentActivityTab";
+import MemoryTab from "./tabs/MemoryTab";
 import BackupTab from "./tabs/BackupTab";
 import PhoneTab from "./tabs/PhoneTab";
 import SecurityTab from "./tabs/SecurityTab";
@@ -64,7 +65,7 @@ async function saveChangedSettings(edited: Settings, original: Settings | null):
 }
 
 /** Pages of status and actions: everything on them acts at once, so there is nothing for Save to write. */
-const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "security", "backup", "sync", "remotes", "team", "account"]);
+const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "memory", "security", "backup", "sync", "remotes", "team", "account"]);
 
 // Only the RDP defaults: an icon pack, scheme or theme being previewed stays unsaved, so Cancel still reverts it.
 async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<void> {
@@ -212,6 +213,8 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
         return <AiTab settings={settings} setSettings={setSettings} onClose={onClose} />;
       case "ai/activity":
         return <AgentActivityTab />;
+      case "memory":
+        return <MemoryTab />;
       case "backup":
         return <BackupTab vault={vault} />;
       case "sync":

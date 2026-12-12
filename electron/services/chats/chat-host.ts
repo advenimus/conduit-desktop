@@ -71,6 +71,8 @@ export interface ChatHostOptions {
   ended?(chatId: string): void;
   /** The memories a chat gets with its first message (spec M4.3); absent: chats get none. */
   memories?(chatId: string): BlockMemories;
+  /** Whether this computer's "Use memory" switch is on; absent: on. Read when the first message goes out. */
+  memoryOn?(): boolean;
 }
 
 /** Why a vault lock pauses a chat, as its 'paused' event records it. */
@@ -454,7 +456,7 @@ export class ChatHost {
 
   /** Loads the chat's memories once and tells the chat how many it got; a failure gives none, and says so. */
   private memoryBlockOf(chatId: string, first: FirstMessage): string | null {
-    if (!this.options.memories) return null;
+    if (!this.options.memories || this.options.memoryOn?.() === false) return null;
     if (first.memories) return first.memories.block;
     let loaded: BlockMemories;
     try {
