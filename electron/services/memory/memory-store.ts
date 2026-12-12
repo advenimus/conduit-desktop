@@ -300,11 +300,11 @@ export function memoryIn(ref: MemoryVaultRef, id: string): FoundMemory | null {
   return meta ? { ref, entry, meta } : null;
 }
 
-/** The usable vault of the chat (or the home) that holds memory `id`. */
+/** Memory `id` in a usable vault the chat may load it from: its reach, or the home for a memory about the user. */
 export function findMemory(ports: MemoryPorts, id: string): FoundMemory {
-  for (const { ref } of sourcesOf(ports)) {
+  for (const { ref, only } of sourcesOf(ports)) {
     const found = ref.usable ? memoryIn(ref, id) : null;
-    if (found) return found;
+    if (found && (!only || found.meta.about === 'you')) return found;
   }
   throw new MemoryError('NOT_FOUND', `No memory with id ${id} in the vaults this chat can reach. memory_list lists them.`);
 }
