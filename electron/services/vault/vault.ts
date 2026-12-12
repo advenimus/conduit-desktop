@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import * as crypto from './crypto.js';
 import { ConduitDatabase, type EntryRow, type FolderRow } from './database.js';
 import { isHiddenConfig } from '../knowledge/kb-model.js';
+import { cipherOfKey, resealedMemoryConfig } from '../memory/memory-seal.js';
 import type { VaultSyncHooks, WorkingCopyOpenInput } from '../sync/host.js';
 import type { RowKey } from '../sync/types.js';
 import type { LockedReason } from '../vault-session/host.js';
@@ -1316,6 +1317,9 @@ export class ConduitVault {
           changed = true;
         }
 
+        const resealed = resealedMemoryConfig(JSON.parse(entry.config) as Record<string, unknown>, cipherOfKey(oldKey, crypto), cipherOfKey(newKey, crypto));
+        if (resealed !== null) changed = true;
+
         // updated_at is kept: re-encryption is not an edit (other devices must not see one).
         if (changed) {
           db.updateEntry({
@@ -1323,6 +1327,7 @@ export class ConduitVault {
             password_encrypted: newPasswordEnc,
             private_key_encrypted: newPrivateKeyEnc,
             totp_secret_encrypted: newTotpSecretEnc,
+            ...(resealed !== null ? { config: JSON.stringify(resealed) } : {}),
           });
         }
       }
@@ -1468,14 +1473,12 @@ export class ConduitVault {
 
   /** Seals text with the vault key in the format passwords use (nonce, ciphertext, tag), as base64. */
   sealText(text: string): string {
-    const { key } = this.requireUnlocked();
-    return crypto.encrypt(Buffer.from(text, 'utf-8'), key).toString('base64');
+    return cipherOfKey(this.requireUnlocked().key, crypto).sealText(text);
   }
 
   /** Opens text sealed by sealText with this vault's key; throws when the key does not open it. */
   openText(sealed: string): string {
-    const { key } = this.requireUnlocked();
-    return crypto.decrypt(Buffer.from(sealed, 'base64'), key).toString('utf-8');
+    return cipherOfKey(this.requireUnlocked().key, crypto).openText(sealed);
   }
 
   /**

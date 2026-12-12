@@ -84,3 +84,34 @@ export function openMemoryTexts(cipher: MemoryCipher, config: unknown): string[]
   const sealed = [readSealedText(config), ...readMemoryHistory(config).map((r) => r.text)].filter((s): s is string => s !== null);
   return [...new Set(sealed)].map((s) => cipher.openText(s));
 }
+
+/**
+ * The config with its memory text and every revision opened with the old key and sealed with the
+ * new one (a key change re-seals memories wherever it re-encrypts passwords); null when it is no
+ * memory. A revision that holds the current text keeps sharing its sealed value.
+ */
+export function resealedMemoryConfig(config: Record<string, unknown>, from: MemoryCipher, to: MemoryCipher): Record<string, unknown> | null {
+  if (readMemory(config) === null) return null;
+  const moved = new Map<string, string>();
+  const reseal = (sealed: string): string => {
+    const known = moved.get(sealed);
+    if (known !== undefined) return known;
+    const next = to.sealText(from.openText(sealed));
+    moved.set(sealed, next);
+    return next;
+  };
+  const text = readSealedText(config);
+  return {
+    ...config,
+    ...(text !== null ? { [MEMORY_TEXT_KEY]: reseal(text) } : {}),
+    [MEMORY_HISTORY_KEY]: readMemoryHistory(config).map((rev) => ({ ...rev, text: reseal(rev.text) })),
+  };
+}
+
+/** Seals and opens with one raw key, the way the vault crypto seals passwords. */
+export function cipherOfKey(key: Buffer, crypto: { encrypt(data: Buffer, key: Buffer): Buffer; decrypt(data: Buffer, key: Buffer): Buffer }): MemoryCipher {
+  return {
+    sealText: (text) => crypto.encrypt(Buffer.from(text, 'utf-8'), key).toString('base64'),
+    openText: (sealed) => crypto.decrypt(Buffer.from(sealed, 'base64'), key).toString('utf-8'),
+  };
+}
