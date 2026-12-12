@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ConduitVault } from '../../vault/vault.js';
-import type { MemoryPorts, MemoryVaultRef } from '../memory-store.js';
+import { MEMORY_NAME, type MemoryEditor } from '../memory-model.js';
+import { newMemoryConfig } from '../memory-seal.js';
+import { inMemoryUses, type MemoryUses } from '../memory-uses.js';
+import type { MemoryHome, MemoryPorts, MemoryVaultRef } from '../memory-store.js';
 
 export interface TestVault {
   readonly id: string;
@@ -31,16 +34,61 @@ export function removeVaults(): void {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 }
 
-const refOf = (v: TestVault): MemoryVaultRef => ({ id: v.id, name: v.name, kind: v.kind, vault: v.vault, usable: !v.locked });
+/** Every call the memory module makes on a vault, by method name: a vault it may not read stays empty. */
+const reads = new WeakMap<TestVault, string[]>();
 
-export function portsOf(vaults: readonly TestVault[], clock: { now: string } = { now: '2026-12-12T10:00:00.000Z' }): MemoryPorts {
-  return {
-    vaults: (): MemoryVaultRef[] => vaults.map(refOf),
-    home: () => {
-      const home = vaults.find((v) => v.kind === 'personal');
-      return home ? refOf(home) : null;
+export function readsOf(v: TestVault): readonly string[] {
+  return reads.get(v) ?? [];
+}
+
+export function forgetReads(...vaults: TestVault[]): void {
+  for (const v of vaults) reads.get(v)?.splice(0);
+}
+
+function recorded(v: TestVault): ConduitVault {
+  if (!reads.has(v)) reads.set(v, []);
+  const log = reads.get(v)!;
+  return new Proxy(v.vault, {
+    get(target, key, receiver) {
+      const value = Reflect.get(target, key, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        log.push(String(key));
+        return value.apply(target, args);
+      };
     },
+  });
+}
+
+const refOf = (v: TestVault): MemoryVaultRef => ({ id: v.id, name: v.name, kind: v.kind, vault: recorded(v), usable: !v.locked });
+
+export interface PortsOptions {
+  /** The vaults the chat reaches; every open vault by default. */
+  reach?: readonly TestVault[];
+  /** The memory home: a vault, the name of a home that is not open, or none. The first personal vault by default. */
+  home?: TestVault | { closed: string; id?: string } | null;
+  /** Vaults the chat chose that are not open. */
+  unopened?: readonly { id: string; name: string }[];
+  /** The uses kept for the chat; empty by default. */
+  uses?: MemoryUses;
+}
+
+export function portsOf(
+  vaults: readonly TestVault[],
+  clock: { now: string } = { now: '2026-12-12T10:00:00.000Z' },
+  options: PortsOptions = {},
+): MemoryPorts {
+  const uses = options.uses ?? inMemoryUses();
+  const home = options.home !== undefined ? options.home : (vaults.find((v) => v.kind === 'personal') ?? null);
+  return {
+    vaults: (): MemoryVaultRef[] => (options.reach ?? vaults).map(refOf),
+    home: (): MemoryHome => {
+      if (home === null) return null;
+      return 'closed' in home ? { kind: 'closed', id: home.id ?? null, name: home.closed } : { kind: 'open', ref: refOf(home) };
+    },
+    unopened: () => options.unopened ?? [],
     openVaults: () => vaults.map(refOf),
+    uses,
     now: () => clock.now,
   };
 }
@@ -56,3 +104,14 @@ export function tickingClock(start = '2026-12-12T10:00:00.000Z'): { now: string;
   };
   return clock;
 }
+
+/**
+ * A team memory an agent wrote, as it reaches this device from a team member whose agent may save
+ * there; until the team switch is read (ticket 112), this device's own agents save team memories home.
+ */
+export function agentTeamMemory(v: TestVault, text: string, editor: MemoryEditor, at: string): string {
+  const id = crypto.randomUUID();
+  v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: newMemoryConfig(v.vault, { text, about: 'vault', editor, at, kept: false }) });
+  return id;
+}
+

@@ -39,6 +39,7 @@ const MEMORIES: BlockMemories = {
   count: 1,
   locked: 0,
   unreadable: 0,
+  leftOut: 0,
 };
 
 function codexHost(s: CodexStandIn, loads: string[]) {

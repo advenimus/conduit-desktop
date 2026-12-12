@@ -111,6 +111,7 @@ const REQUEST_TOOLS: Readonly<Record<string, string>> = Object.freeze({
   MemorySave: 'memory_save',
   MemoryForget: 'memory_forget',
   MemoryList: 'memory_list',
+  MemoryTidy: 'memory_tidy',
 
   // Scheduled chats
   ScheduledChatList: 'scheduled_chat_list',

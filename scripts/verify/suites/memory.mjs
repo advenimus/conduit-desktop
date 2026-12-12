@@ -3,7 +3,9 @@
 // owner's real Claude Code. The agent's memory calls are real MCP calls with its chat's session token.
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
-import { forgetAndUndo, memoryOffChat, reachesSecondDevice, saveLoadUndo, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
+import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
+import { settingsPage } from '../lib/memory-settings-scenario.mjs';
+import { forgetAndUndo, homeCard, loadCapAndTidy, memoryOffChat, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
 export default {
   id: 'memory',
@@ -34,10 +36,46 @@ export default {
       run: onProviderStandIns(memoryOffChat),
     },
     {
+      id: 'several-vaults',
+      title: 'Two personal vaults: a chat limited to one never loads the other\'s memories; "about you" loads in both; a locked home shows the locked vaults line',
+      needsBackend: false,
+      run: onProviderStandIns(severalVaults),
+    },
+    {
+      id: 'load-cap-and-tidy',
+      title: 'A vault over the 4,000-character cap leaves memories out with a line; a tidy shrinks it with one note; one Undo brings every memory back',
+      needsBackend: false,
+      run: onProviderStandIns(loadCapAndTidy),
+    },
+    {
+      id: 'home-card',
+      title: 'A memory an agent saved shows on Home; Undo from Home removes it and the next chat does not load it',
+      needsBackend: false,
+      run: onProviderStandIns(homeCard),
+    },
+    {
+      id: 'settings-page',
+      title: 'Settings, Memory: an edit is what the next chat loads, a move takes it out of the first vault\'s chats, Use memory off loads and saves nothing and stays off after a restart',
+      needsBackend: false,
+      run: onProviderStandIns(settingsPage),
+    },
+    {
       id: 'second-device',
       title: 'A memory reaches a second device through sync: a chat there loads it, and it stays out of that device\'s lists',
       needsBackend: true,
       run: onProviderStandIns(reachesSecondDevice),
+    },
+    {
+      id: 'codex-chat',
+      title: 'A Codex chat loads a memory a Claude chat saved, saves one with its own note, and a later Claude chat loads both',
+      needsBackend: false,
+      run: onProviderStandIns(codexSharesMemory),
+    },
+    {
+      id: 'scheduled-run',
+      title: "A scheduled run loads the memories there are when it starts, and what its agent saves shows as a note in the run's chat",
+      needsBackend: true,
+      run: onProviderStandIns(scheduledRunLoadsMemory),
     },
   ],
 };

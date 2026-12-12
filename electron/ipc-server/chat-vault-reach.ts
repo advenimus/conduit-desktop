@@ -12,13 +12,13 @@ import { errorResponse, type IpcResponse } from './ipc-response.js';
 import { requestTarget } from './request-detail.js';
 import { optionOf, vaultNameOf, type RequestVault, type RequestVaultState, type VaultResolution } from './request-vault.js';
 import { chooseVaultOf, namesVault } from './session-vault.js';
-import { listedVaults } from './vault-choice.js';
+import { ADD_TO_REACH, listedVaults, OUT_OF_REACH_CODE } from './vault-choice.js';
 import { vaultUseOf } from './vault-requests.js';
 
-export const OUT_OF_REACH_CODE = 'VAULT_OUT_OF_REACH';
+export { OUT_OF_REACH_CODE };
 export const OUTSIDE_REACH_REASON = 'outside_chat_reach';
 
-const ADD_IT = 'Ask the user to add the vault to this chat in Conduit, from the Can reach chips in the chat header.';
+const ADD_IT = ADD_TO_REACH;
 
 interface ReachRequest {
   readonly type: string;

@@ -16,7 +16,7 @@ import { registerSecretHandlers } from './secrets.js';
 import { registerKnowledgeHandlers } from './knowledge.js';
 import { registerFolderHandlers } from './folder.js';
 import { registerRdpHandlers } from './rdp.js';
-import { registerSettingsHandlers } from './settings.js';
+import { readSettings, registerSettingsHandlers, writeSettings } from './settings.js';
 import { registerTerminalHandlers } from './terminal.js';
 import { registerUiStateHandlers } from './ui-state.js';
 import { registerMenuHandlers } from './menu.js';
@@ -38,9 +38,14 @@ import { registerExportImportHandlers } from './export-import.js';
 import { registerLocalBackupHandlers } from './local-backup.js';
 import { registerEngineHandlers } from './engine.js';
 import { registerChatHandlers } from './chats.js';
+import { registerMemoryHomeHandlers } from './memory-home.js';
+import { registerMemorySettingsHandlers } from './memory-settings.js';
 import { registerMemoryNoteHandlers } from './memory-notes.js';
 import { appSavedChats } from '../services/chats/app-saved-chats.js';
 import { appMemoryPorts } from '../services/memory/app-memory.js';
+import { settingsMemoryHome, settingsUseMemory } from '../services/memory/app-memory-home.js';
+import { appMemoryUses } from '../services/memory/app-memory-uses.js';
+import { vaultRolesOf } from '../services/memory/memory-roles.js';
 import { registerScheduledHandlers } from './scheduled.js';
 import { registerTeamCryptoHandlers } from './team-crypto.js';
 import { registerTeamHandlers } from './team.js';
@@ -145,8 +150,16 @@ export function registerIpcHandlers(): void {
   registerMemoryNoteHandlers(() => ({
     saved: appSavedChats(),
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
-    ports: () => appMemoryPorts(state.openVaults, null),
+    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()),
     note: (chatId, event) => state.chatHost.note(chatId, event),
+  }));
+  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()) }));
+  registerMemorySettingsHandlers(() => ({
+    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()),
+    openVaults: state.openVaults,
+    roles: () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null),
+    useMemory: { get: settingsUseMemory, set: (on) => writeSettings({ ...readSettings(), use_memory: on }) },
+    chosenHome: { get: () => readSettings().memory_home, set: (home) => writeSettings({ ...readSettings(), memory_home: home }) },
   }));
   registerScheduledHandlers();
   registerRemoteLinks();

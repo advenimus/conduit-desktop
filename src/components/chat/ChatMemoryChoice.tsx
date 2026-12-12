@@ -1,5 +1,5 @@
 import { IconSlot } from "../ui";
-import { MEMORY_OFF_REFUSAL, MEMORY_OFF_TAG } from "../../../electron/services/memory/memory-off";
+import { MEMORY_OFF_REFUSAL, MEMORY_OFF_TAG, MEMORY_OFF_TOOLTIP } from "../../../electron/services/memory/memory-switch";
 
 const PILL = "flex h-6 shrink-0 items-center gap-1 rounded-full border px-2";
 
@@ -21,10 +21,10 @@ export function ChatMemoryChoice({ off, onChange }: { off: boolean; onChange: (o
   );
 }
 
-/** The header's mark on a chat started with memory off. */
-export function MemoryOffTag() {
+/** The header's mark on a chat with memory off; `chosen`: the chat itself was started with memory off, not only the switch in Settings. */
+export function MemoryOffTag({ chosen }: { chosen: boolean }) {
   return (
-    <span data-cv-chat-memory-off="" title={MEMORY_OFF_REFUSAL} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
+    <span data-cv-chat-memory-off="" title={chosen ? MEMORY_OFF_REFUSAL : MEMORY_OFF_TOOLTIP} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
       <IconSlot icon="eyeOff" size={12} />
       {MEMORY_OFF_TAG}
     </span>

@@ -5,6 +5,10 @@
 
 import { lockedMessageOf, VAULT_LOCKED_CODE, type LockedReasonCode } from './vault-guard.js';
 
+/** A chat limited to chosen vaults named an open vault outside them. */
+export const OUT_OF_REACH_CODE = 'VAULT_OUT_OF_REACH';
+export const ADD_TO_REACH = 'Ask the user to add the vault to this chat in Conduit, from the Can reach chips in the chat header.';
+
 export interface VaultOption {
   readonly id: string;
   readonly name: string;

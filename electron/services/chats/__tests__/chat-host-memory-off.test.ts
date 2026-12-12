@@ -28,9 +28,10 @@ const ONE: BlockMemories = {
   count: 1,
   locked: 0,
   unreadable: 0,
+  leftOut: 0,
 };
 
-function host() {
+function host(memoryOn?: () => boolean) {
   const made: SendingChat[] = [];
   const published: ChatEventEnvelope[] = [];
   const loads: string[] = [];
@@ -41,7 +42,7 @@ function host() {
     () => `id-${++n}`,
     () => {},
     { claude: async (_id, emit) => { const c = new SendingChat(emit); made.push(c); return c; } },
-    { now: () => 1, closeSessions: async () => {}, memories: (chatId) => (loads.push(chatId), ONE) },
+    { now: () => 1, closeSessions: async () => {}, memories: (chatId) => (loads.push(chatId), ONE), ...(memoryOn ? { memoryOn } : {}) },
   );
   const events = () => published.map((p) => p.event);
   return { h, made, events, loads };
@@ -113,5 +114,41 @@ describe('a chat with memory off', () => {
     const chatId = h.start('claude', { memoryOff: true });
     h.close(chatId);
     expect(h.isMemoryOff(chatId)).toBe(false);
+  });
+});
+
+describe('a chat while "Use memory" is off on this computer', () => {
+  it('is a chat with memory off: no memories read, only the memory off line, and every memory tool refused', async () => {
+    const { h, made, events, loads } = host(() => false);
+    const chatId = h.start('claude');
+    expect(h.isMemoryOff(chatId)).toBe(true);
+    await h.send(chatId, 'hi');
+    expect(loads).toEqual([]);
+    expect(made[0].sent[0]).toBe(`${MEMORY_OFF_LINE}\n\nhi`);
+    expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
+  });
+
+  it('does not save the switch as the chat\'s own choice: the chat is on again when the switch is', async () => {
+    let on = false;
+    const { h, events } = host(() => on);
+    const chatId = h.start('claude');
+    expect(events().some((e) => e.type === 'memory_off')).toBe(false);
+    on = true;
+    expect(h.isMemoryOff(chatId)).toBe(false);
+  });
+
+  it('refuses the tools of a chat opened before the switch went off', async () => {
+    let on = true;
+    const { h } = host(() => on);
+    const chatId = h.start('claude');
+    await h.send(chatId, 'hi');
+    on = false;
+    expect(h.isMemoryOff(chatId)).toBe(true);
+  });
+
+  it('is told the memories again when the switch is on', async () => {
+    const { h, made } = host(() => true);
+    await h.send(h.start('claude'), 'hi');
+    expect(made[0].sent[0]).toContain('<memories>');
   });
 });

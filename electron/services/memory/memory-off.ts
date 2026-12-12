@@ -5,11 +5,9 @@
  */
 
 import type { ChatEvent } from '../chats/chat-events.js';
+import { MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL } from './memory-switch.js';
 
 export const MEMORY_OFF_LINE = 'Context from Conduit: memory is off in this chat.';
-export const MEMORY_OFF_REFUSAL = 'Memory is off in this chat.';
-export const MEMORY_OFF_CODE = 'MEMORY_OFF';
-export const MEMORY_OFF_TAG = 'Memory off';
 export const CONDUIT_CHATS_ONLY_CODE = 'CONDUIT_CHATS_ONLY';
 export const CONDUIT_CHATS_ONLY = 'Memory works in Conduit chats only.';
 

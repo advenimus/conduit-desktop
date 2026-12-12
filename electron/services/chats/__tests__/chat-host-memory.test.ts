@@ -24,11 +24,12 @@ class SendingChat implements ProviderChat {
 const ONE: BlockMemories = {
   vaults: [{ vault: { id: 'lin-1', name: 'Personal "home"' }, memories: [{ id: 'm1', text: 'I like short answers', about: 'you' }] }],
   count: 1,
+  leftOut: 0,
   locked: 0,
   unreadable: 0,
 };
 
-function host(memories: (chatId: string) => BlockMemories) {
+function host(memories: (chatId: string) => BlockMemories, memoryOn?: () => boolean) {
   const made: SendingChat[] = [];
   const published: ChatEventEnvelope[] = [];
   let n = 0;
@@ -38,7 +39,7 @@ function host(memories: (chatId: string) => BlockMemories) {
     () => `id-${++n}`,
     () => {},
     { claude: async (_id, emit) => { const c = new SendingChat(emit); made.push(c); return c; } },
-    { now: () => 1, closeSessions: async () => {}, memories },
+    { now: () => 1, closeSessions: async () => {}, memories, memoryOn },
   );
   const events = () => published.map((p) => p.event);
   return { h, made, events };
@@ -69,6 +70,17 @@ describe("a chat's memories", () => {
     await h.send(h.start('claude'), 'hi');
     const shown = events().filter((e) => e.type === 'memories_loaded' || e.type === 'user_message');
     expect(shown).toEqual([{ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0 }, { type: 'user_message', id: 'msg-1', text: 'hi' }]);
+  });
+
+  it('tell the agent and the user how many the cap left out, and nothing when none were', async () => {
+    const { h, made, events } = host(() => ({ ...ONE, leftOut: 4 }));
+    await h.send(h.start('claude'), 'hi');
+    expect(made[0].sent[0]).toContain('\n4 more memories were left out; memory_list finds them.\n\nhi');
+    expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0, leftOut: 4 });
+
+    const none = host(() => ONE);
+    await none.h.send(none.h.start('claude'), 'hi');
+    expect(none.made[0].sent[0]).not.toMatch(/left out/);
   });
 
   it('are loaded once: later messages, and a resumed chat, carry no block', async () => {
@@ -102,9 +114,30 @@ describe("a chat's memories", () => {
   });
 
   it('add nothing when there are none', async () => {
-    const { h, made, events } = host(() => ({ vaults: [], count: 0, locked: 0, unreadable: 0 }));
+    const { h, made, events } = host(() => ({ vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0 }));
     await h.send(h.start('claude'), 'hi');
     expect(made[0].sent[0]).toBe('hi');
     expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
   });
 });
+
+describe('with "Use memory" off in Settings', () => {
+  it('a chat loads no memories at all: nothing is read, only the memory off line is added to the first message, no memories line is shown', async () => {
+    const loads: string[] = [];
+    const { h, made, events } = host((chatId) => (loads.push(chatId), ONE), () => false);
+    await h.send(h.start('claude'), 'hi');
+    expect(loads).toEqual([]);
+    expect(made[0].sent[0]).toBe('Context from Conduit: memory is off in this chat.\n\nhi');
+    expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
+  });
+
+  it('the switch is read when the first message goes out, so the next new chat loads memories again', async () => {
+    let on = false;
+    const { h, made } = host(() => ONE, () => on);
+    await h.send(h.start('claude'), 'off');
+    on = true;
+    await h.send(h.start('claude'), 'on');
+    expect([made[0].sent[0], made[1].sent[0].startsWith('Context from Conduit: memories')]).toEqual(['Context from Conduit: memory is off in this chat.\n\noff', true]);
+  });
+});
+

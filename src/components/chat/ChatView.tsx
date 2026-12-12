@@ -3,6 +3,7 @@ import { Button, EmptyState, IconButton, IconSlot, Spinner } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
+import { useMemorySwitchStore } from "../../stores/memorySwitchStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
@@ -84,6 +85,8 @@ interface HeaderProps {
 /** The chat's name and state, with Continue in and New chat; its model, effort, mode and reach sit in the message box. */
 function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, onRename, onContinueIn }: HeaderProps) {
   const other = OTHER_PROVIDER[transcript.provider];
+  const useMemory = useMemorySwitchStore((s) => s.on);
+  const chosen = open && transcript.memoryOff;
   return (
     <div data-cv-chat-header="" className="shrink-0 border-b border-divider">
       <div className="flex min-h-11 items-center gap-2 px-4 py-1.5">
@@ -104,7 +107,7 @@ function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, on
             )}
           </h1>
           <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
-          {open && transcript.memoryOff && <MemoryOffTag />}
+          {(chosen || !useMemory) && <MemoryOffTag chosen={chosen} />}
         </div>
         <div className="flex shrink-0 items-center">
           {open && transcript.messages.length > 0 && (
@@ -161,6 +164,13 @@ export default function ChatView() {
   const startTerminal = useTerminalChatStore((s) => s.start);
 
   useEffect(() => listenForChatEvents(), []);
+  const refreshMemorySwitch = useMemorySwitchStore((s) => s.refresh);
+  useEffect(() => {
+    void refreshMemorySwitch();
+    const onVisible = () => document.visibilityState === "visible" && void refreshMemorySwitch();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refreshMemorySwitch]);
   const questions = useChatQuestions(chatId);
   useEffect(() => {
     void loadSaved();

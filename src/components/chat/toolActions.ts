@@ -84,6 +84,7 @@ const ACTIONS: Readonly<Record<string, Action>> = {
   memory_save: ["Save a memory", "on"],
   memory_forget: ["Forget a memory", "on"],
   memory_list: ["List memories", "on"],
+  memory_tidy: ["Tidy memories", "on"],
   scheduled_chat_list: ["List scheduled chats", "on"],
   scheduled_chat_create: ["Set up a scheduled chat", "on"],
   scheduled_chat_update: ["Change the scheduled chat", "object"],

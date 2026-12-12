@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { MEMORY_OFF_CODE, MEMORY_OFF_LINE, MEMORY_OFF_REFUSAL, MEMORY_OFF_TAG, memoryRefusal, savedMemoryOff } from '../memory-off.js';
+import { MEMORY_OFF_LINE, memoryRefusal, savedMemoryOff } from '../memory-off.js';
+import { MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL, MEMORY_OFF_TAG } from '../memory-switch.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 
 describe('the words of a chat with memory off', () => {

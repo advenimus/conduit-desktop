@@ -83,12 +83,41 @@ export function memoryTextProblem(text: string): string | null {
   return null;
 }
 
+export type SavedChange = { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string };
+export type EditedChange = { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string };
+export type ForgottenChange = { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };
+
+/** Repeats merged into one memory: it keeps the first id's place and the others are forgotten. */
+export interface TidyMerge {
+  vault: { id: string; name: string };
+  memory_id: string;
+  text: string;
+  /** The edit that gave the memory its text; null when it already had that text. */
+  edit: EditedChange | null;
+  absorbed: ForgottenChange[];
+}
+
+/** One tidy: every merge and every drop, undone together (spec M4.4, M4.5). */
+export type TidiedChange = { action: 'tidied'; merged: TidyMerge[]; dropped: ForgottenChange[] };
+
+
 /**
  * One change an agent made, as the chat's note shows it and its Undo reverses it (spec M4.5). It
  * holds all Undo needs, so Undo works after a restart. `at` is the change's time: Undo refuses
  * once the memory changed again.
  */
-export type MemoryChange =
-  | { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string }
-  | { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string }
-  | { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };
+export type MemoryChange = SavedChange | EditedChange | ForgottenChange | TidiedChange;
+
+/** A memory on the Home "Agent learnings" card: opened text, for the window to show (spec M4.5). */
+export interface HomeMemory {
+  id: string;
+  vault: { id: string; name: string };
+  about: MemoryAbout;
+  text: string;
+  /** The agent that saved or changed it ("Claude", "Codex"). */
+  agent: string;
+  /** When it was saved or last changed. */
+  at: string;
+  /** A team memory an agent wrote or changed that no person has kept yet (M4.5). */
+  waitingForReview: boolean;
+}

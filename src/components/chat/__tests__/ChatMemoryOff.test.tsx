@@ -15,8 +15,10 @@ vi.mock("../../../lib/electron", () => ({
 
 import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
+import { useMemorySwitchStore } from "../../../stores/memorySwitchStore";
 
 const initial = useChatStore.getState();
+const initialSwitch = useMemorySwitchStore.getState();
 
 function emit(event: ChatEvent) {
   act(() => listeners.get("chat:event")!({ payload: { chatId: "chat-1", event } }));
@@ -31,6 +33,7 @@ beforeEach(() => {
     return channel === "chat_start" ? { chatId: "chat-1" } : undefined;
   });
   useChatStore.setState(initial, true);
+  useMemorySwitchStore.setState(initialSwitch, true);
 });
 
 const choice = () => screen.queryByRole("button", { name: "Don't use memory" });
@@ -120,5 +123,64 @@ describe("starting a chat with memory off", () => {
     emit({ type: "turn_ended", outcome: "done" });
     await act(async () => useChatStore.getState().continueIn("codex"));
     expect(choice()).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+const MEMORY_OFF_ON_THIS_COMPUTER = "Memory is off on this computer. Turn it back on in Settings, Memory.";
+
+function switchIs(useMemory: boolean) {
+  const base = invoke.getMockImplementation()!;
+  invoke.mockImplementation(async (channel: string, ...rest: unknown[]) => (channel === "memory_settings_get" ? { useMemory, home: null } : base(channel, ...rest)));
+}
+
+describe("the Use memory switch in Settings, Memory", () => {
+  it("puts the Memory off tag on a new chat while the switch is off, with a tooltip that says where to turn it on", async () => {
+    switchIs(false);
+    render(<ChatView />);
+    await waitFor(() => expect(tag()).not.toBeNull());
+    expect(tag()).toHaveTextContent("Memory off");
+    expect(tag()).toHaveAttribute("title", MEMORY_OFF_ON_THIS_COMPUTER);
+  });
+
+  it("puts it on a started chat as well, though the chat did not choose memory off", async () => {
+    switchIs(false);
+    render(<ChatView />);
+    send("hi");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", expect.anything()));
+    emit({ type: "user_message", text: "hi" });
+    await waitFor(() => expect(tag()).toHaveAttribute("title", MEMORY_OFF_ON_THIS_COMPUTER));
+  });
+
+  it("keeps the chat's own tooltip for a chat that chose memory off, since the switch would not turn that chat's memory on", async () => {
+    switchIs(false);
+    render(<ChatView />);
+    fireEvent.click(choice()!);
+    send("hi");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", expect.anything()));
+    emit({ type: "memory_off" });
+    emit({ type: "user_message", text: "hi" });
+    expect(tag()).toHaveAttribute("title", "Memory is off in this chat.");
+  });
+
+  it("shows no tag while the switch is on, and drops it when the switch is turned back on", async () => {
+    switchIs(true);
+    render(<ChatView />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_settings_get"));
+    expect(tag()).toBeNull();
+    act(() => useMemorySwitchStore.getState().set(false));
+    expect(tag()).not.toBeNull();
+    act(() => useMemorySwitchStore.getState().set(true));
+    expect(tag()).toBeNull();
+  });
+
+  it("shows no tag when the setting cannot be read", async () => {
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "memory_settings_get") throw new Error("not ready");
+      if (channel === "chat_saved_latest") return { status: "saved", damaged: 0, chat: null };
+      return undefined;
+    });
+    render(<ChatView />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_settings_get"));
+    expect(tag()).toBeNull();
   });
 });

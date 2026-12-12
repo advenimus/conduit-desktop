@@ -52,6 +52,7 @@ export type SettingsTab =
   | "ai"
   | "ai/agent"
   | "ai/activity"
+  | "memory"
   | "vaults"
   | "backup"
   | "sync"

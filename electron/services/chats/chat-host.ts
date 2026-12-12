@@ -72,6 +72,8 @@ export interface ChatHostOptions {
   ended?(chatId: string): void;
   /** The memories a chat gets with its first message (spec M4.3); absent: chats get none. */
   memories?(chatId: string): BlockMemories;
+  /** Whether this computer's "Use memory" switch is on; absent: on. Read when the first message goes out. */
+  memoryOn?(): boolean;
 }
 
 /** Why a vault lock pauses a chat, as its 'paused' event records it. */
@@ -137,7 +139,7 @@ interface FirstMessage {
   sent: { asSent: string; text: string } | null;
 }
 
-const UNREADABLE: BlockMemories = { vaults: [], count: 0, locked: 0, unreadable: 0, failed: true };
+const UNREADABLE: BlockMemories = { vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0, failed: true };
 
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -424,9 +426,9 @@ export class ChatHost {
     else this.publish({ chatId, event });
   }
 
-  /** The chat was started with memory off: nothing loads and every memory tool is refused. */
+  /** Memory is off for the chat: it was started with memory off, or "Use memory" is off on this computer. Nothing loads and every memory tool is refused. */
   isMemoryOff(chatId: string): boolean {
-    return this.memoryOffChats.has(chatId);
+    return this.memoryOffChats.has(chatId) || this.options.memoryOn?.() === false;
   }
 
   /** The provider a chat started on; it never changes. */
@@ -469,7 +471,7 @@ export class ChatHost {
 
   /** Loads the chat's memories once and tells the chat how many it got; a failure gives none, and says so. */
   private memoryBlockOf(chatId: string, first: FirstMessage): string | null {
-    if (this.memoryOffChats.has(chatId)) return MEMORY_OFF_LINE;
+    if (this.isMemoryOff(chatId)) return MEMORY_OFF_LINE;
     if (!this.options.memories) return null;
     if (first.memories) return first.memories.block;
     let loaded: BlockMemories;
@@ -481,8 +483,8 @@ export class ChatHost {
     }
     first.memories = { block: memoryBlock(loaded) };
     if (first.memories.block !== null) {
-      const { count, locked, unreadable, failed } = loaded;
-      (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.({ type: 'memories_loaded', count, locked, unreadable, ...(failed ? { failed } : {}) });
+      const { count, leftOut, locked, unreadable, failed } = loaded;
+      (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.({ type: 'memories_loaded', count, locked, unreadable, ...(leftOut > 0 ? { leftOut } : {}), ...(failed ? { failed } : {}) });
     }
     return first.memories.block;
   }
