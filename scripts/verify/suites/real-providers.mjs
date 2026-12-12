@@ -3,6 +3,7 @@
 // when named (`node scripts/verify/run.mjs real-providers`), never as part of `all`.
 
 import { realCrashThenContinue, realSuspendedQuestion, realVersionRule } from '../lib/real-provider-claude-scenarios.mjs';
+import { realMemory } from '../lib/real-provider-memory-scenario.mjs';
 import { realReplyStreams, realSavedAndReopens, realToolCallAsks } from '../lib/real-provider-scenarios.mjs';
 
 const scenarios = [
@@ -46,7 +47,17 @@ const scenarios = [
     needsBackend: false,
     run: (ctx) => realSuspendedQuestion(ctx, 'rp9'),
   },
-]);
+]).concat(
+  [
+    ['claude', 'Claude', 'rp10'],
+    ['codex', 'Codex', 'rp11'],
+  ].map(([program, name, device]) => ({
+    id: `${program}-memory`,
+    title: `On the real ${name}, "Remember that" saves a memory a new chat loads, "Forget that" removes it, and a one-time task is not saved`,
+    needsBackend: false,
+    run: (ctx) => realMemory(ctx, program, device),
+  })),
+);
 
 export default {
   id: 'real-providers',
