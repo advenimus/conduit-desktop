@@ -111,6 +111,8 @@ import {
   NavigationRegular,
   SplitVerticalRegular,
   SplitHorizontalRegular,
+  PanelLeftContractRegular,
+  PanelLeftExpandRegular,
   MoreHorizontalRegular,
   RenameRegular,
 } from "@fluentui/react-icons";
@@ -286,6 +288,8 @@ export const mapping: IconMapping = {
   menu: wrap(NavigationRegular),
   splitHorizontal: wrap(SplitVerticalRegular),
   splitVertical: wrap(SplitHorizontalRegular),
+  sidebarShow: wrap(PanelLeftExpandRegular),
+  sidebarHide: wrap(PanelLeftContractRegular),
   ellipsis: wrap(MoreHorizontalRegular),
   circleFilled: createStateDotIcon("Fluent"),
 

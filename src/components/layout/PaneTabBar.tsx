@@ -464,7 +464,7 @@ function ShowChatsButton() {
     <div className="cv-tabstrip-slot">
       <span className="relative mx-1 inline-flex">
         <IconButton
-          icon="list"
+          icon="sidebarShow"
           label={waiting > 0 ? `Show chats (${waiting} waiting for you)` : "Show chats"}
           data-cv-show-chats=""
           onClick={toggleChats}

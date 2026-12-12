@@ -157,6 +157,8 @@ export const ICON_MAPPING = Object.freeze([
   row("menu", "menu-outline-rounded"),
   row("splitHorizontal", "splitscreen-right-outline-rounded"),
   row("splitVertical", "splitscreen-bottom-outline-rounded"),
+  row("sidebarShow", "left-panel-open-outline-rounded"),
+  row("sidebarHide", "left-panel-close-outline-rounded"),
   row("ellipsis", "more-horiz-outline-rounded"),
 
   // Editing

@@ -69,6 +69,8 @@ import NetworkIcon from "@hugeicons/core-free-icons/NetworkIcon";
 import NextIcon from "@hugeicons/core-free-icons/NextIcon";
 import Note01Icon from "@hugeicons/core-free-icons/Note01Icon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
+import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
+import PanelLeftOpenIcon from "@hugeicons/core-free-icons/PanelLeftOpenIcon";
 import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import PinIcon from "@hugeicons/core-free-icons/PinIcon";
 import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
@@ -276,6 +278,8 @@ export const mapping: IconMapping = {
   menu: wrapHugeicon(Menu01Icon, "Menu01Icon"),
   splitHorizontal: wrapHugeicon(Layout2ColumnIcon, "Layout2ColumnIcon"),
   splitVertical: wrapHugeicon(Layout2RowIcon, "Layout2RowIcon"),
+  sidebarShow: wrapHugeicon(PanelLeftOpenIcon, "PanelLeftOpenIcon"),
+  sidebarHide: wrapHugeicon(PanelLeftCloseIcon, "PanelLeftCloseIcon"),
   ellipsis: wrapHugeicon(MoreHorizontalIcon, "MoreHorizontalIcon"),
   circleFilled: createStateDotIcon("Hugeicons"),
 
