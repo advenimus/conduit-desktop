@@ -61,8 +61,8 @@ async function main() {
     const { ctx, close } = scenarioContext({ run, env: { mainJs, devServerUrl: vite.url }, step: (m) => console.log(`[vt] ${m}`) });
     try {
       const d = await launchReviewDevice(ctx, { size: 'normal', mode: 'dark' }, 'vt', null, { createVault: false });
-      await ctx.flows.createVault(d, vaultAt(ctx, 'vt', 'work') + '.conduit', PASSWORD);
-      await invoke(d, 'vault_create', { filePath: vaultAt(ctx, 'vt', 'lab') + '.conduit', masterPassword: PASSWORD });
+      await ctx.flows.createVault(d, vaultAt(ctx, 'vt', 'work').replace('Vault.conduit', 'Work.conduit'), PASSWORD);
+      await invoke(d, 'vault_create', { filePath: vaultAt(ctx, 'vt', 'lab').replace('Vault.conduit', 'Lab.conduit'), masterPassword: PASSWORD });
       await waitFor(async () => (await openVaults(d)).length === 2, { label: 'two vaults open' });
       const vaults = await openVaults(d);
       await fillWork(d, vaults[0].id);

@@ -116,7 +116,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
       data-cv-vault-path={vault.path ?? undefined}
       aria-label={vault.name}
       aria-current={vault.front ? "true" : undefined}
-      className={cx("border-b border-divider last:border-b-0", vault.kind === "team" && "border-l-2 border-l-team-border-strong")}
+      className={cx(vault.kind === "team" && "border-l-2 border-l-team-border-strong")}
     >
       <div
         data-cv-vault-head=""
