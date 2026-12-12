@@ -4,6 +4,7 @@ export const securityParts = [
   'electron/services/memory/memory-seal.ts',
   'electron/services/memory/memory-secrets.ts',
   'electron/services/memory/memory-key-change.ts',
+  'electron/services/memory/memory-off.ts',
   'electron/services/secrets/secret-resolver.ts',
   'mcp/src/tool-classes.ts',
   'electron/services/approval-queue.ts',

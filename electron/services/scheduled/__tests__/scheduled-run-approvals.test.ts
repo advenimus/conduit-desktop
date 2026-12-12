@@ -53,6 +53,7 @@ async function firstRun(approvalMode: ApprovalMode) {
     effort: null,
     approvalMode,
     reach: { kind: 'all' },
+    memoryOff: false,
     timing: { kind: 'hours', every: 1, from: START },
   });
   await vi.advanceTimersByTimeAsync(HOUR);

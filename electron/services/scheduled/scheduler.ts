@@ -213,6 +213,7 @@ export class Scheduler {
       effort: chat.effort,
       approvalMode: chat.approvalMode,
       reach: chat.reach,
+      ...(chat.memoryOff ? { memoryOff: true } : {}),
       context: { kind: 'scheduled', name: chat.name },
       run: { scheduleId: chat.id, due, late: ranLate(due, this.deps.now()) },
     });

@@ -99,6 +99,7 @@ function setupOf(payload: Payload, current: ScheduledChatView | null, deps: Sche
     effort: current?.effort ?? null,
     approvalMode: pick('approval_mode', current?.approvalMode),
     reach: reach.ok,
+    memoryOff: current?.memoryOff ?? false,
     timing: pick('timing', current?.timing),
   };
   const open = deps.openVaults();

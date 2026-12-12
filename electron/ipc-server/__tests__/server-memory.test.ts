@@ -34,6 +34,7 @@ let state: ReturnType<typeof fakeState>;
 let token: string;
 let book: ReturnType<typeof toolCallPasses.register>;
 let stopAllowing: () => void;
+const memoryOffChats = new Set<string>();
 
 function vaultIn(name: string): Vault {
   const vault = new ConduitVault(path.join(dir, `${name}.conduit`));
@@ -53,6 +54,7 @@ function fakeState() {
     sessionDrivers: { isTakenOver: () => false },
     chatHost: {
       providerOf: () => 'claude' as const,
+      isMemoryOff: (chatId: string) => memoryOffChats.has(chatId),
       note: (chatId: string, event: unknown) => void notes.push({ chatId, event }),
     },
   };
@@ -79,6 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  memoryOffChats.clear();
   stopAllowing();
   state.approvalQueue.denyAll(null);
   book.release();
@@ -129,5 +132,25 @@ describe('a memory request from anything but a Conduit chat', () => {
     terminal.release();
     expect(state.approvalQueue.listPending()).toEqual([]);
     expect(personal.listEntries()).toEqual([]);
+  });
+});
+
+describe('a memory request from a chat with memory off', () => {
+  it('is refused with "Memory is off in this chat.", before anything is asked or saved', async () => {
+    stopAllowing();
+    memoryOffChats.add(CHAT.id);
+    for (const type of ['MemorySave', 'MemoryForget', 'MemoryList']) {
+      const response = payloadOf(await call(type, { text: 'I like short answers', about: 'you', ids: ['x'] }));
+      expect(response).toEqual({ code: 'MEMORY_OFF', message: 'Memory is off in this chat.' });
+    }
+    expect(state.approvalQueue.listPending()).toEqual([]);
+    expect(state.notes).toEqual([]);
+    expect(personal.listEntries()).toEqual([]);
+  });
+
+  it('leaves the next chat with memory on', async () => {
+    memoryOffChats.add('some-other-chat');
+    const saved = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    expect(saved).toMatchObject({ status: 'saved' });
   });
 });

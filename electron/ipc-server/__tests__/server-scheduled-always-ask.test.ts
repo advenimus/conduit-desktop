@@ -128,7 +128,7 @@ describe('an agent setting up a scheduled chat on the socket', () => {
   it('asks before every change, pause, resume and delete in Full auto, from every caller', async () => {
     settings.external_agent_mode = 'full_auto';
     const made = await state.scheduler.create({
-      name: 'Backup check', instructions: 'Check.', provider: 'claude', model: null, effort: null, approvalMode: 'ask', reach: { kind: 'all' }, timing: { kind: 'daily', hour: 9, minute: 0 },
+      name: 'Backup check', instructions: 'Check.', provider: 'claude', model: null, effort: null, approvalMode: 'ask', reach: { kind: 'all' }, memoryOff: false, timing: { kind: 'daily', hour: 9, minute: 0 },
     });
     const id = made.id;
     const changes: Array<[string, Record<string, unknown>]> = [

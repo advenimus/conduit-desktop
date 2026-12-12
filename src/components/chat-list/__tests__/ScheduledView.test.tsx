@@ -30,6 +30,7 @@ function scheduled(more: Partial<ScheduledChat> = {}): ScheduledChat {
     effort: null,
     approvalMode: "ask_for_changes",
     reach: { kind: "all" },
+    memoryOff: false,
     timing: { kind: "daily", hour: 9, minute: 0 },
     paused: false,
     createdAt: NOW,
@@ -203,6 +204,7 @@ describe("scheduled chats in the chat list", () => {
       effort: null,
       approvalMode: "full_auto",
       reach: "all",
+      memoryOff: false,
       timing: { kind: "weekly", weekday: 1, hour: 7, minute: 30 },
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

@@ -26,8 +26,15 @@ describe('scheduledInput', () => {
       effort: null,
       approvalMode: 'ask',
       reach: { kind: 'chosen', vaults: [{ id: 'v-home', name: 'Home' }] },
+      memoryOff: false,
       timing: { kind: 'daily', hour: 9, minute: 0 },
     });
+  });
+
+  it('reads the memory off choice, which is off unless the window sends true', () => {
+    expect(scheduledInput({ ...input, memoryOff: true }, nameOf, NOW).memoryOff).toBe(true);
+    expect(scheduledInput({ ...input, memoryOff: false }, nameOf, NOW).memoryOff).toBe(false);
+    expect(() => scheduledInput({ ...input, memoryOff: 'yes' }, nameOf, NOW)).toThrow('Say whether the scheduled chat runs with memory off.');
   });
 
   it('reads all open vaults and a model', () => {
@@ -102,6 +109,7 @@ const saved: ScheduledChat = {
   effort: null,
   approvalMode: 'full_auto',
   reach: { kind: 'chosen', vaults: [{ id: 'v-home', name: 'Home' }] },
+  memoryOff: false,
   timing: { kind: 'weekly', weekday: 1, hour: 7, minute: 30 },
   paused: false,
   createdAt: NOW,
@@ -114,6 +122,14 @@ describe('readScheduledChat', () => {
     expect(readScheduledChat(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
     const ran = { ...saved, ownerId: null, paused: true, lastRunChatId: '2a1b2c3d-1111-4222-8333-444455556666', model: 'gpt-5' };
     expect(readScheduledChat(ran)).toEqual(ran);
+  });
+
+  it('keeps the memory off choice, and reads one saved before the choice existed as memory on', () => {
+    const off = { ...saved, memoryOff: true };
+    expect(readScheduledChat(JSON.parse(JSON.stringify(off)))).toEqual(off);
+    const { memoryOff: _left, ...older } = saved;
+    expect(readScheduledChat(older)).toEqual(saved);
+    expect(readScheduledChat({ ...saved, memoryOff: 'yes' })).toBeNull();
   });
 
   it.each([

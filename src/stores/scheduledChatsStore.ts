@@ -18,6 +18,7 @@ export interface ScheduledChatForm {
   effort: ChatEffort | null;
   approvalMode: ApprovalMode;
   reach: "all" | string[];
+  memoryOff: boolean;
   timing: ScheduleTiming | { kind: "hours"; every: number };
 }
 

@@ -29,6 +29,7 @@ function setup(over: Partial<ScheduledChatSetup> = {}): ScheduledChatSetup {
     effort: null,
     approvalMode: 'full_auto',
     reach: { kind: 'chosen', vaults: [HOME] },
+    memoryOff: false,
     timing: { kind: 'daily', hour: 9, minute: 0 },
     ...over,
   };
@@ -186,6 +187,16 @@ describe('runs on a timer', () => {
       ['codex', 'ask', 'gpt-5', 'all'],
       ['claude', 'full_auto', null, 'chosen'],
     ]);
+    scheduler.stop();
+  });
+
+  it('starts each run with memory off when its scheduled chat has it off, and with memory otherwise', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    await scheduler.create(setup({ name: 'Quiet', memoryOff: true }));
+    await scheduler.create(setup({ name: 'Remembering' }));
+    await pass(HOUR);
+    expect(w.started.map((s) => s.options.memoryOff)).toEqual([true, undefined]);
     scheduler.stop();
   });
 

@@ -21,6 +21,8 @@ export interface ScheduledChatSetup {
   readonly effort: ChatEffort | null;
   readonly approvalMode: ApprovalMode;
   readonly reach: VaultReach;
+  /** "Don't use memory": each run loads and saves no memories. */
+  readonly memoryOff: boolean;
   readonly timing: ScheduleTiming;
 }
 

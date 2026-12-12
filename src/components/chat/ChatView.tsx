@@ -17,6 +17,7 @@ import ChatWaitingBar from "./ChatWaitingBar";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
 import ChatReachChips from "./ChatReachChips";
+import { ChatMemoryChoice, MemoryOffTag } from "./ChatMemoryChoice";
 import ChatStartView from "./ChatStartView";
 import { providerBlock } from "./ProviderNotice";
 import { RenameChatDialog } from "../chat-list/ChatDialogs";
@@ -103,6 +104,7 @@ function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, on
             )}
           </h1>
           <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
+          {open && transcript.memoryOff && <MemoryOffTag />}
         </div>
         <div className="flex shrink-0 items-center">
           {open && transcript.messages.length > 0 && (
@@ -152,6 +154,7 @@ export default function ChatView() {
   const refill = useChatStore((s) => s.refill);
   const switchBack = useChatStore((s) => s.switchBack);
   const chooseReach = useChatStore((s) => s.chooseReach);
+  const chooseMemoryOff = useChatStore((s) => s.chooseMemoryOff);
   const [rewinding, setRewinding] = useState<{ messageId: string; text: string } | null>(null);
 
   const shownTerminal = useTerminalChatStore((s) => s.openId);
@@ -309,6 +312,7 @@ export default function ChatView() {
             />
             <ChatModeControl mode={transcript.approvalMode} disabled={transcript.ended} onChoose={(mode) => void chooseMode(mode)} />
             <ChatReachChips reach={transcript.reach} editable={!transcript.ended} onChange={chooseReach} />
+            {chatId === null && <ChatMemoryChoice off={transcript.memoryOff} onChange={chooseMemoryOff} />}
           </>
         )}
       />
