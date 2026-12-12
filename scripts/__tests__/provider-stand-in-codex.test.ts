@@ -11,7 +11,7 @@ interface CodexStandIn {
   release(): void;
 }
 const { createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[]; holdReply?: boolean }): CodexStandIn;
+  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[]; holdReply?: boolean; exposeMcpConfig?: boolean }): CodexStandIn;
 };
 
 type Msg = Record<string, any>;
@@ -103,6 +103,7 @@ async function start(server: ReturnType<typeof appServer>) {
   return init;
 }
 
+const startServer = start;
 const say = (text: string) => ({ input: [{ type: 'text', text, text_elements: [] }] });
 
 describe('the Codex stand-in app-server', () => {
@@ -199,6 +200,21 @@ describe('the Codex stand-in app-server', () => {
     expect(logged.params.approvalsReviewer).toBe('user');
     expect(logged.params.config['mcp_servers.conduit_app'].env).toEqual({ CONDUIT_AGENT_TOKEN: '<set>' });
     expect(JSON.stringify(s.state())).not.toContain('not-a-real-token');
+  });
+
+  it('keeps the chat\'s own tool server with its environment values only when asked to', async () => {
+    const start = async (exposeMcpConfig: boolean) => {
+      const s = createCodexStandIn({ tapes: ['stream-reply'], exposeMcpConfig });
+      standIns.push(s);
+      const server = appServer(s);
+      await startServer(server);
+      const settings = chatSettings();
+      settings.config['mcp_servers.conduit_app'] = { ...CONDUIT_SERVER, env: { CONDUIT_AGENT_TOKEN: 'not-a-real-token' } };
+      await server.request('thread/start', settings);
+      return s.state().log.find((e) => e.method === 'thread/start') as { mcpServersWithEnv?: Msg };
+    };
+    expect((await start(true)).mcpServersWithEnv).toEqual({ conduit_app: { ...CONDUIT_SERVER, env: { CONDUIT_AGENT_TOKEN: 'not-a-real-token' } } });
+    expect((await start(false)).mcpServersWithEnv).toBeUndefined();
   });
 
   it('asks every time in prompt mode: the first answer is accept, the second decline', async () => {

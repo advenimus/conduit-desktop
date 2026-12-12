@@ -63,6 +63,12 @@ function hideEnv(value) {
   );
 }
 
+/** The MCP servers a thread/start, thread/resume or thread/fork asked Codex to run, exactly as sent, by name. */
+function mcpServersOf(params) {
+  const config = params?.config ?? {};
+  return Object.fromEntries(Object.entries(config).filter(([k, v]) => /^mcp_servers\.[^.]+$/.test(k) && v && typeof v === 'object').map(([k, v]) => [k.slice('mcp_servers.'.length), v]));
+}
+
 /**
  * config/read is answered outside the recordings: the recorded client's config/read carried the
  * recorder's whole config, so it was left out. The answer is a real one from a decoy Codex home, with
@@ -150,6 +156,7 @@ async function main() {
           answered: actual.method === undefined ? actual.id : undefined,
           params: actual.method !== undefined ? hideEnv(actual.params ?? {}) : undefined,
           result: actual.method === undefined ? actual.result : undefined,
+          ...(s.exposeMcpConfig && actual.method?.startsWith('thread/') ? { mcpServersWithEnv: mcpServersOf(actual.params) } : {}),
         }),
       );
     } else if (step.msg?.sig ?? step.sig) {

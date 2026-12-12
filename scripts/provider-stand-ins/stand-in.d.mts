@@ -46,6 +46,8 @@ export interface CodexStandInOptions extends StandInOptions {
   userMcpServers?: string[];
   /** The first reply waits before its first part until release(). */
   holdReply?: boolean;
+  /** Keep each thread request's MCP servers, environment values included, as `mcpServersWithEnv` in the log. */
+  exposeMcpConfig?: boolean;
 }
 
 export function createCodexStandIn(options: CodexStandInOptions): CodexStandIn;
