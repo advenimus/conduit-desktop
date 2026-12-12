@@ -9,7 +9,7 @@ export type { MemoryChange } from './memory-model.js';
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
-import { isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
+import { isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 export { MemoryError };
@@ -46,12 +46,16 @@ function text(input: SaveInput): string {
   return clean;
 }
 
-/** The text as stored in `target`: checked for secrets, its `!!value!!` spans planned as vault secrets. */
+/** The text as stored in `target`: checked for secrets, its `!!value!!` spans planned as vault secrets, and short enough with their refs. */
 export function storedText(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string) {
   const open = ports.openVaults().filter((r) => r.usable).map((r) => r.vault);
   const problem = secretProblem(memoryText, target.vault, target.name, open);
   if (problem) throw new MemoryError('SECRET_IN_MEMORY', problem);
-  return convertSpans(memoryText);
+  const stored = convertSpans(memoryText);
+  if (Array.from(stored.text).length > MEMORY_TEXT_MAX) {
+    throw new MemoryError('INVALID_ARGUMENT', `A memory is at most ${MEMORY_TEXT_MAX} characters as stored, where each !!value!! becomes a longer vault secret ref. Keep it short.`);
+  }
+  return stored;
 }
 
 /** A save, an edit or a repeat save is one use of the memory it ends on. */
