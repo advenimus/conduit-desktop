@@ -15,10 +15,10 @@ const OLD = 'My home lab runs Proxmox';
 const EDITED = 'My home lab runs Proxmox 8';
 const WORK_MEMORY = 'Deploys go out on Fridays';
 
-/** Clicks `label` among the buttons of the memory item that shows `itemText`. */
+/** Clicks `label` among the buttons of the memory item that shows `itemText`; null: the item being edited. */
 function clickItemButton(device, itemText, label) {
   return device.page.evaluate(({ item, itemText, label }) => {
-    const row = [...document.querySelectorAll(item)].find((el) => el.textContent.includes(itemText));
+    const row = [...document.querySelectorAll(item)].find((el) => (itemText === null ? el.querySelector('input[aria-label="Memory text"]') !== null : el.textContent.includes(itemText)));
     const button = [...(row?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
     if (!button) return false;
     button.click();
@@ -72,7 +72,7 @@ export async function settingsPage(ctx) {
 
   await clickItem(ctx, device, OLD, 'Edit');
   await ctx.ui.typeInto(device, 'input[aria-label="Memory text"]', EDITED);
-  await clickItem(ctx, device, OLD, 'Save');
+  await clickItem(ctx, device, null, 'Save');
   await ctx.ui.waitFor(async () => (await itemTexts(device)).includes(EDITED), { label: 'the edited memory on the page' });
   await cancelSettings(device);
   const afterEdit = await newChat(ctx, device, 'Hi after the edit.');
@@ -83,11 +83,18 @@ export async function settingsPage(ctx) {
 
   await openSettings(device, 'memory');
   await ctx.ui.waitFor(async () => (await itemTexts(device)).includes(EDITED), { label: 'the page again' });
+  await darkAndSettled(ctx, device);
   await clickItem(ctx, device, EDITED, 'Move');
   await ctx.ui.waitForText(device, 'Move memory');
   await selectOption(device, '[role=dialog] select', work);
   await ctx.shot(device, 'memory-settings-move');
-  await ctx.ui.clickText(device, 'Move', { exact: true, selector: '[role=dialog] button' });
+  const confirmed = await device.page.evaluate(() => {
+    const dialog = [...document.querySelectorAll('[role=dialog]')].find((d) => d.textContent.includes('Move memory') && !d.querySelector('[data-cv-settings-body]'));
+    const button = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === 'Move');
+    button?.click();
+    return Boolean(button);
+  });
+  ctx.check(confirmed, 'the move dialog has its Move button');
   await ctx.ui.waitFor(() => device.page.evaluate(() => ![...document.querySelectorAll('[role=dialog]')].some((d) => d.textContent.includes('Move memory'))), { label: 'the move dialog closed' });
   await ctx.ui.waitFor(async () => {
     const groupsNow = await device.page.evaluate(() => [...document.querySelectorAll('[data-cv-memory-vault]')].map((g) => [g.getAttribute('data-cv-memory-vault'), g.querySelectorAll('[data-cv-memory-item]').length]));
@@ -103,6 +110,7 @@ export async function settingsPage(ctx) {
 
   await openSettings(device, 'memory');
   await ctx.ui.waitFor(async () => (await itemTexts(device)).length === 2, { label: 'the page again' });
+  await darkAndSettled(ctx, device);
   await selectOption(device, 'select[aria-label="Memory home"]', work);
   await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'memory_settings_get')).home.current?.id === work, { label: 'the memory home picked' });
   ctx.checkEqual((await ctx.ui.invoke(device, 'memory_settings_get')).home.chosen, true, 'the pick is kept as the memory home');
@@ -117,7 +125,7 @@ export async function settingsPage(ctx) {
   ctx.checkEqual(await firstLoad(ctx, device, afterOff), null, 'with Use memory off a new chat loads nothing');
   ctx.checkEqual((await memoryView(device)).loaded, null, 'and shows no memories line');
   const refused = await (await chatAgent(ctx, device, standIns)).callToolRaw('memory_save', { text: 'I like tea', about: 'you' });
-  ctx.checkEqual([refused.data?.code, refused.data?.error ?? refused.data?.message], ['MEMORY_OFF', 'Memory is off in this chat.'], 'an attempt to remember is refused');
+  ctx.check(refused.data?.code === 'MEMORY_OFF' && String(refused.data?.error).includes('Memory is off in this chat.'), `an attempt to remember is refused: ${refused.text}`);
   ctx.step('with Use memory off a new chat loaded nothing and could not save');
 
   const restarted = await restartDevice(ctx, device, { env: standIns.env });

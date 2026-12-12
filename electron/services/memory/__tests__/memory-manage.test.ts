@@ -130,7 +130,7 @@ describe('moving a memory to another vault', () => {
     expect(() => personal.vault.openText(sealed)).toThrow();
     expect(JSON.stringify(entry.config)).not.toContain('Fridays');
     expect(readMemory(entry.config)!.author).toEqual(claude);
-    expect(readMemory(entry.config)!.last_editor).toEqual({ kind: 'user', device: 'desktop', at: '2026-12-12T10:00:01.000Z' });
+    expect(readMemory(entry.config)!.last_editor).toEqual({ ...claude, at: '2026-12-12T10:00:00.000Z' });
   });
 
   it('moves the memory\'s secrets with it under new ids and rewrites the refs', () => {

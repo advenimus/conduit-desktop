@@ -44,7 +44,7 @@ export default function MemoryTab() {
           {OFF_NOTE}
         </Callout>
       )}
-      <SectionHeader title="Memories" />
+      <SectionHeader title="Memories" className="mt-6" />
       {memory.failed && overview === null && <Callout tone="danger">Memories could not be read. Close Settings and open it again.</Callout>}
       {!memory.failed && overview === null && <Spinner />}
       {overview && (

@@ -79,7 +79,7 @@ function aboutAfterMove(ports: MemoryPorts, meta: MemoryMeta, target: MemoryVaul
 
 /**
  * Moves a memory to a vault the user can write: the text is sealed again with the target's key, its
- * secrets move with it under new ids and its refs are rewritten. A move starts a new history. The
+ * secrets move with it under new ids and its refs are rewritten. Who saved it and when stay as they were; a move starts a new history. The
  * source memory goes only after the target holds everything.
  */
 export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget & { targetVaultId: string }): { id: string; vault: { id: string; name: string } } {
@@ -89,10 +89,10 @@ export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   if (!canWriteVault(target, roles)) throw READ_ONLY(target.name);
 
   const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry.config));
-  const at = ports.now();
   const id = uuidv4();
-  const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: meta.author, at, kept: true });
-  const written = { ...config, memory: { ...(config.memory as MemoryMeta), last_editor: { ...USER, at } } };
+  const { at, ...lastEditor } = meta.last_editor;
+  const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: lastEditor, at, kept: true });
+  const written = { ...config, memory: { ...(config.memory as MemoryMeta), author: meta.author } };
   try {
     target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: written });
     createPlannedSecrets(target.vault, id, moved.secrets);
