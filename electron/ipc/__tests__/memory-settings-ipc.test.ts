@@ -5,8 +5,8 @@ import { OpenVaultRegistry } from '../../services/open-vaults.js';
 import { appMemoryPorts } from '../../services/memory/app-memory.js';
 import { memoryHomeOf, type HomeVault } from '../../services/memory/default-home.js';
 import { inMemoryUses } from '../../services/memory/memory-uses.js';
-import { saveMemory } from '../../services/memory/memory-store.js';
-import { makeVault, removeVaults, type TestVault } from '../../services/memory/__tests__/memory-vaults.js';
+import { chatMemories, saveMemory } from '../../services/memory/memory-store.js';
+import { agentTeamMemory, makeVault, removeVaults, type TestVault } from '../../services/memory/__tests__/memory-vaults.js';
 import { registerMemorySettingsHandlers, type MemorySettingsDeps } from '../memory-settings.js';
 import type { VaultRoles } from '../../services/memory/memory-overview.js';
 
@@ -16,7 +16,7 @@ afterEach(removeVaults);
 
 const claude = { kind: 'agent' as const, name: 'Claude' };
 
-function setUp(options: { roles?: VaultRoles; useMemory?: boolean } = {}) {
+function setUp(options: { roles?: VaultRoles; useMemory?: boolean; agentsMaySaveTeamMemories?: boolean } = {}) {
   const personal = makeVault('Personal');
   const second = makeVault('Second');
   const lab = makeVault('Lab', 'team');
@@ -25,7 +25,7 @@ function setUp(options: { roles?: VaultRoles; useMemory?: boolean } = {}) {
   const stored = { useMemory: options.useMemory ?? true, chosen: null as HomeVault | null };
   const deps: MemorySettingsDeps = {
     openVaults: open,
-    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] }), inMemoryUses(), NO_TEAM),
+    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] }), inMemoryUses(), options.agentsMaySaveTeamMemories ? { ...NO_TEAM, agentMemory: () => 'allowed' as const } : NO_TEAM),
     roles: async () => options.roles ?? (() => 'editor'),
     useMemory: { get: () => stored.useMemory, set: (on) => void (stored.useMemory = on) },
     chosenHome: { get: () => stored.chosen, set: (home) => void (stored.chosen = home) },
@@ -110,5 +110,39 @@ describe('the "Use memory" switch and the memory home', () => {
     const { lab, stored, call } = setUp();
     await expect(call('memory_home_set', { vaultId: lab.id })).rejects.toThrow(/personal vault/);
     expect(stored.chosen).toBeNull();
+  });
+});
+
+describe('memory_keep and memory_review_undo', () => {
+  const AT = '2026-12-12T09:00:00.000Z';
+
+  it('keep a team memory that waits, for every chat that reaches the vault', async () => {
+    const { lab, call, ports } = setUp();
+    const id = agentTeamMemory(lab, 'Restart servers only after 6 pm', { kind: 'agent', name: 'Claude', person: 'Sam' }, AT);
+    expect(chatMemories(ports()).count).toBe(0);
+
+    await call('memory_keep', { vaultId: lab.id, memoryId: id });
+
+    expect(chatMemories(ports()).vaults.flatMap((v) => v.memories.map((m) => m.text))).toEqual(['Restart servers only after 6 pm']);
+  });
+
+  it('refuse a team viewer, and a request that does not name what it needs', async () => {
+    const { lab, call } = setUp({ roles: (v) => (v.kind === 'team' ? 'viewer' : null) });
+    const id = agentTeamMemory(lab, 'Restart servers only after 6 pm', { kind: 'agent', name: 'Claude' }, AT);
+    await expect(call('memory_keep', { vaultId: lab.id, memoryId: id })).rejects.toThrow(/only read/);
+    await expect(call('memory_review_undo', { vaultId: lab.id, memoryId: id })).rejects.toThrow(/only read/);
+    await expect(call('memory_keep', { vaultId: lab.id })).rejects.toThrow(/memoryId/);
+  });
+
+  it('go back to the last kept text with memory_review_undo', async () => {
+    const { lab, call, ports } = setUp({ agentsMaySaveTeamMemories: true });
+    const first = saveMemory(ports(), { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Lab' }, { kind: 'user' });
+    saveMemory(ports(), { text: 'Restart servers only after 8 pm', about: 'vault', replaces: [first.id] }, claude);
+
+    await call('memory_review_undo', { vaultId: lab.id, memoryId: first.id });
+
+    expect(chatMemories(ports()).vaults.flatMap((v) => v.memories.map((m) => m.text))).toEqual(['Restart servers only after 6 pm']);
+    const overview = (await call('memory_overview')) as { vaults: { id: string; memories: { waitingForReview: boolean }[] }[] };
+    expect(overview.vaults.find((v) => v.id === lab.id)!.memories.map((m) => m.waitingForReview)).toEqual([false]);
   });
 });
