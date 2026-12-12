@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 export type { MemoryChange } from './memory-model.js';
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
-import type { EntryMeta } from '../vault/vault.js';
+import { isEntryNotFound, type EntryMeta } from '../vault/vault.js';
 import { isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
@@ -147,8 +147,10 @@ export interface ChatMemories {
   count: number;
   /** Memories past the load cap: not loaded, found with memory_list. */
   leftOut: number;
-  /** Vaults in reach that are locked, or could not be read at all: their memories are not loaded. */
+  /** Vaults in reach that are locked: their memories are not loaded. */
   locked: number;
+  /** Vaults in reach that could not be read at all: skipped, and the chat starts. */
+  unreadVaults: number;
   /** Memories no key of their vault's ring opens: left out, never deleted. */
   unreadable: number;
 }
@@ -192,7 +194,13 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
       candidates.push({ ...base, text: current, at: changedAt, ...(ref.kind === 'team' ? { saved_by: savedByLabel(meta.last_editor, changedAt) } : {}) });
       continue;
     }
-    const kept = keptTextOf(ref, entry.config, meta);
+    let kept: ReturnType<typeof keptTextOf>;
+    try {
+      kept = keptTextOf(ref, entry.config, meta);
+    } catch {
+      unreadable++;
+      continue;
+    }
     if (kept === null) heldBack.push({ ...base, text: current, at: changedAt, waiting: { text: current } });
     else candidates.push({ ...base, text: forAgent(kept.text), at: kept.at, waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
   }
@@ -210,7 +218,7 @@ export function openedOrNull(ref: MemoryVaultRef, entry: EntryMeta): string | nu
 
 /** What a chat loads when it starts (M4.3): never throws; a vault it cannot read is skipped and counted. */
 export function chatMemories(ports: MemoryPorts): ChatMemories {
-  const out: ChatMemories = { vaults: [], count: 0, leftOut: 0, locked: closedSources(ports).length, unreadable: 0 };
+  const out: ChatMemories = { vaults: [], count: 0, leftOut: 0, locked: closedSources(ports).length, unreadVaults: 0, unreadable: 0 };
   const read: Candidate[] = [];
   const readable: MemoryVaultRef[] = [];
   for (const { ref, only } of sourcesOf(ports)) {
@@ -223,9 +231,9 @@ export function chatMemories(ports: MemoryPorts): ChatMemories {
       out.unreadable += unreadable;
       read.push(...candidates);
       readable.push(ref);
-    } catch {
-      // A vault that cannot be read at all is skipped like a locked one (M4.3).
-      out.locked++;
+    } catch (err) {
+      console.warn('[memory] could not read the memories of a vault', { name: err instanceof Error ? err.name : 'Error' });
+      out.unreadVaults++;
     }
   }
   const { loaded, leftOut } = cutAtCap(rankMemories(read, ports.uses.of));
@@ -299,12 +307,14 @@ export interface FoundMemory {
   meta: MemoryMeta;
 }
 
+/** Memory `id` in `ref`; null when the vault holds no such memory. A failed read throws. */
 export function memoryIn(ref: MemoryVaultRef, id: string): FoundMemory | null {
   let entry: EntryMeta;
   try {
     entry = ref.vault.getEntryMeta(id);
-  } catch {
-    return null;
+  } catch (err) {
+    if (isEntryNotFound(err)) return null;
+    throw err;
   }
   const meta = isMemoryEntry(entry) ? readMemory(entry.config) : null;
   return meta ? { ref, entry, meta } : null;
@@ -415,7 +425,8 @@ function hasEntry(ref: MemoryVaultRef, id: string): boolean {
   try {
     ref.vault.getEntryMeta(id);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    if (isEntryNotFound(err)) return false;
+    throw err;
   }
 }

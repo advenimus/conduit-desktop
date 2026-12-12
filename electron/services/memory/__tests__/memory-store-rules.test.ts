@@ -3,7 +3,7 @@
 // edit, what a repeat save answers, what waits for review, which vaults are skipped, and what
 // Undo refuses and brings back.
 import crypto from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MEMORY_NAME, readMemory, type MemoryChange, type MemoryEditor } from '../memory-model.js';
 import { newMemoryConfig } from '../memory-seal.js';
 import { chatMemories, forgetMemories, listMemories, MemoryError, memoryEntriesOf, saveMemory, undoMemoryChange } from '../memory-store.js';
@@ -89,19 +89,23 @@ describe('what is listed and loaded', () => {
     expect(list.memories).toEqual([]);
   });
 
-  it('skips a vault that cannot be read at all, counts it as locked, and still loads the others', () => {
+  it('skips a vault that cannot be read at all, counts it as unread rather than locked, logs it, and still loads the others', () => {
     const personal = makeVault('Personal');
     const broken = makeVault('Broken');
     const ports = portsOf([personal, broken], tickingClock(), { home: personal });
     saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
     broken.vault.listEntries = () => {
-      throw new Error('file damaged');
+      throw new Error('file damaged at /secret/path');
     };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const loaded = chatMemories(ports);
 
-    expect(loaded).toMatchObject({ count: 1, locked: 1 });
+    expect(loaded).toMatchObject({ count: 1, locked: 0, unreadVaults: 1 });
     expect(loaded.vaults.map((v) => v.vault.name)).toEqual(['Personal']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('/secret/path');
+    warn.mockRestore();
   });
 });
 

@@ -37,7 +37,8 @@ function parse(text: string): Map<string, MemoryUse> {
       const { n, at } = (value ?? {}) as { n?: unknown; at?: unknown };
       if (Number.isInteger(n) && (n as number) > 0 && typeof at === 'string') uses.set(id, { count: n as number, at });
     }
-  } catch {
+  } catch (err) {
+    console.warn(`${LOG} could not parse memory uses; starting empty`, { name: err instanceof Error ? err.name : 'Error' });
     uses.clear();
   }
   return uses;

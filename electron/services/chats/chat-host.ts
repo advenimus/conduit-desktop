@@ -489,8 +489,10 @@ export class ChatHost {
     }
     first.memories = { block: memoryBlock(loaded) };
     if (first.memories.block !== null) {
-      const { count, leftOut, locked, unreadable, failed } = loaded;
-      (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.({ type: 'memories_loaded', count, locked, unreadable, ...(leftOut > 0 ? { leftOut } : {}), ...(failed ? { failed } : {}) });
+      const { count, leftOut, locked, unreadable, unreadVaults, failed } = loaded;
+      (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.({
+        type: 'memories_loaded', count, locked, unreadable, ...(leftOut > 0 ? { leftOut } : {}), ...(unreadVaults ? { unreadVaults } : {}), ...(failed ? { failed } : {}),
+      });
     }
     return first.memories.block;
   }

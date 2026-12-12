@@ -34,6 +34,15 @@ describe('the line the user sees above the first message', () => {
     expect(memoriesLoadedLines(loaded({ leftOut: 1 }))).toEqual(['1 memory loaded', "1 more memory wasn't loaded."]);
   });
 
+  it('says a vault that could not be read is not loaded, apart from locked ones', () => {
+    expect(memoriesLoadedLines({ count: 1, locked: 1, unreadable: 0, unreadVaults: 1 })).toEqual([
+      '1 memory loaded',
+      "Memories from 1 locked vault aren't loaded.",
+      "Memories from 1 vault couldn't be read, so they aren't loaded.",
+    ]);
+    expect(memoriesLoadedLines({ count: 0, locked: 0, unreadable: 0, unreadVaults: 2 })).toEqual(["Memories from 2 vaults couldn't be read, so they aren't loaded."]);
+  });
+
   it('reads an older saved chat that has no left-out count', () => {
     expect(memoriesLoadedLines({ count: 2, locked: 0, unreadable: 0 })).toEqual(['2 memories loaded']);
   });

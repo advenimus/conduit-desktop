@@ -15,8 +15,8 @@ export async function vaultRolesOf(openVaults: MemoryVaultRegistry, listMembers:
         try {
           const mine = (await listMembers(v.id)).find((m) => m.user_id === userId);
           if (mine) known.set(v.id, mine.role);
-        } catch {
-          // Not reachable now: the vault stays read only until the server answers.
+        } catch (err) {
+          console.warn('[memory] could not read the members of a team vault; it stays read only', { name: err instanceof Error ? err.name : 'Error' });
         }
       }),
     );

@@ -62,6 +62,7 @@ describe('what a chat loads', () => {
       count: 2,
       leftOut: 0,
       locked: 0,
+      unreadVaults: 0,
       unreadable: 0,
     });
   });

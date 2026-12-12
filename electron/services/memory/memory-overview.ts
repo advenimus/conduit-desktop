@@ -41,7 +41,13 @@ function groupOf(ref: MemoryVaultRef, roles: VaultRoles): OverviewVault {
     }
     const text = forAgent(opened);
     const waiting = waitsForReview(ref.kind, meta);
-    const keptText = waiting ? keptTextOf(ref, entry.config, meta) : null;
+    let keptText: ReturnType<typeof keptTextOf>;
+    try {
+      keptText = waiting ? keptTextOf(ref, entry.config, meta) : null;
+    } catch {
+      group.unreadable++;
+      continue;
+    }
     const memory: OverviewMemory = {
       id: entry.id, about: meta.about, text, author: meta.last_editor, at: meta.last_editor.at, waitingForReview: waiting,
       ...(waiting ? { keptText: keptText === null ? null : forAgent(keptText.text) } : {}),

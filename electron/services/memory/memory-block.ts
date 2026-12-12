@@ -10,15 +10,17 @@ export interface BlockMemories {
   count: number;
   /** Memories past the load cap, not in the block. */
   leftOut: number;
-  /** Vaults in reach whose memories were not read: locked, or not readable at all. */
+  /** Locked vaults in reach: their memories were not read. */
   locked: number;
+  /** Vaults in reach that could not be read at all. */
+  unreadVaults?: number;
   /** Memories no key opens. */
   unreadable: number;
   /** Nothing could be read: the chat starts with no memories. */
   failed?: true;
 }
 
-type LeftOut = { locked: number; unreadable: number; failed?: true };
+type LeftOut = { locked: number; unreadable: number; unreadVaults?: number; failed?: true };
 type Capped = { leftOut?: number };
 
 /** A vault's name or a memory's text as one quoted line: data the agent reads, never Conduit's own words. */
@@ -31,6 +33,7 @@ export function leftOutLines(m: LeftOut): string[] {
   if (m.failed) return ["Memories couldn't be read, so none are loaded."];
   const lines: string[] = [];
   if (m.locked > 0) lines.push(`Memories from ${plural(m.locked, 'locked vault', 'locked vaults')} aren't loaded.`);
+  if (m.unreadVaults) lines.push(`Memories from ${plural(m.unreadVaults, 'vault', 'vaults')} couldn't be read, so they aren't loaded.`);
   if (m.unreadable === 1) lines.push("1 memory couldn't be read, so it isn't loaded.");
   if (m.unreadable > 1) lines.push(`${m.unreadable} memories couldn't be read, so they aren't loaded.`);
   return lines;

@@ -221,7 +221,7 @@ describe('the review rule on its own', () => {
     expect(waitsForReview('personal', meta('2026-12-12T10:00:01.000Z'))).toBe(false);
   });
 
-  it('has no kept text for a memory never kept, or one whose kept revision no key opens', () => {
+  it('has no kept text for a memory never kept, and refuses one whose kept revision no key opens', () => {
     const { team, clock } = world();
     const own = saveMemory(portsOf([team], clock, { team: { [team.id]: 'allowed' }, home: null }), { text: 'Deploys on Fridays', about: 'vault', vault: 'Acme Ops' }, claude);
     const config = team.vault.getEntryMeta(own.id).config;
@@ -230,6 +230,6 @@ describe('the review rule on its own', () => {
     expect(keptTextOf({ vault: team.vault }, config, readMeta)).toBeNull();
 
     const kept = { ...config, memory_history: [{ at: '2026-12-12T10:00:01.000Z', author: claude, text: 'not a sealed value' }] };
-    expect(keptTextOf({ vault: team.vault }, kept, meta('2026-12-12T10:00:02.000Z'))).toBeNull();
+    expect(() => keptTextOf({ vault: team.vault }, kept, meta('2026-12-12T10:00:02.000Z'))).toThrowError(expect.objectContaining({ code: 'UNREADABLE' }));
   });
 });
