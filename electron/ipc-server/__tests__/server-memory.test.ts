@@ -10,8 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-const settings = vi.hoisted(() => ({ recent_vaults: [] as string[], use_memory: true }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }) }));
+const settings = vi.hoisted(() => ({ recent_vaults: [] as string[], use_memory: true, memory_home: null as { path: string; lineageId: string | null } | null }));
+const teamReader = vi.hoisted(() => ({ answers: {} as Record<string, string>, person: 'Chris' as string | null }));
+vi.mock('../../ipc/team-memory-reader.js', () => ({
+  appTeamMemory: () => ({ agentMemory: (id: string) => teamReader.answers[id] ?? 'unknown', person: () => teamReader.person }),
+}));
+vi.mock('../../ipc/settings.js', () => ({
+  readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }),
+  writeSettings: (next: Partial<typeof settings>) => void Object.assign(settings, next),
+}));
 
 vi.mock('../../services/memory/app-memory-uses.js', async () => {
   const { inMemoryUses } = await import('../../services/memory/memory-uses.js');
@@ -29,6 +36,9 @@ const { chatReaches } = await import('../../services/chats/chat-reach.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { readMemory } = await import('../../services/memory/memory-model.js');
+const { applyChatEvents, memoryOfferOf, newTranscript } = await import('../../services/chats/chat-events.js');
+const { registerMemoryOfferHandlers } = await import('../../ipc/memory-offer.js');
+const { appMemoryOfferDeps } = await import('../handlers/memory.js');
 
 type Vault = InstanceType<typeof ConduitVault>;
 
@@ -54,8 +64,12 @@ function fakeState() {
   const openVaults = new OpenVaultRegistry<Vault>();
   openVaults.open({ id: 'lin-personal', kind: 'personal', vault: personal });
   const notes: { chatId: string; event: unknown }[] = [];
+  const audits: Record<string, unknown>[] = [];
   return {
     notes,
+    audits,
+    teamService: { recordAuditEvent: async (event: Record<string, unknown>) => void audits.push(event) },
+    teamVaultManager: { teamIdOf: (id: string) => (id === 'tv-acme' ? 't1' : null) },
     openVaults,
     mcpConnections: new SessionRegistry(),
     approvalQueue: new ApprovalQueue(),
@@ -64,6 +78,7 @@ function fakeState() {
       providerOf: () => provider,
       isMemoryOff: (chatId: string) => memoryOffChats.has(chatId),
       note: (chatId: string, event: unknown) => void notes.push({ chatId, event }),
+      memoryOffer: (chatId: string) => memoryOfferOf(applyChatEvents(newTranscript('claude'), notes.filter((n) => n.chatId === chatId).map((n) => n.event as never))),
     },
   };
 }
@@ -79,8 +94,10 @@ beforeEach(() => {
   personal = vaultIn('Personal');
   settings.recent_vaults = [personal.getFilePath()];
   settings.use_memory = true;
+  settings.memory_home = null;
   resetSessionClaimsForTest();
   provider = 'claude';
+  teamReader.answers = {};
   state = fakeState();
   token = agentSessionTokens.issue();
   book = toolCallPasses.register(token, () => CHAT);
@@ -132,6 +149,64 @@ describe("a Conduit chat's memory requests", () => {
     expect(saved).toMatchObject({ vault: { id: 'lin-personal', name: 'Personal' }, about: 'you', status: 'saved_to_home_instead', message: expect.stringContaining('Tell the user the team did not get it.') });
     expect(team.listEntries()).toEqual([]);
     expect(state.notes).toEqual([{ chatId: CHAT.id, event: expect.objectContaining({ change: expect.objectContaining({ action: 'saved', vault: { id: 'lin-personal', name: 'Personal' } }) }) }]);
+    expect(state.audits).toEqual([]);
+    team.lock();
+  });
+
+  it("save in a team vault when the user may, with the account's name, and log it to the team as an agent change without the text", async () => {
+    const team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+    teamReader.answers = { 'tv-acme': 'allowed' };
+
+    const saved = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    await call('MemoryForget', { ids: [saved.id] });
+
+    expect(saved).toMatchObject({ vault: { id: 'tv-acme', name: 'Acme Ops' }, status: 'waiting_for_review' });
+    expect(state.notes[0].event).toMatchObject({ type: 'memory_changed', change: { action: 'saved', memory_id: saved.id, waiting: true } });
+    expect(state.notes[1].event).toMatchObject({ type: 'memory_changed', change: { action: 'saved', text: 'I like short answers' } });
+    expect((state.notes[1].event as { change: Record<string, unknown> }).change).not.toHaveProperty('waiting');
+    const agentChange = { via: 'agent', agent: 'Claude', agent_self_declared: false, approval: 'once' };
+    expect(state.audits).toEqual([
+      { teamId: 't1', teamVaultId: 'tv-acme', action: 'entry_create', targetType: 'entry', targetId: saved.id, targetName: 'Memory', details: { ...agentChange, tool: 'memory_save' } },
+      { teamId: 't1', teamVaultId: 'tv-acme', action: 'entry_delete', targetType: 'entry', targetId: saved.id, targetName: 'Memory', details: { ...agentChange, tool: 'memory_forget' } },
+    ]);
+    expect(JSON.stringify(state.audits)).not.toMatch(/Restart|short answers|Chris/);
+    team.lock();
+  });
+
+  it("log each part of a tidy in a team vault to the team, and nothing for a personal vault", async () => {
+    const team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+    teamReader.answers = { 'tv-acme': 'allowed' };
+    const first = payloadOf(await call('MemorySave', { text: 'Deploys on Tuesday', about: 'vault', vault: 'Acme Ops' }));
+    const second = payloadOf(await call('MemorySave', { text: 'We deploy Tuesdays', about: 'vault', vault: 'Acme Ops' }));
+    const mine = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    state.audits.splice(0);
+
+    await call('MemoryTidy', { merge: [{ ids: [first.id, second.id], text: 'Deploys go out on Tuesdays' }], forget: [mine.id] });
+
+    expect(state.audits.map((e) => [e.action, e.targetId, e.teamVaultId, (e.details as Record<string, unknown>).tool])).toEqual([
+      ['entry_update', first.id, 'tv-acme', 'memory_tidy'],
+      ['entry_delete', second.id, 'tv-acme', 'memory_tidy'],
+    ]);
+    expect(JSON.stringify(state.audits)).not.toMatch(/Tuesday|short answers/);
+    team.lock();
+  });
+
+  it("refuse a forget of a team memory the agent may not change, and log nothing", async () => {
+    const team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+    teamReader.answers = { 'tv-acme': 'allowed' };
+    const saved = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
+    teamReader.answers = { 'tv-acme': 'off' };
+    state.audits.splice(0);
+
+    const refused = payloadOf(await call('MemoryForget', { ids: [saved.id] }));
+
+    expect(refused).toMatchObject({ code: 'TEAM_MEMORY_READ_ONLY', message: expect.stringContaining('"Acme Ops"') });
+    expect(team.listEntries()).toHaveLength(1);
+    expect(state.audits).toEqual([]);
     team.lock();
   });
 
@@ -232,5 +307,117 @@ describe('a memory request from a chat with memory off', () => {
     memoryOffChats.add('some-other-chat');
     const saved = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
     expect(saved).toMatchObject({ status: 'saved' });
+  });
+});
+
+describe('a chat with no memory home', () => {
+  const channels = new Map<string, (event: unknown, raw: unknown) => unknown>();
+  const answer = (channel: string, raw: Record<string, unknown>) => Promise.resolve(channels.get(channel)!({}, raw));
+  const offered = () => state.notes.filter((n) => (n.event as { type: string }).type === 'memory_home_offered');
+  const offerId = () => (offered()[0]!.event as { id: string }).id;
+  const texts = (v: Vault) => v.listEntries().map((e) => v.openText(e.config.memory_text as string));
+  let team: Vault;
+  let fresh: Vault;
+
+  beforeEach(() => {
+    state.openVaults.close('lin-personal');
+    settings.recent_vaults = [];
+    team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+    fresh = vaultIn('My memories');
+    channels.clear();
+    registerMemoryOfferHandlers(() => appMemoryOfferDeps(state as unknown as Parameters<typeof appMemoryOfferDeps>[0]), { handle: (channel, fn) => void channels.set(channel, fn) });
+  });
+
+  afterEach(() => {
+    team.lock();
+    fresh.lock();
+  });
+
+  const makeHome = () => state.openVaults.open({ id: 'lin-fresh', kind: 'personal', vault: fresh });
+
+  it('refuses a save about the user, telling the agent to say so once, and puts one card in the chat', async () => {
+    const first = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    const second = payloadOf(await call('MemorySave', { text: 'I use tabs', about: 'you' }));
+
+    for (const refused of [first, second]) {
+      expect(refused).toMatchObject({ code: 'NO_MEMORY_HOME', message: expect.stringContaining("Tell the user once in this chat that you can't keep memories about them") });
+      expect(refused.message).toContain('Conduit has asked the user');
+    }
+    expect(offered()).toHaveLength(1);
+    expect(state.notes.some((n) => (n.event as { type: string }).type === 'memory_changed')).toBe(false);
+    expect(team.listEntries()).toEqual([]);
+  });
+
+  it('puts a save about a team vault the user may not change in the same state: refused, one card', async () => {
+    teamReader.answers = { 'tv-acme': 'read_only' };
+    const refused = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
+    expect(refused).toMatchObject({ code: 'NO_MEMORY_HOME' });
+    expect(offered()).toHaveLength(1);
+    expect(team.listEntries()).toEqual([]);
+  });
+
+  it('still saves a memory about a team vault the user may change, with no card', async () => {
+    teamReader.answers = { 'tv-acme': 'allowed' };
+    const saved = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
+    expect(saved).toMatchObject({ vault: { id: 'tv-acme' }, status: 'waiting_for_review' });
+    expect(offered()).toEqual([]);
+  });
+
+  it('stops the card for the rest of the chat after Not now, and the agent is not told a card waits', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    await answer('memory_offer_decline', { chatId: CHAT.id, offerId: offerId() });
+
+    const refused = payloadOf(await call('MemorySave', { text: 'I use tabs', about: 'you' }));
+
+    expect(refused).toMatchObject({ code: 'NO_MEMORY_HOME', message: expect.not.stringContaining('Conduit has asked') });
+    expect(offered()).toHaveLength(1);
+    expect(state.notes.map((n) => (n.event as { type: string }).type)).toEqual(['memory_home_offered', 'memory_home_answered']);
+  });
+
+  it('makes the new personal vault the home and lands the held saves in it, never in the team vault', async () => {
+    teamReader.answers = { 'tv-acme': 'read_only' };
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' });
+    makeHome();
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(settings.memory_home).toEqual({ path: fresh.getFilePath(), lineageId: 'lin-fresh' });
+    expect(texts(fresh)).toEqual(['I like short answers', 'About the team vault "Acme Ops": Restart servers only after 6 pm']);
+    expect(team.listEntries()).toEqual([]);
+    const types = state.notes.map((n) => (n.event as { type: string }).type);
+    expect(types).toEqual(['memory_home_offered', 'memory_home_answered', 'memory_changed', 'memory_changed']);
+    expect(state.notes[1]!.event).toMatchObject({ answer: 'created' });
+    expect(state.notes[2]!.event).toMatchObject({ change: { action: 'saved', vault: { id: 'lin-fresh', name: 'My memories' } } });
+    expect(state.audits).toEqual([]);
+
+    const listed = payloadOf(await call('MemoryList', {}));
+    expect(JSON.stringify(listed)).toContain('I like short answers');
+    const next = payloadOf(await call('MemorySave', { text: 'I use tabs', about: 'you' }));
+    expect(next).toMatchObject({ vault: { id: 'lin-fresh' }, status: 'saved' });
+  });
+
+  it('keeps the card open and changes nothing when the vault is not an open personal vault', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+
+    await expect(answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() })).rejects.toThrow('That vault is not open.');
+    await expect(answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: team.getFilePath() })).rejects.toThrow('That vault is not open.');
+
+    expect(settings.memory_home).toBeNull();
+    expect(state.notes.map((n) => (n.event as { type: string }).type)).toEqual(['memory_home_offered']);
+    expect(fresh.listEntries()).toEqual([]);
+  });
+
+  it('tells the chat when a held save could not land, after the card is answered', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    makeHome();
+    fresh.lock();
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(state.notes.map((n) => (n.event as { type: string }).type)).toEqual(['memory_home_offered', 'memory_home_answered', 'notice']);
+    expect(state.notes[2]!.event).toMatchObject({ text: expect.stringMatching(/^A memory the agent tried to keep was not saved: .*locked/) });
+    expect(fresh.isUnlocked()).toBe(false);
   });
 });

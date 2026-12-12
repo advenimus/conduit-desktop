@@ -137,4 +137,19 @@ describe('a memory across a master password change', { timeout: SCENARIO_TIMEOUT
     }
     expect(configOf(a)).toEqual(configOf(b));
   });
+  it('a password change by a device that knows nothing of memories leaves the text sealed under the old key, and both devices still open it through the key ring', async () => {
+    const [a, b] = await memoryPair('memory-epoch-older-app');
+    const sealed = configOf(a).memory_text;
+    await h.jump(HOUR);
+    a.replica.changePassword('pw', 'pw2', false);
+    expect(configOf(a).memory_text).toBe(sealed);
+
+    await bAdoptsNewPassword(a, b);
+    for (const d of [a, b]) {
+      expect(conflictLines(d.conflicts())).toEqual([]);
+      expect(configOf(d).memory_text).toBe(sealed);
+      expect(() => cipherOf(d).openText(sealed as string)).toThrow();
+      expect(openMemoryText(ringCipherOf(d), configOf(d))).toBe('I use zsh');
+    }
+  });
 });

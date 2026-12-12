@@ -105,7 +105,13 @@ export type ChatEvent =
   /** The agent saved, edited or forgot a memory; `id` names the note its Undo refers to. */
   | { type: 'memory_changed'; id: string; change: MemoryChange }
   /** The user undid the note `id`. */
-  | { type: 'memory_undone'; id: string };
+  | { type: 'memory_undone'; id: string }
+  /** The user kept the team memory the note `id` saved or changed, which was waiting for review. */
+  | { type: 'memory_kept'; id: string }
+  /** Conduit offers a small personal vault for memories about the user (spec M4.9); `id` names the card. */
+  | { type: 'memory_home_offered'; id: string }
+  /** The user answered the card `id`: Not now, or the vault was made and is the memory home. */
+  | { type: 'memory_home_answered'; id: string; answer: 'declined' | 'created' };
 
 /** The vault a chat paused for: enough to name it and to unlock it again from the chat. */
 export interface PausedVault {
@@ -163,7 +169,9 @@ export type ChatMessage =
   /** The line above the first message about the memories the chat got. */
   | { role: 'memories'; id: string; count: number; locked: number; unreadable: number; leftOut?: number; failed?: true }
   /** "Memory saved" or "Memory forgotten", with Undo; `note` is the memory_changed event's id. */
-  | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean }
+  | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean; kept?: true }
+  /** The card offering a small personal vault for memories about the user; `offer` is the memory_home_offered event's id. */
+  | { role: 'memory_offer'; id: string; offer: string; status: 'open' | 'declined' | 'created' }
   /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
   | { role: 'part'; id: string; how: 'rewound' | 'switched_back'; at: number; hidden: ChatMessage[] };
 
@@ -329,17 +337,40 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
     case 'memory_changed':
       return withMessage(t, { role: 'memory', note: event.id, change: event.change, undone: false });
     case 'memory_undone':
-      return markUndone(t, event.id);
+      return markNote(t, event.id, { undone: true });
+    case 'memory_kept':
+      return markNote(t, event.id, { kept: true });
+    case 'memory_home_offered':
+      return withMessage(t, { role: 'memory_offer', offer: event.id, status: 'open' });
+    case 'memory_home_answered':
+      return mapMessages(t, (m) => (m.role === 'memory_offer' && m.offer === event.id ? { ...m, status: event.answer } : m));
   }
 }
 
-/** The memory note `note` shown as undone, wherever it is, hidden parts included. */
-function markUndone(t: ChatTranscript, note: string): ChatTranscript {
-  const change = (m: ChatMessage): ChatMessage => {
-    if (m.role === 'part') return { ...m, hidden: m.hidden.map(change) };
-    return m.role === 'memory' && m.note === note ? { ...m, undone: true } : m;
+/** The transcript with `change` applied to every message, hidden parts included. */
+function mapMessages(t: ChatTranscript, change: (m: ChatMessage) => ChatMessage): ChatTranscript {
+  const deep = (m: ChatMessage): ChatMessage => (m.role === 'part' ? { ...m, hidden: m.hidden.map(deep) } : change(m));
+  return { ...t, messages: t.messages.map(deep) };
+}
+
+/** The chat's card offering a personal vault for memories, wherever it is; null when it never had one. */
+export function memoryOfferOf(t: ChatTranscript): { id: string; status: 'open' | 'declined' | 'created' } | null {
+  const found = (messages: readonly ChatMessage[]): { id: string; status: 'open' | 'declined' | 'created' } | null => {
+    for (const m of messages) {
+      if (m.role === 'memory_offer') return { id: m.offer, status: m.status };
+      if (m.role === 'part') {
+        const inside = found(m.hidden);
+        if (inside) return inside;
+      }
+    }
+    return null;
   };
-  return { ...t, messages: t.messages.map(change) };
+  return found(t.messages);
+}
+
+/** The memory note `note` shown as undone or kept, wherever it is, hidden parts included. */
+function markNote(t: ChatTranscript, note: string, mark: { undone: true } | { kept: true }): ChatTranscript {
+  return mapMessages(t, (m) => (m.role === 'memory' && m.note === note ? { ...m, ...mark } : m));
 }
 
 /** The transcript with every picture shown as no longer kept, after the user deleted them. */

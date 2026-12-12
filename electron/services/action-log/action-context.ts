@@ -24,3 +24,8 @@ export function approvalNoter(): (approval: NotedApproval) => void {
   const notes = storage.getStore();
   return (approval) => notes?.push(approval);
 }
+
+/** What allowed the request being served, noted so far; empty outside a request. */
+export function notedApprovals(): readonly NotedApproval[] {
+  return storage.getStore() ?? [];
+}

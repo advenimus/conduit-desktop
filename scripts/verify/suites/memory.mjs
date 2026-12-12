@@ -3,7 +3,9 @@
 // owner's real Claude Code. The agent's memory calls are real MCP calls with its chat's session token.
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
-import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
+import { codexSharesMemory, phoneChatLoadsMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
+import { teamMemories, teamReview } from '../lib/memory-team-scenarios.mjs';
+import { noPersonalVault } from '../lib/memory-no-home-scenario.mjs';
 import { settingsPage } from '../lib/memory-settings-scenario.mjs';
 import { forgetAndUndo, homeCard, loadCapAndTidy, memoryOffChat, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
@@ -66,10 +68,34 @@ export default {
       run: onProviderStandIns(reachesSecondDevice),
     },
     {
+      id: 'team-memories',
+      title: "An editor's agent saves a team memory that a viewer's new chat loads; a viewer's agent save goes home; with the admin's switch off the editor's next save goes home",
+      needsBackend: true,
+      run: onProviderStandIns(teamMemories),
+    },
+    {
+      id: 'to-review',
+      title: "An editor's agent saves a team memory that waits for review: a second member's chat does not load it; they keep it from To review and their next chat loads it; a viewer sees no list",
+      needsBackend: true,
+      run: onProviderStandIns(teamReview),
+    },
+    {
+      id: 'no-personal-vault',
+      title: 'A Teams account with only a team vault: the "about you" save is refused with a card; Not now stops the card in that chat; Create makes My memories, the waiting save lands there and a new chat loads it',
+      needsBackend: true,
+      run: onProviderStandIns(noPersonalVault),
+    },
+    {
       id: 'codex-chat',
       title: 'A Codex chat loads a memory a Claude chat saved, saves one with its own note, and a later Claude chat loads both',
       needsBackend: false,
       run: onProviderStandIns(codexSharesMemory),
+    },
+    {
+      id: 'phone-chat',
+      title: 'A chat the phone starts over its link loads the memories there are before its first message, shows the memories line at the host, and the phone reads the memory events it skips',
+      needsBackend: true,
+      run: onProviderStandIns(phoneChatLoadsMemory),
     },
     {
       id: 'scheduled-run',

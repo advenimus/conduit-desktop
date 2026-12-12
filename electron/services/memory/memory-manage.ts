@@ -5,11 +5,13 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { createPlannedSecrets, ownedSecrets } from '../secrets/embedded-secrets.js';
+import { UNDO_REASON } from '../knowledge/kb-revisions.js';
+import { createPlannedSecrets, ownedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { formatSecretRef, parseRefs } from '../secrets/secret-refs.js';
-import { MEMORY_NAME, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
+import { MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { canWriteVault, type VaultRoles } from './memory-overview.js';
-import { newMemoryConfig, openMemoryText } from './memory-seal.js';
+import { keptTextOf, waitsForReview } from './memory-review.js';
+import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { MemoryError, memoryIn, saveMemory, type MemoryPorts, type MemoryVaultRef } from './memory-store.js';
 
 const USER: MemoryEditor = { kind: 'user', device: 'desktop' };
@@ -46,6 +48,42 @@ export function editMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
 export function deleteMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget): void {
   const { ref, entry } = locate(ports, roles, input);
   ref.vault.deleteEntry(entry.id);
+}
+
+const NOT_WAITING = () => new MemoryError('NOT_WAITING', 'This memory is not waiting for review.');
+
+/** Every revision so far counts as seen (KB Keep). */
+function markKept(ref: MemoryVaultRef, entry: { id: string; config: Record<string, unknown> }, meta: MemoryMeta): void {
+  const newest = readMemoryHistory(entry.config).at(-1)?.at ?? meta.last_editor.at;
+  const reviewed_at = newest > meta.last_editor.at ? newest : meta.last_editor.at;
+  ref.vault.updateEntry(entry.id, { config: { ...entry.config, memory: { ...meta, reviewed_at } } });
+}
+
+/** Keep from review: chats load the memory as it is now. A use of it. `at`: the change the user was shown; Keep refuses once the memory changed again. */
+export function keepMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget & { at?: string }): void {
+  const { ref, entry, meta } = locate(ports, roles, input);
+  if (input.at !== undefined && meta.last_editor.at !== input.at) {
+    throw new MemoryError('CHANGED_SINCE', 'This memory changed since this note, so Keep would keep a change you have not seen. Review it in Settings, Memory instead.');
+  }
+  if (!waitsForReview(ref.kind, meta)) throw NOT_WAITING();
+  markKept(ref, entry, meta);
+  ports.uses.record([entry.id], ports.now());
+}
+
+/**
+ * Undo from review (KB Undo): the last kept text comes back as a new revision by the user. A new
+ * memory has none: delete it. When the memory holds the kept text again, there is nothing to undo
+ * and it counts as kept.
+ */
+export function undoToKept(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget): void {
+  const { ref, entry, meta } = locate(ports, roles, input);
+  if (!waitsForReview(ref.kind, meta)) throw NOT_WAITING();
+  const kept = keptTextOf(ref, entry.config, meta);
+  if (kept === null) throw new MemoryError('NO_KEPT_TEXT', 'This memory is new, so there is no kept text to go back to. Delete it instead.');
+  const next = revisedMemoryConfig(ref.vault, entry.config, { text: kept.text, editor: USER, at: ports.now(), reason: UNDO_REASON, kept: true });
+  if (next === entry.config) return markKept(ref, entry, meta);
+  ref.vault.updateEntry(entry.id, { config: next });
+  refreshOrphans(ref.vault, entry.id);
 }
 
 interface Rewritten {

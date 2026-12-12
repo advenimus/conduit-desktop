@@ -8,6 +8,9 @@ import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
 import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
+import type { MemoryOfferActions } from "./ChatMemoryNotes";
+import { startNewVault } from "../../lib/newVaultFlow";
+import { HOME_OFFER_NAME } from "../../lib/memory";
 import RewindDialog from "./RewindDialog";
 import { toast } from "../common/Toast";
 import { invoke } from "../../lib/electron";
@@ -238,6 +241,22 @@ export default function ChatView() {
           void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", err instanceof Error ? err.message : String(err)))
       : undefined;
 
+  const keepMemory =
+    chatId !== null
+      ? (note: string) =>
+          void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", err instanceof Error ? err.message : String(err)))
+      : undefined;
+
+  // The card offering a personal vault for memories: the user's own answer, so it works in a saved chat too.
+  const memoryOffer: MemoryOfferActions | undefined =
+    chatId !== null
+      ? {
+          onCreate: (offerId) => void startNewVault({ name: HOME_OFFER_NAME, memoryOffer: { chatId, offerId } }),
+          onDecline: (offerId) =>
+            void invoke("memory_offer_decline", { chatId, offerId }).catch((err) => toast.error("Could not answer", err instanceof Error ? err.message : String(err))),
+        }
+      : undefined;
+
   return (
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
@@ -271,7 +290,7 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} />
+          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}

@@ -147,6 +147,7 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 - `docs/PAIRING.md`: pairing a phone with the computer (QR code, handshake, short code, frames, vectors in `electron/services/pairing/__vectors__/`) and `docs/RELAY.md` for the relay that carries the link
 - `docs/PAIRING.md` and `docs/REMOTE_LINK.md`: pairing a phone to a computer, and the chat link it then uses (contract for the iOS side)
 - `docs/KNOWLEDGE_BASE.md`: knowledge base and secret chips data contract shared with iOS (test vectors in `electron/services/knowledge/__vectors__/`)
+- `docs/MEMORY_CONTRACT.md`: agent memory data contract shared with iOS: record, sealing, hide rule, conflicts, load order and cap, review, chat events (test vectors in `electron/services/memory/__vectors__/`)
 - `docs/APPWRITE.md`: Appwrite backend architecture, tables, deploy and secrets
 - `docs/LOCAL_APPWRITE.md`: local Appwrite stack for development
 - `docs/RELAY.md`: relay service between paired phones and their host: checks, client contract, settings

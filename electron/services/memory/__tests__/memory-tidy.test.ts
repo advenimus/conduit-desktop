@@ -200,6 +200,42 @@ describe('memory_tidy', () => {
     expect(() => tidyMemories(ports, { forget: [a] }, claude)).toThrowError(expect.objectContaining({ code: 'TEAM_MEMORY_READ_ONLY' }));
     expect(tidyMemories(ports, { merge: [{ ids: [a, b], text: 'Deploys on Tuesday' }] }, { kind: 'user', device: 'desktop' }).action).toBe('tidied');
   });
+
+  it("lets an editor's or admin's agent tidy team memories while the switch is on, and says why it may not when it is off", () => {
+    const team = makeVault('Acme Ops', 'team');
+    const home = makeVault('Personal');
+    const clock = tickingClock();
+    const person = { kind: 'user' as const, device: 'desktop' as const };
+    const allowed = portsOf([home, team], clock, { team: { [team.id]: 'allowed' } });
+    const a = saveMemory(allowed, { text: 'Deploys on Tuesday', about: 'vault', vault: team.id }, person).id;
+    const b = saveMemory(allowed, { text: 'We deploy Tuesdays', about: 'vault', vault: team.id }, person).id;
+    const c = saveMemory(allowed, { text: 'Old rule', about: 'vault', vault: team.id }, person).id;
+
+    expect(() => tidyMemories(portsOf([home, team], clock, { team: { [team.id]: 'off' } }), { forget: [c] }, claude))
+      .toThrowError(expect.objectContaining({ code: 'TEAM_MEMORY_READ_ONLY', message: expect.stringContaining('turned off "Agents can save team memories"') }));
+    const change = tidyMemories(allowed, { merge: [{ ids: [a, b], text: 'Deploys go out on Tuesdays' }], forget: [c] }, claude);
+
+    expect(change.merged.map((m) => m.memory_id)).toEqual([a]);
+    expect(change.dropped.map((d) => d.memory_id)).toEqual([c]);
+    expect(listMemories(allowed, {}).memories.map((m) => m.text)).toEqual(['Deploys go out on Tuesdays']);
+  });
+
+  it('changes nothing when a part it may not change is a team memory: not the merge, not a personal memory', () => {
+    const team = makeVault('Acme Ops', 'team');
+    const home = makeVault('Personal');
+    const clock = tickingClock();
+    const person = { kind: 'user' as const, device: 'desktop' as const };
+    const off = portsOf([home, team], clock, { team: { [team.id]: 'off' } });
+    const a = saveMemory(off, { text: 'Deploys on Tuesday', about: 'vault', vault: team.id }, person).id;
+    const b = saveMemory(off, { text: 'We deploy Tuesdays', about: 'vault', vault: team.id }, person).id;
+    const mine = [saveMemory(off, { text: 'I like short answers', about: 'you' }, claude).id, saveMemory(off, { text: 'I like brief answers', about: 'you' }, claude).id];
+    const before = listMemories(off, {}).memories.map((m) => m.text).sort();
+
+    for (const input of [{ merge: [{ ids: [a, b], text: 'Deploys go out on Tuesdays' }] }, { merge: [{ ids: mine, text: 'I like short answers' }], forget: [a] }]) {
+      expect(() => tidyMemories(off, input, claude)).toThrowError(expect.objectContaining({ code: 'TEAM_MEMORY_READ_ONLY' }));
+      expect(listMemories(off, {}).memories.map((m) => m.text).sort()).toEqual(before);
+    }
+  });
 });
 
 describe('Undo of a tidy', () => {

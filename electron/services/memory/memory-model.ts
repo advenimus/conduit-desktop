@@ -83,8 +83,23 @@ export function memoryTextProblem(text: string): string | null {
   return null;
 }
 
-export type SavedChange = { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string };
-export type EditedChange = { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string };
+const SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+/** Who saved or last changed a memory, and when: "Saved by Chris's agent, Dec 12" (spec M4.6). */
+export function savedByLabel(editor: MemoryEditor, at: string): string {
+  const person = editor.person?.trim();
+  const agent = editor.name?.trim();
+  const who = editor.kind === 'agent'
+    ? (person ? `${person}'s agent` : agent || 'an agent')
+    : (person || 'a person');
+  const when = new Date(at);
+  // A time another device wrote badly drops the date, never the memory.
+  return Number.isNaN(when.getTime()) ? `Saved by ${who}` : `Saved by ${who}, ${SHORT_DATE.format(when)}`;
+}
+
+/** `waiting`: a team memory an agent saved or changed, which waits for a person to keep it (M4.5). */
+export type SavedChange = { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; waiting?: true };
+export type EditedChange = { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string; waiting?: true };
 export type ForgottenChange = { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };
 
 /** Repeats merged into one memory: it keeps the first id's place and the others are forgotten. */
@@ -116,8 +131,13 @@ export interface HomeMemory {
   text: string;
   /** The agent that saved or changed it ("Claude", "Codex"). */
   agent: string;
+  /** Team memories: the person whose agent it was. */
+  person?: string;
   /** When it was saved or last changed. */
   at: string;
   /** A team memory an agent wrote or changed that no person has kept yet (M4.5). */
   waitingForReview: boolean;
 }
+
+/** The name the new personal vault is offered with when a user has no memory home (spec M4.9). */
+export const HOME_OFFER_NAME = 'My memories';

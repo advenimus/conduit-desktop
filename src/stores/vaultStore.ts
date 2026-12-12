@@ -191,7 +191,7 @@ interface VaultState {
   createVault: (filePath: string, masterPassword: string) => Promise<void>;
   /** Selects a vault file; true when it is already open and now in front (no unlock needed). */
   openVault: (filePath: string) => Promise<boolean>;
-  pickVaultFile: (mode: "open" | "save") => Promise<string | null>;
+  pickVaultFile: (mode: "open" | "save", defaultName?: string) => Promise<string | null>;
 
   // Credential actions (legacy compat)
   loadCredentials: () => Promise<void>;
@@ -536,9 +536,9 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     }
   },
 
-  pickVaultFile: async (mode: "open" | "save") => {
+  pickVaultFile: async (mode: "open" | "save", defaultName?: string) => {
     try {
-      return await invoke<string | null>("vault_pick_file", { mode });
+      return await invoke<string | null>("vault_pick_file", defaultName === undefined ? { mode } : { mode, defaultName });
     } catch (err) {
       console.error("Failed to pick vault file:", err);
       return null;

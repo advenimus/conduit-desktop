@@ -143,7 +143,7 @@ describe("Settings, Memory: the groups", () => {
   });
 
   it("marks a team memory that waits for review", async () => {
-    overview = { ...OVERVIEW, vaults: [vault("tv-clinic", "Birchwood Clinic", { kind: "team", memories: [memory("m3", "Clinic closes at 6 pm", { waitingForReview: true })] })] };
+    overview = { ...OVERVIEW, vaults: [vault("tv-clinic", "Birchwood Clinic", { kind: "team", canWrite: false, memories: [memory("m3", "Clinic closes at 6 pm", { waitingForReview: true })] })] };
     render(<MemoryTab />);
     await screen.findByText("Clinic closes at 6 pm");
     expect(item("m3").textContent).toContain("Waiting for review");
@@ -272,5 +272,72 @@ describe("Settings, Memory: the home picker and the switch", () => {
     settings = SETTINGS;
     await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Use memory" })));
     expect(useMemorySwitchStore.getState().on).toBe(true);
+  });
+});
+
+describe("Settings, Memory: To review", () => {
+  const WAITING_AT = "2026-12-12T16:00:00.000Z";
+  const clinic = (...memories: OverviewMemory[]) =>
+    vault("tv-clinic", "Birchwood Clinic", { kind: "team", memories });
+  const agent = { kind: "agent", name: "Claude", person: "Chris" } as const;
+  const review = () => document.querySelector<HTMLElement>("[data-cv-memory-review]");
+  const entry = (id: string) => document.querySelector<HTMLElement>(`[data-cv-review-item="${id}"]`)!;
+
+  async function renderWith(...memories: OverviewMemory[]) {
+    overview = { ...OVERVIEW, vaults: [vault("L-work", "Work"), clinic(...memories)] };
+    render(<MemoryTab />);
+    await screen.findByText("To review");
+  }
+
+  it("lists a new agent-saved team memory with who saved it, no chat uses it, and Keep and Delete", async () => {
+    await renderWith(memory("n1", "Clinic closes at 6 pm", { author: agent, at: WAITING_AT, waitingForReview: true, keptText: null }));
+
+    expect(entry("n1").textContent).toContain("Clinic closes at 6 pm");
+    expect(entry("n1").textContent).toContain("Birchwood Clinic");
+    expect(entry("n1").textContent).toContain("Saved by Chris's agent");
+    expect(entry("n1").textContent).toContain("No chat uses it until you keep it.");
+    expect(within(entry("n1")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Keep", "Delete"]);
+  });
+
+  it("lists a changed team memory with the kept text chats still use, and Keep and Undo", async () => {
+    await renderWith(memory("c1", "Clinic closes at 8 pm", { author: agent, at: WAITING_AT, waitingForReview: true, keptText: "Clinic closes at 6 pm" }));
+
+    expect(entry("c1").textContent).toContain("Clinic closes at 8 pm");
+    expect(entry("c1").textContent).toContain("Chats still use: Clinic closes at 6 pm");
+    expect(within(entry("c1")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Keep", "Undo"]);
+  });
+
+  it("Keep, Undo and Delete go to the main process for that memory", async () => {
+    await renderWith(
+      memory("n1", "Clinic closes at 6 pm", { author: agent, at: WAITING_AT, waitingForReview: true, keptText: null }),
+      memory("c1", "Clinic closes at 8 pm", { author: agent, at: WAITING_AT, waitingForReview: true, keptText: "Clinic closes at 6 pm" }),
+    );
+
+    await act(async () => fireEvent.click(within(entry("n1")).getByRole("button", { name: "Keep" })));
+    expect(lastCall("memory_keep")).toEqual({ vaultId: "tv-clinic", memoryId: "n1" });
+
+    await act(async () => fireEvent.click(within(entry("c1")).getByRole("button", { name: "Undo" })));
+    expect(lastCall("memory_review_undo")).toEqual({ vaultId: "tv-clinic", memoryId: "c1" });
+
+    fireEvent.click(within(entry("n1")).getByRole("button", { name: "Delete" }));
+    await act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })));
+    expect(lastCall("memory_delete")).toEqual({ vaultId: "tv-clinic", memoryId: "n1" });
+  });
+
+  it("is not shown to a viewer, and not when nothing waits", async () => {
+    overview = { ...OVERVIEW, vaults: [vault("tv-clinic", "Birchwood Clinic", { kind: "team", canWrite: false, memories: [memory("n1", "Clinic closes at 6 pm", { waitingForReview: true, keptText: null })] })] };
+    render(<MemoryTab />);
+    await screen.findAllByText("Clinic closes at 6 pm");
+    expect(review()).toBeNull();
+    cleanup();
+
+    overview = OVERVIEW;
+    await renderPage();
+    expect(review()).toBeNull();
+  });
+
+  it("shows a memory the vault's editors have not seen yet in its own vault group too, with the waiting badge", async () => {
+    await renderWith(memory("n1", "Clinic closes at 6 pm", { author: agent, at: WAITING_AT, waitingForReview: true, keptText: null }));
+    expect(item("n1").textContent).toContain("Waiting for review");
   });
 });

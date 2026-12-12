@@ -4,17 +4,17 @@
 
 **Blocked by:** 106 (Save and load a memory in one vault)
 
-**Status:** ready-for-agent
+**Status:** built on its own branch (`build/mem-116`); owner checks open (see TESTING.md)
 
 **Phase:** Memory
 
 **Type:** HITL (the latest shipped desktop build and the iOS simulator)
 
-- [ ] The memory contract document is written, including the sealing and how the phone will open memory text, with test vectors (sealed samples with a test key among them); the desktop runs them.
-- [ ] iOS package tests run the memory hide vectors in the iOS repo and pass against the current iOS hide rule.
-- [ ] Check: the latest shipped desktop release opens a personal vault and a team vault holding memories; no memory shows anywhere; editing and syncing other entries works.
-- [ ] Check: the current iOS app syncs a personal vault holding memories; no memory shows anywhere; other entries edit and sync.
-- [ ] Check: a memory edited on the new desktop while an older app has the vault open keeps its new text after both sync.
-- [ ] Check: the phone's chat view skips the memory events with no error; a chat started from the phone loads memories and shows their notes on the desktop.
-- [ ] Findings written up and linked here.
+- [x] The memory contract document is written, including the sealing and how the phone will open memory text, with test vectors (sealed samples with a test key among them); the desktop runs them.
+- [x] iOS package tests (app unit tests in the iOS repo, branch `build/116-memory-contract`) run the memory hide vectors in the iOS repo and pass against the current iOS hide rule.
+- [ ] Check: the latest shipped desktop release opens a personal vault and a team vault holding memories; no memory shows anywhere; editing and syncing other entries works. Personal vault done on the shipped 0.18.3 app; the team vault is an owner check (TESTING.md).
+- [x] Check: the current iOS app syncs a personal vault holding memories; no memory shows anywhere; other entries edit and sync.
+- [x] Check: a memory edited (phone and older desktop; Cloud Sync with the older desktop is an owner check) on the new desktop while an older app has the vault open keeps its new text after both sync.
+- [x] Check: the phone's chat view skips the memory events with no error; a chat started from the phone loads memories and shows their notes on the desktop.
+- [x] Findings written up and linked here: [findings/116-phone-and-older-apps.md](../findings/116-phone-and-older-apps.md).
 - [ ] Merged to the private integration branch, tests green, type check and build pass.

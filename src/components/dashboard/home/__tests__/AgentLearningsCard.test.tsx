@@ -75,6 +75,13 @@ describe("memories on the Agent learnings card", () => {
     expect(within(row).getByText(/Lab/)).toBeInTheDocument();
   });
 
+  it("names the teammate whose agent saved a team memory", async () => {
+    setup([memory({ person: "Chris" })]);
+    const row = (await screen.findByText("I like short answers")).closest("[data-cv-memory-row]") as HTMLElement;
+    expect(within(row).getByText(/Memory · Chris's agent ·/)).toBeInTheDocument();
+    expect(within(row).queryByText(/Claude/)).toBeNull();
+  });
+
   it("marks a team memory that waits for review", async () => {
     setup([memory({ waitingForReview: true })]);
     const row = (await screen.findByText("I like short answers")).closest("[data-cv-memory-row]") as HTMLElement;

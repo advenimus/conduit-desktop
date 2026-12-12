@@ -60,6 +60,7 @@ Where the old rules live now:
 | Session RPCs and owner rules | `rpc/sessions.ts` |
 | `upsert_vault_entry_versioned`, `get_team_members_with_email` | `rpc/team.ts` |
 | `set_team_agent_trust` | `rpc/team-agent-trust.ts` |
+| `set_team_agent_memory` | `rpc/team-agent-memory.ts` |
 | `scheduled_runs_allowed` | `rpc/scheduled-plan.ts` |
 | `relay_access` (new, for the relay service) | `rpc/relay-access.ts` |
 | `pairing_allowed` (new, for the desktop host) | `rpc/relay-access.ts` |
@@ -305,7 +306,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 **Column guard.** Users may update their own row, but `triggers.ts` rejects any user change to plan,
 billing, trial and abuse columns with `42501 protected column`. Users may still change `display_name`
 and `primary_team_id`, and may set `stripe_customer_id` only while it is null. Service calls (Stripe
-webhook, team routes) are unaffected. `teams` has the same guard for its owner, seat and billing columns and `agent_trust_allowed`.
+webhook, team routes) are unaffected. `teams` has the same guard for its owner, seat and billing columns, `agent_trust_allowed` and `agent_memory_allowed`.
 
 `user_profiles` has no `email` column. Email lives on the Appwrite user. For member emails use the
 `get_team_members_with_email` RPC.
@@ -384,6 +385,7 @@ holds JSON text), or update it through the function as the service:
 | `max_seats` | integer | Default 5 |
 | `created_at`, `updated_at` | datetime | |
 | `agent_trust_allowed` | boolean | Whether members may make the team's vaults trusted vaults for agents. Default false; null (teams made before the column) means false. Changed only through `set_team_agent_trust` |
+| `agent_memory_allowed` | boolean | Whether members' agents may save team memories ("Agents can save team memories"). Default true; null (teams made before the column) means true. Changed only through `set_team_agent_memory` |
 
 #### `team_members`
 | Column | Type | Notes |
@@ -559,7 +561,7 @@ grants in a vault, every member has their vault role everywhere.
 | `team_vault_id` | UUID | Points to `team_vaults.id` (set null on delete), nullable |
 | `actor_id` | UUID | Must be the caller |
 | `actor_email` | text | Actor's email at the time |
-| `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined`, `agent_trust_allowed`, `agent_trust_blocked`, `vault_trust_granted`, `vault_trust_removed` |
+| `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined`, `agent_trust_allowed`, `agent_trust_blocked`, `vault_trust_granted`, `vault_trust_removed`, `agent_memory_allowed`, `agent_memory_blocked` |
 | `target_type`, `target_id`, `target_name` | text | Nullable |
 | `details` | json | Default `{}` |
 | `created_at` | datetime | |
@@ -588,6 +590,7 @@ delete an expired lock.
 | `upsert_vault_entry_versioned(...)` | Version-checked insert or update of a team vault entry |
 | `get_team_members_with_email(p_team_id)` | Team members with email and display name |
 | `set_team_agent_trust(p_team_id, p_allowed)` | A team admin allows or blocks agent trust for the team's vaults; each change goes to the team audit log |
+| `set_team_agent_memory(p_team_id, p_allowed)` | A team admin lets members' agents save team memories or stops them; each change goes to the team audit log |
 | `scheduled_runs_allowed()` | `{ allowed }`: whether the caller's plan runs scheduled chats (a team member, or a tier with `scheduled_chats_enabled`). The desktop asks before each run |
 | `relay_access()` | `{ pairing_allowed, links: [{ id, host_id }] }`: whether the caller's plan includes pairing (a team member, or a tier with `pairing_enabled`), and the links the relay may route (active pairings and pending ones whose code has not expired). Called by the relay with the user's own JWT (`docs/RELAY.md`) |
 | `pairing_allowed()` | `{ allowed }`: whether the caller's plan includes pairing, by the rule `relay_access` uses. The desktop asks before it serves its paired phones (at most once a minute), so a lapsed plan stops them there too |

@@ -65,6 +65,7 @@ not fail the run (unless `--strict`).
 - `password-change`: a memory saved before a master password change of its synced vault still loads after it.
 - `home-card`: a memory the agent saved shows on Home's Agent learnings card with its text, agent and Undo; Undo there removes it and the next chat loads none.
 - `second-device`: a memory saved on one Pro device reaches the second through sync; a chat there loads it and none of its lists shows it.
+- `team-memories`: a team admin, a vault editor and a vault viewer on three devices. The editor's agent saves a team memory (the server row and the team audit row hold no memory text); the viewer's new chat loads it with who saved it; the viewer's agent save goes to the viewer's memory home; members cannot change "Agents can save team memories" and nobody can set it with a row update; the admin turns it off in Settings, Team; the editor's next agent save goes home with the message and its forget is refused.
 - `codex-chat`: a Codex chat loads a memory a Claude chat saved, ahead of everything else in its first message; its own agent saves one with a note and Undo; a later Claude chat loads both.
 - `scheduled-run`: a scheduled run loads the memories there are when it starts, and a memory its agent saves shows as a note in the run's chat.
 

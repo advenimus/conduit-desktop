@@ -4,16 +4,28 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { notedApprovals } from '../../services/action-log/action-context.js';
+import { recordedApproval } from '../../services/action-log/action-record.js';
+import { logAudit } from '../../services/audit.js';
+import type { AppState } from '../../services/state.js';
 import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { memoryRefusal } from '../../services/memory/memory-off.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
+import { appTeamMemory } from '../../ipc/team-memory-reader.js';
 import { appMemoryUses } from '../../services/memory/app-memory-uses.js';
 import { settingsMemoryHome, settingsUseMemory } from '../../services/memory/app-memory-home.js';
 import { MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL } from '../../services/memory/memory-switch.js';
-import type { MemoryAbout } from '../../services/memory/memory-model.js';
+import { appHomeOffers, type OfferChatHost } from '../../services/memory/app-home-offers.js';
+import { noHomeRefusal, type WaitingSave } from '../../services/memory/memory-home-offer.js';
+import { NO_MEMORY_HOME_CODE } from '../../services/memory/memory-reach.js';
+import { chatReaches } from '../../services/chats/chat-reach.js';
+import { readSettings, writeSettings } from '../../ipc/settings.js';
+import type { MemoryOfferDeps } from '../../ipc/memory-offer.js';
+import { memoryAuditEvents } from '../../services/memory/memory-audit.js';
+import type { MemoryAbout, MemoryEditor } from '../../services/memory/memory-model.js';
 import { tidyMemories, type TidyInput } from '../../services/memory/memory-tidy.js';
-import { forgetMemories, listMemories, MemoryError, saveMemory, type MemoryChange } from '../../services/memory/memory-store.js';
+import { forgetMemories, listMemories, MemoryError, saveMemory, type MemoryChange, type MemoryPorts, type SaveInput, type SavedMemory } from '../../services/memory/memory-store.js';
 import type { Caller, ChatRef } from '../../services/request-caller.js';
 import { notifyRendererEntryChanged } from '../entry-helpers.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
@@ -33,9 +45,9 @@ export function memoryCallerRefusal(type: string, caller: Caller, chat: ChatRef 
   return refusal ? errorResponse(refusal.code, refusal.message) : null;
 }
 
-export interface MemoryRequestState {
+export interface MemoryRequestState extends Pick<AppState, 'teamService' | 'teamVaultManager'> {
   readonly openVaults: MemoryVaultRegistry;
-  readonly chatHost: { providerOf(chatId: string): ChatProvider; isMemoryOff(chatId: string): boolean; note(chatId: string, event: ChatEvent): void };
+  readonly chatHost: OfferChatHost & { providerOf(chatId: string): ChatProvider; isMemoryOff(chatId: string): boolean };
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -57,9 +69,43 @@ function aboutOf(v: unknown): MemoryAbout {
   throw new MemoryError('INVALID_ARGUMENT', 'about must be "you" (about the user) or "vault" (about the vault it is saved in).');
 }
 
-function noted(state: MemoryRequestState, chat: ChatRef, change: MemoryChange): void {
-  state.chatHost.note(chat.id, { type: 'memory_changed', id: randomUUID(), change });
+function noted(state: MemoryRequestState, chatId: string, change: MemoryChange, agent: string): void {
+  state.chatHost.note(chatId, { type: 'memory_changed', id: randomUUID(), change });
   notifyRendererEntryChanged();
+  const teamVaults = new Set(state.openVaults.list().filter((v) => v.kind === 'team').map((v) => v.id));
+  for (const event of memoryAuditEvents(change, { name: agent, approval: recordedApproval(notedApprovals(), 'ran') })) {
+    if (event.teamVaultId !== undefined && teamVaults.has(event.teamVaultId)) logAudit(state, event);
+  }
+}
+
+/** A save that finds no memory home is held behind the card offering a personal vault, and refused meanwhile (spec M4.9). */
+function saveOrOffer(state: MemoryRequestState, chat: ChatRef, ports: MemoryPorts, input: SaveInput, editor: MemoryEditor): SavedMemory {
+  try {
+    return saveMemory(ports, input, editor);
+  } catch (e) {
+    if (!(e instanceof MemoryError) || e.code !== NO_MEMORY_HOME_CODE) throw e;
+    throw noHomeRefusal(appHomeOffers(state.chatHost).refused(chat.id, { input, editor }));
+  }
+}
+
+const appPorts = (state: MemoryRequestState, reach: VaultReach | null) => appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appMemoryUses(), appTeamMemory());
+
+/** What the card offering a personal vault does in the app: lands held saves in the chat's own reach, and tells the chat of one that fails. */
+export function appMemoryOfferDeps(state: MemoryRequestState): MemoryOfferDeps {
+  return {
+    offers: appHomeOffers(state.chatHost),
+    openVaults: state.openVaults,
+    chosenHome: { set: (home) => writeSettings({ ...readSettings(), memory_home: home }) },
+    land: (chatId, save: WaitingSave) => {
+      const agent = PROVIDER_NAMES[state.chatHost.providerOf(chatId)];
+      const { change } = saveMemory(appPorts(state, chatReaches.of(chatId)), save.input, save.editor);
+      if (change) noted(state, chatId, change, agent);
+    },
+    failed: (chatId, _save, error) => {
+      const why = error instanceof Error ? error.message : 'Conduit could not save it.';
+      state.chatHost.note(chatId, { type: 'notice', text: `A memory the agent tried to keep was not saved: ${why}` });
+    },
+  };
 }
 
 export function handleMemoryRequest(
@@ -70,24 +116,25 @@ export function handleMemoryRequest(
 ): IpcResponse {
   if (!settingsUseMemory()) return errorResponse(MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL);
   const p = request.payload ?? {};
-  const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appMemoryUses());
+  const ports = appPorts(state, reach);
+  const agent = PROVIDER_NAMES[state.chatHost.providerOf(chat.id)];
+  const editor = { kind: 'agent' as const, name: agent };
   try {
     switch (request.type) {
       case 'MemorySave': {
-        const editor = { kind: 'agent' as const, name: PROVIDER_NAMES[state.chatHost.providerOf(chat.id)] };
-        const { change, ...saved } = saveMemory(ports, { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces) }, editor);
-        if (change) noted(state, chat, change);
+        const input = { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces) };
+        const { change, ...saved } = saveOrOffer(state, chat, ports, input, editor);
+        if (change) noted(state, chat.id, change, agent);
         return successResponse(saved);
       }
       case 'MemoryForget': {
-        const changes = forgetMemories(ports, { ids: ids(p.ids) });
-        for (const change of changes) noted(state, chat, change);
+        const changes = forgetMemories(ports, { ids: ids(p.ids) }, editor);
+        for (const change of changes) noted(state, chat.id, change, agent);
         return successResponse({ forgotten: changes.map((c) => ({ id: c.memory_id, vault: c.vault })) });
       }
       case 'MemoryTidy': {
-        const editor = { kind: 'agent' as const, name: PROVIDER_NAMES[state.chatHost.providerOf(chat.id)] };
         const change = tidyMemories(ports, { merge: merges(p.merge), forget: ids(p.forget) }, editor);
-        noted(state, chat, change);
+        noted(state, chat.id, change, agent);
         return successResponse({
           merged: change.merged.map((m) => ({ id: m.memory_id, vault: m.vault, absorbed: m.absorbed.map((a) => a.memory_id) })),
           dropped: change.dropped.map((d) => ({ id: d.memory_id, vault: d.vault })),

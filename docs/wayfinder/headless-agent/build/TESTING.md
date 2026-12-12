@@ -24,6 +24,8 @@ How to read it:
 |---|---|---|---|---|
 | 071 + 059 VNC on macOS | Real login, picture, typing and clipboard against this Mac's Screen Sharing, from Electron. Then 071 can merge | Runs on this Mac; needs Screen Sharing on and a user password the owner supplies | `findings/059-vnc-in-the-main-process.md` lines 149-161; `issues/071-vnc-view-as-a-frame-viewer.md` | open |
 | 076 + 061 lock and sleep | The packaged app keeps working after screen lock and sleep; no Keychain prompt (061 step 6) | Runs here from the soak script; the owner must be at the Mac to unlock it | `findings/076-soaks.md` lines 123-139; `findings/061-keychain-gap-and-team-vaults.md` line 136 | open |
+| 116 older desktop, team vault | The latest shipped desktop (0.18.3) opens a team vault whose memories a new desktop saved: (1) on the new desktop, in a team vault on a throwaway team, have an agent save a team memory; (2) open the same vault in the 0.18.3 app, signed in as the same account; (3) the sidebar, folder lists, counts, search and Home show no "Memory" entry; (4) edit and sync another entry in 0.18.3 and see it on the new desktop; (5) on the new desktop the memory text is unchanged | Needs a Team account signed in on the shipped app; the isolated run used local mode only | `findings/116-phone-and-older-apps.md` (Not covered) | open |
+| 116 older desktop, Cloud Sync | A memory the new desktop changes keeps its text through the shipped desktop with Cloud Sync: (1) a Pro account with Cloud Sync on, the vault open on the new desktop with a memory; (2) open it on 0.18.3 on the same account; (3) change the memory on the new desktop and wait for sync; (4) edit another entry on 0.18.3 and let it sync; (5) the new desktop still has the new memory text and the edit, with no conflict | The isolated run used the shared file, not the server | `findings/116-phone-and-older-apps.md` (Not covered) | open |
 | 031 sleep with a question open | A Claude approval left waiting while the Mac sleeps is still answerable (a frozen-process stand-in passed 2026-12-09; it does not cover the app freezing, network drops or sign-in expiry) | Real Claude plus a real Mac sleep, with the owner at the Mac | `findings/031-claude-provider-checks.md` line 215 | open |
 | 072 tray alerts and login | Tray alerts look right as macOS draws them; Start at login works on a signed build | Packaged signed copy runs here; login test needs a log out and in | `OVERNIGHT-2026-12-03.md` (checklist item 4) | open |
 
@@ -46,6 +48,7 @@ How to read it:
 |---|---|---|---|---|
 | 093 + 094a Face ID | Chats opens with Face ID, an always-ask answer asks Face ID, and the host accepts the signed answer (one run; enrolment-change steps dropped by the testing approach) | Only an iPhone has Face ID hardware; the simulator fakes the match and the iPad has Touch ID (assumed from the model, not read in a source) | iOS repo `docs/MUTATION_TESTING.md` line 93 ("need a check on a real iPhone") | open |
 | 084 + 085 real network | Pairing and the relay link work on cellular and survive a switch from Wi-Fi to cellular, through the real proxy | Needs a cellular radio (the iPad Air may be Wi-Fi only, assumed) and a relay the owner has deployed | `findings/084-lean-relay-check.md` line 157; `findings/085-handshake-library.md` line 163 | open |
+| 116 App Store iOS with memories | The released iOS app on a phone whose personal vault holds memories (saved on the desktop): none shows in the tree, counts, search or Home, and a desktop memory change still reaches the desktop intact after the phone edits another entry | The simulator run used the integration branch, which has the same hide, list and crypto code as released 1.2.1; the App Store build itself was not run | `findings/116-phone-and-older-apps.md` (Not covered) | open |
 
 ## 5. Windows VM / Linux VM
 
@@ -99,6 +102,7 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 
 ## Done since
 
+- 2026-12-12, this Mac and iPhone simulator: 116 phone and older apps. Memory contract and vectors; the shipped 0.18.3 desktop and the phone show no memory and keep a memory the new desktop changed; a phone-started chat loads memories. Team vault and Cloud Sync with the older desktop stay open above. `findings/116-phone-and-older-apps.md`
 - 2026-12-08, this Mac: 082 full verify. 164 passed; the one failure was a harness helper, fixed, then 4 of 4 passes. One trust scenario still pending (needs a web entry opened by the user). `findings/082-final-check.md`
 - 2026-12-08, this Mac: 082 full mutation. 96.01 percent; every security part 80 percent or more. `docs/MUTATION_TESTING.md`
 - 2026-12-08, this Mac: 082 real Claude. Reply, tool call with Once, and restart then continue all pass on Claude Code 2.1.340. `findings/082-run/`

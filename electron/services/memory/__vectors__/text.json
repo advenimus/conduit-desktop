@@ -1,0 +1,123 @@
+{
+  "format": 1,
+  "module": "text",
+  "notes": [
+    "Spec M4.1 and the memory contract section 2. `ok` is whether the text can be saved as a memory. A text is one line of at most 300 characters (Unicode code points) with something other than white space in it.",
+    "A line break is CR, LF, U+2028 or U+2029. The `!!value!!` conversion (knowledge base contract 3.1) runs before this check, so a text with a ref counts its ref's characters.",
+    "A text is `text`, or `unit` repeated `times`."
+  ],
+  "cases": [
+    {
+      "name": "a short sentence is a memory",
+      "input": {
+        "text": "Prefers short answers."
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "an empty text is refused",
+      "input": {
+        "text": ""
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "a text of spaces is refused",
+      "input": {
+        "text": "   \t "
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "a line feed is refused",
+      "input": {
+        "text": "one\ntwo"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "a carriage return is refused",
+      "input": {
+        "text": "one\rtwo"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "a line separator is refused",
+      "input": {
+        "text": "one two"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "a paragraph separator is refused",
+      "input": {
+        "text": "one two"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "exactly 300 characters is a memory",
+      "input": {
+        "unit": "a",
+        "times": 300
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "301 characters is refused",
+      "input": {
+        "unit": "a",
+        "times": 301
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "300 emoji are 300 characters",
+      "input": {
+        "unit": "😀",
+        "times": 300
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "301 emoji are refused",
+      "input": {
+        "unit": "😀",
+        "times": 301
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "a tab inside a line is allowed",
+      "input": {
+        "text": "one\ttwo"
+      },
+      "expect": {
+        "ok": true
+      }
+    }
+  ]
+}

@@ -188,11 +188,11 @@ Every ticket from 001 to 105 is built and merged on the private integration bran
 | [109](issues/109-memory-load-cap-and-tidy-up.md) | Memory load cap and tidy-up | Memory | AFK | built on its own branch (`build/mem-109`) | 108 |
 | [110](issues/110-settings-memory-page.md) | Settings, Memory page | Memory | AFK | built on its own branch (`build/mem-110`) | 108 |
 | [111](issues/111-a-chat-with-memory-off.md) | A chat with memory off | Memory | AFK | built on its own branch (`build/mem-111`) | 106 |
-| [112](issues/112-team-memories-and-the-admin-switch.md) | Team memories and the admin switch | Memory | AFK | ready-for-agent | 108 |
-| [113](issues/113-to-review-list-for-team-memories.md) | To review list for team memories | Memory | AFK | ready-for-agent | 110, 112 |
-| [114](issues/114-teams-user-with-no-personal-vault.md) | Teams user with no personal vault | Memory | AFK | ready-for-agent | 112 |
+| [112](issues/112-team-memories-and-the-admin-switch.md) | Team memories and the admin switch | Memory | AFK | built on its own branch (`build/mem-112`) | 108 |
+| [113](issues/113-to-review-list-for-team-memories.md) | To review list for team memories | Memory | AFK | built on its own branch (`build/mem-113`) | 110, 112 |
+| [114](issues/114-teams-user-with-no-personal-vault.md) | Teams user with no personal vault | Memory | AFK | built on its own branch (`build/mem-114`) | 112 |
 | [115](issues/115-new-memories-on-home.md) | New memories on Home | Memory | AFK | built on its own branch (`build/mem-115`) | 106 |
-| [116](issues/116-phone-and-older-apps-check.md) | Phone and older apps check | Memory | HITL | ready-for-agent | 106 |
+| [116](issues/116-phone-and-older-apps-check.md) | Phone and older apps check | Memory | HITL | built on its own branch (`build/mem-116`); owner checks open | 106 |
 | [117](issues/117-final-memory-check.md) | Final memory check | Memory | HITL | ready-for-agent | 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116 |
 
 ## Owner design decisions, earliest first

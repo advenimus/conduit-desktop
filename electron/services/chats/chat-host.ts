@@ -2,7 +2,7 @@
 // Claude, its own Claude Code process); every event a chat emits is published with its chat id.
 
 import { randomUUID } from 'node:crypto';
-import { applyChatEvent, applyChatEvents, newTranscript, type ChatEvent, type ChatEventEnvelope, type ChatProvider, type ChatTranscript } from './chat-events.js';
+import { applyChatEvent, applyChatEvents, memoryOfferOf, newTranscript, type ChatEvent, type ChatEventEnvelope, type ChatProvider, type ChatTranscript } from './chat-events.js';
 import { contextLabel, withContext, type ChatContext } from './chat-context.js';
 import { keepsModel } from './chat-models.js';
 import { keepsEffort, type ChatEffort } from './chat-effort.js';
@@ -429,6 +429,12 @@ export class ChatHost {
   /** Memory is off for the chat: it was started with memory off, or "Use memory" is off on this computer. Nothing loads and every memory tool is refused. */
   isMemoryOff(chatId: string): boolean {
     return this.memoryOffChats.has(chatId) || this.options.memoryOn?.() === false;
+  }
+
+  /** The chat's card offering a personal vault for memories as its events show it; null when it never had one. */
+  memoryOffer(chatId: string): ReturnType<typeof memoryOfferOf> {
+    const transcript = this.transcripts.get(chatId);
+    return transcript ? memoryOfferOf(transcript) : null;
   }
 
   /** The provider a chat started on; it never changes. */

@@ -8,7 +8,12 @@ import { describe, expect, it } from 'vitest';
 import { isEmbeddedSecret, isHiddenConfig, isKbArticle } from '../../knowledge/kb-model.js';
 import { appendRevision, baselineRevision, hasUnseenAgentEdit } from '../../knowledge/kb-revisions.js';
 import { chooseMemoryText, mergeMemoryHistory, mergeMemoryMeta } from '../../sync/memory-auto-resolve.js';
-import { isMemoryEntry, type MemoryEditor, type MemoryRevision } from '../memory-model.js';
+import { applyChatEvent, newTranscript, type ChatEvent } from '../../chats/chat-events.js';
+import { decrypt, encrypt } from '../../vault/crypto.js';
+import { isMemoryEntry, memoryTextProblem, readMemory, readMemoryHistory, readSealedText, type MemoryEditor, type MemoryRevision } from '../memory-model.js';
+import { cutAtCap, isStale, rankMemories, type Rankable } from '../memory-rank.js';
+import { cipherOfKey, UNREADABLE_MESSAGE } from '../memory-seal.js';
+import type { MemoryUse } from '../memory-uses.js';
 
 const VECTORS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '__vectors__');
 
@@ -82,4 +87,76 @@ run('autoresolve.json', (c) => {
   }
   const { versions, reviewed_at } = c.input as { versions: unknown[][]; reviewed_at: string | null };
   return mergeMemoryHistory(versions, reviewed_at ?? undefined);
+});
+
+const crypto = { encrypt, decrypt };
+const keyOf = (hex: string) => Buffer.from(hex, 'hex');
+
+type OpenInput = { key: string; ring?: string[]; sealed: string };
+type SealInput = { key: string; text: string };
+type TeamRowInput = { key: string; config_encrypted: string };
+
+run('seal.json', (c) => {
+  if (c.fn === 'seal') {
+    const { key, text } = c.input as SealInput;
+    const cipher = cipherOfKey(keyOf(key), crypto);
+    const a = cipher.sealText(text);
+    const b = cipher.sealText(text);
+    return { bytes: Buffer.from(a, 'base64').length, opens: cipher.openText(a) === text, distinct: a !== b };
+  }
+  if (c.fn === 'teamRow') {
+    const { key, config_encrypted } = c.input as TeamRowInput;
+    const config = JSON.parse(decrypt(Buffer.from(config_encrypted, 'base64'), keyOf(key)).toString('utf-8')) as Record<string, unknown>;
+    const cipher = cipherOfKey(keyOf(key), crypto);
+    return {
+      text: cipher.openText(readSealedText(config)!),
+      history_texts: readMemoryHistory(config).map((r) => cipher.openText(r.text)),
+      hidden: isHiddenConfig(config) && readMemory(config) !== null,
+    };
+  }
+  const { key, ring, sealed } = c.input as OpenInput;
+  const cipher = cipherOfKey(keyOf(key), crypto, ring ? () => ring.map(keyOf) : undefined);
+  try {
+    return { text: cipher.openText(sealed) };
+  } catch (err) {
+    return { error: (err as Error).message === UNREADABLE_MESSAGE ? 'unreadable' : (err as Error).message };
+  }
+});
+
+type MemoryInput = Rankable & { repeat?: number };
+
+run('load.json', (c) => {
+  if (c.fn === 'stale') {
+    const { changed_at, use, now } = c.input as { changed_at: string; use: MemoryUse | null; now: string };
+    return isStale(changed_at, use, now);
+  }
+  const { cap, memories, uses } = c.input as { cap?: number; memories: MemoryInput[]; uses: Record<string, MemoryUse> };
+  const sized = memories.map((m) => ({ id: m.id, at: m.at, text: m.text.repeat(m.repeat ?? 1) }));
+  const { loaded, leftOut } = cutAtCap(rankMemories(sized, (id) => uses[id] ?? null), cap);
+  return { loaded: loaded.map((m) => m.id), leftOut };
+});
+
+run('text.json', (c) => {
+  const { text, unit, times } = c.input as { text?: string; unit?: string; times?: number };
+  return { ok: memoryTextProblem(text ?? (unit ?? '').repeat(times ?? 0)) === null };
+});
+
+describe('events.json', () => {
+  const { cases } = JSON.parse(fs.readFileSync(path.join(VECTORS, 'events.json'), 'utf-8')) as {
+    cases: { name: string; event: ChatEvent; desktop: { role?: string | null; undoes?: string } }[];
+  };
+  for (const c of cases) {
+    it(c.name, () => {
+      const noted = applyChatEvent(newTranscript('claude'), { type: 'memory_changed', id: 'n1', change: { action: 'saved', vault: { id: 'v', name: 'V' }, memory_id: 'm', text: 't', at: '2026-12-12T10:00:00.000Z' } });
+      const before = noted.messages.length;
+      const after = applyChatEvent(noted, c.event);
+      if (c.desktop.undoes) {
+        expect(after.messages).toHaveLength(before);
+        expect(after.messages.find((m) => m.role === 'memory' && m.note === c.desktop.undoes)).toMatchObject({ undone: true });
+      } else {
+        expect(after.messages).toHaveLength(before + 1);
+        expect(after.messages[before]?.role).toBe(c.desktop.role);
+      }
+    });
+  }
 });

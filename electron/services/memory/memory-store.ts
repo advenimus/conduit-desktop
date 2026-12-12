@@ -9,12 +9,13 @@ export type { MemoryChange };
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
-import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
+import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
-import { closedSources, homeOf, landingVault, mayWrite, MemoryError, sourcesOf, type MemoryPorts, type MemoryVaultRef } from './memory-reach.js';
+import { agentRefusal, closedSources, editorIn, homeOf, landingVault, MemoryError, sourcesOf, type MemoryPorts, type MemoryVaultRef } from './memory-reach.js';
 export { MemoryError };
-export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef } from './memory-reach.js';
+export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef, TeamMemoryAnswer } from './memory-reach.js';
 import { cutAtCap, isStale, rankMemories } from './memory-rank.js';
+import { keptTextOf, waitsForReview } from './memory-review.js';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { referencedSecretIds } from '../secrets/secret-refs.js';
 
@@ -31,7 +32,7 @@ export interface SavedMemory {
   id: string;
   vault: { id: string; name: string };
   about: MemoryAbout;
-  status: 'saved' | 'saved_to_home_instead';
+  status: 'saved' | 'waiting_for_review' | 'saved_to_home_instead';
   /** Why the memory is not where the agent asked, for the agent to tell the user. */
   message?: string;
   /** What the chat's note shows and Undo reverses; null when nothing changed. */
@@ -68,22 +69,24 @@ function savedMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryEditor)
   const replaced = input.replaces?.[0];
   if (replaced !== undefined) {
     const found = findMemory(ports, replaced);
-    if (!mayWrite(found.ref, editor)) return savedAtHome(ports, found.ref, memoryText, editor);
+    const refused = agentRefusal(ports, found.ref, editor);
+    if (refused) return savedAtHome(ports, found.ref, memoryText, editor, refused);
     return editMemory(ports, found, memoryText, input.about, editor);
   }
   const target = landingVault(ports, input);
-  if (!mayWrite(target, editor)) return savedAtHome(ports, target, memoryText, editor);
+  const refused = agentRefusal(ports, target, editor);
+  if (refused) return savedAtHome(ports, target, memoryText, editor, refused);
   return created(ports, target, memoryText, input.about, editor, 'saved');
 }
 
 /** A save meant for `team` kept in the memory home instead, about the user and naming the team vault (M4.2). */
-function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor): SavedMemory {
+function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor, why: string): SavedMemory {
   const home = homeOf(ports);
   const named = `About the team vault "${team.name}": ${memoryText}`;
   const problem = memoryTextProblem(named);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', `${problem} This memory goes to the vault "${home.name}" with the team vault's name before it.`);
   const saved = created(ports, home, named, 'you', editor, 'saved_to_home_instead');
-  const message = `The team vault "${team.name}" did not get this memory: agents can't save team memories there now. It was saved in "${home.name}" as a memory about the user. Tell the user the team did not get it.`;
+  const message = `The team vault "${team.name}" did not get this memory: ${why} It was saved in "${home.name}" as a memory about the user. Tell the user the team did not get it.`;
   return { ...saved, message };
 }
 
@@ -91,11 +94,12 @@ function created(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string,
   const stored = storedText(ports, target, memoryText);
   const at = ports.now();
   const id = uuidv4();
-  const config = newMemoryConfig(target.vault, { text: stored.text, about, editor, at, kept: keptOn(target, editor) });
+  const config = newMemoryConfig(target.vault, { text: stored.text, about, editor: editorIn(ports, target, editor), at, kept: keptOn(target, editor) });
   target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
   createPlannedSecrets(target.vault, id, stored.planned);
   const vault = labelOf(target);
-  return { id, vault, about, status, change: { action: 'saved', vault, memory_id: id, text: stored.text, at } };
+  const waiting = !keptOn(target, editor);
+  return { id, vault, about, status: waiting && status === 'saved' ? 'waiting_for_review' : status, change: { action: 'saved', vault, memory_id: id, text: stored.text, at, ...(waiting ? { waiting: true as const } : {}) } };
 }
 
 /** Personal memories, and memories a person writes, wait for no review (M4.5). */
@@ -109,19 +113,22 @@ export function editMemory(ports: MemoryPorts, found: FoundMemory, memoryText: s
   const stored = storedText(ports, ref, memoryText);
   const config = { ...entry.config, memory: { ...meta, about } };
   const at = ports.now();
-  const next = revisedMemoryConfig(ref.vault, config, { text: stored.text, editor, at, kept: keptOn(ref, editor) });
-  if (next === config && about === meta.about) return { id: entry.id, vault, about, status: 'saved', change: null };
+  const next = revisedMemoryConfig(ref.vault, config, { text: stored.text, editor: editorIn(ports, ref, editor), at, kept: keptOn(ref, editor) });
+  if (next === config && about === meta.about) return { id: entry.id, vault, about, status: waitsForReview(ref.kind, meta) ? 'waiting_for_review' : 'saved', change: null };
   createPlannedSecrets(ref.vault, entry.id, stored.planned);
   ref.vault.updateEntry(entry.id, { config: next });
   refreshOrphans(ref.vault, entry.id);
-  const change: EditedChange | null = next === config ? null : { action: 'edited', vault, memory_id: entry.id, text: stored.text, at, before };
-  return { id: entry.id, vault, about, status: 'saved', change };
+  const waiting = waitsForReview(ref.kind, readMemory(next)!);
+  const change: EditedChange | null = next === config ? null : { action: 'edited', vault, memory_id: entry.id, text: stored.text, at, before, ...(waiting ? { waiting: true as const } : {}) };
+  return { id: entry.id, vault, about, status: waiting ? 'waiting_for_review' : 'saved', change };
 }
 
 export interface LoadedMemory {
   id: string;
   text: string;
   about: MemoryAbout;
+  /** Team memories only: "Saved by Chris's agent, Dec 12". */
+  saved_by?: string;
 }
 
 export interface ChatMemories {
@@ -149,20 +156,37 @@ export function memoryEntriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { e
 interface Candidate extends LoadedMemory {
   ref: MemoryVaultRef;
   meta: MemoryMeta;
-  /** When the memory last changed. */
+  /** When the loaded text was written: the memory's last change, or the revision a person kept last. */
   at: string;
+  /** When the memory last changed. */
+  changedAt: string;
+  /** Waiting for review: the text as it stands now; `text` is then the last kept text. */
+  waiting?: { text: string };
 }
 
-/** The memories of one vault that open, and how many do not. */
-function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates: Candidate[]; unreadable: number } {
+/** The memories of one vault that open, and how many do not; `heldBack` waits for review with no kept text to load. */
+function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates: Candidate[]; heldBack: Candidate[]; unreadable: number } {
   const candidates: Candidate[] = [];
+  const heldBack: Candidate[] = [];
   let unreadable = 0;
   for (const { entry, meta } of memoryEntriesOf(ref, onlyAboutYou)) {
-    const text = openedOrNull(ref, entry);
-    if (text === null) unreadable++;
-    else candidates.push({ ref, meta, id: entry.id, text: forAgent(text), about: meta.about, at: meta.last_editor?.at ?? '' });
+    const opened = openedOrNull(ref, entry);
+    if (opened === null) {
+      unreadable++;
+      continue;
+    }
+    const current = forAgent(opened);
+    const changedAt = meta.last_editor?.at ?? '';
+    const base = { ref, meta, id: entry.id, about: meta.about, changedAt };
+    if (!waitsForReview(ref.kind, meta)) {
+      candidates.push({ ...base, text: current, at: changedAt, ...(ref.kind === 'team' ? { saved_by: savedByLabel(meta.last_editor, changedAt) } : {}) });
+      continue;
+    }
+    const kept = keptTextOf(ref, entry.config, meta);
+    if (kept === null) heldBack.push({ ...base, text: current, at: changedAt, waiting: { text: current } });
+    else candidates.push({ ...base, text: forAgent(kept.text), at: kept.at, waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
   }
-  return { candidates, unreadable };
+  return { candidates, heldBack, unreadable };
 }
 
 /** The memory's text, or null when no key of the vault's ring opens it. */
@@ -197,7 +221,7 @@ export function chatMemories(ports: MemoryPorts): ChatMemories {
   const { loaded, leftOut } = cutAtCap(rankMemories(read, ports.uses.of));
   out.leftOut = leftOut;
   for (const ref of readable) {
-    const memories = loaded.filter((c) => c.ref === ref).map(({ id, text, about }) => ({ id, text, about }));
+    const memories = loaded.filter((c) => c.ref === ref).map(({ id, text, about, saved_by }) => ({ id, text, about, ...(saved_by ? { saved_by } : {}) }));
     if (memories.length === 0) continue;
     out.vaults.push({ vault: { id: ref.id, name: ref.name }, memories });
     out.count += memories.length;
@@ -216,6 +240,8 @@ export interface ListedMemory {
   loaded: boolean;
   /** No use and no change for 180 days. */
   stale: boolean;
+  /** A team memory an agent wrote or changed that no person kept yet: `text` is as it stands, chats load the last kept text, or none for a new one. */
+  waiting_for_review: boolean;
 }
 
 export interface MemoryList {
@@ -231,23 +257,26 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
   const query = args.query?.trim().toLowerCase() ?? '';
   const out: MemoryList = { memories: [], skipped_vaults: closedSources(ports).map(({ id, name }) => ({ id, name, reason: 'locked' })), unreadable: 0 };
   const read: Candidate[] = [];
+  const heldBack: Candidate[] = [];
   for (const { ref, only } of sourcesOf(ports)) {
     if (!ref.usable) {
       out.skipped_vaults.push({ id: ref.id, name: ref.name, reason: 'locked' });
       continue;
     }
-    const { candidates, unreadable } = candidatesOf(ref, only);
-    out.unreadable += unreadable;
-    read.push(...candidates);
+    const found = candidatesOf(ref, only);
+    out.unreadable += found.unreadable;
+    read.push(...found.candidates);
+    heldBack.push(...found.heldBack);
   }
   const ranked = rankMemories(read, ports.uses.of);
   const loaded = new Set(cutAtCap(ranked).loaded.map((c) => c.id));
   const now = ports.now();
-  for (const c of ranked) {
-    if (query && !c.text.toLowerCase().includes(query)) continue;
+  for (const c of [...ranked, ...rankMemories(heldBack, ports.uses.of)]) {
+    const shown = c.waiting?.text ?? c.text;
+    if (query && !shown.toLowerCase().includes(query)) continue;
     out.memories.push({
-      id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: c.text, saved_by: c.meta.author, at: c.at,
-      loaded: loaded.has(c.id), stale: isStale(c.at, ports.uses.of(c.id), now),
+      id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: shown, saved_by: c.meta.author, at: c.changedAt,
+      loaded: loaded.has(c.id), stale: isStale(c.changedAt, ports.uses.of(c.id), now), waiting_for_review: c.waiting !== undefined,
     });
   }
   if (query) ports.uses.record(out.memories.map((m) => m.id), now);
@@ -280,8 +309,12 @@ export function findMemory(ports: MemoryPorts, id: string): FoundMemory {
   throw new MemoryError('NOT_FOUND', `No memory with id ${id} in the vaults this chat can reach. memory_list lists them.`);
 }
 
-export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }): ForgottenChange[] {
+export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }, editor: MemoryEditor): ForgottenChange[] {
   const found = args.ids.map((id) => findMemory(ports, id));
+  for (const { ref } of found) {
+    const refused = agentRefusal(ports, ref, editor);
+    if (refused) throw new MemoryError('TEAM_MEMORY_READ_ONLY', `Agents can't change the team memories in "${ref.name}": ${refused} Nothing was forgotten. Tell the user.`);
+  }
   const changes = found.map(({ ref, entry, meta }): ForgottenChange => {
     const text = openMemoryText(ref.vault, entry.config);
     ref.vault.deleteEntry(entry.id);

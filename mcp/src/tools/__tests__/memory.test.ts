@@ -30,6 +30,8 @@ describe('memory tools', () => {
       /Undo/,
     ]) expect([rule.source, rule.test(save)]).toEqual([rule.source, true]);
     expect(buildToolRegistry().get('memory_forget')!.definition.description).toMatch(/Undo/);
+    // An agent that may not save team memories there may not forget them either (M4.6).
+    expect(buildToolRegistry().get('memory_forget')!.definition.description).toMatch(/team memor.*refused.*tell the user/i);
     expect(buildToolRegistry().get('memory_list')!.definition.description).toMatch(/memories this chat may load/);
   });
 

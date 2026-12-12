@@ -41,8 +41,11 @@ import { registerChatHandlers } from './chats.js';
 import { registerMemoryHomeHandlers } from './memory-home.js';
 import { registerMemorySettingsHandlers } from './memory-settings.js';
 import { registerMemoryNoteHandlers } from './memory-notes.js';
+import { registerMemoryOfferHandlers } from './memory-offer.js';
+import { appMemoryOfferDeps } from '../ipc-server/handlers/memory.js';
 import { appSavedChats } from '../services/chats/app-saved-chats.js';
 import { appMemoryPorts } from '../services/memory/app-memory.js';
+import { appTeamMemory } from './team-memory-reader.js';
 import { settingsMemoryHome, settingsUseMemory } from '../services/memory/app-memory-home.js';
 import { appMemoryUses } from '../services/memory/app-memory-uses.js';
 import { vaultRolesOf } from '../services/memory/memory-roles.js';
@@ -150,12 +153,14 @@ export function registerIpcHandlers(): void {
   registerMemoryNoteHandlers(() => ({
     saved: appSavedChats(),
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
-    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()),
+    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()),
+    roles: () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null),
     note: (chatId, event) => state.chatHost.note(chatId, event),
   }));
-  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()) }));
+  registerMemoryOfferHandlers(() => appMemoryOfferDeps(state));
+  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()) }));
   registerMemorySettingsHandlers(() => ({
-    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()),
+    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()),
     openVaults: state.openVaults,
     roles: () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null),
     useMemory: { get: settingsUseMemory, set: (on) => writeSettings({ ...readSettings(), use_memory: on }) },

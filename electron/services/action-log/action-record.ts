@@ -120,7 +120,8 @@ function resultOf(outcome: ActionFacts['outcome']): { result: ActionResult; erro
   return { result: REFUSED_CODES.has(code) ? 'refused' : 'failed', error_code: code };
 }
 
-function approvalOf(approvals: readonly NotedApproval[], result: ActionResult): RecordedApproval {
+/** What let a request through, as its record names it. */
+export function recordedApproval(approvals: readonly NotedApproval[], result: ActionResult): RecordedApproval {
   const last = approvals.at(-1);
   if (last === undefined) return result === 'refused' ? 'not_asked' : 'none_needed';
   if (last.kind === 'mode') return `mode_${last.mode}`;
@@ -145,7 +146,7 @@ export function buildActionRecord(facts: ActionFacts): ActionRecord {
     summary: facts.summary,
     result,
     error_code,
-    approval: approvalOf(facts.approvals, result),
+    approval: recordedApproval(facts.approvals, result),
   };
 }
 

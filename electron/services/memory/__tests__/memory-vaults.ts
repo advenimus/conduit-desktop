@@ -9,6 +9,7 @@ import { MEMORY_NAME, type MemoryEditor } from '../memory-model.js';
 import { newMemoryConfig } from '../memory-seal.js';
 import { inMemoryUses, type MemoryUses } from '../memory-uses.js';
 import type { MemoryHome, MemoryPorts, MemoryVaultRef } from '../memory-store.js';
+import type { TeamMemoryAnswer } from '../memory-reach.js';
 
 export interface TestVault {
   readonly id: string;
@@ -69,6 +70,10 @@ export interface PortsOptions {
   home?: TestVault | { closed: string; id?: string } | null;
   /** Vaults the chat chose that are not open. */
   unopened?: readonly { id: string; name: string }[];
+  /** Whether this account's agents may save in each team vault, by vault id; 'unknown' (not read yet) by default. */
+  team?: Readonly<Record<string, TeamMemoryAnswer>>;
+  /** The account's name; none by default. */
+  person?: string | null;
   /** The uses kept for the chat; empty by default. */
   uses?: MemoryUses;
 }
@@ -88,6 +93,8 @@ export function portsOf(
     },
     unopened: () => options.unopened ?? [],
     openVaults: () => vaults.map(refOf),
+    teamMemory: (vaultId) => options.team?.[vaultId] ?? 'unknown',
+    person: () => options.person ?? null,
     uses,
     now: () => clock.now,
   };
@@ -105,10 +112,7 @@ export function tickingClock(start = '2026-12-12T10:00:00.000Z'): { now: string;
   return clock;
 }
 
-/**
- * A team memory an agent wrote, as it reaches this device from a team member whose agent may save
- * there; until the team switch is read (ticket 112), this device's own agents save team memories home.
- */
+/** A team memory an agent wrote, as it reaches this device from another team member. */
 export function agentTeamMemory(v: TestVault, text: string, editor: MemoryEditor, at: string): string {
   const id = crypto.randomUUID();
   v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: newMemoryConfig(v.vault, { text, about: 'vault', editor, at, kept: false }) });
