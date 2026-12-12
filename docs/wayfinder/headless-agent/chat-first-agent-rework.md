@@ -1144,7 +1144,7 @@ Why each part:
 - **Apps from before the knowledge base** (desktop 0.18.0, iOS 1.1.0) show a memory as an empty document named "Memory", as they show articles (KB contract section 10).
 - **A contract for both apps.** The record, the sealing, the hide rule, the conflict rule, the load order and cap, and the review rules go in a memory contract document beside the knowledge base contract, with test vectors both apps run, in the same way. It says how the phone will open memory text later: with the key it already uses to open passwords in that vault.
 
-Deleting a memory deletes its entry. Undo of a forget makes a new entry with the same text and metadata (author, last editor and time, `reviewed_at`); its history starts again with that one revision, since a note never holds sealed values.
+Deleting a memory deletes its entry. Undo of a forget makes a new entry with the same text and metadata (author, last editor and time, `reviewed_at`); its history starts again with one revision dated as the old last change, since a note holds only plain metadata and the masked text, never a sealed value.
 
 ### M4.2 Where a memory lands
 
