@@ -51,7 +51,7 @@ const ITEM = cx(
 );
 
 function Check({ on }: { on: boolean }) {
-  return <span className="flex w-4 shrink-0 justify-center text-accent">{on && <IconSlot icon="check" size={14} />}</span>;
+  return <span className="flex w-4 shrink-0 justify-center text-accent">{on && <IconSlot icon="check" size={12} />}</span>;
 }
 
 function ModelItem({ group, row, compact = false, onPick, onHover }: { group: ModelGroup; row: ModelRow; compact?: boolean; onPick: () => void; onHover?: () => void }) {
