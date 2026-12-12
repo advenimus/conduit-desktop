@@ -225,6 +225,12 @@ export default function ChatView() {
           void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", err instanceof Error ? err.message : String(err)))
       : undefined;
 
+  const keepMemory =
+    chatId !== null
+      ? (note: string) =>
+          void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", err instanceof Error ? err.message : String(err)))
+      : undefined;
+
   return (
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
@@ -258,7 +264,7 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} />
+          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}

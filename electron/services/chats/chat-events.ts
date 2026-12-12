@@ -103,7 +103,9 @@ export type ChatEvent =
   /** The agent saved, edited or forgot a memory; `id` names the note its Undo refers to. */
   | { type: 'memory_changed'; id: string; change: MemoryChange }
   /** The user undid the note `id`. */
-  | { type: 'memory_undone'; id: string };
+  | { type: 'memory_undone'; id: string }
+  /** The user kept the team memory the note `id` saved or changed, which was waiting for review. */
+  | { type: 'memory_kept'; id: string };
 
 /** The vault a chat paused for: enough to name it and to unlock it again from the chat. */
 export interface PausedVault {
@@ -161,7 +163,7 @@ export type ChatMessage =
   /** The line above the first message about the memories the chat got. */
   | { role: 'memories'; id: string; count: number; locked: number; unreadable: number; leftOut?: number; failed?: true }
   /** "Memory saved" or "Memory forgotten", with Undo; `note` is the memory_changed event's id. */
-  | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean }
+  | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean; kept?: true }
   /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
   | { role: 'part'; id: string; how: 'rewound' | 'switched_back'; at: number; hidden: ChatMessage[] };
 
@@ -322,15 +324,17 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
     case 'memory_changed':
       return withMessage(t, { role: 'memory', note: event.id, change: event.change, undone: false });
     case 'memory_undone':
-      return markUndone(t, event.id);
+      return markNote(t, event.id, { undone: true });
+    case 'memory_kept':
+      return markNote(t, event.id, { kept: true });
   }
 }
 
-/** The memory note `note` shown as undone, wherever it is, hidden parts included. */
-function markUndone(t: ChatTranscript, note: string): ChatTranscript {
+/** The memory note `note` shown as undone or kept, wherever it is, hidden parts included. */
+function markNote(t: ChatTranscript, note: string, mark: { undone: true } | { kept: true }): ChatTranscript {
   const change = (m: ChatMessage): ChatMessage => {
     if (m.role === 'part') return { ...m, hidden: m.hidden.map(change) };
-    return m.role === 'memory' && m.note === note ? { ...m, undone: true } : m;
+    return m.role === 'memory' && m.note === note ? { ...m, ...mark } : m;
   };
   return { ...t, messages: t.messages.map(change) };
 }

@@ -72,6 +72,36 @@ describe("memory in a chat", () => {
     expect(transcript().querySelector("[data-cv-chat-memory='saved']")!.textContent).toContain("Undone");
   });
 
+  it('says a team memory is waiting for review, with Keep and Undo, and keeps it', async () => {
+    await startChat();
+    emit({ type: "user_message", text: "remember that" });
+    emit({ type: "memory_changed", id: "note-5", change: { action: "saved", vault: { id: "t1", name: "Acme Ops" }, memory_id: "m5", text: "Restart servers after 6 pm", at: "2026-12-12T10:00:00.000Z", waiting: true } });
+    const note = transcript().querySelector("[data-cv-chat-memory='saved']")!;
+    expect(note.textContent).toContain("Waiting for review");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_keep_note", { chatId: "chat-1", noteId: "note-5" }));
+    emit({ type: "memory_kept", id: "note-5" });
+
+    expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
+    expect(note.textContent).not.toContain("Waiting for review");
+    expect(note.textContent).toContain("Kept");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
+  it("offers no Keep on a note that does not wait, and none once it is undone", async () => {
+    await startChat();
+    emit({ type: "user_message", text: "remember that" });
+    emit({ type: "memory_changed", id: "note-6", change: { action: "saved", vault: VAULT, memory_id: "m6", text: "I like short answers", at: "2026-12-12T10:00:00.000Z" } });
+    emit({ type: "memory_changed", id: "note-7", change: { action: "edited", vault: { id: "t1", name: "Acme Ops" }, memory_id: "m7", text: "After 8 pm", before: "After 6 pm", at: "2026-12-12T10:00:00.000Z", waiting: true } });
+    expect(screen.getAllByRole("button", { name: "Keep" })).toHaveLength(1);
+
+    emit({ type: "memory_undone", id: "note-7" });
+    expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
+    expect(transcript().querySelector("[data-cv-chat-memory='edited']")!.textContent).not.toContain("Waiting for review");
+  });
+
   it('shows a "Memory forgotten" note with the text, the vault and Undo', async () => {
     await startChat("forget that");
     emit({ type: "user_message", text: "forget that" });

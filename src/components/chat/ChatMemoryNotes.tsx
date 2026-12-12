@@ -1,4 +1,4 @@
-import { Button, IconSlot, cx } from "../ui";
+import { Badge, Button, IconSlot, cx } from "../ui";
 import type { ChatMessage } from "../../lib/chatEvents";
 import { memoriesLoadedLines, type TidiedChange } from "../../lib/memory";
 
@@ -32,10 +32,40 @@ function UndoSlot({ message, onUndo }: { message: MemoryMessage; onUndo?: (note:
   );
 }
 
-/** "Memory saved" (or changed, or forgotten, or "Memories tidied") with the memory's text, its vault and Undo. */
-export function MemoryNote({ message, onUndo }: { message: MemoryMessage; onUndo?: (note: string) => void }) {
+/** A team memory an agent saved or changed waits for a person: Keep sets it free for the whole team (spec M4.5). */
+function reviewOf(message: MemoryMessage): "waiting" | "kept" | null {
+  const { change } = message;
+  if (change.action !== "saved" && change.action !== "edited") return null;
+  if (!change.waiting || message.undone) return null;
+  return message.kept ? "kept" : "waiting";
+}
+
+function ReviewState({ review, note, onKeep }: { review: "waiting" | "kept" | null; note: string; onKeep?: (note: string) => void }) {
+  if (review === null) return null;
+  if (review === "kept") return <span className="shrink-0 text-ink-faint">Kept</span>;
+  return (
+    <>
+      <Badge tone="warning">Waiting for review</Badge>
+      {onKeep && (
+        <Button size="sm" variant="ghost" icon="check" onClick={() => onKeep(note)}>
+          Keep
+        </Button>
+      )}
+    </>
+  );
+}
+
+interface MemoryNoteProps {
+  message: MemoryMessage;
+  onUndo?: (note: string) => void;
+  onKeep?: (note: string) => void;
+}
+
+/** "Memory saved" (or changed, or forgotten, or "Memories tidied") with the memory's text, its vault, Keep when it waits for review, and Undo. */
+export function MemoryNote({ message, onUndo, onKeep }: MemoryNoteProps) {
   const { change, undone } = message;
   if (change.action === "tidied") return <TidiedNote message={message} change={change} onUndo={onUndo} />;
+  const review = reviewOf(message);
   return (
     <div data-cv-chat-memory={change.action} className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-label">
       <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-faint" />
@@ -45,6 +75,7 @@ export function MemoryNote({ message, onUndo }: { message: MemoryMessage; onUndo
         </span>
         <span className={cx("break-words text-ink", (undone || change.action === "forgotten") && "line-through text-ink-muted")}>{change.text}</span>
       </div>
+      <ReviewState review={review} note={message.note} onKeep={onKeep} />
       <UndoSlot message={message} onUndo={onUndo} />
     </div>
   );

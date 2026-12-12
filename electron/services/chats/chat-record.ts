@@ -49,6 +49,7 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   // A memory's text and vault, kept so Undo works after a restart; the saved chat is sealed.
   memory_changed: true,
   memory_undone: true,
+  memory_kept: true,
 };
 
 /** Longer than any provider's conversation id. */

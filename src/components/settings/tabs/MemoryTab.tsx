@@ -8,6 +8,7 @@ import { panelVaults } from "../../vault-panel/panel-vaults";
 import { unlockSection } from "../../vault-panel/useVaultSections";
 import { HINT } from "../settings-styles";
 import MemoryHomePicker from "../memory/MemoryHomePicker";
+import MemoryReviewList from "../memory/MemoryReviewList";
 import MemoryVaultGroup, { LockedMemoryGroup } from "../memory/MemoryVaultGroup";
 
 const OFF_NOTE = "Memory is off on this computer. No chat loads or saves memories. The ones you have are kept.";
@@ -44,6 +45,7 @@ export default function MemoryTab() {
           {OFF_NOTE}
         </Callout>
       )}
+      {overview && <MemoryReviewList vaults={overview.vaults} api={memory} />}
       <SectionHeader title="Memories" className="mt-6" />
       {memory.failed && overview === null && <Callout tone="danger">Memories could not be read. Close Settings and open it again.</Callout>}
       {!memory.failed && overview === null && <Spinner />}

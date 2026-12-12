@@ -152,6 +152,7 @@ export function registerIpcHandlers(): void {
     saved: appSavedChats(),
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
     ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()),
+    roles: () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null),
     note: (chatId, event) => state.chatHost.note(chatId, event),
   }));
   registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()) }));

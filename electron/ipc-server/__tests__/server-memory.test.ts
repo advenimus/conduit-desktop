@@ -151,7 +151,10 @@ describe("a Conduit chat's memory requests", () => {
     await call('MemorySave', { text: 'I like short answers', about: 'you' });
     await call('MemoryForget', { ids: [saved.id] });
 
-    expect(saved).toMatchObject({ vault: { id: 'tv-acme', name: 'Acme Ops' }, status: 'saved' });
+    expect(saved).toMatchObject({ vault: { id: 'tv-acme', name: 'Acme Ops' }, status: 'waiting_for_review' });
+    expect(state.notes[0].event).toMatchObject({ type: 'memory_changed', change: { action: 'saved', memory_id: saved.id, waiting: true } });
+    expect(state.notes[1].event).toMatchObject({ type: 'memory_changed', change: { action: 'saved', text: 'I like short answers' } });
+    expect((state.notes[1].event as { change: Record<string, unknown> }).change).not.toHaveProperty('waiting');
     const agentChange = { via: 'agent', agent: 'Claude', agent_self_declared: false, approval: 'once' };
     expect(state.audits).toEqual([
       { teamId: 't1', teamVaultId: 'tv-acme', action: 'entry_create', targetType: 'entry', targetId: saved.id, targetName: 'Memory', details: { ...agentChange, tool: 'memory_save' } },

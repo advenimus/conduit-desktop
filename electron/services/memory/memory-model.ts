@@ -97,8 +97,9 @@ export function savedByLabel(editor: MemoryEditor, at: string): string {
   return Number.isNaN(when.getTime()) ? `Saved by ${who}` : `Saved by ${who}, ${SHORT_DATE.format(when)}`;
 }
 
-export type SavedChange = { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string };
-export type EditedChange = { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string };
+/** `waiting`: a team memory an agent saved or changed, which waits for a person to keep it (M4.5). */
+export type SavedChange = { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; waiting?: true };
+export type EditedChange = { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string; waiting?: true };
 export type ForgottenChange = { action: 'forgotten'; vault: { id: string; name: string }; memory_id: string; text: string; about: MemoryAbout; author: MemoryEditor };
 
 /** Repeats merged into one memory: it keeps the first id's place and the others are forgotten. */
