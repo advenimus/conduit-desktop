@@ -121,7 +121,7 @@ Do these in order. Nothing here touches the public repo.
 ### 7. Deploy the production backend
 
 - Needs: 5, 6, and a copy of the desktop repo at the final commit. Runs with: 9 and 10.
-- This is the "production server redeploy". It brings: the phone pairing and push tables (`pairings`, `pairing_push`), the push and lookup-pass functions, the team Agent trust switch, the scheduled chat plan check, and the new rule that refuses a team entry linked to a credential in another vault.
+- This is the "production server redeploy". It brings: the phone pairing and push tables (`pairings`, `pairing_push`), the push and lookup-pass functions, the team Agent trust switch, the team "Agents can save team memories" switch (`teams.agent_memory_allowed`, `set_team_agent_memory` and its two audit actions, ticket 112), the scheduled chat plan check, and the new rule that refuses a team entry linked to a credential in another vault.
 - Do: in one terminal, set the deploy values and the function variables, then run the deploy. Use no `--seed`.
   ```
   APPWRITE_ENDPOINT=<production endpoint>   APPWRITE_PROJECT_ID=<production project id>   APPWRITE_API_KEY=<API key>
@@ -132,7 +132,7 @@ Do these in order. Nothing here touches the public repo.
   ```
   A variable you leave out stays as the server has it. The other function variables (service secret, Resend keys) are already set; do not change them.
 - Ask the lead to confirm the commit first. `docs/APPWRITE.md` says production deploys need your explicit yes, and it never drops or renames anything.
-- Works when: the script ends with no error; the console shows a new `api` function deployment; the `pairings` and `pairing_push` tables exist; the push variables show in the function settings (secret ones hidden).
+- Works when: the script ends with no error; the console shows a new `api` function deployment; the `pairings` and `pairing_push` tables exist; the push variables show in the function settings (secret ones hidden); `teams` has the `agent_memory_allowed` column. Deploy this before the desktop release: the desktop reads that column with agent trust, and a server without it fails that read, so team agent trust and team memory saves stay off until it is there.
 - Source: [docs/APPWRITE.md](../../../APPWRITE.md) "Deploy" and "Secrets"; `issues/097-push-with-press-and-hold.md` "Production setup" item 1.
 
 ### 8. Check the production server

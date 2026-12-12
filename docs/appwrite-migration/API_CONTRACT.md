@@ -107,6 +107,7 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `upsert_vault_entry_versioned` | the 23 `p_*` entry fields, plus `p_credential_id` (optional: left out, the entry keeps its linked credential) | `[{ success, current_version }]` |
 | `get_team_members_with_email` | `p_team_id` | rows with `user_email`, `user_display_name` |
 | `set_team_agent_trust` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_trust_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_trust_allowed` or `agent_trust_blocked` to `vault_audit_log` |
+| `set_team_agent_memory` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_memory_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_memory_allowed` or `agent_memory_blocked` to `vault_audit_log`; setting the value it has writes nothing |
 | `relay_access` | none | `{ pairing_allowed, links: [{ id, host_id }] }`: the caller's plan gate for pairing and the links the relay may route (active, or pending and not expired). Used by the relay service |
 | `pairing_allowed` | none | `{ allowed }`: whether the caller's plan includes pairing (the rule `relay_access` uses). Asked by the desktop before it serves its paired phones |
 | `pairing_start` | `p_host_id` (UUID), `p_host_name` | `{ id, host_id, expires_at, server_now }`: a pending pairing for the caller on that host, lapsing 5 minutes from the server's clock; ends the host's earlier pending pairing. `42501` without pairing in the plan, `22023` for a bad id or name. See `docs/PAIRING.md` |
