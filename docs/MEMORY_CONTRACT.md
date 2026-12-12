@@ -195,6 +195,9 @@ raises no error. The phone shows no memory screens yet, so it skips all three.
   do not change it.
 - **Desktop 0.18.0 and iOS 1.1.0** predate the knowledge base: they show a memory as an empty
   document named "Memory", as they show articles (KB contract section 10). They never open its text.
+- A master password change in an app that knows nothing of memory (any app before this one) starts a
+  new key epoch and leaves memory text sealed under the old key. Apps with memory open it through
+  the key ring (section 3) and seal it again only when a person next changes that memory.
 - No app before memory writes `memory`, `memory_text` or `memory_history`, so an older app cannot
   corrupt one. An app that edits an entry rewrites its whole `config`: it must keep every key it does
   not know.

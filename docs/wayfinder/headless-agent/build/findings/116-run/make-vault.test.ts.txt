@@ -1,0 +1,36 @@
+// Scratch used to make the test vault (rename to electron/services/memory/__tests__/zz-make.test.ts, run with
+// M116_OUT=<dir> M116_PASSWORD=<a throwaway password> npx vitest run <file>, then delete it). Not part of the suite.
+// @vitest-environment node
+import fs from 'node:fs';
+import path from 'node:path';
+import { it } from 'vitest';
+import { ConduitVault } from '../../vault/vault.js';
+import { saveMemory } from '../memory-store.js';
+import { portsOf, tickingClock } from './memory-vaults.js';
+
+const OUT = process.env.M116_OUT;
+const PASSWORD = process.env.M116_PASSWORD ?? '';
+
+it.runIf(OUT && PASSWORD)('makes the vault', () => {
+  const file = path.join(OUT!, 'Alpha.conduit');
+  fs.mkdirSync(OUT!, { recursive: true });
+  const vault = new ConduitVault(file);
+  vault.initialize(PASSWORD);
+  const folder = vault.createFolder({ name: 'Servers' });
+  const ssh = vault.createEntry({ name: 'web-01', entry_type: 'ssh', host: '10.0.0.5', port: 22, username: 'ops', folder_id: folder.id, tags: ['prod'] });
+  vault.updateEntry(ssh.id, { is_favorite: true });
+  vault.createEntry({ name: 'Wiki', entry_type: 'web', host: 'https://wiki.example.test', folder_id: null });
+  vault.createEntry({ name: 'Root login', entry_type: 'credential', username: 'root', password: 'not-a-real-secret-m116' });
+  vault.createEntry({ name: 'Runbook', entry_type: 'document', notes: 'Restart nginx first.', config: { content: 'Restart nginx first.' } });
+  const clock = tickingClock('2026-12-12T09:00:00.000Z');
+  const ports = portsOf([{ id: 'alpha', name: 'Alpha', kind: 'personal', vault, file, locked: false }], clock);
+  const agent = { kind: 'agent' as const, name: 'Claude' };
+  saveMemory(ports, { text: 'MEMXQ one: Chris prefers short answers.', about: 'you' }, agent);
+  clock.tick();
+  const second = saveMemory(ports, { text: 'MEMXQ two: deploys happen on Fridays.', about: 'vault' }, agent);
+  clock.tick();
+  saveMemory(ports, { text: 'MEMXQ three: the wiki is the source of truth.', about: 'vault' }, agent);
+  clock.tick();
+  saveMemory(ports, { text: 'MEMXQ two: deploys happen on Thursdays now.', about: 'vault', replaces: [second.id] }, agent);
+  vault.lock();
+});
