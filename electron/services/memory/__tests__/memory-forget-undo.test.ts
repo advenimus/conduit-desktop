@@ -40,6 +40,8 @@ describe('Undo of a forget', () => {
     const [entry] = lab.vault.listEntries();
     expect(entry).toMatchObject({ name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [] });
     expect(readMemory(entry.config)).toEqual(before);
+    expect('reviewed_at' in forgotten).toBe(false);
+    expect('reviewed_at' in readMemory(entry.config)!).toBe(false);
     expect(readMemoryHistory(entry.config).map((r) => [r.at, r.author])).toEqual([[savedAt, claude]]);
     expect(listMemories(ports, {}).memories).toMatchObject([{ text: 'Deploys on Fridays', waiting_for_review: true }]);
   });
@@ -62,16 +64,19 @@ describe('Undo of a forget', () => {
     expect(listMemories(ports, {}).memories).toMatchObject([{ waiting_for_review: false }]);
   });
 
-  it('works from a note saved before notes held the last change', () => {
-    const home = makeVault('Personal');
-    const ports = portsOf([home]);
-    const saved = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
-    const [forgotten] = forgetMemories(ports, { ids: [saved.id] }, claude);
+  it('works from a note saved before notes held the last change: kept, by its author, now', () => {
+    const lab = makeVault('Lab', 'team');
+    const clock = tickingClock();
+    const ports = portsOf([lab], clock, { team: { [lab.id]: 'allowed' }, home: null });
+    const id = agentTeamMemory(lab, 'Deploys on Fridays', claude, clock.now);
+    const [forgotten] = forgetMemories(ports, { ids: [id] }, claude);
     const { last_editor: _gone, reviewed_at: _too, ...older } = forgotten;
+    clock.tick();
 
     undoMemoryChange(ports, anyRole, older);
 
-    expect(listMemories(ports, {}).memories.map((m) => m.text)).toEqual(['I like short answers']);
+    expect(readMemory(lab.vault.listEntries()[0].config)).toEqual({ v: 1, about: 'vault', author: claude, last_editor: { ...claude, at: clock.now }, reviewed_at: clock.now });
+    expect(listMemories(ports, {}).memories).toMatchObject([{ text: 'Deploys on Fridays', waiting_for_review: false }]);
   });
 
   it('refuses a memory whose text held a plaintext secret, which the note does not keep', () => {
@@ -84,7 +89,7 @@ describe('Undo of a forget', () => {
 
     const problem = refused(() => undoMemoryChange(ports, anyRole, forgotten));
 
-    expect(problem.code).toBe('SECRET_GONE');
+    expect(problem).toMatchObject({ code: 'SECRET_GONE', message: expect.stringContaining('a secret in plain text') });
     expect(home.vault.listEntries()).toEqual([]);
   });
 });

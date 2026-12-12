@@ -15,6 +15,7 @@ import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVa
 export { MemoryError };
 export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef, TeamMemoryAnswer, VaultRoles } from './memory-reach.js';
 import { cutAtCap, isStale, rankMemories } from './memory-rank.js';
+import { logSkipped } from './memory-log.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { referencedSecretIds } from '../secrets/secret-refs.js';
@@ -232,7 +233,7 @@ export function chatMemories(ports: MemoryPorts): ChatMemories {
       read.push(...candidates);
       readable.push(ref);
     } catch (err) {
-      console.warn('[memory] could not read the memories of a vault', { name: err instanceof Error ? err.name : 'Error' });
+      logSkipped('could not read the memories of a vault', err);
       out.unreadVaults++;
     }
   }
@@ -402,7 +403,7 @@ function planUndo(ports: MemoryPorts, roles: VaultRoles, change: MemoryChange): 
 function restoredConfig(cipher: MemoryVaultRef['vault'], change: ForgottenChange, now: string): Record<string, unknown> {
   const { at, ...editor } = change.last_editor ?? { ...change.author, at: now };
   const config = newMemoryConfig(cipher, { text: change.text, about: change.about, editor, at, kept: change.last_editor === undefined });
-  const reviewed = change.last_editor !== undefined && change.reviewed_at !== undefined ? { reviewed_at: change.reviewed_at } : {};
+  const reviewed = change.reviewed_at !== undefined ? { reviewed_at: change.reviewed_at } : {};
   return { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: change.author, ...reviewed } };
 }
 

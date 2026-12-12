@@ -536,7 +536,12 @@ describe("a Conduit chat's memory requests, in detail", () => {
       await call('MemoryTidy', { forget: [saved.id, {}] }),
     ].map(payloadOf);
 
-    for (const refused of refusals) expect(refused).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/is a list of memory ids/) });
+    expect(refusals.map((r) => [r.code, r.message])).toEqual([
+      ['INVALID_ARGUMENT', 'ids is a list of memory ids.'],
+      ['INVALID_ARGUMENT', 'ids is a list of memory ids.'],
+      ['INVALID_ARGUMENT', 'replaces is a list of memory ids.'],
+      ['INVALID_ARGUMENT', 'forget is a list of memory ids.'],
+    ]);
     expect((payloadOf(await call('MemoryList', {})).memories as { text: string }[]).map((m) => m.text)).toEqual(['I use zsh']);
   });
 

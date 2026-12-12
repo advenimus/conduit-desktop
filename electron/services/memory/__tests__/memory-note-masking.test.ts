@@ -52,6 +52,20 @@ describe('memory notes are masked', () => {
     expect(opened(home, id)).toBe(OLD_TEXT);
   });
 
+  it('refuses Undo of an edit whose earlier text left the history, and changes nothing', () => {
+    const home = makeVault('Personal');
+    const clock = tickingClock();
+    const ports = portsOf([home], clock);
+    const saved = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
+    clock.tick();
+    const { change } = saveMemory(ports, { text: 'I use fish', about: 'you', replaces: [saved.id] }, claude);
+    const config = home.vault.getEntryMeta(saved.id).config;
+    home.vault.updateEntry(saved.id, { config: { ...config, memory_history: (config.memory_history as unknown[]).slice(-1) } });
+
+    expect(() => undoMemoryChange(ports, anyRole, change!)).toThrowError(expect.objectContaining({ code: 'NO_EARLIER_TEXT', message: expect.stringContaining('no longer in its history') }));
+    expect(opened(home, saved.id)).toBe('I use fish');
+  });
+
   it('a tidy note masks its dropped and merged parts', () => {
     const home = makeVault('Personal');
     const ports = portsOf([home]);

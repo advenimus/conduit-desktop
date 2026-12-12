@@ -103,8 +103,7 @@ describe('what is listed and loaded', () => {
 
     expect(loaded).toMatchObject({ count: 1, locked: 0, unreadVaults: 1 });
     expect(loaded.vaults.map((v) => v.vault.name)).toEqual(['Personal']);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('/secret/path');
+    expect(warn.mock.calls).toEqual([['[memory] could not read the memories of a vault', { name: 'Error' }]]);
     warn.mockRestore();
   });
 });

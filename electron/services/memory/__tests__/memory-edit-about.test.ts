@@ -31,8 +31,10 @@ describe('an edit keeps what a memory is about', () => {
 
     const problem = refused(() => saveMemory(ports, { text: 'Deploys on Thursdays', about: 'you', replaces: [saved.id] }, claude));
 
-    expect(problem.code).toBe('INVALID_ARGUMENT');
-    expect(problem.message).toContain('forget');
+    expect(problem).toMatchObject({
+      code: 'INVALID_ARGUMENT',
+      message: 'This memory is about its vault, and an edit keeps that. To change what it is about, forget it with memory_forget and save a new memory.',
+    });
     expect(shown(ports)).toEqual([{ text: 'Deploys on Fridays', about: 'vault' }]);
   });
 
@@ -50,7 +52,7 @@ describe('an edit keeps what a memory is about', () => {
     const ports = portsOf([home]);
     const saved = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
 
-    expect(refused(() => saveMemory(ports, { text: 'I use fish', about: 'vault', replaces: [saved.id] }, claude)).code).toBe('INVALID_ARGUMENT');
+    expect(refused(() => saveMemory(ports, { text: 'I use fish', about: 'vault', replaces: [saved.id] }, claude)).message).toMatch(/^This memory is about the user, and an edit keeps that\./);
     expect(shown(ports)).toEqual([{ text: 'I use zsh', about: 'you' }]);
   });
 

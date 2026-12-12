@@ -45,7 +45,10 @@ describe('all or nothing', () => {
     const { ports, a, bad, snapshot } = setUp();
     const before = snapshot();
 
-    expect(refused(() => forgetMemories(ports, { ids: [a, bad] }, claude)).code).toBe('UNREADABLE');
+    expect(refused(() => forgetMemories(ports, { ids: [a, bad] }, claude))).toMatchObject({
+      code: 'UNREADABLE',
+      message: `No key of the vault "Personal" opens the memory ${bad}, so nothing was changed. Leave it out and try again.`,
+    });
     expect(snapshot()).toBe(before);
   });
 
