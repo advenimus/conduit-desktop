@@ -9,6 +9,7 @@ import ChatComposer from "./ChatComposer";
 import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
 import RewindDialog from "./RewindDialog";
 import { toast } from "../common/Toast";
+import { invoke } from "../../lib/electron";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelPicker from "./ChatModelPicker";
 import ChatContextChip from "./ChatContextChip";
@@ -217,6 +218,13 @@ export default function ChatView() {
         }
       : undefined;
 
+  // Undo is the user's own action on their vault, so it works in a saved chat that ended, too.
+  const undoMemory =
+    chatId !== null
+      ? (note: string) =>
+          void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", err instanceof Error ? err.message : String(err)))
+      : undefined;
+
   return (
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
@@ -250,7 +258,7 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} />
+          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}

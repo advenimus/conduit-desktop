@@ -1,6 +1,9 @@
 // Security parts held to the 80 percent mutation mark. Add a module here once its
 // tests reach the mark; the report-only config skips every file listed here.
 export const securityParts = [
+  'electron/services/memory/memory-seal.ts',
+  'electron/services/memory/memory-secrets.ts',
+  'electron/services/memory/memory-key-change.ts',
   'electron/services/secrets/secret-resolver.ts',
   'mcp/src/tool-classes.ts',
   'electron/services/approval-queue.ts',

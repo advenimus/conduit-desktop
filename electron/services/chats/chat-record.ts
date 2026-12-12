@@ -44,6 +44,11 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   scheduled_run: true,
   // The vault a lock paused the chat for, by id, name and file, and its session names: not secret.
   paused: true,
+  // Counts of memories and vaults: not secret.
+  memories_loaded: true,
+  // A memory's text and vault, kept so Undo works after a restart; the saved chat is sealed.
+  memory_changed: true,
+  memory_undone: true,
 };
 
 /** Longer than any provider's conversation id. */

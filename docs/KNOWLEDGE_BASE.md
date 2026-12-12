@@ -76,7 +76,9 @@ object. Its value is stored, encrypted, in `password_encrypted`, like every othe
 ### 1.3 Hidden entries [vectors: `hidden.json`]
 
 An entry is **hidden** when its `config` is a JSON object whose `kb` key or `embedded` key holds a
-JSON object. Hidden entries are left out of the sidebar tree, folder lists, counts, favorites,
+JSON object. Apps with memory (spec Part 3) also hide an entry whose `memory` key holds a JSON object;
+a memory always carries `embedded: {}` too, so older apps hide it, and an embedded secret is a
+credential only (vectors: `electron/services/memory/__vectors__/hidden.json`). Hidden entries are left out of the sidebar tree, folder lists, counts, favorites,
 recents, quick search, credential pickers and credential lists, and the MCP `entry_list` and
 `entry_search` tools. They never act as an inherited credential for a connection nested under the
 same parent. Lookups by id still find them, because chips and article links resolve by id.

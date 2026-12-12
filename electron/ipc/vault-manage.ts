@@ -5,6 +5,7 @@
  * today's lock, rename and re-unlock, and today's in-place password change.
  */
 
+import { resealMemoriesAround } from '../services/memory/memory-key-change.js';
 import { ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -115,7 +116,8 @@ function parseChangePassword(args: unknown): ChangePasswordArgs {
 
 async function changeVaultPassword(state: AppState, target: PersonalTarget, a: ChangePasswordArgs, engine: boolean): Promise<void> {
   if (engine) {
-    await state.appSync.changePassword(target.lineageId, a.currentPassword, a.newPassword, a.eraseRecentlyDeleted);
+    // The engine re-encrypts secrets, not config: memory text is sealed again around the change.
+    await resealMemoriesAround(target.vault, () => state.appSync.changePassword(target.lineageId, a.currentPassword, a.newPassword, a.eraseRecentlyDeleted));
     return;
   }
   target.vault.changePassword(a.currentPassword, a.newPassword);

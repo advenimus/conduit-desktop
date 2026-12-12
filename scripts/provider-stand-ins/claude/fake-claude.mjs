@@ -103,7 +103,7 @@ async function main() {
   }
   const state = readState();
   const tapes = state.tapes.map((t) => loadClaudeTape(t));
-  const segments = tapes.flatMap((tape) => segmentTape(tape).map((segment) => ({ ...segment, tape })));
+  const segments = tapes.flatMap((tape, tapeIndex) => segmentTape(tape).map((segment) => ({ ...segment, tape, tapeIndex })));
   const index = state.position.segment;
   peer = new StdioPeer({ onControl: (msg) => void answerControl(msg), onUnknown: (what) => void diverge(`the host sent ${what}`) });
   if (index >= segments.length) await diverge(`the recordings hold ${segments.length} provider process(es); the host started one more`);
@@ -158,7 +158,11 @@ class Chat {
   constructor({ segment, init, state }) {
     this.segment = segment;
     this.init = init;
-    this.ids = state.ids;
+    // Each listed recording has its own ids: recordings reuse placeholder ids, so two recordings (or one
+    // listed twice) are two separate conversations, while the processes of one recording share them.
+    state.ids[segment.tapeIndex] ??= {};
+    this.allIds = state.ids;
+    this.ids = state.ids[segment.tapeIndex];
     this.tape = segment.tape;
     this.partial = flags.has('include-partial-messages');
     this.denyNotes = new Map();
@@ -168,7 +172,7 @@ class Chat {
 
   saveIds() {
     updateState((s) => {
-      s.ids = this.ids;
+      s.ids = this.allIds;
     });
   }
 

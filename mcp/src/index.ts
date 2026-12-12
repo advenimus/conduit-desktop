@@ -21,6 +21,7 @@ import { track } from './analytics.js';
 import { isTextResult } from './tool-result.js';
 import { toolErrorBody } from './tool-error.js';
 import { buildToolRegistry } from './tool-registry.js';
+import { SERVER_INSTRUCTIONS } from './server-instructions.js';
 
 const VERSION = '0.1.0';
 
@@ -50,17 +51,6 @@ function printVersion(): void {
   process.stderr.write(`conduit-mcp ${VERSION}\n`);
 }
 
-// Every MCP client shows these to its model, including agents without Conduit's CLAUDE.md/AGENTS.md.
-const SERVER_INSTRUCTIONS = [
-  'Conduit holds the user\'s servers, sessions, credentials and a knowledge base about each of them.',
-  'Knowledge: before working on an asset, call entry_info (its knowledge block lists what applies) or kb_context, and read the relevant articles with kb_read.',
-  'As you work, record what a future session would need: kb_write for findings, procedures and fixes (it saves at once; the user can review and undo), kb_log for each change you make on a system, kb_verify when you confirm or disprove an article.',
-  'Conduit\'s knowledge base is your memory for the user\'s systems: save facts about an asset (including what the user tells you) with kb_write, not in your own memory or files, so other devices and agents see them.',
-  'If entry_info says the notes look like a knowledge base, offer once to move them with kb_import_notes; if the user declines, call kb_dismiss_migration.',
-  'Secrets: you never need to see a password to use it. Put refs like {{secret:<id>}} or {{cred:<id>}} into typing tools and Conduit types the value. It types a secret straight away only into a session of the asset it belongs to; anywhere else (a local shell, a server you name, another asset, a page off the saved site) the user is asked first.',
-  'Make new passwords with secret_create (generate) and change them with secret_rotate, then secret_commit. Never write a plain password into notes or articles.',
-  'Ask to reveal a plain value (credential_read reveal, secret_reveal) only when it must be shown to the user; they approve each time.',
-].join(' ');
 
 // ---------- Main ----------
 

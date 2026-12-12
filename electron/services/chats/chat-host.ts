@@ -19,6 +19,7 @@ import type { ChatRef } from '../request-caller.js';
 import { ALL_OPEN_VAULTS, savedReach, type VaultReach } from './vault-reach.js';
 import type { ChatReaches } from './chat-reach.js';
 import { VAULT_PAUSE_LABEL, vaultPauseNote } from './vault-pause-note.js';
+import { memoryBlock, type BlockMemories } from '../memory/memory-block.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
@@ -68,6 +69,8 @@ export interface ChatHostOptions {
   isVaultOpen?(vaultId: string): boolean;
   /** Told when a chat closes here, so what it did while open is forgotten. */
   ended?(chatId: string): void;
+  /** The memories a chat gets with its first message (spec M4.3); absent: chats get none. */
+  memories?(chatId: string): BlockMemories;
 }
 
 /** Why a vault lock pauses a chat, as its 'paused' event records it. */
@@ -123,11 +126,15 @@ export interface ChatStartOptions {
   run?: { scheduleId: string; due: number; late?: boolean };
 }
 
-/** A context waiting for the chat's first message, and that message as the provider got it once sent. */
+/** What waits for the chat's first message (a context, its memories), and that message as the provider got it once sent. */
 interface FirstMessage {
-  context: ChatContext;
+  context: ChatContext | null;
+  /** The memory block, once loaded: loaded at the first send, kept should that send fail. */
+  memories: { block: string | null } | null;
   sent: { asSent: string; text: string } | null;
 }
+
+const UNREADABLE: BlockMemories = { vaults: [], count: 0, locked: 0, unreadable: 0, failed: true };
 
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -268,10 +275,8 @@ export class ChatHost {
     const reach = options.reach ?? ALL_OPEN_VAULTS;
     const chatId = this.newId();
     this.onStart(chatId, provider);
-    if (options.context) {
-      this.firstMessages.set(chatId, { context: options.context, sent: null });
-      this.contexts.set(chatId, options.context);
-    }
+    if (options.context) this.contexts.set(chatId, options.context);
+    this.firstMessages.set(chatId, { context: options.context ?? null, memories: null, sent: null });
     this.providers.set(chatId, provider);
     const publish = this.emitter(chatId, newTranscript(provider));
     // The starting mode is recorded with the chat's first event, so a chat that never says anything is never
@@ -399,6 +404,16 @@ export class ChatHost {
     return true;
   }
 
+  /**
+   * Adds an event Conduit itself tells the chat, such as a memory note: shown and saved like the
+   * chat's own events. A chat not open here is saved and shown all the same.
+   */
+  note(chatId: string, event: ChatEvent): void {
+    const emit = this.emitters.get(chatId);
+    if (emit) emit(event);
+    else this.publish({ chatId, event });
+  }
+
   /** The provider a chat started on; it never changes. */
   providerOf(chatId: string): ChatProvider {
     this.open(chatId);
@@ -422,13 +437,38 @@ export class ChatHost {
     if (this.carrying.has(chatId)) throw new Error(CARRYING_ON);
     const first = this.firstMessages.get(chatId);
     if (!first) return chat.send(text, text);
-    const asSent = withContext(first.context, text);
+    const block = this.memoryBlockOf(chatId, first);
+    const own = first.context ? withContext(first.context, text) : text;
+    const asSent = block === null ? own : `${block}\n\n${own}`;
+    if (asSent === text) {
+      this.firstMessages.delete(chatId);
+      return chat.send(text, text);
+    }
     first.sent = { asSent, text };
     try {
       await chat.send(asSent, text);
     } finally {
       first.sent = null;
     }
+  }
+
+  /** Loads the chat's memories once and tells the chat how many it got; a failure gives none, and says so. */
+  private memoryBlockOf(chatId: string, first: FirstMessage): string | null {
+    if (!this.options.memories) return null;
+    if (first.memories) return first.memories.block;
+    let loaded: BlockMemories;
+    try {
+      loaded = this.options.memories(chatId);
+    } catch (err) {
+      console.warn('[chats] could not read memories for a new chat', { name: err instanceof Error ? err.name : 'Error' });
+      loaded = UNREADABLE;
+    }
+    first.memories = { block: memoryBlock(loaded) };
+    if (first.memories.block !== null) {
+      const { count, locked, unreadable, failed } = loaded;
+      (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.({ type: 'memories_loaded', count, locked, unreadable, ...(failed ? { failed } : {}) });
+    }
+    return first.memories.block;
   }
 
   /** The first message as the user wrote it, with the context's label; the context is then told. */
@@ -441,7 +481,7 @@ export class ChatHost {
     const first = this.firstMessages.get(chatId);
     if (event.type !== 'user_message' || !first?.sent || event.text !== first.sent.asSent) return event;
     this.firstMessages.delete(chatId);
-    return { ...event, text: first.sent.text, context: contextLabel(first.context) };
+    return { ...event, text: first.sent.text, ...(first.context ? { context: contextLabel(first.context) } : {}) };
   }
 
   /** What rewinding to before the message would change; null when the message is not shown. */
@@ -464,8 +504,7 @@ export class ChatHost {
     const first = !transcript.messages.slice(0, shownMessageIndex(transcript, messageId)).some((m) => m.role === 'user');
     const part = this.newId();
     await this.moving(chatId, () => chat.rewind!(messageId, part), () => ({ type: 'rewound', id: part, messageId, at: this.options.now() }));
-    const context = this.contexts.get(chatId);
-    if (first && context) this.firstMessages.set(chatId, { context, sent: null });
+    if (first) this.firstMessages.set(chatId, { context: this.contexts.get(chatId) ?? null, memories: null, sent: null });
     if (closeSessions && plan.sessions.length > 0) await this.options.closeSessions(plan.sessions);
   }
 

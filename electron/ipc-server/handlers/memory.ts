@@ -1,0 +1,77 @@
+/**
+ * MCP requests for memory (spec M4.4), answered for the agent of a Conduit chat from the vaults the
+ * chat reaches. Every change adds a note with Undo to the chat. Anything but a Conduit chat is refused.
+ */
+
+import { randomUUID } from 'node:crypto';
+import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.js';
+import type { VaultReach } from '../../services/chats/vault-reach.js';
+import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
+import type { MemoryAbout } from '../../services/memory/memory-model.js';
+import { forgetMemories, listMemories, MemoryError, saveMemory, type MemoryChange } from '../../services/memory/memory-store.js';
+import type { Caller, ChatRef } from '../../services/request-caller.js';
+import { notifyRendererEntryChanged } from '../entry-helpers.js';
+import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
+import { vaultFailure } from '../vault-guard.js';
+
+export const MEMORY_REQUEST_TYPES = new Set(['MemorySave', 'MemoryForget', 'MemoryList']);
+export const CONDUIT_CHATS_ONLY_CODE = 'CONDUIT_CHATS_ONLY';
+export const CONDUIT_CHATS_ONLY = 'Memory works in Conduit chats only.';
+
+const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
+
+/** A memory request needs a chat: its reach, its memory choice and a place for the note. */
+export function memoryCallerRefusal(type: string, caller: Caller, chat: ChatRef | null): IpcResponse | null {
+  if (!MEMORY_REQUEST_TYPES.has(type)) return null;
+  return caller === 'conduit' && chat !== null ? null : errorResponse(CONDUIT_CHATS_ONLY_CODE, CONDUIT_CHATS_ONLY);
+}
+
+export interface MemoryRequestState {
+  readonly openVaults: MemoryVaultRegistry;
+  readonly chatHost: { providerOf(chatId: string): ChatProvider; note(chatId: string, event: ChatEvent): void };
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []);
+
+function aboutOf(v: unknown): MemoryAbout {
+  if (v === 'you' || v === 'vault') return v;
+  throw new MemoryError('INVALID_ARGUMENT', 'about must be "you" (about the user) or "vault" (about the vault it is saved in).');
+}
+
+function noted(state: MemoryRequestState, chat: ChatRef, change: MemoryChange): void {
+  state.chatHost.note(chat.id, { type: 'memory_changed', id: randomUUID(), change });
+  notifyRendererEntryChanged();
+}
+
+export function handleMemoryRequest(
+  request: { type: string; payload?: Record<string, unknown> },
+  state: MemoryRequestState,
+  chat: ChatRef,
+  reach: VaultReach | null,
+): IpcResponse {
+  const p = request.payload ?? {};
+  const ports = appMemoryPorts(state.openVaults, reach);
+  try {
+    switch (request.type) {
+      case 'MemorySave': {
+        const editor = { kind: 'agent' as const, name: PROVIDER_NAMES[state.chatHost.providerOf(chat.id)] };
+        const { change, ...saved } = saveMemory(ports, { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces) }, editor);
+        if (change) noted(state, chat, change);
+        return successResponse(saved);
+      }
+      case 'MemoryForget': {
+        const changes = forgetMemories(ports, { ids: ids(p.ids) });
+        for (const change of changes) noted(state, chat, change);
+        return successResponse({ forgotten: changes.map((c) => ({ id: c.memory_id, vault: c.vault })) });
+      }
+      case 'MemoryList':
+        return successResponse(listMemories(ports, { query: str(p.query) }));
+      default:
+        return errorResponse('UNKNOWN_REQUEST', `Unknown memory request ${request.type}`);
+    }
+  } catch (e) {
+    if (e instanceof MemoryError) return errorResponse(e.code, e.message);
+    return vaultFailure('MEMORY_ERROR', e);
+  }
+}

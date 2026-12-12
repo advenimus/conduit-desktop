@@ -1,0 +1,245 @@
+{
+  "format": 1,
+  "module": "autoresolve",
+  "notes": [
+    "Spec M4.1, conflicts on one memory. Values are the conflicting versions of each register; the result depends only on them, so every device writes the same value.",
+    "mergeMemoryMeta: the KB 5.1 rule (greatest last_editor.at, then the greater JSON text; greatest reviewed_at of all versions).",
+    "mergeMemoryHistory: every revision of every version without duplicates (same at and same sealed text), sorted by at then text, built up with the append rule.",
+    "chooseMemoryText: the sealed value, copied as is, whose newest revision in any version's history is newest; a tie or no revision: the greater string. Nothing is sealed again.",
+    "An app that holds the vault's key ring also treats two revisions with the same at and the same opened text as one (a re-seal after a password change), keeping the greater sealed value. That rule needs the keys, so it is tested in each app, not in these vectors."
+  ],
+  "cases": [
+    {
+      "name": "the newest edit wins the metadata and the newest review time is kept",
+      "fn": "mergeMemoryMeta",
+      "input": [
+        {
+          "v": 1,
+          "about": "you",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "last_editor": {
+            "kind": "user",
+            "device": "desktop",
+            "at": "2026-12-12T10:05:00.000Z"
+          },
+          "reviewed_at": "2026-12-12T10:05:00.000Z"
+        },
+        {
+          "v": 1,
+          "about": "you",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "last_editor": {
+            "kind": "agent",
+            "name": "Claude",
+            "at": "2026-12-12T10:03:00.000Z"
+          },
+          "reviewed_at": "2026-12-12T10:06:00.000Z"
+        }
+      ],
+      "expect": {
+        "v": 1,
+        "about": "you",
+        "author": {
+          "kind": "agent",
+          "name": "Claude"
+        },
+        "last_editor": {
+          "kind": "user",
+          "device": "desktop",
+          "at": "2026-12-12T10:05:00.000Z"
+        },
+        "reviewed_at": "2026-12-12T10:06:00.000Z"
+      }
+    },
+    {
+      "name": "histories join without duplicates, oldest first",
+      "fn": "mergeMemoryHistory",
+      "input": {
+        "versions": [
+          [
+            {
+              "at": "2026-12-12T10:00:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s1"
+            },
+            {
+              "at": "2026-12-12T10:05:00.000Z",
+              "author": {
+                "kind": "user",
+                "device": "desktop"
+              },
+              "text": "s2-desk"
+            }
+          ],
+          [
+            {
+              "at": "2026-12-12T10:00:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s1"
+            },
+            {
+              "at": "2026-12-12T10:03:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s2-phone"
+            }
+          ]
+        ],
+        "reviewed_at": "2026-12-12T10:05:00.000Z"
+      },
+      "expect": [
+        {
+          "at": "2026-12-12T10:00:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "s1"
+        },
+        {
+          "at": "2026-12-12T10:03:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "s2-phone"
+        },
+        {
+          "at": "2026-12-12T10:05:00.000Z",
+          "author": {
+            "kind": "user",
+            "device": "desktop"
+          },
+          "text": "s2-desk"
+        }
+      ]
+    },
+    {
+      "name": "the text of the newest revision wins, copied as is",
+      "fn": "chooseMemoryText",
+      "input": {
+        "texts": [
+          "s2-phone",
+          "s2-desk"
+        ],
+        "histories": [
+          [
+            {
+              "at": "2026-12-12T10:00:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s1"
+            },
+            {
+              "at": "2026-12-12T10:03:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s2-phone"
+            }
+          ],
+          [
+            {
+              "at": "2026-12-12T10:00:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s1"
+            },
+            {
+              "at": "2026-12-12T10:05:00.000Z",
+              "author": {
+                "kind": "user",
+                "device": "desktop"
+              },
+              "text": "s2-desk"
+            }
+          ]
+        ]
+      },
+      "expect": "s2-desk"
+    },
+    {
+      "name": "the order of the versions does not change the text",
+      "fn": "chooseMemoryText",
+      "input": {
+        "texts": [
+          "s2-desk",
+          "s2-phone"
+        ],
+        "histories": [
+          [
+            {
+              "at": "2026-12-12T10:00:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s1"
+            },
+            {
+              "at": "2026-12-12T10:05:00.000Z",
+              "author": {
+                "kind": "user",
+                "device": "desktop"
+              },
+              "text": "s2-desk"
+            }
+          ],
+          [
+            {
+              "at": "2026-12-12T10:00:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s1"
+            },
+            {
+              "at": "2026-12-12T10:03:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "s2-phone"
+            }
+          ]
+        ]
+      },
+      "expect": "s2-desk"
+    },
+    {
+      "name": "texts no revision holds fall back to the greater string",
+      "fn": "chooseMemoryText",
+      "input": {
+        "texts": [
+          "aaa",
+          "bbb"
+        ],
+        "histories": [
+          [],
+          []
+        ]
+      },
+      "expect": "bbb"
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import * as crypto from './crypto.js';
 import { ConduitDatabase, type EntryRow, type FolderRow } from './database.js';
 import { isHiddenConfig } from '../knowledge/kb-model.js';
+import { cipherOfKey, resealedMemoryConfig } from '../memory/memory-seal.js';
 import type { VaultSyncHooks, WorkingCopyOpenInput } from '../sync/host.js';
 import type { RowKey } from '../sync/types.js';
 import type { LockedReason } from '../vault-session/host.js';
@@ -165,6 +166,7 @@ export class ConduitVault {
   private filePath: string;
   /** The working copy W while the sync engine manages this vault, else null (opened in place). */
   private workingPath: string | null = null;
+  private keyRing: (() => readonly Buffer[]) | null = null;
 
   private encryptionKey: Buffer | null = null;
   private db: ConduitDatabase | null = null;
@@ -349,6 +351,7 @@ export class ConduitVault {
   lock(): void {
     this.sync.reset();
     this.workingPath = null;
+    this.keyRing = null;
     if (this.encryptionKey) {
       this.encryptionKey.fill(0);
       this.encryptionKey = null;
@@ -1316,6 +1319,9 @@ export class ConduitVault {
           changed = true;
         }
 
+        const resealed = resealedMemoryConfig(JSON.parse(entry.config) as Record<string, unknown>, cipherOfKey(oldKey, crypto), cipherOfKey(newKey, crypto));
+        if (resealed !== null) changed = true;
+
         // updated_at is kept: re-encryption is not an edit (other devices must not see one).
         if (changed) {
           db.updateEntry({
@@ -1323,6 +1329,7 @@ export class ConduitVault {
             password_encrypted: newPasswordEnc,
             private_key_encrypted: newPrivateKeyEnc,
             totp_secret_encrypted: newTotpSecretEnc,
+            ...(resealed !== null ? { config: JSON.stringify(resealed) } : {}),
           });
         }
       }
@@ -1464,6 +1471,25 @@ export class ConduitVault {
   getDatabase(): ConduitDatabase {
     const { db } = this.requireUnlocked();
     return db;
+  }
+
+  /** Seals text with the vault key in the format passwords use (nonce, ciphertext, tag), as base64. */
+  sealText(text: string): string {
+    return cipherOfKey(this.requireUnlocked().key, crypto).sealText(text);
+  }
+
+  /**
+   * The vault's older epoch keys, from the sync engine's key ring: memory text sealed before a
+   * password change still opens. Read on each open, never stored here; null removes it.
+   */
+  setKeyRing(ring: (() => readonly Buffer[]) | null): void {
+    this.keyRing = ring;
+  }
+
+  /** Opens text sealed by sealText with this vault's key; throws when the key does not open it. */
+  openText(sealed: string): string {
+    const ring = this.keyRing;
+    return cipherOfKey(this.requireUnlocked().key, crypto, ring ?? undefined).openText(sealed);
   }
 
   /**

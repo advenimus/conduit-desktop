@@ -11,6 +11,7 @@
  * here.
  */
 
+import { ringKeysOf } from './key-ring-port.js';
 import path from 'node:path';
 import {
   openPersonalVault,
@@ -113,7 +114,11 @@ export interface AppSyncManagerDeps {
 }
 
 /** What the manager needs of a personal ConduitVault. */
-export type PersonalVaultObject = SyncableVault & LockableVault & { isUnlocked(): boolean };
+export type PersonalVaultObject = SyncableVault & LockableVault & {
+  isUnlocked(): boolean;
+  /** Older epoch keys for opening memory text sealed before a password change (ConduitVault). */
+  setKeyRing?(ring: (() => readonly Buffer[]) | null): void;
+};
 
 type Held = HeldVault<PersonalVaultObject, OpenedPersonalVault>;
 
@@ -277,6 +282,7 @@ export class AppSyncManager {
     try {
       const held = await this.vaults.open(vault, input.path, () => (this.isEnabled() ? openPersonalVault(input, openDeps) : openInPlace(input, openDeps)));
       const opened = held.opened;
+      if (opened.replica !== null) held.vault.setKeyRing?.(ringKeysOf(opened.replica));
       this.followBinding(held);
       this.facts.tell(openFacts.opened(vaultPath, opened));
       return { lineageId: opened.lineageId, shared: opened.shared, engine: opened.engine !== null, firstCyclePending: opened.firstCyclePending };

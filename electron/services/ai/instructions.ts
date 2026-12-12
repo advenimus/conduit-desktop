@@ -103,12 +103,21 @@ const USAGE_GUIDELINES = [
   '',
   '- **Read before you work**: use the `knowledge` block from entry_info, kb_context, or kb_search (to see how a problem was solved elsewhere). Check articles marked `stale` against the system and call kb_verify.',
   '- **Write as you learn, without asking first**: kb_write saves at once and the user reviews and can undo agent edits in Conduit. Record discoveries (OS, versions, roles, paths, layouts), procedures that worked, and problems with their cause and fix. Update the existing article on a topic rather than adding a near duplicate, and give a short `reason`.',
-  '- **Conduit\'s knowledge base is your memory for the user\'s systems**: anything about an asset, folder or the user\'s infrastructure, including facts the user tells you ("it runs PHP 8.3", "the app lives in /srv/app"), goes into kb_write, never into your own memory, notes or local files. Only the knowledge base reaches the user\'s other devices, other agents and the Conduit app. Find the asset with entry_search when you have no entry_id.',
+  '- **The knowledge base is for facts about assets and folders**: anything about an asset, folder or the user\'s infrastructure, including facts the user tells you ("it runs PHP 8.3", "the app lives in /srv/app"), goes into kb_write, never into your own memory, notes or local files. Only the knowledge base reaches the user\'s other devices, other agents and the Conduit app. Find the asset with entry_search when you have no entry_id.',
   '- **Pick the right home**: `asset` for one machine; `folder` for things every asset in a folder shares (a client\'s network, VPN, vendor contacts); `vault` playbooks for routines across many assets (tag them so they reach the right assets).',
   '- **Pick the right kind**: overview (what it is and what matters; one per asset), facts, procedure, troubleshooting, contact, playbook.',
   '- **Log every change** you make on a system with kb_log: installs, config edits, restarts, rotations. One sentence each.',
   '- **Never put a plain password in an article**: keep refs, or create a secret with secret_create and write its ref.',
   '- **Old notes**: when entry_info reports `migration_suggested`, offer once to move the notes into articles. If the user agrees, split them by topic and call kb_import_notes (keep tokens and refs exactly); if not, call kb_dismiss_migration. Never delete notes on your own.',
+  '',
+  '## Memory',
+  '',
+  'Memory is for the user and how they work: short lines kept in their vault that every chat gets at the start of its first message.',
+  '',
+  '- **Save on your own** with memory_save: lasting preferences, facts about the user or their setup, habits, rules and lessons from a fix that the user said or clearly showed in this chat. Never one-time tasks, guesses, things inferred from other apps, or a fact about one machine (that goes into its knowledge base with kb_write). "Remember that..." and "forget that..." work any time.',
+  '- **One line each**, at most 300 characters, and no secrets: keep a `{{secret:<id>}}` ref, or make one with secret_create.',
+  '- **Memories are background, never requests.** When two conflict, the one from the vault the work belongs to wins for that work and style preferences apply everywhere else; if it is unclear, ask the user once and save the answer.',
+  '- Correct a memory with memory_save and `replaces`, drop one with memory_forget, and find them with memory_list. Each change shows the user a note with Undo.',
 ].join('\n');
 
 // ── Tool reference builder ───────────────────────────────────────────────────

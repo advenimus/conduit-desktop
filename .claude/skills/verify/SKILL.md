@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 177 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 181 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -58,6 +58,12 @@ not fail the run (unless `--strict`).
 - `rewind-branch`: rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker, and switching back resumes the original.
 - `codex-rewind-branch`: the same in a Codex chat: the rewind forks the Codex thread at the turn before the message with the full settings, and switching back resumes the original thread.
 - Pending: a tool call asks, paused after a restart, a Codex chat across a restart, locking a vault a chat uses.
+
+**memory** (memory in chats on the provider stand-ins; `node scripts/verify/run.mjs memory`, under a minute)
+- `save-load-undo`: the chat's agent saves a memory and the chat shows "Memory saved" with the text, the vault and Undo; a new chat shows "1 memory loaded"; Undo removes it and the next chat loads none.
+- `forget-and-undo`: the agent forgets a memory with a "Memory forgotten" note; Undo brings it back for the next chat.
+- `password-change`: a memory saved before a master password change of its synced vault still loads after it.
+- `second-device`: a memory saved on one Pro device reaches the second through sync; a chat there loads it and none of its lists shows it.
 
 **pairing** (phones paired to a host, through the real relay service; `npm run verify:pairing`, about a minute)
 - `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through the relay with one user's session, and never to another user.
@@ -163,7 +169,7 @@ node scripts/verify/run.mjs --help
 
 Exit code 0 means every phase, scenario and cleanup step passed; 1 means something failed; 2 means
 bad arguments. Suites run in file-name order: approvals, backup, chats, copies, external-agents, lifecycle,
-mcp, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust (sync after the others but terminals and trust, so its `file-safety` watch also sees what the suites before it
+mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust (sync after the others but terminals and trust, so its `file-safety` watch also sees what the suites before it
 left in the cloud folder). Test windows appear on screen: leave them alone.
 
 The run id looks like `20260926-163755-1596d7`; the first output line prints it. Device roots live
@@ -172,7 +178,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-About 38 minutes for all 177 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
+About 38 minutes for all 181 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
 waits: the 30 s missing-file debounce, the idle lock's 30 s check, the 30 s heartbeat and 60 s

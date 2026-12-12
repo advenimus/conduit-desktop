@@ -31,6 +31,7 @@ export type IpcRequest =
   | { type: 'CredentialDelete'; payload: { id: string } & VaultField }
   | { type: SecretRequestType; payload: Record<string, unknown> }
   | { type: KbRequestType; payload: Record<string, unknown> }
+  | { type: MemoryRequestType; payload: Record<string, unknown> }
   | { type: ScheduledRequestType; payload: Record<string, unknown> }
   | { type: 'ConnectionList'; payload: VaultField }
   | { type: 'ConnectionOpen'; payload: { connection_type: string; host: string; port: number; credential_id: string | null; username: string | null; password: string | null; ssh_auth_method?: string | null } & VaultField }
@@ -192,6 +193,8 @@ export type KbRequestType =
   | 'KbContext' | 'KbSearch' | 'KbRead' | 'KbWrite' | 'KbLog' | 'KbVerify' | 'KbArchive' | 'KbImportNotes' | 'KbDismissMigration';
 
 export type SecretRequestType = 'SecretCreate' | 'SecretRotate' | 'SecretCommit' | 'SecretDiscard' | 'SecretCapture';
+
+export type MemoryRequestType = 'MemorySave' | 'MemoryForget' | 'MemoryList';
 
 export type ScheduledRequestType = 'ScheduledChatList' | 'ScheduledChatCreate' | 'ScheduledChatUpdate' | 'ScheduledChatDelete';
 
@@ -388,6 +391,11 @@ export class ConduitClient {
   }
 
   async kbRequest(type: KbRequestType, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.sendRequest({ type, payload } as IpcRequest);
+  }
+
+  /** Memory save, forget and list; the payload is passed through as the tool gave it. */
+  async memoryRequest(type: MemoryRequestType, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
     return this.sendRequest({ type, payload } as IpcRequest);
   }
 
