@@ -22,6 +22,8 @@ export interface Team {
   updated_at: string;
   /** Whether a team admin lets members trust the team's vaults for agents; null on a team older than the setting. */
   agent_trust_allowed?: boolean | null;
+  /** Whether a team admin lets agents save team memories; null on a team older than the setting, which means on. */
+  agent_memory_allowed?: boolean | null;
 }
 
 export interface TeamMember {

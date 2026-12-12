@@ -11,6 +11,7 @@ import { useVaultStore } from '../../stores/vaultStore';
 import { useAuthStore } from '../../stores/authStore';
 import AuditLogViewer from '../vault/AuditLogViewer';
 import TeamAgentTrustSetting from './TeamAgentTrustSetting';
+import TeamAgentMemorySetting from './TeamAgentMemorySetting';
 import {
   CrownIcon, ExternalLinkIcon, HistoryIcon, LockIcon, PlusIcon, UserIcon, UsersIcon
 } from "../../lib/icons";
@@ -85,6 +86,7 @@ export default function TeamSettingsTab() {
         <SectionHeader title="Agents" />
         <Card>
           <TeamAgentTrustSetting />
+          <TeamAgentMemorySetting />
         </Card>
       </div>
 
