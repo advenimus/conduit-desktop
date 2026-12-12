@@ -12,6 +12,7 @@ import { chooseMemoryHome, memoryHomeView } from '../services/memory/memory-home
 import { memoryOverview, type VaultRoles } from '../services/memory/memory-overview.js';
 import type { MemoryHomeView, MemoryOverview, MemorySettingsView } from '../services/memory/memory-overview-model.js';
 import type { MemoryPorts } from '../services/memory/memory-store.js';
+import { fieldsOf, textArg } from './memory-args.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface MemorySettingsDeps {
@@ -25,15 +26,7 @@ export interface MemorySettingsDeps {
   chosenHome: { get(): HomeVault | null; set(home: HomeVault | null): void };
 }
 
-const fields = (raw: unknown): Record<string, unknown> => (raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {});
-
-const text = (raw: unknown, key: string): string => {
-  const value = fields(raw)[key];
-  if (typeof value !== 'string' || value === '') throw new Error(`${key} is required.`);
-  return value;
-};
-
-const target = (raw: unknown) => ({ vaultId: text(raw, 'vaultId'), memoryId: text(raw, 'memoryId') });
+const target = (raw: unknown) => ({ vaultId: textArg(raw, 'vaultId'), memoryId: textArg(raw, 'memoryId') });
 
 function settingsView(deps: MemorySettingsDeps): MemorySettingsView {
   return { useMemory: deps.useMemory.get(), home: memoryHomeView(deps.ports(), deps.chosenHome.get() !== null) };
@@ -46,7 +39,7 @@ export function registerMemorySettingsHandlers(deps: () => MemorySettingsDeps, i
   });
   ipc.handle('memory_edit', async (_e, raw) => {
     const d = deps();
-    editMemory(d.ports(), await d.roles(), { ...target(raw), text: text(raw, 'text') });
+    editMemory(d.ports(), await d.roles(), { ...target(raw), text: textArg(raw, 'text') });
   });
   ipc.handle('memory_delete', async (_e, raw) => {
     const d = deps();
@@ -62,18 +55,18 @@ export function registerMemorySettingsHandlers(deps: () => MemorySettingsDeps, i
   });
   ipc.handle('memory_move', async (_e, raw) => {
     const d = deps();
-    return moveMemory(d.ports(), await d.roles(), { ...target(raw), targetVaultId: text(raw, 'targetVaultId') });
+    return moveMemory(d.ports(), await d.roles(), { ...target(raw), targetVaultId: textArg(raw, 'targetVaultId') });
   });
   ipc.handle('memory_settings_get', async (): Promise<MemorySettingsView> => settingsView(deps()));
   ipc.handle('memory_use_set', async (_e, raw): Promise<boolean> => {
-    const on = fields(raw).on;
+    const on = fieldsOf(raw).on;
     if (typeof on !== 'boolean') throw new Error('on must be true or false.');
     deps().useMemory.set(on);
     return on;
   });
   ipc.handle('memory_home_set', async (_e, raw): Promise<MemoryHomeView> => {
     const d = deps();
-    const vaultId = fields(raw).vaultId;
+    const vaultId = fieldsOf(raw).vaultId;
     if (vaultId !== null && typeof vaultId !== 'string') throw new Error('vaultId must be a vault id or null.');
     d.chosenHome.set(chooseMemoryHome(d.openVaults, vaultId));
     return settingsView(d).home;

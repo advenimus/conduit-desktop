@@ -34,6 +34,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { unlockSection } from "../vault-panel/useVaultSections";
 import { usePausedVaultTrust } from "./usePausedVaultTrust";
 import { isVersionRefusal } from "../../lib/providerHelp";
+import { errorText } from "../../lib/errorText";
 
 /** A personal vault asks for its password or Touch ID, a team vault for the device's team key. */
 function unlockPausedVault(vault: PausedVault): Promise<void> {
@@ -211,7 +212,7 @@ export default function ChatView() {
   const renameChat = (next: string) => {
     setRenamingChat(false);
     if (chatId === null || next === title) return;
-    useChatListStore.getState().mark(chatId, { name: next }).catch((err) => toast.error("Could not rename the chat", err instanceof Error ? err.message : String(err)));
+    useChatListStore.getState().mark(chatId, { name: next }).catch((err) => toast.error("Could not rename the chat", errorText(err, "Conduit could not do it.")));
   };
   const busy = pending !== null || transcript.running;
   const canContinue = chatId !== null && transcript.ended && transcript.continuable && paused === null;
@@ -230,7 +231,7 @@ export default function ChatView() {
       ? {
           busy,
           onRewind: (messageId, text) => setRewinding({ messageId, text }),
-          onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", err instanceof Error ? err.message : String(err))),
+          onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", errorText(err, "Conduit could not do it."))),
         }
       : undefined;
 
@@ -238,13 +239,13 @@ export default function ChatView() {
   const undoMemory =
     chatId !== null
       ? (note: string) =>
-          void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", err instanceof Error ? err.message : String(err)))
+          void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", errorText(err, "Conduit could not do it.")))
       : undefined;
 
   const keepMemory =
     chatId !== null
       ? (note: string) =>
-          void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", err instanceof Error ? err.message : String(err)))
+          void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", errorText(err, "Conduit could not do it.")))
       : undefined;
 
   // The card offering a personal vault for memories: the user's own answer, so it works in a saved chat too.
@@ -253,7 +254,7 @@ export default function ChatView() {
       ? {
           onCreate: (offerId) => void startNewVault({ name: HOME_OFFER_NAME, memoryOffer: { chatId, offerId } }),
           onDecline: (offerId) =>
-            void invoke("memory_offer_decline", { chatId, offerId }).catch((err) => toast.error("Could not answer", err instanceof Error ? err.message : String(err))),
+            void invoke("memory_offer_decline", { chatId, offerId }).catch((err) => toast.error("Could not answer", errorText(err, "Conduit could not do it."))),
         }
       : undefined;
 

@@ -9,7 +9,7 @@ export type { MemoryChange } from './memory-model.js';
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import { isEntryNotFound, type EntryMeta } from '../vault/vault.js';
-import { isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
+import { DESKTOP_USER, isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 export { MemoryError };
@@ -356,7 +356,6 @@ export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[
   return changes;
 }
 
-const USER: MemoryEditor = { kind: 'user', device: 'desktop' };
 const CHANGED_SINCE = 'This memory changed since this note, so Undo would lose that change. Change it in Settings, Memory instead.';
 const GONE = 'This memory is gone already.';
 
@@ -393,7 +392,7 @@ function planUndo(ports: MemoryPorts, roles: VaultRoles, change: MemoryChange): 
   if (change.action === 'saved') return () => ref.vault.deleteEntry(found.entry.id);
   const before = textBefore(ref, found.entry.config, change.at);
   return () => {
-    const next = revisedMemoryConfig(ref.vault, found.entry.config, { text: before, editor: USER, at: ports.now(), reason: UNDO_REASON, kept: true });
+    const next = revisedMemoryConfig(ref.vault, found.entry.config, { text: before, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
     ref.vault.updateEntry(found.entry.id, { config: next });
     refreshOrphans(ref.vault, found.entry.id);
   };

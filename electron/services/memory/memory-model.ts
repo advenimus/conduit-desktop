@@ -17,6 +17,9 @@ export interface MemoryEditor {
   device?: 'desktop' | 'ios';
 }
 
+/** The user at this computer, as their own changes in Settings and Undo record them. */
+export const DESKTOP_USER: MemoryEditor = { kind: 'user', device: 'desktop' };
+
 export interface MemoryMeta {
   v: 1;
   about: MemoryAbout;

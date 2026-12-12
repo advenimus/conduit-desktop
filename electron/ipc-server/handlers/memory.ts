@@ -8,7 +8,8 @@ import { notedApprovals } from '../../services/action-log/action-context.js';
 import { recordedApproval } from '../../services/action-log/action-record.js';
 import { logAudit } from '../../services/audit.js';
 import type { AppState } from '../../services/state.js';
-import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.js';
+import type { ChatProvider } from '../../services/chats/chat-events.js';
+import { PROVIDER_NAMES } from '../../services/ai/providers/provider-help.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { memoryRefusal } from '../../services/memory/memory-off.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
@@ -32,8 +33,6 @@ import { errorResponse, successResponse, type IpcResponse } from '../ipc-respons
 import { vaultFailure } from '../vault-guard.js';
 
 export const MEMORY_REQUEST_TYPES = new Set(['MemorySave', 'MemoryForget', 'MemoryList', 'MemoryTidy']);
-
-const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
 /**
  * A memory request needs a chat: its reach, its memory choice and a place for the note. Memory off for

@@ -561,10 +561,9 @@ describe("a Conduit chat's memory requests, in detail", () => {
 
   it('answer an unknown memory request and an unexpected failure with a code', async () => {
     expect(handleMemoryRequest({ type: 'MemoryBogus' }, state as unknown as Parameters<typeof handleMemoryRequest>[1], CHAT, null).payload).toEqual({ code: 'UNKNOWN_REQUEST', message: 'Unknown memory request MemoryBogus' });
-    const created = personal.createEntry.bind(personal);
     personal.createEntry = (() => {
       throw new Error('disk full');
-    }) as typeof created;
+    }) as typeof personal.createEntry;
 
     const failed = await call('MemorySave', { text: 'I use zsh', about: 'you' });
 

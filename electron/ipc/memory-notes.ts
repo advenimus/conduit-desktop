@@ -9,6 +9,7 @@ import type { SavedChats } from '../services/chats/saved-chats.js';
 import { keepMemory } from '../services/memory/memory-manage.js';
 import type { VaultRoles } from '../services/memory/memory-overview.js';
 import { MemoryError, undoMemoryChange, type MemoryPorts } from '../services/memory/memory-store.js';
+import { textArg } from './memory-args.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface MemoryNoteDeps {
@@ -25,11 +26,7 @@ type Changed = Extract<ChatEvent, { type: 'memory_changed' }>;
 
 const NOT_HERE = 'That memory note is not in this chat any more.';
 
-const text = (raw: unknown, key: string): string => {
-  const value = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>)[key] : undefined;
-  if (typeof value !== 'string' || value === '') throw new Error(NOT_HERE);
-  return value;
-};
+const text = (raw: unknown, key: string): string => textArg(raw, key, NOT_HERE);
 
 async function noteOf(deps: MemoryNoteDeps, chatId: string, noteId: string): Promise<{ note: Changed; events: readonly ChatEvent[] }> {
   const chat = await deps.saved.read(chatId, deps.viewerId(), { pictures: false });
