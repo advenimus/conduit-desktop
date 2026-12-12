@@ -241,7 +241,8 @@ export async function severalVaults(ctx) {
   const aboutWork = await agent.callTool('memory_save', { text: 'Deploys go out on Fridays', about: 'vault', vault: work });
   ctx.checkEqual([aboutYou.vault.id, aboutHome.vault.id, aboutWork.vault.id], [home, home, work], 'each memory landed in its own vault, the "about you" one in the memory home');
   const unnamed = await agent.callToolRaw('memory_save', { text: 'Use tabs', about: 'vault' });
-  ctx.check(unnamed.isError && unnamed.text.includes(`"Home" (id ${home})`) && unnamed.text.includes(`"Work" (id ${work})`), `a save about a vault that names none is refused with both vaults listed: ${unnamed.text}`);
+  const listed = String(unnamed.data?.error ?? '');
+  ctx.check(unnamed.data?.code === 'VAULT_REQUIRED' && listed.includes(`"Home" (id ${home})`) && listed.includes(`"Work" (id ${work})`), `a save about a vault that names none is refused with both vaults listed: ${unnamed.text}`);
   ctx.step('the agent saved one memory about the user, one about each vault; naming no vault was refused');
 
   const onlyWork = await chatReaching(ctx, device, [work], 'Hi from Work.');
