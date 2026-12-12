@@ -5,6 +5,8 @@ import { chatAgent, chatRecordings, firstLoad, MEMORY_TEXT, memoryView, newChat,
 import { launchScheduledDevice } from './scheduled-flows.mjs';
 import { dueInTwoHours, setup, waitForRuns } from './scheduled-run-scenarios.mjs';
 import { mainNow, sleepGap } from './trust-flows.mjs';
+import { launchHost, startScenarioRelay } from './pairing-flows.mjs';
+import { openSession, pairPhone } from './pairing-chat-scenarios.mjs';
 
 const CODEX_TEXT = 'I use tabs, not spaces';
 const RUN_TEXT = 'I want patch reports as a short list';
@@ -90,4 +92,41 @@ export async function scheduledRunLoadsMemory(ctx) {
   await ctx.shot(device, 'memory-saved-in-scheduled-run');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
   ctx.step("the run's agent saved a memory and the run's chat shows its note");
+}
+
+/**
+ * A chat the phone starts over its link loads the memories there are, ahead of the phone's message, and
+ * shows its memories line at the host. The phone's own reading of the chat carries the memory events,
+ * which the phone skips (docs/MEMORY_CONTRACT.md section 8).
+ */
+export async function phoneChatLoadsMemory(ctx) {
+  const relay = await startScenarioRelay(ctx);
+  const user = await ctx.createUser('pro');
+  const standIns = ctx.providerStandIns({ claude: chatRecordings(2), claudeExposeMcpConfig: true });
+  const device = await launchHost(ctx, 'memph', relay, user, { env: standIns.env });
+  await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
+  const saved = await (await chatAgent(ctx, device, standIns)).callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
+  ctx.checkEqual(saved.status, 'saved', 'a chat at the host saved a memory');
+  ctx.step('a chat at the host saved a memory');
+
+  const session = await openSession(ctx, relay, user, await pairPhone(ctx, relay, user, device));
+  const started = await session.request('chat.start', { provider: 'claude', approvalMode: 'full_auto', text: 'Hello from the phone.' });
+  const chatId = started.result?.chatId;
+  ctx.checkEqual(typeof chatId, 'string', 'the host started the chat the phone asked for');
+  await ctx.waitFor(async () => (await savedEvents(ctx, device, chatId)).some((e) => e.type === 'turn_ended'), { timeoutMs: 30_000, label: 'the phone chat replied' });
+  const events = await savedEvents(ctx, device, chatId);
+  ctx.checkEqual(events.find((e) => e.type === 'memories_loaded'), { type: 'memories_loaded', count: 1, locked: 0, unreadable: 0 }, 'the chat the phone started loaded the memory');
+  const order = events.filter((e) => e.type === 'memories_loaded' || e.type === 'user_message').map((e) => e.type);
+  ctx.checkEqual(order, ['memories_loaded', 'user_message'], 'the memories line comes before the phone\'s message');
+  ctx.step('a chat started from the phone loaded the memory before its first message');
+
+  const read = await session.request('chat.read', { chatId });
+  ctx.check(read.ok && read.result.events.some((e) => e.type === 'memories_loaded'), 'the phone reads the memories event with the rest of the chat (it skips the type it does not know)');
+  ctx.check(read.result.events.some((e) => e.type === 'user_message' && e.text === 'Hello from the phone.'), "the phone's own message is in the chat it reads");
+  await ctx.ui.clickSelector(device, `${CHAT_LIST} [data-cv-chat-row="${chatId}"]`);
+  await ctx.ui.waitFor(async () => (await memoryView(device)).loaded?.includes('1 memory loaded'), { label: 'the phone chat opened at the host shows its memories line' });
+  ctx.check((await memoryView(device)).loaded?.includes('1 memory loaded'), 'the host shows "1 memory loaded" in the chat the phone started');
+  await ctx.shot(device, 'memory-loaded-in-phone-chat');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'both chats matched their recordings');
+  ctx.step('the host shows the memories line for the chat the phone started');
 }

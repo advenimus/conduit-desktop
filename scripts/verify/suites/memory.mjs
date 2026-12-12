@@ -3,7 +3,7 @@
 // owner's real Claude Code. The agent's memory calls are real MCP calls with its chat's session token.
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
-import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
+import { codexSharesMemory, phoneChatLoadsMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
 import { teamMemories, teamReview } from '../lib/memory-team-scenarios.mjs';
 import { noPersonalVault } from '../lib/memory-no-home-scenario.mjs';
 import { settingsPage } from '../lib/memory-settings-scenario.mjs';
@@ -84,6 +84,12 @@ export default {
       title: 'A Codex chat loads a memory a Claude chat saved, saves one with its own note, and a later Claude chat loads both',
       needsBackend: false,
       run: onProviderStandIns(codexSharesMemory),
+    },
+    {
+      id: 'phone-chat',
+      title: 'A chat the phone starts over its link loads the memories there are before its first message, shows the memories line at the host, and the phone reads the memory events it skips',
+      needsBackend: true,
+      run: onProviderStandIns(phoneChatLoadsMemory),
     },
     {
       id: 'scheduled-run',

@@ -593,4 +593,6 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
   or `{"kind":"removed","reason":"expired"}`. The phone asks for the data with `chat.picture` while it
   shows the picture. A picture can show anything that was on the screen it was taken of, secrets
   included: pictures are not scrubbed.
-- An event type the phone does not know is skipped, not an error: later hosts add types.
+- An event type the phone does not know is skipped, not an error: later hosts add types. The memory
+  events (`memories_loaded`, `memory_changed`, `memory_undone`, `docs/MEMORY_CONTRACT.md` section 8)
+  are skipped this way until the phone has memory screens.
