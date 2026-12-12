@@ -17,9 +17,12 @@ async function passRunTime(device, due) {
   await sleepGap(device, Math.max(0, due - (await mainNow(device))) + MINUTE);
 }
 
+/** The Scheduled view, open over the chat list; one sliding back down after closing is inert. */
+const SCHEDULED_VIEW = `${LIST} [data-cv-scheduled]:not([inert])`;
+
 async function showScheduled(ctx, device) {
-  if (!(await device.page.$(`${LIST} [data-cv-scheduled]`))) await ctx.ui.clickSelector(device, `${LIST} [data-cv-scheduled-toggle]`);
-  await ctx.ui.waitFor(async () => (await device.page.$(`${LIST} [data-cv-scheduled]`)) !== null, { label: 'the Scheduled group' });
+  if (!(await device.page.$(SCHEDULED_VIEW))) await ctx.ui.clickSelector(device, `${LIST} [data-cv-scheduled-toggle]`);
+  await ctx.ui.waitFor(async () => (await device.page.$(SCHEDULED_VIEW)) !== null, { label: 'the Scheduled view' });
 }
 
 const scheduledText = (device) => device.page.evaluate((list) => document.querySelector(`${list} [data-cv-scheduled]`)?.innerText.replace(/\s+/g, ' ').trim() ?? '', LIST);
@@ -48,7 +51,7 @@ async function checkRefused(ctx, device, label) {
 }
 
 /**
- * A Free account creates a scheduled chat. The run time passes: no run starts, the Scheduled group
+ * A Free account creates a scheduled chat. The run time passes: no run starts, the Scheduled view
  * says scheduled chats run on Pro and Team with See plans, and Run now is refused. A Team account's
  * scheduled chat runs at its time.
  */
@@ -63,7 +66,7 @@ export async function freePlanNoRuns(ctx) {
   await passRunTime(device, when.due);
   await checkRefused(ctx, device, 'on Free');
   await showScheduled(ctx, device);
-  await ctx.ui.waitFor(async () => (await scheduledText(device)).includes(PLAN_LINE), { label: 'the plan line in the Scheduled group' });
+  await ctx.ui.waitFor(async () => (await scheduledText(device)).includes(PLAN_LINE), { label: 'the plan line in the Scheduled view' });
   const text = await scheduledText(device);
   ctx.check(text.includes('Runs on Pro and Team') && text.includes('See plans'), `the row says it runs on Pro and Team, with See plans: ${text.slice(0, 300)}`);
   await ctx.shot(device, 'free-plan-run-refused');
@@ -71,7 +74,7 @@ export async function freePlanNoRuns(ctx) {
   ctx.check(!runNow.ok && String(runNow.error).includes(PLAN_MESSAGE), `Run now is refused on Free: ${JSON.stringify(runNow).slice(0, 200)}`);
   await sleepGap(device, HOUR);
   ctx.checkEqual(await runs(ctx, device), [], 'an hour later still no run');
-  ctx.step('on Free the run time passed: no run, the Scheduled group says Pro and Team with See plans, Run now refused');
+  ctx.step('on Free the run time passed: no run, the Scheduled view says Pro and Team with See plans, Run now refused');
 
   const teamStandIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
   const team = await ctx.createUser('team');

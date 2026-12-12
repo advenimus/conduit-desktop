@@ -157,7 +157,7 @@ export const scheduled = {
     const d = await launchReviewDevice(ctx, rec, 'sc', standIns, { settings: { external_agent_mode: 'full_auto' } });
     await openChatTab(ctx, d);
     await ctx.ui.clickSelector(d, `${LIST} [data-cv-scheduled-toggle]`);
-    await rec.shot(d, 'scheduled-empty', 'Scheduled group opened with nothing scheduled');
+    await rec.shot(d, 'scheduled-empty', 'Scheduled view opened with nothing scheduled');
     await ctx.ui.clickText(d, 'New scheduled chat', { exact: true, selector: `${LIST} button` });
     await ctx.ui.waitFor(async () => (await d.page.$('[data-cv-scheduled-dialog]')) !== null, { label: 'scheduled dialog' });
     await rec.shot(d, 'scheduled-dialog-new', 'New scheduled chat dialog, empty');
@@ -172,7 +172,7 @@ export const scheduled = {
     await ctx.ui.clickText(d, 'Create', { exact: true, selector: '[data-cv-scheduled-dialog] button' });
     await ctx.ui.waitFor(async () => (await d.page.$('[data-cv-scheduled-chat]')) !== null, { label: 'the scheduled row' });
     await ctx.ui.sleep(500);
-    await rec.shot(d, 'scheduled-list', 'Scheduled list with one scheduled chat');
+    await rec.shot(d, 'scheduled-list', 'Scheduled view with one scheduled chat');
     const row = '[data-cv-scheduled-chat] [role="button"], [data-cv-scheduled-chat] button';
     await d.page.hover('[data-cv-scheduled-chat]');
     await rec.shot(d, 'scheduled-row-hover', 'A scheduled row on hover: Run now and More');
