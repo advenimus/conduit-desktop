@@ -1,0 +1,183 @@
+// Memory (spec Part 3) on the live app with the provider stand-ins. The agent's memory calls are real
+// MCP calls made with the session token the app gave the chat's Claude stand-in, while its process
+// waits for the next message, so they reach the socket as the chat's own agent.
+
+import { openVaultHere, vaultAt, waitShared } from './scenario-helpers.mjs';
+import { waitForEntry } from './sync-flows.mjs';
+import { connectChatServer } from './mcp.mjs';
+import { selectOption } from './ui-forms.mjs';
+
+const CHAT = '[data-cv-chat]';
+const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
+const SEND = `${CHAT} button[aria-label="Send"]`;
+const MODE = `${CHAT} select[aria-label="Approval mode"]`;
+const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
+const MEMORY_TEXT = 'I like short answers';
+const SYNC_PASSWORD = 'verify-memory-password-3';
+
+/** One single-turn recording per chat a scenario starts: each new chat is a new Claude process. */
+export const chatRecordings = (chats) => Array.from({ length: chats }, () => 'api-key-sign-in');
+
+/** Sends a message in the chat on screen and waits for its turn to end (the recordings reply with no text). */
+async function sendAndWait(ctx, device, text) {
+  const sent = () => device.page.evaluate((chat) => document.querySelector(chat)?.querySelectorAll('[data-cv-chat-user]').length ?? 0, CHAT);
+  const before = await sent();
+  await ctx.ui.typeInto(device, MESSAGE_BOX, text);
+  await ctx.ui.clickSelector(device, SEND);
+  await ctx.ui.waitFor(async () => device.page.evaluate(({ chat, n }) => {
+    const root = document.querySelector(chat);
+    return root?.querySelectorAll('[data-cv-chat-user]').length > n && root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') === 'ready'
+      && root.querySelector('[data-cv-chat-working]') === null;
+  }, { chat: CHAT, n: before }), { label: `the turn of "${text}"` });
+}
+
+/** A new chat in Full auto (memory tools are Look, which asks in Ask mode), with its first message sent. */
+export async function newChat(ctx, device, text, { first = false } = {}) {
+  if (first) {
+    await ctx.ui.clickSelector(device, CHAT_TAB);
+  } else {
+    await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
+    await ctx.ui.waitForText(device, 'Chat with Claude');
+  }
+  await selectOption(device, MODE, 'full_auto');
+  await sendAndWait(ctx, device, text);
+  const [latest] = (await ctx.ui.invoke(device, 'chat_list')).chats;
+  return latest.chatId;
+}
+
+/** The newest chat's own agent: an MCP client on the tool server the app gave its stand-in. */
+export function chatAgent(ctx, device, standIns) {
+  const init = standIns.claude.state().log.filter((l) => l.kind === 'init').at(-1);
+  const server = init?.mcpServersWithEnv?.conduit;
+  ctx.check(Boolean(server?.env?.CONDUIT_AGENT_TOKEN), "the stand-in kept the chat's own tool server config with its session token");
+  return connectChatServer(device, server);
+}
+
+/** What the chat on screen shows about memory: the loaded line and each note with its state. */
+export function memoryView(device) {
+  return device.page.evaluate((chat) => {
+    const root = document.querySelector(chat);
+    return {
+      loaded: root?.querySelector('[data-cv-chat-memories]')?.textContent ?? null,
+      notes: [...(root?.querySelectorAll('[data-cv-chat-memory]') ?? [])].map((el) => ({
+        action: el.getAttribute('data-cv-chat-memory'),
+        text: el.textContent,
+        undo: [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Undo'),
+      })),
+    };
+  }, CHAT);
+}
+
+async function savedEvents(ctx, device, chatId) {
+  return (await ctx.ui.invoke(device, 'chat_saved_read', { chatId })).chat?.events ?? [];
+}
+
+async function firstLoad(ctx, device, chatId) {
+  return (await savedEvents(ctx, device, chatId)).find((e) => e.type === 'memories_loaded') ?? null;
+}
+
+async function noteOf(ctx, device, chatId, action) {
+  return (await savedEvents(ctx, device, chatId)).find((e) => e.type === 'memory_changed' && e.change.action === action) ?? null;
+}
+
+function entryNames(ctx, device) {
+  return ctx.ui.invoke(device, 'entry_list', {}).then((entries) => entries.map((e) => e.name));
+}
+
+async function setUp(ctx, id, chats, password) {
+  const standIns = ctx.providerStandIns({ claude: chatRecordings(chats), claudeExposeMcpConfig: true });
+  const device = await ctx.launchDevice(id, { env: standIns.env });
+  await ctx.flows.enterLocalMode(device);
+  await ctx.flows.createVault(device, vaultAt(ctx, id), password);
+  return { standIns, device };
+}
+
+/**
+ * The agent saves a memory: the chat shows "Memory saved" with the text, the vault and Undo. A new
+ * chat gets it ("1 memory loaded"). Undo on the note removes it, and the next chat loads none.
+ */
+export async function saveLoadUndo(ctx) {
+  const { standIns, device } = await setUp(ctx, 'mem1', 3, 'verify-memory-password-1');
+  const first = await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
+  const agent = await chatAgent(ctx, device, standIns);
+  const saved = await agent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
+  ctx.checkEqual([saved.about, saved.status], ['you', 'saved'], 'the agent saved the memory in the open personal vault');
+  await ctx.ui.waitFor(async () => (await memoryView(device)).notes.length === 1, { label: 'the Memory saved note' });
+  const [note] = (await memoryView(device)).notes;
+  ctx.checkEqual(note.action, 'saved', 'the chat shows a note for the save');
+  for (const part of ['Memory saved', MEMORY_TEXT, saved.vault.name]) ctx.check(note.text.includes(part), `the note shows "${part}": ${note.text}`);
+  ctx.check(note.undo, 'the note offers Undo');
+  ctx.checkEqual(await entryNames(ctx, device), [], "the memory is in none of the window's entry lists");
+  await ctx.shot(device, 'memory-saved-note');
+  ctx.step('the agent saved a memory; the chat shows "Memory saved" with the text, the vault and Undo');
+
+  const second = await newChat(ctx, device, 'Hi.');
+  ctx.check((await memoryView(device)).loaded?.includes('1 memory loaded'), 'the new chat shows "1 memory loaded" above its first message');
+  ctx.checkEqual(await firstLoad(ctx, device, second), { type: 'memories_loaded', count: 1, locked: 0, unreadable: 0 }, 'the new chat got the memory with its first message');
+  await ctx.shot(device, 'memory-loaded-line');
+  ctx.step('a new chat loaded the memory');
+
+  const savedNote = await noteOf(ctx, device, first, 'saved');
+  await ctx.ui.invoke(device, 'memory_undo', { chatId: first, noteId: savedNote.id });
+  const third = await newChat(ctx, device, 'Hello again.');
+  ctx.checkEqual(await firstLoad(ctx, device, third), null, 'after Undo the next chat loads no memory');
+  ctx.checkEqual((await memoryView(device)).loaded, null, 'and shows no memories line');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('Undo removed the memory; the next chat loaded none');
+}
+
+/** "Forget that": the agent forgets the memory with a "Memory forgotten" note; Undo brings it back for the next chat. */
+export async function forgetAndUndo(ctx) {
+  const { standIns, device } = await setUp(ctx, 'mem2', 2, 'verify-memory-password-2');
+  const first = await newChat(ctx, device, 'Remember that I like short answers, then forget it.', { first: true });
+  const agent = await chatAgent(ctx, device, standIns);
+  const saved = await agent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
+  const forgot = await agent.callTool('memory_forget', { ids: [saved.id] });
+  ctx.checkEqual(forgot.forgotten.map((f) => f.id), [saved.id], 'the agent forgot the memory');
+  ctx.checkEqual((await agent.callTool('memory_list', {})).memories, [], 'memory_list no longer lists it');
+  await ctx.ui.waitFor(async () => (await memoryView(device)).notes.length === 2, { label: 'the Memory forgotten note' });
+  const note = (await memoryView(device)).notes[1];
+  ctx.checkEqual(note.action, 'forgotten', 'the chat shows a note for the forget');
+  for (const part of ['Memory forgotten', MEMORY_TEXT, saved.vault.name]) ctx.check(note.text.includes(part), `the note shows "${part}": ${note.text}`);
+  ctx.check(note.undo, 'the note offers Undo');
+  await ctx.shot(device, 'memory-forgotten-note');
+  ctx.step('the agent forgot the memory; the chat shows "Memory forgotten" with the text, the vault and Undo');
+
+  await ctx.ui.invoke(device, 'memory_undo', { chatId: first, noteId: (await noteOf(ctx, device, first, 'forgotten')).id });
+  await ctx.ui.waitFor(async () => (await memoryView(device)).notes[1]?.text.includes('Undone'), { label: 'the note marked undone' });
+  const second = await newChat(ctx, device, 'Hi.');
+  ctx.checkEqual((await firstLoad(ctx, device, second))?.count, 1, 'after Undo of the forget the next chat loads the memory again');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('Undo of the forget brought the memory back for the next chat');
+}
+
+/** A memory saved on one device reaches the second through sync: its chats load it, and its lists never show it. */
+export async function reachesSecondDevice(ctx) {
+  const onA = ctx.providerStandIns({ claude: chatRecordings(1), claudeExposeMcpConfig: true });
+  const onB = ctx.providerStandIns({ claude: chatRecordings(1) });
+  const user = await ctx.createUser('pro');
+  const [a, b] = await Promise.all([ctx.launchDevice('mem3a', { env: onA.env }), ctx.launchDevice('mem3b', { env: onB.env })]);
+  const who = await Promise.all([ctx.flows.signIn(a, user), ctx.flows.signIn(b, user)]);
+  ctx.checkEqual(who.map((w) => w.tier), ['pro', 'pro'], 'both devices signed in on the Pro plan');
+  const vault = vaultAt(ctx, 'mem3');
+  await ctx.flows.createVault(a, vault, SYNC_PASSWORD);
+  await openVaultHere(ctx, b, vault, SYNC_PASSWORD);
+
+  await newChat(ctx, a, 'Remember that I like short answers.', { first: true });
+  const agent = await chatAgent(ctx, a, onA);
+  const saved = await agent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
+  ctx.checkEqual(saved.status, 'saved', 'the agent on A saved a memory');
+  await waitShared(ctx, vault, (rows) => rows.some((r) => r.id === saved.id), 'A published the memory');
+  // Sync keeps the order of A's changes, so an entry saved after the memory shows on B only once the memory is there.
+  const after = await ctx.flows.addEntry(a, { name: 'after the memory', host: '10.9.0.1', port: 22 });
+  await waitForEntry(b, after.id, (e) => e !== null, { timeoutMs: 60_000, label: 'the entry saved after the memory' });
+  ctx.step('A saved a memory and an entry after it; both reached B');
+
+  const chatId = await newChat(ctx, b, 'Hi.', { first: true });
+  ctx.checkEqual((await firstLoad(ctx, b, chatId))?.count, 1, 'a chat on B got the memory with its first message');
+  ctx.check((await memoryView(b)).loaded?.includes('1 memory loaded'), 'B shows "1 memory loaded" above the first message');
+  ctx.checkEqual((await entryNames(ctx, b)).filter((n) => n === 'Memory'), [], "B's entry lists leave the memory out");
+  await ctx.shot(b, 'memory-on-second-device');
+  ctx.checkEqual([onA.claude.state().diverged, onB.claude.state().diverged], [null, null], 'both devices matched their recordings');
+  ctx.step('the memory reached B through sync: a chat there loaded it, and none of its lists shows it');
+}
