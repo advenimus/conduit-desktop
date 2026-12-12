@@ -48,4 +48,19 @@ describe('the vaults a chat reaches', () => {
     expect(ports.vaults().map((v) => v.id)).toEqual(['lin-a', 'lin-b', 'tv-1']);
     expect(ports.unopened()).toEqual([]);
   });
+
+  it('are every open vault, with none left unopened, for the user\'s own Undo (no chat)', () => {
+    const ports = appMemoryPorts(registry(), null, () => null);
+    expect(ports.vaults().map((v) => v.id)).toEqual(['lin-a', 'lin-b', 'tv-1']);
+    expect(ports.unopened()).toEqual([]);
+  });
+});
+
+describe('the clock', () => {
+  it('gives the time now by default', () => {
+    const before = Date.now();
+    const at = Date.parse(appMemoryPorts(registry(), null, () => null).now());
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(Date.now());
+  });
 });

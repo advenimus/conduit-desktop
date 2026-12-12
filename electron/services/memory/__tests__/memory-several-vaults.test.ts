@@ -15,9 +15,40 @@ describe('where a memory about a vault lands', () => {
     const work = makeVault('Work');
     const ports = portsOf([home, work], undefined, { reach: [home] });
 
-    expect(() => saveMemory(ports, { text: 'Deploys go out on Fridays', about: 'vault', vault: 'Work' }, claude))
-      .toThrow(expect.objectContaining({ code: 'VAULT_OUT_OF_REACH', message: expect.stringContaining('This chat cannot reach the vault "Work"') }));
+    for (const vault of ['Work', ' Work ']) {
+      expect(() => saveMemory(ports, { text: 'Deploys go out on Fridays', about: 'vault', vault }, claude))
+        .toThrow(expect.objectContaining({ code: 'VAULT_OUT_OF_REACH', message: expect.stringContaining(`This chat cannot reach the vault "Work". Vaults it can reach: "Personal" (id ${home.id}).`) }));
+    }
     expect(work.vault.listEntries()).toEqual([]);
+  });
+
+  it('is refused as not open when the name matches no open vault', () => {
+    const home = makeVault('Personal');
+    expect(() => saveMemory(portsOf([home]), { text: 'Deploys go out on Fridays', about: 'vault', vault: 'Nowhere' }, claude))
+      .toThrow(expect.objectContaining({ code: 'VAULT_NOT_OPEN', message: expect.stringContaining('"Nowhere"') }));
+  });
+
+  it('is refused by id too, and lists "none is open" when the chat reaches no open vault', () => {
+    const home = makeVault('Personal');
+    const work = makeVault('Work');
+    const ports = portsOf([home, work], undefined, { reach: [] });
+
+    expect(() => saveMemory(ports, { text: 'Deploys go out on Fridays', about: 'vault', vault: work.id }, claude))
+      .toThrow(expect.objectContaining({ code: 'VAULT_OUT_OF_REACH', message: expect.stringContaining('cannot reach the vault "Work". Vaults it can reach: none is open.') }));
+  });
+
+  it('is refused when the chat reaches no open vault and the agent names none', () => {
+    const home = makeVault('Personal');
+    expect(() => saveMemory(portsOf([home], undefined, { reach: [] }), { text: 'Deploys go out on Fridays', about: 'vault' }, claude))
+      .toThrow(expect.objectContaining({ code: 'VAULT_NOT_OPEN', message: 'No vault this chat can reach is open.' }));
+    expect(home.vault.listEntries()).toEqual([]);
+  });
+
+  it('is the vault the agent names with spaces around its name', () => {
+    const home = makeVault('Personal');
+    const work = makeVault('Work');
+    const saved = saveMemory(portsOf([home, work], undefined, { reach: [home] }), { text: 'Deploys go out on Fridays', about: 'vault', vault: '  Personal ' }, claude);
+    expect(saved.vault.id).toBe(home.id);
   });
 
   it('is the vault the agent names, in reach and open', () => {
@@ -85,6 +116,15 @@ describe('where a memory about the user lands', () => {
       .toThrow(expect.objectContaining({ code: 'VAULT_LOCKED', message: expect.stringContaining('"Personal"') }));
     expect(() => saveMemory(portsOf([work], undefined, { home: { closed: 'Personal' } }), { text: 'I like short answers', about: 'you' }, claude))
       .toThrow(expect.objectContaining({ code: 'VAULT_NOT_OPEN', message: expect.stringContaining('"Personal"') }));
+    expect(work.vault.listEntries()).toEqual([]);
+  });
+});
+
+describe('a memory about the user with no memory home', () => {
+  it('is refused, and saves nothing', () => {
+    const work = makeVault('Work', 'team');
+    expect(() => saveMemory(portsOf([work], undefined, { home: null }), { text: 'I like short answers', about: 'you' }, claude))
+      .toThrow(expect.objectContaining({ code: 'NO_MEMORY_HOME', message: expect.stringContaining('no personal vault') }));
     expect(work.vault.listEntries()).toEqual([]);
   });
 });
@@ -238,6 +278,17 @@ describe('what a chat loads with several vaults', () => {
     ]);
   });
 
+  it('counts a home that is not open when the chat chose no closed vault', () => {
+    const { work } = threeVaults();
+    expect(chatMemories(portsOf([work], undefined, { home: { closed: 'Personal', id: 'personal-id' } })).locked).toBe(1);
+  });
+
+  it('loads the reach alone for a user with no memory home', () => {
+    const { work, team } = threeVaults();
+    const m = chatMemories(portsOf([work, team], undefined, { home: null }));
+    expect([m.count, m.locked]).toEqual([2, 0]);
+  });
+
   it('counts a home that is not open once when the chat chose it', () => {
     const { work } = threeVaults();
     const m = chatMemories(portsOf([work], undefined, { home: { closed: 'Personal', id: 'personal-id' }, unopened: [{ id: 'personal-id', name: 'Personal' }] }));
@@ -247,11 +298,14 @@ describe('what a chat loads with several vaults', () => {
 });
 
 describe('a chosen vault that is not open', () => {
-  it('refuses a save to it as a locked vault, with the vault named', () => {
+  it('refuses a save to it, by name or by id, as a locked vault with the vault named', () => {
     const home = makeVault('Personal');
-    const ports = portsOf([home], undefined, { unopened: [{ id: 'work-id', name: 'Work' }] });
+    const ports = portsOf([home], undefined, { unopened: [{ id: 'lab-id', name: 'Lab' }, { id: 'work-id', name: 'Work' }] });
 
-    expect(() => saveMemory(ports, { text: 'Deploys go out on Fridays', about: 'vault', vault: 'Work' }, claude))
-      .toThrow(expect.objectContaining({ code: 'VAULT_LOCKED', message: expect.stringContaining('"Work" is locked') }));
+    for (const vault of ['Work', 'work-id']) {
+      expect(() => saveMemory(ports, { text: 'Deploys go out on Fridays', about: 'vault', vault }, claude))
+        .toThrow(expect.objectContaining({ code: 'VAULT_LOCKED', message: expect.stringContaining('"Work" is locked') }));
+    }
+    expect(home.vault.listEntries()).toEqual([]);
   });
 });
