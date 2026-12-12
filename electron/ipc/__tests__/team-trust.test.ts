@@ -235,3 +235,64 @@ describe('checking the setting again on its own', () => {
     expect(TEAM_TRUST_CHECK_EVERY_MS).toBe(5 * 60_000);
   });
 });
+
+describe('reading the team switch "Agents can save team memories" with agent trust', () => {
+  const rowsOf = (memory: unknown, roles: unknown) => ({
+    teams: [{ id: 'acme', agent_trust_allowed: false, agent_memory_allowed: memory }],
+    vaults: [{ id: 'tv-1', team_id: 'acme' }, { id: 'tv-2', team_id: 'acme' }, { id: 'tv-3', team_id: 'acme' }],
+    roles,
+  });
+  const ROLES = [{ team_vault_id: 'tv-1', role: 'editor' }, { team_vault_id: 'tv-2', role: 'admin' }, { team_vault_id: 'tv-3', role: 'viewer' }];
+  const answers = (t: ReturnType<typeof trust>) => ['tv-1', 'tv-2', 'tv-3', 'tv-x'].map((id) => t.agentMemory(id));
+
+  it('until it is read, agent saves to every team vault are not allowed', () => {
+    w.rows = rowsOf(true, ROLES);
+    expect(answers(trust())).toEqual(['unknown', 'unknown', 'unknown', 'unknown']);
+  });
+
+  it('is read in the same read as agent trust: editors and admins may, viewers may not', async () => {
+    w.rows = rowsOf(true, ROLES);
+    const t = trust();
+    await t.refresh();
+    expect(w.reads).toBe(1);
+    expect(t.answer('tv-1')).toBe('blocked');
+    expect(answers(t)).toEqual(['allowed', 'allowed', 'read_only', 'unknown']);
+  });
+
+  it('off for the whole team when the admin turned it off; a team older than the switch (null) is on', async () => {
+    w.rows = rowsOf(false, ROLES);
+    const t = trust();
+    await t.refresh();
+    expect(answers(t)).toEqual(['off', 'off', 'read_only', 'unknown']);
+    w.rows = rowsOf(null, ROLES);
+    await t.refresh();
+    expect(answers(t)).toEqual(['allowed', 'allowed', 'read_only', 'unknown']);
+  });
+
+  it('a value that is not true, false or null, or roles that were not read, give no answer', async () => {
+    for (const [memory, roles] of [['yes', ROLES], [undefined, ROLES], [true, null], [true, undefined]] as const) {
+      w.rows = rowsOf(memory, roles);
+      const t = trust();
+      await t.refresh();
+      expect([t.agentMemory('tv-1'), t.agentMemory('tv-2')]).toEqual(['unknown', 'unknown']);
+    }
+  });
+
+  it('a vault the account has no role in is not one its agents save to; an unknown role neither', async () => {
+    w.rows = rowsOf(true, [{ team_vault_id: 'tv-1', role: 'owner' }, null, { team_vault_id: 'tv-2' }]);
+    const t = trust();
+    await t.refresh();
+    expect(answers(t)).toEqual(['read_only', 'read_only', 'read_only', 'unknown']);
+  });
+
+  it('a failed read keeps the last answer; another account gets none', async () => {
+    w.rows = rowsOf(true, ROLES);
+    const t = trust();
+    await t.refresh();
+    w.fail = true;
+    expect(await t.refresh()).toBe(false);
+    expect(t.agentMemory('tv-1')).toBe('allowed');
+    w.account = 'someone-else';
+    expect(t.agentMemory('tv-1')).toBe('unknown');
+  });
+});

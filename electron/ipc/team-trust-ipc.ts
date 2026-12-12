@@ -18,13 +18,17 @@ function accountOf(state: AppState): string | null {
   return state.authService.getAuthState().user?.id ?? null;
 }
 
-async function readRows(state: AppState): Promise<{ teams: unknown; vaults: unknown }> {
+async function readRows(state: AppState): Promise<{ teams: unknown; vaults: unknown; roles: unknown }> {
   const db = state.authService.getDb();
-  const teams = await db.from('teams').select('id, agent_trust_allowed');
+  const teams = await db.from('teams').select('id, agent_trust_allowed, agent_memory_allowed');
   if (teams.error) throw new Error(teams.error.message);
   const vaults = await db.from('team_vaults').select('id, team_id');
   if (vaults.error) throw new Error(vaults.error.message);
-  return { teams: teams.data, vaults: vaults.data };
+  const account = accountOf(state);
+  if (account === null) return { teams: teams.data, vaults: vaults.data, roles: null };
+  const roles = await db.from('team_vault_members').select('team_vault_id, role').eq('user_id', account);
+  if (roles.error) throw new Error(roles.error.message);
+  return { teams: teams.data, vaults: vaults.data, roles: roles.data };
 }
 
 /** The app's one reader of the setting. */
