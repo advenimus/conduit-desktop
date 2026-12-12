@@ -73,6 +73,12 @@ without it starts whatever is installed, as before, so a chat scenario must alwa
 the scenario before a device without that env starts. The `smoke` suite's `provider-stand-ins` scenario
 checks the switch end to end, and the `chats` suite (`npm run verify:chats`) holds the chat scenarios.
 
+Each recording in the list keeps its own ids: recordings reuse the same placeholder session ids, so
+two recordings, or one listed twice, are two separate conversations, while the processes of one
+recording share theirs (a resume finds the session its own recording made). A scenario that starts
+several new chats lists one single-process recording per chat (the `memory` suite lists
+`api-key-sign-in` once per chat).
+
 A stand-in never calls Conduit's own MCP server. A scenario that needs real tool calls as the chat's
 own agent passes `claudeExposeMcpConfig: true`: the Claude stand-in then also logs the chat's real
 MCP server config, session token included, as `mcpServersWithEnv` in its init entry (in the run's own
