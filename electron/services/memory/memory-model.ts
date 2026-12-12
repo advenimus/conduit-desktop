@@ -1,0 +1,84 @@
+/**
+ * The memory record (spec Part 3, M4.1): a hidden document whose text and revisions are sealed with
+ * the vault's key. Pure: no Node or DOM imports, so the window can share the shapes and rules.
+ */
+
+export const MEMORY_NAME = 'Memory';
+export const MEMORY_TEXT_MAX = 300;
+
+export type MemoryAbout = 'you' | 'vault';
+
+export interface MemoryEditor {
+  kind: 'agent' | 'user';
+  /** The agent's display name ("Claude", "Codex"). */
+  name?: string;
+  /** The account's name; team vaults only. */
+  person?: string;
+  device?: 'desktop' | 'ios';
+}
+
+export interface MemoryMeta {
+  v: 1;
+  about: MemoryAbout;
+  author: MemoryEditor;
+  last_editor: MemoryEditor & { at: string };
+  reviewed_at?: string;
+}
+
+/** Base64 of the vault crypto's AES-256-GCM output of the UTF-8 text. */
+export type Sealed = string;
+
+export interface MemoryRevision {
+  at: string;
+  author: MemoryEditor;
+  reason?: string;
+  text: Sealed;
+}
+
+export const MEMORY_META_KEY = 'memory';
+export const MEMORY_TEXT_KEY = 'memory_text';
+export const MEMORY_HISTORY_KEY = 'memory_history';
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function configOf(config: unknown): Record<string, unknown> | null {
+  if (typeof config === 'string') {
+    try {
+      return configOf(JSON.parse(config));
+    } catch {
+      return null;
+    }
+  }
+  return isPlainObject(config) ? config : null;
+}
+
+/** The memory metadata of an entry's config; null when the entry is not a memory. */
+export function readMemory(config: unknown): MemoryMeta | null {
+  const memory = configOf(config)?.[MEMORY_META_KEY];
+  return isPlainObject(memory) ? (memory as unknown as MemoryMeta) : null;
+}
+
+export function isMemoryEntry(entry: { entry_type: string; config: unknown }): boolean {
+  return entry.entry_type === 'document' && readMemory(entry.config) !== null;
+}
+
+export function readSealedText(config: unknown): Sealed | null {
+  const text = configOf(config)?.[MEMORY_TEXT_KEY];
+  return typeof text === 'string' ? text : null;
+}
+
+export function readMemoryHistory(config: unknown): MemoryRevision[] {
+  const raw = configOf(config)?.[MEMORY_HISTORY_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((r): r is MemoryRevision => isPlainObject(r) && typeof r.text === 'string' && typeof r.at === 'string' && isPlainObject(r.author));
+}
+
+/** Why a memory text cannot be saved; null when it can. */
+export function memoryTextProblem(text: string): string | null {
+  if (text.trim() === '') return 'A memory needs some text.';
+  if (/[\r\n\u2028\u2029]/.test(text)) return 'A memory is one line. Save each fact as its own memory.';
+  if (Array.from(text).length > MEMORY_TEXT_MAX) return `A memory is at most ${MEMORY_TEXT_MAX} characters. Keep it short.`;
+  return null;
+}

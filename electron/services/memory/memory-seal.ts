@@ -1,0 +1,86 @@
+/**
+ * Writing and opening a memory's sealed text (spec M4.1). The text and every revision are sealed
+ * with the vault's key; a text is sealed once when written and its sealed value is reused, so an
+ * unchanged text, a read or a sync never makes a new value.
+ */
+
+import { appendRevision } from '../knowledge/kb-revisions.js';
+import {
+  MEMORY_HISTORY_KEY,
+  MEMORY_META_KEY,
+  MEMORY_TEXT_KEY,
+  readMemory,
+  readMemoryHistory,
+  readSealedText,
+  type MemoryAbout,
+  type MemoryEditor,
+  type MemoryMeta,
+  type MemoryRevision,
+} from './memory-model.js';
+
+/** The vault key, as the memory module may use it: seal and open text, never the key itself. */
+export interface MemoryCipher {
+  sealText(text: string): string;
+  openText(sealed: string): string;
+}
+
+export interface NewMemory {
+  text: string;
+  about: MemoryAbout;
+  editor: MemoryEditor;
+  at: string;
+  /** Kept on arrival: personal memories and memories a person saves wait for no review (M4.5). */
+  kept: boolean;
+}
+
+/** The config of a new memory entry: metadata, the sealed text, its first revision and the hide marker. */
+export function newMemoryConfig(cipher: MemoryCipher, memory: NewMemory): Record<string, unknown> {
+  const sealed = cipher.sealText(memory.text);
+  const meta: MemoryMeta = {
+    v: 1,
+    about: memory.about,
+    author: memory.editor,
+    last_editor: { ...memory.editor, at: memory.at },
+    ...(memory.kept ? { reviewed_at: memory.at } : {}),
+  };
+  const first: MemoryRevision = { at: memory.at, author: memory.editor, text: sealed };
+  return { [MEMORY_META_KEY]: meta, [MEMORY_TEXT_KEY]: sealed, [MEMORY_HISTORY_KEY]: [first], embedded: {} };
+}
+
+export interface MemoryRevise {
+  text: string;
+  editor: MemoryEditor;
+  at: string;
+  reason?: string;
+  kept: boolean;
+}
+
+/** The config after a new revision of the text; the same config when the text is unchanged. */
+export function revisedMemoryConfig(cipher: MemoryCipher, config: Record<string, unknown>, change: MemoryRevise): Record<string, unknown> {
+  const meta = readMemory(config);
+  if (meta === null) throw new Error('This entry is not a memory.');
+  if (openMemoryText(cipher, config) === change.text) return config;
+  const sealed = cipher.sealText(change.text);
+  const reviewed = change.kept ? change.at : meta.reviewed_at;
+  const rev: MemoryRevision = { at: change.at, author: change.editor, ...(change.reason ? { reason: change.reason } : {}), text: sealed };
+  const nextMeta: MemoryMeta = { ...meta, last_editor: { ...change.editor, at: change.at }, ...(reviewed ? { reviewed_at: reviewed } : {}) };
+  return {
+    ...config,
+    [MEMORY_META_KEY]: nextMeta,
+    [MEMORY_TEXT_KEY]: sealed,
+    [MEMORY_HISTORY_KEY]: appendRevision(readMemoryHistory(config), rev, reviewed),
+  };
+}
+
+/** The memory's current text, opened with the vault key. */
+export function openMemoryText(cipher: MemoryCipher, config: unknown): string {
+  const sealed = readSealedText(config);
+  if (sealed === null) throw new Error('This memory has no text.');
+  return cipher.openText(sealed);
+}
+
+/** The current text and every revision's, opened; what the orphan rule reads (KB contract 3.3). */
+export function openMemoryTexts(cipher: MemoryCipher, config: unknown): string[] {
+  const sealed = [readSealedText(config), ...readMemoryHistory(config).map((r) => r.text)].filter((s): s is string => s !== null);
+  return [...new Set(sealed)].map((s) => cipher.openText(s));
+}

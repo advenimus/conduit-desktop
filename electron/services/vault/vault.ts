@@ -1466,6 +1466,18 @@ export class ConduitVault {
     return db;
   }
 
+  /** Seals text with the vault key in the format passwords use (nonce, ciphertext, tag), as base64. */
+  sealText(text: string): string {
+    const { key } = this.requireUnlocked();
+    return crypto.encrypt(Buffer.from(text, 'utf-8'), key).toString('base64');
+  }
+
+  /** Opens text sealed by sealText with this vault's key; throws when the key does not open it. */
+  openText(sealed: string): string {
+    const { key } = this.requireUnlocked();
+    return crypto.decrypt(Buffer.from(sealed, 'base64'), key).toString('utf-8');
+  }
+
   /**
    * Get the current encryption key for sync operations.
    * Only accessible while unlocked. Caller must not store this reference.
