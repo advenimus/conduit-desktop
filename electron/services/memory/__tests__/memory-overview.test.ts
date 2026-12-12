@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Settings, Memory: what the page lists, grouped by vault, with the open vaults' opened text only.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MEMORY_LOAD_CAP } from '../memory-cap.js';
+import { LOAD_CAP as MEMORY_LOAD_CAP } from '../memory-rank.js';
 import { memoryOverview, type VaultRoles } from '../memory-overview.js';
 import { saveMemory } from '../memory-store.js';
 import { agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';

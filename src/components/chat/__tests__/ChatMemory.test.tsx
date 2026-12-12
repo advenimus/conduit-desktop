@@ -86,4 +86,56 @@ describe("memory in a chat", () => {
     expect(note.textContent).toContain("Personal");
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   });
+
+  it('shows how many memories the load cap left out, only when some were', async () => {
+    await startChat("hi");
+    emit({ type: "memories_loaded", count: 13, locked: 0, unreadable: 0, leftOut: 4 });
+    emit({ type: "user_message", text: "hi" });
+    const line = transcript().querySelector("[data-cv-chat-memories]")!;
+    expect(line.textContent).toContain("13 memories loaded");
+    expect(line.textContent).toContain("4 more memories weren't loaded.");
+  });
+
+  it('shows one "Memories tidied" note that lists what was merged and dropped, with one Undo', async () => {
+    await startChat("tidy my memories");
+    emit({ type: "user_message", text: "tidy my memories" });
+    const merged = { action: "forgotten", vault: VAULT, memory_id: "m2", text: "My shell is zsh", about: "you", author: { kind: "agent", name: "Claude" } } as const;
+    const dropped = { action: "forgotten", vault: VAULT, memory_id: "m3", text: "I use Windows", about: "you", author: { kind: "agent", name: "Claude" } } as const;
+    emit({
+      type: "memory_changed",
+      id: "note-3",
+      change: {
+        action: "tidied",
+        merged: [{ vault: VAULT, memory_id: "m1", text: "I use zsh", edit: { action: "edited", vault: VAULT, memory_id: "m1", text: "I use zsh", at: "2026-12-12T10:00:00.000Z", before: "zsh is my shell" }, absorbed: [merged] }],
+        dropped: [dropped],
+      },
+    });
+    const note = transcript().querySelector("[data-cv-chat-memory='tidied']")!;
+    expect(note.textContent).toContain("Memories tidied");
+    expect(note.textContent).toContain("Personal");
+    const mergedRow = note.querySelector("[data-cv-memory-merged]")!;
+    expect(mergedRow.textContent).toContain("Merged");
+    expect(mergedRow.textContent).toContain("My shell is zsh");
+    expect(mergedRow.textContent).toContain("I use zsh");
+    const droppedRow = note.querySelector("[data-cv-memory-dropped]")!;
+    expect(droppedRow.textContent).toContain("Dropped");
+    expect(droppedRow.textContent).toContain("I use Windows");
+
+    expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_undo", { chatId: "chat-1", noteId: "note-3" }));
+    emit({ type: "memory_undone", id: "note-3" });
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(transcript().querySelector("[data-cv-chat-memory='tidied']")!.textContent).toContain("Undone");
+  });
+
+  it('says so when a tidy only dropped memories, or only merged', async () => {
+    await startChat("tidy");
+    emit({ type: "user_message", text: "tidy" });
+    const gone = { action: "forgotten", vault: VAULT, memory_id: "m3", text: "I use Windows", about: "you", author: { kind: "agent", name: "Claude" } } as const;
+    emit({ type: "memory_changed", id: "note-4", change: { action: "tidied", merged: [], dropped: [gone] } });
+    const note = transcript().querySelector("[data-cv-chat-memory='tidied']")!;
+    expect(note.querySelector("[data-cv-memory-merged]")).toBeNull();
+    expect(note.querySelectorAll("[data-cv-memory-dropped]")).toHaveLength(1);
+  });
 });

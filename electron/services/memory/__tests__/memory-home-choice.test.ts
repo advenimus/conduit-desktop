@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { OpenVaultRegistry } from '../../open-vaults.js';
 import { appMemoryPorts } from '../app-memory.js';
 import { memoryHomeOf, parseMemoryHome } from '../default-home.js';
+import { inMemoryUses } from '../memory-uses.js';
 import { MemoryError } from '../memory-store.js';
 import { chooseMemoryHome, memoryHomeView } from '../memory-home-choice.js';
 
@@ -35,7 +36,7 @@ describe('the chosen memory home', () => {
 
 describe('picking the memory home', () => {
   it('offers the open personal vaults and never a team vault, and says which one is the home now', () => {
-    const view = memoryHomeView(appMemoryPorts(registry(), null, () => ({ path: '/vaults/B.conduit', lineageId: 'lin-b' })), true);
+    const view = memoryHomeView(appMemoryPorts(registry(), null, () => ({ path: '/vaults/B.conduit', lineageId: 'lin-b' }), inMemoryUses()), true);
 
     expect(view.choices).toEqual([{ id: 'lin-a', name: 'A' }, { id: 'lin-b', name: 'B' }]);
     expect(view.current).toEqual({ id: 'lin-b', name: 'B', open: true });
@@ -43,9 +44,9 @@ describe('picking the memory home', () => {
   });
 
   it('names a home that is not open, and has none to name when there is no personal vault', () => {
-    const closed = memoryHomeView(appMemoryPorts(registry(), null, () => ({ path: '/vaults/Gone.conduit', lineageId: 'lin-gone' })), false);
+    const closed = memoryHomeView(appMemoryPorts(registry(), null, () => ({ path: '/vaults/Gone.conduit', lineageId: 'lin-gone' }), inMemoryUses()), false);
     expect(closed.current).toEqual({ id: 'lin-gone', name: 'Gone', open: false });
-    expect(memoryHomeView(appMemoryPorts(new OpenVaultRegistry(), null, () => null), false)).toEqual({ choices: [], current: null, chosen: false });
+    expect(memoryHomeView(appMemoryPorts(new OpenVaultRegistry(), null, () => null, inMemoryUses()), false)).toEqual({ choices: [], current: null, chosen: false });
   });
 
   it('keeps the vault the user picks as a file and a lineage, and a pick of none goes back to the default', () => {

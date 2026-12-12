@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Badge, Button, Callout } from "../../ui";
 import { HINT, SECTION_LABEL } from "../settings-styles";
-import { MEMORY_LOAD_CAP } from "../../../../electron/services/memory/memory-cap";
+import { LOAD_CAP as MEMORY_LOAD_CAP } from "../../../../electron/services/memory/memory-rank";
 import type { MemorySettings, OverviewVault } from "../../../lib/memorySettings";
 import MemoryItem from "./MemoryItem";
 import MoveMemoryDialog from "./MoveMemoryDialog";

@@ -4,10 +4,12 @@
  */
 
 import { forAgent } from './memory-secrets.js';
-import { lengthOf, MEMORY_LOAD_CAP } from './memory-cap.js';
+import { LOAD_CAP } from './memory-rank.js';
 import { memoryEntriesOf, openedOrNull, type MemoryPorts, type MemoryVaultRef } from './memory-store.js';
 import type { MemoryMeta } from './memory-model.js';
 import type { MemoryOverview, OverviewMemory, OverviewVault, VaultRole } from './memory-overview-model.js';
+
+const lengthOf = (text: string): number => Array.from(text).length;
 
 /** The user's role in a vault; null when it is not known, which counts as read only. */
 export type VaultRoles = (vault: { readonly id: string; readonly kind: 'personal' | 'team' }) => VaultRole | null;
@@ -56,7 +58,7 @@ function groupOf(ref: MemoryVaultRef, roles: VaultRoles): OverviewVault {
     group.memories.push(memory);
     if (!waiting) group.kept += lengthOf(text);
   }
-  group.overCap = group.kept > MEMORY_LOAD_CAP;
+  group.overCap = group.kept > LOAD_CAP;
   return group;
 }
 

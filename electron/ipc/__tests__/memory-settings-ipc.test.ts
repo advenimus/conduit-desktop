@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { OpenVaultRegistry } from '../../services/open-vaults.js';
 import { appMemoryPorts } from '../../services/memory/app-memory.js';
 import { memoryHomeOf, type HomeVault } from '../../services/memory/default-home.js';
+import { inMemoryUses } from '../../services/memory/memory-uses.js';
 import { saveMemory } from '../../services/memory/memory-store.js';
 import { makeVault, removeVaults, type TestVault } from '../../services/memory/__tests__/memory-vaults.js';
 import { registerMemorySettingsHandlers, type MemorySettingsDeps } from '../memory-settings.js';
@@ -22,7 +23,7 @@ function setUp(options: { roles?: VaultRoles; useMemory?: boolean } = {}) {
   const stored = { useMemory: options.useMemory ?? true, chosen: null as HomeVault | null };
   const deps: MemorySettingsDeps = {
     openVaults: open,
-    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] })),
+    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] }), inMemoryUses()),
     roles: async () => options.roles ?? (() => 'editor'),
     useMemory: { get: () => stored.useMemory, set: (on) => void (stored.useMemory = on) },
     chosenHome: { get: () => stored.chosen, set: (home) => void (stored.chosen = home) },

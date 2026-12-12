@@ -44,6 +44,7 @@ import { registerMemoryNoteHandlers } from './memory-notes.js';
 import { appSavedChats } from '../services/chats/app-saved-chats.js';
 import { appMemoryPorts } from '../services/memory/app-memory.js';
 import { settingsMemoryHome, settingsUseMemory } from '../services/memory/app-memory-home.js';
+import { appMemoryUses } from '../services/memory/app-memory-uses.js';
 import { vaultRolesOf } from '../services/memory/memory-roles.js';
 import { registerScheduledHandlers } from './scheduled.js';
 import { registerTeamCryptoHandlers } from './team-crypto.js';
@@ -149,12 +150,12 @@ export function registerIpcHandlers(): void {
   registerMemoryNoteHandlers(() => ({
     saved: appSavedChats(),
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
-    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome),
+    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()),
     note: (chatId, event) => state.chatHost.note(chatId, event),
   }));
-  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome) }));
+  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()) }));
   registerMemorySettingsHandlers(() => ({
-    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome),
+    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses()),
     openVaults: state.openVaults,
     roles: () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null),
     useMemory: { get: settingsUseMemory, set: (on) => writeSettings({ ...readSettings(), use_memory: on }) },
