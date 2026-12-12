@@ -4,7 +4,7 @@
 
 **Blocked by:** 106 (Save and load a memory in one vault)
 
-**Status:** built on its own branch (`build/mem-108`), tests green; waiting to merge
+**Status:** done (built and tested)
 
 **Phase:** Memory
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116
 
-**Status:** built on its own branch (`build/mem-117`); all checks done
+**Status:** done (built and tested)
 
 **Phase:** Memory
 

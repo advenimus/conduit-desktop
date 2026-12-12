@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** built on its own branch (`build/mem-106`), tests green; waiting to merge
+**Status:** done (built and tested)
 
 **Phase:** Memory
 

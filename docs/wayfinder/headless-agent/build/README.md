@@ -45,7 +45,7 @@ Test layers named in the criteria:
 
 ## Where the build stands (2026-12-09)
 
-Every ticket from 001 to 105 is built and merged on the private integration branch. The memory tickets (106 to 117) were added on 2026-12-12 and are `ready-for-agent`. A fresh audit of the code, tests and findings on 2026-12-09 gave this count for 001 to 105:
+Every ticket from 001 to 105 is built and merged on the private integration branch. The memory tickets (106 to 117) were added, built and merged on 2026-12-12; 116 has owner checks left in TESTING.md. A fresh audit of the code, tests and findings on 2026-12-09 gave this count for 001 to 105:
 
 | Status | Tickets |
 |---|---|
@@ -182,18 +182,18 @@ Every ticket from 001 to 105 is built and merged on the private integration bran
 | [104](issues/104-linux-with-no-key-store-stores-nothing-unencrypted.md) | Linux with no key store stores nothing unencrypted | 4 | AFK | done; owner or hardware step left: Linux VM check with the beta | None |
 | [105](issues/105-saved-secrets-are-write-only-in-the-window.md) | Saved secrets are write-only in the window | 4 | AFK | done (built and tested) | 103 |
 | [094a](issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md) | Always-ask answers from the phone are signed by a Face ID key | Phone | AFK | done; owner or hardware step left: Face ID key check on a real iPhone | 090, 093, 094 |
-| [106](issues/106-save-and-load-a-memory-in-one-vault.md) | Save and load a memory in one vault | Memory | AFK | built on its own branch (`build/mem-106`) | None |
-| [107](issues/107-codex-and-scheduled-chats-use-memory.md) | Codex and scheduled chats use memory | Memory | AFK | built on its own branch (`build/mem-107`) | 106 |
-| [108](issues/108-memory-across-several-vaults.md) | Memory across several vaults | Memory | AFK | built on its own branch (`build/mem-108`) | 106 |
-| [109](issues/109-memory-load-cap-and-tidy-up.md) | Memory load cap and tidy-up | Memory | AFK | built on its own branch (`build/mem-109`) | 108 |
-| [110](issues/110-settings-memory-page.md) | Settings, Memory page | Memory | AFK | built on its own branch (`build/mem-110`) | 108 |
-| [111](issues/111-a-chat-with-memory-off.md) | A chat with memory off | Memory | AFK | built on its own branch (`build/mem-111`) | 106 |
-| [112](issues/112-team-memories-and-the-admin-switch.md) | Team memories and the admin switch | Memory | AFK | built on its own branch (`build/mem-112`) | 108 |
-| [113](issues/113-to-review-list-for-team-memories.md) | To review list for team memories | Memory | AFK | built on its own branch (`build/mem-113`) | 110, 112 |
-| [114](issues/114-teams-user-with-no-personal-vault.md) | Teams user with no personal vault | Memory | AFK | built on its own branch (`build/mem-114`) | 112 |
-| [115](issues/115-new-memories-on-home.md) | New memories on Home | Memory | AFK | built on its own branch (`build/mem-115`) | 106 |
-| [116](issues/116-phone-and-older-apps-check.md) | Phone and older apps check | Memory | HITL | built on its own branch (`build/mem-116`); owner checks open | 106 |
-| [117](issues/117-final-memory-check.md) | Final memory check | Memory | HITL | built on its own branch (`build/mem-117`); all checks done | 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116 |
+| [106](issues/106-save-and-load-a-memory-in-one-vault.md) | Save and load a memory in one vault | Memory | AFK | done (built and tested) | None |
+| [107](issues/107-codex-and-scheduled-chats-use-memory.md) | Codex and scheduled chats use memory | Memory | AFK | done (built and tested) | 106 |
+| [108](issues/108-memory-across-several-vaults.md) | Memory across several vaults | Memory | AFK | done (built and tested) | 106 |
+| [109](issues/109-memory-load-cap-and-tidy-up.md) | Memory load cap and tidy-up | Memory | AFK | done (built and tested) | 108 |
+| [110](issues/110-settings-memory-page.md) | Settings, Memory page | Memory | AFK | done (built and tested) | 108 |
+| [111](issues/111-a-chat-with-memory-off.md) | A chat with memory off | Memory | AFK | done (built and tested) | 106 |
+| [112](issues/112-team-memories-and-the-admin-switch.md) | Team memories and the admin switch | Memory | AFK | done (built and tested) | 108 |
+| [113](issues/113-to-review-list-for-team-memories.md) | To review list for team memories | Memory | AFK | done (built and tested) | 110, 112 |
+| [114](issues/114-teams-user-with-no-personal-vault.md) | Teams user with no personal vault | Memory | AFK | done (built and tested) | 112 |
+| [115](issues/115-new-memories-on-home.md) | New memories on Home | Memory | AFK | done (built and tested) | 106 |
+| [116](issues/116-phone-and-older-apps-check.md) | Phone and older apps check | Memory | HITL | done; owner or hardware step left (see TESTING.md) | 106 |
+| [117](issues/117-final-memory-check.md) | Final memory check | Memory | HITL | done (built and tested) | 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116 |
 
 ## Owner design decisions, earliest first
 

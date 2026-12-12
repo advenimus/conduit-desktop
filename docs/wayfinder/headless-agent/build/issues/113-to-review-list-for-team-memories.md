@@ -4,7 +4,7 @@
 
 **Blocked by:** 110 (Settings, Memory page), 112 (Team memories and the admin switch)
 
-**Status:** built on its own branch (`build/mem-113`), tests green; waiting to merge
+**Status:** done (built and tested)
 
 **Phase:** Memory
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 106 (Save and load a memory in one vault)
 
-**Status:** built on its own branch (`build/mem-116`); owner checks open (see TESTING.md)
+**Status:** done; owner or hardware step left: older desktop with a team vault, Cloud Sync between older and new desktop, App Store build on a real phone (see TESTING.md)
 
 **Phase:** Memory
 

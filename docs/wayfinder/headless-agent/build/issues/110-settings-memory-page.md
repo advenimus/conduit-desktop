@@ -4,7 +4,7 @@
 
 **Blocked by:** 108 (Memory across several vaults)
 
-**Status:** built on its own branch (`build/mem-110`), tests green; waiting to merge. The "Memory off" tag for the global switch is wired on `build/mem-111`
+**Status:** done (built and tested)
 
 **Phase:** Memory
 

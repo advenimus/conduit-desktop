@@ -4,7 +4,7 @@
 
 **Blocked by:** 106 (Save and load a memory in one vault)
 
-**Status:** built on its own branch (`build/mem-111`), tests green; waiting to merge. It also wires the 110 switch: the "Memory off" tag and the first-message line apply while "Use memory" is off.
+**Status:** done (built and tested)
 
 **Phase:** Memory
 

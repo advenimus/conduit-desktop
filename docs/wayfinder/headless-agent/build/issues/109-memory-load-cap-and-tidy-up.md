@@ -4,7 +4,7 @@
 
 **Blocked by:** 108 (Memory across several vaults)
 
-**Status:** built on its own branch (`build/mem-109`), tests green; waiting to merge
+**Status:** done (built and tested)
 
 **Phase:** Memory
 
