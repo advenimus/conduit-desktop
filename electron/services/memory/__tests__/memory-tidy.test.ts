@@ -219,6 +219,23 @@ describe('memory_tidy', () => {
     expect(change.dropped.map((d) => d.memory_id)).toEqual([c]);
     expect(listMemories(allowed, {}).memories.map((m) => m.text)).toEqual(['Deploys go out on Tuesdays']);
   });
+
+  it('changes nothing when a part it may not change is a team memory: not the merge, not a personal memory', () => {
+    const team = makeVault('Acme Ops', 'team');
+    const home = makeVault('Personal');
+    const clock = tickingClock();
+    const person = { kind: 'user' as const, device: 'desktop' as const };
+    const off = portsOf([home, team], clock, { team: { [team.id]: 'off' } });
+    const a = saveMemory(off, { text: 'Deploys on Tuesday', about: 'vault', vault: team.id }, person).id;
+    const b = saveMemory(off, { text: 'We deploy Tuesdays', about: 'vault', vault: team.id }, person).id;
+    const mine = [saveMemory(off, { text: 'I like short answers', about: 'you' }, claude).id, saveMemory(off, { text: 'I like brief answers', about: 'you' }, claude).id];
+    const before = listMemories(off, {}).memories.map((m) => m.text).sort();
+
+    for (const input of [{ merge: [{ ids: [a, b], text: 'Deploys go out on Tuesdays' }] }, { merge: [{ ids: mine, text: 'I like short answers' }], forget: [a] }]) {
+      expect(() => tidyMemories(off, input, claude)).toThrowError(expect.objectContaining({ code: 'TEAM_MEMORY_READ_ONLY' }));
+      expect(listMemories(off, {}).memories.map((m) => m.text).sort()).toEqual(before);
+    }
+  });
 });
 
 describe('Undo of a tidy', () => {
