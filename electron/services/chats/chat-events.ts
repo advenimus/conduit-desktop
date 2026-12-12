@@ -244,6 +244,16 @@ function finishTool(blocks: AgentBlock[], { id, output, isError, images }: Extra
   return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output, ...pictures } : b));
 }
 
+/** A result finishes its call in the message that holds it: a note added after the call (a memory note) must not hide the call from it. */
+function withToolResult(t: ChatTranscript, event: Extract<ChatEvent, { type: 'tool_result' }>): ChatTranscript {
+  let at = -1;
+  t.messages.forEach((m, i) => {
+    if (m.role === 'agent' && m.blocks.some((b) => b.kind === 'tool' && b.id === event.id)) at = i;
+  });
+  if (at === -1) return withAgentBlocks(t, (blocks) => finishTool(blocks, event));
+  return { ...t, messages: t.messages.map((m, i) => (i === at && m.role === 'agent' ? { ...m, blocks: finishTool(m.blocks, event) } : m)) };
+}
+
 /** The tool call `id` in the current agent message, changed; the transcript as it is when that call is not there. */
 function withTool(t: ChatTranscript, id: string, change: Partial<Extract<AgentBlock, { kind: 'tool' }>>): ChatTranscript {
   const last = t.messages[t.messages.length - 1];
@@ -289,7 +299,7 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
     case 'tool_call':
       return withAgentBlocks(t, (blocks) => [...blocks, { kind: 'tool', id: event.id, name: event.name, input: event.input, status: 'running' }]);
     case 'tool_result':
-      return withAgentBlocks(t, (blocks) => finishTool(blocks, event));
+      return withToolResult(t, event);
     case 'turn_ended': {
       const ended = { ...t, running: false };
       return event.outcome === 'error' ? withMessage(ended, errorNote(event.message, event.detail)) : ended;
