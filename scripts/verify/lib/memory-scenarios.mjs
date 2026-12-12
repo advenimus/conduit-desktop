@@ -227,11 +227,11 @@ const texts = (listed) => listed.memories.map((m) => m.text).sort();
  * Home locked, a new chat shows the locked vaults line and still starts.
  */
 export async function severalVaults(ctx) {
-  const password = 'verify-memory-password-5';
+  const password = 'verify-memory-password-6';
   const standIns = ctx.providerStandIns({ claude: chatRecordings(4), claudeExposeMcpConfig: true });
-  const device = await ctx.launchDevice('mem5', { env: standIns.env });
+  const device = await ctx.launchDevice('mem6', { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
-  const dir = path.dirname(vaultAt(ctx, 'mem5'));
+  const dir = path.dirname(vaultAt(ctx, 'mem6'));
   const [homeFile, workFile] = [path.join(dir, 'Home.conduit'), path.join(dir, 'Work.conduit')];
   await ctx.flows.createVault(device, homeFile, password);
   await ctx.ui.invoke(device, 'vault_create', { filePath: workFile, masterPassword: password });
