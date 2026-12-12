@@ -4,18 +4,18 @@
 
 **Blocked by:** 108 (Memory across several vaults)
 
-**Status:** ready-for-agent
+**Status:** built on its own branch (`build/mem-109`), tests green; waiting to merge
 
 **Phase:** Memory
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit (memory module, fake vaults): the order (most used, then newest change) and the 4,000-character cap; the left-out count; a memory just saved ranks by its use and time like any other.
-- [ ] Unit: the uses store holds only ids and counts; each kind of use counts once per event; a memory saved on another device starts with no uses here.
-- [ ] Unit: `memory_tidy` merges within one vault and refuses a merge across vaults; one Undo restores every merged and dropped memory; stale marks follow the 180-day rule.
-- [ ] MCP: `memory_tidy` is in the one tool class map as Look; its description says when to tidy.
-- [ ] Integration (provider stand-ins): the block's left-out line appears only when memories were left out.
-- [ ] UI component tests: the "Memories tidied" note lists what was merged and dropped, with one Undo.
-- [ ] Live suite `memory`: a vault over the cap gives the left-out line; a tidy shrinks it; Undo brings every memory back.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit (memory module, fake vaults): the order (most used, then newest change) and the 4,000-character cap; the left-out count; a memory just saved ranks by its use and time like any other.
+- [x] Unit: the uses store holds only ids and counts; each kind of use counts once per event; a memory saved on another device starts with no uses here.
+- [x] Unit: `memory_tidy` merges within one vault and refuses a merge across vaults; one Undo restores every merged and dropped memory; stale marks follow the 180-day rule.
+- [x] MCP: `memory_tidy` is in the one tool class map as Look; its description says when to tidy.
+- [x] Integration (provider stand-ins): the block's left-out line appears only when memories were left out.
+- [x] UI component tests: the "Memories tidied" note lists what was merged and dropped, with one Undo.
+- [x] Live suite `memory`: a vault over the cap gives the left-out line; a tidy shrinks it; Undo brings every memory back.
 - [ ] Merged to the private integration branch, tests green, type check and build pass.
