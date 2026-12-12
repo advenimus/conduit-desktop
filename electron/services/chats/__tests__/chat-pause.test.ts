@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pausedChat, workingAtEnd } from '../chat-pause.js';
+import { endedInError, pausedChat, workingAtEnd } from '../chat-pause.js';
 import type { ChatEvent } from '../chat-events.js';
 
 const VAULT = { id: 'vault-a', name: 'Home' };
@@ -182,5 +182,23 @@ describe('a chat paused because a vault it used locked', () => {
       const event = { ...paused(), vault } as unknown as ChatEvent;
       expect([vault, pausedChat([said('hi'), ended, event])]).toEqual([vault, null]);
     }
+  });
+});
+
+describe('a chat whose last reply ended in an error', () => {
+  const failed: ChatEvent = { type: 'turn_ended', outcome: 'error', message: 'Claude Code is not signed in.' };
+
+  it('reads the last reply that ended: an error after a good reply, a good reply after an error', () => {
+    expect(endedInError([said('hi'), ended, said('again'), failed])).toBe(true);
+    expect(endedInError([said('hi'), failed, said('again'), ended, { type: 'notice', text: 'note' }])).toBe(false);
+  });
+
+  it('counts the provider going away with a message as an error, and without one as nothing', () => {
+    expect(endedInError([said('hi'), ended, { type: 'ended', message: 'Claude Code stopped.' }])).toBe(true);
+    expect(endedInError([said('hi'), ended, { type: 'ended' }])).toBe(false);
+  });
+
+  it('says nothing when no reply ended in the events read', () => {
+    expect(endedInError([said('hi'), { type: 'text_delta', text: 'wor' }])).toBeNull();
   });
 });

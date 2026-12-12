@@ -322,8 +322,8 @@ describe('the chat list over IPC', () => {
       status: 'saved',
       damaged: 0,
       chats: [
-        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true, paused: false, scheduleId: null, ranLate: false },
-        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false, paused: false, scheduleId: null, ranLate: false },
+        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true, paused: false, failed: false, scheduleId: null, ranLate: false },
+        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false, paused: false, failed: false, scheduleId: null, ranLate: false },
       ],
     });
   });
@@ -337,6 +337,16 @@ describe('the chat list over IPC', () => {
     await savedChat(saved, NEWER, 'by hand');
     const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string; scheduleId: string | null }> };
     expect(Object.fromEntries(chats.map((c) => [c.chatId, c.scheduleId]))).toEqual({ [OLDER]: schedule, [NEWER]: null });
+  });
+
+  it('lists whether a chat ended its last reply in an error', async () => {
+    const { ipc, saved } = setup();
+    saved.begin({ chatId: OLDER, provider: 'claude', ownerId: 'user-1', createdAt: 1 });
+    await saved.append(OLDER, { type: 'user_message', text: 'check the backups' });
+    await saved.append(OLDER, { type: 'turn_ended', outcome: 'error', message: 'Claude Code is not signed in.' });
+    await savedChat(saved, NEWER, 'by hand');
+    const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string; failed: boolean }> };
+    expect(Object.fromEntries(chats.map((c) => [c.chatId, c.failed]))).toEqual({ [OLDER]: true, [NEWER]: false });
   });
 
   it('lists whether a run of a scheduled chat ran late', async () => {

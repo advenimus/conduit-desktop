@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { Button, EmptyState, IconSlot, SearchInput, cx } from "../ui";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
@@ -20,7 +20,7 @@ import type { OpenSession } from "../../stores/openSessionsStore";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
 import { waitingChatIds } from "../../lib/needsYou";
 import NeedsYouView, { ListViewTabs } from "./NeedsYouView";
-import ScheduledChats from "./ScheduledChats";
+import ScheduledView from "./ScheduledView";
 import { listenForScheduledChanges, useScheduledChatsStore } from "../../stores/scheduledChatsStore";
 
 /** Waits for a pause in typing before searching, and for a burst of chat events to pass before listing. */
@@ -83,31 +83,53 @@ function Group({ group, openId, now, actions, query, sessions }: {
   );
 }
 
-/** A toggle at the foot of the list that shows or hides a group: Scheduled, Archived. */
-function FootToggle({ icon, label, count, hint, open, onToggle, ...rest }: {
+/** A toggle at the foot of the list: Scheduled opens its view over the list, Archived shows its group. */
+function FootToggle({ icon, label, count, open, selected = false, onToggle, ref, ...rest }: {
   icon: "calendar" | "archive";
   label: string;
   count: number;
-  /** Quiet words after the label while there is nothing in the group, so the row says what it is for. */
-  hint?: string;
   open: boolean;
+  /** Shown as the place the user is in: the Scheduled view is open. */
+  selected?: boolean;
   onToggle: () => void;
-} & Record<`data-${string}`, string>) {
+  ref?: Ref<HTMLButtonElement>;
+} & Record<`aria-${string}` | `data-${string}`, string | undefined>) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className={cx("flex h-row w-full items-center gap-1.5 rounded px-2 text-body text-ink-secondary hover:bg-hover", open && "text-ink")}
+      className={cx("flex h-row w-full items-center gap-1.5 rounded px-2 text-body", selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover", open && "text-ink")}
+      {...(selected ? { "data-selected": "" } : {})}
       {...rest}
     >
       <IconSlot icon={icon} size={16} className="text-ink-muted" />
       <span className="flex-1 text-left">{label}</span>
-      {count === 0 && hint && <span className="truncate text-meta text-ink-faint">{hint}</span>}
       {count > 0 && <span className="tabular-nums text-meta text-ink-faint">{count}</span>}
       <IconSlot icon={open ? "chevronDown" : "chevronRight"} size={12} className="text-ink-faint" />
     </button>
   );
+}
+
+/**
+ * Whether the Scheduled view is open, and whether it is still on screen (it slides back down after
+ * closing). Focus goes back to the Scheduled row when it closes from inside.
+ */
+function useScheduledView(viewId: string) {
+  const open = useChatListUiStore((s) => s.showScheduled);
+  const [shown, setShown] = useState(open);
+  const row = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  if (open && !shown) setShown(true);
+  useLayoutEffect(() => {
+    if (wasOpen.current && !open) {
+      const active = document.activeElement;
+      if (active === document.body || document.getElementById(viewId)?.contains(active)) row.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open, viewId]);
+  return { open, shown, row, exited: () => setShown(false) };
 }
 
 /** Keeps the list in step: on start, when the account changes, and after chats take messages or finish replies. */
@@ -151,7 +173,6 @@ export default function ChatList() {
   const terminals = useTerminalChatStore((s) => s.chats);
   const shownTerminal = useTerminalChatStore((s) => s.openId);
   const showArchived = useChatListUiStore((s) => s.showArchived);
-  const showScheduled = useChatListUiStore((s) => s.showScheduled);
   const toggleArchived = useChatListUiStore((s) => s.toggleArchived);
   const toggleScheduled = useChatListUiStore((s) => s.toggleScheduled);
   const scheduled = useScheduledChatsStore((s) => s.items);
@@ -160,6 +181,8 @@ export default function ChatList() {
   const questions = useNeedsYouStore((s) => s.questions);
   const view = useChatListStore((s) => s.view);
   const setView = useChatListStore((s) => s.setView);
+  const viewId = useId();
+  const scheduledView = useScheduledView(viewId);
 
   const searching = matches !== null && text.trim() !== "";
   const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches, snippets } : null, waitingChatIds(questions), new Map(scheduled.map((s) => [s.id, s.name])));
@@ -174,56 +197,61 @@ export default function ChatList() {
 
   return (
     <div data-cv-chat-list="" className="flex min-h-0 flex-1 flex-col">
-      <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
-        <Button
-          variant="primary"
-          icon="plus"
-          className="w-full justify-center"
-          onClick={() => {
-            void useChatStore.getState().newChat();
-            showChatTab();
-          }}
-        >
-          New chat
-        </Button>
-        <SearchInput aria-label="Search chats" placeholder="Search chats" value={text} onChange={setText} />
-        <ListViewTabs view={view} onChange={setView} count={questions.length} />
-      </div>
-      {view === "needs_you" && <NeedsYouView questions={questions} />}
-      <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
-        <OpenSessionsGroup sessions={sessions.others} />
-        {shownGroups.map((group) => (
-          <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
-        ))}
-        {showScheduled && !searching && <ScheduledChats items={scheduled} now={now} openRun={(chatId) => actions.open({ id: chatId, kind: "native" } as ChatListEntry)} />}
-        {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-label text-ink-muted">No chats match</p>}
-        {!searching && entries.length === 0 && !showScheduled && (
-          <EmptyState icon="message" title="No chats yet" description="Chats with an agent show up here." className="justify-center px-6" />
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div inert={scheduledView.open} aria-hidden={scheduledView.open ? true : undefined} className="flex min-h-0 flex-1 flex-col">
+          <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
+            <Button
+              variant="primary"
+              icon="plus"
+              className="w-full justify-center"
+              onClick={() => {
+                void useChatStore.getState().newChat();
+                showChatTab();
+              }}
+            >
+              New chat
+            </Button>
+            <SearchInput aria-label="Search chats" placeholder="Search chats" value={text} onChange={setText} />
+            <ListViewTabs view={view} onChange={setView} count={questions.length} />
+          </div>
+          {view === "needs_you" && <NeedsYouView questions={questions} />}
+          <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
+            <OpenSessionsGroup sessions={sessions.others} />
+            {shownGroups.map((group) => (
+              <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
+            ))}
+            {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-label text-ink-muted">No chats match</p>}
+            {!searching && entries.length === 0 && (
+              <EmptyState icon="message" title="No chats yet" description="Chats with an agent show up here." className="justify-center px-6" />
+            )}
+          </div>
+        </div>
+        {scheduledView.shown && (
+          <ScheduledView
+            id={viewId}
+            open={scheduledView.open}
+            onClose={toggleScheduled}
+            onExited={scheduledView.exited}
+            openRun={(chatId) => actions.open({ id: chatId, kind: "native" } as ChatListEntry)}
+          />
         )}
       </div>
-      {view === "all" && !searching && (
-        <div className="shrink-0 border-t border-divider p-1">
-          <FootToggle
-            icon="calendar"
-            label="Scheduled"
-            count={scheduled.length}
-            hint="Run chats on a timer"
-            open={showScheduled}
-            data-cv-scheduled-toggle=""
-            onToggle={toggleScheduled}
-          />
-          {archivedCount > 0 && (
-            <FootToggle
-              icon="archive"
-              label="Archived"
-              count={archivedCount}
-              open={showArchived}
-              data-cv-chat-archived-toggle=""
-              onToggle={toggleArchived}
-            />
-          )}
-        </div>
-      )}
+      <div className="shrink-0 border-t border-divider p-1">
+        <FootToggle
+          ref={scheduledView.row}
+          icon="calendar"
+          label="Scheduled"
+          count={scheduled.length}
+          open={scheduledView.open}
+          selected={scheduledView.open}
+          aria-controls={scheduledView.shown ? viewId : undefined}
+          data-cv-scheduled-toggle=""
+          onToggle={toggleScheduled}
+        />
+        {view === "all" && !searching && !scheduledView.open && archivedCount > 0 && (
+          <FootToggle icon="archive" label="Archived" count={archivedCount} open={showArchived} data-cv-chat-archived-toggle="" onToggle={toggleArchived} />
+        )}
+      </div>
     </div>
   );
 }

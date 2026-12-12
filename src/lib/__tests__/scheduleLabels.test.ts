@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { nextRunLabel, timingLabel, waitingLabel } from "../scheduleLabels";
+import { nextRunLabel, runTimeLabel, timingLabel, waitingLabel } from "../scheduleLabels";
 
 const zoneBefore = process.env.TZ;
 process.env.TZ = "America/Toronto";
@@ -40,5 +40,15 @@ describe("waitingLabel", () => {
     expect(waitingLabel({ on: "any_vault" })).toBe("A run waits for a vault to open");
     expect(waitingLabel({ on: "previous_run", chatId: "c" })).toBe("A run waits for the last run to finish");
     expect(waitingLabel({ on: "plan" })).toBe("Runs on Pro and Team");
+  });
+});
+
+describe("when a run started", () => {
+  const now = at(2026, 3, 9, 10, 30);
+  it("says today, yesterday or the date, with the time, across a clock change", () => {
+    expect(runTimeLabel(at(2026, 3, 9, 0, 0), now)).toBe("Today at 12:00 AM");
+    expect(runTimeLabel(at(2026, 3, 8, 23, 59), now)).toBe("Yesterday at 11:59 PM");
+    expect(runTimeLabel(at(2026, 3, 8, 1, 0), now)).toBe("Yesterday at 1:00 AM");
+    expect(runTimeLabel(at(2026, 3, 7, 23, 0), now)).toBe("Mar 7 at 11:00 PM");
   });
 });
