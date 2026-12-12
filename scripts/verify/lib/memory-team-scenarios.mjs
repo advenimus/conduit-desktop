@@ -60,6 +60,8 @@ export async function teamMemories(ctx) {
   for (const d of [e.device, v.device]) {
     await ui.invoke(d, 'auth_refresh').catch(() => null);
     await openTeamVaultInUi(d, vault);
+    // Opening the vault starts a read of the team switch and the vault role; until it ends, agent saves go home.
+    await ui.invoke(d, 'team_trust_allowed_vaults');
   }
   const [teamRow] = await ctx.rows('teams', { id: team.id }, { columns: 'agent_memory_allowed' });
   ctx.check(teamRow?.agent_memory_allowed !== false, `a new team lets agents save team memories: ${JSON.stringify(teamRow)}`);
