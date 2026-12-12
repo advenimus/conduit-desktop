@@ -14,7 +14,9 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const MODE = `${CHAT} select[aria-label="Approval mode"]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
-const MEMORY_TEXT = 'I like short answers';
+const HOME_TAB = '[data-tabbar] [data-cv-tab="__home__"]';
+const HOME_MEMORY_ROW = '[data-cv-memory-row]';
+export const MEMORY_TEXT = 'I like short answers';
 const SYNC_PASSWORD = 'verify-memory-password-3';
 
 /** One single-turn recording per chat a scenario starts: each new chat is a new Claude process. */
@@ -33,13 +35,19 @@ async function sendAndWait(ctx, device, text) {
   }, { chat: CHAT, n: before }), { label: `the turn of "${text}"` });
 }
 
-/** A new chat in Full auto (memory tools are Look, which asks in Ask mode), with its first message sent. */
-export async function newChat(ctx, device, text, { first = false } = {}) {
+const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' };
+
+/** A new chat in Full auto (memory tools are Look, which asks in Ask mode), with its first message sent. A chat opens on the provider used last; `provider` picks one. */
+export async function newChat(ctx, device, text, { first = false, provider = null } = {}) {
   if (first) {
     await ctx.ui.clickSelector(device, CHAT_TAB);
   } else {
     await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
-    await ctx.ui.waitForText(device, 'Chat with Claude');
+    if (provider === null) await ctx.ui.waitForText(device, 'Chat with Claude');
+  }
+  if (provider !== null) {
+    await ctx.ui.clickText(device, PROVIDER_NAMES[provider], { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+    await ctx.ui.waitForText(device, `Chat with ${PROVIDER_NAMES[provider]}`);
   }
   await selectOption(device, MODE, 'full_auto');
   await sendAndWait(ctx, device, text);
@@ -48,9 +56,9 @@ export async function newChat(ctx, device, text, { first = false } = {}) {
 }
 
 /** The newest chat's own agent: an MCP client on the tool server the app gave its stand-in. */
-export function chatAgent(ctx, device, standIns) {
-  const init = standIns.claude.state().log.filter((l) => l.kind === 'init').at(-1);
-  const server = init?.mcpServersWithEnv?.conduit;
+export function chatAgent(ctx, device, standIns, provider = 'claude') {
+  const entries = standIns[provider].state().log.filter((l) => (provider === 'claude' ? l.kind === 'init' : l.method === 'thread/start') && l.mcpServersWithEnv);
+  const server = Object.values(entries.at(-1)?.mcpServersWithEnv ?? {}).find((s) => s?.env?.CONDUIT_AGENT_TOKEN);
   ctx.check(Boolean(server?.env?.CONDUIT_AGENT_TOKEN), "the stand-in kept the chat's own tool server config with its session token");
   return connectChatServer(device, server);
 }
@@ -70,11 +78,11 @@ export function memoryView(device) {
   }, CHAT);
 }
 
-async function savedEvents(ctx, device, chatId) {
+export async function savedEvents(ctx, device, chatId) {
   return (await ctx.ui.invoke(device, 'chat_saved_read', { chatId })).chat?.events ?? [];
 }
 
-async function firstLoad(ctx, device, chatId) {
+export async function firstLoad(ctx, device, chatId) {
   return (await savedEvents(ctx, device, chatId)).find((e) => e.type === 'memories_loaded') ?? null;
 }
 
@@ -86,8 +94,8 @@ function entryNames(ctx, device) {
   return ctx.ui.invoke(device, 'entry_list', {}).then((entries) => entries.map((e) => e.name));
 }
 
-async function setUp(ctx, id, chats, password) {
-  const standIns = ctx.providerStandIns({ claude: chatRecordings(chats), claudeExposeMcpConfig: true });
+export async function setUp(ctx, id, chats, password, codex = null) {
+  const standIns = ctx.providerStandIns({ claude: chatRecordings(chats), claudeExposeMcpConfig: true, ...(codex ? { codex, codexExposeMcpConfig: true } : {}) });
   const device = await ctx.launchDevice(id, { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
   await ctx.flows.createVault(device, vaultAt(ctx, id), password);
@@ -262,4 +270,48 @@ export async function severalVaults(ctx) {
   await ctx.shot(device, 'memory-locked-vault-line');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
   ctx.step('with the memory home locked, a new chat started and showed "Memories from 1 locked vault aren\'t loaded"');
+}
+
+/** What Home's "Agent learnings" card shows of memory: each memory row's text and whether it offers Undo. */
+function homeMemoryRows(device) {
+  return device.page.evaluate((row) => [...document.querySelectorAll(row)].map((el) => ({
+    text: el.textContent,
+    undo: [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Undo'),
+  })), HOME_MEMORY_ROW);
+}
+
+/**
+ * A memory the agent saved shows on Home's "Agent learnings" card with its text, agent and Undo. Undo
+ * there removes the row and the memory, and the next chat does not load it.
+ */
+export async function homeCard(ctx) {
+  const { standIns, device } = await setUp(ctx, 'mem5', 2, 'verify-memory-password-5');
+  await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
+  const agent = await chatAgent(ctx, device, standIns);
+  const saved = await agent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
+  ctx.checkEqual(saved.status, 'saved', 'the agent saved a memory');
+  await ctx.flows.addEntry(device, { name: 'web-01', host: '10.9.0.1', port: 22 });
+
+  await ctx.ui.clickSelector(device, HOME_TAB);
+  await ctx.ui.waitFor(async () => (await homeMemoryRows(device)).length === 1, { label: 'the memory on the Agent learnings card' });
+  const [row] = await homeMemoryRows(device);
+  for (const part of [MEMORY_TEXT, 'Claude']) ctx.check(row.text.includes(part), `the row shows "${part}": ${row.text}`);
+  ctx.check(row.undo, 'the row offers Undo');
+  ctx.checkEqual(await entryNames(ctx, device), ['web-01'], "the memory is in none of the window's entry lists");
+  await ctx.ui.dispatchDocumentEvent(device, 'conduit:theme-change', { theme: 'dark' });
+  await ctx.ui.waitFor(() => device.page.evaluate(() => document.documentElement.classList.contains('dark')), { label: 'the dark theme' });
+  await ctx.ui.waitFor(() => device.page.evaluate(() => document.getAnimations().length === 0), { label: 'the theme change settled' });
+  await ctx.shot(device, 'memory-home-card');
+  ctx.step('the memory the agent saved shows on Home with its text, agent and Undo');
+
+  await ctx.ui.clickText(device, 'Undo', { exact: true, selector: `${HOME_MEMORY_ROW} button` });
+  await ctx.ui.waitFor(async () => (await homeMemoryRows(device)).length === 0, { label: 'the row gone from Home' });
+  ctx.checkEqual((await agent.callTool('memory_list', {})).memories, [], 'Undo from Home removed the memory from the vault');
+  ctx.step('Undo on Home removed the row and the memory');
+
+  await ctx.ui.clickSelector(device, CHAT_TAB);
+  const chatId = await newChat(ctx, device, 'Hi.');
+  ctx.checkEqual(await firstLoad(ctx, device, chatId), null, 'the next chat loads no memory');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('the next chat loaded no memory');
 }

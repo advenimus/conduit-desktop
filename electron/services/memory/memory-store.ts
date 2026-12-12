@@ -127,7 +127,7 @@ export interface ChatMemories {
 }
 
 /** The memories of one vault, opened, newest change first; `onlyAboutYou` for a home outside the reach. */
-function memoryEntriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { entry: EntryMeta; meta: MemoryMeta }[] {
+export function memoryEntriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { entry: EntryMeta; meta: MemoryMeta }[] {
   const at = (meta: MemoryMeta) => meta.last_editor?.at ?? '';
   return ref.vault.listEntries()
     .filter(isMemoryEntry)
@@ -149,7 +149,7 @@ function memoriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { memories: Loa
 }
 
 /** The memory's text, or null when no key of the vault's ring opens it. */
-function openedOrNull(ref: MemoryVaultRef, entry: EntryMeta): string | null {
+export function openedOrNull(ref: MemoryVaultRef, entry: EntryMeta): string | null {
   try {
     return openMemoryText(ref.vault, entry.config);
   } catch {
@@ -228,7 +228,7 @@ interface FoundMemory {
   meta: MemoryMeta;
 }
 
-function memoryIn(ref: MemoryVaultRef, id: string): FoundMemory | null {
+export function memoryIn(ref: MemoryVaultRef, id: string): FoundMemory | null {
   let entry: EntryMeta;
   try {
     entry = ref.vault.getEntryMeta(id);

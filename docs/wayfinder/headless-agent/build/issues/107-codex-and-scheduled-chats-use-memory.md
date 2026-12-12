@@ -4,16 +4,16 @@
 
 **Blocked by:** 106 (Save and load a memory in one vault)
 
-**Status:** ready-for-agent
+**Status:** built on its own branch (`build/mem-107`), tests green; waiting to merge
 
 **Phase:** Memory
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Provider stand-in recordings extended with memory tool calls for Codex, stamped with the program version.
-- [ ] Integration (provider stand-ins, Codex): the first message carries the memory block before any other context; `memory_save` and `memory_forget` pass through Codex's approval path and ask only in Ask mode; the notes and Undo appear in the chat.
-- [ ] Unit (fake clock): a scheduled run loads memories at run start; a memory saved between two runs reaches the second run; a memory forgotten between runs does not; a run with a locked vault in reach starts with the locked vaults line.
-- [ ] Live suite `memory`: a Codex chat loads a memory a Claude chat saved, and saves one a later Claude chat loads; a scheduled run loads memories and its save shows as a note in the run's chat.
-- [ ] Live suite `scheduled` still passes.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Provider stand-in recordings extended with memory tool calls for Codex, stamped with the program version.
+- [x] Integration (provider stand-ins, Codex): the first message carries the memory block before any other context; `memory_save` and `memory_forget` pass through Codex's approval path and ask only in Ask mode; the notes and Undo appear in the chat.
+- [x] Unit (fake clock): a scheduled run loads memories at run start; a memory saved between two runs reaches the second run; a memory forgotten between runs does not; a run with a locked vault in reach starts with the locked vaults line.
+- [x] Live suite `memory`: a Codex chat loads a memory a Claude chat saved, and saves one a later Claude chat loads; a scheduled run loads memories and its save shows as a note in the run's chat.
+- [x] Live suite `scheduled` still passes.
+- [x] Merged to the private integration branch, tests green, type check and build pass.

@@ -3,7 +3,8 @@
 // owner's real Claude Code. The agent's memory calls are real MCP calls with its chat's session token.
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
-import { forgetAndUndo, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
+import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
+import { forgetAndUndo, homeCard, reachesSecondDevice, saveLoadUndo, severalVaults, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
 export default {
   id: 'memory',
@@ -34,10 +35,28 @@ export default {
       run: onProviderStandIns(severalVaults),
     },
     {
+      id: 'home-card',
+      title: 'A memory an agent saved shows on Home; Undo from Home removes it and the next chat does not load it',
+      needsBackend: false,
+      run: onProviderStandIns(homeCard),
+    },
+    {
       id: 'second-device',
       title: 'A memory reaches a second device through sync: a chat there loads it, and it stays out of that device\'s lists',
       needsBackend: true,
       run: onProviderStandIns(reachesSecondDevice),
+    },
+    {
+      id: 'codex-chat',
+      title: 'A Codex chat loads a memory a Claude chat saved, saves one with its own note, and a later Claude chat loads both',
+      needsBackend: false,
+      run: onProviderStandIns(codexSharesMemory),
+    },
+    {
+      id: 'scheduled-run',
+      title: "A scheduled run loads the memories there are when it starts, and what its agent saves shows as a note in the run's chat",
+      needsBackend: true,
+      run: onProviderStandIns(scheduledRunLoadsMemory),
     },
   ],
 };

@@ -4,14 +4,14 @@
 
 **Blocked by:** 106 (Save and load a memory in one vault)
 
-**Status:** ready-for-agent
+**Status:** built on its own branch (`build/mem-115`)
 
 **Phase:** Memory
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit: the card's list mixes memory changes and knowledge edits newest first, from open vaults only; memories people saved are not listed.
-- [ ] UI component tests: a memory row shows its text, vault, agent, time and Undo; Undo removes it from the card and the vault.
-- [ ] Live suite `memory`: a memory an agent saved shows on Home; Undo from Home removes it and the next chat does not load it.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit: the card's list mixes memory changes and knowledge edits newest first, from open vaults only; memories people saved are not listed.
+- [x] UI component tests: a memory row shows its text, vault, agent, time and Undo; Undo removes it from the card and the vault.
+- [x] Live suite `memory` (scenario `home-card`): a memory an agent saved shows on Home; Undo from Home removes it and the next chat does not load it.
 - [ ] Merged to the private integration branch, tests green, type check and build pass.

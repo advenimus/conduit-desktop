@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ConduitVault } from '../../vault/vault.js';
+import { MEMORY_NAME, type MemoryEditor } from '../memory-model.js';
+import { newMemoryConfig } from '../memory-seal.js';
 import type { MemoryHome, MemoryPorts, MemoryVaultRef } from '../memory-store.js';
 
 export interface TestVault {
@@ -97,3 +99,14 @@ export function tickingClock(start = '2026-12-12T10:00:00.000Z'): { now: string;
   };
   return clock;
 }
+
+/**
+ * A team memory an agent wrote, as it reaches this device from a team member whose agent may save
+ * there; until the team switch is read (ticket 112), this device's own agents save team memories home.
+ */
+export function agentTeamMemory(v: TestVault, text: string, editor: MemoryEditor, at: string): string {
+  const id = crypto.randomUUID();
+  v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: newMemoryConfig(v.vault, { text, about: 'vault', editor, at, kept: false }) });
+  return id;
+}
+

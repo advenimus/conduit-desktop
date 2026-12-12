@@ -35,6 +35,7 @@ let state: ReturnType<typeof fakeState>;
 let token: string;
 let book: ReturnType<typeof toolCallPasses.register>;
 let stopAllowing: () => void;
+let provider: 'claude' | 'codex' = 'claude';
 
 function vaultIn(name: string): Vault {
   const vault = new ConduitVault(path.join(dir, `${name}.conduit`));
@@ -53,7 +54,7 @@ function fakeState() {
     approvalQueue: new ApprovalQueue(),
     sessionDrivers: { isTakenOver: () => false },
     chatHost: {
-      providerOf: () => 'claude' as const,
+      providerOf: () => provider,
       note: (chatId: string, event: unknown) => void notes.push({ chatId, event }),
     },
   };
@@ -70,6 +71,7 @@ beforeEach(() => {
   personal = vaultIn('Personal');
   settings.recent_vaults = [personal.getFilePath()];
   resetSessionClaimsForTest();
+  provider = 'claude';
   state = fakeState();
   token = agentSessionTokens.issue();
   book = toolCallPasses.register(token, () => CHAT);
@@ -121,6 +123,15 @@ describe("a Conduit chat's memory requests", () => {
     expect(team.listEntries()).toEqual([]);
     expect(state.notes).toEqual([{ chatId: CHAT.id, event: expect.objectContaining({ change: expect.objectContaining({ action: 'saved', vault: { id: 'lin-personal', name: 'Personal' } }) }) }]);
     team.lock();
+  });
+
+  it("save, list and forget the same for a Codex chat's agent, which the memory names as its author", async () => {
+    provider = 'codex';
+    const saved = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    expect(readMemory(personal.getEntryMeta(saved.id as string).config)!.author).toEqual({ kind: 'agent', name: 'Codex' });
+    expect(payloadOf(await call('MemoryList', {})).memories).toEqual([expect.objectContaining({ id: saved.id, saved_by: { kind: 'agent', name: 'Codex' } })]);
+    await call('MemoryForget', { ids: [saved.id] });
+    expect(state.notes.map((n) => [n.chatId, (n.event as { change: { action: string } }).change.action])).toEqual([[CHAT.id, 'saved'], [CHAT.id, 'forgotten']]);
   });
 
   it('answer a refusal the agent can act on', async () => {
