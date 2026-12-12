@@ -194,7 +194,7 @@ export type KbRequestType =
 
 export type SecretRequestType = 'SecretCreate' | 'SecretRotate' | 'SecretCommit' | 'SecretDiscard' | 'SecretCapture';
 
-export type MemoryRequestType = 'MemorySave' | 'MemoryForget' | 'MemoryList';
+export type MemoryRequestType = 'MemorySave' | 'MemoryForget' | 'MemoryList' | 'MemoryTidy';
 
 export type ScheduledRequestType = 'ScheduledChatList' | 'ScheduledChatCreate' | 'ScheduledChatUpdate' | 'ScheduledChatDelete';
 
@@ -394,7 +394,7 @@ export class ConduitClient {
     return this.sendRequest({ type, payload } as IpcRequest);
   }
 
-  /** Memory save, forget and list; the payload is passed through as the tool gave it. */
+  /** Memory save, forget, list and tidy; the payload is passed through as the tool gave it. */
   async memoryRequest(type: MemoryRequestType, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
     return this.sendRequest({ type, payload } as IpcRequest);
   }

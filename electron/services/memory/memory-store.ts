@@ -9,7 +9,7 @@ export type { MemoryChange };
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
-import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta } from './memory-model.js';
+import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { closedSources, homeOf, landingVault, mayWrite, MemoryError, sourcesOf, type MemoryPorts, type MemoryVaultRef } from './memory-reach.js';
 export { MemoryError };
@@ -35,7 +35,7 @@ export interface SavedMemory {
   /** Why the memory is not where the agent asked, for the agent to tell the user. */
   message?: string;
   /** What the chat's note shows and Undo reverses; null when nothing changed. */
-  change: MemoryChange | null;
+  change: SavedChange | EditedChange | null;
 }
 
 function text(input: SaveInput): string {
@@ -46,7 +46,7 @@ function text(input: SaveInput): string {
 }
 
 /** The text as stored in `target`: checked for secrets, its `!!value!!` spans planned as vault secrets. */
-function storedText(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string) {
+export function storedText(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string) {
   const open = ports.openVaults().filter((r) => r.usable).map((r) => r.vault);
   const problem = secretProblem(memoryText, target.vault, target.name, open);
   if (problem) throw new MemoryError('SECRET_IN_MEMORY', problem);
@@ -102,7 +102,7 @@ function created(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string,
 const keptOn = (ref: MemoryVaultRef, editor: MemoryEditor): boolean => ref.kind === 'personal' || editor.kind === 'user';
 const labelOf = (ref: MemoryVaultRef) => ({ id: ref.id, name: ref.name });
 
-function editMemory(ports: MemoryPorts, found: FoundMemory, memoryText: string, about: MemoryAbout, editor: MemoryEditor): SavedMemory {
+export function editMemory(ports: MemoryPorts, found: FoundMemory, memoryText: string, about: MemoryAbout, editor: MemoryEditor): SavedMemory {
   const { ref, entry, meta } = found;
   const vault = labelOf(ref);
   const before = openMemoryText(ref.vault, entry.config);
@@ -114,7 +114,7 @@ function editMemory(ports: MemoryPorts, found: FoundMemory, memoryText: string, 
   createPlannedSecrets(ref.vault, entry.id, stored.planned);
   ref.vault.updateEntry(entry.id, { config: next });
   refreshOrphans(ref.vault, entry.id);
-  const change: MemoryChange | null = next === config ? null : { action: 'edited', vault, memory_id: entry.id, text: stored.text, at, before };
+  const change: EditedChange | null = next === config ? null : { action: 'edited', vault, memory_id: entry.id, text: stored.text, at, before };
   return { id: entry.id, vault, about, status: 'saved', change };
 }
 
@@ -254,7 +254,7 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
   return out;
 }
 
-interface FoundMemory {
+export interface FoundMemory {
   ref: MemoryVaultRef;
   entry: EntryMeta;
   meta: MemoryMeta;
@@ -272,7 +272,7 @@ export function memoryIn(ref: MemoryVaultRef, id: string): FoundMemory | null {
 }
 
 /** The usable vault of the chat (or the home) that holds memory `id`. */
-function findMemory(ports: MemoryPorts, id: string): FoundMemory {
+export function findMemory(ports: MemoryPorts, id: string): FoundMemory {
   for (const { ref } of sourcesOf(ports)) {
     const found = ref.usable ? memoryIn(ref, id) : null;
     if (found) return found;
@@ -280,12 +280,12 @@ function findMemory(ports: MemoryPorts, id: string): FoundMemory {
   throw new MemoryError('NOT_FOUND', `No memory with id ${id} in the vaults this chat can reach. memory_list lists them.`);
 }
 
-export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }): MemoryChange[] {
+export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }): ForgottenChange[] {
   const found = args.ids.map((id) => findMemory(ports, id));
-  const changes = found.map(({ ref, entry, meta }) => {
+  const changes = found.map(({ ref, entry, meta }): ForgottenChange => {
     const text = openMemoryText(ref.vault, entry.config);
     ref.vault.deleteEntry(entry.id);
-    return { action: 'forgotten', vault: { id: ref.id, name: ref.name }, memory_id: entry.id, text, about: meta.about, author: meta.author } as const;
+    return { action: 'forgotten', vault: { id: ref.id, name: ref.name }, memory_id: entry.id, text, about: meta.about, author: meta.author };
   });
   ports.uses.drop(changes.map((c) => c.memory_id));
   return changes;
@@ -295,38 +295,48 @@ const USER: MemoryEditor = { kind: 'user', device: 'desktop' };
 const CHANGED_SINCE = 'This memory changed since this note, so Undo would lose that change. Change it in Settings, Memory instead.';
 const GONE = 'This memory is gone already.';
 
-function vaultOfChange(ports: MemoryPorts, change: MemoryChange): MemoryVaultRef {
+function vaultOfChange(ports: MemoryPorts, change: Exclude<MemoryChange, TidiedChange>): MemoryVaultRef {
   const ref = sourcesOf(ports).map((s) => s.ref).find((r) => r.id === change.vault.id);
   if (!ref) throw new MemoryError('VAULT_NOT_OPEN', `The vault "${change.vault.name}" is not open. Open it to undo this.`);
   if (!ref.usable) throw new MemoryError('VAULT_LOCKED', `The vault "${change.vault.name}" is locked. Unlock it to undo this.`);
   return ref;
 }
 
-/** Undo of a note (KB contract section 5): the user's own action, so it asks nothing. */
+/** Undo of a note (KB contract section 5): the user's own action, so it asks nothing. A tidy is undone whole or not at all. */
 export function undoMemoryChange(ports: MemoryPorts, change: MemoryChange): void {
+  planUndo(ports, change)();
+}
+
+/** Checks that `change` can be undone now; the returned function undoes it. */
+function planUndo(ports: MemoryPorts, change: MemoryChange): () => void {
+  if (change.action === 'tidied') {
+    const parts: MemoryChange[] = [...change.merged.flatMap((m) => (m.edit ? [m.edit, ...m.absorbed] : m.absorbed)), ...change.dropped];
+    const steps = parts.map((part) => planUndo(ports, part));
+    return () => steps.forEach((step) => step());
+  }
   const ref = vaultOfChange(ports, change);
   if (change.action === 'forgotten') {
     const gone = [...referencedSecretIds(change.text)].filter((id) => !hasEntry(ref, id));
     if (gone.length > 0) throw new MemoryError('SECRET_GONE', 'This memory held a secret that was deleted with it, so it cannot come back. Save it again.');
-    const at = ports.now();
-    const config = newMemoryConfig(ref.vault, { text: change.text, about: change.about, editor: change.author, at, kept: true });
-    const meta = config.memory as MemoryMeta;
-    ref.vault.createEntry({
-      id: uuidv4(), name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [],
-      config: { ...config, memory: { ...meta, last_editor: { ...USER, at } } },
-    });
-    return;
+    return () => {
+      const at = ports.now();
+      const config = newMemoryConfig(ref.vault, { text: change.text, about: change.about, editor: change.author, at, kept: true });
+      const meta = config.memory as MemoryMeta;
+      ref.vault.createEntry({
+        id: uuidv4(), name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [],
+        config: { ...config, memory: { ...meta, last_editor: { ...USER, at } } },
+      });
+    };
   }
   const found = memoryIn(ref, change.memory_id);
   if (!found) throw new MemoryError('NOT_FOUND', GONE);
   if (found.meta.last_editor?.at !== change.at) throw new MemoryError('CHANGED_SINCE', CHANGED_SINCE);
-  if (change.action === 'saved') {
-    ref.vault.deleteEntry(found.entry.id);
-    return;
-  }
-  const next = revisedMemoryConfig(ref.vault, found.entry.config, { text: change.before, editor: USER, at: ports.now(), reason: UNDO_REASON, kept: true });
-  ref.vault.updateEntry(found.entry.id, { config: next });
-  refreshOrphans(ref.vault, found.entry.id);
+  if (change.action === 'saved') return () => ref.vault.deleteEntry(found.entry.id);
+  return () => {
+    const next = revisedMemoryConfig(ref.vault, found.entry.config, { text: change.before, editor: USER, at: ports.now(), reason: UNDO_REASON, kept: true });
+    ref.vault.updateEntry(found.entry.id, { config: next });
+    refreshOrphans(ref.vault, found.entry.id);
+  };
 }
 
 function hasEntry(ref: MemoryVaultRef, id: string): boolean {

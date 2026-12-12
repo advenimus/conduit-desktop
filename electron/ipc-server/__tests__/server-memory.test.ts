@@ -13,6 +13,12 @@ vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.so
 const settings = vi.hoisted(() => ({ recent_vaults: [] as string[] }));
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }) }));
 
+vi.mock('../../services/memory/app-memory-uses.js', async () => {
+  const { inMemoryUses } = await import('../../services/memory/memory-uses.js');
+  const uses = inMemoryUses();
+  return { appMemoryUses: () => uses };
+});
+
 const { handleRequest } = await import('../server.js');
 const { ConduitVault } = await import('../../services/vault/vault.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
@@ -134,6 +140,35 @@ describe("a Conduit chat's memory requests", () => {
     expect(state.notes.map((n) => [n.chatId, (n.event as { change: { action: string } }).change.action])).toEqual([[CHAT.id, 'saved'], [CHAT.id, 'forgotten']]);
   });
 
+  it('mark loaded and stale in the list, and count the memories it lists as used', async () => {
+    const saved = payloadOf(await call('MemorySave', { text: 'I like short answers', about: 'you' }));
+    expect(payloadOf(await call('MemoryList', {})).memories).toEqual([expect.objectContaining({ id: saved.id, loaded: true, stale: false })]);
+  });
+
+  it('tidy: merge repeats and drop a wrong memory with one note, and answer what changed', async () => {
+    const a = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' })).id as string;
+    const b = payloadOf(await call('MemorySave', { text: 'My shell is zsh', about: 'you' })).id as string;
+    const wrong = payloadOf(await call('MemorySave', { text: 'I use Windows', about: 'you' })).id as string;
+    state.notes.length = 0;
+
+    const tidied = payloadOf(await call('MemoryTidy', { merge: [{ ids: [a, b], text: 'My shell is zsh' }], forget: [wrong] }));
+
+    expect(tidied).toEqual({
+      merged: [{ id: a, vault: { id: 'lin-personal', name: 'Personal' }, absorbed: [b] }],
+      dropped: [{ id: wrong, vault: { id: 'lin-personal', name: 'Personal' } }],
+    });
+    expect(state.notes).toEqual([{ chatId: CHAT.id, event: { type: 'memory_changed', id: expect.any(String), change: expect.objectContaining({ action: 'tidied' }) } }]);
+    expect(payloadOf(await call('MemoryList', {})).memories).toEqual([expect.objectContaining({ id: a, text: 'My shell is zsh' })]);
+  });
+
+  it('tidy: answer a refusal the agent can act on, and add no note', async () => {
+    const a = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' })).id as string;
+    state.notes.length = 0;
+    expect(payloadOf(await call('MemoryTidy', { merge: [{ ids: [a], text: 'x' }] }))).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('at least two') });
+    expect(payloadOf(await call('MemoryTidy', {}))).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(state.notes).toEqual([]);
+  });
+
   it('answer a refusal the agent can act on', async () => {
     const refused = payloadOf(await call('MemorySave', { text: 'one\ntwo', about: 'you' }));
     expect(refused).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('one line') });
@@ -146,7 +181,7 @@ describe('a memory request from anything but a Conduit chat', () => {
     stopAllowing();
     const terminal = agentSessionTokens.forTerminalChat('Claude Code in a terminal');
     for (const from of [null, terminal.env.CONDUIT_AGENT_TOKEN]) {
-      for (const type of ['MemorySave', 'MemoryForget', 'MemoryList']) {
+      for (const type of ['MemorySave', 'MemoryForget', 'MemoryList', 'MemoryTidy']) {
         const response = payloadOf(await call(type, { text: 'I like short answers', about: 'you', ids: ['x'] }, from));
         expect(response).toEqual({ code: 'CONDUIT_CHATS_ONLY', message: 'Memory works in Conduit chats only.' });
       }
