@@ -527,12 +527,17 @@ describe("a Conduit chat's memory requests, in detail", () => {
     expect(all).toHaveLength(2);
   });
 
-  it('forget only the ids that are text', async () => {
+  it('refuse ids that are not a list of text, for forget, replaces and a tidy\'s forget, and change nothing', async () => {
     const saved = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' }));
+    const refusals = [
+      await call('MemoryForget', { ids: [saved.id, 7, null] }),
+      await call('MemoryForget', { ids: saved.id }),
+      await call('MemorySave', { text: 'I use fish', about: 'you', replaces: [saved.id, 7] }),
+      await call('MemoryTidy', { forget: [saved.id, {}] }),
+    ].map(payloadOf);
 
-    const forgotten = payloadOf(await call('MemoryForget', { ids: [saved.id, 7, null] }));
-
-    expect(forgotten).toEqual({ forgotten: [{ id: saved.id, vault: { id: 'lin-personal', name: 'Personal' } }] });
+    for (const refused of refusals) expect(refused).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/is a list of memory ids/) });
+    expect((payloadOf(await call('MemoryList', {})).memories as { text: string }[]).map((m) => m.text)).toEqual(['I use zsh']);
   });
 
   it('tidy with only a forget, and refuse a merge that is not a list of ids and a text', async () => {

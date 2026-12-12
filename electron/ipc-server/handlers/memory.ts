@@ -51,7 +51,11 @@ export interface MemoryRequestState extends Pick<AppState, 'teamService' | 'team
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
-const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []);
+function ids(v: unknown, name: string): string[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.some((id) => typeof id !== 'string')) throw new MemoryError('INVALID_ARGUMENT', `${name} is a list of memory ids.`);
+  return v as string[];
+}
 
 function merges(v: unknown): NonNullable<TidyInput['merge']> {
   if (v === undefined) return [];
@@ -125,18 +129,18 @@ export function handleMemoryRequest(
   try {
     switch (request.type) {
       case 'MemorySave': {
-        const input = { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces) };
+        const input = { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces, 'replaces') };
         const { change, ...saved } = saveOrOffer(state, chat, ports, input, editor);
         if (change) noted(state, chat.id, change, agent);
         return successResponse(saved);
       }
       case 'MemoryForget': {
-        const changes = forgetMemories(ports, { ids: ids(p.ids) }, editor);
+        const changes = forgetMemories(ports, { ids: ids(p.ids, 'ids') }, editor);
         for (const change of changes) noted(state, chat.id, change, agent);
         return successResponse({ forgotten: changes.map((c) => ({ id: c.memory_id, vault: c.vault })) });
       }
       case 'MemoryTidy': {
-        const change = tidyMemories(ports, { merge: merges(p.merge), forget: ids(p.forget) }, editor);
+        const change = tidyMemories(ports, { merge: merges(p.merge), forget: ids(p.forget, 'forget') }, editor);
         noted(state, chat.id, change, agent);
         return successResponse({
           merged: change.merged.map((m) => ({ id: m.memory_id, vault: m.vault, absorbed: m.absorbed.map((a) => a.memory_id) })),
