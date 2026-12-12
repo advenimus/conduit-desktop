@@ -2,6 +2,7 @@
 // MCP calls made with the session token the app gave the chat's Claude stand-in, while its process
 // waits for the next message, so they reach the socket as the chat's own agent.
 
+import path from 'node:path';
 import { openVaultHere, vaultAt, waitShared } from './scenario-helpers.mjs';
 import { waitForEntry } from './sync-flows.mjs';
 import { changeMasterPassword } from './settings-flows.mjs';
@@ -200,4 +201,64 @@ export async function survivesPasswordChange(ctx) {
   ctx.check((await memoryView(device)).loaded?.includes('1 memory loaded'), 'and shows "1 memory loaded"');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
   ctx.step('a new chat loaded the memory after the password change');
+}
+
+/** A chat started over IPC as New chat does, reaching only `vaultIds`, with its first message's turn ended. */
+async function chatReaching(ctx, device, vaultIds, text) {
+  const { chatId } = await ctx.ui.invoke(device, 'chat_start', { provider: 'claude', approvalMode: 'full_auto', reach: vaultIds });
+  await ctx.ui.invoke(device, 'chat_send', { chatId, text });
+  await ctx.ui.waitFor(async () => (await savedEvents(ctx, device, chatId)).some((e) => e.type === 'turn_ended'), { label: `the first turn of the chat reaching ${vaultIds.length} vault(s)` });
+  return chatId;
+}
+
+const texts = (listed) => listed.memories.map((m) => m.text).sort();
+
+/**
+ * Two personal vaults, Home (the memory home: it opens at start) and Work. A memory about Home is not
+ * loaded in a chat limited to Work; the "about you" memory loads in a chat limited to either. With
+ * Home locked, a new chat shows the locked vaults line and still starts.
+ */
+export async function severalVaults(ctx) {
+  const password = 'verify-memory-password-5';
+  const standIns = ctx.providerStandIns({ claude: chatRecordings(4), claudeExposeMcpConfig: true });
+  const device = await ctx.launchDevice('mem5', { env: standIns.env });
+  await ctx.flows.enterLocalMode(device);
+  const dir = path.dirname(vaultAt(ctx, 'mem5'));
+  const [homeFile, workFile] = [path.join(dir, 'Home.conduit'), path.join(dir, 'Work.conduit')];
+  await ctx.flows.createVault(device, homeFile, password);
+  await ctx.ui.invoke(device, 'vault_create', { filePath: workFile, masterPassword: password });
+  await ctx.ui.invoke(device, 'startup_vault_set', { kind: 'personal', path: homeFile });
+  const open = (await ctx.ui.invoke(device, 'open_vaults_list')).vaults;
+  const idOf = (file) => open.find((v) => v.path === file)?.id;
+  const [home, work] = [idOf(homeFile), idOf(workFile)];
+  ctx.check(Boolean(home && work), `both personal vaults are open: ${JSON.stringify(open.map((v) => v.displayName))}`);
+  ctx.step('two personal vaults are open; Home opens at start, so it is the memory home');
+
+  await newChat(ctx, device, 'Remember these.', { first: true });
+  const agent = await chatAgent(ctx, device, standIns);
+  const aboutYou = await agent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
+  const aboutHome = await agent.callTool('memory_save', { text: 'My home lab runs Proxmox', about: 'vault', vault: home });
+  const aboutWork = await agent.callTool('memory_save', { text: 'Deploys go out on Fridays', about: 'vault', vault: work });
+  ctx.checkEqual([aboutYou.vault.id, aboutHome.vault.id, aboutWork.vault.id], [home, home, work], 'each memory landed in its own vault, the "about you" one in the memory home');
+  const unnamed = await agent.callToolRaw('memory_save', { text: 'Use tabs', about: 'vault' });
+  ctx.check(unnamed.isError && unnamed.text.includes(`"Home" (id ${home})`) && unnamed.text.includes(`"Work" (id ${work})`), `a save about a vault that names none is refused with both vaults listed: ${unnamed.text}`);
+  ctx.step('the agent saved one memory about the user, one about each vault; naming no vault was refused');
+
+  const onlyWork = await chatReaching(ctx, device, [work], 'Hi from Work.');
+  ctx.checkEqual(await firstLoad(ctx, device, onlyWork), { type: 'memories_loaded', count: 2, locked: 0, unreadable: 0 }, 'a chat limited to Work loaded two memories');
+  ctx.checkEqual(texts(await (await chatAgent(ctx, device, standIns)).callTool('memory_list', {})), ['Deploys go out on Fridays', MEMORY_TEXT].sort(), 'it has the Work memory and the "about you" one, never the memory about Home');
+
+  const onlyHome = await chatReaching(ctx, device, [home], 'Hi from Home.');
+  ctx.checkEqual((await firstLoad(ctx, device, onlyHome))?.count, 2, 'a chat limited to Home loaded two memories');
+  ctx.checkEqual(texts(await (await chatAgent(ctx, device, standIns)).callTool('memory_list', {})), ['My home lab runs Proxmox', MEMORY_TEXT].sort(), 'it has the Home memories, the "about you" one among them, never the Work memory');
+  ctx.step('a chat limited to one vault loads that vault\'s memories plus the "about you" memory, and never the other vault\'s');
+
+  await ctx.ui.invoke(device, 'vault_lock_one', { vaultId: home });
+  const afterLock = await newChat(ctx, device, 'Hi after the lock.');
+  ctx.checkEqual(await firstLoad(ctx, device, afterLock), { type: 'memories_loaded', count: 1, locked: 1, unreadable: 0 }, 'with Home locked a new chat loads the Work memory and counts Home as locked');
+  const line = (await memoryView(device)).loaded ?? '';
+  ctx.check(line.includes("Memories from 1 locked vault aren't loaded"), `the chat shows the locked vaults line: ${line}`);
+  await ctx.shot(device, 'memory-locked-vault-line');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('with the memory home locked, a new chat started and showed "Memories from 1 locked vault aren\'t loaded"');
 }
