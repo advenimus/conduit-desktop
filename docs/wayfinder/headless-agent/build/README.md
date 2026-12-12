@@ -191,7 +191,7 @@ Every ticket from 001 to 105 is built and merged on the private integration bran
 | [112](issues/112-team-memories-and-the-admin-switch.md) | Team memories and the admin switch | Memory | AFK | ready-for-agent | 108 |
 | [113](issues/113-to-review-list-for-team-memories.md) | To review list for team memories | Memory | AFK | ready-for-agent | 110, 112 |
 | [114](issues/114-teams-user-with-no-personal-vault.md) | Teams user with no personal vault | Memory | AFK | ready-for-agent | 112 |
-| [115](issues/115-new-memories-on-home.md) | New memories on Home | Memory | AFK | ready-for-agent | 106 |
+| [115](issues/115-new-memories-on-home.md) | New memories on Home | Memory | AFK | built on its own branch (`build/mem-115`) | 106 |
 | [116](issues/116-phone-and-older-apps-check.md) | Phone and older apps check | Memory | HITL | ready-for-agent | 106 |
 | [117](issues/117-final-memory-check.md) | Final memory check | Memory | HITL | ready-for-agent | 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116 |
 

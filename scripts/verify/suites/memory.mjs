@@ -4,7 +4,7 @@
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { codexSharesMemory, scheduledRunLoadsMemory } from '../lib/memory-provider-scenarios.mjs';
-import { forgetAndUndo, reachesSecondDevice, saveLoadUndo, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
+import { forgetAndUndo, homeCard, reachesSecondDevice, saveLoadUndo, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
 export default {
   id: 'memory',
@@ -27,6 +27,12 @@ export default {
       title: 'A memory still loads after a master password change of its synced vault',
       needsBackend: false,
       run: onProviderStandIns(survivesPasswordChange),
+    },
+    {
+      id: 'home-card',
+      title: 'A memory an agent saved shows on Home; Undo from Home removes it and the next chat does not load it',
+      needsBackend: false,
+      run: onProviderStandIns(homeCard),
     },
     {
       id: 'second-device',

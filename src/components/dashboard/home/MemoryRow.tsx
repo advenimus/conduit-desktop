@@ -1,0 +1,32 @@
+import { Badge, Button, IconSlot } from "../../ui";
+import type { HomeMemory } from "../../../lib/memoryHome";
+import { formatRelativeTime } from "../relativeTime";
+
+interface MemoryRowProps {
+  memory: HomeMemory;
+  /** Said only when several vaults are open. */
+  vaultName: string | null;
+  onUndo: () => void;
+}
+
+/** One memory an agent saved: its text, who saved it where and when, and Undo. */
+export default function MemoryRow({ memory, vaultName, onUndo }: MemoryRowProps) {
+  return (
+    <div data-cv-memory-row={memory.id} className="flex items-start gap-2.5 rounded px-2 py-1.5 hover:bg-hover">
+      <IconSlot icon="sparkles" className="mt-0.5 shrink-0 text-ink-muted" />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 break-words text-body text-ink">{memory.text}</span>
+        <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-ink-faint">
+          <span>
+            Memory · {memory.agent}
+            {vaultName ? ` · ${vaultName}` : ""} · {formatRelativeTime(memory.at)}
+          </span>
+          {memory.waitingForReview && <Badge tone="warning">Waiting for review</Badge>}
+        </span>
+      </span>
+      <Button size="sm" variant="ghost" icon="restore" onClick={onUndo}>
+        Undo
+      </Button>
+    </div>
+  );
+}
