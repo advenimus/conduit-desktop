@@ -42,7 +42,7 @@ const MEMORIES: BlockMemories = {
   unreadable: 0,
 };
 
-function appRun(standIn: ClaudeStandIn, workDir: string) {
+function appRun(standIn: ClaudeStandIn, workDir: string, memories: BlockMemories = MEMORIES) {
   const published: ChatEventEnvelope[] = [];
   const tokens = new AgentSessionTokens();
   const rules = new ChatApprovals();
@@ -70,7 +70,7 @@ function appRun(standIn: ClaudeStandIn, workDir: string) {
     () => '00000000-0000-4000-8000-0000000000d1',
     () => {},
     { claude: resumer },
-    { now: () => Date.now(), closeSessions: async () => {}, memories: () => MEMORIES },
+    { now: () => Date.now(), closeSessions: async () => {}, memories: () => memories },
     rules,
   );
   const events = () => published.map((p) => p.event);
@@ -120,6 +120,40 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     expect(texts.at(-1)).toBe('What was the code word?');
     expect(after.events().some((e) => e.type === 'memories_loaded')).toBe(false);
     after.host.closeAll();
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('group memories by vault with quoted names, state the conflict rule and end with the locked vaults line', async () => {
+    const standIn = createClaudeStandIn({ tapes: ['api-key-sign-in'] });
+    cleanups.push(() => standIn.close());
+    vi.stubEnv('CLAUDE_CONFIG_DIR', standIn.configDir);
+    cleanups.push(() => vi.unstubAllEnvs());
+    const run = appRun(standIn, folder(), {
+      vaults: [
+        { vault: { id: 'lin-1', name: 'Personal' }, memories: [{ id: 'm1', text: 'I like short answers', about: 'you' }] },
+        { vault: { id: 'tv-1', name: 'Acme "Ops"' }, memories: [{ id: 'm2', text: 'Restart servers only after 6 pm', about: 'vault' }] },
+      ],
+      count: 2,
+      locked: 2,
+      unreadable: 0,
+    });
+
+    const chatId = run.host.start('claude');
+    await run.turn(() => run.host.send(chatId, 'Hello'));
+    const [first] = await userTexts(resumePoint(run.events())!.conversationId);
+    run.host.closeAll();
+
+    const block = first.slice(0, first.indexOf('\n\nHello'));
+    expect(block).toMatch(/the one from the vault the work belongs to wins for that work, and style preferences apply everywhere else; if it is unclear, ask the user once and save the answer/);
+    expect(block).toContain([
+      '<memories>',
+      'In the vault "Personal" (vault id lin-1):',
+      '- "I like short answers" (id m1, about the user)',
+      'In the vault "Acme \\"Ops\\"" (vault id tv-1):',
+      '- "Restart servers only after 6 pm" (id m2, about this vault)',
+      '</memories>',
+    ].join('\n'));
+    expect(block.endsWith("Memories from 2 locked vaults aren't loaded.")).toBe(true);
     expect(standIn.state().diverged).toBeNull();
   });
 });

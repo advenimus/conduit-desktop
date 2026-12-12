@@ -48,8 +48,8 @@ afterEach(() => {
 describe('a memory in a team vault', () => {
   it('reaches the server row with its text sealed, also inside the sealed config', async () => {
     const ref = { id: 'team-vault-1', name: 'Acme', kind: 'team' as const, vault, usable: true };
-    const ports = { vaults: () => [ref], home: () => null, openVaults: () => [ref], now: () => new Date().toISOString() };
-    const saved = saveMemory(ports, { text: 'Acme restarts servers only after 6 pm', about: 'vault' }, { kind: 'agent', name: 'Claude' });
+    const ports = { vaults: () => [ref], unopened: () => [], home: () => null, openVaults: () => [ref], now: () => new Date().toISOString() };
+    const saved = saveMemory(ports, { text: 'Acme restarts servers only after 6 pm', about: 'vault' }, { kind: 'user', device: 'desktop' });
     await vi.advanceTimersByTimeAsync(5_000);
 
     const row = server.get('vault_entries', saved.id)!;

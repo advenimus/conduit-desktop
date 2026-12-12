@@ -9,7 +9,7 @@ export type { MemoryChange };
 import { createPlannedSecrets, refreshOrphans, type SecretVault } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
-import { chooseVault, type VaultOption } from '../../ipc-server/vault-choice.js';
+import { ADD_TO_REACH, chooseVault, listedVaults, OUT_OF_REACH_CODE, type VaultOption } from '../../ipc-server/vault-choice.js';
 import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig, type MemoryCipher } from './memory-seal.js';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
@@ -26,11 +26,22 @@ export interface MemoryVaultRef {
   readonly usable: boolean;
 }
 
+/** A vault the chat may load from that is not open: a locked personal vault is closed. */
+export interface ClosedVault {
+  readonly id: string | null;
+  readonly name: string;
+}
+
+/** The memory home: an open vault (maybe locked), a personal vault that is not open, or none. */
+export type MemoryHome = { readonly kind: 'open'; readonly ref: MemoryVaultRef } | ({ readonly kind: 'closed' } & ClosedVault) | null;
+
 export interface MemoryPorts {
   /** The open vaults the chat reaches, locked ones included. */
   vaults(): readonly MemoryVaultRef[];
-  /** The personal vault that holds "about you" memories; null when there is none. */
-  home(): MemoryVaultRef | null;
+  /** The vaults the chat chose that are not open. */
+  unopened(): readonly { readonly id: string; readonly name: string }[];
+  /** The personal vault that holds "about you" memories. */
+  home(): MemoryHome;
   /** Every open vault, in reach or not: a memory may hold none of their saved secrets. */
   openVaults(): readonly MemoryVaultRef[];
   now(): string;
@@ -56,26 +67,54 @@ export interface SavedMemory {
   id: string;
   vault: { id: string; name: string };
   about: MemoryAbout;
-  status: 'saved';
+  status: 'saved' | 'saved_to_home_instead';
+  /** Why the memory is not where the agent asked, for the agent to tell the user. */
+  message?: string;
   /** What the chat's note shows and Undo reverses; null when nothing changed. */
   change: MemoryChange | null;
 }
 
 const optionOf = (ref: MemoryVaultRef): VaultOption => ({ id: ref.id, name: ref.name, lockReason: null, unlocked: ref.usable });
 
+/** The usable memory home, or a refusal that names it. */
+function homeOf(ports: MemoryPorts): MemoryVaultRef {
+  const home = ports.home();
+  if (home === null) throw new MemoryError('NO_MEMORY_HOME', 'There is no personal vault to keep memories about the user in.');
+  if (home.kind === 'closed') throw new MemoryError('VAULT_NOT_OPEN', `The vault "${home.name}" that keeps memories about the user is not open. Ask the user to open it.`);
+  if (!home.ref.usable) throw new MemoryError('VAULT_LOCKED', `The vault "${home.ref.name}" that keeps memories about the user is locked. Ask the user to unlock it.`);
+  return home.ref;
+}
+
 function targetOf(ports: MemoryPorts, input: SaveInput): MemoryVaultRef {
-  if (input.about === 'you') {
-    const home = ports.home();
-    if (home === null) throw new MemoryError('NO_MEMORY_HOME', 'There is no personal vault to keep memories about the user in.');
-    if (!home.usable) throw new MemoryError('VAULT_LOCKED', `The vault "${home.name}" that keeps memories about the user is locked. Ask the user to unlock it.`);
-    return home;
-  }
+  if (input.about === 'you') return homeOf(ports);
   const reach = ports.vaults();
+  unopenedInReach(ports, input.vault);
+  outsideReach(ports, reach, input.vault);
   const choice = chooseVault(input.vault, 'one', reach.map(optionOf));
   if (choice.kind === 'refused') throw new MemoryError(choice.code, choice.message);
   const chosen = choice.kind === 'named' ? reach.find((r) => r.id === choice.id) : undefined;
   if (!chosen) throw new MemoryError('VAULT_NOT_OPEN', 'No vault this chat can reach is open.');
   return chosen;
+}
+
+/** Refuses a named vault the chat chose that is not open: a closed personal vault is a locked one. */
+function unopenedInReach(ports: MemoryPorts, requested: string | undefined): void {
+  const name = requested?.trim() ?? '';
+  const closed = name === '' ? undefined : ports.unopened().find((v) => v.id === name || v.name === name);
+  if (closed && !ports.vaults().some((ref) => ref.id === name || ref.name === name)) {
+    throw new MemoryError('VAULT_LOCKED', `The vault "${closed.name}" is locked. Ask the user to unlock it in Conduit.`);
+  }
+}
+
+/** Refuses a named open vault the chat does not reach, naming it and the vaults the chat does reach. */
+function outsideReach(ports: MemoryPorts, reach: readonly MemoryVaultRef[], requested: string | undefined): void {
+  const name = requested?.trim() ?? '';
+  const named = (ref: MemoryVaultRef) => ref.id === name || ref.name === name;
+  if (name === '' || reach.some(named)) return;
+  const outside = ports.openVaults().find(named);
+  if (!outside) return;
+  const reachable = reach.length === 0 ? 'none is open' : listedVaults(reach.map(optionOf));
+  throw new MemoryError(OUT_OF_REACH_CODE, `This chat cannot reach the vault "${outside.name}". Vaults it can reach: ${reachable}. ${ADD_TO_REACH}`);
 }
 
 function text(input: SaveInput): string {
@@ -99,16 +138,39 @@ export function saveMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryE
     throw new MemoryError('INVALID_ARGUMENT', 'replaces takes one memory id: the memory to edit. Forget the others with memory_forget.');
   }
   const replaced = input.replaces?.[0];
-  if (replaced !== undefined) return editMemory(ports, findMemory(ports, replaced), memoryText, input.about, editor);
+  if (replaced !== undefined) {
+    const found = findMemory(ports, replaced);
+    if (!mayWrite(found.ref, editor)) return savedAtHome(ports, found.ref, memoryText, editor);
+    return editMemory(ports, found, memoryText, input.about, editor);
+  }
   const target = targetOf(ports, input);
+  if (!mayWrite(target, editor)) return savedAtHome(ports, target, memoryText, editor);
+  return created(ports, target, memoryText, input.about, editor, 'saved');
+}
+
+/** Until a team's switch is read (ticket 112), only people write team memories. */
+const mayWrite = (ref: MemoryVaultRef, editor: MemoryEditor): boolean => ref.kind === 'personal' || editor.kind === 'user';
+
+/** A save meant for `team` kept in the memory home instead, about the user and naming the team vault (M4.2). */
+function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor): SavedMemory {
+  const home = homeOf(ports);
+  const named = `About the team vault "${team.name}": ${memoryText}`;
+  const problem = memoryTextProblem(named);
+  if (problem) throw new MemoryError('INVALID_ARGUMENT', `${problem} This memory goes to the vault "${home.name}" with the team vault's name before it.`);
+  const saved = created(ports, home, named, 'you', editor, 'saved_to_home_instead');
+  const message = `The team vault "${team.name}" did not get this memory: agents can't save team memories there now. It was saved in "${home.name}" as a memory about the user. Tell the user the team did not get it.`;
+  return { ...saved, message };
+}
+
+function created(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string, about: MemoryAbout, editor: MemoryEditor, status: SavedMemory['status']): SavedMemory {
   const stored = storedText(ports, target, memoryText);
   const at = ports.now();
   const id = uuidv4();
-  const config = newMemoryConfig(target.vault, { text: stored.text, about: input.about, editor, at, kept: keptOn(target, editor) });
+  const config = newMemoryConfig(target.vault, { text: stored.text, about, editor, at, kept: keptOn(target, editor) });
   target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
   createPlannedSecrets(target.vault, id, stored.planned);
   const vault = labelOf(target);
-  return { id, vault, about: input.about, status: 'saved', change: { action: 'saved', vault, memory_id: id, text: stored.text, at } };
+  return { id, vault, about, status, change: { action: 'saved', vault, memory_id: id, text: stored.text, at } };
 }
 
 /** Personal memories, and memories a person writes, wait for no review (M4.5). */
@@ -182,12 +244,21 @@ function openedOrNull(ref: MemoryVaultRef, entry: EntryMeta): string | null {
 function sourcesOf(ports: MemoryPorts): { ref: MemoryVaultRef; only: boolean }[] {
   const reach = ports.vaults().map((ref) => ({ ref, only: false }));
   const home = ports.home();
-  return home !== null && !reach.some(({ ref }) => ref.id === home.id) ? [...reach, { ref: home, only: true }] : reach;
+  if (home?.kind !== 'open' || reach.some(({ ref }) => ref.id === home.ref.id)) return reach;
+  return [...reach, { ref: home.ref, only: true }];
+}
+
+/** The vaults a chat would read memories from that are not open: chosen ones, and the home; each once. */
+function closedSources(ports: MemoryPorts): ClosedVault[] {
+  const chosen: ClosedVault[] = [...ports.unopened()];
+  const home = ports.home();
+  if (home?.kind !== 'closed' || (home.id !== null && chosen.some((v) => v.id === home.id))) return chosen;
+  return [...chosen, { id: home.id, name: home.name }];
 }
 
 /** What a chat loads when it starts (M4.3): never throws; a vault it cannot read is skipped and counted. */
 export function chatMemories(ports: MemoryPorts): ChatMemories {
-  const out: ChatMemories = { vaults: [], count: 0, locked: 0, unreadable: 0 };
+  const out: ChatMemories = { vaults: [], count: 0, locked: closedSources(ports).length, unreadable: 0 };
   for (const { ref, only } of sourcesOf(ports)) {
     if (!ref.usable) {
       out.locked++;
@@ -221,7 +292,7 @@ export interface ListedMemory {
 
 export interface MemoryList {
   memories: ListedMemory[];
-  skipped_vaults: { id: string; name: string; reason: string }[];
+  skipped_vaults: { id: string | null; name: string; reason: string }[];
   /** Memories no key of their vault's ring opens. */
   unreadable: number;
 }
@@ -229,7 +300,7 @@ export interface MemoryList {
 /** Every memory the chat may load, optionally only those whose text holds `query`. */
 export function listMemories(ports: MemoryPorts, args: { query?: string }): MemoryList {
   const query = args.query?.trim().toLowerCase() ?? '';
-  const out: MemoryList = { memories: [], skipped_vaults: [], unreadable: 0 };
+  const out: MemoryList = { memories: [], skipped_vaults: closedSources(ports).map(({ id, name }) => ({ id, name, reason: 'locked' })), unreadable: 0 };
   for (const { ref, only } of sourcesOf(ports)) {
     if (!ref.usable) {
       out.skipped_vaults.push({ id: ref.id, name: ref.name, reason: 'locked' });

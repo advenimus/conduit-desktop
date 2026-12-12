@@ -11,7 +11,9 @@ const WHAT_TO_SAVE =
   'inferred from other apps, or a fact about one machine: that goes into the machine\'s knowledge base with kb_write.';
 const WHERE =
   'about: "you" for a memory about the user (it goes to their personal memory home) or "vault" for one about how work goes ' +
-  'in one vault (name it with vault while the chat reaches several). When it is unclear which, ask the user once.';
+  'in one vault (name it with vault while the chat reaches several). When it is unclear which, ask the user once. A save ' +
+  'meant for a team vault may be kept in the memory home instead: status is then saved_to_home_instead, and you tell the ' +
+  'user the team did not get it.';
 const NO_SECRETS =
   'Never put a secret in a memory: make it a vault secret with secret_create and keep only its {{secret:<id>}} ref. A ' +
   '!!value!! is turned into a vault secret for you; a saved password written in plain text is refused.';
