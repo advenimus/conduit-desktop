@@ -69,15 +69,19 @@ function savedMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryEditor)
   const replaced = input.replaces?.[0];
   if (replaced !== undefined) {
     const found = findMemory(ports, replaced);
+    if (input.about !== found.meta.about) throw new MemoryError('INVALID_ARGUMENT', ABOUT_KEPT(found.meta.about));
     const refused = agentRefusal(ports, found.ref, editor);
     if (refused) return savedAtHome(ports, found.ref, memoryText, editor, refused);
-    return editMemory(ports, found, memoryText, input.about, editor);
+    return reviseMemory(ports, found, memoryText, editor);
   }
   const target = landingVault(ports, input);
   const refused = agentRefusal(ports, target, editor);
   if (refused) return savedAtHome(ports, target, memoryText, editor, refused);
   return created(ports, target, memoryText, input.about, editor, 'saved');
 }
+
+const ABOUT_KEPT = (about: MemoryAbout) =>
+  `This memory is about ${about === 'you' ? 'the user' : 'its vault'}, and an edit keeps that. To change what it is about, forget it with memory_forget and save a new memory.`;
 
 /** A save meant for `team` kept in the memory home instead, about the user and naming the team vault (M4.2). */
 function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor, why: string): SavedMemory {
@@ -106,20 +110,22 @@ function created(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string,
 const keptOn = (ref: MemoryVaultRef, editor: MemoryEditor): boolean => ref.kind === 'personal' || editor.kind === 'user';
 const labelOf = (ref: MemoryVaultRef) => ({ id: ref.id, name: ref.name });
 
-export function editMemory(ports: MemoryPorts, found: FoundMemory, memoryText: string, about: MemoryAbout, editor: MemoryEditor): SavedMemory {
+/** A new revision of a memory's text; what it is about stays. */
+export function reviseMemory(ports: MemoryPorts, found: FoundMemory, memoryText: string, editor: MemoryEditor): SavedMemory {
   const { ref, entry, meta } = found;
+  const { about } = meta;
   const vault = labelOf(ref);
   const before = openMemoryText(ref.vault, entry.config);
   const stored = storedText(ports, ref, memoryText);
-  const config = { ...entry.config, memory: { ...meta, about } };
+  const config = entry.config;
   const at = ports.now();
   const next = revisedMemoryConfig(ref.vault, config, { text: stored.text, editor: editorIn(ports, ref, editor), at, kept: keptOn(ref, editor) });
-  if (next === config && about === meta.about) return { id: entry.id, vault, about, status: waitsForReview(ref.kind, meta) ? 'waiting_for_review' : 'saved', change: null };
+  if (next === config) return { id: entry.id, vault, about, status: waitsForReview(ref.kind, meta) ? 'waiting_for_review' : 'saved', change: null };
   createPlannedSecrets(ref.vault, entry.id, stored.planned);
   ref.vault.updateEntry(entry.id, { config: next });
   refreshOrphans(ref.vault, entry.id);
   const waiting = waitsForReview(ref.kind, readMemory(next)!);
-  const change: EditedChange | null = next === config ? null : { action: 'edited', vault, memory_id: entry.id, text: stored.text, at, before, ...(waiting ? { waiting: true as const } : {}) };
+  const change: EditedChange = { action: 'edited', vault, memory_id: entry.id, text: stored.text, at, before, ...(waiting ? { waiting: true as const } : {}) };
   return { id: entry.id, vault, about, status: waiting ? 'waiting_for_review' : 'saved', change };
 }
 

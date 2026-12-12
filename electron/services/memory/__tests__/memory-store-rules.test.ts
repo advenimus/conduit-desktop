@@ -52,17 +52,6 @@ describe('saving a memory', () => {
     expect(teamAgain).toMatchObject({ id: team.id, status: 'waiting_for_review', change: null });
   });
 
-  it('changes what a memory is about with the same text, and says nothing changed', () => {
-    const personal = makeVault('Personal');
-    const ports = portsOf([personal]);
-    const saved = saveMemory(ports, { text: 'Deploys on Fridays', about: 'you' }, claude);
-
-    const again = saveMemory(ports, { text: 'Deploys on Fridays', about: 'vault', replaces: [saved.id] }, claude);
-
-    expect(again).toMatchObject({ id: saved.id, about: 'vault', status: 'saved', change: null });
-    expect(listMemories(ports, {}).memories.map((m) => m.about)).toEqual(['vault']);
-  });
-
   it('marks an agent\'s change of a team memory as waiting for review, in the note too', () => {
     const lab = makeVault('Lab', 'team');
     const clock = tickingClock();
