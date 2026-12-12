@@ -4,7 +4,7 @@
 
 **Blocked by:** 106 (Save and load a memory in one vault)
 
-**Status:** ready-for-agent
+**Status:** built on its own branch (`build/mem-111`), tests green; waiting to merge. The "Memory off" tag shows for a chat started with memory off; the tooltip for the Settings switch comes with 110, which wires the switch into the same tag (see its checklist).
 
 **Phase:** Memory
 
