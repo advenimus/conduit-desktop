@@ -413,6 +413,46 @@ describe('a chat with no memory home', () => {
     expect(fresh.listEntries()).toEqual([]);
   });
 
+  it('lands no held save once memory is off, for the chat or on this computer', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    await call('MemorySave', { text: 'I use tabs', about: 'you' });
+    makeHome();
+    memoryOffChats.add(CHAT.id);
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(fresh.listEntries()).toEqual([]);
+    expect(state.notes.slice(2).map((n) => n.event)).toEqual([
+      { type: 'notice', text: 'A memory the agent tried to keep was not saved: Memory is off in this chat.' },
+      { type: 'notice', text: 'A memory the agent tried to keep was not saved: Memory is off in this chat.' },
+    ]);
+  });
+
+  it('lands no held save when the Use memory switch went off', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    makeHome();
+    settings.use_memory = false;
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(fresh.listEntries()).toEqual([]);
+    expect(state.notes.at(-1)!.event).toMatchObject({ type: 'notice', text: expect.stringContaining('Memory is off') });
+  });
+
+  it('lands no held save for a chat that is no longer open here, so no reach widens to every vault', async () => {
+    teamReader.answers = { 'tv-acme': 'read_only' };
+    await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' });
+    makeHome();
+    teamReader.answers = { 'tv-acme': 'allowed' };
+    chatReaches.end(CHAT.id);
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(team.listEntries()).toEqual([]);
+    expect(fresh.listEntries()).toEqual([]);
+    expect(state.notes.at(-1)!.event).toMatchObject({ type: 'notice', text: expect.stringContaining('chat is closed') });
+  });
+
   it('tells the chat when a held save could not land, after the card is answered', async () => {
     await call('MemorySave', { text: 'I like short answers', about: 'you' });
     makeHome();

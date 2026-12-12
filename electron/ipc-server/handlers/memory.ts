@@ -90,15 +90,18 @@ function saveOrOffer(state: MemoryRequestState, chat: ChatRef, ports: MemoryPort
 
 const appPorts = (state: MemoryRequestState, reach: VaultReach | null) => appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appMemoryUses(), appTeamMemory());
 
-/** What the card offering a personal vault does in the app: lands held saves in the chat's own reach, and tells the chat of one that fails. */
+/** What the card offering a personal vault does in the app: lands held saves in the chat's own reach under the rules as they are now, and tells the chat of one that fails. */
 export function appMemoryOfferDeps(state: MemoryRequestState): MemoryOfferDeps {
   return {
     offers: appHomeOffers(state.chatHost),
     openVaults: state.openVaults,
     chosenHome: { set: (home) => writeSettings({ ...readSettings(), memory_home: home }) },
     land: (chatId, save: WaitingSave) => {
+      if (!settingsUseMemory() || state.chatHost.isMemoryOff(chatId)) throw new MemoryError(MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL);
+      const reach = chatReaches.of(chatId);
+      if (reach === null) throw new MemoryError('CHAT_CLOSED', 'The chat is closed, so it has no vaults to save in.');
       const agent = PROVIDER_NAMES[state.chatHost.providerOf(chatId)];
-      const { change } = saveMemory(appPorts(state, chatReaches.of(chatId)), save.input, save.editor);
+      const { change } = saveMemory(appPorts(state, reach), save.input, save.editor);
       if (change) noted(state, chatId, change, agent);
     },
     failed: (chatId, _save, error) => {
