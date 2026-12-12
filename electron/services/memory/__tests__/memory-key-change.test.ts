@@ -46,10 +46,14 @@ describe('a key change made by the sync engine', () => {
   it('never stops the change for a memory the old key cannot open, and leaves that one as it is', async () => {
     const vault = keyedVault();
     const unreadable = { memory: { v: 1, about: 'you', author: agent, last_editor: { ...agent, at: 'x' } }, memory_text: Buffer.alloc(40).toString('base64'), memory_history: [], embedded: {} };
+    const updated: string[] = [];
+    const update = vault.updateEntry;
+    vault.updateEntry = (id, input) => (updated.push(id), update(id, input));
     vault.rows.set('m0', { id: 'm0', entry_type: 'document', config: unreadable });
     vault.rows.set('m1', { id: 'm1', entry_type: 'document', config: newMemoryConfig(vault, { text: 'I use zsh', about: 'you', editor: agent, at: '2026-12-12T10:00:00.000Z', kept: true }) });
     await resealMemoriesAround(vault, vault.swapKey);
     expect(vault.getEntryMeta('m0').config).toBe(unreadable);
+    expect(updated).toEqual(['m1']);
     expect(openMemoryText(vault, vault.getEntryMeta('m1').config)).toBe('I use zsh');
   });
 

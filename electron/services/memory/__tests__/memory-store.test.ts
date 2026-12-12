@@ -194,6 +194,8 @@ describe('no secrets in a memory', () => {
     team.vault.createEntry({ name: 'db admin', entry_type: 'credential', password: 'Pa55word-db' });
     expect(() => saveMemory(portsOf([home, team]), { text: 'The db password is Pa55word-db', about: 'you' }, claude)).toThrow(/secret_create/);
     expect(home.vault.listEntries()).toEqual([]);
+    const marked = saveMemory(portsOf([home, team]), { text: 'The db password is !!Pa55word-db!!', about: 'you' }, claude);
+    expect(marked.change!.text).toMatch(/^The db password is \{\{secret:[0-9a-f-]{36}\|The db password is\}\}$/);
   });
 
   it('refuses a ref to an entry outside the memory\'s vault', () => {

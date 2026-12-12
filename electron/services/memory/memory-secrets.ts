@@ -11,8 +11,6 @@ import { parseRefs } from '../secrets/secret-refs.js';
 import { SecretScrubber, type ScrubVault } from '../secrets/secret-scrubber.js';
 import { maskSecrets } from '../secrets/inline-secrets.js';
 
-const SPAN_RE = /!!(.+?)!!/g;
-
 export const PLAIN_SECRET_MESSAGE =
   'This memory holds a saved password in plain text. Never put a secret in a memory: make it a vault secret with secret_create and save only its {{secret:<id>}} ref, or write it as !!value!! so Conduit turns it into one.';
 
@@ -27,9 +25,10 @@ export function secretProblem(text: string, own: RefVault, vaultName: string, op
       return `The ref to ${ref.id} points to an entry that is not in the vault "${vaultName}", so it could never resolve there. Refer only to secrets in the memory's own vault.`;
     }
   }
-  const outsideSpans = text.replace(SPAN_RE, '');
+  // A value written as !!value!! becomes a vault secret, so only what is left after that may not hold one.
+  const kept = convertSpans(text).text;
   const scrubber = new SecretScrubber();
-  if (openVaults.some((vault) => scrubber.scrub(vault, outsideSpans) !== outsideSpans)) return PLAIN_SECRET_MESSAGE;
+  if (openVaults.some((vault) => scrubber.scrub(vault, kept) !== kept)) return PLAIN_SECRET_MESSAGE;
   return null;
 }
 

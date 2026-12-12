@@ -111,7 +111,7 @@ export function resealedMemoryConfig(config: Record<string, unknown>, from: Memo
 /** Seals and opens with one raw key, the way the vault crypto seals passwords. */
 export function cipherOfKey(key: Buffer, crypto: { encrypt(data: Buffer, key: Buffer): Buffer; decrypt(data: Buffer, key: Buffer): Buffer }): MemoryCipher {
   return {
-    sealText: (text) => crypto.encrypt(Buffer.from(text, 'utf-8'), key).toString('base64'),
-    openText: (sealed) => crypto.decrypt(Buffer.from(sealed, 'base64'), key).toString('utf-8'),
+    sealText: (text) => crypto.encrypt(Buffer.from(text), key).toString('base64'),
+    openText: (sealed) => crypto.decrypt(Buffer.from(sealed, 'base64'), key).toString(),
   };
 }
