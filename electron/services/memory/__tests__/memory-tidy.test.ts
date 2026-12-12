@@ -89,7 +89,7 @@ describe('memory_tidy', () => {
     const c = saveMemory(ports, { text: 'Old note', about: 'vault', vault: work.id }, claude).id;
 
     expect(() => tidyMemories(ports, { merge: [{ ids: [a, b], text: 'Shell and servers' }], forget: [c] }, claude)).toThrowError(
-      expect.objectContaining({ code: 'MERGE_ACROSS_VAULTS', message: expect.stringMatching(/"Personal".*"Work"|"Work".*"Personal"/) }),
+      expect.objectContaining({ code: 'MERGE_ACROSS_VAULTS', message: expect.stringMatching(/stays inside one vault.*"Personal" and "Work"/) }),
     );
 
     const all = listMemories(ports, {}).memories;
@@ -101,7 +101,9 @@ describe('memory_tidy', () => {
     const { ports, save } = world();
     const you = save('I use zsh', 'you');
     const vault = save('Servers run Ubuntu', 'vault');
-    expect(() => tidyMemories(ports, { merge: [{ ids: [you, vault], text: 'x' }] }, claude)).toThrowError(expect.objectContaining({ code: 'MERGE_ABOUT_DIFFERS' }));
+    expect(() => tidyMemories(ports, { merge: [{ ids: [you, vault], text: 'x' }] }, claude)).toThrowError(
+      expect.objectContaining({ code: 'MERGE_ABOUT_DIFFERS', message: expect.stringMatching(/about the user.*about a vault.*cannot merge/) }),
+    );
   });
 
   it('refuses a bad request before changing anything', () => {
@@ -109,17 +111,17 @@ describe('memory_tidy', () => {
     const a = save('I use zsh');
     const b = save('zsh');
     const before = texts();
-    const cases: [object, RegExp][] = [
-      [{}, /Nothing to tidy/],
-      [{ merge: [{ ids: [a], text: 'x' }] }, /at least two/],
-      [{ merge: [{ ids: [a, b], text: 'x' }], forget: [b] }, /once/],
-      [{ merge: [{ ids: [a, a], text: 'x' }] }, /once/],
-      [{ merge: [{ ids: [a, b], text: 'x'.repeat(301) }] }, /at most 300/],
-      [{ merge: [{ ids: [a, b], text: 'two\nlines' }] }, /one line/],
-      [{ forget: [b, 'no-such-memory'] }, /No memory with id/],
-      [{ merge: [{ ids: [a, 'no-such-memory'], text: 'x' }] }, /No memory with id/],
+    const cases: [object, string, RegExp][] = [
+      [{}, 'INVALID_ARGUMENT', /Nothing to tidy/],
+      [{ merge: [{ ids: [a], text: 'x' }] }, 'INVALID_ARGUMENT', /at least two/],
+      [{ merge: [{ ids: [a, b], text: 'x' }], forget: [b] }, 'INVALID_ARGUMENT', /once/],
+      [{ merge: [{ ids: [a, a], text: 'x' }] }, 'INVALID_ARGUMENT', /once/],
+      [{ merge: [{ ids: [a, b], text: 'x'.repeat(301) }] }, 'INVALID_ARGUMENT', /at most 300/],
+      [{ merge: [{ ids: [a, b], text: 'two\nlines' }] }, 'INVALID_ARGUMENT', /one line/],
+      [{ forget: [b, 'no-such-memory'] }, 'NOT_FOUND', /No memory with id/],
+      [{ merge: [{ ids: [a, 'no-such-memory'], text: 'x' }] }, 'NOT_FOUND', /No memory with id/],
     ];
-    for (const [input, message] of cases) expect(() => tidyMemories(ports, input, claude)).toThrow(message);
+    for (const [input, code, message] of cases) expect(() => tidyMemories(ports, input, claude)).toThrowError(expect.objectContaining({ code, message: expect.stringMatching(message) }));
     expect(texts()).toEqual(before);
   });
 
@@ -140,9 +142,39 @@ describe('memory_tidy', () => {
     const withSecret = saveMemory(ports, { text: 'The api key is !!sk-live-123456!!', about: 'you' }, claude).id;
     const other = save('zsh');
     const before = texts();
-    expect(() => tidyMemories(ports, { forget: [withSecret] }, claude)).toThrowError(expect.objectContaining({ code: 'HOLDS_SECRET' }));
-    expect(() => tidyMemories(ports, { merge: [{ ids: [other, withSecret], text: 'x' }] }, claude)).toThrowError(expect.objectContaining({ code: 'HOLDS_SECRET' }));
+    expect(() => tidyMemories(ports, { forget: [withSecret] }, claude)).toThrowError(expect.objectContaining({ code: 'HOLDS_SECRET', message: expect.stringMatching(/holds a vault secret.*memory_forget/) }));
+    expect(() => tidyMemories(ports, { merge: [{ ids: [other, withSecret], text: 'x' }] }, claude)).toThrowError(expect.objectContaining({ code: 'HOLDS_SECRET', message: expect.stringMatching(/holds a vault secret.*memory_forget/) }));
     expect(texts()).toEqual(before);
+  });
+
+  it('trims the merged text', () => {
+    const { ports, save, texts } = world();
+    const a = save('I use zsh');
+    const b = save('zsh');
+    tidyMemories(ports, { merge: [{ ids: [a, b], text: '  I use zsh and fish \t' }] }, claude);
+    expect(texts()).toEqual({ [a]: 'I use zsh and fish' });
+  });
+
+  it('checks every merge before writing the first, so a refused tidy changes nothing', () => {
+    const { home, ports, save, texts } = world();
+    home.vault.createEntry({ name: 'db', entry_type: 'ssh', host: 'h', username: 'u', password: 'hunter2-long-secret' });
+    const [a, b, c, d] = [save('I use zsh'), save('zsh'), save('I like short answers'), save('short answers')];
+    const before = texts();
+    expect(() =>
+      tidyMemories(ports, { merge: [{ ids: [a, b], text: 'zsh' }, { ids: [c, d], text: 'The db password is hunter2-long-secret' }] }, claude),
+    ).toThrowError(expect.objectContaining({ code: 'SECRET_IN_MEMORY' }));
+    expect(texts()).toEqual(before);
+  });
+
+  it('turns a !!value!! in a merged text into a vault secret, and the note holds only its ref', () => {
+    const { ports, save } = world();
+    const a = save('I use zsh');
+    const b = save('zsh');
+    const change = tidyMemories(ports, { merge: [{ ids: [a, b], text: 'The api key is !!sk-live-123456!!' }] }, claude);
+    const [merge] = change.merged;
+    expect(JSON.stringify(change)).not.toContain('sk-live-123456');
+    expect(merge.text).toMatch(/^The api key is \{\{secret:/);
+    expect(merge.edit?.text).toBe(merge.text);
   });
 
   it('may rewrite the first memory of a merge that owns a secret', () => {
@@ -151,6 +183,7 @@ describe('memory_tidy', () => {
     const other = save('I use zsh');
     const change = tidyMemories(ports, { merge: [{ ids: [withSecret, other], text: 'I use zsh' }] }, claude);
     expect(change.action).toBe('tidied');
+    expect(change.merged[0].edit?.before).toMatch(/^The api key is \{\{secret:/);
   });
 
   it('keeps an agent out of team memories until the team lets agents save there', () => {
@@ -161,7 +194,9 @@ describe('memory_tidy', () => {
     const a = saveMemory(ports, { text: 'Deploys on Tuesday', about: 'vault', vault: team.id }, { kind: 'user', device: 'desktop' }).id;
     const b = saveMemory(ports, { text: 'We deploy Tuesdays', about: 'vault', vault: team.id }, { kind: 'user', device: 'desktop' }).id;
 
-    expect(() => tidyMemories(ports, { merge: [{ ids: [a, b], text: 'Deploys on Tuesday' }] }, claude)).toThrowError(expect.objectContaining({ code: 'TEAM_MEMORY_READ_ONLY' }));
+    expect(() => tidyMemories(ports, { merge: [{ ids: [a, b], text: 'Deploys on Tuesday' }] }, claude)).toThrowError(
+      expect.objectContaining({ code: 'TEAM_MEMORY_READ_ONLY', message: expect.stringContaining('"Acme Ops"') }),
+    );
     expect(() => tidyMemories(ports, { forget: [a] }, claude)).toThrowError(expect.objectContaining({ code: 'TEAM_MEMORY_READ_ONLY' }));
     expect(tidyMemories(ports, { merge: [{ ids: [a, b], text: 'Deploys on Tuesday' }] }, { kind: 'user', device: 'desktop' }).action).toBe('tidied');
   });

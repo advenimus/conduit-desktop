@@ -18,4 +18,7 @@
 - [x] Integration (provider stand-ins): the block's left-out line appears only when memories were left out.
 - [x] UI component tests: the "Memories tidied" note lists what was merged and dropped, with one Undo.
 - [x] Live suite `memory`: a vault over the cap gives the left-out line; a tidy shrinks it; Undo brings every memory back.
+- [x] Mutation run (StrykerJS, security config) on `memory-tidy.ts`, the who-may-save and no-secrets checks of a tidy, reaches 80 percent; every surviving mutant is killed by a new test or noted harmless with a reason.
 - [ ] Merged to the private integration branch, tests green, type check and build pass.
+
+**Mutation run (2026-12-12):** `memory-tidy.ts`, now in `stryker/scope.mjs`: 98.92 percent (92 killed of 93). The first run scored 89.25; tests since kill the survivors that mattered: the codes and texts of every refusal, the merged text trimmed, every merge checked for secrets before the first is written, and a `!!value!!` in a merged text reaching the note only as its ref. The one survivor is harmless: `edit` takes the change of `editMemory` only when its action is `edited`, and `editMemory` returns an edited change or none, never a saved one.
