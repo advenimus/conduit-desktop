@@ -2,13 +2,13 @@
 
 Private plan. Do not push, publish or open issues from this folder. The repo is public, and this plan describes an unfixed secret leak.
 
-116 tickets in six phases, built from the approved breakdown of 2026-12-02 and the [spec](../chat-first-agent-rework.md). Updated the same day for the owner's switch decision: one "Allow external agents" setting, off by default, replaces approving each program (see the addendum in [External agents](../issues/14-outside-agents-under-the-new-trust-model.md)). The identification spike and the Windows and Linux identification ticket were removed and later tickets renumbered. Terms follow the [glossary](../../../GLOSSARY.md).
+128 tickets in seven phases, built from the approved breakdown of 2026-12-02 and the [spec](../chat-first-agent-rework.md). Updated the same day for the owner's switch decision: one "Allow external agents" setting, off by default, replaces approving each program (see the addendum in [External agents](../issues/14-outside-agents-under-the-new-trust-model.md)). The identification spike and the Windows and Linux identification ticket were removed and later tickets renumbered. Terms follow the [glossary](../../../GLOSSARY.md). The memory phase (106 to 117) was added on 2026-12-12 from the owner's memory decisions in the spec's Part 3.
 
 ## How to read the tickets
 
 - One ticket per file in `issues/`, numbered in dependency order: a ticket only waits on lower numbers.
 - **Blocked by** lists the tickets that must be done first. "None" means it can start now.
-- **Status** is one of: `done (built and tested)`; `done; owner or hardware step left: <step>`; `built; gap being closed (<date>)`; or a note that the ticket is built on its own branch. It was set from the audit of 2026-12-09. See "Where the build stands" below.
+- **Status** is one of: `ready-for-agent` (not started; nothing in the way but its blockers); `done (built and tested)`; `done; owner or hardware step left: <step>`; `built; gap being closed (<date>)`; or a note that the ticket is built on its own branch. It was set from the audit of 2026-12-09. See "Where the build stands" below.
 - **Type** is AFK (an agent can do it alone) or HITL (a human or hardware is needed; the brackets say what).
 - Acceptance criteria list the tests first, then the behaviours, then the mutation mark if any, and always end with: merged to the private integration branch, tests green, type check and build pass.
 - Spike and check tickets list questions to answer instead of tests. Their findings are written up and linked from the tickets they gate.
@@ -40,11 +40,12 @@ Test layers named in the criteria:
 | Phase 4: Trusted vaults and running from the tray | 056 to 076 and 102 to 105, with 065a | 26 |
 | Phase 5: Scheduled chats | 077 to 082 | 6 |
 | Phone phase: Relay service, pairing, iOS Chats, push | 083 to 101, with 088b and 094a | 21 |
-| Total | | 116 |
+| Memory phase: Memory in every chat | 106 to 117 | 12 |
+| Total | | 128 |
 
 ## Where the build stands (2026-12-09)
 
-Every ticket in the table below is built and merged on the private integration branch. A fresh audit of the code, tests and findings on 2026-12-09 gave this count:
+Every ticket from 001 to 105 is built and merged on the private integration branch. The memory tickets (106 to 117) were added on 2026-12-12 and are `ready-for-agent`. A fresh audit of the code, tests and findings on 2026-12-09 gave this count for 001 to 105:
 
 | Status | Tickets |
 |---|---|
@@ -181,6 +182,18 @@ Every ticket in the table below is built and merged on the private integration b
 | [104](issues/104-linux-with-no-key-store-stores-nothing-unencrypted.md) | Linux with no key store stores nothing unencrypted | 4 | AFK | done; owner or hardware step left: Linux VM check with the beta | None |
 | [105](issues/105-saved-secrets-are-write-only-in-the-window.md) | Saved secrets are write-only in the window | 4 | AFK | done (built and tested) | 103 |
 | [094a](issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md) | Always-ask answers from the phone are signed by a Face ID key | Phone | AFK | done; owner or hardware step left: Face ID key check on a real iPhone | 090, 093, 094 |
+| [106](issues/106-save-and-load-a-memory-in-one-vault.md) | Save and load a memory in one vault | Memory | AFK | ready-for-agent | None |
+| [107](issues/107-codex-and-scheduled-chats-use-memory.md) | Codex and scheduled chats use memory | Memory | AFK | ready-for-agent | 106 |
+| [108](issues/108-memory-across-several-vaults.md) | Memory across several vaults | Memory | AFK | ready-for-agent | 106 |
+| [109](issues/109-memory-load-cap-and-tidy-up.md) | Memory load cap and tidy-up | Memory | AFK | ready-for-agent | 108 |
+| [110](issues/110-settings-memory-page.md) | Settings, Memory page | Memory | AFK | ready-for-agent | 108 |
+| [111](issues/111-a-chat-with-memory-off.md) | A chat with memory off | Memory | AFK | ready-for-agent | 106 |
+| [112](issues/112-team-memories-and-the-admin-switch.md) | Team memories and the admin switch | Memory | AFK | ready-for-agent | 108 |
+| [113](issues/113-to-review-list-for-team-memories.md) | To review list for team memories | Memory | AFK | ready-for-agent | 110, 112 |
+| [114](issues/114-teams-user-with-no-personal-vault.md) | Teams user with no personal vault | Memory | AFK | ready-for-agent | 112 |
+| [115](issues/115-new-memories-on-home.md) | New memories on Home | Memory | AFK | ready-for-agent | 106 |
+| [116](issues/116-phone-and-older-apps-check.md) | Phone and older apps check | Memory | HITL | ready-for-agent | 106 |
+| [117](issues/117-final-memory-check.md) | Final memory check | Memory | HITL | ready-for-agent | 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116 |
 
 ## Owner design decisions, earliest first
 
@@ -223,9 +236,9 @@ Decided on 2026-12-02 and no longer open: several personal vaults can be open at
 
 - **Windows machine:** 057 Spike: Windows without a window, 060 Spike: Windows Hello and TPM prompts, 074 Windows Hello start unlock, 075 Windows and Linux running without a window (also checks the named pipe refuses other Windows users).
 - **Linux machine:** 058 Spike: Linux without a window, 075 Windows and Linux running without a window.
-- **Provider sign-in (Claude Code and Codex on the test Mac):** 031 Spike: Claude provider checks, 032 Spike: Codex provider checks, 033 Provider stand-ins, 082 Desktop final integration check.
+- **Provider sign-in (Claude Code and Codex on the test Mac):** 031 Spike: Claude provider checks, 032 Spike: Codex provider checks, 033 Provider stand-ins, 082 Desktop final integration check, 117 Final memory check.
 - **Apple push certificates:** 086 Spike: push on iOS, 097 Push with press and hold.
-- **Device (iPhone, simulator account, TestFlight):** 028 Check: the iOS app against an account whose desktop has several vaults open, 086 Spike: push on iOS, 090 Pair from the phone, 097 Push with press and hold, 101 Phone phase final integration check.
+- **Device (iPhone, simulator account, TestFlight):** 116 Phone and older apps check (also needs the latest shipped desktop build), 028 Check: the iOS app against an account whose desktop has several vaults open, 086 Spike: push on iOS, 090 Pair from the phone, 097 Push with press and hold, 101 Phone phase final integration check.
 - **App Store:** 098 Paid gate for pairing and the Free plan sheet.
 - **Native arm64 shell on the Mac:** 001 Set up desktop mutation testing, 083 Set up iOS mutation testing.
 - **Packaged, signed macOS build:** 061 Check: macOS Keychain gap and team vaults on window close, 076 Soaks of 30 minutes and 2 hours on a packaged, signed macOS build.

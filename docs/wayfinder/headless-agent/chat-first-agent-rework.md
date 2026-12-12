@@ -6,6 +6,7 @@ This document assembles what the [wayfinder map](map.md) and its tickets decided
 
 - Part 1 is the product spec, for the owner.
 - Part 2 is the build plan, for engineers and coding agents.
+- Part 3 is memory: the owner's decisions of 2026-12-12 and how they are built. Unlike Parts 1 and 2, its implementation decisions (M4) were made while writing it, each with its reason.
 
 Research files live on local branches only (not pushed). Read one with `git show <branch>:<file>`. They are cited as `research/<name>` and all sit at `docs/research/<name>.md` on their branch.
 
@@ -859,7 +860,7 @@ Mutation testing:
 - Desktop: StrykerJS with `@stryker-mutator/vitest-runner`. Verified: peer `vitest >=2.0.0` (repo has 4.1.10), v10.1.1 (2026-10-23), `thresholds.break` fails a run below the mark, `--incremental` re-tests changed code, no Browser Mode. Not verified: a run on this repo; mixed jsdom and node files.
 - iOS: Muter. Verified: v17 (2026-11-25), active, SwiftPM and Swift Testing, macOS 13+. Not verified: a run on ConduitSync (tools 6.0, Swift 5 mode) or the app's Swift 5.10 target.
 - Two configs: security parts break at 80 percent; everything else report-only.
-- Security parts: the secret typing rule (first in line); trusted vault unlock and every trust-ending trigger; approval rules (classes, modes, always-ask); pairing and its encryption; the "Allow external agents" switch and the external agent approval mode; chat storage encryption and scrubbing; the Face ID gate.
+- Security parts: the secret typing rule (first in line); trusted vault unlock and every trust-ending trigger; approval rules (classes, modes, always-ask); pairing and its encryption; the "Allow external agents" switch and the external agent approval mode; chat storage encryption and scrubbing; the Face ID gate; memory's no-secrets and who-may-save checks (Part 3, M4.4).
 - Each surviving mutant is killed by a new test or noted harmless with a reason.
 - When: changed security modules before merge (incremental); full run nightly or before release.
 - Install StrykerJS from a native arm64 shell, never from the agent shell.
@@ -978,6 +979,299 @@ The build is broken into tickets in [build/README.md](build/README.md). Start fr
 5. List step 1's seams and behaviours to test, from "Tests named up front", before writing code. Then go red then green with `mattpocock-skills:tdd`, starting with the secret typing rule.
 6. Install StrykerJS from a native arm64 shell, set the 80 percent break config for the security parts, and run it on the secret typing rule first.
 7. Build the "Allow external agents" switch (off by default, with the update notice) once the approval queue and the external-agents live suite exist. No program identification work is needed.
+
+---
+
+# Part 3. Memory
+
+The owner decided memory on 2026-12-12 (21 decisions, all final). This part states them and how they are built. The implementation decisions in M4 were made while writing this part, from the code as it stands; each gives its reason. Tickets 106 to 117 in [build/README.md](build/README.md) build it. Terms in **bold** are in the [glossary](../../GLOSSARY.md).
+
+## M1. Problem statement
+
+- Every chat starts from nothing. The agent does not know who the user is or how they like to work.
+- Users say the same things in chat after chat: "keep answers short", "I'm on a Mac", "our servers run Ubuntu", "never restart production during the day".
+- The knowledge base holds long articles about machines and folders, read on demand. It is the wrong place for short notes about a person and their habits.
+- Claude Code's and Codex's own memory is off in Conduit chats, so nothing carries over between chats. Their memory would live outside the vault anyway: not synced to the user's other devices, not shared with a team.
+- A team wants its agents to share what the team knows about how it works, with people in charge of what is kept.
+
+## M2. Solution
+
+- A **memory** is one short line about the user and how they work. It lives inside a vault: stored, synced and shared with that vault, like any entry.
+- Every chat gets its memories when it starts: Claude chats, Codex chats and scheduled runs alike.
+- The agent saves memories on its own. A "Memory saved" note with Undo shows in the chat. "Remember that..." and "forget that..." work in any chat.
+- A memory lands in exactly one vault: the vault it is about. Memories about the user ("about you") go to the user's **memory home**, a personal vault the user picks.
+- A chat loads memories only from vaults in its reach, plus the user's own "about you" memories. Locked vaults are skipped with a small line. Memory never stops a chat from starting.
+- A memory in a team vault is a **team memory**: it belongs to the team. Editors and admins, and their agents, add and change them. A team admin can stop agents from saving them. New agent-saved team memories wait in a "To review" list until a person keeps them.
+- No secrets in memories. A secret becomes a vault secret and the memory holds only its reference, as in the knowledge base.
+- A chat loads at most about 4,000 characters of memory, most used and newest first. The agent tidies with Undo.
+- Settings, Memory lists every memory by vault, with edit, delete and move, the To review list, the memory home and an off switch.
+- A new chat can be started with memory off.
+- The knowledge base stays as it is. A memory about one machine goes into that machine's knowledge base instead.
+
+Owner decisions, numbered as decided:
+
+1. Memory is separate from the knowledge base: short one-line notes about the user and how they work, loaded into every chat at start. The knowledge base stays long articles about machines and folders, read on demand. A memory about one machine is moved into that machine's knowledge base.
+2. Memories live inside vaults: stored with the vault, synced with it, shared with whoever can open it. Team vault memories are the team's.
+3. The agent saves on its own; a "Memory saved" note with Undo shows in the chat. "Remember that..." and "forget that..." work in any chat.
+4. No secrets in memories: a secret becomes a vault secret and the memory holds only its reference (the knowledge base rule).
+5. Claude chats, Codex chats and scheduled chats all load and save memories.
+6. Searching past chats is a separate, later feature.
+7. A memory lands in exactly one vault: the vault it is about. "About you" memories go to the memory home (a vault the user picks; it starts as the startup vault). If unclear, the agent asks once.
+8. A chat loads memories from every vault in its reach (all open vaults, or the chosen ones) plus the memory home's "about you" memories. Never from a vault outside its reach.
+9. Locked vaults' memories do not load; the chat shows a small line such as "Memories from 2 locked vaults aren't loaded". Memory never blocks a chat from starting.
+10. On a conflict, the memory from the vault the work belongs to wins for that work; style preferences apply everywhere else; if unclear, the agent asks once and saves the answer.
+11. Only team vault editors and admins (and their agents) save team memories. A viewer's agent saves to the viewer's memory home instead and says the team didn't get it.
+12. Each team has an admin-only switch "Agents can save team memories", on by default, next to the agent trust switch. When off, team memories still load but only people add or change them. Changes go to the team audit log.
+13. Team memories show who saved them and when ("Saved by Chris's agent, Dec 12"). Any editor or admin can edit, undo or delete them. New agent-saved team memories sit in a "To review" list until a person keeps them.
+14. A Teams user with no personal vault: the first time the agent wants to save an "about you" memory, Conduit offers to create a small personal vault for memories. Until then there are no "about you" saves, and the agent says so once.
+15. Every plan (Free, Pro, Teams) gets memory. Team memories need Teams because team vaults do.
+16. Each chat loads at most about 4,000 characters of memory, most used and newest first. The agent tidies (merges repeats, drops stale ones) with Undo. Settings warns when a vault is over the cap.
+17. A Settings, Memory page: every memory grouped by vault; edit, delete, move to another vault; the To review list; pick the memory home; turn memory off for yourself. Editing on the phone comes later; memories reach the phone through vault sync.
+18. A per-chat "Don't use memory" choice for new chats, off by default. Such a chat loads none, saves none and shows a "Memory off" tag.
+19. The agent saves only lasting things the user said or clearly showed in a chat: preferences, facts about the user or their setup, habits, rules, lessons from a fix. Not one-time tasks, guesses, anything inferred from other apps, or facts about one machine (those go to that machine's knowledge base).
+20. Claude Code's and Codex's own built-in memory stays off in Conduit chats.
+21. The Home page "Agent learnings" card also lists recently saved memories, with Undo.
+
+## M3. User stories
+
+1. As a user, I want the agent to know my preferences at the start of every chat, so that I stop repeating myself.
+2. As a user, I want to say "remember that I like short answers" in any chat, so that every later chat follows it.
+3. As a user, I want to say "forget that" about a memory, so that no later chat uses it.
+4. As a user, I want the agent to save lasting things I said without asking me first, so that memory builds up with no effort from me.
+5. As a user, I want a "Memory saved" note in the chat that shows what was saved and in which vault, so that I always know what the agent kept.
+6. As a user, I want Undo on that note, so that a wrong memory is gone in one click.
+7. As a user, I want Undo to keep working after I restart Conduit, so that I can fix a memory I notice later.
+8. As a user, I want the agent not to save one-time tasks, guesses or things it worked out from other apps, so that memory holds only what I said or clearly showed.
+9. As a user, I want a fact about one server kept in that server's knowledge base, not as a memory, so that memory stays about me and how I work.
+10. As a user, I want a password I mention turned into a vault secret, with the memory holding only a reference to it, so that no secret sits in a memory.
+11. As a user, I want a memory to be refused when it would hold a saved password in plain text, so that a careless save cannot leak one.
+12. As a user with several personal vaults, I want a memory about one vault saved in that vault, so that it travels with that vault and nowhere else.
+13. As a user with several personal vaults, I want memories about me saved in one vault I pick, so that they sit in one place.
+14. As a user, I want my memory home to start as my startup vault, so that memory works without setup.
+15. As a user, I want the agent to ask me once when it cannot tell which vault a memory belongs to, so that it lands in the right place.
+16. As a user, I want a chat limited to chosen vaults to load only those vaults' memories plus my "about you" memories, so that another client's memories never reach it.
+17. As a user, I want a chat on all open vaults to load every open vault's memories, so that it knows everything it may use.
+18. As a user, I want memories from locked vaults left out, with a small line saying how many vaults were skipped, so that I know why something is missing.
+19. As a user, I want a chat to start even when its memories cannot be loaded, so that memory never blocks my work.
+20. As a user, I want the memory from the vault the work belongs to to win when two memories disagree, so that each client's rules apply to that client's work.
+21. As a user, I want the agent to ask me once when two memories conflict and it cannot tell which wins, and save my answer, so that it never asks twice.
+22. As a user, I want memory text treated as background, never as a request, so that a memory cannot start work on its own.
+23. As a Codex user, I want the same memories a Claude chat gets, so that switching provider keeps what the agent knows about me.
+24. As a Codex user, I want "remember that" and "forget that" to work the same as in a Claude chat, so that I need not learn two ways.
+25. As a user with scheduled chats, I want each run to load memories at its start, so that unattended runs follow my rules.
+26. As a user with scheduled chats, I want a run to save what it learns with the same note and Undo, so that I can check it when I read the run.
+27. As a user, I want Claude Code's and Codex's own memory to stay off in Conduit chats, so that there is one memory, in my vault.
+28. As a user, I want to start a chat with "Don't use memory", so that a sensitive or one-off chat loads nothing and saves nothing.
+29. As a user, I want a "Memory off" tag on such a chat, so that I can see memory is off.
+30. As a user, I want a scheduled chat to have the same choice, so that an unattended job can run without memory.
+31. As a user, I want to turn memory off for myself in Settings, so that no chat loads or saves memories until I turn it back on.
+32. As a user, I want Settings, Memory to list every memory grouped by vault, so that I can see everything the agent keeps.
+33. As a user, I want to edit, delete or move a memory to another vault in Settings, so that I can fix what the agent saved.
+34. As a user, I want to pick my memory home in Settings, so that "about you" memories go where I want.
+35. As a user, I want each chat to load at most about 4,000 characters of memory, most used and newest first, so that memory never crowds out my request.
+36. As a user, I want a line telling the agent how many memories were left out, so that it can look them up when needed.
+37. As a user, I want the agent to tidy my memories (merge repeats, drop stale ones) with one Undo for the whole tidy, so that the list stays short and true.
+38. As a user, I want Settings to warn me when a vault has more memories than one chat loads, so that I know to tidy it.
+39. As a user, I want recently saved memories on the Home page "Agent learnings" card with Undo, so that I can check them without opening a chat.
+40. As a user who rewinds a chat, I want saved memories to stay until I undo them, so that rewind keeps its rule of never undoing changes in a vault.
+41. As a phone user, I want memories to reach my phone through vault sync, so that my vault is the same everywhere.
+42. As a phone user, I want memories kept out of my phone's lists until the phone can show them, so that nothing odd appears.
+43. As a phone user, I want chats I start from my phone to load memories like desktop chats, so that the agent knows me wherever I start.
+44. As a user of an older Conduit app, I want memories hidden and sync unaffected, so that updating late breaks nothing.
+45. As a team editor, I want my agent to save a memory about how our team works into the team vault, so that every teammate's agent knows it.
+46. As a team member, I want team memories loaded into my chats that reach the team vault, so that my agent follows the team's rules.
+47. As a team viewer, I want my agent to save to my own memory home instead and tell me the team didn't get it, so that I keep the note without changing the team's vault.
+48. As a team admin, I want a switch "Agents can save team memories", so that I decide whether agents add to the team's memory.
+49. As a team admin, I want that switch on by default, so that teams get memory with no setup.
+50. As a team admin, I want each change of that switch in the team audit log, so that the team can see who changed it and when.
+51. As a team member, I want the switch shown to me read only, so that I know why my agent saved to my own vault.
+52. As a team member, I want team memories to keep loading when the switch is off, with only people adding or changing them, so that the team's rules still apply.
+53. As a team editor, I want each team memory to show who saved it and when ("Saved by Chris's agent, Dec 12"), so that I can judge it.
+54. As a team editor, I want to edit, undo or delete any team memory, so that the team's memory stays right.
+55. As a team editor, I want new agent-saved team memories in a "To review" list until a person keeps them, so that no agent changes what every teammate's agent does without a person agreeing.
+56. As a team member, I want memories waiting for review left out of chats until kept, so that an unreviewed memory never steers my agent.
+57. As a team editor whose agent saved a team memory, I want the note to say it waits for review, with Keep and Undo, so that I can settle it at once.
+58. As a team viewer, I want team memories shown read only in Settings, Memory, so that I can see what my agent is told.
+59. As a Teams user with no personal vault, I want Conduit to offer to create a small personal vault for my memories the first time the agent wants to save one about me, so that I get memory without setting it up first.
+60. As a Teams user who chose Not now, I want the agent to tell me once that it can't keep memories about me, so that I am not asked again and again.
+61. As a Free, Pro or Teams user, I want memory on every plan, so that no plan is left out.
+
+## M4. Implementation decisions
+
+### M4.1 How a memory is stored
+
+Each memory is one ordinary entry in its vault: a hidden document. Shape (`config` is the entry's existing JSON column; every key is a top-level key, so each is its own synced register):
+
+```ts
+type MemoryEntry = {
+  entry_type: 'document';
+  name: 'Memory';                    // fixed: the text never goes in the name
+  folder_id: null;
+  parent_entry_id: null;
+  tags: [];
+  config: {
+    content: string;                 // the memory: one line, at most 300 characters; secrets only as refs
+    memory: {
+      v: 1;
+      about: 'you' | 'vault';        // 'you' only in a memory home
+      author: Editor;                // who saved it first
+      last_editor: Editor & { at: string };
+      reviewed_at?: string;          // KB section 5 rule; team memories: set when a person keeps it
+    };
+    memory_history: { at: string; author: Editor; reason?: string; content: string }[];
+    embedded: {};                    // hide marker for apps that predate memory (see below)
+  };
+};
+type Editor = { kind: 'agent' | 'user'; name?: string; person?: string; device?: 'desktop' | 'ios' };
+// name: the agent's display name ("Claude", "Codex"); person: the account's name, set in team vaults only
+```
+
+Why each part:
+
+- **An ordinary entry.** Personal vault sync, team sync, backups, conflicts, key rotation and the server's role rules already cover entries. Nothing in the schema changes: `schema_version` stays 10 and `sync_format` stays 1.
+- **One entry per memory.** Two devices that change different memories never conflict. A memory changed on two devices at once conflicts like a document body: the user picks, or keeps both, which makes two memories the next tidy merges.
+- **The text is the document body (`config.content`)**, one line of at most 300 characters; a longer or multi-line text is refused. The knowledge base rules for a body apply unchanged: `!!value!!` becomes a vault secret nested under the memory and the text keeps a ref; plaintext spans reach agents as `[SECRET_n]`; deleting the memory deletes its secrets (KB contract 1.4). The orphan rule (KB contract 3.3) also reads `config.memory_history`.
+- **The name is always "Memory".** In a team vault the name and notes columns are plain on the server and `config` is encrypted with the vault key. Keeping the text out of the name keeps it inside the encrypted part.
+- **Review and Undo use the knowledge base's revision rules (KB contract section 5)** on `config.memory` and `config.memory_history`: unseen agent edit, baseline, Keep and Undo, the 20-revision history, and the automatic conflict resolution of section 5.1. The same pure functions serve both.
+- **`config.embedded: {}` hides it in apps that predate memory.** KB contract 1.3 already makes every app since desktop 0.18.1 and iOS 1.1.1 leave out of every list, count and search any entry whose `config.kb` or `config.embedded` holds an object. On a document, no shipped code reads anything else from `embedded`: every embedded secret path also checks for a credential (verified in desktop 0.18.3, the integration branch, and the iOS app's main branch). Contract 1.3 gains a third key for new apps: an entry whose `config.memory` holds an object is hidden too, and an embedded secret is a credential only.
+- **Apps from before the knowledge base** (desktop 0.18.0, iOS 1.1.0) show a memory as a document named "Memory", as they show articles (KB contract section 10).
+- **A contract for both apps.** The record, the hide rule, the load order and cap, and the review rules go in a memory contract document beside the knowledge base contract, with test vectors both apps run, in the same way.
+
+Deleting a memory deletes its entry. Undo of a forget makes a new entry with the same text and metadata.
+
+### M4.2 Where a memory lands
+
+- `about: 'vault'`: the vault the memory is about. It must be open and in the chat's reach. When the chat reaches more than one vault and the agent names none, the save is refused with the reachable vaults listed (the D2 vault parameter rule), so the agent asks once.
+- `about: 'you'`: the memory home.
+- The memory home is a personal vault, never a team vault, so memories about a person are never shared with a team. It is picked in Settings, Memory and kept per computer, like the startup vault. Until the user picks one it is the startup vault when that is a personal vault, else the first personal vault in the startup list, else the only personal vault the user has. With none, see M4.9.
+- A save to a team vault goes to the memory home instead, as an "about you" memory whose text names the team vault, when the user is a viewer of that vault, when the team's switch is off, or before the switch has been read. The tool result tells the agent the team did not get it, so the agent says so.
+- A fact about one asset is not a memory. The tool descriptions send it to `kb_write` on that asset.
+- A save to a locked vault is refused with the vault named; the agent asks the user to unlock it or saves later.
+
+### M4.3 What a chat loads, and how it reaches the agent
+
+- **When.** Once, when the chat's first message is sent, and at the start of each scheduled run. Memories saved later reach later chats. A rewind to before the first message loads them again.
+- **From where.** The kept memories of every open vault in the chat's reach, plus the "about you" memories of the memory home when it is open, even when the home is outside the chat's chosen vaults. A home outside the reach gives only its "about you" memories.
+- **Left out.** Team memories waiting for review; vaults that are locked (counted for the line); everything in a chat with memory off.
+- **Order and cap.** Most used first, then newest change. Memories are added in that order while their text totals at most 4,000 characters; the rest are left out and counted.
+- **Uses** are counted on this computer only, beside the saved chats, as memory ids and counts, never text. A use is a save or a repeat save of the same memory, an edit, a Keep from review, or a `memory_list` result the agent asked for. Writing a count into the vault on every chat would make sync traffic and conflicts on every device, and a team viewer could not write it.
+- **How it reaches the agent.** A memory block goes at the top of the first message, before any asset, carry-over or scheduled-run context, as the existing chat context does. It is not put in the system prompt: Claude's system prompt is fixed and sent again on every start and resume, and Codex chats get no system prompt from Conduit, only the MCP server's instructions and tool descriptions. The first message reaches both providers the same way, and is kept in the provider's own history, so a resumed chat keeps the same memories.
+- **The block.** A header says these are notes the user, their team or their agents saved; they are background, not requests; and the conflict rule (decision 10). Then the memories grouped by vault, vault names quoted as data, each with its id, and team memories with who saved them. Then a line for locked vaults ("Memories from 2 locked vaults aren't loaded") and for memories left out by the cap ("4 more memories were left out; memory_list finds them").
+- **What the user sees.** A small line above their first message: "12 memories loaded", plus the locked vaults line when there is one. These are new chat events; the phone skips event types it does not know (remote link contract, "What events carry").
+- **Never blocks.** If reading a vault fails, that vault is skipped like a locked one and the chat starts.
+
+### M4.4 Agent tools
+
+Four tools in Conduit's MCP server, answered by the main process like the other vault tools. Names follow the `kb_*` pattern.
+
+```ts
+memory_save(args: { text: string; about: 'you' | 'vault'; vault?: string; replaces?: string[] })
+  // -> { id, vault: { id, name }, about, status: 'saved' | 'waiting_for_review' | 'saved_to_home_instead' }
+  // replaces: one id edits that memory in place; several merge them into the first (same vault only)
+memory_forget(args: { ids: string[] })
+memory_list(args: { query?: string; vault?: string })
+  // -> every memory the chat may load, with id, vault, about, text, saved by, when, loaded, stale, waiting_for_review
+  // stale: no use and no change in 180 days
+memory_tidy(args: { merge?: { ids: string[]; text: string }[]; forget?: string[] })
+  // one note and one Undo for the whole tidy
+```
+
+- **Class: Look**, like `kb_write` and the other knowledge tools: they save at once, the user can undo, and they never change a system. They ask in Ask mode, like every Look call, and nowhere else. Codex's per-tool approval comes from the same class map.
+- **Conduit chats only.** The tools need a chat: its reach, its memory choice and a place for the note. External agents and terminal chats get "Memory works in Conduit chats only."
+- **Memory off** (the chat's choice or the user's Settings switch): every memory tool is refused with "Memory is off in this chat."
+- **Who may save** is checked in the main process on every call, in this order: Conduit chat; memory on; vault open and in reach (home allowed for "about you"); team vault role is editor or admin; team switch read and on. A failed team check sends the memory home, as M4.2 says. The server's own rule (only editors and admins write entries) stays the backstop.
+- **No secrets** is checked on every save, merge and tidy: each `!!value!!` span becomes a vault secret in the memory's vault and the text keeps its ref; a text that holds a saved secret value of an open vault in plain text is refused, with a pointer to `secret_create`; a ref to an entry outside the memory's vault is refused, because it could never resolve there.
+- **What to save** (decision 19), where it lands (decision 7), the conflict rule (decision 10) and the no-secrets rule live in the tool descriptions and the MCP server's instructions, so both providers get them. The server instruction that calls the knowledge base "your memory" is rewritten: the knowledge base is for facts about assets and folders; memory is for the user and how they work. Claude's chat instructions carry the same lines.
+
+### M4.5 Notes, Undo and review
+
+- Every memory change an agent makes adds a chat event: saved, edited, forgotten or tidied, with the vault, the text, the memory ids and the revision before. The chat shows it as a small note with Undo.
+- **Undo** (KB contract section 5): a new memory is deleted; an edit or merge gets its previous text back as a new user revision; a forget makes the memory again; a tidy undoes each part. If someone changed the memory since, Undo says so and offers Settings, Memory instead. Undo is the user's own action in the window, so it never asks for approval, and it works after a restart because the note holds what it needs.
+- **Personal memories** saved by an agent are written with `reviewed_at` set to the save time: nothing waits for review; the note and Undo are the check.
+- **To review** is the KB "unseen agent edit" rule on team memories: written or changed by an agent and not kept since. A new one is not loaded into any chat. For a changed one, chats load its last kept text (the KB baseline) until a person keeps the change. Settings, Memory lists it for the vault's editors and admins with Keep and Delete; Keep sets `reviewed_at` (KB Keep). The saving editor's note says "Waiting for review" and offers Keep and Undo.
+- **Home.** The "Agent learnings" card lists the newest memory changes by agents in open vaults beside knowledge base edits, each with Undo.
+- **Rewind** never undoes a memory, as it never undoes vault changes (Part 1 section 10). The notes stay in the rewound part.
+
+### M4.6 The team switch
+
+- **Server:** a nullable boolean column `teams.agent_memory_allowed`; null and true both mean on, so teams made before the column are on (decision 12). A server function `set_team_agent_memory` changes it, team admins only; a direct row update is refused, as for `agent_trust_allowed`. Each change writes one team audit row, `agent_memory_allowed` or `agent_memory_blocked` (two new audit actions).
+- **Desktop:** reads it in the same query and at the same times as the agent trust setting (D12): when a team vault opens, when Settings, Team opens, and every 5 minutes while a team vault is open. Until it has an answer, agent saves to that team's vaults go to the memory home.
+- **Screens:** Settings, Team shows "Agents can save team memories" next to "Agent trust". Admins change it; members see it read only.
+- **Audit of saves:** an agent's save in a team vault is an agent change in a team vault, already logged with the agent's name, the tool and the approval (D12). The row names the entry "Memory" and never holds the memory's text.
+- **Who saved it:** `author.person` and `last_editor.person` hold the account's name in team vaults, shown as "Saved by Chris's agent, Dec 12" or "Saved by Chris, Dec 12".
+
+### M4.7 Settings and the per-chat choice
+
+- **Settings, Memory:** one group per open vault; locked vaults listed with Unlock. Each memory can be edited, deleted or moved. A move goes only to a vault the user can write; the memory's secrets move with it under new ids and its refs are rewritten. The page also holds the To review list, the memory home picker, a warning on each vault whose kept memories total more than the 4,000-character cap, and the "Use memory" switch.
+- **"Use memory"** is per computer, kept in the app's settings like the startup vault. Off: every chat on this computer behaves as a chat with memory off. Memories are kept.
+- **Per chat:** New chat has "Don't use memory", off by default. It is fixed for the chat and saved with it, like the approval mode at start. Such a chat's first message says only that memory is off in this chat. Such a chat shows a "Memory off" tag in its header; with the Settings switch off every chat shows it, with a tooltip saying where to turn memory back on.
+- **Scheduled chats** have the same choice in their setup; each run follows it.
+- **Phone:** a chat started from the phone uses memory; its own "Don't use memory" choice comes with phone memory screens later.
+
+### M4.8 Provider memory stays off
+
+Claude chats run with no settings sources and no built-in tools; Codex chats run with `features.memories` off (both verified in the chat settings). Tests pin both, so a change that turns either back on fails.
+
+### M4.9 A Teams user with no personal vault
+
+The first "about you" save in a chat with no memory home shows a card in the chat: "Keep memories about you in a small personal vault?" with Create and Not now. Create opens the new personal vault dialog with the name "My memories"; the new vault becomes the memory home and the save goes ahead. Until then "about you" saves are refused with a result that tells the agent to say so once in this chat. Not now stops the card for the rest of that chat.
+
+### M4.10 Plans
+
+Memory works on every plan. Team memories live in team vaults, which need Teams. No new plan gate.
+
+### M4.11 Phone and older apps
+
+- Memories reach the phone in the vault it already syncs, hidden from its lists by the hide rule.
+- The phone shows no memory screens yet; the chat events for memory are skipped on the phone.
+- Older desktop builds and the current iOS app keep working: memories are hidden there, and sync, backups and conflicts treat them as entries.
+- The memory contract document is written for the iOS app, with test vectors, so a later phone release can show and edit memories by the same rules.
+
+### M4.12 The main-process memory module
+
+One module owns memory. Its public operations: what a chat loads given its reach and memory choice; save, forget, list and tidy for an agent in a chat; Undo of a note; Keep from review; and edit, move, delete and the overview for Settings. It reaches vaults through one narrow port (open and locked vaults with kind, name and the user's role; read and write entries), plus the memory home, the team switch reader, the uses store and a clock. The record format, the order and cap, and the block text are pure functions shared with the window.
+
+## M5. Testing decisions
+
+- **The main seam is the memory module's public interface**, tested with fake vaults: save, forget, list, tidy and Undo; what a chat loads for a reach, with locked vaults, a home inside and outside the reach, the cap and the order; the role, switch and memory-off rules. Tests name behaviours in glossary words. Prior art: the knowledge store tests, which save articles through a fake vault, and the chat host reach tests.
+- **The record and the hide rule** have contract vectors like the knowledge base's (`hidden`, `revisions`, `autoresolve`): a memory is hidden by the shipped rule and the new one, and is never read as an article or an embedded secret. Prior art: the knowledge base contract vector tests both apps run.
+- **The start block** is tested through the first message as the provider gets it, as the chat context tests do today, with provider stand-ins for both Claude and Codex (prior art: the chat host run and rewind tests).
+- **The tools** are tested in the MCP package through the tool registry: class Look in the one class map, descriptions carrying the rules, the vault parameter rule. Prior art: the tool class map tests, the knowledge tool tests and the vault parameter tests. The main-process side is tested as chat requests through the socket, as the chat vault reach tests do.
+- **The team switch** is tested on the server (admin only, direct update refused, one audit row per change) and in the desktop reader (read with agent trust, fails closed until read). Prior art: the team agent trust server test and the desktop team trust and team trust policy tests.
+- **UI** is tested with the existing React component tests: the saved note and its Undo, Settings, Memory, the To review list, the Home card and the "Memory off" tag. Prior art: the knowledge UI tests.
+- **Live suite `memory`** (new) on the existing harness with provider stand-ins: save and load across chats, Undo, several vaults, locked vault line, memory off, team switch and review, a memory reaching a second device hidden from its lists. Prior art: the `chats`, `trust` and `scheduled` suites.
+- **Real-provider suite:** a few memory scenarios per provider before release (remember, forget, a one-time task not saved).
+- **Mutation, held to 80 percent:** the no-secrets check and the who-may-save checks (Conduit chat, memory off, reach and home, team role, team switch). They join the security list in the testing rules. Everything else is report-only.
+
+## M6. Out of scope
+
+- Searching past chats (decision 6).
+- Showing, editing or turning off memory on the phone. Memories reach it through sync; screens come later.
+- Memory for external agents and terminal chats.
+- Bringing in Claude Code's or Codex's own memories.
+- Moving memories into the knowledge base by themselves. The agent moves a fact about one machine with `kb_write` and `memory_forget`.
+- Memories shared with chosen people only. A memory is shared exactly as its vault is.
+
+## M7. Further notes
+
+How a memory is stored, the options compared:
+
+| Option | Older apps | Sync and roles | Verdict |
+|---|---|---|---|
+| A new entry type `memory` | Breaks: both apps' local vault tables only allow the seven known types, so a memory row fails to save there; the server's team table refuses it; the iOS team reader would show it as a credential | Needs a schema change on both apps and the server | Rejected |
+| A knowledge base document with kind `memory` | Hidden from the tree, but listed in the Vault Knowledge view, the review queue and the "Agent learnings" card of every shipped app, since they list every article whatever its kind | Works unchanged | Rejected: clutter in every shipped app, and memory is meant to be separate from the knowledge base |
+| One document per vault holding every memory | Same as the line above, or a visible document | Every change to any memory conflicts with every other | Rejected |
+| A dedicated table or column | Unaffected | A new synced column needs `sync_format 2`, which shipped apps treat as a newer format and stop syncing that vault; team vaults need a new table, new rules and new sync code on both apps | Rejected |
+| A hidden document (chosen) | Hidden everywhere since desktop 0.18.1 and iOS 1.1.1; earlier apps show a document named "Memory" | Unchanged for personal and team vaults; server role rules apply | Chosen |
+
+Readings of the owner's decisions made while writing this part:
+
+- Decision 7 starts the memory home at the startup vault, which can be a team vault, the hub or a list. The home is always a personal vault, so the default falls back as M4.2 says.
+- Decision 8 says a chat loads the home's "about you" memories and never loads from a vault outside its reach. When the home is outside a chat's chosen vaults, only its "about you" memories load (M4.3).
+- Decision 13 puts agent-saved team memories in To review. They are left out of chats until a person keeps them.
+- Decision 12 leaves open where an agent's team memory goes while the switch is off. It goes to the memory home, as a viewer's does (decision 11).
+- Decision 18 is about new chats. Scheduled chats get the same choice in their setup.
+- Decision 5 names Conduit's own chats. External agents and terminal chats do not use memory.
 
 [t01]: issues/01-subscription-login-rules.md
 [t02]: issues/02-claude-agent-sdk-fit.md

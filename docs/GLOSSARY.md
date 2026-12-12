@@ -96,6 +96,20 @@ _Avoid_: Automation, job
 One firing of a scheduled chat. Each run shows up as a normal chat.
 _Avoid_: Execution
 
+### Memory
+
+**Memory**:
+A short, one-line note about the user and how they work, kept in a vault and given to every chat when it starts. Facts about one machine belong in that machine's knowledge base instead.
+_Avoid_: Note, learning, knowledge
+
+**Memory home**:
+The personal vault that holds the user's "about you" memories. The user picks it; memories about one vault stay in that vault.
+_Avoid_: Home vault, primary vault, default vault
+
+**Team memory**:
+A memory in a team vault. It belongs to the team: everyone who can open the vault gets it, and only the vault's editors and admins, and their agents, add or change it.
+_Avoid_: Shared memory
+
 ### History
 
 **Rewind**:
