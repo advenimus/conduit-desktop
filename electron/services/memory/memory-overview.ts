@@ -6,7 +6,7 @@
 import { forAgent } from './memory-secrets.js';
 import { LOAD_CAP } from './memory-rank.js';
 import { memoryEntriesOf, openedOrNull, type MemoryPorts, type MemoryVaultRef } from './memory-store.js';
-import type { MemoryMeta } from './memory-model.js';
+import { keptTextOf, waitsForReview } from './memory-review.js';
 import type { MemoryOverview, OverviewMemory, OverviewVault, VaultRole } from './memory-overview-model.js';
 
 const lengthOf = (text: string): number => Array.from(text).length;
@@ -19,11 +19,6 @@ export function canWriteVault(ref: Pick<MemoryVaultRef, 'id' | 'kind'>, roles: V
   if (ref.kind === 'personal') return true;
   const role = roles(ref);
   return role === 'admin' || role === 'editor';
-}
-
-/** A team memory an agent wrote or changed that no person kept since (KB unseen agent edit rule). */
-export function waitsForReview(kind: 'personal' | 'team', meta: MemoryMeta): boolean {
-  return kind === 'team' && (meta.reviewed_at === undefined || meta.reviewed_at < meta.last_editor.at);
 }
 
 function groupOf(ref: MemoryVaultRef, roles: VaultRoles): OverviewVault {
@@ -54,9 +49,14 @@ function groupOf(ref: MemoryVaultRef, roles: VaultRoles): OverviewVault {
     }
     const text = forAgent(opened);
     const waiting = waitsForReview(ref.kind, meta);
-    const memory: OverviewMemory = { id: entry.id, about: meta.about, text, author: meta.last_editor, at: meta.last_editor.at, waitingForReview: waiting };
+    const keptText = waiting ? keptTextOf(ref, entry.config, meta) : null;
+    const memory: OverviewMemory = {
+      id: entry.id, about: meta.about, text, author: meta.last_editor, at: meta.last_editor.at, waitingForReview: waiting,
+      ...(waiting ? { keptText: keptText === null ? null : forAgent(keptText.text) } : {}),
+    };
     group.memories.push(memory);
-    if (!waiting) group.kept += lengthOf(text);
+    const loads = waiting ? memory.keptText ?? null : text;
+    if (loads !== null) group.kept += lengthOf(loads);
   }
   group.overCap = group.kept > LOAD_CAP;
   return group;

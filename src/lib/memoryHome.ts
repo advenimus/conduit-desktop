@@ -9,7 +9,7 @@ export type { HomeMemory };
 
 const HOME_MEMORY_LIMIT = 5;
 const CHAT_EVENT = "chat:event";
-const MEMORY_EVENTS: ReadonlySet<string> = new Set(["memory_changed", "memory_undone"]);
+const MEMORY_EVENTS: ReadonlySet<string> = new Set(["memory_changed", "memory_undone", "memory_kept"]);
 
 /**
  * The newest memories agents saved in the open vaults, as the main process opens them (Home "Agent

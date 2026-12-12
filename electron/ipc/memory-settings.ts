@@ -7,7 +7,7 @@
 import { ipcMain } from 'electron';
 import type { MemoryVaultRegistry } from '../services/memory/app-memory.js';
 import type { HomeVault } from '../services/memory/default-home.js';
-import { deleteMemory, editMemory, moveMemory } from '../services/memory/memory-manage.js';
+import { deleteMemory, editMemory, keepMemory, moveMemory, undoToKept } from '../services/memory/memory-manage.js';
 import { chooseMemoryHome, memoryHomeView } from '../services/memory/memory-home-choice.js';
 import { memoryOverview, type VaultRoles } from '../services/memory/memory-overview.js';
 import type { MemoryHomeView, MemoryOverview, MemorySettingsView } from '../services/memory/memory-overview-model.js';
@@ -51,6 +51,14 @@ export function registerMemorySettingsHandlers(deps: () => MemorySettingsDeps, i
   ipc.handle('memory_delete', async (_e, raw) => {
     const d = deps();
     deleteMemory(d.ports(), await d.roles(), target(raw));
+  });
+  ipc.handle('memory_keep', async (_e, raw) => {
+    const d = deps();
+    keepMemory(d.ports(), await d.roles(), target(raw));
+  });
+  ipc.handle('memory_review_undo', async (_e, raw) => {
+    const d = deps();
+    undoToKept(d.ports(), await d.roles(), target(raw));
   });
   ipc.handle('memory_move', async (_e, raw) => {
     const d = deps();

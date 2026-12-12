@@ -7,6 +7,7 @@
 import { forAgent } from './memory-secrets.js';
 import { MemoryError, memoryEntriesOf, memoryIn, openedOrNull, undoMemoryChange, type MemoryPorts } from './memory-store.js';
 import { readMemoryHistory, type HomeMemory, type MemoryChange } from './memory-model.js';
+import { waitsForReview } from './memory-review.js';
 import { openMemoryText } from './memory-seal.js';
 
 const UNNAMED_AGENT = 'An agent';
@@ -28,7 +29,7 @@ export function recentAgentMemories(ports: MemoryPorts, limit: number): HomeMemo
         agent: meta.last_editor.name ?? UNNAMED_AGENT,
         ...(ref.kind === 'team' && meta.last_editor.person ? { person: meta.last_editor.person } : {}),
         at: meta.last_editor.at,
-        waitingForReview: ref.kind === 'team' && (meta.reviewed_at === undefined || meta.reviewed_at < meta.last_editor.at),
+        waitingForReview: waitsForReview(ref.kind, meta),
       });
     }
   }

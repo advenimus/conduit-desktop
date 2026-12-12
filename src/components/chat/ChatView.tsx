@@ -228,6 +228,12 @@ export default function ChatView() {
           void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", err instanceof Error ? err.message : String(err)))
       : undefined;
 
+  const keepMemory =
+    chatId !== null
+      ? (note: string) =>
+          void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", err instanceof Error ? err.message : String(err)))
+      : undefined;
+
   // The card offering a personal vault for memories: the user's own answer, so it works in a saved chat too.
   const memoryOffer: MemoryOfferActions | undefined =
     chatId !== null
@@ -271,7 +277,7 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} memoryOffer={memoryOffer} />
+          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}

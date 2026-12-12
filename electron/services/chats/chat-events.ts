@@ -104,6 +104,8 @@ export type ChatEvent =
   | { type: 'memory_changed'; id: string; change: MemoryChange }
   /** The user undid the note `id`. */
   | { type: 'memory_undone'; id: string }
+  /** The user kept the team memory the note `id` saved or changed, which was waiting for review. */
+  | { type: 'memory_kept'; id: string }
   /** Conduit offers a small personal vault for memories about the user (spec M4.9); `id` names the card. */
   | { type: 'memory_home_offered'; id: string }
   /** The user answered the card `id`: Not now, or the vault was made and is the memory home. */
@@ -165,7 +167,7 @@ export type ChatMessage =
   /** The line above the first message about the memories the chat got. */
   | { role: 'memories'; id: string; count: number; locked: number; unreadable: number; leftOut?: number; failed?: true }
   /** "Memory saved" or "Memory forgotten", with Undo; `note` is the memory_changed event's id. */
-  | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean }
+  | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean; kept?: true }
   /** The card offering a small personal vault for memories about the user; `offer` is the memory_home_offered event's id. */
   | { role: 'memory_offer'; id: string; offer: string; status: 'open' | 'declined' | 'created' }
   /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
@@ -328,7 +330,9 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
     case 'memory_changed':
       return withMessage(t, { role: 'memory', note: event.id, change: event.change, undone: false });
     case 'memory_undone':
-      return markUndone(t, event.id);
+      return markNote(t, event.id, { undone: true });
+    case 'memory_kept':
+      return markNote(t, event.id, { kept: true });
     case 'memory_home_offered':
       return withMessage(t, { role: 'memory_offer', offer: event.id, status: 'open' });
     case 'memory_home_answered':
@@ -357,9 +361,9 @@ export function memoryOfferOf(t: ChatTranscript): { id: string; status: 'open' |
   return found(t.messages);
 }
 
-/** The memory note `note` shown as undone, wherever it is, hidden parts included. */
-function markUndone(t: ChatTranscript, note: string): ChatTranscript {
-  return mapMessages(t, (m) => (m.role === 'memory' && m.note === note ? { ...m, undone: true } : m));
+/** The memory note `note` shown as undone or kept, wherever it is, hidden parts included. */
+function markNote(t: ChatTranscript, note: string, mark: { undone: true } | { kept: true }): ChatTranscript {
+  return mapMessages(t, (m) => (m.role === 'memory' && m.note === note ? { ...m, ...mark } : m));
 }
 
 /** The transcript with every picture shown as no longer kept, after the user deleted them. */

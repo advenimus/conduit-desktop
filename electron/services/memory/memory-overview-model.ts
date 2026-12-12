@@ -16,6 +16,8 @@ export interface OverviewMemory {
   at: string;
   /** A team memory an agent wrote or changed that no person has kept yet. */
   waitingForReview: boolean;
+  /** While it waits: the last kept text chats load meanwhile (a change); null for a new memory, which no chat loads. */
+  keptText?: string | null;
 }
 
 export interface OverviewVault {
