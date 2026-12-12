@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MEMORY_NAME, readMemory, type MemoryChange, type MemoryEditor } from '../memory-model.js';
 import { newMemoryConfig } from '../memory-seal.js';
 import { chatMemories, forgetMemories, listMemories, MemoryError, memoryEntriesOf, saveMemory, undoMemoryChange } from '../memory-store.js';
-import { anyRole, agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
+import { anyRole, agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
 
 const claude: MemoryEditor = { kind: 'agent', name: 'Claude' };
 

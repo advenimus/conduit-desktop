@@ -315,14 +315,22 @@ export function findMemory(ports: MemoryPorts, id: string): FoundMemory {
   throw new MemoryError('NOT_FOUND', `No memory with id ${id} in the vaults this chat can reach. memory_list lists them.`);
 }
 
+/** The memory's text, opened; a refusal when no key of its vault opens it, before anything is written. */
+export function openedOrRefuse(found: FoundMemory): string {
+  const opened = openedOrNull(found.ref, found.entry);
+  if (opened === null) throw new MemoryError('UNREADABLE', `No key of the vault "${found.ref.name}" opens the memory ${found.entry.id}, so nothing was changed. Leave it out and try again.`);
+  return opened;
+}
+
+/** Every memory is checked and opened before the first is deleted, so a refusal forgets none. */
 export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }, editor: MemoryEditor): ForgottenChange[] {
-  const found = args.ids.map((id) => findMemory(ports, id));
+  const found = [...new Set(args.ids)].map((id) => findMemory(ports, id));
   for (const { ref } of found) {
     const refused = agentRefusal(ports, ref, editor);
     if (refused) throw new MemoryError('TEAM_MEMORY_READ_ONLY', `Agents can't change the team memories in "${ref.name}": ${refused} Nothing was forgotten. Tell the user.`);
   }
-  const changes = found.map(({ ref, entry, meta }): ForgottenChange => {
-    const opened = openMemoryText(ref.vault, entry.config);
+  const planned = found.map((f) => ({ ...f, opened: openedOrRefuse(f) }));
+  const changes = planned.map(({ ref, entry, meta, opened }): ForgottenChange => {
     const text = forAgent(opened);
     ref.vault.deleteEntry(entry.id);
     return {
