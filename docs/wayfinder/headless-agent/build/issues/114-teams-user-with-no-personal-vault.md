@@ -10,8 +10,8 @@
 
 **Type:** AFK
 
-- [ ] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
-- [ ] Unit (memory module): with no personal vault an "about you" save is refused with the say-once result; the card is offered once per chat; Not now ends offers in that chat; a new personal vault becomes the home and the waiting save lands in it; a viewer's or switch-off team save with no home is refused the same way.
-- [ ] UI component tests: the card, Create opening the new vault dialog with the name filled in, Not now.
-- [ ] Live suite `memory`: a Teams account with only a team vault asks to remember a preference; the card shows; Create makes the vault and the memory lands there; a new chat loads it.
-- [ ] Merged to the private integration branch, tests green, type check and build pass.
+- [x] Tests below are written test-first with the mattpocock-skills:tdd skill, one at a time, red then green.
+- [x] Unit (memory module): with no personal vault an "about you" save is refused with the say-once result; the card is offered once per chat; Not now ends offers in that chat; a new personal vault becomes the home and the waiting save lands in it; a viewer's or switch-off team save with no home is refused the same way.
+- [x] UI component tests: the card, Create opening the new vault dialog with the name filled in, Not now.
+- [x] Live suite `memory`: a Teams account with only a team vault asks to remember a preference; the card shows; Create makes the vault and the memory lands there; a new chat loads it.
+- [x] Merged to the private integration branch, tests green, type check and build pass.
