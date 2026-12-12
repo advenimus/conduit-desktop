@@ -42,3 +42,22 @@ describe('sealed memory text', () => {
     expect(resealedMemoryConfig({ content: 'x' }, cipher, other)).toBeNull();
   });
 });
+
+describe('opening through the key ring', () => {
+  const oldKey = crypto.randomBytes(32);
+  const newKey = crypto.randomBytes(32);
+  const lost = crypto.randomBytes(32);
+  const sealedOld = cipherOfKey(oldKey, { encrypt, decrypt }).sealText('I use zsh');
+
+  it('opens text sealed under an older key the ring still holds, and seals only with the current key', () => {
+    const ring = cipherOfKey(newKey, { encrypt, decrypt }, () => [newKey, oldKey]);
+    expect(ring.openText(sealedOld)).toBe('I use zsh');
+    expect(cipherOfKey(newKey, { encrypt, decrypt }).openText(ring.sealText('x'))).toBe('x');
+  });
+
+  it('cannot open text sealed under a key the ring no longer holds', () => {
+    const ring = cipherOfKey(newKey, { encrypt, decrypt }, () => [lost]);
+    expect(() => ring.openText(sealedOld)).toThrow('No key of the vault opens this memory text.');
+    expect(() => cipherOfKey(newKey, { encrypt, decrypt }).openText(sealedOld)).toThrow('No key of the vault opens this memory text.');
+  });
+});

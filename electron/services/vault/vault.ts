@@ -166,6 +166,7 @@ export class ConduitVault {
   private filePath: string;
   /** The working copy W while the sync engine manages this vault, else null (opened in place). */
   private workingPath: string | null = null;
+  private keyRing: (() => readonly Buffer[]) | null = null;
 
   private encryptionKey: Buffer | null = null;
   private db: ConduitDatabase | null = null;
@@ -350,6 +351,7 @@ export class ConduitVault {
   lock(): void {
     this.sync.reset();
     this.workingPath = null;
+    this.keyRing = null;
     if (this.encryptionKey) {
       this.encryptionKey.fill(0);
       this.encryptionKey = null;
@@ -1476,9 +1478,18 @@ export class ConduitVault {
     return cipherOfKey(this.requireUnlocked().key, crypto).sealText(text);
   }
 
+  /**
+   * The vault's older epoch keys, from the sync engine's key ring: memory text sealed before a
+   * password change still opens. Read on each open, never stored here; null removes it.
+   */
+  setKeyRing(ring: (() => readonly Buffer[]) | null): void {
+    this.keyRing = ring;
+  }
+
   /** Opens text sealed by sealText with this vault's key; throws when the key does not open it. */
   openText(sealed: string): string {
-    return cipherOfKey(this.requireUnlocked().key, crypto).openText(sealed);
+    const ring = this.keyRing;
+    return cipherOfKey(this.requireUnlocked().key, crypto, ring ?? undefined).openText(sealed);
   }
 
   /**

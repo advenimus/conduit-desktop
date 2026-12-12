@@ -141,9 +141,9 @@ export interface ChatMemories {
   /** Each vault with its memories, in the order the chat gets them. */
   vaults: { vault: { id: string; name: string }; memories: LoadedMemory[] }[];
   count: number;
-  /** Vaults in reach that are locked: their memories are not loaded. */
+  /** Vaults in reach that are locked, or could not be read at all: their memories are not loaded. */
   locked: number;
-  /** Vaults whose memories could not be read: skipped like locked ones. */
+  /** Memories no key of their vault's ring opens: left out, never deleted. */
   unreadable: number;
 }
 
@@ -157,8 +157,25 @@ function memoryEntriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { entry: E
     .sort((a, b) => (at(a.meta) < at(b.meta) ? 1 : at(a.meta) > at(b.meta) ? -1 : 0));
 }
 
-function memoriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): LoadedMemory[] {
-  return memoryEntriesOf(ref, onlyAboutYou).map(({ entry, meta }) => ({ id: entry.id, text: forAgent(openMemoryText(ref.vault, entry.config)), about: meta.about }));
+/** The memories of one vault that open, and how many do not. */
+function memoriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { memories: LoadedMemory[]; unreadable: number } {
+  const memories: LoadedMemory[] = [];
+  let unreadable = 0;
+  for (const { entry, meta } of memoryEntriesOf(ref, onlyAboutYou)) {
+    const text = openedOrNull(ref, entry);
+    if (text === null) unreadable++;
+    else memories.push({ id: entry.id, text: forAgent(text), about: meta.about });
+  }
+  return { memories, unreadable };
+}
+
+/** The memory's text, or null when no key of the vault's ring opens it. */
+function openedOrNull(ref: MemoryVaultRef, entry: EntryMeta): string | null {
+  try {
+    return openMemoryText(ref.vault, entry.config);
+  } catch {
+    return null;
+  }
 }
 
 /** The vaults a chat reads memories from: its reach, plus the home's "about you" memories when the home is outside it. */
@@ -176,13 +193,16 @@ export function chatMemories(ports: MemoryPorts): ChatMemories {
       out.locked++;
       continue;
     }
-    let memories: LoadedMemory[];
+    let read: { memories: LoadedMemory[]; unreadable: number };
     try {
-      memories = memoriesOf(ref, only);
+      read = memoriesOf(ref, only);
     } catch {
-      out.unreadable++;
+      // A vault that cannot be read at all is skipped like a locked one (M4.3).
+      out.locked++;
       continue;
     }
+    out.unreadable += read.unreadable;
+    const { memories } = read;
     if (memories.length === 0) continue;
     out.vaults.push({ vault: { id: ref.id, name: ref.name }, memories });
     out.count += memories.length;
@@ -202,19 +222,26 @@ export interface ListedMemory {
 export interface MemoryList {
   memories: ListedMemory[];
   skipped_vaults: { id: string; name: string; reason: string }[];
+  /** Memories no key of their vault's ring opens. */
+  unreadable: number;
 }
 
 /** Every memory the chat may load, optionally only those whose text holds `query`. */
 export function listMemories(ports: MemoryPorts, args: { query?: string }): MemoryList {
   const query = args.query?.trim().toLowerCase() ?? '';
-  const out: MemoryList = { memories: [], skipped_vaults: [] };
+  const out: MemoryList = { memories: [], skipped_vaults: [], unreadable: 0 };
   for (const { ref, only } of sourcesOf(ports)) {
     if (!ref.usable) {
       out.skipped_vaults.push({ id: ref.id, name: ref.name, reason: 'locked' });
       continue;
     }
     for (const { entry, meta } of memoryEntriesOf(ref, only)) {
-      const text = forAgent(openMemoryText(ref.vault, entry.config));
+      const opened = openedOrNull(ref, entry);
+      if (opened === null) {
+        out.unreadable++;
+        continue;
+      }
+      const text = forAgent(opened);
       if (query && !text.toLowerCase().includes(query)) continue;
       out.memories.push({ id: entry.id, vault: { id: ref.id, name: ref.name }, about: meta.about, text, saved_by: meta.author, at: meta.last_editor.at });
     }

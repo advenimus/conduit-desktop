@@ -134,7 +134,7 @@ interface FirstMessage {
   sent: { asSent: string; text: string } | null;
 }
 
-const UNREADABLE: BlockMemories = { vaults: [], count: 0, locked: 0, unreadable: 1 };
+const UNREADABLE: BlockMemories = { vaults: [], count: 0, locked: 0, unreadable: 0, failed: true };
 
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -465,8 +465,8 @@ export class ChatHost {
     }
     first.memories = { block: memoryBlock(loaded) };
     if (first.memories.block !== null) {
-      const { count, locked, unreadable } = loaded;
-      (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.({ type: 'memories_loaded', count, locked, unreadable });
+      const { count, locked, unreadable, failed } = loaded;
+      (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.({ type: 'memories_loaded', count, locked, unreadable, ...(failed ? { failed } : {}) });
     }
     return first.memories.block;
   }

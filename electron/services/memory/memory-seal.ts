@@ -108,10 +108,29 @@ export function resealedMemoryConfig(config: Record<string, unknown>, from: Memo
   };
 }
 
-/** Seals and opens with one raw key, the way the vault crypto seals passwords. */
-export function cipherOfKey(key: Buffer, crypto: { encrypt(data: Buffer, key: Buffer): Buffer; decrypt(data: Buffer, key: Buffer): Buffer }): MemoryCipher {
+export const UNREADABLE_MESSAGE = 'No key of the vault opens this memory text.';
+
+type VaultCrypto = { encrypt(data: Buffer, key: Buffer): Buffer; decrypt(data: Buffer, key: Buffer): Buffer };
+
+/**
+ * Seals with the vault's current key, the way the vault crypto seals passwords. Opens with that key,
+ * then with each older key of the vault's key ring (`ring`, kept in the main process): text sealed
+ * before a password change, by another device or in a restored snapshot, still opens. A text no key
+ * of the ring opens is unreadable.
+ */
+export function cipherOfKey(key: Buffer, crypto: VaultCrypto, ring?: () => readonly Buffer[]): MemoryCipher {
   return {
     sealText: (text) => crypto.encrypt(Buffer.from(text), key).toString('base64'),
-    openText: (sealed) => crypto.decrypt(Buffer.from(sealed, 'base64'), key).toString(),
+    openText: (sealed) => {
+      const bytes = Buffer.from(sealed, 'base64');
+      for (const candidate of ring === undefined ? [key] : [key, ...ring()]) {
+        try {
+          return crypto.decrypt(bytes, candidate).toString();
+        } catch {
+          // Not this key: try the next one of the ring.
+        }
+      }
+      throw new Error(UNREADABLE_MESSAGE);
+    },
   };
 }

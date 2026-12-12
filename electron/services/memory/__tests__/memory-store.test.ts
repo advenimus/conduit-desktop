@@ -98,6 +98,7 @@ describe('listing memories', () => {
     expect(listMemories(ports, {})).toEqual({
       memories: [{ id: saved.id, vault: { id: home.id, name: 'Personal' }, about: 'you', text: 'I like short answers', saved_by: claude, at: '2026-12-12T10:00:00.000Z' }],
       skipped_vaults: [],
+      unreadable: 0,
     });
     expect(listMemories(ports, { query: 'ubuntu' }).memories).toEqual([]);
   });
@@ -231,5 +232,21 @@ describe('no secrets in a memory', () => {
 
     forgetMemories(ports, { ids: [saved.id] });
     expect(home.vault.listEntries()).toEqual([]);
+  });
+});
+
+describe('a memory no key of the ring opens', () => {
+  it('is left out of what a chat loads and lists, counted as unreadable, and never deleted', () => {
+    const home = makeVault('Personal');
+    const ports = portsOf([home]);
+    const kept = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
+    const lost = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
+    const entry = home.vault.getEntryMeta(lost.id);
+    const foreign = Buffer.alloc(48, 7).toString('base64');
+    home.vault.updateEntry(lost.id, { config: { ...entry.config, memory_text: foreign } });
+
+    expect(chatMemories(ports)).toMatchObject({ vaults: [{ memories: [{ id: kept.id }] }], count: 1, unreadable: 1 });
+    expect(listMemories(ports, {})).toMatchObject({ memories: [{ id: kept.id }], unreadable: 1 });
+    expect(home.vault.getEntryMeta(lost.id).config.memory_text).toBe(foreign);
   });
 });

@@ -7,6 +7,8 @@
 
 import { appendRevision } from '../knowledge/kb-revisions.js';
 import { readMemoryHistory, type MemoryRevision } from '../memory/memory-model.js';
+import { cipherOfKey } from '../memory/memory-seal.js';
+import { decrypt, encrypt } from '../vault/crypto.js';
 import { conflictedRegisters } from './conflicts-shared.js';
 import { resolveField } from './conflicts-resolve.js';
 import { mergeKbMeta } from './kb-auto-resolve.js';
@@ -37,17 +39,33 @@ export function mergeMemoryMeta(versions: readonly Json[]): Json {
   return mergeKbMeta(versions);
 }
 
-/** Every revision of every version, once (same time and sealed text), oldest first, capped as usual. */
-export function mergeMemoryHistory(versions: readonly unknown[][], reviewedAt: string | undefined): MemoryRevision[] {
+/**
+ * Every revision of every version, once, oldest first, capped as usual. Two revisions are one when they
+ * have the same time and the same sealed text, or, when `open` opens both, the same text under
+ * different keys (a re-seal after a password change); the greater sealed value is kept, so every
+ * device keeps the same one.
+ */
+export function mergeMemoryHistory(versions: readonly unknown[][], reviewedAt: string | undefined, open?: (sealed: string) => string): MemoryRevision[] {
   const seen = new Map<string, MemoryRevision>();
   for (const list of versions) {
     for (const rev of readMemoryHistory({ memory_history: list })) {
-      const key = `${rev.at}\u0000${rev.text}`;
-      if (!seen.has(key)) seen.set(key, rev);
+      const key = `${rev.at}\u0000${openedOr(open, rev.text)}`;
+      const held = seen.get(key);
+      if (held === undefined || rev.text > held.text) seen.set(key, rev);
     }
   }
   const all = [...seen.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.text < b.text ? -1 : 1));
   return all.reduce<MemoryRevision[]>((acc, rev) => appendRevision(acc, rev, reviewedAt), []);
+}
+
+/** The opened text, or the sealed value when no key opens it (then only the same sealed value matches). */
+function openedOr(open: ((sealed: string) => string) | undefined, sealed: string): string {
+  if (open === undefined) return `sealed:${sealed}`;
+  try {
+    return `text:${open(sealed)}`;
+  } catch {
+    return `sealed:${sealed}`;
+  }
 }
 
 /** The sealed text whose newest revision in any version is newest; a tie or no revision: the greater string. */
@@ -60,6 +78,12 @@ export function chooseMemoryText(texts: readonly string[], histories: readonly u
   }
   const rank = (t: string) => newest.get(t) ?? '';
   return [...texts].sort((a, b) => (rank(a) !== rank(b) ? (rank(a) < rank(b) ? -1 : 1) : a < b ? -1 : a > b ? 1 : 0)).pop()!;
+}
+
+/** Opens sealed memory text with the replica's key ring; it stays in the main process. */
+function ringOpener(ctx: SyncContext): (sealed: string) => string {
+  const older = [...ctx.keys.byEpoch.values()].map((k) => k.kEpoch);
+  return cipherOfKey(ctx.keys.current.kEpoch, { encrypt, decrypt }, () => older).openText;
 }
 
 function eligibleValues(sibs: readonly { flags: number; value: unknown }[]): unknown[] {
@@ -89,7 +113,7 @@ export function memoryAutoResolutions(state: SyncState, ctx: SyncContext): Local
       if (lists.length !== values.length) continue;
       const metas = eligibleValues(row.regs.get(MEMORY_META_REG)?.sibs ?? []).filter(isObject);
       const reviewed = metas.map((m) => str(m.reviewed_at)).filter(Boolean).sort().pop();
-      merged = mergeMemoryHistory(lists, reviewed);
+      merged = mergeMemoryHistory(lists, reviewed, ringOpener(ctx));
     }
     writes.push(...resolveField(state, reg.key, { kind: 'value', value: JSON.stringify(merged) }, ctx));
   }

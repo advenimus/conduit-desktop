@@ -98,7 +98,7 @@ describe("a chat's memories", () => {
     });
     await h.send(h.start('claude'), 'hi');
     expect(made[0].sent[0]).toMatch(/^Context from Conduit: memories[\s\S]*couldn't be read[\s\S]*\n\nhi$/);
-    expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 0, locked: 0, unreadable: 1 });
+    expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 0, locked: 0, unreadable: 0, failed: true });
   });
 
   it('add nothing when there are none', async () => {

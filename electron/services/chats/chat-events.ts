@@ -98,7 +98,7 @@ export type ChatEvent =
    * The memories the chat got with its first message (spec M4.3): how many, and how many vaults in its
    * reach were locked or could not be read, so their memories were left out.
    */
-  | { type: 'memories_loaded'; count: number; locked: number; unreadable: number }
+  | { type: 'memories_loaded'; count: number; locked: number; unreadable: number; failed?: true }
   /** The agent saved, edited or forgot a memory; `id` names the note its Undo refers to. */
   | { type: 'memory_changed'; id: string; change: MemoryChange }
   /** The user undid the note `id`. */
@@ -158,7 +158,7 @@ export type ChatMessage =
   | { role: 'agent'; id: string; blocks: AgentBlock[] }
   | { role: 'note'; id: string; tone: 'info' | 'error'; text: string; detail?: string }
   /** The line above the first message about the memories the chat got. */
-  | { role: 'memories'; id: string; count: number; locked: number; unreadable: number }
+  | { role: 'memories'; id: string; count: number; locked: number; unreadable: number; failed?: true }
   /** "Memory saved" or "Memory forgotten", with Undo; `note` is the memory_changed event's id. */
   | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean }
   /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
@@ -317,7 +317,7 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
     case 'paused':
       return withMessage({ ...t, running: false, ended: true }, { role: 'note', tone: 'info', text: pausedLine(event) });
     case 'memories_loaded':
-      return withMessage(t, { role: 'memories', count: event.count, locked: event.locked, unreadable: event.unreadable });
+      return withMessage(t, { role: 'memories', count: event.count, locked: event.locked, unreadable: event.unreadable, ...(event.failed ? { failed: true as const } : {}) });
     case 'memory_changed':
       return withMessage(t, { role: 'memory', note: event.id, change: event.change, undone: false });
     case 'memory_undone':

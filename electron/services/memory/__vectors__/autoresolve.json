@@ -5,7 +5,8 @@
     "Spec M4.1, conflicts on one memory. Values are the conflicting versions of each register; the result depends only on them, so every device writes the same value.",
     "mergeMemoryMeta: the KB 5.1 rule (greatest last_editor.at, then the greater JSON text; greatest reviewed_at of all versions).",
     "mergeMemoryHistory: every revision of every version without duplicates (same at and same sealed text), sorted by at then text, built up with the append rule.",
-    "chooseMemoryText: the sealed value, copied as is, whose newest revision in any version's history is newest; a tie or no revision: the greater string. Nothing is sealed again."
+    "chooseMemoryText: the sealed value, copied as is, whose newest revision in any version's history is newest; a tie or no revision: the greater string. Nothing is sealed again.",
+    "An app that holds the vault's key ring also treats two revisions with the same at and the same opened text as one (a re-seal after a password change), keeping the greater sealed value. That rule needs the keys, so it is tested in each app, not in these vectors."
   ],
   "cases": [
     {
