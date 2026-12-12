@@ -17,6 +17,8 @@ import { isUsable, OpenVaultRegistry } from '../../open-vaults.js';
 import { appMemoryPorts } from '../../memory/app-memory.js';
 import { chatMemories, forgetMemories, saveMemory } from '../../memory/memory-store.js';
 
+const NO_TEAM = { agentMemory: () => 'unknown' as const, person: () => null };
+
 class RunChat implements ProviderChat {
   running = false;
   constructor(
@@ -62,7 +64,7 @@ function world() {
     () => `0000000${++n}-0000-4000-8000-000000000000`,
     () => {},
     {},
-    { now: () => Date.now(), closeSessions: async () => {}, reaches, memories: (chatId) => chatMemories(appMemoryPorts(registry, reaches.of(chatId), memoryHome)) },
+    { now: () => Date.now(), closeSessions: async () => {}, reaches, memories: (chatId) => chatMemories(appMemoryPorts(registry, reaches.of(chatId), memoryHome, NO_TEAM)) },
   );
   const scheduler = new Scheduler({
     store: { load: async () => [], save: async () => {} },
@@ -74,7 +76,7 @@ function world() {
     changed: () => {},
     plan: { runsAllowed: async () => true },
   });
-  const everyone = () => appMemoryPorts(registry, null, memoryHome);
+  const everyone = () => appMemoryPorts(registry, null, memoryHome, NO_TEAM);
   return {
     home,
     work,
@@ -82,7 +84,7 @@ function world() {
     sent,
     events: () => published.map((p) => p.event),
     save: (text: string, about: 'you' | 'vault' = 'you', vault?: string) => saveMemory(everyone(), { text, about, vault }, USER),
-    forget: (id: string) => forgetMemories(everyone(), { ids: [id] }),
+    forget: (id: string) => forgetMemories(everyone(), { ids: [id] }, { kind: 'agent', name: 'Claude' }),
   };
 }
 

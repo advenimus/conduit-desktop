@@ -36,7 +36,7 @@ beforeEach(() => {
   state = { openVaults, authService: { getAuthState: () => ({ authMode: 'local' }) } };
   vault.createEntry({ name: 'web-01', entry_type: 'ssh', host: 'h' });
   const ref = { id: 'lin-A', name: 'Personal', kind: 'personal' as const, vault, usable: true };
-  memoryId = saveMemory({ vaults: () => [ref], unopened: () => [], home: () => ({ kind: 'open' as const, ref }), openVaults: () => [ref], now: () => new Date().toISOString() }, { text: 'I like short answers', about: 'you' }, { kind: 'agent', name: 'Claude' }).id;
+  memoryId = saveMemory({ vaults: () => [ref], unopened: () => [], home: () => ({ kind: 'open' as const, ref }), openVaults: () => [ref], teamMemory: () => 'unknown' as const, person: () => null, now: () => new Date().toISOString() }, { text: 'I like short answers', about: 'you' }, { kind: 'agent', name: 'Claude' }).id;
   registerEntryHandlers();
 });
 

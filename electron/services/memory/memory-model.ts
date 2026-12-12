@@ -83,6 +83,18 @@ export function memoryTextProblem(text: string): string | null {
   return null;
 }
 
+const SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+/** Who saved or last changed a memory, and when: "Saved by Chris's agent, Dec 12" (spec M4.6). */
+export function savedByLabel(editor: MemoryEditor, at: string): string {
+  const person = editor.person?.trim();
+  const agent = editor.name?.trim();
+  const who = editor.kind === 'agent'
+    ? (person ? `${person}'s agent` : agent || 'an agent')
+    : (person || 'a person');
+  return `Saved by ${who}, ${SHORT_DATE.format(new Date(at))}`;
+}
+
 /**
  * One change an agent made, as the chat's note shows it and its Undo reverses it (spec M4.5). It
  * holds all Undo needs, so Undo works after a restart. `at` is the change's time: Undo refuses
@@ -101,6 +113,8 @@ export interface HomeMemory {
   text: string;
   /** The agent that saved or changed it ("Claude", "Codex"). */
   agent: string;
+  /** Team memories: the person whose agent it was. */
+  person?: string;
   /** When it was saved or last changed. */
   at: string;
   /** A team memory an agent wrote or changed that no person has kept yet (M4.5). */

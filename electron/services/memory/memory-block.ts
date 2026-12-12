@@ -6,7 +6,7 @@
 import type { MemoryAbout } from './memory-model.js';
 
 export interface BlockMemories {
-  vaults: { vault: { id: string; name: string }; memories: { id: string; text: string; about: MemoryAbout }[] }[];
+  vaults: { vault: { id: string; name: string }; memories: { id: string; text: string; about: MemoryAbout; saved_by?: string }[] }[];
   count: number;
   /** Vaults in reach whose memories were not read: locked, or not readable at all. */
   locked: number;
@@ -45,7 +45,10 @@ export function memoryBlock(m: BlockMemories): string | null {
     lines.push('<memories>');
     for (const { vault, memories } of m.vaults) {
       lines.push(`In the vault ${quoted(vault.name)} (vault id ${vault.id}):`);
-      for (const memory of memories) lines.push(`- ${quoted(memory.text)} (id ${memory.id}, about ${memory.about === 'you' ? 'the user' : 'this vault'})`);
+      for (const memory of memories) {
+        const by = memory.saved_by ? `, ${quoted(memory.saved_by)}` : '';
+        lines.push(`- ${quoted(memory.text)} (id ${memory.id}, about ${memory.about === 'you' ? 'the user' : 'this vault'}${by})`);
+      }
     }
     lines.push('</memories>');
   }

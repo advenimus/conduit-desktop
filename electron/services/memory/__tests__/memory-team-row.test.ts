@@ -48,7 +48,7 @@ afterEach(() => {
 describe('a memory in a team vault', () => {
   it('reaches the server row with its text sealed, also inside the sealed config', async () => {
     const ref = { id: 'team-vault-1', name: 'Acme', kind: 'team' as const, vault, usable: true };
-    const ports = { vaults: () => [ref], unopened: () => [], home: () => null, openVaults: () => [ref], now: () => new Date().toISOString() };
+    const ports = { vaults: () => [ref], unopened: () => [], home: () => null, openVaults: () => [ref], teamMemory: () => 'unknown' as const, person: () => 'Chris', now: () => new Date().toISOString() };
     const saved = saveMemory(ports, { text: 'Acme restarts servers only after 6 pm', about: 'vault' }, { kind: 'user', device: 'desktop' });
     await vi.advanceTimersByTimeAsync(5_000);
 
@@ -58,5 +58,8 @@ describe('a memory in a team vault', () => {
     const config = JSON.parse(decrypt(Buffer.from(row.config_encrypted as string, 'base64'), vek).toString('utf-8'));
     expect(JSON.stringify(config)).not.toContain('6 pm');
     expect(vault.openText(config.memory_text)).toBe('Acme restarts servers only after 6 pm');
+    // Who saved it travels only inside the sealed config.
+    expect(config.memory.author.person).toBe('Chris');
+    expect(JSON.stringify(row)).not.toContain('Chris');
   });
 });

@@ -18,7 +18,7 @@ export default function MemoryRow({ memory, vaultName, onUndo }: MemoryRowProps)
         <span className="line-clamp-2 break-words text-body text-ink">{memory.text}</span>
         <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-ink-faint">
           <span>
-            Memory · {memory.agent}
+            Memory · {memory.person ? `${memory.person}'s agent` : memory.agent}
             {vaultName ? ` · ${vaultName}` : ""} · {formatRelativeTime(memory.at)}
           </span>
           {memory.waitingForReview && <Badge tone="warning">Waiting for review</Badge>}

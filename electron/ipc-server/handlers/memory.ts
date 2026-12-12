@@ -4,10 +4,16 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { notedApprovals } from '../../services/action-log/action-context.js';
+import { recordedApproval } from '../../services/action-log/action-record.js';
+import { logAudit } from '../../services/audit.js';
+import type { AppState } from '../../services/state.js';
 import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
+import { appTeamMemory } from '../../ipc/team-memory-reader.js';
 import { settingsMemoryHome } from '../../services/memory/app-memory-home.js';
+import { memoryAuditEvent } from '../../services/memory/memory-audit.js';
 import type { MemoryAbout } from '../../services/memory/memory-model.js';
 import { forgetMemories, listMemories, MemoryError, saveMemory, type MemoryChange } from '../../services/memory/memory-store.js';
 import type { Caller, ChatRef } from '../../services/request-caller.js';
@@ -27,7 +33,7 @@ export function memoryCallerRefusal(type: string, caller: Caller, chat: ChatRef 
   return caller === 'conduit' && chat !== null ? null : errorResponse(CONDUIT_CHATS_ONLY_CODE, CONDUIT_CHATS_ONLY);
 }
 
-export interface MemoryRequestState {
+export interface MemoryRequestState extends Pick<AppState, 'teamService' | 'teamVaultManager'> {
   readonly openVaults: MemoryVaultRegistry;
   readonly chatHost: { providerOf(chatId: string): ChatProvider; note(chatId: string, event: ChatEvent): void };
 }
@@ -40,9 +46,11 @@ function aboutOf(v: unknown): MemoryAbout {
   throw new MemoryError('INVALID_ARGUMENT', 'about must be "you" (about the user) or "vault" (about the vault it is saved in).');
 }
 
-function noted(state: MemoryRequestState, chat: ChatRef, change: MemoryChange): void {
+function noted(state: MemoryRequestState, chat: ChatRef, change: MemoryChange, agent: string): void {
   state.chatHost.note(chat.id, { type: 'memory_changed', id: randomUUID(), change });
   notifyRendererEntryChanged();
+  const inTeam = state.openVaults.list().some((v) => v.id === change.vault.id && v.kind === 'team');
+  if (inTeam) logAudit(state, memoryAuditEvent(change, { name: agent, approval: recordedApproval(notedApprovals(), 'ran') }));
 }
 
 export function handleMemoryRequest(
@@ -52,18 +60,19 @@ export function handleMemoryRequest(
   reach: VaultReach | null,
 ): IpcResponse {
   const p = request.payload ?? {};
-  const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome);
+  const ports = appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appTeamMemory());
+  const agent = PROVIDER_NAMES[state.chatHost.providerOf(chat.id)];
+  const editor = { kind: 'agent' as const, name: agent };
   try {
     switch (request.type) {
       case 'MemorySave': {
-        const editor = { kind: 'agent' as const, name: PROVIDER_NAMES[state.chatHost.providerOf(chat.id)] };
         const { change, ...saved } = saveMemory(ports, { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces) }, editor);
-        if (change) noted(state, chat, change);
+        if (change) noted(state, chat, change, agent);
         return successResponse(saved);
       }
       case 'MemoryForget': {
-        const changes = forgetMemories(ports, { ids: ids(p.ids) });
-        for (const change of changes) noted(state, chat, change);
+        const changes = forgetMemories(ports, { ids: ids(p.ids) }, editor);
+        for (const change of changes) noted(state, chat, change, agent);
         return successResponse({ forgotten: changes.map((c) => ({ id: c.memory_id, vault: c.vault })) });
       }
       case 'MemoryList':

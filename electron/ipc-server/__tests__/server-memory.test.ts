@@ -11,6 +11,10 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 const settings = vi.hoisted(() => ({ recent_vaults: [] as string[] }));
+const teamReader = vi.hoisted(() => ({ answers: {} as Record<string, string>, person: 'Chris' as string | null }));
+vi.mock('../../ipc/team-memory-reader.js', () => ({
+  appTeamMemory: () => ({ agentMemory: (id: string) => teamReader.answers[id] ?? 'unknown', person: () => teamReader.person }),
+}));
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }) }));
 
 const { handleRequest } = await import('../server.js');
@@ -47,8 +51,12 @@ function fakeState() {
   const openVaults = new OpenVaultRegistry<Vault>();
   openVaults.open({ id: 'lin-personal', kind: 'personal', vault: personal });
   const notes: { chatId: string; event: unknown }[] = [];
+  const audits: Record<string, unknown>[] = [];
   return {
     notes,
+    audits,
+    teamService: { recordAuditEvent: async (event: Record<string, unknown>) => void audits.push(event) },
+    teamVaultManager: { teamIdOf: (id: string) => (id === 'tv-acme' ? 't1' : null) },
     openVaults,
     mcpConnections: new SessionRegistry(),
     approvalQueue: new ApprovalQueue(),
@@ -72,6 +80,7 @@ beforeEach(() => {
   settings.recent_vaults = [personal.getFilePath()];
   resetSessionClaimsForTest();
   provider = 'claude';
+  teamReader.answers = {};
   state = fakeState();
   token = agentSessionTokens.issue();
   book = toolCallPasses.register(token, () => CHAT);
@@ -122,6 +131,42 @@ describe("a Conduit chat's memory requests", () => {
     expect(saved).toMatchObject({ vault: { id: 'lin-personal', name: 'Personal' }, about: 'you', status: 'saved_to_home_instead', message: expect.stringContaining('Tell the user the team did not get it.') });
     expect(team.listEntries()).toEqual([]);
     expect(state.notes).toEqual([{ chatId: CHAT.id, event: expect.objectContaining({ change: expect.objectContaining({ action: 'saved', vault: { id: 'lin-personal', name: 'Personal' } }) }) }]);
+    expect(state.audits).toEqual([]);
+    team.lock();
+  });
+
+  it("save in a team vault when the user may, with the account's name, and log it to the team as an agent change without the text", async () => {
+    const team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+    teamReader.answers = { 'tv-acme': 'allowed' };
+
+    const saved = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    await call('MemoryForget', { ids: [saved.id] });
+
+    expect(saved).toMatchObject({ vault: { id: 'tv-acme', name: 'Acme Ops' }, status: 'saved' });
+    const agentChange = { via: 'agent', agent: 'Claude', agent_self_declared: false, approval: 'once' };
+    expect(state.audits).toEqual([
+      { teamId: 't1', teamVaultId: 'tv-acme', action: 'entry_create', targetType: 'entry', targetId: saved.id, targetName: 'Memory', details: { ...agentChange, tool: 'memory_save' } },
+      { teamId: 't1', teamVaultId: 'tv-acme', action: 'entry_delete', targetType: 'entry', targetId: saved.id, targetName: 'Memory', details: { ...agentChange, tool: 'memory_forget' } },
+    ]);
+    expect(JSON.stringify(state.audits)).not.toMatch(/Restart|short answers|Chris/);
+    team.lock();
+  });
+
+  it("refuse a forget of a team memory the agent may not change, and log nothing", async () => {
+    const team = vaultIn('Acme');
+    state.openVaults.open({ id: 'tv-acme', kind: 'team', vault: team, name: 'Acme Ops', teamId: 't1' });
+    teamReader.answers = { 'tv-acme': 'allowed' };
+    const saved = payloadOf(await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' }));
+    teamReader.answers = { 'tv-acme': 'off' };
+    state.audits.splice(0);
+
+    const refused = payloadOf(await call('MemoryForget', { ids: [saved.id] }));
+
+    expect(refused).toMatchObject({ code: 'TEAM_MEMORY_READ_ONLY', message: expect.stringContaining('"Acme Ops"') });
+    expect(team.listEntries()).toHaveLength(1);
+    expect(state.audits).toEqual([]);
     team.lock();
   });
 

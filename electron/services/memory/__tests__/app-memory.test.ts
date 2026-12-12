@@ -15,7 +15,9 @@ function registry() {
   return open;
 }
 
-const homeOf = (home: { path: string; lineageId: string | null } | null) => appMemoryPorts(registry(), null, () => home).home();
+const NO_TEAM = { agentMemory: () => 'unknown' as const, person: () => null };
+
+const homeOf = (home: { path: string; lineageId: string | null } | null) => appMemoryPorts(registry(), null, () => home, NO_TEAM).home();
 
 describe('the memory home among the open vaults', () => {
   it('is the open personal vault with the home lineage, or else the home file', () => {
@@ -38,28 +40,38 @@ describe('the memory home among the open vaults', () => {
 
 describe('the vaults a chat reaches', () => {
   it('are the chosen vaults that are open, and name the chosen ones that are not', () => {
-    const ports = appMemoryPorts(registry(), { kind: 'chosen', vaults: [{ id: 'lin-b', name: 'B' }, { id: 'lin-gone', name: 'Gone' }] }, () => null);
+    const ports = appMemoryPorts(registry(), { kind: 'chosen', vaults: [{ id: 'lin-b', name: 'B' }, { id: 'lin-gone', name: 'Gone' }] }, () => null, NO_TEAM);
     expect(ports.vaults().map((v) => v.id)).toEqual(['lin-b']);
     expect(ports.unopened()).toEqual([{ id: 'lin-gone', name: 'Gone' }]);
   });
 
   it('are every open vault for a chat that reaches all of them, with none left unopened', () => {
-    const ports = appMemoryPorts(registry(), { kind: 'all' }, () => null);
+    const ports = appMemoryPorts(registry(), { kind: 'all' }, () => null, NO_TEAM);
     expect(ports.vaults().map((v) => v.id)).toEqual(['lin-a', 'lin-b', 'tv-1']);
     expect(ports.unopened()).toEqual([]);
   });
 
   it('are every open vault, with none left unopened, for the user\'s own Undo (no chat)', () => {
-    const ports = appMemoryPorts(registry(), null, () => null);
+    const ports = appMemoryPorts(registry(), null, () => null, NO_TEAM);
     expect(ports.vaults().map((v) => v.id)).toEqual(['lin-a', 'lin-b', 'tv-1']);
     expect(ports.unopened()).toEqual([]);
+  });
+});
+
+describe('the team answers', () => {
+  it("come from the team switch reader and the account's name", () => {
+    const asked: string[] = [];
+    const ports = appMemoryPorts(registry(), null, () => null, { agentMemory: (id) => (asked.push(id), 'read_only'), person: () => 'Chris' });
+    expect(ports.teamMemory('tv-1')).toBe('read_only');
+    expect(asked).toEqual(['tv-1']);
+    expect(ports.person()).toBe('Chris');
   });
 });
 
 describe('the clock', () => {
   it('gives the time now by default', () => {
     const before = Date.now();
-    const at = Date.parse(appMemoryPorts(registry(), null, () => null).now());
+    const at = Date.parse(appMemoryPorts(registry(), null, () => null, NO_TEAM).now());
     expect(at).toBeGreaterThanOrEqual(before);
     expect(at).toBeLessThanOrEqual(Date.now());
   });

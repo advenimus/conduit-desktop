@@ -9,11 +9,11 @@ export type { MemoryChange };
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
-import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta } from './memory-model.js';
+import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, savedByLabel, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
-import { closedSources, homeOf, landingVault, mayWrite, MemoryError, sourcesOf, type MemoryPorts, type MemoryVaultRef } from './memory-reach.js';
+import { agentRefusal, closedSources, editorIn, homeOf, landingVault, MemoryError, sourcesOf, type MemoryPorts, type MemoryVaultRef } from './memory-reach.js';
 export { MemoryError };
-export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef } from './memory-reach.js';
+export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef, TeamMemoryAnswer } from './memory-reach.js';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { referencedSecretIds } from '../secrets/secret-refs.js';
 
@@ -60,22 +60,24 @@ export function saveMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryE
   const replaced = input.replaces?.[0];
   if (replaced !== undefined) {
     const found = findMemory(ports, replaced);
-    if (!mayWrite(found.ref, editor)) return savedAtHome(ports, found.ref, memoryText, editor);
+    const refused = agentRefusal(ports, found.ref, editor);
+    if (refused) return savedAtHome(ports, found.ref, memoryText, editor, refused);
     return editMemory(ports, found, memoryText, input.about, editor);
   }
   const target = landingVault(ports, input);
-  if (!mayWrite(target, editor)) return savedAtHome(ports, target, memoryText, editor);
+  const refused = agentRefusal(ports, target, editor);
+  if (refused) return savedAtHome(ports, target, memoryText, editor, refused);
   return created(ports, target, memoryText, input.about, editor, 'saved');
 }
 
 /** A save meant for `team` kept in the memory home instead, about the user and naming the team vault (M4.2). */
-function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor): SavedMemory {
+function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor, why: string): SavedMemory {
   const home = homeOf(ports);
   const named = `About the team vault "${team.name}": ${memoryText}`;
   const problem = memoryTextProblem(named);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', `${problem} This memory goes to the vault "${home.name}" with the team vault's name before it.`);
   const saved = created(ports, home, named, 'you', editor, 'saved_to_home_instead');
-  const message = `The team vault "${team.name}" did not get this memory: agents can't save team memories there now. It was saved in "${home.name}" as a memory about the user. Tell the user the team did not get it.`;
+  const message = `The team vault "${team.name}" did not get this memory: ${why} It was saved in "${home.name}" as a memory about the user. Tell the user the team did not get it.`;
   return { ...saved, message };
 }
 
@@ -83,7 +85,7 @@ function created(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string,
   const stored = storedText(ports, target, memoryText);
   const at = ports.now();
   const id = uuidv4();
-  const config = newMemoryConfig(target.vault, { text: stored.text, about, editor, at, kept: keptOn(target, editor) });
+  const config = newMemoryConfig(target.vault, { text: stored.text, about, editor: editorIn(ports, target, editor), at, kept: keptOn(target, editor) });
   target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
   createPlannedSecrets(target.vault, id, stored.planned);
   const vault = labelOf(target);
@@ -101,7 +103,7 @@ function editMemory(ports: MemoryPorts, found: FoundMemory, memoryText: string, 
   const stored = storedText(ports, ref, memoryText);
   const config = { ...entry.config, memory: { ...meta, about } };
   const at = ports.now();
-  const next = revisedMemoryConfig(ref.vault, config, { text: stored.text, editor, at, kept: keptOn(ref, editor) });
+  const next = revisedMemoryConfig(ref.vault, config, { text: stored.text, editor: editorIn(ports, ref, editor), at, kept: keptOn(ref, editor) });
   if (next === config && about === meta.about) return { id: entry.id, vault, about, status: 'saved', change: null };
   createPlannedSecrets(ref.vault, entry.id, stored.planned);
   ref.vault.updateEntry(entry.id, { config: next });
@@ -114,6 +116,8 @@ export interface LoadedMemory {
   id: string;
   text: string;
   about: MemoryAbout;
+  /** Team memories only: "Saved by Chris's agent, Dec 12". */
+  saved_by?: string;
 }
 
 export interface ChatMemories {
@@ -143,7 +147,7 @@ function memoriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { memories: Loa
   for (const { entry, meta } of memoryEntriesOf(ref, onlyAboutYou)) {
     const text = openedOrNull(ref, entry);
     if (text === null) unreadable++;
-    else memories.push({ id: entry.id, text: forAgent(text), about: meta.about });
+    else memories.push({ id: entry.id, text: forAgent(text), about: meta.about, ...(ref.kind === 'team' ? { saved_by: savedByLabel(meta.last_editor, meta.last_editor.at) } : {}) });
   }
   return { memories, unreadable };
 }
@@ -248,8 +252,12 @@ function findMemory(ports: MemoryPorts, id: string): FoundMemory {
   throw new MemoryError('NOT_FOUND', `No memory with id ${id} in the vaults this chat can reach. memory_list lists them.`);
 }
 
-export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }): MemoryChange[] {
+export function forgetMemories(ports: MemoryPorts, args: { ids: readonly string[] }, editor: MemoryEditor): MemoryChange[] {
   const found = args.ids.map((id) => findMemory(ports, id));
+  for (const { ref } of found) {
+    const refused = agentRefusal(ports, ref, editor);
+    if (refused) throw new MemoryError('TEAM_MEMORY_READ_ONLY', `Agents can't change the team memories in "${ref.name}": ${refused} Nothing was forgotten. Tell the user.`);
+  }
   return found.map(({ ref, entry, meta }) => {
     const text = openMemoryText(ref.vault, entry.config);
     ref.vault.deleteEntry(entry.id);

@@ -42,6 +42,7 @@ import { registerMemoryHomeHandlers } from './memory-home.js';
 import { registerMemoryNoteHandlers } from './memory-notes.js';
 import { appSavedChats } from '../services/chats/app-saved-chats.js';
 import { appMemoryPorts } from '../services/memory/app-memory.js';
+import { appTeamMemory } from './team-memory-reader.js';
 import { settingsMemoryHome } from '../services/memory/app-memory-home.js';
 import { registerScheduledHandlers } from './scheduled.js';
 import { registerTeamCryptoHandlers } from './team-crypto.js';
@@ -147,10 +148,10 @@ export function registerIpcHandlers(): void {
   registerMemoryNoteHandlers(() => ({
     saved: appSavedChats(),
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
-    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome),
+    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appTeamMemory()),
     note: (chatId, event) => state.chatHost.note(chatId, event),
   }));
-  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome) }));
+  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appTeamMemory()) }));
   registerScheduledHandlers();
   registerRemoteLinks();
   registerRemotesHandlers();
