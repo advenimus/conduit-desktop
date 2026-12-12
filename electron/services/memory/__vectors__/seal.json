@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "module": "seal",
+  "notes": [
+    "Spec M4.1 and the memory contract section 3. Keys are 32-byte AES-256 keys given as hex; these test keys are public and protect nothing.",
+    "fn 'open': base64 of nonce(12) + ciphertext + tag(16), AES-256-GCM, no additional data, the UTF-8 text. Opens with `key`, then with each key of `ring` in order. An unreadable value is an error 'unreadable', never an empty text.",
+    "fn 'seal': sealing with a fresh random 12-byte nonce each time; the result is nonce + ciphertext + tag, opens with the key, and two seals of one text differ. Cases with `nonce` were sealed with that nonce so the file is fixed.",
+    "fn 'teamRow': a team vault's row keeps `config_encrypted` = base64 of the same format over the JSON of the entry's config, sealed with the vault's encryption key; inside it `memory_text` and every revision text are sealed with that same key. An app opens the row config first, then the texts."
+  ],
+  "cases": [
+    {
+      "name": "plain text opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "nonce": "101112131415161718191a1b",
+        "sealed": "EBESExQVFhcYGRobLYz9cCy7SZO5HWdve1kIPaQnK3xo4jbfg9mMCH4xObQ6gHnRwYVNn+Rdok6OjxBzNvvL"
+      },
+      "expect": {
+        "text": "Prefers short answers and no emoji."
+      }
+    },
+    {
+      "name": "non-ASCII text opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "nonce": "202122232425262728292a2b",
+        "sealed": "ICEiIyQlJicoKSorkVvAs8W4QGHZ12IoXKkQQ3xpiPn37AyXH9YDfGnMLGAR75x3rtWqQJTLwYZwAlwGpJzCu0lGQhcl"
+      },
+      "expect": {
+        "text": "Café Zoë 東京 deploys on Fridays 🚀"
+      }
+    },
+    {
+      "name": "text with a secret ref opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "nonce": "303132333435363738393a3b",
+        "sealed": "MDEyMzQ1Njc4OTo74EFQp4ABLSNfQOufMuJFG/lEPTK3BHdjFdxpL9nWUwsnVG1JGKWtxYMdcX4e6+NMny5vKhjV8UKYJh0QJTg9mylGyuD/zFlCjXQPOv539rflE46nVF7xsSE="
+      },
+      "expect": {
+        "text": "Staging uses {{secret:3f2b8c1e-5d4a-4e6b-9c7d-0a1b2c3d4e5f|Deploy token}}"
+      }
+    },
+    {
+      "name": "300 characters opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "nonce": "404142434445464748494a4b",
+        "sealed": "QEFCQ0RFRkdISUpLEiY2o9ajH4M9W4+2a/uL24lZytxHqpejh9jWZWeMdVtol2ssLiZH1NFrk+9hkkdaO+4yscNYeolxhUyE13WwQBSMTSr0QbMqp177BWbnZOi+58pL2/WMD4dJvb/rn7zVR2zianif/0C4jQ07R1RqjHggxW5bAOr9JyEtZJg32kNHnPZF9q7hBwPkQChMwPNOQFcrELJsZDffyB19aDrizQ1XYJqOLJ6D2aoyVGa9alI6iBikNJ/eA2lCrmIwYz6UuGmgH5y4XS/lR4i3sKf10cU81Mvnsdq4xWxeQ3QNVJ/+SzqpEuGHetg9P2ZIBHHW73f2pEVdu64YuiHdRICte7ilh9JClMQ+oJbJXSjKhQZD4I3mGOwyiih5vNdcUrEGf7drwALNKZ+DMaJUwkOpa8kJxGKnALfr4bhWwiTVq5GgiMmmEmJbTPF5mjMFAbUi64xWS10EvjqXGU2C2FiG/zaJU06MvVMoKtEdp04btsHfhqQzF4FgUdiFxRsUng0/j12MMVdj3mfgo5I5pSDs2thiyM7dAvXSrw5wYjWox3vtxU1yd5ExXPWP08hbzlLytFyCv9+uwfnhfHpaUtqJRLG0p59Hou6aiURJpFILS31pyU3/hlx3/Adg32rVAbdyZdIL9B/tkY1+0kkEx2OkTkscQQvWo08Aob36Vct9ZTqVHFAy7iNfBaKDVmY1SadzrFgM079iDzmo/HbCkQbDoXBPlinCtk7tZZBotK1m12VsOCV/hhgNGfE4wqUbv22hCOk8MSbdHe4xcklmcQAnx7GyFLW0vQe5AZQpLkp+B9UiOkFAQUU2kxMuqPFnTX8m7HPJMK7oK62n3urU+1NVxD9oHSv5ZmiUe7osYP1ea8w4pDBRahe1/3LjzWkWZ8B0ieWHlU3gq3HWyTwaE1AQIa1uycldDw8sl9BOQkQf4sbTeijB3lmE8Vxtg65OaMKT0NM27ewHsarAjZhFXzU4tj3L2SW2GcrEQs1vrYPtC2spZzt+3S2mo8cVJ3EvV2QkRrxvRPRCi38fmLFmYF4zlghPeooaeWX5yPL+wLpaG5w846yAwVRTi5Xy1HXdL7Wm9Slet1jewWS42627JeeTNbSK1P63Se2X0NlpLnwONoighmIoaJmeqhxdKpUXNKF+nd4e+h9BET0i8HBDkmz841yuQlYAS4R4+6fCLUtN9DZMQ6EcSH+Nmc7pVDsz3KFralH3+sPgYBL7iZKydJAHmSxXmMyPEfFpQfIIahQvdEBq0Q9iL3/PPp0CkcjHC3EZsrpQbhCpoB5/E9qqUsJHup8P2GMg2Nv9Kcw3UjUPa4madYgasKL0AxQghofxA1TVvjFBv8eXR5M00Y4QlXe55JgdU60F35VjxUCiSHNZH0Yzaw0j7XQMVDTMnx59ADf/EHyvtyS7N3fc0ypW+s88cfsyi6m0LmtPAqOT6PX0eONSm58Xso1TRt7MOzf1NCvVAw5shWXl0M68ypH+sVed1JjkCV6LLWnG/d43BH54XFGlE4ZIwwRvx/pRWPk7WBW2+mBdKUdOt0LvB9JdGL7sNjqeMz8NJv3hlk7+nxreAh/GF+av8tHlAIF8A0l9wMrX10RjFXvN4wey7mQuxbtsHg=="
+      },
+      "expect": {
+        "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    },
+    {
+      "name": "a text sealed with an older key opens through the key ring",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "ring": [
+          "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0"
+        ],
+        "sealed": "UFFSU1RVVldYWVpb4agnb2IqZ9hN0+wHdrdRtPSNsyoXDzOAQS/cYo6bItrNZ9OGjQw="
+      },
+      "expect": {
+        "text": "Uses tabs, not spaces."
+      }
+    },
+    {
+      "name": "a text sealed with a key outside the ring does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "ring": [
+          "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0"
+        ],
+        "sealed": "YGFiY2RlZmdoaWprSXspSwpdZ6+sdxsRxmA5bPmxKnwz7fIeq1ZPsQ=="
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a text sealed with another key does not open",
+      "fn": "open",
+      "input": {
+        "key": "030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+        "sealed": "EBESExQVFhcYGRobLYz9cCy7SZO5HWdve1kIPaQnK3xo4jbfg9mMCH4xObQ6gHnRwYVNn+Rdok6OjxBzNvvL"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a changed last byte does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "sealed": "EBESExQVFhcYGRobLYz9cCy7SZO5HWdve1kIPaQnK3xo4jbfg9mMCH4xObQ6gHnRwYVNn+Rdok6OjxBzNvvK"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a changed ciphertext byte does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "sealed": "EBESExQVFhcYGRobLYz8cCy7SZO5HWdve1kIPaQnK3xo4jbfg9mMCH4xObQ6gHnRwYVNn+Rdok6OjxBzNvvL"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a value shorter than a nonce and a tag does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "sealed": "EBESExQVFhcYGRobLYz9cCy7SZM="
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "sealing gives nonce, ciphertext and tag, and the same text seals to different values",
+      "fn": "seal",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "text": "Prefers short answers and no emoji."
+      },
+      "expect": {
+        "bytes": 63,
+        "opens": true,
+        "distinct": true
+      }
+    },
+    {
+      "name": "a team row holds the memory text sealed inside the row config sealed with the same key",
+      "fn": "teamRow",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "nonce": "808182838485868788898a8b",
+        "config_encrypted": "gIGCg4SFhoeIiYqLG4cDfix9k+i8sW4SMFGQFIt81J1lxXkoF9/2qcOQSdYFr/VixNHGUKc83W80B5/xjtvGMR3kDfuUY+SOmsv0QQAk2E34Z8NKhxjVf+wYsED7TLCQdPvaKv2Ct9QEQLAqiSi/Ew3LjJ2ur/x4vU/9V/OA0W9NJhFK+aADjpuGeCN964hMmxaVTRPfIvBh0mC+etR3BSCzmUpwOcr7K1mA91V5OQ4d76TBLsqyLvHu1NR64DOQywmPuPYzQLMc5D+wLXs4ooVDZVwCk//RoPOTjFFBNSvTPL+tNbuHPuWRShC4PhdWfnVJ4hWE9zQ/Q2u2gpjvQumZ8RMlG+IsnBLTgDQceL/1UlAhLhNZWZ7D6Afddt6uI9CIUtpyuuAI4bb6Akoe70wKhApWFiwoqQYNFT/Y36W4n6xw6lqmzlJlo0QmPMuUMDF65ZzJoETE1/ZSaqWIwt7Q83X8ZhWRSafgsI3lMoLIRE2Jwz8a3uxih9JCf9xgBdBK0JNYJQPhy6wUQlzvEh9QYN4CXgPBAgBxqyYyEcpx1Bbx6lkLH2TZge6MSDxOiRlbHyf0NZN92SF/64J1AAOAKO6b8yn7FnCHAOYMMB8x9QbmHn6LfXa1GQcYGCEq99qLYeb3U1zjXCzkZlXT85vkzf/go4Jr6Wb3oQYz7JH9LIkw6r4dNLE8IBRZNlxPQOXqQugSgsT6PzwCAw6B4kOHQT6ndtsNCn8="
+      },
+      "expect": {
+        "text": "The staging deploy needs a change ticket.",
+        "history_texts": [
+          "The staging deploy needs a change ticket."
+        ],
+        "hidden": true
+      }
+    }
+  ]
+}
