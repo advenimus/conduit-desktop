@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTeamStore, type AuditLogEntry } from "../../stores/teamStore";
-import { CheckIcon, FileIcon, FolderIcon, LockIcon, MailIcon, ShieldCheckIcon, ShieldLockIcon, UsersIcon } from "../../lib/icons";
+import { CheckIcon, FileIcon, FolderIcon, LockIcon, MailIcon, ShieldCheckIcon, ShieldLockIcon, SparklesIcon, UsersIcon } from "../../lib/icons";
 import { Badge, Button, Dialog, DialogFooter, DialogHeader, EmptyState, Spinner, cx } from "../ui";
 
 interface AuditLogViewerProps {
@@ -35,6 +35,8 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
   agent_trust_blocked: { label: "Blocked agent trust", color: "text-success" },
   vault_trust_granted: { label: "Trusted vault for agents", color: "text-warning" },
   vault_trust_removed: { label: "Stopped trusting vault", color: "text-success" },
+  agent_memory_allowed: { label: "Let agents save team memories", color: "text-warning" },
+  agent_memory_blocked: { label: "Stopped agents saving team memories", color: "text-success" },
 };
 
 const ACTION_CATEGORIES = [
@@ -45,6 +47,7 @@ const ACTION_CATEGORIES = [
   { group: "Permissions", icon: ShieldLockIcon, actions: ["permission_grant", "permission_revoke"] },
   { group: "Invitations", icon: MailIcon, actions: ["invitation_sent", "invitation_accepted", "invitation_declined"] },
   { group: "Agent trust", icon: ShieldCheckIcon, actions: ["agent_trust_allowed", "agent_trust_blocked", "vault_trust_granted", "vault_trust_removed"] },
+  { group: "Agent memory", icon: SparklesIcon, actions: ["agent_memory_allowed", "agent_memory_blocked"] },
 ];
 
 const ALL_ACTIONS = ACTION_CATEGORIES.flatMap((c) => c.actions);

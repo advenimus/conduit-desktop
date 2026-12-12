@@ -26,6 +26,7 @@ export function recentAgentMemories(ports: MemoryPorts, limit: number): HomeMemo
         about: meta.about,
         text: forAgent(opened),
         agent: meta.last_editor.name ?? UNNAMED_AGENT,
+        ...(ref.kind === 'team' && meta.last_editor.person ? { person: meta.last_editor.person } : {}),
         at: meta.last_editor.at,
         waitingForReview: ref.kind === 'team' && (meta.reviewed_at === undefined || meta.reviewed_at < meta.last_editor.at),
       });

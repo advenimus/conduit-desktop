@@ -80,7 +80,7 @@ describe('what counts as a use', () => {
     const home = makeVault('Personal');
     const ports = portsOf([home]);
     const saved = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
-    forgetMemories(ports, { ids: [saved.id] });
+    forgetMemories(ports, { ids: [saved.id] }, claude);
     expect(ports.uses.of(saved.id)).toBeNull();
   });
 

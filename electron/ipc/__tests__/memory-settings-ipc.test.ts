@@ -10,6 +10,8 @@ import { makeVault, removeVaults, type TestVault } from '../../services/memory/_
 import { registerMemorySettingsHandlers, type MemorySettingsDeps } from '../memory-settings.js';
 import type { VaultRoles } from '../../services/memory/memory-overview.js';
 
+const NO_TEAM = { agentMemory: () => 'unknown' as const, person: () => null };
+
 afterEach(removeVaults);
 
 const claude = { kind: 'agent' as const, name: 'Claude' };
@@ -23,7 +25,7 @@ function setUp(options: { roles?: VaultRoles; useMemory?: boolean } = {}) {
   const stored = { useMemory: options.useMemory ?? true, chosen: null as HomeVault | null };
   const deps: MemorySettingsDeps = {
     openVaults: open,
-    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] }), inMemoryUses()),
+    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] }), inMemoryUses(), NO_TEAM),
     roles: async () => options.roles ?? (() => 'editor'),
     useMemory: { get: () => stored.useMemory, set: (on) => void (stored.useMemory = on) },
     chosenHome: { get: () => stored.chosen, set: (home) => void (stored.chosen = home) },

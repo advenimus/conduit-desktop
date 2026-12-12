@@ -6,6 +6,7 @@ import { rateLimitHit } from './rpc/rate-limit.ts';
 import { submitFingerprint } from './rpc/fingerprint.ts';
 import { teamMembersWithEmail, upsertVaultEntryVersioned } from './rpc/team.ts';
 import { setTeamAgentTrust } from './rpc/team-agent-trust.ts';
+import { setTeamAgentMemory } from './rpc/team-agent-memory.ts';
 import { scheduledRunsAllowed } from './rpc/scheduled-plan.ts';
 import { pairingAllowedRpc, relayAccess } from './rpc/relay-access.ts';
 import { pairingCancel, pairingConfirm, pairingRemove, pairingStart, pairingTouch } from './rpc/pairing.ts';
@@ -53,6 +54,7 @@ const RPCS: Record<string, Rpc> = {
   upsert_vault_entry_versioned: (ctx, a, fx) => upsertVaultEntryVersioned(ctx, new Engine(ctx.definer(), fx), a),
   get_team_members_with_email: (ctx, a) => teamMembersWithEmail(ctx, a),
   set_team_agent_trust: (ctx, a, fx) => setTeamAgentTrust(ctx, new Engine(ctx.definer(), fx), a),
+  set_team_agent_memory: (ctx, a, fx) => setTeamAgentMemory(ctx, new Engine(ctx.definer(), fx), a),
   scheduled_runs_allowed: (ctx) => scheduledRunsAllowed(ctx),
   relay_access: (ctx) => relayAccess(ctx),
   pairing_allowed: (ctx) => pairingAllowedRpc(ctx),

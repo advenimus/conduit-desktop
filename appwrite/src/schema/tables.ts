@@ -102,6 +102,8 @@ export const TABLES: readonly TableSpec[] = [
       ...stamps,
       // Nullable: teams made before the column read null, which means not allowed.
       agent_trust_allowed: bool(false, true),
+      // Nullable: teams made before the column read null, which means on, as does true.
+      agent_memory_allowed: bool(true, true),
     },
     unique: [['slug']],
     indexes: [['owner_id'], ['stripe_subscription_id'], ['stripe_customer_id']],
@@ -331,6 +333,7 @@ export const TABLES: readonly TableSpec[] = [
         'folder_delete', 'member_add', 'member_remove', 'member_role_change', 'vault_create', 'vault_delete',
         'vault_access', 'permission_grant', 'permission_revoke', 'invitation_sent', 'invitation_accepted',
         'invitation_declined', 'agent_trust_allowed', 'agent_trust_blocked', 'vault_trust_granted', 'vault_trust_removed',
+        'agent_memory_allowed', 'agent_memory_blocked',
       ]),
       target_type: varchar(64),
       target_id: varchar(255),

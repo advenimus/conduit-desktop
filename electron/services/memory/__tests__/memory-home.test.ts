@@ -83,6 +83,18 @@ describe('Undo from the Home card', () => {
     expect(listMemories(ports, {}).memories).toEqual([]);
   });
 
+  it("names the person whose agent saved a team memory, and no one for a personal memory", () => {
+    const personal = makeVault('Personal');
+    const team = makeVault('Acme Ops', 'team');
+    const ports = portsOf([personal, team], tickingClock(), { team: { [team.id]: 'allowed' }, person: 'Chris' });
+    saveMemory(ports, { text: 'Deploys go out on Fridays', about: 'vault', vault: 'Acme Ops' }, claude);
+    saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
+
+    const rows = Object.fromEntries(recentAgentMemories(ports, 10).map((m) => [m.vault.name, m]));
+    expect(rows['Acme Ops']).toMatchObject({ agent: 'Claude', person: 'Chris' });
+    expect(rows.Personal).not.toHaveProperty('person');
+  });
+
   it('gives an edited memory its previous text back as the person\'s own revision', () => {
     const personal = makeVault('Personal');
     const clock = tickingClock();

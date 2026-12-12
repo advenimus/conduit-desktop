@@ -74,7 +74,7 @@ describe('forgetting a memory', () => {
     const kept = saveMemory(ports, { text: 'I use zsh', about: 'you' }, claude);
     const gone = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
 
-    const changes = forgetMemories(ports, { ids: [gone.id] });
+    const changes = forgetMemories(ports, { ids: [gone.id] }, claude);
 
     expect(changes).toEqual([{
       action: 'forgotten', vault: { id: home.id, name: 'Personal' }, memory_id: gone.id, text: 'I like short answers', about: 'you', author: claude,
@@ -86,7 +86,7 @@ describe('forgetting a memory', () => {
   it('refuses an id that is no memory in the vaults the chat reaches', () => {
     const home = makeVault('Personal');
     const asset = home.vault.createEntry({ name: 'web-01', entry_type: 'ssh', host: 'h' });
-    expect(() => forgetMemories(portsOf([home]), { ids: [asset.id] })).toThrow(/No memory with id/);
+    expect(() => forgetMemories(portsOf([home]), { ids: [asset.id] }, claude)).toThrow(/No memory with id/);
     expect(home.vault.getEntryMeta(asset.id).name).toBe('web-01');
   });
 });
@@ -140,7 +140,7 @@ describe('Undo on a memory note', () => {
     const home = makeVault('Personal');
     const ports = portsOf([home]);
     const saved = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
-    const [forgot] = forgetMemories(ports, { ids: [saved.id] });
+    const [forgot] = forgetMemories(ports, { ids: [saved.id] }, claude);
 
     undoMemoryChange(ports, forgot);
 
@@ -231,7 +231,7 @@ describe('no secrets in a memory', () => {
     saveMemory(ports, { text: 'The lab has no code now', about: 'you', replaces: [saved.id] }, claude);
     expect((home.vault.getEntryMeta(secretId).config.embedded as { orphaned_at?: string }).orphaned_at).toBeUndefined();
 
-    forgetMemories(ports, { ids: [saved.id] });
+    forgetMemories(ports, { ids: [saved.id] }, claude);
     expect(home.vault.listEntries()).toEqual([]);
   });
 });

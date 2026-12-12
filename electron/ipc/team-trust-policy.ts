@@ -9,11 +9,21 @@ import type { TrustRecord } from './vault-trust-rules.js';
 
 export type TeamTrustAnswer = 'allowed' | 'blocked' | 'gone' | 'unknown';
 
+/**
+ * Whether this account's agents may save memories in a team vault (spec M4.6): only when its vault
+ * role is editor or admin and the team's switch is read and on. 'unknown' until both are read.
+ */
+export type TeamMemoryAnswer = 'allowed' | 'read_only' | 'off' | 'unknown';
+
 export interface TeamTrustSnapshot {
   /** Team id to whether its admin allows agent trust. */
   readonly teams: ReadonlyMap<string, boolean>;
   /** Team vault id to its team id. */
   readonly vaultTeams: ReadonlyMap<string, string>;
+  /** Team id to whether agents may save team memories; absent when the value was not true, false or null. */
+  readonly memorySwitch: ReadonlyMap<string, boolean>;
+  /** The team vaults this account is an editor or admin of; null when the roles were not read. */
+  readonly writable: ReadonlySet<string> | null;
 }
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v !== '';
@@ -27,13 +37,25 @@ function rowsOf(raw: unknown[]): Record<string, unknown>[] {
  * The server's rows; only a literal true allows, so a team older than the setting (null) does not.
  * A reply that is not a list of rows is no answer (null): read as empty, it would end trust.
  */
-export function parseTeamTrustSnapshot(teamRows: unknown, vaultRows: unknown): TeamTrustSnapshot | null {
+export function parseTeamTrustSnapshot(teamRows: unknown, vaultRows: unknown, roleRows?: unknown): TeamTrustSnapshot | null {
   if (!Array.isArray(teamRows) || !Array.isArray(vaultRows)) return null;
   const teams = new Map<string, boolean>();
-  for (const row of rowsOf(teamRows)) if (isId(row.id)) teams.set(row.id, row.agent_trust_allowed === true);
+  const memorySwitch = new Map<string, boolean>();
+  for (const row of rowsOf(teamRows)) {
+    if (!isId(row.id)) continue;
+    teams.set(row.id, row.agent_trust_allowed === true);
+    // Null is a team made before the switch, which is on; anything but true, false or null is no answer.
+    if (row.agent_memory_allowed === null || typeof row.agent_memory_allowed === 'boolean') memorySwitch.set(row.id, row.agent_memory_allowed !== false);
+  }
   const vaultTeams = new Map<string, string>();
   for (const row of rowsOf(vaultRows)) if (isId(row.id) && isId(row.team_id)) vaultTeams.set(row.id, row.team_id);
-  return { teams, vaultTeams };
+  return { teams, vaultTeams, memorySwitch, writable: Array.isArray(roleRows) ? writableOf(roleRows) : null };
+}
+
+function writableOf(raw: unknown[]): Set<string> {
+  const writable = new Set<string>();
+  for (const row of rowsOf(raw)) if (isId(row.team_vault_id) && (row.role === 'admin' || row.role === 'editor')) writable.add(row.team_vault_id);
+  return writable;
 }
 
 export class TeamTrustPolicy {
@@ -65,6 +87,17 @@ export class TeamTrustPolicy {
   allowedVaultIds(account: string | null): string[] {
     if (this.current === null) return [];
     return [...this.current.snapshot.vaultTeams.keys()].filter((id) => this.allowed(account, id));
+  }
+
+  agentMemory(account: string | null, vaultId: string): TeamMemoryAnswer {
+    if (this.current === null || this.current.account !== account) return 'unknown';
+    const { vaultTeams, memorySwitch, writable } = this.current.snapshot;
+    const teamId = vaultTeams.get(vaultId);
+    if (teamId === undefined || writable === null) return 'unknown';
+    if (!writable.has(vaultId)) return 'read_only';
+    const on = memorySwitch.get(teamId);
+    if (on === undefined) return 'unknown';
+    return on ? 'allowed' : 'off';
   }
 
   teamIdOf(account: string | null, vaultId: string): string | null {

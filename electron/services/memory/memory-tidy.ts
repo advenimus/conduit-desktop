@@ -5,7 +5,7 @@
 
 import { ownedSecrets } from '../secrets/embedded-secrets.js';
 import { memoryTextProblem, type MemoryEditor, type TidiedChange, type TidyMerge } from './memory-model.js';
-import { mayWrite, MemoryError, type MemoryPorts } from './memory-reach.js';
+import { agentRefusal, MemoryError, type MemoryPorts } from './memory-reach.js';
 import { editMemory, findMemory, forgetMemories, storedText, type FoundMemory } from './memory-store.js';
 
 export interface TidyInput {
@@ -21,9 +21,10 @@ interface PlannedMerge {
 
 const labelOf = ({ ref }: FoundMemory) => `"${ref.name}"`;
 
-function refuseUnlessAllowed(found: FoundMemory, editor: MemoryEditor): void {
-  if (!mayWrite(found.ref, editor)) {
-    throw new MemoryError('TEAM_MEMORY_READ_ONLY', `Agents can't change team memories in ${labelOf(found)} now. Tell the user which memories to tidy there.`);
+function refuseUnlessAllowed(ports: MemoryPorts, found: FoundMemory, editor: MemoryEditor): void {
+  const refused = agentRefusal(ports, found.ref, editor);
+  if (refused) {
+    throw new MemoryError('TEAM_MEMORY_READ_ONLY', `Agents can't change the team memories in ${labelOf(found)}: ${refused} Tell the user which memories to tidy there.`);
   }
 }
 
@@ -48,7 +49,7 @@ function planMerge(ports: MemoryPorts, merge: { ids: readonly string[]; text: st
   const text = merge.text.trim();
   const problem = memoryTextProblem(text);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', problem);
-  all.forEach((found) => refuseUnlessAllowed(found, editor));
+  all.forEach((found) => refuseUnlessAllowed(ports, found, editor));
   rest.forEach(refuseIfHoldsSecret);
   storedText(ports, first.ref, text);
   return { first, rest, text };
@@ -58,7 +59,7 @@ function applyMerge(ports: MemoryPorts, { first, rest, text }: PlannedMerge, edi
   const saved = editMemory(ports, first, text, first.meta.about, editor);
   const absorbedIds = rest.map((f) => f.entry.id);
   ports.uses.merge(first.entry.id, absorbedIds, ports.now());
-  const absorbed = forgetMemories(ports, { ids: absorbedIds });
+  const absorbed = forgetMemories(ports, { ids: absorbedIds }, editor);
   const edit = saved.change?.action === 'edited' ? saved.change : null;
   return { vault: saved.vault, memory_id: first.entry.id, text: edit?.text ?? text, edit, absorbed };
 }
@@ -73,11 +74,11 @@ export function tidyMemories(ports: MemoryPorts, input: TidyInput, editor: Memor
   const plannedMerges = merges.map((merge) => planMerge(ports, merge, editor));
   const found = drops.map((id) => findMemory(ports, id));
   found.forEach((f) => {
-    refuseUnlessAllowed(f, editor);
+    refuseUnlessAllowed(ports, f, editor);
     refuseIfHoldsSecret(f);
   });
 
   const merged = plannedMerges.map((planned) => applyMerge(ports, planned, editor));
-  const dropped = forgetMemories(ports, { ids: drops });
+  const dropped = forgetMemories(ports, { ids: drops }, editor);
   return { action: 'tidied', merged, dropped };
 }

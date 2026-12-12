@@ -49,7 +49,8 @@ export function memoryForgetDefinition() {
     description:
       'Forget memories by id (from memory_list or the memories at the start of the chat) when the user asks you to, or when ' +
       'one is wrong or no longer true. To move a fact about one machine into its knowledge base, write it with kb_write, then ' +
-      `forget the memory. The chat shows a "Memory forgotten" note with Undo. ${ONLY_CHATS}`,
+      'forget the memory. Forgetting a team memory is refused when agents may not change that team vault\'s memories: then ' +
+      `tell the user. The chat shows a "Memory forgotten" note with Undo. ${ONLY_CHATS}`,
     inputSchema: {
       type: 'object' as const,
       properties: { ids: { type: 'array', items: { type: 'string' }, description: 'Memory ids' } },
