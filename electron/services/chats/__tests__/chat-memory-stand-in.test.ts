@@ -38,6 +38,7 @@ function folder(): string {
 const MEMORIES: BlockMemories = {
   vaults: [{ vault: { id: 'lin-1', name: 'Personal' }, memories: [{ id: 'm1', text: 'I like "short" answers', about: 'you' }] }],
   count: 1,
+  leftOut: 0,
   locked: 1,
   unreadable: 0,
 };
@@ -107,6 +108,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     expect(first.startsWith('Context from Conduit: memories the user, their team or their agents saved in Conduit.')).toBe(true);
     expect(first).toContain('In the vault "Personal" (vault id lin-1):\n- "I like \\"short\\" answers" (id m1, about the user)\n</memories>');
     expect(first).toContain("Memories from 1 locked vault aren't loaded.");
+    expect(first).not.toContain('left out');
     expect(first.indexOf('</memories>')).toBeLessThan(first.indexOf('this chat is about the asset "web-01"'));
     expect(first.endsWith('\n\nRemember the code word PELICAN. Reply ok.')).toBe(true);
     expect(saved.filter((e) => e.type === 'memories_loaded' || e.type === 'user_message')).toEqual([
@@ -134,6 +136,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
         { vault: { id: 'tv-1', name: 'Acme "Ops"' }, memories: [{ id: 'm2', text: 'Restart servers only after 6 pm', about: 'vault' }] },
       ],
       count: 2,
+      leftOut: 0,
       locked: 2,
       unreadable: 0,
     });
@@ -154,6 +157,24 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
       '</memories>',
     ].join('\n'));
     expect(block.endsWith("Memories from 2 locked vaults aren't loaded.")).toBe(true);
+    expect(block).not.toContain('left out');
+    expect(standIn.state().diverged).toBeNull();
+  });
+
+  it('end with the count the load cap left out and that memory_list finds them, only when some were', async () => {
+    const standIn = createClaudeStandIn({ tapes: ['api-key-sign-in'] });
+    cleanups.push(() => standIn.close());
+    vi.stubEnv('CLAUDE_CONFIG_DIR', standIn.configDir);
+    cleanups.push(() => vi.unstubAllEnvs());
+    const run = appRun(standIn, folder(), { ...MEMORIES, leftOut: 3 });
+
+    const chatId = run.host.start('claude');
+    await run.turn(() => run.host.send(chatId, 'Hello'));
+    const [first] = await userTexts(resumePoint(run.events())!.conversationId);
+    run.host.closeAll();
+
+    expect(first.slice(0, first.indexOf('\n\nHello')).endsWith("Memories from 1 locked vault aren't loaded.\n3 more memories were left out; memory_list finds them.")).toBe(true);
+    expect(run.events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 1, locked: 1, unreadable: 0, leftOut: 3 });
     expect(standIn.state().diverged).toBeNull();
   });
 });

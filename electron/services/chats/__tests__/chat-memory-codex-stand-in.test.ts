@@ -38,6 +38,7 @@ function tempDir(prefix: string): string {
 const MEMORIES: BlockMemories = {
   vaults: [{ vault: { id: 'lin-1', name: 'Personal' }, memories: [{ id: 'm1', text: 'I like "short" answers', about: 'you' }] }],
   count: 1,
+  leftOut: 0,
   locked: 1,
   unreadable: 0,
 };
@@ -88,6 +89,16 @@ describe("a Codex chat's memories (provider stand-ins)", () => {
       expect.objectContaining({ type: 'user_message', text: 'SAY first answer' }),
     ]);
     expect(s.state().diverged).toBeNull();
+  });
+
+  it('end with the count the load cap left out, only when some were', async () => {
+    const capped = codexHost(['resume-part1'], () => ({ ...MEMORIES, leftOut: 2 }));
+    await capped.host.send(capped.host.start('codex'), 'SAY first answer');
+    expect(turnTexts(capped.s)[0].endsWith("Memories from 1 locked vault aren't loaded.\n2 more memories were left out; memory_list finds them.\n\nSAY first answer")).toBe(true);
+
+    const plain = codexHost(['resume-part1'], () => MEMORIES);
+    await plain.host.send(plain.host.start('codex'), 'SAY first answer');
+    expect(turnTexts(plain.s)[0]).not.toContain('left out');
   });
 
   it('are not sent with the next message', async () => {

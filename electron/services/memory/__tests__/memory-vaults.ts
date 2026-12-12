@@ -7,6 +7,7 @@ import path from 'node:path';
 import { ConduitVault } from '../../vault/vault.js';
 import { MEMORY_NAME, type MemoryEditor } from '../memory-model.js';
 import { newMemoryConfig } from '../memory-seal.js';
+import { inMemoryUses, type MemoryUses } from '../memory-uses.js';
 import type { MemoryHome, MemoryPorts, MemoryVaultRef } from '../memory-store.js';
 
 export interface TestVault {
@@ -68,6 +69,8 @@ export interface PortsOptions {
   home?: TestVault | { closed: string; id?: string } | null;
   /** Vaults the chat chose that are not open. */
   unopened?: readonly { id: string; name: string }[];
+  /** The uses kept for the chat; empty by default. */
+  uses?: MemoryUses;
 }
 
 export function portsOf(
@@ -75,6 +78,7 @@ export function portsOf(
   clock: { now: string } = { now: '2026-12-12T10:00:00.000Z' },
   options: PortsOptions = {},
 ): MemoryPorts {
+  const uses = options.uses ?? inMemoryUses();
   const home = options.home !== undefined ? options.home : (vaults.find((v) => v.kind === 'personal') ?? null);
   return {
     vaults: (): MemoryVaultRef[] => (options.reach ?? vaults).map(refOf),
@@ -84,6 +88,7 @@ export function portsOf(
     },
     unopened: () => options.unopened ?? [],
     openVaults: () => vaults.map(refOf),
+    uses,
     now: () => clock.now,
   };
 }

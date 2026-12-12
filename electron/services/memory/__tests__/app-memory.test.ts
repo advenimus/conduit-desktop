@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { OpenVaultRegistry } from '../../open-vaults.js';
 import { appMemoryPorts } from '../app-memory.js';
+import { inMemoryUses } from '../memory-uses.js';
 
 const fakeVault = (file: string, unlocked = true) => ({ getFilePath: () => file, isUnlocked: () => unlocked });
 
@@ -15,7 +16,7 @@ function registry() {
   return open;
 }
 
-const homeOf = (home: { path: string; lineageId: string | null } | null) => appMemoryPorts(registry(), null, () => home).home();
+const homeOf = (home: { path: string; lineageId: string | null } | null) => appMemoryPorts(registry(), null, () => home, inMemoryUses()).home();
 
 describe('the memory home among the open vaults', () => {
   it('is the open personal vault with the home lineage, or else the home file', () => {
@@ -38,19 +39,19 @@ describe('the memory home among the open vaults', () => {
 
 describe('the vaults a chat reaches', () => {
   it('are the chosen vaults that are open, and name the chosen ones that are not', () => {
-    const ports = appMemoryPorts(registry(), { kind: 'chosen', vaults: [{ id: 'lin-b', name: 'B' }, { id: 'lin-gone', name: 'Gone' }] }, () => null);
+    const ports = appMemoryPorts(registry(), { kind: 'chosen', vaults: [{ id: 'lin-b', name: 'B' }, { id: 'lin-gone', name: 'Gone' }] }, () => null, inMemoryUses());
     expect(ports.vaults().map((v) => v.id)).toEqual(['lin-b']);
     expect(ports.unopened()).toEqual([{ id: 'lin-gone', name: 'Gone' }]);
   });
 
   it('are every open vault for a chat that reaches all of them, with none left unopened', () => {
-    const ports = appMemoryPorts(registry(), { kind: 'all' }, () => null);
+    const ports = appMemoryPorts(registry(), { kind: 'all' }, () => null, inMemoryUses());
     expect(ports.vaults().map((v) => v.id)).toEqual(['lin-a', 'lin-b', 'tv-1']);
     expect(ports.unopened()).toEqual([]);
   });
 
   it('are every open vault, with none left unopened, for the user\'s own Undo (no chat)', () => {
-    const ports = appMemoryPorts(registry(), null, () => null);
+    const ports = appMemoryPorts(registry(), null, () => null, inMemoryUses());
     expect(ports.vaults().map((v) => v.id)).toEqual(['lin-a', 'lin-b', 'tv-1']);
     expect(ports.unopened()).toEqual([]);
   });
@@ -59,7 +60,7 @@ describe('the vaults a chat reaches', () => {
 describe('the clock', () => {
   it('gives the time now by default', () => {
     const before = Date.now();
-    const at = Date.parse(appMemoryPorts(registry(), null, () => null).now());
+    const at = Date.parse(appMemoryPorts(registry(), null, () => null, inMemoryUses()).now());
     expect(at).toBeGreaterThanOrEqual(before);
     expect(at).toBeLessThanOrEqual(Date.now());
   });
