@@ -95,6 +95,16 @@ export function workingAtEnd(events: readonly ChatEvent[]): boolean {
   return runningReplyStart(events) !== -1 || lockPauseAtEnd(events) !== null;
 }
 
+/** Whether the last reply ended in an error, or the provider went away with a message; null when no reply ended in these events. */
+export function endedInError(events: readonly ChatEvent[]): boolean | null {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i];
+    if (event.type === 'turn_ended') return event.outcome === 'error';
+    if (event.type === 'ended' && event.message) return true;
+  }
+  return null;
+}
+
 function openQuestions(reply: readonly ChatEvent[]): PausedQuestion[] {
   const settled = new Set(reply.flatMap((e) => (e.type === 'question_answered' || e.type === 'question_taken_down' ? [e.id] : [])));
   return reply.flatMap((e) => {

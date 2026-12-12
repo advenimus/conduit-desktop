@@ -33,6 +33,14 @@ export function nextRunLabel(nextRunAt: number | null, now: number): string {
   return `Next run ${new Date(nextRunAt).toLocaleDateString([], { month: "short", day: "numeric" })} at ${time}`;
 }
 
+/** When a run started: today, yesterday or a date, with the time. */
+export function runTimeLabel(time: number, now: number): string {
+  const clock = new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (time >= dayStart(now, 0)) return `Today at ${clock}`;
+  if (time >= dayStart(now, -1)) return `Yesterday at ${clock}`;
+  return `${new Date(time).toLocaleDateString([], { month: "short", day: "numeric" })} at ${clock}`;
+}
+
 /** What a run whose time passed waits for. */
 export function waitingLabel(waiting: RunWaiting): string {
   if (waiting.on === "vaults") return `A run waits for ${waiting.vaults.map((v) => v.name).join(", ")} to open`;

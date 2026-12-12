@@ -5,7 +5,6 @@ import { openKnowledgeView } from "./openDashboard";
 import { showNeedsYou, showNewChat } from "./showChat";
 import { toast } from "../components/common/Toast";
 import { confirmLockAll } from "../stores/lockWarningStore";
-import { useChatListStore } from "../stores/chatListStore";
 import { useChatListUiStore } from "../stores/chatListUiStore";
 import { useMenuDialogStore } from "../stores/menuDialogStore";
 import { isUnreportedId } from "../stores/open-vault-list";
@@ -35,7 +34,6 @@ export async function lockAllVaultsAsked(): Promise<void> {
 
 function showScheduledChats(): void {
   useShellStore.getState().showChats();
-  useChatListStore.getState().setView("all");
   useChatListUiStore.setState({ showScheduled: true });
 }
 

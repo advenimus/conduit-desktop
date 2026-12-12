@@ -41,8 +41,11 @@ function scheduled(more: Partial<ScheduledChat> = {}): ScheduledChat {
   };
 }
 
+type Run = { chatId: string; createdAt: number; failed?: boolean; running?: boolean; ranLate?: boolean; scheduleId?: string; archived?: boolean };
+
 let list: ScheduledChat[];
 let ranLate: boolean;
+let extraRuns: Run[];
 const initialChat = useChatStore.getState();
 const initialList = useChatListStore.getState();
 
@@ -51,11 +54,13 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   list = [scheduled()];
   ranLate = false;
+  extraRuns = [];
   invoke.mockReset();
   invoke.mockImplementation(async (channel: string) => {
     if (channel === "chat_list") {
-      const run = { chatId: RUN, provider: "claude", title: "Check the backups on nas-01.", createdAt: NOW, updatedAt: NOW, pinned: false, archived: false, live: false, running: false, paused: false, scheduleId: BACKUPS, ranLate };
-      return { status: "saved", damaged: 0, chats: [run] };
+      const run = { chatId: RUN, provider: "claude", title: "Check the backups on nas-01.", createdAt: NOW, updatedAt: NOW, pinned: false, archived: false, live: false, running: false, paused: false, failed: false, scheduleId: BACKUPS, ranLate };
+      const more = extraRuns.map((r) => ({ ...run, title: `Run ${r.chatId}`, updatedAt: r.createdAt, ranLate: false, scheduleId: BACKUPS, ...r }));
+      return { status: "saved", damaged: 0, chats: [run, ...more] };
     }
     if (channel === "scheduled_list") return { scheduled: list };
     if (channel === "scheduled_run_now") return { chatId: RUN };
@@ -72,32 +77,36 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
+const scheduledRow = () => document.querySelector<HTMLButtonElement>("[data-cv-scheduled-toggle]")!;
+
 async function shownScheduled() {
   render(<><ChatList /><ChatListDialogs /></>);
-  await waitFor(() => expect(screen.getByRole("button", { name: /Scheduled/ })).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: /Scheduled/ }));
-  return screen.findByRole("region", { name: "Scheduled chats" });
+  await waitFor(() => expect(scheduledRow()).toBeTruthy());
+  fireEvent.click(scheduledRow());
+  return screen.findByRole("region", { name: "Scheduled" });
 }
+
+const cardOf = (view: HTMLElement, name: string) => within(view).getByText(name).closest<HTMLElement>("[data-cv-scheduled-chat]")!;
 
 const calls = (channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, args]) => args);
 
 describe("scheduled chats in the chat list", () => {
-  it("sit in their own group at the bottom, each with when it runs and its next run", async () => {
-    const group = await shownScheduled();
-    const row = within(group).getByText("Backup check").closest<HTMLElement>("[data-cv-scheduled-chat]")!;
-    expect(row.textContent).toContain("Every day at 9:00 AM");
-    expect(row.textContent).toContain("Next run today at 9:00 AM");
-    const lines = [...row.querySelectorAll("button > span:nth-child(2) > span")].map((l) => l.textContent);
-    expect(lines).toEqual(["Backup check", "Every day at 9:00 AM", "Next run today at 9:00 AM"]);
-    expect(screen.getByRole("button", { name: /Scheduled/ }).textContent).toContain("1");
+  it("lists each scheduled chat with when it runs, its next run, on or off, and its last run", async () => {
+    const view = await shownScheduled();
+    const card = cardOf(view, "Backup check");
+    const lines = [...card.querySelectorAll("button[aria-expanded] > span:nth-child(2) > span")].map((l) => l.textContent);
+    expect(lines).toEqual(["Backup check", "Every day at 9:00 AM", "Next run today at 9:00 AM", "DoneToday at 8:00 AM"]);
+    expect(within(card).getByRole("switch", { name: "Run Backup check on schedule" })).toHaveAttribute("aria-checked", "true");
+    expect(scheduledRow().textContent).toBe("Scheduled1");
   });
 
-  it("says what a scheduled chat is when there are none, on the row that opens them too", async () => {
+  it("names the row only Scheduled, and shows the empty view with its own New button", async () => {
     list = [];
-    const group = await shownScheduled();
-    expect(screen.getByRole("button", { name: /Scheduled/ }).textContent).toContain("Run chats on a timer");
-    expect(within(group).getByText("No scheduled chats yet")).toBeInTheDocument();
-    expect(within(group).getByText(/Run a chat on a timer, like a nightly check/)).toBeInTheDocument();
+    const view = await shownScheduled();
+    expect(scheduledRow().textContent).toBe("Scheduled");
+    expect(within(view).getByText("No scheduled chats yet")).toBeInTheDocument();
+    expect(within(view).getByText("Run a chat on a timer, like a nightly check. Each run shows up here and in your chat list.")).toBeInTheDocument();
+    expect(within(view).getAllByRole("button", { name: "New scheduled chat" })).toHaveLength(1);
   });
 
   it("names the scheduled chat a run belongs to on the run's row, while that scheduled chat exists", async () => {
@@ -152,31 +161,31 @@ describe("scheduled chats in the chat list", () => {
 
   it("a run waiting on the plan says it runs on Pro and Team, offers See plans, and raises no unlock notice", async () => {
     list = [scheduled({ waiting: { on: "plan" } })];
-    const group = await shownScheduled();
-    const row = within(group).getByText("Backup check").closest("[data-cv-scheduled-chat]")!;
-    expect(row.textContent).toContain("Runs on Pro and Team");
-    expect(within(group).getByText("Scheduled chats run on Pro and Team. They are kept and run again on those plans.")).toBeTruthy();
-    fireEvent.click(within(group).getByRole("button", { name: "See plans" }));
+    const view = await shownScheduled();
+    expect(cardOf(view, "Backup check").textContent).toContain("Runs on Pro and Team");
+    expect(within(view).getByText("Scheduled chats run on Pro and Team. They are kept and run again on those plans.")).toBeTruthy();
+    fireEvent.click(within(view).getByRole("button", { name: "See plans" }));
     await waitFor(() => expect(calls("auth_open_pricing")).toHaveLength(1));
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it("offers no See plans while no run waits on the plan", async () => {
-    const group = await shownScheduled();
-    expect(within(group).queryByRole("button", { name: "See plans" })).toBeNull();
+    const view = await shownScheduled();
+    expect(within(view).queryByRole("button", { name: "See plans" })).toBeNull();
   });
 
   it("says when a scheduled chat is paused, or what a due run waits for", async () => {
     list = [scheduled({ paused: true, nextRunAt: null }), scheduled({ id: "a1b2c3d4-3333-4a3c-9e55-2f0c1f6a7d10", name: "Patch report", waiting: { on: "vaults", vaults: [{ id: "v-work", name: "Work" }] } })];
-    const group = await shownScheduled();
-    expect(within(group).getByText("Backup check").closest("[data-cv-scheduled-chat]")!.textContent).toContain("Paused");
-    expect(within(group).getByText("Patch report").closest("[data-cv-scheduled-chat]")!.textContent).toContain("A run waits for Work to open");
+    const view = await shownScheduled();
+    expect(cardOf(view, "Backup check").textContent).toContain("Paused");
+    expect(within(cardOf(view, "Backup check")).getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    expect(cardOf(view, "Patch report").textContent).toContain("A run waits for Work to open");
   });
 
   it("the user creates a scheduled chat with its own approval mode, timing and vaults", async () => {
     list = [];
-    const group = await shownScheduled();
-    fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
+    const view = await shownScheduled();
+    fireEvent.click(within(view).getByRole("button", { name: "New scheduled chat" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Weekly report" } });
     fireEvent.change(within(dialog).getByLabelText("Instructions"), { target: { value: "Summarise the week's alerts." } });
@@ -201,8 +210,8 @@ describe("scheduled chats in the chat list", () => {
 
   it("asks for every so many hours as a number of hours", async () => {
     list = [];
-    const group = await shownScheduled();
-    fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
+    const view = await shownScheduled();
+    fireEvent.click(within(view).getByRole("button", { name: "New scheduled chat" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Ping check" } });
     fireEvent.change(within(dialog).getByLabelText("Instructions"), { target: { value: "Ping the routers." } });
@@ -214,8 +223,8 @@ describe("scheduled chats in the chat list", () => {
   });
 
   it("marks the field that is missing, next to it, and clears the mark when it is fixed", async () => {
-    const group = await shownScheduled();
-    fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
+    const view = await shownScheduled();
+    fireEvent.click(within(view).getByRole("button", { name: "New scheduled chat" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     const name = within(dialog).getByLabelText("Name");
@@ -233,21 +242,21 @@ describe("scheduled chats in the chat list", () => {
 
   it("keeps the dialog and its typed text when the list moves to another place in the shell", async () => {
     const view = render(<><div data-place="pane"><ChatList /></div><ChatListDialogs /></>);
-    await waitFor(() => expect(screen.getByRole("button", { name: /Scheduled/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Scheduled/ }));
-    fireEvent.click(within(await screen.findByRole("region", { name: "Scheduled chats" })).getByRole("button", { name: "New scheduled chat" }));
+    await waitFor(() => expect(scheduledRow()).toBeTruthy());
+    fireEvent.click(scheduledRow());
+    fireEvent.click(within(await screen.findByRole("region", { name: "Scheduled" })).getByRole("button", { name: "New scheduled chat" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Weekly report" } });
     view.rerender(<><div data-place="rail"><ChatList /></div><ChatListDialogs /></>);
     await waitFor(() => expect(document.querySelector('[data-place="rail"] [data-cv-chat-list]')).not.toBeNull());
     expect(document.querySelector('[data-place="pane"]')).toBeNull();
     expect((within(screen.getByRole("dialog")).getByLabelText("Name") as HTMLInputElement).value).toBe("Weekly report");
-    expect(screen.getByRole("region", { name: "Scheduled chats" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Scheduled" })).toBeTruthy();
   });
 
   it("marks the required fields", async () => {
-    const group = await shownScheduled();
-    fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
+    const view = await shownScheduled();
+    fireEvent.click(within(view).getByRole("button", { name: "New scheduled chat" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("Name")).toHaveAttribute("aria-required", "true");
     expect(within(dialog).getByLabelText("Instructions")).toHaveAttribute("aria-required", "true");
@@ -260,8 +269,8 @@ describe("scheduled chats in the chat list", () => {
       if (channel === "chat_list") return { status: "saved", damaged: 0, chats: [] };
       return undefined;
     });
-    const group = await shownScheduled();
-    fireEvent.click(within(group).getByRole("button", { name: "New scheduled chat" }));
+    const view = await shownScheduled();
+    fireEvent.click(within(view).getByRole("button", { name: "New scheduled chat" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Long" } });
     fireEvent.change(within(dialog).getByLabelText("Instructions"), { target: { value: "Do it." } });
@@ -269,9 +278,10 @@ describe("scheduled chats in the chat list", () => {
     expect(await within(dialog).findByText("The instructions are longer than 4000 characters.")).toBeTruthy();
   });
 
-  it("edits a scheduled chat from its row, starting from what it has", async () => {
-    const group = await shownScheduled();
-    fireEvent.click(within(group).getByText("Backup check"));
+  it("edits a scheduled chat from its menu, starting from what it has", async () => {
+    const view = await shownScheduled();
+    fireEvent.click(within(cardOf(view, "Backup check")).getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Change" }));
     const dialog = await screen.findByRole("dialog");
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("Backup check");
     expect((within(dialog).getByLabelText("Time") as HTMLInputElement).value).toBe("09:00");
@@ -282,22 +292,140 @@ describe("scheduled chats in the chat list", () => {
   });
 
   it("runs a scheduled chat now and opens the run", async () => {
-    const group = await shownScheduled();
-    const row = within(group).getByText("Backup check").closest<HTMLElement>("[data-cv-scheduled-chat]")!;
-    fireEvent.click(within(row).getByRole("button", { name: "Run now" }));
+    const view = await shownScheduled();
+    fireEvent.click(within(cardOf(view, "Backup check")).getByRole("button", { name: "Run now" }));
     await waitFor(() => expect(calls("scheduled_run_now")).toEqual([{ id: BACKUPS }]));
     await waitFor(() => expect(useChatStore.getState().chatId).toBe(RUN));
   });
 
-  it("pauses and deletes from the row's menu", async () => {
-    const group = await shownScheduled();
-    const row = () => within(group).getByText("Backup check").closest<HTMLElement>("[data-cv-scheduled-chat]")!;
-    fireEvent.click(within(row()).getByRole("button", { name: "More" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Pause" }));
+  it("turns a scheduled chat off and on with its switch, and deletes it from its menu", async () => {
+    const view = await shownScheduled();
+    const row = () => cardOf(view, "Backup check");
+    fireEvent.click(within(row()).getByRole("switch", { name: "Run Backup check on schedule" }));
     await waitFor(() => expect(calls("scheduled_set_paused")).toEqual([{ id: BACKUPS, paused: true }]));
+    list = [scheduled({ paused: true, nextRunAt: null })];
+    await useScheduledChatsStore.getState().refresh();
+    await waitFor(() => expect(within(row()).getByRole("switch")).toHaveAttribute("aria-checked", "false"));
+    fireEvent.click(within(row()).getByRole("switch"));
+    await waitFor(() => expect(calls("scheduled_set_paused")).toEqual([{ id: BACKUPS, paused: true }, { id: BACKUPS, paused: false }]));
     fireEvent.click(within(row()).getByRole("button", { name: "More" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(calls("scheduled_delete")).toEqual([{ id: BACKUPS }]));
+  });
+});
+
+describe("the Scheduled view over the chat list", () => {
+  const HOUR = 60 * 60 * 1000;
+  const runIds = (view: HTMLElement) => [...view.querySelectorAll("[data-cv-scheduled-run]")].map((el) => el.getAttribute("data-cv-scheduled-run"));
+
+  it("takes the pane body while open, marks the Scheduled row, and moves focus into it", async () => {
+    const view = await shownScheduled();
+    expect(view).toHaveFocus();
+    expect(scheduledRow()).toHaveAttribute("aria-expanded", "true");
+    expect(scheduledRow()).toHaveAttribute("data-selected");
+    expect(scheduledRow().getAttribute("aria-controls")).toBe(view.id);
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+    expect(document.querySelector("[data-cv-chat-list-head]")!.closest("[inert]")).not.toBeNull();
+  });
+
+  it("closes with its back button, with Escape, and from the Scheduled row, focus going back to the row", async () => {
+    const view = await shownScheduled();
+    fireEvent.click(within(view).getByRole("button", { name: "Back to chats (Esc)" }));
+    await waitFor(() => expect(document.querySelector("[data-cv-scheduled]")).toBeNull());
+    expect(scheduledRow()).toHaveFocus();
+    expect(scheduledRow()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
+
+    fireEvent.click(scheduledRow());
+    const again = await screen.findByRole("region", { name: "Scheduled" });
+    fireEvent.keyDown(within(again).getByText("Backup check"), { key: "Escape" });
+    await waitFor(() => expect(document.querySelector("[data-cv-scheduled]")).toBeNull());
+    expect(scheduledRow()).toHaveFocus();
+
+    fireEvent.click(scheduledRow());
+    await screen.findByRole("region", { name: "Scheduled" });
+    fireEvent.click(scheduledRow());
+    await waitFor(() => expect(document.querySelector("[data-cv-scheduled]")).toBeNull());
+  });
+
+  it("leaves Escape to a menu open inside it", async () => {
+    const view = await shownScheduled();
+    fireEvent.click(within(cardOf(view, "Backup check")).getByRole("button", { name: "More" }));
+    const item = await screen.findByRole("menuitem", { name: "Change" });
+    fireEvent.keyDown(item, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("region", { name: "Scheduled" })).toBeTruthy();
+  });
+
+  it("returns to the chat list as it was: the same list, its scroll, its search text and its tab", async () => {
+    render(<><ChatList /><ChatListDialogs /></>);
+    await screen.findByText("Check the backups on nas-01.");
+    const search = screen.getByLabelText("Search chats") as HTMLInputElement;
+    fireEvent.change(search, { target: { value: "backups" } });
+    const scroller = document.querySelector<HTMLElement>("[data-cv-chat-group]")!.parentElement!;
+    scroller.scrollTop = 120;
+    fireEvent.click(scheduledRow());
+    const view = await screen.findByRole("region", { name: "Scheduled" });
+    fireEvent.click(within(view).getByRole("button", { name: "Back to chats (Esc)" }));
+    await waitFor(() => expect(document.querySelector("[data-cv-scheduled]")).toBeNull());
+    expect(document.querySelector<HTMLElement>("[data-cv-chat-group]")!.parentElement).toBe(scroller);
+    expect(scroller.scrollTop).toBe(120);
+    expect((screen.getByLabelText("Search chats") as HTMLInputElement).value).toBe("backups");
+
+    useChatListStore.setState({ view: "needs_you" });
+    fireEvent.click(scheduledRow());
+    await screen.findByRole("region", { name: "Scheduled" });
+    fireEvent.click(scheduledRow());
+    await waitFor(() => expect(document.querySelector("[data-cv-scheduled]")).toBeNull());
+    expect(useChatListStore.getState().view).toBe("needs_you");
+  });
+
+  it("shows a lone scheduled chat's runs, newest first, each with how it went, and opens a run's chat", async () => {
+    extraRuns = [
+      { chatId: "run-failed", createdAt: NOW - 24 * HOUR, failed: true },
+      { chatId: "run-late", createdAt: NOW - 48 * HOUR, ranLate: true, archived: true },
+      { chatId: "run-other", createdAt: NOW - HOUR, scheduleId: "someone-else" },
+    ];
+    const view = await shownScheduled();
+    const card = cardOf(view, "Backup check");
+    await waitFor(() => expect(runIds(card)).toEqual([RUN, "run-failed", "run-late"]));
+    expect(within(card).getByRole("button", { name: /Backup check/ })).toHaveAttribute("aria-expanded", "true");
+    const results = [...card.querySelectorAll("[data-cv-scheduled-run]")].map((el) => [el.getAttribute("data-cv-scheduled-run-result"), el.textContent]);
+    expect(results).toEqual([
+      ["done", "Today at 8:00 AMDone"],
+      ["failed", "Yesterday at 8:00 AMFailed"],
+      ["done", `${new Date(NOW - 48 * HOUR).toLocaleDateString([], { month: "short", day: "numeric" })} at 8:00 AMRan lateDone`],
+    ]);
+    fireEvent.click(within(card.querySelector<HTMLElement>('[data-cv-scheduled-run="run-failed"]')!).getByRole("button"));
+    await waitFor(() => expect(useChatStore.getState().chatId).toBe("run-failed"));
+    expect(screen.getByRole("region", { name: "Scheduled" })).toBeTruthy();
+    await waitFor(() => expect(card.querySelector('[data-cv-scheduled-run="run-failed"] [data-selected]')).not.toBeNull());
+  });
+
+  it("says a failed or working last run on the card, and collapses and expands the runs", async () => {
+    extraRuns = [{ chatId: "run-newest", createdAt: NOW + 60_000, failed: true }];
+    list = [scheduled(), scheduled({ id: "a1b2c3d4-3333-4a3c-9e55-2f0c1f6a7d10", name: "Patch report" })];
+    const view = await shownScheduled();
+    const card = cardOf(view, "Backup check");
+    await waitFor(() => expect(card.querySelector("[data-cv-scheduled-last-run]")?.getAttribute("data-cv-scheduled-last-run")).toBe("failed"));
+    expect(cardOf(view, "Patch report").textContent).toContain("No runs yet");
+    const toggle = within(card).getByRole("button", { name: /Backup check/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(card.querySelector("[data-cv-scheduled-history]")).toBeNull();
+    fireEvent.click(toggle);
+    expect(runIds(card)).toEqual(["run-newest", RUN]);
+    expect(toggle.getAttribute("aria-controls")).toBe(card.querySelector("[data-cv-scheduled-history]")!.id);
+    fireEvent.click(toggle);
+    expect(card.querySelector("[data-cv-scheduled-history]")).toBeNull();
+  });
+
+  it("lists five runs, then all of them on request", async () => {
+    extraRuns = Array.from({ length: 6 }, (_, i) => ({ chatId: `run-${i}`, createdAt: NOW - (i + 1) * 24 * HOUR }));
+    const view = await shownScheduled();
+    const card = cardOf(view, "Backup check");
+    await waitFor(() => expect(runIds(card)).toHaveLength(5));
+    fireEvent.click(within(card).getByRole("button", { name: "Show all 7 runs" }));
+    expect(runIds(card)).toHaveLength(7);
   });
 });

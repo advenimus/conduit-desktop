@@ -65,10 +65,20 @@ export function setup(when, over = {}) {
   };
 }
 
+/** The Scheduled view, open over the chat list; one sliding back down after closing is inert. */
+const SCHEDULED_VIEW = `${LIST} [data-cv-scheduled]:not([inert])`;
+
 async function showScheduled(ctx, device) {
-  const open = await device.page.$(`${LIST} [data-cv-scheduled]`);
+  const open = await device.page.$(SCHEDULED_VIEW);
   if (!open) await ctx.ui.clickSelector(device, `${LIST} [data-cv-scheduled-toggle]`);
-  await ctx.ui.waitFor(async () => (await device.page.$(`${LIST} [data-cv-scheduled]`)) !== null, { label: 'the Scheduled group' });
+  await ctx.ui.waitFor(async () => (await device.page.$(SCHEDULED_VIEW)) !== null, { label: 'the Scheduled view' });
+  await ctx.ui.waitFor(() => device.page.evaluate((view) => document.querySelector(view)?.getAnimations().length === 0, SCHEDULED_VIEW), { label: 'the Scheduled view risen' });
+}
+
+/** The Scheduled view's screenshots are taken in the dark theme, as the owner uses the app. */
+async function inDarkTheme(ctx, device) {
+  await ctx.ui.dispatchDocumentEvent(device, 'conduit:theme-change', { theme: 'dark' });
+  await ctx.ui.waitFor(() => device.page.evaluate(() => document.documentElement.classList.contains('dark')), { label: 'the dark theme' });
 }
 
 /** Fills the scheduled chat dialog that is open. */
@@ -133,14 +143,17 @@ export async function runFiresOnTime(ctx) {
 export async function userCreatesWithoutQuestion(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
   const device = await launchScheduledDevice(ctx, 'sc7', standIns, { password: 'verify-scheduled-password-7' });
+  await inDarkTheme(ctx, device);
   await showScheduled(ctx, device);
+  await ctx.shot(device, 'scheduled-view-empty');
   await ctx.ui.clickText(device, 'New scheduled chat', { exact: true, selector: `${LIST} button` });
   await fillDialog(ctx, device, { name: 'Patch report', instructions: 'List the servers that need patches.', time: '08:15', mode: 'full_auto' });
   await ctx.ui.clickText(device, 'Create', { exact: true, selector: `${DIALOG} button` });
   await ctx.ui.waitFor(async () => (await scheduledRows(device)).length === 1 && (await device.page.$(DIALOG)) === null, { label: 'created' });
   ctx.check((await scheduledRows(device))[0].includes('Every day at 8:15 AM'), `the row says when it runs: ${(await scheduledRows(device))[0]}`);
 
-  await ctx.ui.clickText(device, 'Patch report', { exact: true, selector: `${LIST} [data-cv-scheduled-chat] span` });
+  await ctx.ui.clickSelector(device, `${LIST} [data-cv-scheduled-chat] button[aria-label="More"]`);
+  await ctx.ui.clickText(device, 'Change', { exact: true, selector: '[role=menuitem]' });
   await ctx.ui.waitFor(async () => (await device.page.$(DIALOG)) !== null, { label: 'the change dialog' });
   await fillDialog(ctx, device, { name: 'Weekly patch report' });
   await selectOption(device, `${DIALOG} select[aria-label="Repeats"]`, 'weekly');
@@ -173,6 +186,7 @@ export async function userCreatesWithoutQuestion(ctx) {
 export async function runPausesOnNeedsYou(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['chat-modes', 'fork-rewind'] });
   const device = await launchScheduledDevice(ctx, 'sc4', standIns, { password: 'verify-scheduled-password-4' });
+  await inDarkTheme(ctx, device);
   const when = await dueInTwoHours(device);
   const { scheduled } = await ctx.ui.invoke(device, 'scheduled_create', setup(when));
   await passRunTime(device, when.due);
@@ -195,7 +209,7 @@ export async function runPausesOnNeedsYou(ctx) {
   const [waiting] = (await ctx.ui.invoke(device, 'scheduled_list')).scheduled;
   ctx.checkEqual(waiting.waiting, { on: 'previous_run', chatId: run.chatId }, 'the next run waits for this one to finish');
   await showScheduled(ctx, device);
-  ctx.check((await scheduledRows(device))[0].includes('A run waits for the last run to finish'), `the Scheduled group says a run waits: ${(await scheduledRows(device))[0]}`);
+  ctx.check((await scheduledRows(device))[0].includes('A run waits for the last run to finish'), `the Scheduled view says a run waits: ${(await scheduledRows(device))[0]}`);
   await ctx.shot(device, 'run-still-waits-a-day-later');
   ctx.step('a day later: the question still waits, nothing timed out, and the next run waits for it');
 
@@ -205,6 +219,16 @@ export async function runPausesOnNeedsYou(ctx) {
   const both = await waitForRuns(ctx, device, 2, 'the waiting run started');
   const next = (await savedEvents(ctx, device, both[1].chatId)).find((e) => e.type === 'scheduled_run');
   ctx.checkEqual([next?.schedule_id, next?.due], [scheduled.id, when.due + DAY], 'once the run finished, the run that waited started, once');
+  await showScheduled(ctx, device);
+  const listed = await ctx.ui.waitFor(async () => {
+    const ids = await device.page.evaluate((list) => [...document.querySelectorAll(`${list} [data-cv-scheduled-run]`)].map((el) => el.getAttribute('data-cv-scheduled-run')), LIST);
+    return ids.length === 2 ? ids : null;
+  }, { label: 'both runs in the Scheduled view' });
+  ctx.checkEqual(listed, [both[1].chatId, run.chatId], "the Scheduled view lists the scheduled chat's runs, newest first");
+  await ctx.shot(device, 'scheduled-view-history');
+  await ctx.ui.clickSelector(device, `${LIST} [data-cv-scheduled-chat] button[aria-expanded="true"]`);
+  await ctx.ui.waitFor(async () => (await device.page.$(`${LIST} [data-cv-scheduled-history]`)) === null, { label: 'the runs folded away' });
+  await ctx.shot(device, 'scheduled-view-collapsed');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the runs matched the recordings');
   ctx.step('answered: the run finished, then the run that waited started once');
 }

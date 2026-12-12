@@ -58,10 +58,10 @@ describe("running a menu action", () => {
     expect(useChatListStore.getState().view).toBe("needs_you");
   });
 
-  it("opens the Scheduled group on the list of all chats", () => {
+  it("opens the Scheduled view over the chat list, keeping the list's tab for when it closes", () => {
     useChatListStore.setState({ view: "needs_you" });
     runMenuAction("scheduled-chats");
-    expect(useChatListStore.getState().view).toBe("all");
+    expect(useChatListStore.getState().view).toBe("needs_you");
     expect(useChatListUiStore.getState().showScheduled).toBe(true);
   });
 

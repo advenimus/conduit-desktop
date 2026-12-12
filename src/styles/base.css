@@ -155,6 +155,24 @@
   }
 }
 
+@keyframes cv-rise-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes cv-rise-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
 @keyframes indeterminate {
   0% {
     transform: translateX(-100%);
@@ -205,6 +223,12 @@
   }
   .animate-pop-out {
     animation: cv-pop-out var(--c-motion-close) var(--c-ease-out) forwards;
+  }
+  .animate-rise-in {
+    animation: cv-rise-in var(--c-motion-open) var(--c-ease-out);
+  }
+  .animate-rise-out {
+    animation: cv-rise-out var(--c-motion-close) var(--c-ease-out) forwards;
   }
   .animate-indeterminate {
     animation: indeterminate 1.5s ease-in-out infinite;

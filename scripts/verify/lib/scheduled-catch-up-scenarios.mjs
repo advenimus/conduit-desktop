@@ -94,7 +94,7 @@ export async function catchUpOnceAfterRestart(ctx) {
 /**
  * A scheduled chat reaches a trusted vault. After a restart the user skips the start unlock and closes
  * the window to the tray. The run time passes: the run waits, a desktop notification says it waits for
- * an unlock, and the Scheduled group says so too. Once the vault is unlocked the run starts once, late,
+ * an unlock, and the Scheduled view says so too. Once the vault is unlocked the run starts once, late,
  * and the notification goes away.
  */
 export async function waitsOnUnlock(ctx) {

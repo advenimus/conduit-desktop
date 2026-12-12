@@ -311,6 +311,22 @@ describe('the saved chats store', () => {
       });
     });
 
+    it('says which chats ended their last reply in an error, a long one read from its end, and one kept in memory', async () => {
+      const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+      const failed: ChatEvent = { type: 'turn_ended', outcome: 'error', message: 'Claude Code is not signed in.' };
+      const long = Array.from({ length: 60 }, (_, i): ChatEvent => ({ type: 'text_delta', text: `${i} ${'z'.repeat(3000)}` }));
+      const store = open();
+      await saved(store, [hello, reply, failed], ids[0]);
+      await saved(store, [hello, failed, { type: 'user_message', text: 'again' }, ...long, done], ids[1]);
+      await saved(store, [hello, reply, done], CHAT);
+      const { chats } = await open().list(OWNER);
+      expect(Object.fromEntries(chats.map((c) => [c.header.chatId, c.failed]))).toEqual({ [ids[0]]: true, [ids[1]]: false, [CHAT]: false });
+      usable = false;
+      const memory = open();
+      await saved(memory, [hello, reply, failed], OTHER_CHAT);
+      expect((await memory.list(OWNER)).chats.find((c) => c.header.chatId === OTHER_CHAT)?.failed).toBe(true);
+    });
+
     it('never lists a chat kept only in memory as working: it did not survive a restart', async () => {
       usable = false;
       const store = open();
@@ -471,7 +487,7 @@ describe('the saved chats store', () => {
       clock += 5;
       await store.append(CHAT, done);
       expect(await store.list(OWNER)).toEqual({
-        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false, scheduleId: null, ranLate: false }],
+        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false, failed: false, scheduleId: null, ranLate: false }],
         damaged: 0,
       });
       expect(await store.list('user-2')).toEqual({ chats: [], damaged: 0 });
