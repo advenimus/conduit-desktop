@@ -19,7 +19,7 @@ const turnTexts = (standIns) =>
  * its own agent saves one with the same tools and the same note; a later Claude chat loads both.
  */
 export async function codexSharesMemory(ctx) {
-  const { standIns, device } = await setUp(ctx, 'mem5', 2, 'verify-memory-password-5', ['stream-reply']);
+  const { standIns, device } = await setUp(ctx, 'memcx', 2, 'verify-memory-password-cx', ['stream-reply']);
   await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
   const claudeAgent = await chatAgent(ctx, device, standIns);
   const saved = await claudeAgent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
@@ -59,7 +59,7 @@ export async function codexSharesMemory(ctx) {
  */
 export async function scheduledRunLoadsMemory(ctx) {
   const standIns = ctx.providerStandIns({ claude: chatRecordings(2), claudeExposeMcpConfig: true });
-  const device = await launchScheduledDevice(ctx, 'mem6', standIns, { password: 'verify-memory-password-6' });
+  const device = await launchScheduledDevice(ctx, 'memsr', standIns, { password: 'verify-memory-password-sr' });
   await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
   const saved = await (await chatAgent(ctx, device, standIns)).callTool('memory_save', { text: MEMORY_TEXT, about: 'you' });
   ctx.checkEqual(saved.status, 'saved', 'a chat saved a memory before the schedule was made');
