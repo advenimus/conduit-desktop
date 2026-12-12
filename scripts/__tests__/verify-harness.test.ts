@@ -111,7 +111,7 @@ describe('verify run.mjs suite selection', () => {
     const named = runner.selectSuites(real, opts(['real-providers']))[0];
     expect(named.scenarios.map((sc) => sc.id)).toEqual([
       'claude-reply', 'claude-tool-call', 'claude-saved', 'codex-reply', 'codex-tool-call', 'codex-saved',
-      'claude-crash-continue', 'claude-version', 'claude-suspended-question',
+      'claude-crash-continue', 'claude-version', 'claude-suspended-question', 'claude-memory', 'codex-memory',
     ]);
   });
 

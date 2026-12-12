@@ -236,4 +236,20 @@ describe('the model a saved chat shows', () => {
     const t = applyChatEvent(listed, { type: 'conversation', id: 's-1', model: 'haiku' });
     expect([t.model, t.modelChoices]).toEqual(['haiku', [{ value: 'haiku', label: 'Haiku' }]]);
   });
+
+  it('finishes a tool call by its result even when a note was added after the call, and adds no empty message', () => {
+    const change = { action: 'saved', vault: { id: 'v1', name: 'Vault' }, memory_id: 'mem-1', text: 'I like short answers', at: '2026-12-12T10:00:00.000Z' } as const;
+    const t = applyChatEvents(newTranscript('claude'), [
+      { type: 'user_message', text: 'Remember that I like short answers.' },
+      { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__memory_save', input: { text: 'I like short answers', about: 'you' } },
+      { type: 'memory_changed', id: 'note-1', change },
+      { type: 'tool_result', id: 'toolu_1', output: '{"status":"saved"}', isError: false },
+      { type: 'text_delta', text: 'Saved.' },
+      { type: 'turn_ended', outcome: 'done' },
+    ]);
+
+    expect(t.messages.map((m) => m.role)).toEqual(['user', 'agent', 'memory', 'agent']);
+    const [, first] = t.messages;
+    expect(first.role === 'agent' && first.blocks).toEqual([expect.objectContaining({ kind: 'tool', id: 'toolu_1', status: 'done', output: '{"status":"saved"}' })]);
+  });
 });

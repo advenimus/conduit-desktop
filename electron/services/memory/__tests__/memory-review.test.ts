@@ -3,6 +3,8 @@
 // is left out of chats until a person keeps it; a change loads the last kept text meanwhile.
 import { afterEach, describe, expect, it } from 'vitest';
 import { deleteMemory, keepMemory, undoToKept } from '../memory-manage.js';
+import type { MemoryMeta } from '../memory-model.js';
+import { keptTextOf, waitsForReview } from '../memory-review.js';
 import { memoryOverview } from '../memory-overview.js';
 import { chatMemories, listMemories, saveMemory, type MemoryPorts } from '../memory-store.js';
 import { makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
@@ -198,5 +200,36 @@ describe('the overview of a team vault', () => {
     expect(byText['Restart servers only after 8 pm']).toMatchObject({ waitingForReview: true, keptText: 'Restart servers only after 6 pm' });
     expect(byText['Deploys go out on Fridays']).toMatchObject({ waitingForReview: true, keptText: null });
     expect(group.kept).toBe('Restart servers only after 6 pm'.length);
+  });
+});
+
+describe('the review rule on its own', () => {
+  const meta = (reviewedAt?: string): MemoryMeta => ({
+    v: 1,
+    about: 'vault',
+    author: claude,
+    last_editor: { ...claude, at: '2026-12-12T10:00:05.000Z' },
+    ...(reviewedAt ? { reviewed_at: reviewedAt } : {}),
+  });
+
+  it('holds for a team memory not kept since its last change, and never for a personal one', () => {
+    expect(waitsForReview('team', meta())).toBe(true);
+    expect(waitsForReview('team', meta('2026-12-12T10:00:04.000Z'))).toBe(true);
+    expect(waitsForReview('team', meta('2026-12-12T10:00:05.000Z'))).toBe(false);
+    expect(waitsForReview('team', meta('2026-12-12T10:00:09.000Z'))).toBe(false);
+    expect(waitsForReview('personal', meta())).toBe(false);
+    expect(waitsForReview('personal', meta('2026-12-12T10:00:01.000Z'))).toBe(false);
+  });
+
+  it('has no kept text for a memory never kept, or one whose kept revision no key opens', () => {
+    const { team, clock } = world();
+    const own = saveMemory(portsOf([team], clock, { team: { [team.id]: 'allowed' }, home: null }), { text: 'Deploys on Fridays', about: 'vault', vault: 'Acme Ops' }, claude);
+    const config = team.vault.getEntryMeta(own.id).config;
+    const readMeta = meta();
+
+    expect(keptTextOf({ vault: team.vault }, config, readMeta)).toBeNull();
+
+    const kept = { ...config, memory_history: [{ at: '2026-12-12T10:00:01.000Z', author: claude, text: 'not a sealed value' }] };
+    expect(keptTextOf({ vault: team.vault }, kept, meta('2026-12-12T10:00:02.000Z'))).toBeNull();
   });
 });

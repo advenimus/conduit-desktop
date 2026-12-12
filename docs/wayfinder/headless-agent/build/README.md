@@ -193,7 +193,7 @@ Every ticket from 001 to 105 is built and merged on the private integration bran
 | [114](issues/114-teams-user-with-no-personal-vault.md) | Teams user with no personal vault | Memory | AFK | built on its own branch (`build/mem-114`) | 112 |
 | [115](issues/115-new-memories-on-home.md) | New memories on Home | Memory | AFK | built on its own branch (`build/mem-115`) | 106 |
 | [116](issues/116-phone-and-older-apps-check.md) | Phone and older apps check | Memory | HITL | built on its own branch (`build/mem-116`); owner checks open | 106 |
-| [117](issues/117-final-memory-check.md) | Final memory check | Memory | HITL | ready-for-agent | 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116 |
+| [117](issues/117-final-memory-check.md) | Final memory check | Memory | HITL | built on its own branch (`build/mem-117`); all checks done | 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116 |
 
 ## Owner design decisions, earliest first
 
