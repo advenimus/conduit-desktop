@@ -4,6 +4,7 @@
 
 import { openVaultHere, vaultAt, waitShared } from './scenario-helpers.mjs';
 import { waitForEntry } from './sync-flows.mjs';
+import { changeMasterPassword } from './settings-flows.mjs';
 import { connectChatServer } from './mcp.mjs';
 import { selectOption } from './ui-forms.mjs';
 
@@ -180,4 +181,23 @@ export async function reachesSecondDevice(ctx) {
   await ctx.shot(b, 'memory-on-second-device');
   ctx.checkEqual([onA.claude.state().diverged, onB.claude.state().diverged], [null, null], 'both devices matched their recordings');
   ctx.step('the memory reached B through sync: a chat there loaded it, and none of its lists shows it');
+}
+
+/** A memory saved before a master password change still loads after it: its text was sealed again with the new key. */
+export async function survivesPasswordChange(ctx) {
+  const password = 'verify-memory-password-4';
+  const { standIns, device } = await setUp(ctx, 'mem4', 2, password);
+  await newChat(ctx, device, 'Remember that I like short answers.', { first: true });
+  const agent = await chatAgent(ctx, device, standIns);
+  ctx.checkEqual((await agent.callTool('memory_save', { text: MEMORY_TEXT, about: 'you' })).status, 'saved', 'the agent saved a memory');
+
+  const changed = await changeMasterPassword(device, password, 'verify-memory-password-4b');
+  ctx.checkEqual(changed, { ok: true }, 'the master password changed');
+  ctx.step('the master password changed with a memory in the vault');
+
+  const chatId = await newChat(ctx, device, 'Hi.');
+  ctx.checkEqual((await firstLoad(ctx, device, chatId))?.count, 1, 'a chat after the change loads the memory: it still opens');
+  ctx.check((await memoryView(device)).loaded?.includes('1 memory loaded'), 'and shows "1 memory loaded"');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('a new chat loaded the memory after the password change');
 }

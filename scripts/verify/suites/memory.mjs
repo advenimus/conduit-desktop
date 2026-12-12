@@ -3,7 +3,7 @@
 // owner's real Claude Code. The agent's memory calls are real MCP calls with its chat's session token.
 
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
-import { forgetAndUndo, reachesSecondDevice, saveLoadUndo } from '../lib/memory-scenarios.mjs';
+import { forgetAndUndo, reachesSecondDevice, saveLoadUndo, survivesPasswordChange } from '../lib/memory-scenarios.mjs';
 
 export default {
   id: 'memory',
@@ -20,6 +20,12 @@ export default {
       title: 'Forget shows its note; Undo brings the memory back for the next chat',
       needsBackend: false,
       run: onProviderStandIns(forgetAndUndo),
+    },
+    {
+      id: 'password-change',
+      title: 'A memory still loads after a master password change of its synced vault',
+      needsBackend: false,
+      run: onProviderStandIns(survivesPasswordChange),
     },
     {
       id: 'second-device',
