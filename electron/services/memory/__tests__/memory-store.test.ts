@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatMemories, forgetMemories, listMemories, saveMemory, undoMemoryChange } from '../memory-store.js';
 import { readMemory, readMemoryHistory } from '../memory-model.js';
-import { makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
+import { anyRole, makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
 
 const claude = { kind: 'agent' as const, name: 'Claude' };
 
@@ -112,7 +112,7 @@ describe('Undo on a memory note', () => {
     const saved = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
     expect(saved.change).toEqual({ action: 'saved', vault: { id: home.id, name: 'Personal' }, memory_id: saved.id, text: 'I like short answers', at: '2026-12-12T10:00:00.000Z' });
 
-    undoMemoryChange(ports, saved.change!);
+    undoMemoryChange(ports, anyRole, saved.change!);
 
     expect(() => home.vault.getEntryMeta(saved.id)).toThrow();
   });
@@ -128,7 +128,7 @@ describe('Undo on a memory note', () => {
     expect(edited.change).toMatchObject({ action: 'edited', text: 'I like very short answers', before: 'I like short answers' });
     clock.tick();
 
-    undoMemoryChange(ports, edited.change!);
+    undoMemoryChange(ports, anyRole, edited.change!);
 
     expect(chatMemories(ports).vaults[0].memories).toEqual([{ id: saved.id, text: 'I like short answers', about: 'you' }]);
     const config = home.vault.getEntryMeta(saved.id).config;
@@ -142,7 +142,7 @@ describe('Undo on a memory note', () => {
     const saved = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
     const [forgot] = forgetMemories(ports, { ids: [saved.id] }, claude);
 
-    undoMemoryChange(ports, forgot);
+    undoMemoryChange(ports, anyRole, forgot);
 
     const [again] = chatMemories(ports).vaults[0].memories;
     expect(again).toMatchObject({ text: 'I like short answers', about: 'you' });
@@ -157,7 +157,7 @@ describe('Undo on a memory note', () => {
     clock.tick();
     saveMemory(ports, { text: 'I like long answers', about: 'you', replaces: [saved.id] }, { kind: 'user', device: 'desktop' });
 
-    expect(() => undoMemoryChange(ports, saved.change!)).toThrow(/changed since/);
+    expect(() => undoMemoryChange(ports, anyRole, saved.change!)).toThrow(/changed since/);
     expect(chatMemories(ports).vaults[0].memories[0].text).toBe('I like long answers');
   });
 
@@ -169,7 +169,7 @@ describe('Undo on a memory note', () => {
     home.vault.lock();
     home.vault.unlockWithKey(key);
 
-    undoMemoryChange(portsOf([home]), note);
+    undoMemoryChange(portsOf([home]), anyRole, note);
 
     expect(() => home.vault.getEntryMeta(saved.id)).toThrow();
   });

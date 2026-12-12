@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { chatMemories, listMemories, saveMemory, undoMemoryChange } from '../memory-store.js';
 import { tidyMemories } from '../memory-tidy.js';
 import { readMemoryHistory } from '../memory-model.js';
-import { makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
+import { anyRole, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
 
 const claude = { kind: 'agent' as const, name: 'Claude' };
 
@@ -251,7 +251,7 @@ describe('Undo of a tidy', () => {
     const change = tidyMemories(ports, { merge: [{ ids: [a, b, c], text: 'zsh, short answers' }], forget: [d, e] }, claude);
     expect(Object.values(texts())).toEqual(['zsh, short answers']);
 
-    undoMemoryChange(ports, change);
+    undoMemoryChange(ports, anyRole, change);
 
     expect(Object.values(texts()).sort()).toEqual(before);
     expect(texts()[a]).toBe('I use zsh');
@@ -265,7 +265,7 @@ describe('Undo of a tidy', () => {
     const b = save('My shell is zsh');
     const change = tidyMemories(ports, { merge: [{ ids: [a, b], text: 'zsh' }] }, claude);
 
-    undoMemoryChange(ports, JSON.parse(JSON.stringify(change)));
+    undoMemoryChange(ports, anyRole, JSON.parse(JSON.stringify(change)));
 
     expect(Object.values(texts()).sort()).toEqual(['I use zsh', 'My shell is zsh']);
   });
@@ -276,7 +276,7 @@ describe('Undo of a tidy', () => {
     const b = save('My shell is zsh');
     const change = tidyMemories(ports, { merge: [{ ids: [a, b], text: 'I use zsh' }] }, claude);
     expect(change.action === 'tidied' && change.merged[0].edit).toBeNull();
-    undoMemoryChange(ports, change);
+    undoMemoryChange(ports, anyRole, change);
     expect(Object.values(texts()).sort()).toEqual(['I use zsh', 'My shell is zsh']);
   });
 
@@ -290,7 +290,7 @@ describe('Undo of a tidy', () => {
     saveMemory(ports, { text: 'zsh and fish', about: 'you', replaces: [a] }, claude);
     const during = texts();
 
-    expect(() => undoMemoryChange(ports, change)).toThrowError(expect.objectContaining({ code: 'CHANGED_SINCE' }));
+    expect(() => undoMemoryChange(ports, anyRole, change)).toThrowError(expect.objectContaining({ code: 'CHANGED_SINCE' }));
     expect(texts()).toEqual(during);
   });
 
@@ -305,7 +305,7 @@ describe('Undo of a tidy', () => {
     work.locked = true;
     const locked = portsOf([personal, work], clock);
 
-    expect(() => undoMemoryChange(locked, change)).toThrowError(expect.objectContaining({ code: 'VAULT_LOCKED' }));
+    expect(() => undoMemoryChange(locked, anyRole, change)).toThrowError(expect.objectContaining({ code: 'VAULT_LOCKED' }));
     expect(chatMemories(portsOf([personal], clock)).count).toBe(0);
   });
 });

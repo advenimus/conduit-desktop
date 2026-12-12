@@ -6,6 +6,7 @@
 import type { SecretVault } from '../secrets/embedded-secrets.js';
 import { ADD_TO_REACH, chooseVault, listedVaults, OUT_OF_REACH_CODE, type VaultOption } from '../../ipc-server/vault-choice.js';
 import type { MemoryAbout, MemoryEditor } from './memory-model.js';
+import type { VaultRole } from './memory-overview-model.js';
 import type { MemoryCipher } from './memory-seal.js';
 import type { MemoryUses } from './memory-uses.js';
 
@@ -116,6 +117,21 @@ export function agentRefusal(ports: MemoryPorts, ref: MemoryVaultRef, editor: Me
   if (ref.kind === 'personal' || editor.kind === 'user') return null;
   const answer = ports.teamMemory(ref.id);
   return answer === 'allowed' ? null : (NOT_ALLOWED[answer] ?? NOT_ALLOWED.unknown);
+}
+
+/** The user's role in a vault; null when it is not known, which counts as read only. */
+export type VaultRoles = (vault: { readonly id: string; readonly kind: 'personal' | 'team' }) => VaultRole | null;
+
+/** Personal vaults are the user's own; a team vault needs an editor or admin role. */
+export function canWriteVault(ref: Pick<MemoryVaultRef, 'id' | 'kind'>, roles: VaultRoles): boolean {
+  if (ref.kind === 'personal') return true;
+  const role = roles(ref);
+  return role === 'admin' || role === 'editor';
+}
+
+/** The user's change in a vault they can only read: edit, delete, move, Keep and Undo alike. */
+export function readOnlyRefusal(name: string): MemoryError {
+  return new MemoryError('READ_ONLY', `You can only read the vault "${name}", so its memories can't be changed here.`);
 }
 
 /** The editor as kept in `ref`: with the account's name in a team vault, never in a personal one (M4.6). */

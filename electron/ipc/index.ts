@@ -150,19 +150,24 @@ export function registerIpcHandlers(): void {
 
   // ── Native chats ────────────────────────────────────────────────────
   registerChatHandlers();
+  const everyVaultMemory = () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory());
+  const memoryRoles = () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null);
   registerMemoryNoteHandlers(() => ({
     saved: appSavedChats(),
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
-    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()),
-    roles: () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null),
+    ports: everyVaultMemory,
+    roles: memoryRoles,
     note: (chatId, event) => state.chatHost.note(chatId, event),
   }));
   registerMemoryOfferHandlers(() => appMemoryOfferDeps(state));
-  registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()) }));
+  registerMemoryHomeHandlers(() => ({
+    ports: everyVaultMemory,
+    roles: memoryRoles,
+  }));
   registerMemorySettingsHandlers(() => ({
-    ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()),
+    ports: everyVaultMemory,
     openVaults: state.openVaults,
-    roles: () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null),
+    roles: memoryRoles,
     useMemory: { get: settingsUseMemory, set: (on) => writeSettings({ ...readSettings(), use_memory: on }) },
     chosenHome: { get: () => readSettings().memory_home, set: (home) => writeSettings({ ...readSettings(), memory_home: home }) },
   }));

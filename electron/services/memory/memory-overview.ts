@@ -7,19 +7,11 @@ import { forAgent } from './memory-secrets.js';
 import { LOAD_CAP } from './memory-rank.js';
 import { memoryEntriesOf, openedOrNull, type MemoryPorts, type MemoryVaultRef } from './memory-store.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
-import type { MemoryOverview, OverviewMemory, OverviewVault, VaultRole } from './memory-overview-model.js';
+import type { MemoryOverview, OverviewMemory, OverviewVault } from './memory-overview-model.js';
+import { canWriteVault, type VaultRoles } from './memory-reach.js';
+export { canWriteVault, type VaultRoles };
 
 const lengthOf = (text: string): number => Array.from(text).length;
-
-/** The user's role in a vault; null when it is not known, which counts as read only. */
-export type VaultRoles = (vault: { readonly id: string; readonly kind: 'personal' | 'team' }) => VaultRole | null;
-
-/** Personal vaults are the user's own; a team vault needs an editor or admin role. */
-export function canWriteVault(ref: Pick<MemoryVaultRef, 'id' | 'kind'>, roles: VaultRoles): boolean {
-  if (ref.kind === 'personal') return true;
-  const role = roles(ref);
-  return role === 'admin' || role === 'editor';
-}
 
 function groupOf(ref: MemoryVaultRef, roles: VaultRoles): OverviewVault {
   const group: OverviewVault = {

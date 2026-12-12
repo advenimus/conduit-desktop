@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { recentAgentMemories, undoHomeMemory } from '../memory-home.js';
 import { listMemories, saveMemory } from '../memory-store.js';
-import { agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
+import { anyRole, agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock } from './memory-vaults.js';
 
 const claude = { kind: 'agent' as const, name: 'Claude' };
 const codex = { kind: 'agent' as const, name: 'Codex' };
@@ -77,7 +77,7 @@ describe('Undo from the Home card', () => {
     saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
     const [row] = recentAgentMemories(ports, 10);
 
-    undoHomeMemory(ports, { vaultId: row.vault.id, memoryId: row.id, at: row.at });
+    undoHomeMemory(ports, anyRole, { vaultId: row.vault.id, memoryId: row.id, at: row.at });
 
     expect(recentAgentMemories(ports, 10)).toEqual([]);
     expect(listMemories(ports, {}).memories).toEqual([]);
@@ -105,7 +105,7 @@ describe('Undo from the Home card', () => {
     const [row] = recentAgentMemories(ports, 10);
     expect(row).toMatchObject({ text: 'I like long answers', agent: 'Codex' });
 
-    undoHomeMemory(ports, { vaultId: row.vault.id, memoryId: row.id, at: row.at });
+    undoHomeMemory(ports, anyRole, { vaultId: row.vault.id, memoryId: row.id, at: row.at });
 
     expect(listMemories(ports, {}).memories.map((m) => m.text)).toEqual(['I like short answers']);
     expect(recentAgentMemories(ports, 10)).toEqual([]);
@@ -120,7 +120,7 @@ describe('Undo from the Home card', () => {
     clock.tick();
     saveMemory(ports, { text: 'I like long answers', about: 'you', replaces: [first.id] }, claude);
 
-    expect(() => undoHomeMemory(ports, { vaultId: row.vault.id, memoryId: row.id, at: row.at })).toThrow(/changed since/);
+    expect(() => undoHomeMemory(ports, anyRole, { vaultId: row.vault.id, memoryId: row.id, at: row.at })).toThrow(/changed since/);
     expect(listMemories(ports, {}).memories.map((m) => m.text)).toEqual(['I like long answers']);
   });
 
@@ -131,9 +131,9 @@ describe('Undo from the Home card', () => {
     const theirs = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
     const at = '2026-12-12T10:00:00.000Z';
 
-    expect(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: mine.id, at })).toThrow(/did not write this memory last/);
-    expect(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: 'nope', at })).toThrow(/gone/);
+    expect(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: mine.id, at })).toThrow(/did not write this memory last/);
+    expect(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: 'nope', at })).toThrow(/gone/);
     personal.locked = true;
-    expect(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: theirs.id, at })).toThrow(/locked/);
+    expect(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: theirs.id, at })).toThrow(/locked/);
   });
 });

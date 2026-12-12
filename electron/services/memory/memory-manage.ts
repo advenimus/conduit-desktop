@@ -9,7 +9,7 @@ import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { createPlannedSecrets, ownedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { formatSecretRef, parseRefs } from '../secrets/secret-refs.js';
 import { MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
-import { canWriteVault, type VaultRoles } from './memory-overview.js';
+import { canWriteVault, readOnlyRefusal, type VaultRoles } from './memory-reach.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { MemoryError, memoryIn, saveMemory, type MemoryPorts, type MemoryVaultRef } from './memory-store.js';
@@ -21,8 +21,6 @@ export interface MemoryTarget {
   memoryId: string;
 }
 
-const READ_ONLY = (name: string) => new MemoryError('READ_ONLY', `You can only read the vault "${name}", so its memories can't be changed here.`);
-
 function openRef(ports: MemoryPorts, vaultId: string): MemoryVaultRef {
   const ref = ports.openVaults().find((r) => r.id === vaultId);
   if (!ref) throw new MemoryError('VAULT_NOT_OPEN', 'That vault is not open. Open it first.');
@@ -32,7 +30,7 @@ function openRef(ports: MemoryPorts, vaultId: string): MemoryVaultRef {
 
 function locate(ports: MemoryPorts, roles: VaultRoles, { vaultId, memoryId }: MemoryTarget) {
   const ref = openRef(ports, vaultId);
-  if (!canWriteVault(ref, roles)) throw READ_ONLY(ref.name);
+  if (!canWriteVault(ref, roles)) throw readOnlyRefusal(ref.name);
   const found = memoryIn(ref, memoryId);
   if (!found) throw new MemoryError('NOT_FOUND', 'This memory is gone already.');
   return found;
@@ -124,7 +122,7 @@ export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   const { ref: source, entry, meta } = locate(ports, roles, input);
   if (input.targetVaultId === source.id) throw new MemoryError('INVALID_ARGUMENT', 'This memory is in that vault already.');
   const target = openRef(ports, input.targetVaultId);
-  if (!canWriteVault(target, roles)) throw READ_ONLY(target.name);
+  if (!canWriteVault(target, roles)) throw readOnlyRefusal(target.name);
 
   const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry.config));
   const id = uuidv4();

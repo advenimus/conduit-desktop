@@ -11,9 +11,9 @@ import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import type { EntryMeta } from '../vault/vault.js';
 import { isMemoryEntry, MEMORY_NAME, memoryTextProblem, readMemory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
-import { agentRefusal, closedSources, editorIn, homeOf, landingVault, MemoryError, sourcesOf, type MemoryPorts, type MemoryVaultRef } from './memory-reach.js';
+import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 export { MemoryError };
-export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef, TeamMemoryAnswer } from './memory-reach.js';
+export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef, TeamMemoryAnswer, VaultRoles } from './memory-reach.js';
 import { cutAtCap, isStale, rankMemories } from './memory-rank.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
@@ -334,26 +334,27 @@ const USER: MemoryEditor = { kind: 'user', device: 'desktop' };
 const CHANGED_SINCE = 'This memory changed since this note, so Undo would lose that change. Change it in Settings, Memory instead.';
 const GONE = 'This memory is gone already.';
 
-function vaultOfChange(ports: MemoryPorts, change: Exclude<MemoryChange, TidiedChange>): MemoryVaultRef {
+function vaultOfChange(ports: MemoryPorts, roles: VaultRoles, change: Exclude<MemoryChange, TidiedChange>): MemoryVaultRef {
   const ref = sourcesOf(ports).map((s) => s.ref).find((r) => r.id === change.vault.id);
   if (!ref) throw new MemoryError('VAULT_NOT_OPEN', `The vault "${change.vault.name}" is not open. Open it to undo this.`);
   if (!ref.usable) throw new MemoryError('VAULT_LOCKED', `The vault "${change.vault.name}" is locked. Unlock it to undo this.`);
+  if (!canWriteVault(ref, roles)) throw readOnlyRefusal(ref.name);
   return ref;
 }
 
-/** Undo of a note (KB contract section 5): the user's own action, so it asks nothing. A tidy is undone whole or not at all. */
-export function undoMemoryChange(ports: MemoryPorts, change: MemoryChange): void {
-  planUndo(ports, change)();
+/** Undo of a note (KB contract section 5): the user's own action, so it asks nothing, but needs a role that may write a team vault. A tidy is undone whole or not at all. */
+export function undoMemoryChange(ports: MemoryPorts, roles: VaultRoles, change: MemoryChange): void {
+  planUndo(ports, roles, change)();
 }
 
 /** Checks that `change` can be undone now; the returned function undoes it. */
-function planUndo(ports: MemoryPorts, change: MemoryChange): () => void {
+function planUndo(ports: MemoryPorts, roles: VaultRoles, change: MemoryChange): () => void {
   if (change.action === 'tidied') {
     const parts: MemoryChange[] = [...change.merged.flatMap((m) => (m.edit ? [m.edit, ...m.absorbed] : m.absorbed)), ...change.dropped];
-    const steps = parts.map((part) => planUndo(ports, part));
+    const steps = parts.map((part) => planUndo(ports, roles, part));
     return () => steps.forEach((step) => step());
   }
-  const ref = vaultOfChange(ports, change);
+  const ref = vaultOfChange(ports, roles, change);
   if (change.action === 'forgotten') {
     const gone = [...referencedSecretIds(change.text)].filter((id) => !hasEntry(ref, id));
     if (gone.length > 0) throw new MemoryError('SECRET_GONE', 'This memory held a secret that was deleted with it, so it cannot come back. Save it again.');

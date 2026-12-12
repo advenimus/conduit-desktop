@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MEMORY_NAME, readMemory, type MemoryChange, type MemoryEditor } from '../memory-model.js';
 import { newMemoryConfig } from '../memory-seal.js';
 import { chatMemories, forgetMemories, listMemories, MemoryError, memoryEntriesOf, saveMemory, undoMemoryChange } from '../memory-store.js';
-import { agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
+import { anyRole, agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
 
 const claude: MemoryEditor = { kind: 'agent', name: 'Claude' };
 
@@ -116,11 +116,11 @@ describe('Undo of a note', () => {
     const change = saved.change!;
     const inPersonal = { id: personal.id, name: 'Personal' };
 
-    expect(refused(() => undoMemoryChange(ports, { ...change, vault: { id: 'elsewhere', name: 'Elsewhere' } }))).toMatchObject({ code: 'VAULT_NOT_OPEN', message: 'The vault "Elsewhere" is not open. Open it to undo this.' });
-    expect(refused(() => undoMemoryChange(ports, edit('missing', inPersonal, clock.now)))).toMatchObject({ code: 'NOT_FOUND', message: 'This memory is gone already.' });
-    expect(refused(() => undoMemoryChange(ports, edit(saved.id, inPersonal, '2026-12-12T09:00:00.000Z')))).toMatchObject({ code: 'CHANGED_SINCE', message: expect.stringContaining('Change it in Settings, Memory instead.') });
+    expect(refused(() => undoMemoryChange(ports, anyRole, { ...change, vault: { id: 'elsewhere', name: 'Elsewhere' } }))).toMatchObject({ code: 'VAULT_NOT_OPEN', message: 'The vault "Elsewhere" is not open. Open it to undo this.' });
+    expect(refused(() => undoMemoryChange(ports, anyRole, edit('missing', inPersonal, clock.now)))).toMatchObject({ code: 'NOT_FOUND', message: 'This memory is gone already.' });
+    expect(refused(() => undoMemoryChange(ports, anyRole, edit(saved.id, inPersonal, '2026-12-12T09:00:00.000Z')))).toMatchObject({ code: 'CHANGED_SINCE', message: expect.stringContaining('Change it in Settings, Memory instead.') });
     personal.locked = true;
-    expect(refused(() => undoMemoryChange(ports, change))).toMatchObject({ code: 'VAULT_LOCKED', message: 'The vault "Personal" is locked. Unlock it to undo this.' });
+    expect(refused(() => undoMemoryChange(ports, anyRole, change))).toMatchObject({ code: 'VAULT_LOCKED', message: 'The vault "Personal" is locked. Unlock it to undo this.' });
   });
 
   it('cannot bring back a memory whose secret went with it', () => {
@@ -129,7 +129,7 @@ describe('Undo of a note', () => {
     const saved = saveMemory(ports, { text: 'Lab Wi-Fi: !!hunter22-lab!!', about: 'you' }, claude);
     const [forgotten] = forgetMemories(ports, { ids: [saved.id] }, claude);
 
-    const problem = refused(() => undoMemoryChange(ports, forgotten));
+    const problem = refused(() => undoMemoryChange(ports, anyRole, forgotten));
 
     expect(problem.code).toBe('SECRET_GONE');
     expect(problem.message).toContain('Save it again.');
@@ -144,7 +144,7 @@ describe('Undo of a note', () => {
     const [forgotten] = forgetMemories(ports, { ids: [saved.id] }, claude);
     personal.vault.createEntry({ id: secretId, name: 'Lab Wi-Fi', entry_type: 'credential', password: 'hunter22-lab' });
 
-    undoMemoryChange(ports, forgotten);
+    undoMemoryChange(ports, anyRole, forgotten);
 
     expect(listMemories(ports, {}).memories.map((m) => m.text)).toEqual([`Lab Wi-Fi: {{secret:${secretId}|${personal.vault.getEntryMeta(secretId).name}}}`]);
   });
@@ -157,7 +157,7 @@ describe('Undo of a note', () => {
     const [forgotten] = forgetMemories(ports, { ids: [id] }, claude);
     clock.tick();
 
-    undoMemoryChange(ports, forgotten);
+    undoMemoryChange(ports, anyRole, forgotten);
 
     const [entry] = lab.vault.listEntries();
     expect(entry).toMatchObject({ name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [] });
@@ -174,7 +174,7 @@ describe('Undo of a note', () => {
     const edited = saveMemory(ports, { text: 'Deploys on Thursdays', about: 'vault', replaces: [team.id] }, claude);
     clock.tick();
 
-    undoMemoryChange(ports, edited.change!);
+    undoMemoryChange(ports, anyRole, edited.change!);
 
     const [listed] = listMemories(ports, {}).memories;
     expect(listed).toMatchObject({ text: 'Deploys on Fridays', waiting_for_review: false });

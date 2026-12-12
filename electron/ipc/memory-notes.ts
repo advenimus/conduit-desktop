@@ -16,7 +16,7 @@ export interface MemoryNoteDeps {
   viewerId(): string | null;
   /** Every open vault: Undo is not limited to the chat's reach. */
   ports(): MemoryPorts;
-  /** The user's roles in the open team vaults: Keep needs an editor or admin. */
+  /** The user's roles in the open team vaults: Keep and Undo need an editor or admin. */
   roles(): Promise<VaultRoles>;
   note(chatId: string, event: ChatEvent): void;
 }
@@ -44,7 +44,7 @@ export async function undoMemoryNote(deps: MemoryNoteDeps, raw: unknown): Promis
   const chatId = text(raw, 'chatId');
   const noteId = text(raw, 'noteId');
   const { note } = await noteOf(deps, chatId, noteId);
-  undoMemoryChange(deps.ports(), note.change);
+  undoMemoryChange(deps.ports(), await deps.roles(), note.change);
   deps.note(chatId, { type: 'memory_undone', id: noteId });
 }
 
