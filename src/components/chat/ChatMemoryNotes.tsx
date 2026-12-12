@@ -1,6 +1,6 @@
 import { Button, IconSlot, cx } from "../ui";
 import type { ChatMessage } from "../../lib/chatEvents";
-import { memoriesLoadedLines, type TidiedChange } from "../../lib/memory";
+import { HOME_OFFER_NAME, memoriesLoadedLines, type TidiedChange } from "../../lib/memory";
 
 /** The line above the chat's first message: how many memories it got, and which vaults' were left out. */
 export function MemoriesLine({ message }: { message: Extract<ChatMessage, { role: "memories" }> }) {
@@ -77,6 +77,47 @@ function TidiedNote({ message, change, onUndo }: { message: MemoryMessage; chang
         ))}
       </div>
       <UndoSlot message={message} onUndo={onUndo} />
+    </div>
+  );
+}
+
+type OfferMessage = Extract<ChatMessage, { role: "memory_offer" }>;
+
+export interface MemoryOfferActions {
+  /** Create: opens the new personal vault dialog; the vault becomes the memory home. */
+  onCreate: (offer: string) => void;
+  /** Not now: no more offers in this chat. */
+  onDecline: (offer: string) => void;
+}
+
+/** The card that offers a small personal vault for memories about the user, and the line it leaves once answered. */
+export function MemoryOfferCard({ message, actions }: { message: OfferMessage; actions?: MemoryOfferActions }) {
+  const { status, offer } = message;
+  if (status !== "open") {
+    return (
+      <div data-cv-chat-memory-offer={status} className="flex items-center gap-2 self-stretch text-meta text-ink-faint">
+        <IconSlot icon="sparkles" size={12} />
+        {status === "created" ? `Memories about you are kept in the vault "${HOME_OFFER_NAME}".` : "No memories about you in this chat."}
+      </div>
+    );
+  }
+  return (
+    <div data-cv-chat-memory-offer="open" className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-label">
+      <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-faint" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-ink">Keep memories about you in a small personal vault?</span>
+        <span className="text-ink-faint">Your agent can then remember how you like to work. It stays in a vault only you can open.</span>
+      </div>
+      {actions && (
+        <div className="flex shrink-0 items-center gap-1">
+          <Button size="sm" variant="primary" onClick={() => actions.onCreate(offer)}>
+            Create
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => actions.onDecline(offer)}>
+            Not now
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

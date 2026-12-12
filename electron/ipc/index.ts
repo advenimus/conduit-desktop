@@ -41,6 +41,8 @@ import { registerChatHandlers } from './chats.js';
 import { registerMemoryHomeHandlers } from './memory-home.js';
 import { registerMemorySettingsHandlers } from './memory-settings.js';
 import { registerMemoryNoteHandlers } from './memory-notes.js';
+import { registerMemoryOfferHandlers } from './memory-offer.js';
+import { appMemoryOfferDeps } from '../ipc-server/handlers/memory.js';
 import { appSavedChats } from '../services/chats/app-saved-chats.js';
 import { appMemoryPorts } from '../services/memory/app-memory.js';
 import { appTeamMemory } from './team-memory-reader.js';
@@ -154,6 +156,7 @@ export function registerIpcHandlers(): void {
     ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()),
     note: (chatId, event) => state.chatHost.note(chatId, event),
   }));
+  registerMemoryOfferHandlers(() => appMemoryOfferDeps(state));
   registerMemoryHomeHandlers(() => ({ ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()) }));
   registerMemorySettingsHandlers(() => ({
     ports: () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory()),
