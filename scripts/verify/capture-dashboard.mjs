@@ -281,8 +281,8 @@ async function homeScreens(d, rec, sessions) {
   await pressKey(d, 'Escape');
 
   const tabs = await tabState(d);
-  rec.check('the chat then Home lead the tabs, without close buttons, before the open sessions', tabs.length === 1 && tabs[0][0]?.chat && tabs[0][1]?.id === HOME && !tabs[0][0].close && !tabs[0][1].close && tabs[0].length === 5, tabs);
-  await rec.shot('tabbar-pinned-home', 'Zoom 1.5x: pinned chat and Home tabs before web-01, Terminal and Intranet Status', { crop: async () => (await regions(d)).tabbars });
+  rec.check('Home then the chat lead the tabs, without close buttons, before the open sessions', tabs.length === 1 && tabs[0][0]?.id === HOME && tabs[0][1]?.chat && !tabs[0][0].close && !tabs[0][1].close && tabs[0].length === 5, tabs);
+  await rec.shot('tabbar-pinned-home', 'Zoom 1.5x: pinned Home and chat tabs before web-01, Terminal and Intranet Status', { crop: async () => (await regions(d)).tabbars });
 
   await activate(d, sessions.terminal);
   await rec.shot('terminal-before-shortcut', 'Terminal tab active, before Cmd+Shift+H');

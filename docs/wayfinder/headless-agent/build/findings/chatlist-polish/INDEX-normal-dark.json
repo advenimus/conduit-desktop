@@ -1,0 +1,53 @@
+{
+  "shots": [
+    {
+      "file": "normal-dark-tabbar.png",
+      "what": "Tab bar: Home, then Chat"
+    },
+    {
+      "file": "normal-dark-tabbar-zoom.png",
+      "what": "Tab bar: Home, then Chat (2x crop)"
+    },
+    {
+      "file": "normal-dark-row-hover.png",
+      "what": "A chat row on hover (not the open chat): the title fades out before the actions"
+    },
+    {
+      "file": "normal-dark-row-hover-zoom.png",
+      "what": "A chat row on hover (not the open chat): the title fades out before the actions (2x crop)"
+    },
+    {
+      "file": "normal-dark-row-hover-open.png",
+      "what": "The open chat row on hover: the fade matches the selected color"
+    },
+    {
+      "file": "normal-dark-row-hover-open-zoom.png",
+      "what": "The open chat row on hover: the fade matches the selected color (2x crop)"
+    },
+    {
+      "file": "normal-dark-chats-hidden.png",
+      "what": "Chats pane hidden: the Show chats button is a sidebar icon"
+    },
+    {
+      "file": "normal-dark-chats-hidden-zoom.png",
+      "what": "Chats pane hidden: the Show chats button is a sidebar icon (2x crop)"
+    },
+    {
+      "file": "normal-dark-chats-shown.png",
+      "what": "Chats pane back: Hide chats is the matching sidebar icon"
+    },
+    {
+      "file": "normal-dark-chats-shown-zoom.png",
+      "what": "Chats pane back: Hide chats is the matching sidebar icon (2x crop)"
+    }
+  ],
+  "notes": [
+    {
+      "key": "normal-dark-tab-order",
+      "value": [
+        "__home__",
+        "__chat__"
+      ]
+    }
+  ]
+}

@@ -85,7 +85,7 @@ function chatState(device) {
       notes: texts('[data-cv-chat-note]'),
       status: root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
       provider: root.querySelector('[data-cv-chat-provider]')?.innerText.trim() ?? null,
-      firstTab: document.querySelector('[data-tabbar] [data-cv-tab]')?.getAttribute('data-cv-tab') ?? null,
+      leadingTabs: [...document.querySelectorAll('[data-tabbar] [data-cv-tab]')].slice(0, 2).map((t) => t.getAttribute('data-cv-tab')),
     };
   }, CHAT);
 }
@@ -136,7 +136,8 @@ async function sendAndReply(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
   const device = await openChatTab(ctx, 'ch3', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
-  ctx.checkEqual((await chatState(device)).firstTab, '__chat__', 'the chat is the first tab in the middle pane');
+  const leading = (await chatState(device)).leadingTabs;
+  ctx.check(leading[0] === '__chat__' || (leading[0] === '__home__' && leading[1] === '__chat__'), `the chat leads the middle pane's tabs, after Home when it is there (${leading.join(', ')})`);
 
   await setTheme(ctx, device, 'dark');
   await sendInChat(ctx, device, 'Remember the word APPLE. Reply ok.', 1, 'chat-running-dark');
@@ -1164,7 +1165,7 @@ export default {
     },
     {
       id: 'send-and-reply',
-      title: 'A sent message gets a streamed reply in the chat, the first tab in the middle pane',
+      title: 'A sent message gets a streamed reply in the chat, the first tab in the middle pane after Home',
       needsBackend: false,
       run: onProviderStandIns(sendAndReply),
     },

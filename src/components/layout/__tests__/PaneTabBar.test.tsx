@@ -257,6 +257,7 @@ describe("PaneTabBar Show chats", () => {
     const show = bar.querySelector("[data-cv-show-chats]") as HTMLElement;
     expect(bar.querySelector(".cv-tabstrip-slot")!.contains(show)).toBe(true);
     expect(show.getAttribute("title")).toBe("Show chats");
+    expect(show.querySelector("svg")!.getAttribute("class")).toContain("lucide-panel-left-open");
     fireEvent.click(show);
     expect(toggleChats).toHaveBeenCalledTimes(1);
   });
@@ -403,13 +404,13 @@ describe("PaneTabBar Home tab", () => {
 });
 
 const CHAT: Session = { id: CHAT_SESSION_ID, type: "chat", title: "Chat", status: "connected" };
-const WITH_CHAT = [CHAT, HOME, ...SESSIONS];
+const WITH_CHAT = [HOME, CHAT, ...SESSIONS];
 
 describe("PaneTabBar chat tab", () => {
-  it("leads the strip with the chat icon and label, no dot and no close button", () => {
+  it("follows Home with the chat icon and label, no dot and no close button", () => {
     const { tab, tabs } = setup({ sessions: WITH_CHAT, active: CHAT_SESSION_ID });
     const chat = tab(CHAT_SESSION_ID);
-    expect(tabs()[0]).toBe(chat);
+    expect(tabs()[1]).toBe(chat);
     expect(chat.getAttribute("data-cv-chat-tab")).toBe("");
     expect([...chat.children].map((c) => c.className)).toEqual(["cv-tab-fill", "flex", "cv-tab-label"]);
     expect(chat.querySelector(".cv-tab-label")!.textContent).toBe("Chat");
@@ -426,14 +427,19 @@ describe("PaneTabBar chat tab", () => {
     expect(menu).not.toHaveBeenCalled();
   });
 
-  it("lands a tab dropped on the chat or Home after both", () => {
+  it("draws Home first, then the chat, then the session tabs", () => {
+    const { tabs } = setup({ sessions: WITH_CHAT });
+    expect(tabs().map((t) => t.getAttribute("data-cv-tab"))).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID, "s-term", "s-doc", "s-web", "s-rdp"]);
+  });
+
+  it("lands a tab dropped on Home or the chat after both", () => {
     const { tab } = setup({ sessions: WITH_CHAT });
     const dataTransfer = { setData: vi.fn(), getData: vi.fn(() => "s-rdp"), effectAllowed: "", dropEffect: "" };
     fireEvent.dragStart(tab("s-rdp"), { dataTransfer });
     fireEvent.dragOver(tab(CHAT_SESSION_ID), { dataTransfer });
     expect(tab("s-term").hasAttribute("data-drop-target")).toBe(true);
     fireEvent.drop(tab(CHAT_SESSION_ID), { dataTransfer });
-    expect(findLeaf(useLayoutStore.getState().root, PANE)?.sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, "s-rdp", "s-term", "s-doc", "s-web"]);
+    expect(findLeaf(useLayoutStore.getState().root, PANE)?.sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID, "s-rdp", "s-term", "s-doc", "s-web"]);
   });
 });
 
