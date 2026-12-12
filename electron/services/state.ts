@@ -43,6 +43,8 @@ import { restartAnswers } from './chats/restart-answers.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
 import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
 import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
+import { chatMemories } from './memory/memory-store.js';
+import { appMemoryPorts } from './memory/app-memory.js';
 import { appSavedChatsTap, openVaultsScrub } from './chats/app-saved-chats.js';
 import { randomUUID } from 'node:crypto';
 import { TeamService } from './team/team-service.js';
@@ -265,6 +267,7 @@ export class AppState {
         closeSessions: (ids) => this.closeSessions(ids.filter((id) => this.mcpConnections.get(id) !== undefined && !this.sessionDrivers.isTakenOver(id))),
         reaches: chatReaches,
         isVaultOpen: (vaultId) => isVaultOpenIn(this.openVaults, vaultId),
+        memories: (chatId) => chatMemories(appMemoryPorts(this.openVaults, chatReaches.of(chatId))),
         ended: (chatId) => {
           chatVaultActs.end(chatId);
           this.chatWorkChanged();
