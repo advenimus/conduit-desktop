@@ -119,3 +119,6 @@ export function agentTeamMemory(v: TestVault, text: string, editor: MemoryEditor
   return id;
 }
 
+
+/** The user may write every vault: a team editor everywhere. */
+export const anyRole = (): 'editor' => 'editor';

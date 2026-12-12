@@ -42,6 +42,19 @@ describe('Undo on a memory note', () => {
     await expect(undoMemoryNote(deps, { chatId: CHAT, noteId: 'note-9' })).rejects.toThrow(/not in this chat/);
     await expect(undoMemoryNote({ ...deps, viewerId: () => 'someone-else' }, { chatId: CHAT, noteId: 'note-1' })).rejects.toThrow(/not in this chat/);
   });
+
+  it('follows the vault role: a team viewer cannot undo, and the note stays as it was', async () => {
+    const team = makeVault('Acme Ops', 'team');
+    const ports = portsOf([team], undefined, { team: { [team.id]: 'allowed' }, home: null });
+    const saved = saveMemory(ports, { text: 'Restart servers only after 6 pm', about: 'vault' }, { kind: 'agent', name: 'Claude' });
+    const { deps, events, told } = setUp();
+    events.push({ type: 'memory_changed', id: 'note-2', change: saved.change! });
+
+    await expect(undoMemoryNote({ ...deps, ports: () => ports, roles: async () => () => 'viewer' }, { chatId: CHAT, noteId: 'note-2' })).rejects.toThrow(/only read/);
+
+    expect(team.vault.getEntryMeta(saved.id).id).toBe(saved.id);
+    expect(told).toEqual([]);
+  });
 });
 
 describe('Keep on a memory note', () => {

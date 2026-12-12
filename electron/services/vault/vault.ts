@@ -30,6 +30,11 @@ import {
 
 export { VaultLockedError } from './vault-sync-bridge.js';
 
+/** The entry getters' error for an id the vault does not hold, apart from a failed read. */
+export function isEntryNotFound(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith('Entry not found');
+}
+
 export const SYNC_MANAGED_PASSWORD_MESSAGE = 'Use the sync manager to change this vault password';
 
 // -- Public types --

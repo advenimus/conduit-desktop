@@ -6,7 +6,7 @@
  */
 
 import { appendRevision } from '../knowledge/kb-revisions.js';
-import { readMemoryHistory, type MemoryRevision } from '../memory/memory-model.js';
+import { MEMORY_HISTORY_KEY, MEMORY_META_KEY, MEMORY_TEXT_KEY, readMemoryHistory, type MemoryRevision } from '../memory/memory-model.js';
 import { cipherOfKey } from '../memory/memory-seal.js';
 import { decrypt, encrypt } from '../vault/crypto.js';
 import { conflictedRegisters } from './conflicts-shared.js';
@@ -16,9 +16,9 @@ import { isEligible } from './sibling.js';
 import { TBL } from './types.js';
 import type { LocalWrite, SyncContext, SyncState } from './types.js';
 
-export const MEMORY_META_REG = 'config.memory';
-export const MEMORY_TEXT_REG = 'config.memory_text';
-export const MEMORY_HISTORY_REG = 'config.memory_history';
+export const MEMORY_META_REG = `config.${MEMORY_META_KEY}`;
+export const MEMORY_TEXT_REG = `config.${MEMORY_TEXT_KEY}`;
+export const MEMORY_HISTORY_REG = `config.${MEMORY_HISTORY_KEY}`;
 
 type Json = Record<string, unknown>;
 
@@ -48,7 +48,7 @@ export function mergeMemoryMeta(versions: readonly Json[]): Json {
 export function mergeMemoryHistory(versions: readonly unknown[][], reviewedAt: string | undefined, open?: (sealed: string) => string): MemoryRevision[] {
   const seen = new Map<string, MemoryRevision>();
   for (const list of versions) {
-    for (const rev of readMemoryHistory({ memory_history: list })) {
+    for (const rev of readMemoryHistory({ [MEMORY_HISTORY_KEY]: list })) {
       const key = `${rev.at}\u0000${openedOr(open, rev.text)}`;
       const held = seen.get(key);
       if (held === undefined || rev.text > held.text) seen.set(key, rev);
@@ -72,7 +72,7 @@ function openedOr(open: ((sealed: string) => string) | undefined, sealed: string
 export function chooseMemoryText(texts: readonly string[], histories: readonly unknown[][]): string {
   const newest = new Map<string, string>();
   for (const list of histories) {
-    for (const rev of readMemoryHistory({ memory_history: list })) {
+    for (const rev of readMemoryHistory({ [MEMORY_HISTORY_KEY]: list })) {
       if (rev.at > (newest.get(rev.text) ?? '')) newest.set(rev.text, rev.at);
     }
   }

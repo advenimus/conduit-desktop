@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DIR_MODE, writeAtomic } from '../secure-store/sealed-lines.js';
+import { logSkipped } from './memory-log.js';
 
 export interface MemoryUse {
   readonly count: number;
@@ -26,7 +27,6 @@ export interface MemoryUses {
 }
 
 const FILE_VERSION = 1;
-const LOG = '[memory]';
 
 function parse(text: string): Map<string, MemoryUse> {
   const uses = new Map<string, MemoryUse>();
@@ -37,8 +37,8 @@ function parse(text: string): Map<string, MemoryUse> {
       const { n, at } = (value ?? {}) as { n?: unknown; at?: unknown };
       if (Number.isInteger(n) && (n as number) > 0 && typeof at === 'string') uses.set(id, { count: n as number, at });
     }
-  } catch {
-    uses.clear();
+  } catch (err) {
+    logSkipped('could not parse memory uses; starting empty', err);
   }
   return uses;
 }
@@ -84,7 +84,7 @@ export function fileMemoryUses(file: () => string): MemoryUses {
       try {
         return parse(fs.readFileSync(file(), 'utf8'));
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`${LOG} could not read memory uses`, { name: err instanceof Error ? err.name : 'Error' });
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') logSkipped('could not read memory uses', err);
         return new Map();
       }
     },
@@ -93,7 +93,7 @@ export function fileMemoryUses(file: () => string): MemoryUses {
         fs.mkdirSync(path.dirname(file()), { recursive: true, mode: DIR_MODE });
         writeAtomic(file(), serialize(uses));
       } catch (err) {
-        console.warn(`${LOG} could not save memory uses`, { name: err instanceof Error ? err.name : 'Error' });
+        logSkipped('could not save memory uses', err);
       }
     },
   );

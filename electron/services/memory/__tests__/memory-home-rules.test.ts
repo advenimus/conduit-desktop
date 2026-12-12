@@ -7,7 +7,7 @@ import { recentAgentMemories, undoHomeMemory } from '../memory-home.js';
 import { MEMORY_NAME, type MemoryEditor } from '../memory-model.js';
 import { newMemoryConfig } from '../memory-seal.js';
 import { MemoryError, saveMemory } from '../memory-store.js';
-import { agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
+import { anyRole, agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
 
 const claude: MemoryEditor = { kind: 'agent', name: 'Claude' };
 const person: MemoryEditor = { kind: 'user', device: 'desktop' };
@@ -75,12 +75,12 @@ describe('Undo from the Home card', () => {
     const mine = write(personal, 'A person wrote this', person, at);
     const theirs = write(personal, 'An agent wrote this', claude, at);
 
-    expect(refused(() => undoHomeMemory(ports, { vaultId: 'elsewhere', memoryId: theirs, at }))).toMatchObject({ code: 'VAULT_NOT_OPEN', message: 'That vault is not open. Open it to undo this.' });
-    expect(refused(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: 'nope', at }))).toMatchObject({ code: 'NOT_FOUND', message: 'This memory is gone already.' });
-    expect(refused(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: mine, at }))).toMatchObject({ code: 'NOT_AGENT', message: 'An agent did not write this memory last, so there is nothing to undo here.' });
-    expect(refused(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: theirs, at: '2026-12-12T09:00:00.000Z' }))).toMatchObject({ code: 'CHANGED_SINCE', message: expect.stringContaining('Change it in Settings, Memory instead.') });
+    expect(refused(() => undoHomeMemory(ports, anyRole, { vaultId: 'elsewhere', memoryId: theirs, at }))).toMatchObject({ code: 'VAULT_NOT_OPEN', message: 'That vault is not open. Open it to undo this.' });
+    expect(refused(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: 'nope', at }))).toMatchObject({ code: 'NOT_FOUND', message: 'This memory is gone already.' });
+    expect(refused(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: mine, at }))).toMatchObject({ code: 'NOT_AGENT', message: 'An agent did not write this memory last, so there is nothing to undo here.' });
+    expect(refused(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: theirs, at: '2026-12-12T09:00:00.000Z' }))).toMatchObject({ code: 'CHANGED_SINCE', message: expect.stringContaining('Change it in Settings, Memory instead.') });
     personal.locked = true;
-    expect(refused(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: theirs, at }))).toMatchObject({ code: 'VAULT_LOCKED', message: 'The vault "Personal" is locked. Unlock it to undo this.' });
+    expect(refused(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: theirs, at }))).toMatchObject({ code: 'VAULT_LOCKED', message: 'The vault "Personal" is locked. Unlock it to undo this.' });
   });
 
   it('says an earlier text no key opens cannot be given back, and changes nothing', () => {
@@ -97,7 +97,7 @@ describe('Undo from the Home card', () => {
     personal.vault.updateEntry(saved.id, { config: { ...entry.config, memory_history: history } });
     const [row] = recentAgentMemories(ports, 10);
 
-    const problem = refused(() => undoHomeMemory(ports, { vaultId: personal.id, memoryId: row.id, at: row.at }));
+    const problem = refused(() => undoHomeMemory(ports, anyRole, { vaultId: personal.id, memoryId: row.id, at: row.at }));
 
     expect(problem).toMatchObject({ code: 'UNREADABLE', message: 'The earlier text of this memory cannot be opened, so Undo cannot give it back.' });
     expect(recentAgentMemories(ports, 10).map((m) => m.text)).toEqual(['I like long answers']);
@@ -109,7 +109,7 @@ describe('Undo from the Home card', () => {
     const ports = portsOf([lab], clock);
     const id = agentTeamMemory(lab, 'Deploys on Fridays', claude, clock.now);
 
-    undoHomeMemory(ports, { vaultId: lab.id, memoryId: id, at: clock.now });
+    undoHomeMemory(ports, anyRole, { vaultId: lab.id, memoryId: id, at: clock.now });
 
     expect(lab.vault.listEntries()).toEqual([]);
   });

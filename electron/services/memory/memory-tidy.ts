@@ -6,7 +6,7 @@
 import { ownedSecrets } from '../secrets/embedded-secrets.js';
 import { memoryTextProblem, type MemoryEditor, type TidiedChange, type TidyMerge } from './memory-model.js';
 import { agentRefusal, MemoryError, type MemoryPorts } from './memory-reach.js';
-import { editMemory, findMemory, forgetMemories, storedText, type FoundMemory } from './memory-store.js';
+import { findMemory, forgetMemories, openedOrRefuse, reviseMemory, storedText, type FoundMemory } from './memory-store.js';
 
 export interface TidyInput {
   merge?: { ids: readonly string[]; text: string }[];
@@ -51,12 +51,13 @@ function planMerge(ports: MemoryPorts, merge: { ids: readonly string[]; text: st
   if (problem) throw new MemoryError('INVALID_ARGUMENT', problem);
   all.forEach((found) => refuseUnlessAllowed(ports, found, editor));
   rest.forEach(refuseIfHoldsSecret);
+  all.forEach(openedOrRefuse);
   storedText(ports, first.ref, text);
   return { first, rest, text };
 }
 
 function applyMerge(ports: MemoryPorts, { first, rest, text }: PlannedMerge, editor: MemoryEditor): TidyMerge {
-  const saved = editMemory(ports, first, text, first.meta.about, editor);
+  const saved = reviseMemory(ports, first, text, editor);
   const absorbedIds = rest.map((f) => f.entry.id);
   ports.uses.merge(first.entry.id, absorbedIds, ports.now());
   const absorbed = forgetMemories(ports, { ids: absorbedIds }, editor);
@@ -76,6 +77,7 @@ export function tidyMemories(ports: MemoryPorts, input: TidyInput, editor: Memor
   found.forEach((f) => {
     refuseUnlessAllowed(ports, f, editor);
     refuseIfHoldsSecret(f);
+    openedOrRefuse(f);
   });
 
   const merged = plannedMerges.map((planned) => applyMerge(ports, planned, editor));

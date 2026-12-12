@@ -8,20 +8,16 @@ import { v4 as uuidv4 } from 'uuid';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { createPlannedSecrets, ownedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { formatSecretRef, parseRefs } from '../secrets/secret-refs.js';
-import { MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
-import { canWriteVault, type VaultRoles } from './memory-overview.js';
+import { DESKTOP_USER, MEMORY_META_KEY, MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryMeta } from './memory-model.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
-import { MemoryError, memoryIn, saveMemory, type MemoryPorts, type MemoryVaultRef } from './memory-store.js';
-
-const USER: MemoryEditor = { kind: 'user', device: 'desktop' };
+import { canWriteVault, MemoryError, readOnlyRefusal, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
+import { memoryIn, saveMemory } from './memory-store.js';
 
 export interface MemoryTarget {
   vaultId: string;
   memoryId: string;
 }
-
-const READ_ONLY = (name: string) => new MemoryError('READ_ONLY', `You can only read the vault "${name}", so its memories can't be changed here.`);
 
 function openRef(ports: MemoryPorts, vaultId: string): MemoryVaultRef {
   const ref = ports.openVaults().find((r) => r.id === vaultId);
@@ -32,7 +28,7 @@ function openRef(ports: MemoryPorts, vaultId: string): MemoryVaultRef {
 
 function locate(ports: MemoryPorts, roles: VaultRoles, { vaultId, memoryId }: MemoryTarget) {
   const ref = openRef(ports, vaultId);
-  if (!canWriteVault(ref, roles)) throw READ_ONLY(ref.name);
+  if (!canWriteVault(ref, roles)) throw readOnlyRefusal(ref.name);
   const found = memoryIn(ref, memoryId);
   if (!found) throw new MemoryError('NOT_FOUND', 'This memory is gone already.');
   return found;
@@ -41,7 +37,7 @@ function locate(ports: MemoryPorts, roles: VaultRoles, { vaultId, memoryId }: Me
 /** The user's edit: a new revision in the memory's own history, written as the user. */
 export function editMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget & { text: string }): void {
   const { meta } = locate(ports, roles, input);
-  saveMemory(ports, { text: input.text, about: meta.about, replaces: [input.memoryId] }, USER);
+  saveMemory(ports, { text: input.text, about: meta.about, replaces: [input.memoryId] }, DESKTOP_USER);
 }
 
 /** Deletes the memory; the secrets it owns go with it. */
@@ -56,7 +52,7 @@ const NOT_WAITING = () => new MemoryError('NOT_WAITING', 'This memory is not wai
 function markKept(ref: MemoryVaultRef, entry: { id: string; config: Record<string, unknown> }, meta: MemoryMeta): void {
   const newest = readMemoryHistory(entry.config).at(-1)?.at ?? meta.last_editor.at;
   const reviewed_at = newest > meta.last_editor.at ? newest : meta.last_editor.at;
-  ref.vault.updateEntry(entry.id, { config: { ...entry.config, memory: { ...meta, reviewed_at } } });
+  ref.vault.updateEntry(entry.id, { config: { ...entry.config, [MEMORY_META_KEY]: { ...meta, reviewed_at } } });
 }
 
 /** Keep from review: chats load the memory as it is now. A use of it. `at`: the change the user was shown; Keep refuses once the memory changed again. */
@@ -80,7 +76,7 @@ export function undoToKept(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   if (!waitsForReview(ref.kind, meta)) throw NOT_WAITING();
   const kept = keptTextOf(ref, entry.config, meta);
   if (kept === null) throw new MemoryError('NO_KEPT_TEXT', 'This memory is new, so there is no kept text to go back to. Delete it instead.');
-  const next = revisedMemoryConfig(ref.vault, entry.config, { text: kept.text, editor: USER, at: ports.now(), reason: UNDO_REASON, kept: true });
+  const next = revisedMemoryConfig(ref.vault, entry.config, { text: kept.text, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
   if (next === entry.config) return markKept(ref, entry, meta);
   ref.vault.updateEntry(entry.id, { config: next });
   refreshOrphans(ref.vault, entry.id);
@@ -124,13 +120,13 @@ export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   const { ref: source, entry, meta } = locate(ports, roles, input);
   if (input.targetVaultId === source.id) throw new MemoryError('INVALID_ARGUMENT', 'This memory is in that vault already.');
   const target = openRef(ports, input.targetVaultId);
-  if (!canWriteVault(target, roles)) throw READ_ONLY(target.name);
+  if (!canWriteVault(target, roles)) throw readOnlyRefusal(target.name);
 
   const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry.config));
   const id = uuidv4();
   const { at, ...lastEditor } = meta.last_editor;
   const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: lastEditor, at, kept: true });
-  const written = { ...config, memory: { ...(config.memory as MemoryMeta), author: meta.author } };
+  const written = { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: meta.author } };
   try {
     target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: written });
     createPlannedSecrets(target.vault, id, moved.secrets);

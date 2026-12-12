@@ -5,7 +5,7 @@
  */
 
 import { forAgent } from './memory-secrets.js';
-import { MemoryError, memoryEntriesOf, memoryIn, openedOrNull, undoMemoryChange, type MemoryPorts } from './memory-store.js';
+import { MemoryError, memoryEntriesOf, memoryIn, openedOrNull, textBefore, undoMemoryChange, type MemoryPorts, type VaultRoles } from './memory-store.js';
 import { readMemoryHistory, type HomeMemory, type MemoryChange } from './memory-model.js';
 import { waitsForReview } from './memory-review.js';
 import { openMemoryText } from './memory-seal.js';
@@ -50,17 +50,11 @@ function lastChange(found: NonNullable<ReturnType<typeof memoryIn>>, at: string)
   const text = openMemoryText(ref.vault, entry.config);
   const history = readMemoryHistory(entry.config);
   if (history.length < 2) return { action: 'saved', vault, memory_id: entry.id, text, at };
-  let before: string;
-  try {
-    before = ref.vault.openText(history[history.length - 2].text);
-  } catch {
-    throw new MemoryError('UNREADABLE', 'The earlier text of this memory cannot be opened, so Undo cannot give it back.');
-  }
-  return { action: 'edited', vault, memory_id: entry.id, text, at, before };
+  return { action: 'edited', vault, memory_id: entry.id, text, at, before: textBefore(ref, entry.config, at) };
 }
 
 /** Undo for a row of the card: the user's own action, so it asks nothing (KB contract section 5). */
-export function undoHomeMemory(ports: MemoryPorts, request: HomeUndoRequest): void {
+export function undoHomeMemory(ports: MemoryPorts, roles: VaultRoles, request: HomeUndoRequest): void {
   const ref = ports.vaults().find((r) => r.id === request.vaultId);
   if (!ref) throw new MemoryError('VAULT_NOT_OPEN', 'That vault is not open. Open it to undo this.');
   if (!ref.usable) throw new MemoryError('VAULT_LOCKED', `The vault "${ref.name}" is locked. Unlock it to undo this.`);
@@ -71,5 +65,5 @@ export function undoHomeMemory(ports: MemoryPorts, request: HomeUndoRequest): vo
   if (editor.at !== request.at) {
     throw new MemoryError('CHANGED_SINCE', 'This memory changed since the card showed it, so Undo would lose that change. Change it in Settings, Memory instead.');
   }
-  undoMemoryChange(ports, lastChange(found, editor.at));
+  undoMemoryChange(ports, roles, lastChange(found, editor.at));
 }

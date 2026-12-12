@@ -2,6 +2,7 @@
 
 import type { MemoryVaultRegistry } from './app-memory.js';
 import type { VaultRole } from './memory-overview-model.js';
+import { logSkipped } from './memory-log.js';
 import type { VaultRoles } from './memory-overview.js';
 
 type Members = (teamVaultId: string) => Promise<readonly { user_id: string; role: VaultRole }[]>;
@@ -15,8 +16,8 @@ export async function vaultRolesOf(openVaults: MemoryVaultRegistry, listMembers:
         try {
           const mine = (await listMembers(v.id)).find((m) => m.user_id === userId);
           if (mine) known.set(v.id, mine.role);
-        } catch {
-          // Not reachable now: the vault stays read only until the server answers.
+        } catch (err) {
+          logSkipped('could not read the members of a team vault; it stays read only', err);
         }
       }),
     );

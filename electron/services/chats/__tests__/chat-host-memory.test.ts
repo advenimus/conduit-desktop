@@ -113,6 +113,13 @@ describe("a chat's memories", () => {
     expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 0, locked: 0, unreadable: 0, failed: true });
   });
 
+  it('tell the user a vault could not be read, apart from locked ones', async () => {
+    const { h, made, events } = host(() => ({ ...ONE, unreadVaults: 1 }));
+    await h.send(h.start('claude'), 'hi');
+    expect(made[0].sent[0]).toContain("Memories from 1 vault couldn't be read, so they aren't loaded.");
+    expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0, unreadVaults: 1 });
+  });
+
   it('add nothing when there are none', async () => {
     const { h, made, events } = host(() => ({ vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0 }));
     await h.send(h.start('claude'), 'hi');

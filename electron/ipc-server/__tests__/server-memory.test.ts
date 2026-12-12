@@ -413,6 +413,46 @@ describe('a chat with no memory home', () => {
     expect(fresh.listEntries()).toEqual([]);
   });
 
+  it('lands no held save once memory is off, for the chat or on this computer', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    await call('MemorySave', { text: 'I use tabs', about: 'you' });
+    makeHome();
+    memoryOffChats.add(CHAT.id);
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(fresh.listEntries()).toEqual([]);
+    expect(state.notes.slice(2).map((n) => n.event)).toEqual([
+      { type: 'notice', text: 'A memory the agent tried to keep was not saved: Memory is off in this chat.' },
+      { type: 'notice', text: 'A memory the agent tried to keep was not saved: Memory is off in this chat.' },
+    ]);
+  });
+
+  it('lands no held save when the Use memory switch went off', async () => {
+    await call('MemorySave', { text: 'I like short answers', about: 'you' });
+    makeHome();
+    settings.use_memory = false;
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(fresh.listEntries()).toEqual([]);
+    expect(state.notes.at(-1)!.event).toMatchObject({ type: 'notice', text: expect.stringContaining('Memory is off') });
+  });
+
+  it('lands no held save for a chat that is no longer open here, so no reach widens to every vault', async () => {
+    teamReader.answers = { 'tv-acme': 'read_only' };
+    await call('MemorySave', { text: 'Restart servers only after 6 pm', about: 'vault', vault: 'Acme Ops' });
+    makeHome();
+    teamReader.answers = { 'tv-acme': 'allowed' };
+    chatReaches.end(CHAT.id);
+
+    await answer('memory_offer_created', { chatId: CHAT.id, offerId: offerId(), path: fresh.getFilePath() });
+
+    expect(team.listEntries()).toEqual([]);
+    expect(fresh.listEntries()).toEqual([]);
+    expect(state.notes.at(-1)!.event).toMatchObject({ type: 'notice', text: expect.stringContaining('chat is closed') });
+  });
+
   it('tells the chat when a held save could not land, after the card is answered', async () => {
     await call('MemorySave', { text: 'I like short answers', about: 'you' });
     makeHome();
@@ -487,12 +527,22 @@ describe("a Conduit chat's memory requests, in detail", () => {
     expect(all).toHaveLength(2);
   });
 
-  it('forget only the ids that are text', async () => {
+  it('refuse ids that are not a list of text, for forget, replaces and a tidy\'s forget, and change nothing', async () => {
     const saved = payloadOf(await call('MemorySave', { text: 'I use zsh', about: 'you' }));
+    const refusals = [
+      await call('MemoryForget', { ids: [saved.id, 7, null] }),
+      await call('MemoryForget', { ids: saved.id }),
+      await call('MemorySave', { text: 'I use fish', about: 'you', replaces: [saved.id, 7] }),
+      await call('MemoryTidy', { forget: [saved.id, {}] }),
+    ].map(payloadOf);
 
-    const forgotten = payloadOf(await call('MemoryForget', { ids: [saved.id, 7, null] }));
-
-    expect(forgotten).toEqual({ forgotten: [{ id: saved.id, vault: { id: 'lin-personal', name: 'Personal' } }] });
+    expect(refusals.map((r) => [r.code, r.message])).toEqual([
+      ['INVALID_ARGUMENT', 'ids is a list of memory ids.'],
+      ['INVALID_ARGUMENT', 'ids is a list of memory ids.'],
+      ['INVALID_ARGUMENT', 'replaces is a list of memory ids.'],
+      ['INVALID_ARGUMENT', 'forget is a list of memory ids.'],
+    ]);
+    expect((payloadOf(await call('MemoryList', {})).memories as { text: string }[]).map((m) => m.text)).toEqual(['I use zsh']);
   });
 
   it('tidy with only a forget, and refuse a merge that is not a list of ids and a text', async () => {
@@ -516,10 +566,9 @@ describe("a Conduit chat's memory requests, in detail", () => {
 
   it('answer an unknown memory request and an unexpected failure with a code', async () => {
     expect(handleMemoryRequest({ type: 'MemoryBogus' }, state as unknown as Parameters<typeof handleMemoryRequest>[1], CHAT, null).payload).toEqual({ code: 'UNKNOWN_REQUEST', message: 'Unknown memory request MemoryBogus' });
-    const created = personal.createEntry.bind(personal);
     personal.createEntry = (() => {
       throw new Error('disk full');
-    }) as typeof created;
+    }) as typeof personal.createEntry;
 
     const failed = await call('MemorySave', { text: 'I use zsh', about: 'you' });
 

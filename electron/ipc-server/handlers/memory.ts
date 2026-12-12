@@ -8,7 +8,8 @@ import { notedApprovals } from '../../services/action-log/action-context.js';
 import { recordedApproval } from '../../services/action-log/action-record.js';
 import { logAudit } from '../../services/audit.js';
 import type { AppState } from '../../services/state.js';
-import type { ChatEvent, ChatProvider } from '../../services/chats/chat-events.js';
+import type { ChatProvider } from '../../services/chats/chat-events.js';
+import { PROVIDER_NAMES } from '../../services/ai/providers/provider-help.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { memoryRefusal } from '../../services/memory/memory-off.js';
 import { appMemoryPorts, type MemoryVaultRegistry } from '../../services/memory/app-memory.js';
@@ -33,8 +34,6 @@ import { vaultFailure } from '../vault-guard.js';
 
 export const MEMORY_REQUEST_TYPES = new Set(['MemorySave', 'MemoryForget', 'MemoryList', 'MemoryTidy']);
 
-const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
-
 /**
  * A memory request needs a chat: its reach, its memory choice and a place for the note. Memory off for
  * the chat refuses it too, in this order: Conduit chat first, then memory on.
@@ -51,7 +50,11 @@ export interface MemoryRequestState extends Pick<AppState, 'teamService' | 'team
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
-const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []);
+function ids(v: unknown, name: string): string[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.some((id) => typeof id !== 'string')) throw new MemoryError('INVALID_ARGUMENT', `${name} is a list of memory ids.`);
+  return v as string[];
+}
 
 function merges(v: unknown): NonNullable<TidyInput['merge']> {
   if (v === undefined) return [];
@@ -90,15 +93,18 @@ function saveOrOffer(state: MemoryRequestState, chat: ChatRef, ports: MemoryPort
 
 const appPorts = (state: MemoryRequestState, reach: VaultReach | null) => appMemoryPorts(state.openVaults, reach, settingsMemoryHome, appMemoryUses(), appTeamMemory());
 
-/** What the card offering a personal vault does in the app: lands held saves in the chat's own reach, and tells the chat of one that fails. */
+/** What the card offering a personal vault does in the app: lands held saves in the chat's own reach under the rules as they are now, and tells the chat of one that fails. */
 export function appMemoryOfferDeps(state: MemoryRequestState): MemoryOfferDeps {
   return {
     offers: appHomeOffers(state.chatHost),
     openVaults: state.openVaults,
     chosenHome: { set: (home) => writeSettings({ ...readSettings(), memory_home: home }) },
     land: (chatId, save: WaitingSave) => {
+      if (!settingsUseMemory() || state.chatHost.isMemoryOff(chatId)) throw new MemoryError(MEMORY_OFF_CODE, MEMORY_OFF_REFUSAL);
+      const reach = chatReaches.of(chatId);
+      if (reach === null) throw new MemoryError('CHAT_CLOSED', 'The chat is closed, so it has no vaults to save in.');
       const agent = PROVIDER_NAMES[state.chatHost.providerOf(chatId)];
-      const { change } = saveMemory(appPorts(state, chatReaches.of(chatId)), save.input, save.editor);
+      const { change } = saveMemory(appPorts(state, reach), save.input, save.editor);
       if (change) noted(state, chatId, change, agent);
     },
     failed: (chatId, _save, error) => {
@@ -122,18 +128,18 @@ export function handleMemoryRequest(
   try {
     switch (request.type) {
       case 'MemorySave': {
-        const input = { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces) };
+        const input = { text: str(p.text) ?? '', about: aboutOf(p.about), vault: str(p.vault), replaces: ids(p.replaces, 'replaces') };
         const { change, ...saved } = saveOrOffer(state, chat, ports, input, editor);
         if (change) noted(state, chat.id, change, agent);
         return successResponse(saved);
       }
       case 'MemoryForget': {
-        const changes = forgetMemories(ports, { ids: ids(p.ids) }, editor);
+        const changes = forgetMemories(ports, { ids: ids(p.ids, 'ids') }, editor);
         for (const change of changes) noted(state, chat.id, change, agent);
         return successResponse({ forgotten: changes.map((c) => ({ id: c.memory_id, vault: c.vault })) });
       }
       case 'MemoryTidy': {
-        const change = tidyMemories(ports, { merge: merges(p.merge), forget: ids(p.forget) }, editor);
+        const change = tidyMemories(ports, { merge: merges(p.merge), forget: ids(p.forget, 'forget') }, editor);
         noted(state, chat.id, change, agent);
         return successResponse({
           merged: change.merged.map((m) => ({ id: m.memory_id, vault: m.vault, absorbed: m.absorbed.map((a) => a.memory_id) })),
