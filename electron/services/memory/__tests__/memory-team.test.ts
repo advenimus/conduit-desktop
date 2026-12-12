@@ -135,6 +135,16 @@ describe('who saved a team memory', () => {
     expect(JSON.stringify(home.vault.getEntryMeta(mine.id).config)).not.toContain('Chris');
   });
 
+  it('keeps the name without spaces around it, and none when the account has only a blank name', () => {
+    const team = makeVault('Acme Ops', 'team');
+    const named = (person: string) => {
+      const ports = portsOf([team], { now: AT }, { team: { [team.id]: 'allowed' }, person });
+      return readMemory(team.vault.getEntryMeta(saveMemory(ports, { text: `Note ${person.length}`, about: 'vault' }, claude).id).config)!.author;
+    };
+    expect(named('  Chris  ')).toEqual({ kind: 'agent', name: 'Claude', person: 'Chris' });
+    expect(named('   ')).toEqual({ kind: 'agent', name: 'Claude' });
+  });
+
   it('shows as "Saved by Chris\'s agent, Dec 12", or "Saved by Chris, Dec 12" for a person', () => {
     expect(savedByLabel({ kind: 'agent', name: 'Claude', person: 'Chris' }, AT)).toBe("Saved by Chris's agent, Dec 12");
     expect(savedByLabel({ kind: 'user', person: 'Chris' }, AT)).toBe('Saved by Chris, Dec 12');
