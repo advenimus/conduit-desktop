@@ -4,7 +4,7 @@
 
 **Blocked by:** 112 (Team memories and the admin switch)
 
-**Status:** ready-for-agent
+**Status:** built on its own branch (`build/mem-114`), tests green; waiting to merge
 
 **Phase:** Memory
 

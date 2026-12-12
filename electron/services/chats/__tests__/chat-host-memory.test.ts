@@ -141,3 +141,17 @@ describe('with "Use memory" off in Settings', () => {
   });
 });
 
+
+describe("a chat's offer to keep memories in a personal vault", () => {
+  it('is read back from the events the chat holds, as the card stands', () => {
+    const { h } = host(() => ONE);
+    const chatId = h.start('claude', {});
+    expect(h.memoryOffer(chatId)).toBeNull();
+
+    h.note(chatId, { type: 'memory_home_offered', id: 'o1' });
+    expect(h.memoryOffer(chatId)).toEqual({ id: 'o1', status: 'open' });
+
+    h.note(chatId, { type: 'memory_home_answered', id: 'o1', answer: 'declined' });
+    expect(h.memoryOffer(chatId)).toEqual({ id: 'o1', status: 'declined' });
+  });
+});

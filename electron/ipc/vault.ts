@@ -18,6 +18,7 @@ import type { LockCause } from './vault-events.js';
 import { registerPersonalUnlockHandlers } from './vault-unlock.js';
 import { registerVaultManageHandlers } from './vault-manage.js';
 import { registerCredentialHandlers } from './credential.js';
+import { defaultSavePath } from './vault-save-default.js';
 
 export { rebuildMutationCallback, wireBackupServices } from './vault-wiring.js';
 
@@ -69,14 +70,13 @@ export function registerVaultHandlers(): void {
     return state.lastVaultFile();
   });
 
-  ipcMain.handle('vault_pick_file', async (_e, args: { mode: 'open' | 'save'; defaultDir?: unknown }) => {
+  ipcMain.handle('vault_pick_file', async (_e, args: { mode: 'open' | 'save'; defaultDir?: unknown; defaultName?: unknown }) => {
     const win = AppState.getInstance().getMainWindow() ?? null;
     if (args.mode === 'save') {
       // "Make my own copy" opens next to the original so the copy syncs like it did.
-      const dir = typeof args.defaultDir === 'string' && path.isAbsolute(args.defaultDir) ? args.defaultDir : null;
       const result = await dialog.showSaveDialog(win!, {
         title: 'Create New Vault',
-        defaultPath: dir === null ? 'my-vault.conduit' : path.join(dir, 'my-vault.conduit'),
+        defaultPath: defaultSavePath(args),
         filters: [{ name: 'Conduit Vault', extensions: ['conduit'] }],
       });
       return result.canceled ? null : result.filePath;

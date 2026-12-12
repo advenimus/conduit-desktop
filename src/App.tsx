@@ -46,6 +46,7 @@ import { firstRunScreensApply } from "./lib/firstRunGate";
 import { OPEN_FEEDBACK_EVENT } from "./components/common/BetaPill";
 import DeviceSetupDialog from "./components/vault/DeviceSetupDialog";
 import CreateTeamVaultDialog from "./components/vault/CreateTeamVaultDialog";
+import { newVaultCreated, newVaultDismissed, startNewVault } from "./lib/newVaultFlow";
 import TeamVaultUnlock from "./components/vault/TeamVaultUnlock";
 import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialog";
 import ApprovalDialog from "./components/ai/ApprovalDialog";
@@ -556,15 +557,8 @@ function App() {
       const filePath = await useVaultStore.getState().pickVaultFile("open");
       if (filePath) await openVaultFile(filePath);
     };
-    const handleNewVault = async () => {
-      const filePath = await useVaultStore.getState().pickVaultFile("save");
-      if (filePath) {
-        // Need password - dispatch event to show unlock dialog in create mode
-        await useVaultStore.getState().openVault(filePath);
-        // This sets vaultExists=false since file doesn't exist yet, triggering "Create" mode
-        document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
-      }
-    };
+    // Opening a file that does not exist yet sets vaultExists=false, which makes the unlock dialog create the vault.
+    const handleNewVault = () => void startNewVault();
     const handleLockVault = () => {
       void lockAllVaultsAsked();
     };
@@ -973,9 +967,11 @@ function App() {
             onSuccess={() => {
               setShowUnlockDialog(false);
               useEntryStore.getState().loadAll();
+              void newVaultCreated();
             }}
             onCancel={() => {
               setShowUnlockDialog(false);
+              newVaultDismissed();
             }}
           />
         )}
