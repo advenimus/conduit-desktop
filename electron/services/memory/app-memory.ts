@@ -8,6 +8,7 @@ import { vaultFileName, vaultNameOf } from '../vault-name.js';
 import { reachesVault, type VaultReach } from '../chats/vault-reach.js';
 import type { MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef } from './memory-store.js';
 import type { HomeVault } from './default-home.js';
+import type { MemoryUses } from './memory-uses.js';
 
 export interface MemoryVaultRegistry {
   list(): readonly OpenVault<unknown>[];
@@ -32,6 +33,7 @@ export function appMemoryPorts(
   openVaults: MemoryVaultRegistry,
   reach: VaultReach | null,
   home: () => HomeVault | null,
+  uses: MemoryUses,
   now: () => string = () => new Date().toISOString(),
 ): MemoryPorts {
   const all = () => openVaults.list().map(refOf);
@@ -40,6 +42,7 @@ export function appMemoryPorts(
     unopened: () => (reach?.kind === 'chosen' ? reach.vaults.filter((v) => !openVaults.list().some((o) => o.id === v.id)) : []),
     home: () => homeAmong(openVaults.list(), home()),
     openVaults: all,
+    uses,
     now,
   };
 }

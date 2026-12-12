@@ -132,4 +132,13 @@ export const KB_AND_SECRET_TOOLS: ToolRegistryEntry[] = [
     parameters: obj({ query: s('Only memories whose text holds these words') }),
     ipcType: 'MemoryList',
   },
+  {
+    name: 'memory_tidy',
+    description: 'Merge repeats and drop stale or wrong memories in one call: one note and one Undo. Merges stay inside one vault. Conduit chats only.',
+    parameters: obj({
+      merge: { type: 'array', items: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } }, text: s('The merged line') }, required: ['ids', 'text'] } },
+      forget: { type: 'array', items: { type: 'string' } },
+    }),
+    ipcType: 'MemoryTidy',
+  },
 ];

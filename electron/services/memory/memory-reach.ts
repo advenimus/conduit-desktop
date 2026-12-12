@@ -7,6 +7,7 @@ import type { SecretVault } from '../secrets/embedded-secrets.js';
 import { ADD_TO_REACH, chooseVault, listedVaults, OUT_OF_REACH_CODE, type VaultOption } from '../../ipc-server/vault-choice.js';
 import type { MemoryAbout, MemoryEditor } from './memory-model.js';
 import type { MemoryCipher } from './memory-seal.js';
+import type { MemoryUses } from './memory-uses.js';
 
 export type MemoryVault = SecretVault & MemoryCipher & { isUnlocked(): boolean };
 
@@ -37,6 +38,8 @@ export interface MemoryPorts {
   home(): MemoryHome;
   /** Every open vault, in reach or not: a memory may hold none of their saved secrets. */
   openVaults(): readonly MemoryVaultRef[];
+  /** How often each memory was used on this computer. */
+  uses: MemoryUses;
   now(): string;
 }
 

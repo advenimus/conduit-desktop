@@ -24,6 +24,7 @@ class SendingChat implements ProviderChat {
 const ONE: BlockMemories = {
   vaults: [{ vault: { id: 'lin-1', name: 'Personal "home"' }, memories: [{ id: 'm1', text: 'I like short answers', about: 'you' }] }],
   count: 1,
+  leftOut: 0,
   locked: 0,
   unreadable: 0,
 };
@@ -71,6 +72,17 @@ describe("a chat's memories", () => {
     expect(shown).toEqual([{ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0 }, { type: 'user_message', id: 'msg-1', text: 'hi' }]);
   });
 
+  it('tell the agent and the user how many the cap left out, and nothing when none were', async () => {
+    const { h, made, events } = host(() => ({ ...ONE, leftOut: 4 }));
+    await h.send(h.start('claude'), 'hi');
+    expect(made[0].sent[0]).toContain('\n4 more memories were left out; memory_list finds them.\n\nhi');
+    expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0, leftOut: 4 });
+
+    const none = host(() => ONE);
+    await none.h.send(none.h.start('claude'), 'hi');
+    expect(none.made[0].sent[0]).not.toMatch(/left out/);
+  });
+
   it('are loaded once: later messages, and a resumed chat, carry no block', async () => {
     const loads: string[] = [];
     const { h, made } = host((chatId) => (loads.push(chatId), ONE));
@@ -102,7 +114,7 @@ describe("a chat's memories", () => {
   });
 
   it('add nothing when there are none', async () => {
-    const { h, made, events } = host(() => ({ vaults: [], count: 0, locked: 0, unreadable: 0 }));
+    const { h, made, events } = host(() => ({ vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0 }));
     await h.send(h.start('claude'), 'hi');
     expect(made[0].sent[0]).toBe('hi');
     expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);

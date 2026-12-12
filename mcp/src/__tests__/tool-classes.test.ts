@@ -6,7 +6,7 @@ describe('tool classes', () => {
   it('gives every registered tool exactly one class and names nothing else', () => {
     const registered = [...buildToolRegistry().keys()].sort();
     expect(Object.keys(TOOL_CLASSES).sort()).toEqual(registered);
-    expect(registered).toHaveLength(82);
+    expect(registered).toHaveLength(83);
   });
 
   it('lets only always-ask tools say they need the user\'s approval', () => {
@@ -21,9 +21,9 @@ describe('tool classes', () => {
     expect(() => buildToolRegistry(withoutOne)).toThrow('kb_log has no tool class');
   });
 
-  it('matches the approval rules: 34 Look, 43 Act, 5 Always-ask', () => {
+  it('matches the approval rules: 35 Look, 43 Act, 5 Always-ask', () => {
     const names = (c: string) => Object.keys(TOOL_CLASSES).filter((n) => TOOL_CLASSES[n] === c).sort();
-    expect(names('look')).toHaveLength(34);
+    expect(names('look')).toHaveLength(35);
     expect(names('act')).toHaveLength(43);
     expect(names('always-ask')).toEqual(['credential_delete', 'scheduled_chat_create', 'scheduled_chat_delete', 'scheduled_chat_update', 'secret_reveal']);
   });

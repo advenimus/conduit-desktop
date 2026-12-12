@@ -315,3 +315,60 @@ export async function homeCard(ctx) {
   ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
   ctx.step('the next chat loaded no memory');
 }
+
+/** A memory of exactly 299 characters, so that 14 of them are over the 4,000-character load cap and 13 are not. */
+const longMemory = (n) => `Note ${String(n).padStart(2, '0')}: `.padEnd(299, 'y');
+
+/**
+ * A vault holds 14 memories of 299 characters: a new chat loads 13 and shows a line for the one left
+ * out, and memory_list marks it. The agent merges two memories with memory_tidy, which shows one
+ * "Memories tidied" note with one Undo; the next chat loads every memory. Undo brings both back, and
+ * the next chat leaves one out again.
+ */
+export async function loadCapAndTidy(ctx) {
+  const { standIns, device } = await setUp(ctx, 'mem7', 6, 'verify-memory-password-7');
+  const saved = [];
+  // An agent may save five memories in a burst, so three chats take turns.
+  for (const [chat, from, to] of [[0, 0, 5], [1, 5, 10], [2, 10, 14]]) {
+    await newChat(ctx, device, 'Remember these.', { first: chat === 0 });
+    const saver = await chatAgent(ctx, device, standIns);
+    for (let n = from; n < to; n++) saved.push(await saver.callTool('memory_save', { text: longMemory(n), about: 'you' }));
+  }
+  ctx.checkEqual(saved.map((m) => m.status), Array(14).fill('saved'), 'the agent saved 14 memories of 299 characters');
+  ctx.step('a vault holds 14 memories, 4,186 characters in all');
+
+  const capped = await newChat(ctx, device, 'Hi.');
+  ctx.checkEqual(await firstLoad(ctx, device, capped), { type: 'memories_loaded', count: 13, locked: 0, unreadable: 0, leftOut: 1 }, 'the chat loaded 13 memories and left one out');
+  const line = (await memoryView(device)).loaded ?? '';
+  ctx.check(line.includes('13 memories loaded') && line.includes("1 more memory wasn't loaded."), `the chat shows how many were left out: ${line}`);
+  await ctx.shot(device, 'memory-left-out-line');
+  const agent = await chatAgent(ctx, device, standIns);
+  const listed = await agent.callTool('memory_list', {});
+  ctx.checkEqual([listed.memories.length, listed.memories.filter((m) => !m.loaded).length, listed.memories.filter((m) => m.stale).length], [14, 1, 0], 'memory_list lists 14 memories, marks one as left out and none as stale');
+  ctx.step('a chat over the cap loaded 13 memories and said one was left out; memory_list marks it');
+
+  const tidied = await agent.callTool('memory_tidy', { merge: [{ ids: [saved[0].id, saved[1].id], text: 'Notes 00 and 01' }] });
+  ctx.checkEqual([tidied.merged.map((m) => [m.id, m.absorbed]), tidied.dropped], [[[saved[0].id, [saved[1].id]]], []], 'the tidy merged the second memory into the first');
+  await ctx.ui.waitFor(async () => (await memoryView(device)).notes.some((n) => n.action === 'tidied'), { label: 'the Memories tidied note' });
+  const notes = (await memoryView(device)).notes.filter((n) => n.action === 'tidied');
+  ctx.checkEqual(notes.length, 1, 'the chat shows one note for the whole tidy');
+  for (const part of ['Memories tidied', 'Notes 00 and 01', longMemory(1)]) ctx.check(notes[0].text.includes(part), `the note shows "${part.slice(0, 20)}": ${notes[0].text.slice(0, 120)}`);
+  ctx.check(notes[0].undo, 'the note offers one Undo');
+  await ctx.shot(device, 'memory-tidied-note');
+  ctx.step('the agent tidied; the chat shows one "Memories tidied" note with Undo');
+
+  const tidy = await newChat(ctx, device, 'Hi after the tidy.');
+  ctx.checkEqual(await firstLoad(ctx, device, tidy), { type: 'memories_loaded', count: 13, locked: 0, unreadable: 0 }, 'after the tidy a new chat loads all 13 memories and leaves none out');
+  ctx.check(!((await memoryView(device)).loaded ?? '').includes("wasn't loaded"), 'and shows no left-out line');
+  ctx.step('after the tidy the next chat loaded every memory');
+
+  const tidiedNote = (await savedEvents(ctx, device, capped)).find((e) => e.type === 'memory_changed' && e.change.action === 'tidied');
+  ctx.check(Boolean(tidiedNote), 'the tidy note is saved in the chat');
+  await ctx.ui.invoke(device, 'memory_undo', { chatId: capped, noteId: tidiedNote.id });
+  const back = await newChat(ctx, device, 'Hi after Undo.');
+  ctx.checkEqual(await firstLoad(ctx, device, back), { type: 'memories_loaded', count: 13, locked: 0, unreadable: 0, leftOut: 1 }, 'after Undo the next chat is over the cap again');
+  const restored = await (await chatAgent(ctx, device, standIns)).callTool('memory_list', {});
+  ctx.checkEqual(restored.memories.map((m) => m.text).sort(), saved.map((_, n) => longMemory(n)).sort(), 'one Undo brought back every merged memory');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
+  ctx.step('one Undo brought both memories back; the next chat left one out again');
+}

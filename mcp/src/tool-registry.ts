@@ -91,6 +91,7 @@ import {
   memorySaveDefinition, memorySave,
   memoryForgetDefinition, memoryForget,
   memoryListDefinition, memoryList,
+  memoryTidyDefinition, memoryTidy,
 } from './tools/memory.js';
 
 // Connection tools
@@ -229,6 +230,7 @@ export function buildToolRegistry(classes: Readonly<Record<string, ToolClass>> =
   add(memorySaveDefinition(), memorySave as ToolHandler);
   add(memoryForgetDefinition(), memoryForget as ToolHandler);
   add(memoryListDefinition(), memoryList as ToolHandler);
+  add(memoryTidyDefinition(), memoryTidy as ToolHandler);
 
   // Connections
   add(connectionListDefinition(), connectionList as ToolHandler);
