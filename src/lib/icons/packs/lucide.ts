@@ -71,6 +71,8 @@ import {
   Network,
   NotepadText,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Pin,
   Archive,
@@ -276,6 +278,8 @@ export const mapping: IconMapping = {
   menu: wrapLucide(Menu),
   splitHorizontal: wrapLucide(Columns2),
   splitVertical: wrapLucide(Rows2),
+  sidebarShow: wrapLucide(PanelLeftOpen),
+  sidebarHide: wrapLucide(PanelLeftClose),
   ellipsis: wrapLucide(Ellipsis),
   circleFilled: createStateDotIcon("Lucide"),
 

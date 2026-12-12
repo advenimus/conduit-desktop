@@ -154,6 +154,8 @@ export const SEMANTIC_ICON_NAMES = [
   "menu",
   "splitHorizontal",
   "splitVertical",
+  "sidebarShow",
+  "sidebarHide",
   "ellipsis",
   "circleFilled",
 

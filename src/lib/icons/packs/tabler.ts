@@ -56,6 +56,8 @@ import {
   IconKeyboard,
   IconLayoutColumns,
   IconLayoutRows,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconLink,
   IconList,
   IconListNumbers,
@@ -293,6 +295,8 @@ export const mapping: IconMapping = {
   menu: wrap(IconMenu2),
   splitHorizontal: wrap(IconLayoutColumns),
   splitVertical: wrap(IconLayoutRows),
+  sidebarShow: wrap(IconLayoutSidebarLeftExpand),
+  sidebarHide: wrap(IconLayoutSidebarLeftCollapse),
   ellipsis: wrap(IconDots),
   circleFilled: createStateDotIcon("Tabler"),
 

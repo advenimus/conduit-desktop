@@ -39,7 +39,7 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
       <PaneHeader leadsWindow>
         <BetaPill className="mx-1" />
         <div className="flex-1" />
-        <IconButton icon="chevronLeft" label="Hide chats and vaults" onClick={hideRail} />
+        <IconButton icon="sidebarHide" label="Hide chats and vaults" onClick={hideRail} />
       </PaneHeader>
       <div className="shrink-0 px-3 py-2">
         <SegmentedControl
@@ -50,7 +50,7 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
           className="flex w-full [&>button]:flex-1 [&>button]:justify-center"
         />
       </div>
-      <div hidden={railView !== "chats"} className="flex min-h-0 flex-1 flex-col">
+      <div hidden={railView !== "chats"} className="flex min-h-0 flex-1 flex-col [--row-surface:var(--c-sidebar)]">
         <ChatList />
       </div>
       <div hidden={railView !== "vaults"} data-cv-shell-slot="" className="flex min-h-0 flex-1 flex-col">

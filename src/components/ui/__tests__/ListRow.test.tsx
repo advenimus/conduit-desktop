@@ -43,7 +43,7 @@ describe("ListRow", () => {
     expect(wrapper.className.split(" ")).not.toContain("pr-1");
     expect(wrapper.className.split(" ")).toContain("relative");
     const slot = screen.getByRole("button", { name: "Copy password" }).parentElement as HTMLElement;
-    expect(slot.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "right-0", "bg-well", "opacity-0"]));
+    expect(slot.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "right-0", "bg-(--row-surface,var(--c-well))", "opacity-0"]));
     const meta = screen.getByText("5m ago");
     expect(meta.className).toMatch(/group-hover\/row:opacity-0/);
     expect(meta.className).toMatch(/group-focus-within\/row:opacity-0/);

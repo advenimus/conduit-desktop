@@ -60,7 +60,7 @@ describe("ensurePinnedTabs", () => {
     ensurePinnedTabs();
 
     expect(sessionIds()).toContain(HOME_SESSION_ID);
-    expect(findLeaf(useLayoutStore.getState().root, left.id)?.sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, "s-shell"]);
+    expect(findLeaf(useLayoutStore.getState().root, left.id)?.sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID, "s-shell"]);
     expect(findLeaf(useLayoutStore.getState().root, right.id)?.sessionIds).toEqual([]);
     expect(useSessionStore.getState().sessions.find((s) => s.id === HOME_SESSION_ID)).toEqual({
       id: HOME_SESSION_ID,
@@ -94,6 +94,18 @@ describe("ensurePinnedTabs", () => {
     expect(useSessionStore.getState().activeSessionId).toBe(CHAT_SESSION_ID);
   });
 
+  it("puts a missing chat right after Home, not behind the session tabs", () => {
+    ensurePinnedTabs();
+    useSessionStore.getState().addSession(SHELL);
+    useSessionStore.getState().clearAll();
+    useSessionStore.getState().addSession({ id: HOME_SESSION_ID, type: "dashboard", title: "Home", status: "connected" });
+    useSessionStore.getState().addSession(SHELL);
+
+    ensurePinnedTabs();
+
+    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID, "s-shell"]);
+  });
+
   it("adds no Home while every open vault is locked", () => {
     useVaultStore.setState({ openVaults: [openVaultView("L1", false)] });
     ensurePinnedTabs();
@@ -105,7 +117,7 @@ describe("openHome", () => {
   it("creates Home when it is missing and makes it the active tab", () => {
     useSessionStore.getState().addSession(SHELL);
     openHome();
-    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID, "s-shell"]);
+    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID, "s-shell"]);
     expect(firstPane().activeSessionId).toBe(HOME_SESSION_ID);
     expect(useSessionStore.getState().activeSessionId).toBe(HOME_SESSION_ID);
   });
@@ -154,7 +166,7 @@ describe("installPinnedTabGuard", () => {
     setUnlocked(true);
     await flush();
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID]);
     expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
   });
 
@@ -169,7 +181,7 @@ describe("installPinnedTabGuard", () => {
     await flush();
 
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID]);
     expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
   });
 
@@ -197,7 +209,7 @@ describe("installPinnedTabGuard", () => {
     await flush();
 
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID]);
   });
 
   it("keeps the tabs during openVault, since choosing another file closes no open vault, and adds no second Home", async () => {
@@ -220,7 +232,7 @@ describe("installPinnedTabGuard", () => {
     await useVaultStore.getState().createVault("/vaults/new.conduit", "pw");
     await flush();
     expect(sessionIds()).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
-    expect(firstPane().sessionIds).toEqual([CHAT_SESSION_ID, HOME_SESSION_ID]);
+    expect(firstPane().sessionIds).toEqual([HOME_SESSION_ID, CHAT_SESSION_ID]);
 
     useSessionStore.getState().addSession(SHELL);
     await useVaultStore.getState().createVault("/vaults/second.conduit", "pw");

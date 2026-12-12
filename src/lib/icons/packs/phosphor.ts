@@ -111,6 +111,7 @@ import {
   List,
   SquareSplitHorizontal,
   SquareSplitVertical,
+  SidebarSimple,
   CursorText,
 } from "@phosphor-icons/react";
 
@@ -288,6 +289,8 @@ export const mapping: IconMapping = {
   menu: wrap(List),
   splitHorizontal: wrap(SquareSplitHorizontal),
   splitVertical: wrap(SquareSplitVertical),
+  sidebarShow: wrap(SidebarSimple),
+  sidebarHide: wrap(SidebarSimple, "fill"),
   ellipsis: wrap(DotsThree),
   circleFilled: createStateDotIcon("Phosphor"),
 

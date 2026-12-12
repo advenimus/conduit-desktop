@@ -22,7 +22,8 @@ export interface ListRowProps extends Omit<HTMLAttributes<HTMLElement>, "onClick
   /**
    * The trailing actions cover the meta instead of taking their own column: the meta fades out on
    * hover or focus-within, so the row keeps the width and right edge of rows without actions. The
-   * actions sit on the Card surface (`bg-well`) so they hide the text under them.
+   * actions sit on the surface the row is on (`--row-surface`, the Card surface unless an ancestor sets
+   * it) in the row's own state color, and the label fades into them across their left padding.
    */
   trailingOverlay?: boolean;
   /** A second line; the row becomes 40px. */
@@ -63,7 +64,18 @@ export function RowLeading({ leading }: { leading?: RowLeadingContent }) {
 
 const REVEAL = "opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100";
 const OVERLAY =
-  "absolute inset-y-0 right-0 rounded-r bg-well pl-1 pr-1.5 group-hover/row:bg-[image:linear-gradient(var(--c-hover),var(--c-hover))]";
+  "absolute inset-y-0 right-0 rounded-r bg-(--row-surface,var(--c-well)) pl-8 pr-1.5 [mask-image:linear-gradient(to_right,transparent,black_1.75rem)]";
+const OVERLAY_STATE = {
+  hover: "group-hover/row:bg-[image:linear-gradient(var(--c-hover),var(--c-hover))] group-focus-within/row:bg-[image:linear-gradient(var(--c-hover),var(--c-hover))]",
+  selected: "bg-[image:linear-gradient(var(--c-selected),var(--c-selected))]",
+  inactive: "bg-[image:linear-gradient(var(--c-selected-inactive),var(--c-selected-inactive))]",
+} as const;
+type OverlayState = keyof typeof OVERLAY_STATE;
+
+function overlayState(selected: boolean, inactive: boolean): OverlayState {
+  if (!selected) return "hover";
+  return inactive ? "inactive" : "selected";
+}
 
 export function RowMeta({ children, fades = false }: { children: ReactNode; fades?: boolean }) {
   return (
@@ -78,8 +90,8 @@ export function RowMeta({ children, fades = false }: { children: ReactNode; fade
   );
 }
 
-export function RowTrailing({ children, overlay = false }: { children: ReactNode; overlay?: boolean }) {
-  return <span className={cx("flex shrink-0 items-center gap-0.5", REVEAL, overlay && OVERLAY)}>{children}</span>;
+export function RowTrailing({ children, overlay = false, state = "hover" }: { children: ReactNode; overlay?: boolean; state?: OverlayState }) {
+  return <span className={cx("flex shrink-0 items-center gap-0.5", REVEAL, overlay && OVERLAY, overlay && OVERLAY_STATE[state])}>{children}</span>;
 }
 
 /**
@@ -128,7 +140,7 @@ export function ListRow({
     return (
       <div ref={ref as Ref<HTMLDivElement>} role={role} {...selection} className={cx("group/row", overlay && "relative", rowBox, state, className)} {...rest}>
         {content}
-        {trailing && <RowTrailing overlay={overlay}>{trailing}</RowTrailing>}
+        {trailing && <RowTrailing overlay={overlay} state={overlayState(selected, inactive)}>{trailing}</RowTrailing>}
       </div>
     );
   }
@@ -155,7 +167,7 @@ export function ListRow({
       <button ref={ref as Ref<HTMLButtonElement>} type="button" disabled={disabled} onClick={onClick} className={cx(rowBox, "flex-1", className)} {...rest}>
         {content}
       </button>
-      <RowTrailing overlay={overlay}>{trailing}</RowTrailing>
+      <RowTrailing overlay={overlay} state={overlayState(selected, inactive)}>{trailing}</RowTrailing>
     </div>
   );
 }

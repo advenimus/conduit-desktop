@@ -154,6 +154,8 @@ export const QuoteIcon = createThemedIcon("quote");
 export const MenuIcon = createThemedIcon("menu");
 export const SplitHorizontalIcon = createThemedIcon("splitHorizontal");
 export const SplitVerticalIcon = createThemedIcon("splitVertical");
+export const SidebarShowIcon = createThemedIcon("sidebarShow");
+export const SidebarHideIcon = createThemedIcon("sidebarHide");
 export const EllipsisIcon = createThemedIcon("ellipsis");
 export const CircleFilledIcon = createThemedIcon("circleFilled");
 

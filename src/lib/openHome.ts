@@ -13,7 +13,7 @@ function pinnedTabsNow(): readonly Session[] {
 }
 
 /**
- * Puts the pinned tabs (the chat, then Home while a vault is open) first in the first pane when one
+ * Puts the pinned tabs (Home while a vault is open, then the chat) first in the first pane when one
  * is missing. Only a new Chat tab comes to front, so the app opens on Chat and a first unlock leaves
  * the user where they were. A missing sessions list (the layout store and the recorder read it as
  * empty) cannot take a tab, so the check waits for the next change.
@@ -30,8 +30,9 @@ export function ensurePinnedTabs(): void {
   for (const tab of missing) {
     useSessionStore.getState().addSession({ ...tab }, { activate: tab.id === CHAT_SESSION_ID });
     const pane = getAllLeaves(useLayoutStore.getState().root).find((leaf) => leaf.id === firstPane.id);
-    const index = pane?.sessionIds.indexOf(tab.id) ?? -1;
-    const at = PINNED_TAB_IDS.indexOf(tab.id);
+    const ids = pane?.sessionIds ?? [];
+    const index = ids.indexOf(tab.id);
+    const at = PINNED_TAB_IDS.filter((id) => ids.includes(id)).indexOf(tab.id);
     if (index > at) useLayoutStore.getState().reorderSessionInPane(firstPane.id, index, at);
   }
 }

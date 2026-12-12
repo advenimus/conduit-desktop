@@ -38,23 +38,23 @@ beforeEach(() => {
 });
 
 describe("the chat tab", () => {
-  it("is first, before Home and every session tab", () => {
+  it("comes right after Home, before every session tab", () => {
     useSessionStore.getState().addSession(SHELL);
     ensurePinnedTabs();
     useSessionStore.getState().addSession(RDP);
 
-    expect(paneIds(firstPane().id)).toEqual([C, H, "s-shell", "s-rdp"]);
+    expect(paneIds(firstPane().id)).toEqual([H, C, "s-shell", "s-rdp"]);
     expect(useSessionStore.getState().sessions.find((s) => s.id === C)).toMatchObject({ type: "chat", title: "Chat" });
   });
 
   it("is added once, with Home, whenever a vault is unlocked", async () => {
     const stop = installPinnedTabGuard();
     await flush();
-    expect(paneIds(firstPane().id)).toEqual([C, H]);
+    expect(paneIds(firstPane().id)).toEqual([H, C]);
     useSessionStore.getState().clearAll();
     useLayoutStore.getState().resetLayout();
     await flush();
-    expect(paneIds(firstPane().id)).toEqual([C, H]);
+    expect(paneIds(firstPane().id)).toEqual([H, C]);
     stop();
   });
 
@@ -65,7 +65,7 @@ describe("the chat tab", () => {
     expect(paneIds(firstPane().id)).toEqual([C]);
   });
 
-  it("cannot be closed, removed, renamed away or moved out of first place", async () => {
+  it("cannot be closed, removed, renamed away or moved out of its place", async () => {
     ensurePinnedTabs();
     useSessionStore.getState().addSession(SHELL);
     await useSessionStore.getState().closeSession(C);
@@ -74,13 +74,13 @@ describe("the chat tab", () => {
     useLayoutStore.getState().reorderSessionInPane(firstPane().id, 0, 2);
     useLayoutStore.getState().reorderSessionInPane(firstPane().id, 2, 0);
 
-    expect(paneIds(firstPane().id)).toEqual([C, H, "s-shell"]);
+    expect(paneIds(firstPane().id)).toEqual([H, C, "s-shell"]);
     expect(useSessionStore.getState().sessions.map((s) => s.id)).toContain(C);
   });
 
   it("stays in the first pane: it does not move or split into another pane", () => {
     useLayoutStore.setState({
-      root: { type: "branch", id: "br", direction: "horizontal", sizes: [50, 50], children: [leaf("pane-a", [C, H, "a"]), leaf("pane-b", ["b"])] },
+      root: { type: "branch", id: "br", direction: "horizontal", sizes: [50, 50], children: [leaf("pane-a", [H, C, "a"]), leaf("pane-b", ["b"])] },
       focusedPaneId: "pane-a",
     });
     const before = useLayoutStore.getState().root;
@@ -101,7 +101,7 @@ describe("a chat beside a full session tab", () => {
     useLayoutStore.getState().splitPane(left, "horizontal", "s-rdp");
 
     const [chatPane, sessionPane] = getAllLeaves(useLayoutStore.getState().root);
-    expect(chatPane).toMatchObject({ id: left, sessionIds: [C, H], activeSessionId: C });
+    expect(chatPane).toMatchObject({ id: left, sessionIds: [H, C], activeSessionId: C });
     expect(sessionPane).toMatchObject({ sessionIds: ["s-rdp"], activeSessionId: "s-rdp" });
   });
 });

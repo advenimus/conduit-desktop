@@ -41,7 +41,7 @@ describe("openBesideChat", () => {
     openBesideChat(DC);
 
     const [left, right] = getAllLeaves(layout().root);
-    expect(left).toMatchObject({ id: chatPane, sessionIds: [C, HOME_SESSION_ID], activeSessionId: C });
+    expect(left).toMatchObject({ id: chatPane, sessionIds: [HOME_SESSION_ID, C], activeSessionId: C });
     expect(right).toMatchObject({ sessionIds: ["s-rdp"], activeSessionId: "s-rdp" });
     expect(layout().focusedPaneId).toBe(right.id);
   });
