@@ -4,7 +4,8 @@
   "notes": [
     "Spec Part 3, M4.1. fn 'hidden': the hide rule of new apps (KB contract 1.3 plus the memory key).",
     "fn 'hiddenByShippedRule': the shipped rule (kb or embedded holds an object). A memory record always carries embedded {}, so apps that predate memory hide it too.",
-    "fn 'reads': how a memory document is read: never as a knowledge article or an embedded secret."
+    "fn 'reads': how a memory document is read: never as a knowledge article or an embedded secret.",
+    "A case marked newRuleOnly holds only under the new rule (the memory key hides); an app that still runs the shipped rule skips it and runs the rest."
   ],
   "cases": [
     {
@@ -59,7 +60,8 @@
           "reviewed_at": "2026-12-12T10:00:00.000Z"
         }
       },
-      "expect": true
+      "expect": true,
+      "newRuleOnly": true
     },
     {
       "name": "a memory record as JSON text is hidden",
