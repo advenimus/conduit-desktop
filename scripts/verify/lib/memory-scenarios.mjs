@@ -13,7 +13,7 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const MODE = `${CHAT} select[aria-label="Approval mode"]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
-const MEMORY_TEXT = 'I like short answers';
+export const MEMORY_TEXT = 'I like short answers';
 const SYNC_PASSWORD = 'verify-memory-password-3';
 
 /** One single-turn recording per chat a scenario starts: each new chat is a new Claude process. */
@@ -32,13 +32,19 @@ async function sendAndWait(ctx, device, text) {
   }, { chat: CHAT, n: before }), { label: `the turn of "${text}"` });
 }
 
-/** A new chat in Full auto (memory tools are Look, which asks in Ask mode), with its first message sent. */
-export async function newChat(ctx, device, text, { first = false } = {}) {
+const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' };
+
+/** A new chat in Full auto (memory tools are Look, which asks in Ask mode), with its first message sent. A chat opens on the provider used last; `provider` picks one. */
+export async function newChat(ctx, device, text, { first = false, provider = null } = {}) {
   if (first) {
     await ctx.ui.clickSelector(device, CHAT_TAB);
   } else {
     await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
-    await ctx.ui.waitForText(device, 'Chat with Claude');
+    if (provider === null) await ctx.ui.waitForText(device, 'Chat with Claude');
+  }
+  if (provider !== null) {
+    await ctx.ui.clickText(device, PROVIDER_NAMES[provider], { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+    await ctx.ui.waitForText(device, `Chat with ${PROVIDER_NAMES[provider]}`);
   }
   await selectOption(device, MODE, 'full_auto');
   await sendAndWait(ctx, device, text);
@@ -47,9 +53,9 @@ export async function newChat(ctx, device, text, { first = false } = {}) {
 }
 
 /** The newest chat's own agent: an MCP client on the tool server the app gave its stand-in. */
-export function chatAgent(ctx, device, standIns) {
-  const init = standIns.claude.state().log.filter((l) => l.kind === 'init').at(-1);
-  const server = init?.mcpServersWithEnv?.conduit;
+export function chatAgent(ctx, device, standIns, provider = 'claude') {
+  const entries = standIns[provider].state().log.filter((l) => (provider === 'claude' ? l.kind === 'init' : l.method === 'thread/start') && l.mcpServersWithEnv);
+  const server = Object.values(entries.at(-1)?.mcpServersWithEnv ?? {}).find((s) => s?.env?.CONDUIT_AGENT_TOKEN);
   ctx.check(Boolean(server?.env?.CONDUIT_AGENT_TOKEN), "the stand-in kept the chat's own tool server config with its session token");
   return connectChatServer(device, server);
 }
@@ -69,11 +75,11 @@ export function memoryView(device) {
   }, CHAT);
 }
 
-async function savedEvents(ctx, device, chatId) {
+export async function savedEvents(ctx, device, chatId) {
   return (await ctx.ui.invoke(device, 'chat_saved_read', { chatId })).chat?.events ?? [];
 }
 
-async function firstLoad(ctx, device, chatId) {
+export async function firstLoad(ctx, device, chatId) {
   return (await savedEvents(ctx, device, chatId)).find((e) => e.type === 'memories_loaded') ?? null;
 }
 
@@ -85,8 +91,8 @@ function entryNames(ctx, device) {
   return ctx.ui.invoke(device, 'entry_list', {}).then((entries) => entries.map((e) => e.name));
 }
 
-async function setUp(ctx, id, chats, password) {
-  const standIns = ctx.providerStandIns({ claude: chatRecordings(chats), claudeExposeMcpConfig: true });
+export async function setUp(ctx, id, chats, password, codex = null) {
+  const standIns = ctx.providerStandIns({ claude: chatRecordings(chats), claudeExposeMcpConfig: true, ...(codex ? { codex, codexExposeMcpConfig: true } : {}) });
   const device = await ctx.launchDevice(id, { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
   await ctx.flows.createVault(device, vaultAt(ctx, id), password);

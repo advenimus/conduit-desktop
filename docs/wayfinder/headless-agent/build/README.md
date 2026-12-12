@@ -183,7 +183,7 @@ Every ticket from 001 to 105 is built and merged on the private integration bran
 | [105](issues/105-saved-secrets-are-write-only-in-the-window.md) | Saved secrets are write-only in the window | 4 | AFK | done (built and tested) | 103 |
 | [094a](issues/094a-always-ask-answers-are-signed-by-a-face-id-key.md) | Always-ask answers from the phone are signed by a Face ID key | Phone | AFK | done; owner or hardware step left: Face ID key check on a real iPhone | 090, 093, 094 |
 | [106](issues/106-save-and-load-a-memory-in-one-vault.md) | Save and load a memory in one vault | Memory | AFK | built on its own branch (`build/mem-106`) | None |
-| [107](issues/107-codex-and-scheduled-chats-use-memory.md) | Codex and scheduled chats use memory | Memory | AFK | ready-for-agent | 106 |
+| [107](issues/107-codex-and-scheduled-chats-use-memory.md) | Codex and scheduled chats use memory | Memory | AFK | built on its own branch (`build/mem-107`) | 106 |
 | [108](issues/108-memory-across-several-vaults.md) | Memory across several vaults | Memory | AFK | ready-for-agent | 106 |
 | [109](issues/109-memory-load-cap-and-tidy-up.md) | Memory load cap and tidy-up | Memory | AFK | ready-for-agent | 108 |
 | [110](issues/110-settings-memory-page.md) | Settings, Memory page | Memory | AFK | ready-for-agent | 108 |

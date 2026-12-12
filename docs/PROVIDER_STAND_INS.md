@@ -85,6 +85,9 @@ MCP server config, session token included, as `mcpServersWithEnv` in its init en
 folder only), and `connectChatServer` (`scripts/verify/lib/mcp.mjs`) starts that server. The token
 works only while the chat's provider process is alive, so make the calls between turns of a
 multi-turn recording (`chat-own-sessions-scenario.mjs` does this after the first `fork-rewind` reply).
+The Codex stand-in does the same with `codexExposeMcpConfig` (`exposeMcpConfig` on `createCodexStandIn`):
+each `thread/*` entry of its log also holds `mcpServersWithEnv`, the servers the host asked Codex to run,
+environment values included.
 
 ## In a terminal pane
 
@@ -182,6 +185,7 @@ real provider.
 | `account-read-signed-out`, `account-read-chatgpt`, `account-read-api-key` | Constructed from `signed-out`: the install check's `initialize` and `account/read` alone, answered with no login, with a ChatGPT login and with an API key login |
 | `signed-out-at-start`, `settings-refused-signed-in` | Constructed from `signed-out`: `thread/start` answered with settings other than Conduit's, then an `account/read` with no login or with a ChatGPT login. No turn is started |
 | `codex-chat-modes` | Constructed from `approval-ask-every-time`: eight turns on one thread, each calling one real Conduit tool (`entry_info`, `entry_update_notes`, `credential_delete`) on made-up asset ids through Conduit's server `conduit_app`, each tool set to ask; seven calls accepted, the always-ask delete declined; the same calls as the Claude `chat-modes` recording |
+| `codex-memory` | Constructed from `codex-chat-modes`: five turns on one thread, each calling one Conduit memory tool (`memory_save`, `memory_forget`, `memory_list`, `memory_save`, `memory_forget`) through Conduit's server `conduit_app`, each tool set to ask; every call accepted. The tools, arguments and results are swapped into its first five turns; the app-server messages around them are the recording's |
 | `process-dies-mid-approval-conduit` | Constructed from `process-dies-mid-approval-part1`: the same run on Conduit's server name and the tool `entry_update_notes` |
 | `other-requests-declined` | Constructed from `file-change-declined`: before the file change asks, Codex asks to run a command, for more file access and for user input; the first two are declined granting nothing, the third gets an error. The added request fields follow the 0.173 app-server protocol source |
 

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 181 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 183 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -64,6 +64,8 @@ not fail the run (unless `--strict`).
 - `forget-and-undo`: the agent forgets a memory with a "Memory forgotten" note; Undo brings it back for the next chat.
 - `password-change`: a memory saved before a master password change of its synced vault still loads after it.
 - `second-device`: a memory saved on one Pro device reaches the second through sync; a chat there loads it and none of its lists shows it.
+- `codex-chat`: a Codex chat loads a memory a Claude chat saved, ahead of everything else in its first message; its own agent saves one with a note and Undo; a later Claude chat loads both.
+- `scheduled-run`: a scheduled run loads the memories there are when it starts, and a memory its agent saves shows as a note in the run's chat.
 
 **pairing** (phones paired to a host, through the real relay service; `npm run verify:pairing`, about a minute)
 - `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through the relay with one user's session, and never to another user.
@@ -178,7 +180,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-About 38 minutes for all 181 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
+About 38 minutes for all 183 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
 waits: the 30 s missing-file debounce, the idle lock's 30 s check, the 30 s heartbeat and 60 s
