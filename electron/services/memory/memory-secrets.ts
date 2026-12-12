@@ -10,6 +10,7 @@ import { planConversion, type PlannedSecret } from '../secrets/secret-convert-pl
 import { parseRefs } from '../secrets/secret-refs.js';
 import { SecretScrubber, type ScrubVault } from '../secrets/secret-scrubber.js';
 import { maskSecrets } from '../secrets/inline-secrets.js';
+import { isEntryNotFound } from '../vault/vault.js';
 
 export const PLAIN_SECRET_MESSAGE =
   'This memory holds a saved password in plain text. Never put a secret in a memory: make it a vault secret with secret_create and save only its {{secret:<id>}} ref, or write it as !!value!! so Conduit turns it into one.';
@@ -36,8 +37,9 @@ function inVault(vault: RefVault, id: string): boolean {
   try {
     vault.getEntryMeta(id);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    if (isEntryNotFound(err)) return false;
+    throw err;
   }
 }
 

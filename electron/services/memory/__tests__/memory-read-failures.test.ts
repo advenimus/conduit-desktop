@@ -124,3 +124,14 @@ describe('failures that cost only an order or a role', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain(id);
   });
 });
+
+describe('a ref check whose read fails', () => {
+  it('is not "the ref points outside the vault"', async () => {
+    const { secretProblem } = await import('../memory-secrets.js');
+    const own = { getEntryMeta: () => {
+      throw new Error('database disk image is malformed');
+    } };
+
+    expect(() => secretProblem('{{secret:11111111-2222-4333-8444-555555555555|Wi-Fi}}', own, 'Personal', [])).toThrow(/malformed/);
+  });
+});
