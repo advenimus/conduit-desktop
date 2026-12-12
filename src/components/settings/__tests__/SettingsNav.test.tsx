@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import SettingsNav from "../SettingsNav";
 
-const TOP_LEVEL = ["General", "Appearance", "Chats and agents", "Agent activity", "Vaults", "All vaults", "Security", "Backup", "Sync", "Sessions", "Phone", "Team", "Account"];
+const TOP_LEVEL = ["General", "Appearance", "Chats and agents", "Agent activity", "Memory", "Vaults", "All vaults", "Security", "Backup", "Sync", "Sessions", "Phone", "Team", "Account"];
 
 function nav(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-cv-settings-nav]");
@@ -34,7 +34,7 @@ describe("SettingsNav on NavList (spec 3.12, 4.7, B2)", () => {
     const { rerender } = render(<SettingsNav activeTab="general" onTabChange={onTabChange} />);
     fireEvent.click(within(nav()).getByRole("button", { name: "Sessions" }));
     const labels = within(nav()).getAllByRole("button").map((b) => b.textContent);
-    expect(labels.slice(9, 15)).toEqual(["Sessions", "Terminal", "SSH", "RDP", "VNC", "Web"]);
+    expect(labels.slice(10, 16)).toEqual(["Sessions", "Terminal", "SSH", "RDP", "VNC", "Web"]);
     expect(onTabChange).not.toHaveBeenCalled();
 
     fireEvent.click(within(nav()).getByRole("button", { name: "RDP" }));

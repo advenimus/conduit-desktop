@@ -41,6 +41,21 @@ export interface MemoryOverview {
   moveTargets: { id: string; name: string }[];
 }
 
+export interface MemoryHomeView {
+  /** The personal vaults the home can be. */
+  choices: { id: string; name: string }[];
+  /** The vault that holds "about you" memories now; null when the user has no personal vault. */
+  current: { id: string | null; name: string; open: boolean } | null;
+  /** The user picked it; otherwise it is the default. */
+  chosen: boolean;
+}
+
+export interface MemorySettingsView {
+  /** The "Use memory" switch of this computer. */
+  useMemory: boolean;
+  home: MemoryHomeView;
+}
+
 /** "Claude", "Chris's agent" in a team vault, "You" for the user's own edit, or the person's name. */
 export function editorLabel(editor: MemoryEditor): string {
   if (editor.kind === 'agent') return editor.person ? `${editor.person}'s agent` : (editor.name ?? 'An agent');

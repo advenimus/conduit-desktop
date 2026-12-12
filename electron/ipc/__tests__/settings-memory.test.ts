@@ -50,11 +50,10 @@ describe('"Use memory"', () => {
     expect(readSettings().use_memory).toBe(false);
   });
 
-  it('is not changed by a settings screen saved with an older value', () => {
+  it('is not changed by a settings screen saved with an older value', async () => {
     writeSettings({ ...readSettings(), use_memory: false });
-    return saveFromScreen({ use_memory: true, theme: 'light' }).then(() => {
-      expect(readSettings()).toMatchObject({ use_memory: false, theme: 'light' });
-    });
+    await saveFromScreen({ use_memory: true, theme: 'light' });
+    expect(readSettings()).toMatchObject({ use_memory: false, theme: 'light' });
   });
 });
 

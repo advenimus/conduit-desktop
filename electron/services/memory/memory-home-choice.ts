@@ -6,15 +6,7 @@
 import type { HomeVault } from './default-home.js';
 import type { MemoryVaultRegistry } from './app-memory.js';
 import { MemoryError, type MemoryPorts } from './memory-store.js';
-
-export interface MemoryHomeView {
-  /** The personal vaults the home can be. */
-  choices: { id: string; name: string }[];
-  /** The vault that holds "about you" memories now; null when the user has no personal vault. */
-  current: { id: string | null; name: string; open: boolean } | null;
-  /** The user picked it; otherwise it is the default. */
-  chosen: boolean;
-}
+import type { MemoryHomeView } from './memory-overview-model.js';
 
 export function memoryHomeView(ports: MemoryPorts, chosen: boolean): MemoryHomeView {
   const home = ports.home();

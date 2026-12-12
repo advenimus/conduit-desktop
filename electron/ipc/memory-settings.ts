@@ -8,9 +8,9 @@ import { ipcMain } from 'electron';
 import type { MemoryVaultRegistry } from '../services/memory/app-memory.js';
 import type { HomeVault } from '../services/memory/default-home.js';
 import { deleteMemory, editMemory, moveMemory } from '../services/memory/memory-manage.js';
-import { chooseMemoryHome, memoryHomeView, type MemoryHomeView } from '../services/memory/memory-home-choice.js';
+import { chooseMemoryHome, memoryHomeView } from '../services/memory/memory-home-choice.js';
 import { memoryOverview, type VaultRoles } from '../services/memory/memory-overview.js';
-import type { MemoryOverview } from '../services/memory/memory-overview-model.js';
+import type { MemoryHomeView, MemoryOverview, MemorySettingsView } from '../services/memory/memory-overview-model.js';
 import type { MemoryPorts } from '../services/memory/memory-store.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
@@ -23,11 +23,6 @@ export interface MemorySettingsDeps {
   useMemory: { get(): boolean; set(on: boolean): void };
   /** The home the user picked; null while the default is used. */
   chosenHome: { get(): HomeVault | null; set(home: HomeVault | null): void };
-}
-
-export interface MemorySettingsView {
-  useMemory: boolean;
-  home: MemoryHomeView;
 }
 
 const fields = (raw: unknown): Record<string, unknown> => (raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {});
