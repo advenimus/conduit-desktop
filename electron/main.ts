@@ -241,7 +241,7 @@ app.on('open-file', (event, filePath) => {
 });
 
 // Keep a reference to prevent GC
-import { isQuitting, setIsQuitting } from './services/app-lifecycle.js';
+import { isQuitting, relaunchOnQuit, setIsQuitting, setRelaunchOnQuit } from './services/app-lifecycle.js';
 let tray: Tray | null = null;
 const windowCloseAction = systemCloseAction();
 let pickerWindow: BrowserWindow | null = null;
@@ -425,6 +425,7 @@ const quitGuard = createQuitGuard({
   confirm: confirmQuit,
   isQuitting,
   quit: () => app.quit(),
+  declined: () => setRelaunchOnQuit(false),
 });
 
 // The current dev items, unchanged, after Home and a separator.
@@ -818,6 +819,10 @@ app.whenReady().then(async () => {
     if (isMac) app.dock?.show().catch(() => {});
     showMainWindow();
   });
+});
+
+app.on('will-quit', () => {
+  if (relaunchOnQuit()) app.relaunch();
 });
 
 app.on('window-all-closed', () => {
