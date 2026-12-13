@@ -155,7 +155,7 @@ describe("locking", () => {
     reportOf([WORK, CLINIC], WORK.id);
     await useVaultStore.getState().refreshOpenVaults();
     const stop = watchOpenVaults();
-    await useVaultStore.getState().lockVault();
+    await useVaultStore.getState().lockAllVaults();
     pushed.get(OPEN_VAULTS_CHANGED_EVENT)!({ vaults: [], activeId: null });
     stop();
     expect(invoke).toHaveBeenCalledWith("vault_lock", undefined);

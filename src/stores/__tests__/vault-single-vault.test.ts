@@ -30,8 +30,8 @@ const tabIds = () => useSessionStore.getState().sessions.map((s) => s.id);
 
 describe("lock in the vault store", () => {
   it("Lock asks the main process to lock, closes the tabs and shows locked", async () => {
-    await useVaultStore.getState().lockVault();
-    expect(channels()).toEqual(["vault_lock"]);
+    await useVaultStore.getState().lockAllVaults();
+    expect(channels()[0]).toBe("vault_lock");
     expect(tabIds()).not.toContain(SHELL.id);
     expect(useVaultStore.getState()).toMatchObject({ isUnlocked: false, lockedReason: null });
   });

@@ -45,7 +45,7 @@ export function openHome(): void {
 
 /**
  * Brings the pinned tabs back after anything that clears the sessions, and Home once a vault opens.
- * The check waits for a microtask: lockVault clears the sessions before it marks the vault locked.
+ * The check waits for a microtask: lockAllVaults clears the sessions before it marks the vault locked.
  */
 export function installPinnedTabGuard(): () => void {
   let scheduled = false;

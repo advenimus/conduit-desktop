@@ -6,7 +6,7 @@ import { toast } from "../../common/Toast";
 vi.mock("../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 const original = {
-  lockVault: useVaultStore.getState().lockVault,
+  lockAllVaults: useVaultStore.getState().lockAllVaults,
   lockOneVault: useVaultStore.getState().lockOneVault,
   openVault: useVaultStore.getState().openVault,
 };
@@ -18,7 +18,7 @@ beforeEach(() => {
   unlockRequests.mockClear();
   vi.mocked(toast.error).mockClear();
   useVaultStore.setState({
-    lockVault: vi.fn(async () => void order.push("lockVault")),
+    lockAllVaults: vi.fn(async () => void order.push("lockAllVaults")),
     lockOneVault: vi.fn(async (id: string) => void order.push(`lockOne:${id}`)),
     openVault: vi.fn(async (path: string) => {
       order.push(`open:${path}`);
@@ -43,14 +43,14 @@ describe("openOtherVault", () => {
   it("locks nothing when no vault is named: every open vault stays open", async () => {
     await openOtherVault("/v/Other.conduit");
     expect(order).toEqual(["open:/v/Other.conduit"]);
-    expect(useVaultStore.getState().lockVault).not.toHaveBeenCalled();
+    expect(useVaultStore.getState().lockAllVaults).not.toHaveBeenCalled();
     expect(unlockRequests).toHaveBeenCalledTimes(1);
   });
 
   it("never locks every vault, whichever way it is called", async () => {
     await openOtherVault("/v/Other.conduit", "L-lab");
     await openOtherVault("/v/Other.conduit", null);
-    expect(useVaultStore.getState().lockVault).not.toHaveBeenCalled();
+    expect(useVaultStore.getState().lockAllVaults).not.toHaveBeenCalled();
   });
 
   it("says why when the open fails, and asks nothing", async () => {
