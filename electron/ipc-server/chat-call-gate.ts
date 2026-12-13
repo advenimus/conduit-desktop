@@ -4,12 +4,13 @@
  * for this call, or when the chat's approval mode or a "This asset in this chat" answer lets it;
  * anything else from that token (a provider that did not ask, another program holding the token)
  * asks the user in the chat before it runs. The secret typing rule and a handler's own question
- * still apply after this check. Requests from the token of a chat that ended are refused.
+ * still apply after this check. Requests from the token of a chat that ended, or of a chat that has no
+ * approvals in this app (so nothing could ask the user), are refused.
  */
 
 import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../services/approval-queue.js';
-import { runInChat, type ChatRef } from '../services/request-caller.js';
+import { runInChat, type Caller, type ChatRef } from '../services/request-caller.js';
 import type { PassedRequest } from '../services/chats/tool-call-passes.js';
 import type { ChatApprovals, ChatCall } from '../services/chats/chat-approvals.js';
 import { deniedResponse, type GateConnection, type GateRequest } from './external-agent-gate.js';
@@ -39,11 +40,13 @@ export interface ChatGateDeps {
 }
 
 export interface ChatGateContext {
+  readonly caller: Caller;
   readonly agentName: string;
   readonly connection: GateConnection;
 }
 
 export const CHAT_ENDED_CODE = 'CHAT_ENDED';
+export const CHAT_NOT_READY_CODE = 'CHAT_NOT_READY';
 
 export async function gateChatCall(
   request: GateRequest & { readonly token?: unknown },
@@ -53,7 +56,10 @@ export async function gateChatCall(
 ): Promise<IpcResponse> {
   if (deps.passes.ended(request.token)) return errorResponse(CHAT_ENDED_CODE, 'This chat has ended, so its tools no longer run.');
   const chat = deps.passes.chatOf(request.token);
-  if (chat === null) return next();
+  if (chat === null) {
+    if (ctx.caller === 'conduit') return errorResponse(CHAT_NOT_READY_CODE, "This chat can't ask the user about its tools, so they don't run.");
+    return next();
+  }
   return runInChat(chat, () => gateInChat(request, chat, ctx, deps, next));
 }
 

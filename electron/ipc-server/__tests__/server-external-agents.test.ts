@@ -10,6 +10,7 @@ vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) 
 
 const { handleRequest } = await import('../server.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
+const { conduitChatToken } = await import('./conduit-chat-token.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { externalAgentsSettingChanged } = await import('../external-agents.js');
@@ -67,10 +68,10 @@ describe('"Allow external agents" switch', () => {
   });
 
   it('lets an agent Conduit started through with its session token while the switch is off', async () => {
-    const token = agentSessionTokens.issue();
-    const res = await call('ConnectionList', { token });
+    const chat = conduitChatToken();
+    const res = await call('ConnectionList', { token: chat.token });
     expect(res.type).toBe('Success');
-    agentSessionTokens.revoke(token);
+    chat.end();
   });
 
   it('counts a wrong or ended session token as outside Conduit', async () => {
@@ -100,9 +101,9 @@ describe('"Allow external agents" switch', () => {
     const revealState = { ...state, approvalQueue: queue, openVaults: oneOpenVault(vault) };
     const reveal = (extra: Record<string, unknown>) =>
       handleRequest({ type: 'CredentialGet', payload: { id: 'c1', reveal: true, purpose: 'log in' }, ...extra }, revealState as unknown as State);
-    const token = agentSessionTokens.issue();
+    const chat = conduitChatToken();
     const outside = reveal({ agent: { id: 'x', pid: 5, client: 'some-program' } });
-    const ours = reveal({ token });
+    const ours = reveal({ token: chat.token });
     await vi.waitFor(() => expect(queue.listPending()).toHaveLength(2));
 
     settings.allow_external_agents = false;
@@ -115,7 +116,7 @@ describe('"Allow external agents" switch', () => {
     const turnedOff = 'External agents were turned off in Conduit.';
     expect((await outside).payload).toMatchObject({ code: 'APPROVAL_DENIED', message: expect.stringContaining(turnedOff) });
     expect((await ours).payload).toMatchObject({ code: 'APPROVAL_DENIED', message: expect.not.stringContaining(turnedOff) });
-    agentSessionTokens.revoke(token);
+    chat.end();
   });
 
   it('leaves waiting questions alone unless the switch goes from on to off', () => {

@@ -184,9 +184,9 @@ describe("a chat's requests on the socket", () => {
     terminal.release();
   });
 
-  it("leave other agents Conduit started to their own rules", async () => {
+  it("refuse a chat's session token whose chat has no approvals in this app, without asking", async () => {
     const other = agentSessionTokens.issue();
-    expect((await call('TerminalWrite', { session_id: 'manual', data: [120] }, other)).type).toBe('Success');
+    expect((await call('TerminalWrite', { session_id: 'manual', data: [120] }, other)).payload).toMatchObject({ code: 'CHAT_NOT_READY' });
     expect(state.approvalQueue.listPending()).toEqual([]);
     agentSessionTokens.revoke(other);
   });

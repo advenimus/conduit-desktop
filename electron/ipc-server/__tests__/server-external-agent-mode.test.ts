@@ -11,6 +11,7 @@ vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) 
 const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
+const { conduitChatToken } = await import('./conduit-chat-token.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 
@@ -115,10 +116,10 @@ describe('the external agent approval mode on the socket', () => {
   });
 
   it('leaves an agent Conduit started alone, with the vault locked or not', async () => {
-    const token = agentSessionTokens.issue();
-    expect((await call('TerminalWrite', { session_id: 'manual', data: [120] }, { token })).type).toBe('Success');
+    const chat = conduitChatToken();
+    expect((await call('TerminalWrite', { session_id: 'manual', data: [120] }, { token: chat.token })).type).toBe('Success');
     expect(state.approvalQueue.listPending()).toEqual([]);
-    agentSessionTokens.revoke(token);
+    chat.end();
   });
 
   it('runs Act calls without asking in Full auto, but still asks before deleting an entry', async () => {

@@ -10,7 +10,7 @@ import { ToolCallPasses } from '../../services/chats/tool-call-passes.js';
 import { ChatApprovals } from '../../services/chats/chat-approvals.js';
 import type { ApprovalMode } from '../../services/ai/approval-mode.js';
 import type { ToolClass } from '../../services/ai/tool-classes.js';
-import { currentChat } from '../../services/request-caller.js';
+import { currentChat, type Caller } from '../../services/request-caller.js';
 import { collectApprovals } from '../../services/action-log/action-context.js';
 
 const CHAT = { id: 'chat-1', name: 'Patch the web servers' };
@@ -43,8 +43,8 @@ function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null;
     return OK;
   });
   const waiting = vi.fn();
-  const run = (request: { type: string; payload?: Record<string, unknown>; token?: unknown } = EXECUTE, stopped?: AbortSignal) =>
-    gateChatCall(request, { agentName: 'Claude', connection: { waiting, stopped } }, deps, next);
+  const run = (request: { type: string; payload?: Record<string, unknown>; token?: unknown } = EXECUTE, stopped?: AbortSignal, caller: Caller = 'conduit') =>
+    gateChatCall(request, { caller, agentName: 'Claude', connection: { waiting, stopped } }, deps, next);
   return { queue, book, rules, next, run, waiting, chatSeen };
 }
 
@@ -248,13 +248,25 @@ describe("a chat's approval mode in the main process", () => {
 describe('a request from anyone else', () => {
   it('passes through untouched, as no chat', async () => {
     const { queue, next, run, chatSeen } = setup();
-    expect(await run({ ...EXECUTE, token: 'another-token' })).toEqual(OK);
-    expect(await run({ ...EXECUTE, token: undefined })).toEqual(OK);
-    expect(next).toHaveBeenCalledTimes(2);
+    expect(await run({ ...EXECUTE, token: 'another-token' }, undefined, 'outside')).toEqual(OK);
+    expect(await run({ ...EXECUTE, token: undefined }, undefined, 'outside')).toEqual(OK);
+    expect(await run({ ...EXECUTE, token: 'terminal-token' }, undefined, 'terminal')).toEqual(OK);
+    expect(next).toHaveBeenCalledTimes(3);
     expect(queue.listPending()).toEqual([]);
-    expect(chatSeen).toEqual([null, null]);
+    expect(chatSeen).toEqual([null, null, null]);
   });
+});
 
+describe("a request with a chat's session token whose chat has no approvals in this app", () => {
+  it('is refused, without running or asking', async () => {
+    const { queue, next, run } = setup();
+    expect(await run({ ...EXECUTE, token: 'unregistered-chat-token' })).toEqual({
+      type: 'Error',
+      payload: { code: 'CHAT_NOT_READY', message: "This chat can't ask the user about its tools, so they don't run." },
+    });
+    expect(next).not.toHaveBeenCalled();
+    expect(queue.listPending()).toEqual([]);
+  });
 });
 
 describe('a request from the token of a chat that ended', () => {

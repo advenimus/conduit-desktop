@@ -12,6 +12,7 @@ vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: as
 const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
+const { conduitChatToken } = await import('./conduit-chat-token.js');
 const { SessionRegistry } = await import('../../services/session-record.js');
 const { SessionEnds, followSessionEnds } = await import('../../services/session-ends.js');
 
@@ -138,13 +139,13 @@ describe('agent-opened sessions record where they came from', () => {
     expect(state.mcpConnections.get('shell-1')?.origin.openedBy).toEqual({ kind: 'external_agent', agent: null });
   });
 
-  it('records no vault for a local shell an agent Conduit started opens while no vault is open', async () => {
-    // External agents are refused while no vault is open; an agent Conduit started is not.
+  it('opens no local shell for a Conduit chat while no vault is open', async () => {
     state.selected.isUnlocked = () => false;
-    const token = agentSessionTokens.issue();
-    await handleRequest({ type: 'LocalShellCreate', payload: { shell_type: null }, agent: AGENT, token }, state as unknown as State);
-    agentSessionTokens.revoke(token);
-    expect(state.mcpConnections.get('shell-1')?.origin.vault).toBeNull();
+    const chat = conduitChatToken();
+    const res = await handleRequest({ type: 'LocalShellCreate', payload: { shell_type: null }, agent: AGENT, token: chat.token }, state as unknown as State);
+    chat.end();
+    expect(res.payload).toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(state.mcpConnections.size).toBe(0);
   });
 
   it('a web page the agent opens records no vault and no entry, and closing it drops the record', async () => {
