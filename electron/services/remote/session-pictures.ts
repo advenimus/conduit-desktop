@@ -39,12 +39,18 @@ export class SessionPictures {
     return this.watches.has(sessionId) || this.watches.size < PICTURE_WATCH_MAX;
   }
 
-  /** Watches the session's picture, taking the first now; a watch of the same session is replaced. */
-  watch(chatId: string, sessionId: string, maxWidth: number): void {
+  /**
+   * Keeps a watch of the session's picture, replacing one of the same session; null when there is no
+   * room. The slot is taken at once; the returned start takes the first picture.
+   */
+  hold(chatId: string, sessionId: string, maxWidth: number): (() => void) | null {
+    if (!this.roomFor(sessionId)) return null;
     this.unwatch(sessionId);
     const watch: Watch = { chatId, maxWidth, timer: null, last: null, stopped: false };
     this.watches.set(sessionId, watch);
-    void this.tick(sessionId, watch);
+    return () => {
+      if (!watch.stopped) void this.tick(sessionId, watch);
+    };
   }
 
   unwatch(sessionId: string): void {

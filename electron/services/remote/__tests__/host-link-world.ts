@@ -53,5 +53,11 @@ export function linkWorld() {
     for (const f of req.frames) await host.receive(f);
     return take();
   }
-  return { host, chats, scheduled, logged, state, take, connect, ask };
+  /** Sends several requests in one go, as a phone may, and reads every answer once all are served. */
+  async function askTogether(requests: readonly (readonly [string, Record<string, unknown>?])[]) {
+    const frames = requests.flatMap(([t, args]) => phone.request(t, args).frames);
+    await Promise.all(frames.map((f) => host.receive(f)));
+    return take();
+  }
+  return { host, chats, scheduled, logged, state, take, connect, ask, askTogether };
 }

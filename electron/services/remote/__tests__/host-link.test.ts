@@ -340,6 +340,19 @@ describe('watching a chat from the phone', () => {
     expect((await w.ask('chat.watch', { chatId: 'e', from: 0 }))[0]).toMatchObject({ ok: true });
   });
 
+  it('keeps to four watches when the phone asks for more at once', async () => {
+    const w = world();
+    await w.connect();
+    const watches = Array.from({ length: 6 }, () => fakeWatch([]));
+    for (const f of watches) w.chats.watch.mockResolvedValueOnce(f.watch);
+    const asked = ['a', 'b', 'c', 'd', 'e', 'f'].map((chatId) => w.phone.request('chat.watch', { chatId, from: 0 }));
+    await Promise.all(asked.flatMap((r) => r.frames).map((f) => w.host.receive(f)));
+    const answers = w.phone.read(w.take()).filter((m) => 're' in m);
+    expect(answers.filter((m) => m.ok)).toHaveLength(4);
+    expect(answers.filter((m) => !m.ok)).toEqual(Array(2).fill(expect.objectContaining({ error: { code: 'refused', message: 'Watch at most 4 chats at once.' } })));
+    expect(watches.filter((f) => f.watch.stop.mock.calls.length > 0)).toHaveLength(2);
+  });
+
   it('gives a new session its own four watches', async () => {
     const w = world();
     await w.connect();
