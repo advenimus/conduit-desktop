@@ -51,8 +51,8 @@ async function questionAnswered(ctx) {
 const TYPED_SECRET = 'verify-typed-secret-5527';
 const OUTPUT_WAIT_MS = 10_000;
 
-async function sshServer(ctx, label) {
-  const server = await startRecordingSsh();
+async function sshServer(ctx, label, opts = {}) {
+  const server = await startRecordingSsh(opts);
   const stop = ctx.run.onCleanup(`stop recording SSH server (${label})`, () => server.close());
   return { ...server, stop };
 }
@@ -112,8 +112,8 @@ async function serverTrust(ctx) {
   const device = await ctx.launchDevice('ap5');
   await flows.enterLocalMode(device);
   await flows.createVault(device, vaultAt(ctx, 'ap5'), PASSWORD);
-  const fresh = await sshServer(ctx, 'untrusted server');
-  const changed = await sshServer(ctx, 'changed server');
+  const fresh = await sshServer(ctx, 'untrusted server', { passwordOnly: true });
+  const changed = await sshServer(ctx, 'changed server', { passwordOnly: true });
   trustServer(device, { port: changed.port, fingerprint: 'SHA256:an-older-key-of-this-server', description: 'ecdsa-sha2-nistp256' });
   const freshAsset = await flows.addEntry(device, { name: 'ap5 new-host', host: '127.0.0.1', port: fresh.port, username: 'svc', password: TRUST_PW });
   const changedAsset = await flows.addEntry(device, { name: 'ap5 changed-host', host: '127.0.0.1', port: changed.port, username: 'svc', password: TRUST_PW });
