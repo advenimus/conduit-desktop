@@ -41,7 +41,6 @@ const GROUPS: ReadonlyArray<{ id: ChatGroupId; label: string }> = [
 ];
 
 const WORKING_ORDER: Record<ChatActivity, number> = { needs_you: 0, running: 1, paused: 2, idle: 3 };
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function startOfDay(time: number): number {
   const day = new Date(time);
@@ -49,12 +48,19 @@ function startOfDay(time: number): number {
   return day.getTime();
 }
 
+/** Midnight starting the day before the day that starts at `today`; a day with a clock change is not 24 hours long. */
+function startOfPreviousDay(today: number): number {
+  const day = new Date(today);
+  day.setDate(day.getDate() - 1);
+  return startOfDay(day.getTime());
+}
+
 function groupOf(entry: ChatListEntry, today: number): ChatGroupId {
   if (entry.archived) return "archived";
   if (entry.activity !== "idle") return "working";
   if (entry.pinned) return "pinned";
   if (entry.updatedAt >= today) return "today";
-  return entry.updatedAt >= startOfDay(today - DAY_MS) ? "yesterday" : "earlier";
+  return entry.updatedAt >= startOfPreviousDay(today) ? "yesterday" : "earlier";
 }
 
 const newestFirst = (a: ChatListEntry, b: ChatListEntry) => b.updatedAt - a.updatedAt;
@@ -64,7 +70,7 @@ const byWork = (a: ChatListEntry, b: ChatListEntry) => WORKING_ORDER[a.activity]
 export function whenLabel(time: number, now: number): string {
   const today = startOfDay(now);
   if (time >= today) return new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  if (time >= startOfDay(today - DAY_MS)) return "Yesterday";
+  if (time >= startOfPreviousDay(today)) return "Yesterday";
   return new Date(time).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
