@@ -1,5 +1,5 @@
 import { Fragment, useRef, type ReactNode } from "react";
-import { Spinner, IconButton, IconSlot, cx } from "../ui";
+import { Spinner, IconSlot, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
@@ -8,7 +8,9 @@ import ThinkingRow from "./ThinkingRow";
 import WithCode from "./WithCode";
 import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
 import { MemoriesLine, MemoryNote, MemoryOfferCard, type MemoryOfferActions } from "./ChatMemoryNotes";
-import { toast } from "../common/Toast";
+import MessageMenu, { type MessageMenuItem } from "./MessageMenu";
+import RewindTip from "./RewindTip";
+import { copyToClipboard } from "./copyToClipboard";
 import { useStickToBottom } from "../../hooks/useStickToBottom";
 import { toolDisplayName } from "../../lib/toolName";
 import { toolErrorLine } from "../../lib/toolErrorLine";
@@ -57,16 +59,21 @@ function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
   );
 }
 
-/** What the user can do with the chat's messages; absent where the chat is read only. */
+const REWIND_WAIT = "Wait for the reply to finish";
+const REWIND_ENDED = "This chat no longer runs here, so it can't go back.";
+
+/** What the user can do with the chat's messages; absent where there is no chat to rewind (a hidden part, a new chat). */
 export interface ChatRewindActions {
   /** A reply is in flight or a message is on its way, so the chat cannot go back yet. */
   busy: boolean;
+  /** The chat no longer runs here: Rewind shows off with the reason, and there is no switching versions. */
+  ended?: boolean;
   onRewind: (messageId: string, text: string) => void;
   onSwitchBack: (part: string) => void;
 }
 
 function AgentMessage({ blocks, working, cards, noticeTool }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null }) {
-  return (
+  const body = (
     <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
       {blocks.map((block, i) => {
         if (block.kind === "text") return <TextBlock key={i} content={block.text} />;
@@ -82,6 +89,16 @@ function AgentMessage({ blocks, working, cards, noticeTool }: { blocks: AgentBlo
         return <ThinkingRow key={i} block={block} live={working && i === blocks.length - 1} />;
       })}
     </div>
+  );
+  const reply = blocks.flatMap((b) => (b.kind === "text" && b.text.trim() !== "" ? [b.text] : [])).join("\n\n");
+  if (working || reply === "") return body;
+  const items: MessageMenuItem[] = [
+    { id: "copy-reply", label: "Copy reply", icon: "copy", onSelect: () => void copyToClipboard(reply, "Reply copied", "Could not copy the reply") },
+  ];
+  return (
+    <MessageMenu label="Reply actions" items={items} align="start" className="flex flex-col items-start gap-0.5">
+      {body}
+    </MessageMenu>
   );
 }
 
@@ -99,51 +116,48 @@ function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) 
   );
 }
 
-function UserMessage({ text, context, rewind, copyable = false }: { text: string; context?: string; rewind?: { busy: boolean; onRewind: () => void }; copyable?: boolean }) {
+function rewindItem(rewind: UserRewind): MessageMenuItem {
+  const disabledReason = rewind.ended ? REWIND_ENDED : rewind.busy ? REWIND_WAIT : undefined;
+  return { id: "rewind", label: "Rewind to here", icon: "rewind", onSelect: rewind.onRewind, disabledReason };
+}
+
+interface UserRewind {
+  busy: boolean;
+  ended: boolean;
+  onRewind: () => void;
+}
+
+/** `menu` is absent for a message still on its way to the chat. */
+function UserMessage({ text, context, rewind, menu = false }: { text: string; context?: string; rewind?: UserRewind; menu?: boolean }) {
   const said = (
     <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
       {text}
     </p>
   );
-  const copy = () =>
-    navigator.clipboard.writeText(text).then(
-      () => toast.success("Message copied"),
-      () => toast.error("Could not copy the message", "Conduit could not reach the clipboard."),
+  const contextLine = context ? (
+    <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="flex items-center gap-1 text-meta text-ink-faint">
+      <IconSlot icon="infoCircle" size={12} />
+      {context}
+    </span>
+  ) : null;
+  const layout = "flex max-w-[80%] flex-col items-end gap-1 self-end";
+  if (!menu) {
+    return (
+      <div className={layout}>
+        {contextLine}
+        {said}
+      </div>
     );
-  const bubble = (
-    <div className="group flex max-w-[80%] items-start justify-end gap-1 self-end">
-      {copyable && (
-        <IconButton
-          icon="copy"
-          label="Copy message"
-          size="sm"
-          className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-          onClick={() => void copy()}
-        />
-      )}
-      {rewind && (
-        <IconButton
-          icon="rewind"
-          label="Rewind to here"
-          size="sm"
-          className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-0! group-hover:disabled:opacity-40!"
-          onClick={rewind.onRewind}
-          disabled={rewind.busy}
-          disabledReason="Wait for the reply to finish"
-        />
-      )}
-      {said}
-    </div>
-  );
-  if (!context) return bubble;
+  }
+  const items: MessageMenuItem[] = [
+    { id: "copy", label: "Copy", icon: "copy", onSelect: () => void copyToClipboard(text, "Message copied", "Could not copy the message") },
+    ...(rewind ? [rewindItem(rewind)] : []),
+  ];
   return (
-    <div className="flex flex-col items-end gap-1">
-      <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="flex items-center gap-1 text-meta text-ink-faint">
-        <IconSlot icon="infoCircle" size={12} />
-        {context}
-      </span>
-      {bubble}
-    </div>
+    <MessageMenu label="Message actions" items={items} align="end" className={layout}>
+      {contextLine}
+      {said}
+    </MessageMenu>
   );
 }
 
@@ -171,8 +185,8 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
       {messages.map((message) => {
         if (message.role === "user") {
           const { messageId } = message;
-          const rewind = actions && messageId ? { busy: actions.busy, onRewind: () => actions.onRewind(messageId, message.text) } : undefined;
-          return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} copyable />;
+          const rewind = actions && messageId ? { busy: actions.busy, ended: actions.ended === true, onRewind: () => actions.onRewind(messageId, message.text) } : undefined;
+          return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} menu />;
         }
         if (message.role === "note") return <Note key={message.id} message={message} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;
@@ -180,7 +194,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
         if (message.role === "memory_offer") return <MemoryOfferCard key={message.id} message={message} actions={memoryOffer} />;
         if (message.role === "part") {
           return (
-            <ChatHiddenPart key={`${message.id}:${message.at}`} part={message} onSwitchBack={actions?.onSwitchBack} busy={actions?.busy ?? true}>
+            <ChatHiddenPart key={`${message.id}:${message.at}`} part={message} onSwitchBack={actions?.ended ? undefined : actions?.onSwitchBack} busy={actions?.busy ?? true}>
               <div className="flex flex-col gap-4">
                 <MessageList messages={message.hidden} running={false} cards={false} noticeTool={null} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} />
               </div>
@@ -222,6 +236,7 @@ export default function ChatMessages({
   const last = transcript.messages[transcript.messages.length - 1];
   const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
   const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
+  const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
 
   return (
     <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
@@ -233,6 +248,7 @@ export default function ChatMessages({
           {PROVIDER_NAMES[transcript.provider]} is working
         </p>
       )}
+      {canRewind && <RewindTip />}
       {footer}
       <div ref={end} />
     </div>

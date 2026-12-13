@@ -787,7 +787,8 @@ async function rewindBranch(ctx) {
   for (const [i, text] of [APPLE, BANANA, CHERRY].entries()) await sendInChat(ctx, device, text, i + 1);
   const original = standIns.claude.state().ids[0]['00000000-0000-4000-8000-000000000003'];
 
-  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+  await ctx.ui.clickText(device, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
   const confirm = await textOf(device, DIALOG);
   ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes(BANANA), `the confirm step names the message: ${JSON.stringify(confirm)}`);
@@ -915,7 +916,8 @@ async function codexRewindBranch(ctx) {
   await sendInChat(ctx, device, 'SAY first answer', 1);
   await sendInChat(ctx, device, 'SAY second answer', 2);
 
-  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+  await ctx.ui.clickText(device, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
   const confirm = await textOf(device, DIALOG);
   ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes('SAY second answer'), `the confirm step names the message: ${JSON.stringify(confirm)}`);

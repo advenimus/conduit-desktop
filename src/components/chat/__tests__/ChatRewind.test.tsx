@@ -15,6 +15,7 @@ vi.mock("../../../lib/electron", () => ({
 vi.mock("../SessionPreview", () => ({ default: () => <div /> }));
 
 import ChatView from "../ChatView";
+import { openMessageMenu } from "./messageMenu";
 import { useChatStore } from "../../../stores/chatStore";
 import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 import { useSessionStore } from "../../../stores/sessionStore";
@@ -68,10 +69,9 @@ beforeEach(() => {
   });
 });
 
-const rewindButtons = () => screen.queryAllByRole("button", { name: "Rewind to here" });
-
 async function rewindSecond() {
-  fireEvent.click(rewindButtons()[1]);
+  openMessageMenu(1);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Rewind to here" }));
   const dialog = await screen.findByRole("dialog", { name: "Rewind to before this message?" });
   await within(dialog).findByText(/Sessions stay open/);
   return dialog;
@@ -80,9 +80,12 @@ async function rewindSecond() {
 describe("rewinding a chat from one of your own messages", () => {
   it("offers rewind on your own messages only while the chat is idle", async () => {
     await chatWithTwoTurns();
-    expect(rewindButtons()).toHaveLength(2);
+    expect(openMessageMenu(1)).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Rewind to here" })).toBeEnabled();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     emit({ type: "user_message", id: "u3", text: "And the backup box?" });
-    expect(rewindButtons().every((b) => b.hasAttribute("disabled"))).toBe(true);
+    openMessageMenu(1);
+    expect(screen.getByRole("menuitem", { name: "Rewind to here" })).toBeDisabled();
   });
 
   it("first says what goes back, what stays done and that sessions stay open, with closing them unticked", async () => {
@@ -142,7 +145,7 @@ describe("the marker of a hidden part", () => {
     expect(screen.queryByText("Restarted.")).toBeNull();
     fireEvent.click(within(marker).getByRole("button", { name: "Show hidden part" }));
     expect(within(marker).getByText("Restarted.")).toBeInTheDocument();
-    expect(within(marker).queryByRole("button", { name: "Rewind to here" })).toBeNull();
+    expect(within(marker).queryByRole("button", { name: "Message actions" })).not.toBeNull();
     fireEvent.click(within(marker).getByRole("button", { name: "Hide it" }));
     expect(screen.queryByText("Restarted.")).toBeNull();
   });
