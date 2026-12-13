@@ -43,6 +43,8 @@ function unlockPausedVault(vault: PausedVault): Promise<void> {
 
 import { PROVIDER_NAMES } from "./ModelMenu";
 import { OTHER_PROVIDER } from "./chatModelMenu";
+import ChatHeaderMenu from "./ChatHeaderMenu";
+import type { ChatListEntry } from "../../lib/chatGroups";
 
 function Status({ transcript, open, busy, needsYou, paused }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean; paused: boolean }) {
   if (paused) {
@@ -81,13 +83,15 @@ interface HeaderProps {
   busy: boolean;
   needsYou: boolean;
   paused: boolean;
+  /** The chat as the list holds it, once it has a message to act on; null before. */
+  entry: ChatListEntry | null;
   onNewChat: () => void;
   onRename: () => void;
   onContinueIn: (provider: ChatProvider) => void;
 }
 
 /** The chat's name and state, with Continue in and New chat; its model, effort, mode and reach sit in the message box. */
-function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, onRename, onContinueIn }: HeaderProps) {
+function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewChat, onRename, onContinueIn }: HeaderProps) {
   const other = OTHER_PROVIDER[transcript.provider];
   const useMemory = useMemorySwitchStore((s) => s.on);
   const chosen = open && transcript.memoryOff;
@@ -125,6 +129,7 @@ function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, on
             />
           )}
           <IconButton icon="compose" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
+          <ChatHeaderMenu entry={entry} other={other} busy={busy} onRename={onRename} onContinueIn={onContinueIn} />
         </div>
       </div>
     </div>
@@ -197,7 +202,8 @@ export default function ChatView() {
   const checkInstalls = useProviderStatusStore((s) => s.check);
   const fillDraft = useChatStore((s) => s.fillDraft);
   const providerCarried = useChatStore((s) => s.providerCarried);
-  const listedTitle = useChatListStore((s) => s.items.find((i) => i.chatId === chatId)?.title ?? null);
+  const listed = useChatListStore((s) => s.items.find((i) => i.chatId === chatId) ?? null);
+  const listedTitle = listed?.title ?? null;
   const [renaming, setRenamingChat] = useState(false);
 
   const name = PROVIDER_NAMES[transcript.provider];
@@ -216,6 +222,19 @@ export default function ChatView() {
     useChatListStore.getState().mark(chatId, { name: next }).catch((err) => toast.error("Could not rename the chat", errorText(err, "Conduit could not do it.")));
   };
   const busy = pending !== null || transcript.running;
+  const headerEntry: ChatListEntry | null =
+    chatId !== null && transcript.messages.length > 0
+      ? {
+          id: chatId,
+          kind: "native",
+          provider: transcript.provider,
+          title,
+          updatedAt: listed?.updatedAt ?? 0,
+          pinned: listed?.pinned ?? false,
+          archived: listed?.archived ?? false,
+          activity: busy ? "running" : "idle",
+        }
+      : null;
   const canContinue = chatId !== null && transcript.ended && transcript.continuable && paused === null;
   const carryOn = (text?: string) => {
     setContinuing(true);
@@ -268,6 +287,7 @@ export default function ChatView() {
         busy={busy}
         needsYou={questions.length > 0}
         paused={paused !== null}
+        entry={headerEntry}
         onNewChat={() => void newChat()}
         onRename={() => setRenamingChat(true)}
         onContinueIn={(provider) => void continueIn(provider)}
