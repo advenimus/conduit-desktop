@@ -116,7 +116,7 @@ type GroupKind = "you" | "outside" | "chats";
 
 const GROUPS: ReadonlyArray<{ kind: GroupKind; label: string; icon: React.ReactNode }> = [
   { kind: "you", label: "Opened by you", icon: <StackIcon size={12} /> },
-  { kind: "outside", label: "Outside agents", icon: <RobotIcon size={12} /> },
+  { kind: "outside", label: "External agents", icon: <RobotIcon size={12} /> },
   { kind: "chats", label: "Other chats", icon: <IconSlot icon="message" size={12} /> },
 ];
 

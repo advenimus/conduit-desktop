@@ -221,8 +221,9 @@ describe('verify run context', () => {
 
 interface ScenarioRecord { suite: string; scenario: string; status: string; pending?: string }
 interface Reporter {
-  results: { scenarios: ScenarioRecord[] };
+  results: { scenarios: ScenarioRecord[]; runErrors: Array<{ error: string }> };
   summary(): number;
+  runError(err: unknown): void;
 }
 const { createReporter } = (await import('../verify/lib/report.mjs' as string)) as {
   createReporter(run: unknown, opts?: { strict?: boolean }): Reporter;
@@ -286,6 +287,25 @@ describe('pending scenarios', () => {
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
+    }
+  });
+});
+
+describe('failures outside a scenario', () => {
+  it('fail the run, with the error redacted in results.json', async () => {
+    const dir = tempDir('cv-report-');
+    try {
+      const reporter = createReporter(fakeRun(dir));
+      await runScenarios([{ id: 'ok', title: 'Ok', scenarios: [{ id: 'one', title: 'One', run: async () => {} }] }], { run: fakeRun(dir), env: {}, options: {}, reporter, isAborted: () => false });
+      reporter.runError(new Error('socket hang up refresh_token=abcdefghijkl'));
+      expect(reporter.summary()).toBe(1);
+      const saved = JSON.parse(fs.readFileSync(path.join(dir, 'results.json'), 'utf8')) as { status: string; runErrors: Array<{ error: string }> };
+      expect(saved.status).toBe('fail');
+      expect(saved.runErrors).toHaveLength(1);
+      expect(saved.runErrors[0].error).toContain('socket hang up');
+      expect(saved.runErrors[0].error).not.toContain('abcdefghijkl');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

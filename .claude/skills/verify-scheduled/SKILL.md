@@ -1,6 +1,6 @@
 ---
 name: verify-scheduled
-description: Run only the live scheduled suite (scheduled chats on a timer, always on the provider stand-ins and with a movable main-process clock, never the real Claude Code or Codex) against the real Conduit app. Use after changing scheduled chats, their scheduler, missed-run catch-up, the always-ask rule for creating or changing a schedule, the scheduled chat plan gate, or the movable clock, or when asked to verify scheduled chats live. Fully isolated; takes about a minute.
+description: Run only the live scheduled suite (scheduled chats on a timer, always on the provider stand-ins and with a movable main-process clock, never the real Claude Code or Codex) against the real Conduit app. Use after changing scheduled chats, their scheduler, missed-run catch-up, the always-ask rule for creating or changing a schedule, the scheduled chat plan gate, or the movable clock, or when asked to verify scheduled chats live. Fully isolated; takes about 2 minutes.
 ---
 
 # /verify-scheduled: scheduled suite
@@ -27,10 +27,10 @@ the `verify` skill.
 | `waits-on-unlock` | runs | After a restart where the start unlock was skipped and the window closed to the tray, a due run waits and one desktop notification says it waits for an unlock; once unlocked it runs once, late, and the notification goes away. |
 | `agent-change-always-asks` | runs | In Full auto a terminal chat lists scheduled chats with no question, but creating, pausing, resuming, changing and deleting one each ask with Allow once or Deny only, showing what it does, when, its vaults and its mode; Deny changes nothing. |
 | `user-creates-without-question` | runs | The user creates, changes and pauses a scheduled chat in the app with no question. |
-| `free-plan-no-runs` | pending | On Free scheduled runs are refused; on Pro and Team they run. |
-| `plan-ends-runs-stop-kept` | pending | When the plan ends runs stop and schedules stay; on renewal they run again. |
+| `free-plan-no-runs` | runs | On Free scheduled runs are refused; on Pro and Team they run. |
+| `plan-ends-runs-stop-kept` | runs | When the plan ends runs stop and schedules stay; on renewal they run again. |
 
-Scheduled chats seen and run from a phone are pending in the `pairing` suite (`verify-pairing`).
+Scheduled chats seen and run from a phone are in the `pairing` suite (`verify-pairing`).
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
 that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario
@@ -65,7 +65,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 17 s with setup: build and Vite about 8 s, `moved-clock-chat-replies` about 9 s.
+About 2 minutes with setup (build and Vite about 8 s).
 
 ## When something fails
 

@@ -276,6 +276,33 @@ describe("the chat's start and end", () => {
     expect(events.at(-1)).toEqual({ type: 'ended' });
   });
 
+  it('starts no process for a chat closed while its install check ran', async () => {
+    const fake = fakeQuery();
+    let checked!: () => void;
+    const slow = () => new Promise<typeof USER_INSTALL>((resolve) => (checked = () => resolve(USER_INSTALL)));
+    const { chat, released } = chatWith(fake, { findInstall: slow });
+    const sent = chat.send('hi');
+    chat.close();
+    checked();
+    await expect(sent).rejects.toThrow(/ended/);
+    expect(fake.calls).toHaveLength(0);
+    expect(released).toEqual([]);
+  });
+
+  it('starts one process when two messages arrive while it starts, and takes only the first', async () => {
+    const fake = fakeQuery();
+    const checks: Array<() => void> = [];
+    const slow = () => new Promise<typeof USER_INSTALL>((resolve) => checks.push(() => resolve(USER_INSTALL)));
+    const { chat } = chatWith(fake, { findInstall: slow });
+    const first = chat.send('one');
+    const second = chat.send('two');
+    checks.forEach((checked) => checked());
+    await first;
+    await expect(second).rejects.toThrow(/reply/);
+    expect(fake.calls).toHaveLength(1);
+    expect(await fake.prompts()).toEqual(['one']);
+  });
+
   it("shows the sign-in method from the chat's start-up, never the email", async () => {
     const fake = fakeQuery({ apiProvider: 'firstParty', subscriptionType: 'max', email: 'sam@example.com' });
     const { chat, events } = chatWith(fake);

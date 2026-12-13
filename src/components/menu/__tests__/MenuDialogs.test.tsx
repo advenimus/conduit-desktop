@@ -56,7 +56,7 @@ describe("Tools > Close My Sessions", () => {
     render(<MenuDialogs />);
     show("close_my_sessions");
     expect(await screen.findByText("Close 2 sessions?")).toBeInTheDocument();
-    expect(screen.getByText(/Sessions that chats and outside agents opened stay open/)).toBeInTheDocument();
+    expect(screen.getByText(/Sessions that chats and external agents opened stay open/)).toBeInTheDocument();
   });
 
   it("closes them only after the user says so, then tells how many closed", async () => {

@@ -105,6 +105,7 @@ export function summarize({ meta, samples, appMetrics, results, events, logLines
   const trendReadable = lastAt - warmupS >= MIN_TREND_S;
   const flags = [];
   if (samples.some((s) => !s.appAlive)) flags.push('the app was not running at some sample');
+  if (results.length === 0) flags.push('no task ran, so nothing was checked');
   if (failures.length > 0) flags.push(`${failures.length} task runs failed`);
   if (events.some((e) => ['render-process-gone', 'child-process-gone', 'unresponsive'].includes(e.what))) flags.push('a process of the app died or hung (see events)');
   if (trendReadable && total.perHour !== null && total.perHour > LEAK_MB_PER_H) flags.push(`total memory grows ${total.perHour} MB/h after warm-up`);

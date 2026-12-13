@@ -10,7 +10,7 @@ import { handlerAsksItself, toolRequest } from './request-classes.js';
 import { describeRequest, requestTargetId } from './request-detail.js';
 import { previewScheduledRequest, scheduledDeps, withSchedule, type ScheduledRequestDeps } from './handlers/scheduled.js';
 import { requestAsset } from './request-asset.js';
-import type { RequestVault, RequestVaultState } from './request-vault.js';
+import { entryNameIn, type RequestVaultState } from './request-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
 import type { VaultReach } from '../services/chats/vault-reach.js';
 import { takenOverRefusal, type TakenOverLookup } from './taken-over.js';
@@ -42,15 +42,6 @@ export function callAsksItself(tool: string, input: Payload): boolean {
   return handlerAsksItself(requestOfCall(tool, input));
 }
 
-function entryName(reached: RequestVault<unknown>, entryId: string): string | null {
-  try {
-    const vault = reached.unlocked() as { getEntryMeta(id: string): { name?: string } } | null;
-    return vault?.getEntryMeta(entryId).name || null;
-  } catch {
-    return null;
-  }
-}
-
 /** What a chat's question reads: the open vaults and sessions, which sessions the user took over, and the scheduled chats. */
 export type ToolCallState = RequestVaultState & TakenOverLookup & { readonly scheduledChats?: ScheduledRequestDeps['scheduler'] };
 
@@ -68,7 +59,7 @@ export function describeToolCall(tool: string, input: Payload, state: ToolCallSt
   if ('refused' in schedule) return { kind: 'refused', message: String((schedule.refused.payload as { message?: unknown }).message) };
   const detail = describeRequest(request, toolClass, {
     sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
-    entryName: (id) => entryName(reached, id),
+    entryName: (id) => entryNameIn(reached, id),
   });
   return {
     kind: 'ask',

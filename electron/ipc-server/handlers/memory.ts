@@ -147,7 +147,7 @@ export function handleMemoryRequest(
         });
       }
       case 'MemoryList':
-        return successResponse(listMemories(ports, { query: str(p.query) }));
+        return successResponse(listMemories(ports, { query: str(p.query), vault: str(p.vault) }));
       default:
         return errorResponse('UNKNOWN_REQUEST', `Unknown memory request ${request.type}`);
     }

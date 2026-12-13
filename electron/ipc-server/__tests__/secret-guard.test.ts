@@ -217,6 +217,19 @@ describe('credentialGetResponse', () => {
     expect(JSON.stringify(res)).not.toContain('hunter2-long');
   });
 
+  it('takes the question down and shows nothing when the agent disconnects while it waits', async () => {
+    const approvals = new ApprovalQueue();
+    const s = { ...state, approvalQueue: approvals };
+    const gone = new AbortController();
+    const pending = credentialGetResponse({ id: SECRET, reveal: true, purpose: 'x' }, s, null, reachedVault(s), gone.signal);
+    await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+    gone.abort();
+    expect(approvals.listPending()).toEqual([]);
+    const res = await pending;
+    expect(res).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+    expect(JSON.stringify(res)).not.toContain('hunter2-long');
+  });
+
   it('waits for an answer however long it takes, even with no window to ask in', async () => {
     vi.useFakeTimers();
     try {

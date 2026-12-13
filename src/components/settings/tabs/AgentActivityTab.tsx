@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "../../../lib/electron";
 import { HistoryIcon } from "../../../lib/icons";
 import { toast } from "../../common/Toast";
@@ -98,7 +98,9 @@ export default function AgentActivityTab() {
   const [agent, setAgent] = useState<string>(ALL);
   const [offset, setOffset] = useState(0);
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     const request: AgentActivityRequest = {
       ...(vaultId === ALL ? {} : { vault_id: vaultId }),
       ...(agent === ALL ? {} : { agent }),
@@ -106,8 +108,10 @@ export default function AgentActivityTab() {
       limit: ACTIVITY_PAGE,
     };
     try {
-      setData(await invoke<AgentActivityResponse>("agent_activity_list", request));
+      const response = await invoke<AgentActivityResponse>("agent_activity_list", request);
+      if (mine === latest.current) setData(response);
     } catch (err) {
+      if (mine !== latest.current) return;
       console.error("[agent-activity] could not load", err);
       toast.error("Could not load agent activity");
     }

@@ -3,7 +3,7 @@
  *
  * The main process logs each session in and holds its one connection. The window's tab draws the
  * frames sent from there (vnc:frame) and sends the user's keys, pointer and clipboard back here.
- * An entry's login is read from its vault here; nothing sent back to the window holds it.
+ * An entry's address and login are read from its vault here; nothing sent back to the window holds the login.
  */
 
 import { ipcMain } from 'electron';
@@ -11,8 +11,10 @@ import { AppState } from '../services/state.js';
 import type { DomKey } from '../services/vnc/keyboard.js';
 import { handleUserInput } from './user-input.js';
 import { openingManualSession, registerManualSession } from './manual-session.js';
-import { openingLogin } from '../services/session-login.js';
+import { openingAddress, openingLogin } from '../services/session-login.js';
 import type { ConduitVault } from '../services/vault/vault.js';
+
+const VNC_DEFAULT_PORT = 5900;
 
 /** The parts of a browser KeyboardEvent the tab sends. */
 function domKey(args: Partial<DomKey>): DomKey {
@@ -33,7 +35,8 @@ export function registerVncHandlers(): void {
     'vnc_connect',
     async (_e, args: {
       sessionId: string;
-      host: string;
+      /** Only for a quick connect; an entry's address is read from its vault. */
+      host?: string;
       port?: number;
       /** Only for a quick connect; an entry's login is read from its vault. */
       password?: string;
@@ -48,15 +51,16 @@ export function registerVncHandlers(): void {
       const state = AppState.getInstance();
       const opening = openingManualSession<ConduitVault>(state, { vaultId: args.vaultId, entryId: args.entryId, uses: [args.credentialId] });
       const { username, password } = openingLogin(state, opening, args.credentialId, { username: args.username, password: args.password });
-      await vncManager().create(args.sessionId, { host: args.host, port: args.port ?? 5900, username, password });
+      const { host, port } = openingAddress(opening, args, VNC_DEFAULT_PORT);
+      await vncManager().create(args.sessionId, { host, port, username, password });
       await vncManager().connect(args.sessionId);
 
       registerManualSession(state, opening, {
         sessionId: args.sessionId,
         connectionType: 'vnc',
-        host: args.host,
-        port: args.port ?? 5900,
-        fallbackName: `VNC ${args.host}`,
+        host,
+        port,
+        fallbackName: `VNC ${host}`,
       });
 
       return vncManager().getOrThrow(args.sessionId).getInfo();

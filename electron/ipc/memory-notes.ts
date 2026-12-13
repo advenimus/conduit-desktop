@@ -25,44 +25,70 @@ export interface MemoryNoteDeps {
 type Changed = Extract<ChatEvent, { type: 'memory_changed' }>;
 
 const NOT_HERE = 'That memory note is not in this chat any more.';
+const UNDONE = 'This change was undone already.';
+const KEPT = 'This change was kept already.';
 
 const text = (raw: unknown, key: string): string => textArg(raw, key, NOT_HERE);
+
+/**
+ * Notes whose Undo or Keep ran or is running in this app. A second click reads the saved chat before
+ * the first has marked the note, so without this an Undo of a forget would make the memory twice.
+ * A failed run frees its note again.
+ */
+export type NoteClaims = Set<string>;
+
+async function claimOnce(claimed: NoteClaims, what: 'undo' | 'keep', chatId: string, noteId: string, done: string, run: () => Promise<void>): Promise<void> {
+  const key = `${what}\n${chatId}\n${noteId}`;
+  if (claimed.has(key)) throw new Error(done);
+  claimed.add(key);
+  try {
+    await run();
+  } catch (err) {
+    claimed.delete(key);
+    throw err;
+  }
+}
 
 async function noteOf(deps: MemoryNoteDeps, chatId: string, noteId: string): Promise<{ note: Changed; events: readonly ChatEvent[] }> {
   const chat = await deps.saved.read(chatId, deps.viewerId(), { pictures: false });
   const events = chat?.events ?? [];
   const note = events.find((e): e is Changed => e.type === 'memory_changed' && e.id === noteId);
   if (!note) throw new Error(NOT_HERE);
-  if (events.some((e) => e.type === 'memory_undone' && e.id === noteId)) throw new Error('This change was undone already.');
+  if (events.some((e) => e.type === 'memory_undone' && e.id === noteId)) throw new Error(UNDONE);
   return { note, events };
 }
 
-export async function undoMemoryNote(deps: MemoryNoteDeps, raw: unknown): Promise<void> {
+export async function undoMemoryNote(deps: MemoryNoteDeps, raw: unknown, claims: NoteClaims = new Set()): Promise<void> {
   const chatId = text(raw, 'chatId');
   const noteId = text(raw, 'noteId');
-  const { note } = await noteOf(deps, chatId, noteId);
-  undoMemoryChange(deps.ports(), await deps.roles(), note.change);
-  deps.note(chatId, { type: 'memory_undone', id: noteId });
+  await claimOnce(claims, 'undo', chatId, noteId, UNDONE, async () => {
+    const { note } = await noteOf(deps, chatId, noteId);
+    undoMemoryChange(deps.ports(), await deps.roles(), note.change);
+    deps.note(chatId, { type: 'memory_undone', id: noteId });
+  });
 }
 
 /** Keep on the note of a team memory that waits for review: the user's own action, for the whole team. */
-export async function keepMemoryNote(deps: MemoryNoteDeps, raw: unknown): Promise<void> {
+export async function keepMemoryNote(deps: MemoryNoteDeps, raw: unknown, claims: NoteClaims = new Set()): Promise<void> {
   const chatId = text(raw, 'chatId');
   const noteId = text(raw, 'noteId');
-  const { note, events } = await noteOf(deps, chatId, noteId);
-  if (events.some((e) => e.type === 'memory_kept' && e.id === noteId)) throw new Error('This change was kept already.');
-  const { change } = note;
-  if (change.action !== 'saved' && change.action !== 'edited') throw new Error('Only a saved or changed memory can be kept.');
-  try {
-    keepMemory(deps.ports(), await deps.roles(), { vaultId: change.vault.id, memoryId: change.memory_id, at: change.at });
-  } catch (err) {
-    // Kept elsewhere already (Settings, Memory, or another chat's note): the note only needs to say so.
-    if (!(err instanceof MemoryError && err.code === 'NOT_WAITING')) throw err;
-  }
-  deps.note(chatId, { type: 'memory_kept', id: noteId });
+  await claimOnce(claims, 'keep', chatId, noteId, KEPT, async () => {
+    const { note, events } = await noteOf(deps, chatId, noteId);
+    if (events.some((e) => e.type === 'memory_kept' && e.id === noteId)) throw new Error(KEPT);
+    const { change } = note;
+    if (change.action !== 'saved' && change.action !== 'edited') throw new Error('Only a saved or changed memory can be kept.');
+    try {
+      keepMemory(deps.ports(), await deps.roles(), { vaultId: change.vault.id, memoryId: change.memory_id, at: change.at });
+    } catch (err) {
+      // Kept elsewhere already (Settings, Memory, or another chat's note): the note only needs to say so.
+      if (!(err instanceof MemoryError && err.code === 'NOT_WAITING')) throw err;
+    }
+    deps.note(chatId, { type: 'memory_kept', id: noteId });
+  });
 }
 
 export function registerMemoryNoteHandlers(deps: () => MemoryNoteDeps, ipc: IpcRegistrar = ipcMain): void {
-  ipc.handle('memory_undo', async (_e, raw) => undoMemoryNote(deps(), raw));
-  ipc.handle('memory_keep_note', async (_e, raw) => keepMemoryNote(deps(), raw));
+  const claims: NoteClaims = new Set();
+  ipc.handle('memory_undo', async (_e, raw) => undoMemoryNote(deps(), raw, claims));
+  ipc.handle('memory_keep_note', async (_e, raw) => keepMemoryNote(deps(), raw, claims));
 }

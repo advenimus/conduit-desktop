@@ -126,13 +126,11 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
       biometricTriggered.current = true;
       void handleBiometricUnlock().finally(() => setTouchIdSettled(true));
     }
-    // eslint-disable-next-line
   }, [autoTouchId]);
 
   // Re-check biometric status when dialog opens
   useEffect(() => {
     checkBiometric();
-    // eslint-disable-next-line
   }, []);
 
   const handleBiometricUnlock = async () => {

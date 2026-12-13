@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { REPO } from './run-context.mjs';
+import { docker } from './docker.mjs';
 import { runCommand } from './proc.mjs';
 
 const APPWRITE_DIR = path.join(REPO, 'appwrite');
@@ -85,8 +86,8 @@ export async function ensureLocalAppwrite(log = () => {}) {
     const dir = stackDir();
     if (!fs.existsSync(path.join(dir, 'docker-compose.yml'))) throw new Error(`No Appwrite stack in ${dir}. Run npm run appwrite:setup`);
     log(`starting local Appwrite in ${dir}`);
-    await runCommand('docker', ['compose', 'up', '-d'], { cwd: dir, timeoutMs: 300_000, label: 'docker compose up' });
-    await runCommand('docker', ['start', 'conduit-appwrite-mailpit'], { allowFailure: true, label: 'mailpit' });
+    await docker(['compose', 'up', '-d'], { cwd: dir, timeoutMs: 300_000, label: 'docker compose up' });
+    await docker(['start', 'conduit-appwrite-mailpit'], { allowFailure: true, label: 'mailpit' });
     const until = Date.now() + 180_000;
     while (!(await healthy(env.APPWRITE_ENDPOINT))) {
       if (Date.now() > until) throw new Error('local Appwrite did not come up within 3 minutes');

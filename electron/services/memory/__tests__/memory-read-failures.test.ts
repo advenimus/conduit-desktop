@@ -7,12 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenVaultRegistry } from '../../open-vaults.js';
-import { readMemoryHistory, type MemoryEditor } from '../memory-model.js';
+import { readMemoryHistory, type MemoryEditor, type MemoryMeta } from '../memory-model.js';
+import { memoryOverview } from '../memory-overview.js';
+import { newMemoryConfig } from '../memory-seal.js';
 import { keepMemory, undoToKept } from '../memory-manage.js';
 import { vaultRolesOf } from '../memory-roles.js';
 import { chatMemories, forgetMemories, listMemories, MemoryError, saveMemory, undoMemoryChange } from '../memory-store.js';
 import { fileMemoryUses } from '../memory-uses.js';
-import { anyRole, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
+import { agentTeamMemory, anyRole, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
 
 const claude: MemoryEditor = { kind: 'agent', name: 'Claude' };
 const dirs: string[] = [];
@@ -133,5 +135,21 @@ describe('a ref check whose read fails', () => {
     } };
 
     expect(() => secretProblem('{{secret:11111111-2222-4333-8444-555555555555|Wi-Fi}}', own, 'Personal', [])).toThrow(/malformed/);
+  });
+});
+
+describe('a team memory another device wrote in the wrong shape', () => {
+  it('is left out, and the vault\'s other memories still load and list', () => {
+    const team = makeVault('Acme Ops', 'team');
+    const ports = portsOf([team], undefined, { home: null });
+    const good = agentTeamMemory(team, 'Restart servers only after 6 pm', { kind: 'user' }, '2026-12-12T09:00:00.000Z');
+    keepMemory(ports, () => 'editor', { vaultId: team.id, memoryId: good });
+    const config = newMemoryConfig(team.vault, 'odd', { text: 'Odd one', about: 'vault', editor: { kind: 'agent', name: 'Claude' }, at: '2026-12-12T09:30:00.000Z', kept: true });
+    const { last_editor: _gone, ...meta } = config.memory as MemoryMeta;
+    team.vault.createEntry({ id: 'odd', name: 'Memory', entry_type: 'document', notes: null, tags: [], config: { ...config, memory: meta } });
+
+    expect(chatMemories(ports)).toMatchObject({ count: 1, unreadVaults: 0 });
+    expect(listMemories(ports, {}).memories.map((m) => m.id)).toEqual([good]);
+    expect(memoryOverview(ports, () => 'editor').vaults[0].memories.map((m) => m.id)).toEqual([good]);
   });
 });

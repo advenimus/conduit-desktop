@@ -38,6 +38,12 @@ export function readTiming(raw: unknown): ScheduleTiming | null {
   return null;
 }
 
+/** Whether two timings run at the same times; an hours timing's start is set when it is saved, so only its period counts. */
+export function sameTiming(a: ScheduleTiming, b: ScheduleTiming): boolean {
+  if (a.kind === 'hours' && b.kind === 'hours') return a.every === b.every;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 type CalendarTiming = Exclude<ScheduleTiming, { kind: 'hours' }>;
 
 const daysIn = (year: number, month: number) => new Date(year, month + 1, 0).getDate();

@@ -24,6 +24,7 @@ import type { AuthService } from '../auth/auth-service.js';
 import type { VaultLockService } from './vault-lock.js';
 import { OpenVaultRegistry } from '../open-vaults.js';
 import { getDataDir } from '../env-config.js';
+import { OPEN_CANCELLED_MESSAGE } from '../vault-session/open-errors.js';
 
 // ---------- Types ----------
 
@@ -64,6 +65,8 @@ export class TeamVaultManager {
   private vaultLock: VaultLockService | null = null;
   /** Every open team vault by id, each with its own sync (and cloud lock in VaultLockService). */
   private readonly open = new Map<string, OpenTeamVault>();
+  /** Opens still in progress; a lock of every vault stops each before it holds its vault. */
+  private readonly opening = new Set<{ cancelled: boolean }>();
   private readonly closedListeners: Array<(vaultId: string) => void> = [];
   private readonly identityListeners: Array<(notice: IdentityNotice) => void> = [];
   private readonly identityKeys: IdentityKeys;
@@ -157,6 +160,11 @@ export class TeamVaultManager {
   /** Every open team vault, in the order opened. */
   openVaultIds(): string[] {
     return [...this.open.keys()];
+  }
+
+  /** Every open in progress fails before it holds its vault, which it locks. */
+  cancelOpening(): void {
+    for (const ticket of this.opening) ticket.cancelled = true;
   }
 
   /**
@@ -271,11 +279,15 @@ export class TeamVaultManager {
       this.openVaults.activate(teamVaultId);
       return held.vault;
     }
+    const ticket = { cancelled: false };
+    this.opening.add(ticket);
     try {
-      return await this.openAndHold(teamVaultId);
+      return await this.openAndHold(teamVaultId, ticket);
     } catch (err) {
       this.releaseLockOfFailedOpen(teamVaultId);
       throw err;
+    } finally {
+      this.opening.delete(ticket);
     }
   }
 
@@ -286,7 +298,7 @@ export class TeamVaultManager {
     });
   }
 
-  private async openAndHold(teamVaultId: string): Promise<ConduitVault> {
+  private async openAndHold(teamVaultId: string, ticket: { readonly cancelled: boolean }): Promise<ConduitVault> {
     const db = this.authService.getDb();
     const userId = this.requireUserId();
 
@@ -374,6 +386,11 @@ export class TeamVaultManager {
 
       // 4b. Team admins not yet in this vault are added by hand, after comparing safety numbers
       void this.noticeWaitingAdmins(teamVaultId, vaultRow.team_id as string, typeof vaultRow.name === 'string' ? vaultRow.name : null, userId);
+
+      if (ticket.cancelled) {
+        vault.lock();
+        throw new Error(OPEN_CANCELLED_MESSAGE);
+      }
 
       // 5. Start sync service
       const syncService = new TeamSyncService(this.authService);

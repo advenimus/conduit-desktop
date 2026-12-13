@@ -144,16 +144,23 @@ run('text.json', (c) => {
 
 describe('events.json', () => {
   const { cases } = JSON.parse(fs.readFileSync(path.join(VECTORS, 'events.json'), 'utf-8')) as {
-    cases: { name: string; event: ChatEvent; desktop: { role?: string | null; undoes?: string } }[];
+    cases: { name: string; event: ChatEvent; desktop: { role?: string | null; undoes?: string; keeps?: string; answers?: string; memoryOff?: true } }[];
   };
   for (const c of cases) {
     it(c.name, () => {
-      const noted = applyChatEvent(newTranscript('claude'), { type: 'memory_changed', id: 'n1', change: { action: 'saved', vault: { id: 'v', name: 'V' }, memory_id: 'm', text: 't', at: '2026-12-12T10:00:00.000Z' } });
+      const saved = applyChatEvent(newTranscript('claude'), { type: 'memory_changed', id: 'n1', change: { action: 'saved', vault: { id: 'v', name: 'V' }, memory_id: 'm', text: 't', at: '2026-12-12T10:00:00.000Z', waiting: true } });
+      const noted = c.desktop.answers ? applyChatEvent(saved, { type: 'memory_home_offered', id: c.desktop.answers }) : saved;
       const before = noted.messages.length;
       const after = applyChatEvent(noted, c.event);
-      if (c.desktop.undoes) {
+      if (c.desktop.undoes || c.desktop.keeps) {
         expect(after.messages).toHaveLength(before);
-        expect(after.messages.find((m) => m.role === 'memory' && m.note === c.desktop.undoes)).toMatchObject({ undone: true });
+        const marked = c.desktop.undoes ? { note: c.desktop.undoes, mark: { undone: true } } : { note: c.desktop.keeps, mark: { kept: true } };
+        expect(after.messages.find((m) => m.role === 'memory' && m.note === marked.note)).toMatchObject(marked.mark);
+      } else if (c.desktop.answers) {
+        expect(after.messages).toHaveLength(before);
+        expect(after.messages.find((m) => m.role === 'memory_offer' && m.offer === c.desktop.answers)).toMatchObject({ status: (c.event as { answer: string }).answer });
+      } else if (c.desktop.memoryOff) {
+        expect([after.messages.length, after.memoryOff]).toEqual([before, true]);
       } else {
         expect(after.messages).toHaveLength(before + 1);
         expect(after.messages[before]?.role).toBe(c.desktop.role);

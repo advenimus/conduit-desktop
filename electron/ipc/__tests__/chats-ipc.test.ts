@@ -455,7 +455,7 @@ describe('the chat list over IPC', () => {
   });
 
   it('auto-deletes chats older than the chosen time when it lists them, keeping pinned and running ones', async () => {
-    const { ipc, saved, dir, settings } = setup();
+    const { ipc, saved, dir, settings, removeWorkFolder } = setup();
     await savedChat(saved, OLDER, 'old');
     await savedChat(saved, NEWER, 'old but running');
     await savedChat(saved, PINNED, 'old but pinned');
@@ -468,6 +468,7 @@ describe('the chat list over IPC', () => {
     const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ chatId: string }> };
     expect(chats.map((c) => c.chatId).sort()).toEqual([NEWER, PINNED, FRESH].sort());
     expect(fs.existsSync(path.join(dir, `${OLDER}.chat`))).toBe(false);
+    expect(removeWorkFolder.mock.calls).toEqual([[OLDER]]);
   });
 });
 

@@ -27,10 +27,12 @@ function start(): () => void {
   const offAsked = listenSync<Question>(QUESTION_ASKED_EVENT, ({ payload }) => add(payload));
   const offAnswered = listenSync<{ request_id: string }>(QUESTION_ANSWERED_EVENT, ({ payload }) => remove(payload.request_id));
   // A question asked before this window listened is listed by the queue.
+  let stopped = false;
   invoke<Question[]>("approval_list_pending")
-    .then((pending) => (Array.isArray(pending) ? pending.forEach(add) : undefined))
+    .then((pending) => (!stopped && Array.isArray(pending) ? pending.forEach(add) : undefined))
     .catch((err) => console.warn("[needs-you] could not list waiting questions", err));
   return () => {
+    stopped = true;
     offAsked();
     offAnswered();
   };

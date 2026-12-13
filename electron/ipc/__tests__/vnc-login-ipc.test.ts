@@ -71,6 +71,12 @@ describe('opening a VNC entry', () => {
     expect(state.created[0]).toMatchObject({ username: 'ana', password: 'vnc-entry-pw' });
   });
 
+  it("connects to the entry's address read from the vault, not one the window sends", async () => {
+    await connect({ vaultId: 'lin-A', entryId: 'mac', port: 5999 });
+    expect(state.created[0]).toMatchObject({ host: 'mac.lan', port: 5900 });
+    expect(state.mcpConnections.get('s1')).toMatchObject({ host: 'mac.lan', port: 5900 });
+  });
+
   it('signs in with the stored login the user picked', async () => {
     await connect({ vaultId: 'lin-A', entryId: 'mac', credentialId: 'cred-1' });
     expect(state.created[0]).toMatchObject({ username: 'admin', password: 'vnc-picked-pw' });

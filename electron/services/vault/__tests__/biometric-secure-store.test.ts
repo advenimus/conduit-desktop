@@ -95,7 +95,10 @@ describe('Touch ID unlock keeps the master password in the OS secure store', () 
     const bio = getBiometricService();
     await bio.storePassword('vault-a', 'Fake-Master-Pw-1');
     store.decryptFails = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await expect(bio.retrievePassword('vault-a', 'unlock')).rejects.toThrow('Stored biometric credential is corrupted');
     expect(bio.isEnabledForVault('vault-a')).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not open a stored password'), { name: expect.any(String) });
+    warn.mockRestore();
   });
 });

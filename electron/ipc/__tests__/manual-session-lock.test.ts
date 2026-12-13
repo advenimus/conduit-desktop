@@ -73,6 +73,7 @@ function fakeState() {
     rdpManager: { closeAll: async () => void closed.push('rdp'), remove: async (id: string) => void closed.push(id) },
     commandExecutor: { closeAll: () => closed.push('commands'), close: (id: string) => void closed.push(id) },
     teamVaultManager: {
+      cancelOpening: () => undefined,
       openVaultIds: () => (openVaults.get('tv-clinic') ? ['tv-clinic'] : []),
       closeTeamVault: () => void openVaults.close('tv-clinic'),
     },

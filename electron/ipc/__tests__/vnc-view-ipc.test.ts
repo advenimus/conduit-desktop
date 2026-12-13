@@ -23,7 +23,7 @@ const PICKED_PW = 'picked-secret-pw';
 
 function vault() {
   const entries = [
-    { id: 'mac', name: 'Mac mini', entry_type: 'vnc', created_at: '2026-01-01' },
+    { id: 'mac', name: 'Mac mini', entry_type: 'vnc', host: 'mac.lan', port: 5900, created_at: '2026-01-01' },
     { id: 'cred-1', name: 'Admin', entry_type: 'credential', created_at: '2026-01-02' },
     { id: 'second', name: 'Second', entry_type: 'vnc', created_at: '2026-01-03' },
   ];

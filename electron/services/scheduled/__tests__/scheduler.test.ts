@@ -69,6 +69,7 @@ function world() {
       send: async (chatId, text) => {
         started.find((s) => s.chatId === chatId)!.sent.push(text);
       },
+      close: () => {},
       isWorking: (chatId) => working.has(chatId),
       firstEvent: async () => {},
     },
@@ -217,6 +218,23 @@ describe('runs on a timer', () => {
     expect(scheduler.list()).toHaveLength(300);
     await pass(HOUR);
     expect(w.started).toHaveLength(300);
+    scheduler.stop();
+  });
+
+  it('a run that cannot start does not hold up the others or stop the timer', async () => {
+    const w = world();
+    const start = w.deps.host.start;
+    w.deps.host.start = (provider, options) => {
+      if (provider === 'codex') throw new Error('Codex chats are not available in this version of Conduit.');
+      return start(provider, options);
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const scheduler = await running(w);
+    await scheduler.create(setup({ name: 'Broken', provider: 'codex' }));
+    await scheduler.create(setup({ name: 'Fine' }));
+    await pass(DAY + HOUR);
+    expect(w.started.map((s) => s.options.run?.due)).toEqual([at(2026, 12, 3, 9), at(2026, 12, 4, 9)]);
+    warn.mockRestore();
     scheduler.stop();
   });
 });
@@ -443,6 +461,18 @@ describe('the scheduled chats', () => {
     expect(w.started).toHaveLength(1);
     expect(second.list().map((c) => c.name)).toEqual(['Backup check']);
     second.stop();
+  });
+
+  it('a change that keeps an every-so-many-hours timing keeps its run times, though the window sends it counted from now', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup({ timing: { kind: 'hours', every: 6, from: Date.now() } }));
+    await pass(3 * HOUR);
+    await scheduler.update(id, setup({ name: 'Renamed', timing: { kind: 'hours', every: 6, from: Date.now() } }));
+    await pass(3 * HOUR);
+    expect(w.started.map((s) => s.options.run?.due)).toEqual([at(2026, 12, 3, 14)]);
+    expect(scheduler.list()[0]).toMatchObject({ name: 'Renamed', nextRunAt: at(2026, 12, 3, 20) });
+    scheduler.stop();
   });
 
   it('change: the new timing counts from now, so a time already passed today does not run', async () => {

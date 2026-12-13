@@ -264,6 +264,25 @@ describe('team sync Realtime rows from the same account', () => {
   });
 });
 
+describe('team sync Realtime rows of another team vault', () => {
+  it('never writes them into this vault, whatever the subscription lets through', async () => {
+    const seed = vault.createEntry({ name: 'seed', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const other = 'team-vault-2';
+    const entryId = '6b1f0a52-3c1e-4c8e-9f50-000000000002';
+    const folderId = '6b1f0a52-3c1e-4c8e-9f50-000000000003';
+
+    push('vault_entries', { ...cloudEntry(seed.id), id: entryId, vault_id: other, name: 'not mine' }, 'INSERT');
+    push('vault_folders', { id: folderId, vault_id: other, name: 'Not mine', parent_id: null, sort_order: 0, icon: null, color: null, updated_by: ME, updated_at: SERVER_LATER, deleted_at: null }, 'INSERT');
+    push('vault_entries', cloudEntry(seed.id, { vault_id: other, host: '10.9.9.9' }));
+    await settle();
+
+    expect(vault.listEntries().map((e) => e.id)).toEqual([seed.id]);
+    expect(vault.listFolders()).toEqual([]);
+    expect(vault.getEntry(seed.id).host).toBe('10.0.0.1');
+  });
+});
+
 describe('team sync Realtime folder rows from the same account', () => {
   const folderRow = (id: string, over: Record<string, unknown> = {}) => {
     const f = vault.listFolders().find((x) => x.id === id)!;

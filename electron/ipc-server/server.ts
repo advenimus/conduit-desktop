@@ -75,12 +75,10 @@ import { chatReaches } from '../services/chats/chat-reach.js';
 import { chatVaultActs } from '../services/chats/chat-vault-acts.js';
 import { agentDisplayName } from './agent-names.js';
 import type { ConduitVault } from '../services/vault/vault.js';
-import { pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
+import { entryNameIn, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
 import { runWithAgentClaims } from './agent-sessions.js';
 import { anotherChatRefusal } from './chat-sessions.js';
-
-// ---------- IPC Protocol Types ----------
 
 function terminalErrorResponse(e: unknown): IpcResponse {
   if (e instanceof TerminalError) return errorResponse(e.code, e.message);
@@ -89,8 +87,6 @@ function terminalErrorResponse(e: unknown): IpcResponse {
 
 // Re-export getSocketPath for consumers that imported from this module
 export { getSocketPath };
-
-// ---------- Helpers ----------
 
 // ---------- Request handler ----------
 
@@ -109,14 +105,6 @@ function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
 
 function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
   return openedByAgent(state.mcpConnections.get(sessionId)?.origin.openedBy, agent);
-}
-
-function entryName(reached: Reached, entryId: string): string | null {
-  try {
-    return reached.unlocked()?.getEntryMeta(entryId).name || null;
-  } catch {
-    return null;
-  }
 }
 
 type Reached = RequestVault<ConduitVault>;
@@ -148,7 +136,7 @@ function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, rea
     describe: (request, toolClass) => withSchedule(
       describeRequest(request, toolClass, {
         sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
-        entryName: (id) => entryName(reached, id),
+        entryName: (id) => entryNameIn(reached, id),
       }),
       scheduleInQuestion(request, scheduledDeps(state, chatReaches.of(currentChat()?.id))),
     ),
@@ -246,7 +234,7 @@ async function dispatchRequest(
   if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
   if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
   if (DOCUMENT_REQUEST_TYPES.has(request.type)) return handleDocumentRequest(request, state, agent, reached);
-  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
+  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached, asker.connection?.stopped);
   if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
   if (MEMORY_REQUEST_TYPES.has(request.type)) {
     const chat = currentChat();

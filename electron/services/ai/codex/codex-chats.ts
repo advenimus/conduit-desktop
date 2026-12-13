@@ -99,7 +99,8 @@ export class CodexChat implements ProviderChat {
     try {
       turn.id = await this.server.startTurn(this.threadId, text, this.turnEffort ?? undefined);
       this.turnIds.set(id, turn.id);
-      if (turn.stopAsked && this.turn === turn) await this.server.interruptTurn(this.threadId, turn.id);
+      // Stopped before Codex named the turn: asked to, or the chat closed meanwhile.
+      if (this.ended || (turn.stopAsked && this.turn === turn)) await this.server.interruptTurn(this.threadId, turn.id);
     } catch (err) {
       if (this.turn === turn) {
         this.emit({ type: 'turn_ended', outcome: 'error', message: 'Codex could not start this reply.', detail: err instanceof Error ? err.message : String(err) });

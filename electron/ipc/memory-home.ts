@@ -20,7 +20,6 @@ export interface MemoryHomeDeps {
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;
 
-
 function limitOf(raw: unknown): number {
   const value = fieldsOf(raw).limit;
   if (value === undefined) return DEFAULT_LIMIT;

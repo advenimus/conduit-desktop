@@ -90,16 +90,16 @@ describe("open sessions in the Chats list", () => {
     expect(nested(BACKUPS)).toBeNull();
   });
 
-  it("puts sessions of no listed chat at the top, in their own groups: the user's, outside agents', a gone chat's", async () => {
+  it("puts sessions of no listed chat at the top, in their own groups: the user's, external agents', a gone chat's", async () => {
     await shown();
     const top = document.querySelector<HTMLElement>("[data-cv-open-sessions]")!;
     const groups = [...top.querySelectorAll<HTMLElement>("[data-cv-open-sessions-group]")].map((g) => [g.getAttribute("aria-label"), rowsIn(g), g.querySelector("[data-cv-open-sessions-count]")?.textContent]);
     expect(groups).toEqual([
       ["Opened by you", ["s-nas"], "1"],
-      ["Outside agents", ["s-out"], "1"],
+      ["External agents", ["s-out"], "1"],
       ["Other chats", ["s-gone"], "1"],
     ]);
-    expect(within(screen.getByRole("region", { name: "Outside agents" })).getByText("Claude Code (self-declared)")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "External agents" })).getByText("Claude Code (self-declared)")).toBeTruthy();
     const firstGroup = document.querySelector("[data-cv-chat-group]")!;
     expect(top.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -108,7 +108,7 @@ describe("open sessions in the Chats list", () => {
     useOpenSessionsStore.setState({ sessions: [WEB01, OUTSIDE] });
     await shown();
     expect(screen.queryByRole("region", { name: "Opened by you" })).toBeNull();
-    expect(rowsIn(screen.getByRole("region", { name: "Outside agents" }))).toEqual(["s-out"]);
+    expect(rowsIn(screen.getByRole("region", { name: "External agents" }))).toEqual(["s-out"]);
   });
 
   it("shows no Open sessions group while every session sits under its chat", async () => {

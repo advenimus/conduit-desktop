@@ -23,8 +23,7 @@ import { readSettings, writeSettings, type AppSettings } from '../ipc/settings.j
 import { AuthService } from './auth/auth-service.js';
 import { AppSyncManager } from './sync/app-sync-manager.js';
 import { VAULT_PATH_CHANGED_EVENT, type SharedPathChange } from './sync/app-sync-binding.js';
-import { withMovedRecentVault } from '../ipc/recent-vaults.js';
-import { withStartupPathMoved } from '../ipc/startup-vault-core.js';
+import { withVaultFileMoved } from '../ipc/vault-file-moved.js';
 import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { McpServerPath } from './ai/mcp-server-path.js';
@@ -356,7 +355,7 @@ export class AppState {
   private followSharedFile({ from, to }: SharedPathChange, vault: ConduitVault): void {
     vault.rebindSharedPath(to);
     try {
-      writeSettings(withStartupPathMoved(withMovedRecentVault(readSettings(), from, to), from, to));
+      writeSettings(withVaultFileMoved(readSettings(), from, to));
     } catch (err) {
       console.error('[vault] could not record the moved vault file in settings', { name: err instanceof Error ? err.name : 'Error' });
     }
