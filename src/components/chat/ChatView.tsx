@@ -226,11 +226,12 @@ export default function ChatView() {
   const shownTranscript: ChatTranscript =
     paused?.lock && lastMessage?.role === "note" && lastMessage.tone === "info" ? { ...transcript, messages: transcript.messages.slice(0, -1) } : transcript;
   const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
-  // Only a chat that runs here can go back or switch versions; a saved one that ended is read only.
+  // Only a chat that runs here can go back or switch versions; one that ended keeps Rewind in the menu, off, with the reason.
   const actions: ChatRewindActions | undefined =
-    chatId !== null && !transcript.ended
+    chatId !== null
       ? {
           busy,
+          ended: transcript.ended,
           onRewind: (messageId, text) => setRewinding({ messageId, text }),
           onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", errorText(err, "Conduit could not do it."))),
         }

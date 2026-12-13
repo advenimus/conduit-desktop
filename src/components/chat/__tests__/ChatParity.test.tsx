@@ -15,6 +15,7 @@ vi.mock("../../../lib/electron", () => ({
 vi.mock("../SessionPreview", () => ({ default: () => <div /> }));
 
 import ChatView from "../ChatView";
+import { openMessageMenu } from "./messageMenu";
 import { useChatStore } from "../../../stores/chatStore";
 
 const initial = useChatStore.getState();
@@ -97,20 +98,22 @@ describe("a tool call in the chat leads with what it did", () => {
 });
 
 describe("copying your own message", () => {
-  it("puts the message on the clipboard from a Copy button next to Rewind", async () => {
+  it("puts the message on the clipboard from Copy in the message's menu", async () => {
     await openChat([
       { type: "user_message", id: "u1", text: "Patch hd-dc01." },
       { type: "text_delta", text: "Patched." },
       { type: "turn_ended", outcome: "done" },
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+    openMessageMenu(0);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("Patch hd-dc01."));
   });
 
-  it("offers Copy in a chat that ended, where there is no Rewind", async () => {
-    await openChat([{ type: "user_message", text: "Patch hd-dc01." }, { type: "turn_ended", outcome: "done" }, { type: "ended" }]);
-    expect(screen.queryByRole("button", { name: "Rewind to here" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy message" })).toBeInTheDocument();
+  it("offers Copy in a chat that ended, where Rewind shows off", async () => {
+    await openChat([{ type: "user_message", id: "u1", text: "Patch hd-dc01." }, { type: "turn_ended", outcome: "done" }, { type: "ended" }]);
+    openMessageMenu(0);
+    expect(screen.getByRole("menuitem", { name: "Rewind to here" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Copy" })).toBeEnabled();
   });
 });
 

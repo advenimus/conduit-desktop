@@ -151,9 +151,9 @@ export const rewind = {
     const d = await launchReviewDevice(ctx, rec, 'rw', standIns);
     await openChatTab(ctx, d);
     for (const [i, text] of [APPLE, BANANA, CHERRY].entries()) await sendAndWaitForReply(ctx, d, text, i + 1);
-    await d.page.hover(`${CHAT} [data-cv-chat-user]`);
-    await rec.shot(d, 'rewind-hover', 'Hovering a message reveals the Rewind button');
-    await ctx.ui.clickSelector(d, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+    await ctx.ui.clickSelector(d, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+    await rec.shot(d, 'rewind-menu', 'The ... under a message opens Copy and Rewind to here');
+    await ctx.ui.clickText(d, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
     await ctx.ui.waitFor(async () => (await d.page.evaluate((s) => document.querySelector(s)?.innerText ?? '', DIALOG)).includes('kept as a hidden part'), { label: 'rewind dialog' });
     await rec.shot(d, 'rewind-confirm', 'Rewind confirmation dialog');
     await ctx.ui.clickText(d, 'Rewind', { exact: true, selector: `${DIALOG} button` });
