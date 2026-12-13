@@ -20,6 +20,7 @@ import ChatPausedBanner from "../ChatPausedBanner";
 import { useChatStore } from "../../../stores/chatStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useTrustStore } from "../../../stores/trustStore";
+import { announceUnlockDismissed } from "../../../lib/unlockDismissed";
 
 const initial = useChatStore.getState();
 const WORK = { id: "lin-work", name: "Work", kind: "personal" as const, path: "/vaults/Work.conduit" };
@@ -81,6 +82,15 @@ describe("a chat a vault lock paused", () => {
     expect(useTrustStore.getState().asking).toBeNull();
     act(() => workOpen(true));
     expect(useTrustStore.getState().asking).toEqual({ vaultId: "lin-work", name: "Work", kind: "personal" });
+  });
+
+  it("forgets Trust it instead when the unlock dialog is closed, so a later unlock asks nothing more", async () => {
+    await runningChat();
+    emit("chat-1", PAUSED);
+    fireEvent.click(screen.getByRole("button", { name: "Trust it instead" }));
+    act(() => announceUnlockDismissed());
+    act(() => workOpen(true));
+    expect(useTrustStore.getState().asking).toBeNull();
   });
 
   it("asks nothing more when the vault opens after a plain Unlock", async () => {

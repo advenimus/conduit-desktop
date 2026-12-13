@@ -47,6 +47,7 @@ import { OPEN_FEEDBACK_EVENT } from "./components/common/BetaPill";
 import DeviceSetupDialog from "./components/vault/DeviceSetupDialog";
 import CreateTeamVaultDialog from "./components/vault/CreateTeamVaultDialog";
 import { newVaultCreated, newVaultDismissed, startNewVault } from "./lib/newVaultFlow";
+import { announceUnlockDismissed } from "./lib/unlockDismissed";
 import TeamVaultUnlock from "./components/vault/TeamVaultUnlock";
 import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialog";
 import ApprovalDialog from "./components/ai/ApprovalDialog";
@@ -972,6 +973,7 @@ function App() {
             onCancel={() => {
               setShowUnlockDialog(false);
               newVaultDismissed();
+              announceUnlockDismissed();
             }}
           />
         )}
