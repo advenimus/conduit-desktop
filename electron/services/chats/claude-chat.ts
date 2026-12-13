@@ -58,6 +58,7 @@ export interface ClaudeChatResume {
 
 const NO_TOOLS = "Conduit's tools are not available right now, so the chat cannot start.";
 const STOPPED = 'Claude stopped working on this chat.';
+const REPLY_RUNNING = 'Wait for the reply before sending another message.';
 const ENDED = 'This chat has ended. Start a new chat to go on.';
 const NOT_STARTED = 'The model can change once the chat has started.';
 const NOT_OFFERED = 'Claude does not offer that model in this chat.';
@@ -86,6 +87,8 @@ interface Running {
 
 export class ClaudeChat implements ProviderChat {
   private process: Running | null = null;
+  /** The process being started, so messages that arrive meanwhile share it. */
+  private starting: Promise<Running> | null = null;
   private turnRunning = false;
   private ended = false;
   private closing = false;
@@ -118,7 +121,7 @@ export class ClaudeChat implements ProviderChat {
   /** Starts the chat's Claude process with no message, so a refusal shows before the user types. */
   async open(): Promise<void> {
     if (this.ended) throw new Error(ENDED);
-    this.process ??= await this.start();
+    await this.started();
   }
 
   /** Stops the Claude process of a chat with no reply running; the next message resumes the same session. */
@@ -134,8 +137,9 @@ export class ClaudeChat implements ProviderChat {
 
   async send(text: string, ownWords: string = text): Promise<void> {
     if (this.ended) throw new Error(ENDED);
-    if (this.turnRunning) throw new Error('Wait for the reply before sending another message.');
-    const running = this.process ?? (await this.start());
+    if (this.turnRunning) throw new Error(REPLY_RUNNING);
+    const running = await this.started();
+    if (this.turnRunning) throw new Error(REPLY_RUNNING);
     this.turnRunning = true;
     this.firstMessage ??= ownWords;
     // Claude Code keeps the id given here for the message, so a rewind can find it.
@@ -252,8 +256,19 @@ export class ClaudeChat implements ProviderChat {
     return { id: this.deps.chatId, name: chatName('claude', this.firstMessage) };
   }
 
+  /** The chat's process: the one running, else the one starting, else a new one. */
+  private started(): Promise<Running> {
+    if (this.process) return Promise.resolve(this.process);
+    this.starting ??= this.start().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
+
   private async start(): Promise<Running> {
     const install = await this.deps.findInstall();
+    // The chat may have closed while the install check ran.
+    if (this.ended || this.closing) throw new Error(ENDED);
     if (!install.chatStart.allowed) throw new Error(install.chatStart.message);
     if (install.note) this.emit({ type: 'notice', text: install.note });
     const launch = this.deps.tokens.forNewAgent();
