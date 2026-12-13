@@ -177,7 +177,7 @@ Do these in order. Nothing here touches the public repo.
 
 - Needs: 5, 7, 9. Run 10 first if you can, so you know the size is right. Runs with: 8.
 - Do: run the image as one more container beside the backend, behind the existing proxy.
-  - Settings (names only, the full list is in `docs/RELAY.md` "Settings"): `APPWRITE_ENDPOINT` (the backend address the container can reach), `APPWRITE_PROJECT_ID`, `RELAY_LOOKUP_PUBLIC_KEY` (the public half from step 5). Limits: half a core, 256 MB.
+  - Settings (names only, the full list is in `docs/RELAY.md` "Settings"): `APPWRITE_ENDPOINT` (the backend address the container can reach), `APPWRITE_PROJECT_ID`, `RELAY_LOOKUP_PUBLIC_KEY` (the public half from step 5), `RELAY_TRUSTED_PROXIES` (the address or range the proxy reaches the container from, for example the proxy network's subnet; without it every client counts as the proxy's address and all users share one upgrade allowance). Limits: half a core, 256 MB.
   - Proxy: route the path `/v1/relay` to port 8080 of the container. The local stack's route is in `docs/RELAY.md` for a pattern. The production proxy and monitoring settings are kept outside this repo.
   - Monitoring: a health check on `/v1/relay/health` through the proxy, and an uptime alert that emails you, like the existing `/v1/health/version` alert.
 - Works when: `<production endpoint>/relay/health` answers 200 with the counts, and the uptime alert is set up. A phone cannot pair against production until this is true.

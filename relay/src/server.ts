@@ -2,6 +2,7 @@ import http, { STATUS_CODES } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Socket } from 'node:net';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { addressKey, clientAddress } from './client-address.ts';
 import { LAG_RESOLUTION_MS, lagPastResolutionMs } from './event-loop-lag.ts';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { createGate } from './admission.ts';
@@ -73,6 +74,10 @@ function refuse(socket: Duplex, status: number, retryAfterSeconds?: number): voi
   socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status] ?? 'Error'}\r\nConnection: close\r\nContent-Length: 0\r\n${retry}\r\n`);
 }
 
+function headerValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value.join(', ') : value;
+}
+
 export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Promise<Relay> {
   const log = deps.log ?? jsonLog;
   const now = deps.now ?? Date.now;
@@ -88,6 +93,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     },
   });
   const revokeBudget = keyedBuckets(REVOKE.burst, REVOKE.refillMs, now);
+  const upgradeBudget = keyedBuckets(config.upgradeBurst, config.upgradeRefillMs, now);
   const revoked = createRevokedLinks({ keepMs: REVOKE.rememberMs, max: REVOKE.max, now });
   const gate = createGate({
     key: config.tokenKey,
@@ -262,6 +268,11 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     socket.on('error', () => socket.destroy());
     const parsed = parseLinkRequest(req.url ?? '', req.headers.authorization, config.basePath);
     if (parsed === null) return refuse(socket, 404);
+    const from = clientAddress(req.socket.remoteAddress, headerValue(req.headers['x-forwarded-for']), config.trustedProxies);
+    if (!upgradeBudget.take(addressKey(from))) {
+      log('link-refused', { status: 429, reason: 'address-limit' });
+      return refuse(socket, 429, config.retryAfterSeconds);
+    }
     if (draining || hub.socketCount >= config.maxSockets) return refuse(socket, 503, config.retryAfterSeconds);
     if (parsed.role === 'lookup') {
       const lookup = admitLookup(parsed);
@@ -293,6 +304,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   const sweeper = setInterval(() => {
     revoked.sweep();
     revokeBudget.sweep();
+    upgradeBudget.sweep();
   }, SWEEP_MS);
   const statsTimer = setInterval(() => log('stats', { sockets: hub.socketCount, links: hub.linkCount, ...counters }), 60_000);
   statsTimer.unref();
