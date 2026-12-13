@@ -27,7 +27,8 @@ jobs:
             platform: darwin
             arch: x86_64
             artifact: conduit-freerdp-darwin-x86_64
-          - os: windows-latest
+          # Same image as release.yml: windows-latest ships only Visual Studio 18.
+          - os: windows-2022
             platform: win32
             arch: x64
             artifact: conduit-freerdp-win32-x64
@@ -63,7 +64,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build patchelf pkg-config \
-            build-essential nasm libkrb5-dev libicu-dev
+            build-essential nasm libkrb5-dev libicu-dev \
+            zlib1g-dev libasound2-dev libpulse-dev libssl-dev
 
       # ── Cache dependencies ──────────────────────────────────────────
       - name: Cache FreeRDP deps
