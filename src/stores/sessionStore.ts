@@ -235,6 +235,7 @@ export function watchClosedSessions(): () => void {
     const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
     if (!session) return;
     if (session.type === "local_shell" || session.type === "ssh") disposeTerminalEntry(sessionId);
+    if (session.type === "command") disposeCommandEntry(sessionId);
     useSessionStore.getState().removeSession(sessionId);
   });
 }
