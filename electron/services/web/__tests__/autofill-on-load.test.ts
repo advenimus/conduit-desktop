@@ -335,7 +335,9 @@ describe('logging in on page load', () => {
   });
 
   it('an agent tab is not filled when the asset has no saved site', async () => {
+    // With no host the session opens the entry's name, here an address.
     ENTRY.host = null;
+    ENTRY.name = `${SITE}/login`;
     const { sessionId } = await userOpensAsset();
 
     asAgent(() => state.webManager.createTab(sessionId, `${SITE}/login`));
