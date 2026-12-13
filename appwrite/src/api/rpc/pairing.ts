@@ -2,7 +2,7 @@ import { tableSpec } from '../../schema/tables.ts';
 import type { Ctx } from '../context.ts';
 import type { Engine } from '../engine.ts';
 import { ApiError } from '../errors.ts';
-import { pairingAllowed } from './relay-access.ts';
+import { requirePairingPlan } from './relay-access.ts';
 
 const PAIRINGS = tableSpec('pairings');
 const PAIRING_PUSH = tableSpec('pairing_push');
@@ -44,7 +44,7 @@ export async function pairingStart(ctx: Ctx, engine: Engine, args: Json): Promis
   const hostId = typeof args.p_host_id === 'string' ? args.p_host_id.toLowerCase() : '';
   if (!UUID_RE.test(hostId)) throw new ApiError('22023', 'p_host_id must be a UUID');
   const hostName = plainName(args.p_host_name, 'p_host_name', true);
-  if (!(await pairingAllowed(ctx, uid))) throw new ApiError('42501', 'Pairing a phone is part of Pro and Team.');
+  await requirePairingPlan(ctx, uid);
   await ctx.uow.guard(`pairings:${uid}`);
   const earlier = await ctx.uow.list(PAIRINGS, [
     { column: 'user_id', op: 'eq', value: uid },
