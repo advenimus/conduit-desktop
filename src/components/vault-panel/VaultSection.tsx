@@ -21,7 +21,7 @@ interface VaultSectionProps {
   autoUnlock?: boolean;
   /** The vault opens when Conduit starts. */
   startup?: boolean;
-  /** A tag under the name, such as "Changes not yet synced". */
+  /** A note under the name, such as "Changes not yet synced". */
   note?: ReactNode;
   /** Agents may use this vault without asking the user to unlock it. */
   trusted?: boolean;
@@ -35,14 +35,14 @@ interface VaultSectionProps {
   onSettings?: () => void;
   /** Opens the vault's menu at a point (right-click), or under the "..." button (anchorRight). */
   onMenu?: (x: number, y: number, anchorRight: boolean) => void;
-  /** A team vault's sync state in words. A state that needs attention shows as a tag under the name. */
+  /** A team vault's sync state in words. A state that needs attention shows as a note under the name. */
   sync?: { text: string; attention: boolean };
   /** The vault's tree; only drawn while it is open and expanded. */
   children?: ReactNode;
 }
 
-/** Lines the tag row up under the name: padding, chevron, gap, lock icon, gap. */
-const TAGS_INDENT = "pl-[50px]";
+/** Lines the note row up under the name: padding, chevron, gap, lock icon, gap. */
+const NOTES_INDENT = "pl-[50px]";
 
 /** The tree hangs from a guide line under the chevron's middle: padding, button padding, half the 20px chevron box, less half the line. */
 const BODY_GUIDE = "ml-[15px] border-l border-control pb-1";
@@ -85,8 +85,14 @@ function TrustMark({ kind, onTrust, onRemoveTrust }: TrustMarkProps) {
   if (kind === "untrusted") {
     return (
       <span data-cv-vault-trust="untrusted" className="contents">
-        <button type="button" title={NOT_TRUSTED_TITLE} onClick={onTrust} className="inline-flex h-4 items-center rounded border border-card-border px-1 text-badge font-semibold text-ink-secondary hover:bg-hover">
-          Agents ask first
+        <button
+          type="button"
+          title={NOT_TRUSTED_TITLE}
+          onClick={onTrust}
+          className="inline-flex h-4 items-center rounded border border-card-border px-0.5 text-badge font-semibold text-ink-faint hover:bg-hover hover:text-ink-secondary"
+        >
+          <IconSlot icon="shield" size={12} compact className="shrink-0" />
+          <span className="sr-only">Agents ask first</span>
         </button>
       </span>
     );
@@ -98,7 +104,11 @@ function nameTitle(vault: PanelVault): string {
   return [vault.name, vault.path].filter(Boolean).join("\n");
 }
 
-/** One vault in the Vaults panel: its name, tags (startup, team, trust, sync), lock state and, while open, its tree. */
+/**
+ * One vault in the Vaults panel. The name shares one line with the tags (trust, team, startup), which sit
+ * right to left from the controls so the fixed ones never move when the trust mark changes width. Sentences
+ * (sync trouble, soft-lock reason, note) go on a line under the name.
+ */
 export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, startup = false, note, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
@@ -106,7 +116,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
   const kind = trustKind(vault, trusted, teamTrustAllowed, onTrust);
   const trustMark = <TrustMark kind={kind} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
   const softLockText = vault.state === "unavailable" && vault.lockedReason ? SOFT_LOCK_TEXT[vault.lockedReason] : null;
-  const hasTags = startup || vault.kind === "team" || kind !== "" || Boolean(sync?.attention) || softLockText !== null || Boolean(note);
+  const hasNotes = Boolean(sync?.attention) || softLockText !== null || Boolean(note);
   return (
     <section
       data-cv-vault-section=""
@@ -136,52 +146,54 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         )}
       >
         <div className="flex min-w-0 flex-1 flex-col">
-          <button
-            type="button"
-            data-cv-vault-toggle=""
-            disabled={!expandable}
-            aria-expanded={expandable ? !collapsed : undefined}
-            onClick={onToggle}
-            title={nameTitle(vault)}
-            className="flex min-h-5 min-w-0 items-start gap-1 rounded px-0.5 text-left enabled:hover:bg-hover disabled:cursor-default"
-          >
-            <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
-              {expandable && (collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />)}
-            </span>
-            <span
-              data-cv-vault-lock-state=""
-              data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined}
-              className="flex size-5 shrink-0 items-center justify-center"
-              title={autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}
+          <div className="flex min-h-5 min-w-0 items-start gap-1">
+            <button
+              type="button"
+              data-cv-vault-toggle=""
+              disabled={!expandable}
+              aria-expanded={expandable ? !collapsed : undefined}
+              onClick={onToggle}
+              title={nameTitle(vault)}
+              className="flex min-h-5 min-w-0 flex-1 items-start gap-1 rounded px-0.5 text-left enabled:hover:bg-hover disabled:cursor-default"
             >
-              {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
-              <span className="sr-only">{autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}</span>
-            </span>
-            <span
-              data-cv-vault-title=""
-              className={cx(
-                "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
-                open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
-              )}
-            >
-              {vault.name}
-            </span>
-          </button>
-          {hasTags ? (
-            <div data-cv-vault-tags="" className={cx("flex flex-wrap items-center gap-1 pb-0.5", TAGS_INDENT)}>
+              <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
+                {expandable && (collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />)}
+              </span>
+              <span
+                data-cv-vault-lock-state=""
+                data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined}
+                className="flex size-5 shrink-0 items-center justify-center"
+                title={autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}
+              >
+                {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
+                <span className="sr-only">{autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}</span>
+              </span>
+              <span
+                data-cv-vault-title=""
+                className={cx(
+                  "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
+                  open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
+                )}
+              >
+                {vault.name}
+              </span>
+            </button>
+            <div data-cv-vault-tags="" className="flex h-5 shrink-0 items-center gap-1">
+              {trustMark}
+              {vault.kind === "team" && <Badge tone="neutral" className="px-1!">Team</Badge>}
               {startup && (
-                <Badge tone="neutral" title="Opens when Conduit starts. Change it from this vault's menu.">
+                <Badge tone="neutral" className="px-1!" title="Opens when Conduit starts. Change it from this vault's menu.">
                   Startup
                 </Badge>
               )}
-              {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
-              {trustMark}
+            </div>
+          </div>
+          {hasNotes && (
+            <div data-cv-vault-notes="" className={cx("flex flex-wrap items-center gap-1 pb-0.5", NOTES_INDENT)}>
               {sync?.attention && <span className="text-meta text-warning">{sync.text}</span>}
               {softLockText && <span className="text-meta text-ink-faint">{softLockText}</span>}
               {note}
             </div>
-          ) : (
-            trustMark
           )}
         </div>
         <div data-cv-vault-controls="" className="flex min-h-5 shrink-0 items-center gap-1">

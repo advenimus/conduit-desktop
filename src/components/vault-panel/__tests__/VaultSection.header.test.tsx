@@ -17,25 +17,41 @@ function draw(vault: PanelVault, props: Props = {}) {
     <VaultSection vault={vault} collapsed={false} onToggle={onToggle} onLock={() => {}} onUnlock={() => {}} onMenu={() => {}} {...props} />,
   );
   const q = (css: string) => view.container.querySelector<HTMLElement>(css);
-  return { view, q, onToggle, tags: () => q("[data-cv-vault-tags]"), controls: () => q("[data-cv-vault-controls]")! };
+  return { view, q, onToggle, tags: () => q("[data-cv-vault-tags]"), notes: () => q("[data-cv-vault-notes]"), controls: () => q("[data-cv-vault-controls]")! };
 }
 
 describe("a vault section's header", () => {
-  it("puts Startup, Team, the trust mark, the sync text and the soft-lock text in the tag row under the name", () => {
-    const { tags, controls } = draw(TEAM, { startup: true, trusted: true, sync: { text: "Sync paused", attention: true } });
+  it("puts the trust mark, Team and Startup on the name's line, in that order, and the sync text on the line under it", () => {
+    const { q, tags, notes, controls } = draw(TEAM, { startup: true, trusted: true, sync: { text: "Sync paused", attention: true } });
     const row = tags()!;
-    expect(row.textContent).toContain("Startup");
-    expect(row.textContent).toContain("Team");
-    expect(row.textContent).toContain("Trusted");
-    expect(row.textContent).toContain("Sync paused");
+    expect(row.parentElement).toBe(q("[data-cv-vault-toggle]")!.parentElement);
+    expect(row.textContent).toBe("TrustedTeamStartup");
+    expect(row.textContent).not.toContain("Sync paused");
+    expect(notes()!.textContent).toBe("Sync paused");
     expect(controls().textContent).toBe("");
     expect(controls().querySelector("[data-cv-vault-trust]")).toBeNull();
   });
 
-  it("puts the soft-lock text in the tag row", () => {
-    const { tags, controls } = draw({ ...HOME, state: "unavailable", lockedReason: "open_elsewhere" });
-    expect(tags()!.textContent).toContain("Open on another device");
+  it("puts the soft-lock text on the line under the name", () => {
+    const { notes, controls } = draw({ ...HOME, state: "unavailable", lockedReason: "open_elsewhere" });
+    expect(notes()!.textContent).toContain("Open on another device");
     expect(controls().textContent).not.toContain("Open on another device");
+  });
+
+  it("lets a long name wrap beside the tags, which stay on its first line and never wrap under it", () => {
+    const { q, tags } = draw(HOME, { startup: true, trusted: true });
+    expect(q("[data-cv-vault-title]")!.className).toContain("line-clamp-2");
+    expect(tags()!.className).toContain("shrink-0");
+    expect(tags()!.className).toContain("h-5");
+    expect(tags()!.className).not.toContain("flex-wrap");
+  });
+
+  it("keeps Startup last, next to the controls, whatever the trust mark is", () => {
+    for (const props of [{ trusted: true }, { onTrust: () => {} }, {}] as Props[]) {
+      const { tags } = draw(HOME, { startup: true, ...props });
+      expect(tags()!.lastElementChild!.textContent).toBe("Startup");
+      document.body.innerHTML = "";
+    }
   });
 
   it("keeps only fixed-size controls on the right: settings, the more button and the lock", () => {
@@ -57,16 +73,16 @@ describe("a vault section's header", () => {
     expect(html({})).toBe(trusted);
   });
 
-  it("draws no tag row when there is nothing to tag, and still leaves the empty trust marker", () => {
-    const { tags, q } = draw(HOME);
-    expect(tags()).toBeNull();
+  it("draws no note line when there is nothing to say, and still leaves the empty trust marker", () => {
+    const { notes, q } = draw(HOME, { startup: true });
+    expect(notes()).toBeNull();
     expect(q("[data-cv-vault-trust]")!.getAttribute("data-cv-vault-trust")).toBe("");
   });
 
-  it("draws the tag row for the Startup tag alone, indented to line up with the name", () => {
-    const { tags } = draw(HOME, { startup: true });
-    expect(tags()!.textContent).toBe("Startup");
-    expect(tags()!.className).toContain("pl-[50px]");
+  it("indents the note line to line up with the name", () => {
+    const { notes } = draw(HOME, { note: "Changes not yet synced" });
+    expect(notes()!.textContent).toBe("Changes not yet synced");
+    expect(notes()!.className).toContain("pl-[50px]");
   });
 
   it("never nests a button in a button", () => {
@@ -95,10 +111,11 @@ describe("a vault section's header", () => {
     for (const el of [startup, trusted]) expect(el.className).toContain("text-badge");
   });
 
-  it("draws Agents ask first at the same height and type size", () => {
+  it("draws Agents ask first as a small shield at the same height, with its words for screen readers and the tooltip", () => {
     draw(HOME, { startup: true, onTrust: () => {} });
     const ask = screen.getByRole("button", { name: "Agents ask first" });
     expect(ask.className).toContain("h-4");
-    expect(ask.className).toContain("text-badge");
+    expect(ask.querySelector(".sr-only")!.textContent).toBe("Agents ask first");
+    expect(ask.getAttribute("title")).toMatch(/Agents must ask you to unlock/);
   });
 });

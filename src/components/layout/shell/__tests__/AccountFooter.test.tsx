@@ -1,12 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../../lib/openHome", () => ({ openHome: vi.fn() }));
 vi.mock("../../../../lib/openDashboard", () => ({ openKnowledgeView: vi.fn() }));
 
 import AccountFooter from "../AccountFooter";
 import { useAuthStore } from "../../../../stores/authStore";
-import { openHome } from "../../../../lib/openHome";
 import { openKnowledgeView } from "../../../../lib/openDashboard";
 
 function setup(mode: "authenticated" | "cached" | "local") {
@@ -35,14 +33,13 @@ afterEach(() => {
 });
 
 describe("AccountFooter", () => {
-  it("is a divided block holding Home, Knowledge and Settings, then the account row with the email and Sign Out", () => {
+  it("is a divided block holding Knowledge and Settings (Home is a pinned tab), then the account row with the email and Sign Out", () => {
     setup("authenticated");
     expect(footer().className).toContain("border-t");
     expect(footer().className).toContain("border-divider");
     const [tools, account] = [...footer().children] as HTMLElement[];
     expect(tools.className).toContain("h-8");
     expect(buttonsIn(tools).map(describeButton)).toEqual([
-      { title: "Home", aria: "Home", text: undefined },
       { title: "Knowledge", aria: "Knowledge", text: undefined },
       { title: "Settings (Ctrl+,)", aria: "Settings", text: undefined },
     ]);
@@ -54,12 +51,11 @@ describe("AccountFooter", () => {
     ]);
   });
 
-  it("goes to Home and Knowledge from their buttons", () => {
+  it("goes to Knowledge from its button and has no Home button", () => {
     setup("authenticated");
-    fireEvent.click(screen.getByRole("button", { name: "Home" }));
     fireEvent.click(screen.getByRole("button", { name: "Knowledge" }));
-    expect(openHome).toHaveBeenCalledTimes(1);
     expect(openKnowledgeView).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Home" })).toBeNull();
   });
 
   it("opens Settings from the gear and Settings > Account from the email", () => {

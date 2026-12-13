@@ -4,7 +4,7 @@
 import { PASSWORD, launchReviewDevice } from './review-kit.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 
-const CONTROLS = ['Home', 'Knowledge', 'Settings', 'Sign Out'];
+const CONTROLS = ['Knowledge', 'Settings', 'Sign Out'];
 
 function whereAreTheControls(d) {
   return d.page.evaluate((names) => {
@@ -50,12 +50,10 @@ async function settingsOpensFromGear(ctx, d) {
 }
 
 async function keyboardReaches(d) {
-  await d.page.focus('button[aria-label="Home"]');
+  await d.page.focus('button[aria-label="Knowledge"]');
   await d.page.keyboard.press('Tab');
   const second = await d.page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
-  await d.page.keyboard.press('Tab');
-  const third = await d.page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
-  return { afterHome: second, afterKnowledge: third };
+  return { afterKnowledge: second };
 }
 
 export const footerMove = {

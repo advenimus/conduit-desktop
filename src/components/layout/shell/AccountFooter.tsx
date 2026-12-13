@@ -2,13 +2,12 @@ import { useState } from "react";
 import { Badge, Button, IconButton } from "../../ui";
 import SignOutConfirm from "../../auth/SignOutConfirm";
 import { useAuthStore } from "../../../stores/authStore";
-import { openHome } from "../../../lib/openHome";
 import { openKnowledgeView } from "../../../lib/openDashboard";
 import { withShortcut } from "../../../lib/shortcutLabel";
 
 const openSettings = (detail?: { tab: string }) => document.dispatchEvent(new CustomEvent("conduit:settings", { detail }));
 
-/** What belongs to the app and the person, not to one vault: Home, Knowledge, Settings, and who is signed in. */
+/** What belongs to the app and the person, not to one vault: Knowledge, Settings, and who is signed in. Home is a pinned tab, so it needs no button here. */
 export default function AccountFooter() {
   const { user, authMode, signOut } = useAuthStore();
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
@@ -16,7 +15,6 @@ export default function AccountFooter() {
   return (
     <div data-cv-account-footer="" className="shrink-0 border-t border-divider">
       <div className="flex h-8 items-center gap-1 px-2">
-        <IconButton icon="home" label="Home" onClick={openHome} />
         <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
         <IconButton icon="settings" label="Settings" title={withShortcut("Settings", { key: "," })} onClick={() => openSettings()} />
       </div>
