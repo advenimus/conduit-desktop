@@ -122,7 +122,7 @@ const allSteps: OnboardingStep[] = [
   },
   {
     id: "mcp-tools",
-    title: "Outside agents",
+    title: "External agents",
     description:
       "Claude Code, Codex and other agents you run in your own terminal can use your vaults through Conduit's tools, once you allow it.",
     details: [

@@ -90,7 +90,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
       />
 
       <SettingsRow
-        title="Approval mode for terminal chats and outside programs"
+        title="Approval mode for terminal chats and external agents"
         description={<ModeHelp />}
         className="border-0 py-0"
       >
@@ -109,7 +109,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
 
       {settings.allow_external_agents !== true && (
         <p data-cv-external-agents-off="" className={HINT}>
-          Outside programs are turned off, so this mode applies to terminal chats only.
+          External agents are turned off, so this mode applies to terminal chats only.
         </p>
       )}
       </section>
