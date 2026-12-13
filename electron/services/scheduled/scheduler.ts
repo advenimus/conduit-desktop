@@ -31,7 +31,7 @@ export interface ScheduledChatsStore {
 
 export interface SchedulerDeps {
   readonly store: ScheduledChatsStore;
-  readonly host: Pick<ChatHost, 'start' | 'send' | 'isWorking' | 'firstEvent'>;
+  readonly host: Pick<ChatHost, 'start' | 'send' | 'close' | 'isWorking' | 'firstEvent'>;
   now(): number;
   newId(): string;
   /** The account signed in now; null in local mode. */
@@ -234,6 +234,7 @@ export class Scheduler {
     const sent = this.deps.host.send(chatId, chat.instructions);
     sent.catch((err: unknown) => {
       console.warn(`${LOG} a run did not take its instructions`, { message: err instanceof Error ? err.message : String(err) });
+      this.deps.host.close(chatId);
     });
     return { chatId, sent };
   }

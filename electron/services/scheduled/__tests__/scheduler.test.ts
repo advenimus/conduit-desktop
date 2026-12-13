@@ -69,6 +69,7 @@ function world() {
       send: async (chatId, text) => {
         started.find((s) => s.chatId === chatId)!.sent.push(text);
       },
+      close: () => {},
       isWorking: (chatId) => working.has(chatId),
       firstEvent: async () => {},
     },
