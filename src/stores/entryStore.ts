@@ -373,11 +373,10 @@ async function connectEntry(
       id: entry.id, type: "web", title: entry.name,
       status: "connecting", entryId: entry.id, vaultId,
     });
-    const url = entry.host || entry.name;
     const globalWebDefaults = useSettingsStore.getState().sessionDefaultsWeb;
     const resolvedWeb = resolveWebConfig(entry.config as Partial<WebEntryConfig>, globalWebDefaults);
+    // Only ids cross IPC: the main process reads the entry's address from the vault.
     const realSessionId = await invoke<string>("web_session_create", {
-      url,
       ignoreCertErrors: resolvedWeb.ignoreCertErrors,
       vaultId,
       entryId: entry.id,

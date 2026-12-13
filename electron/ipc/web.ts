@@ -12,6 +12,7 @@ import { handleUserInput } from './user-input.js';
 import { webSessionRecord } from '../services/session-record.js';
 import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
+import { openingWebUrl } from '../services/session-login.js';
 import { openDownloadedFile } from '../services/open-target.js';
 
 /** Session cards show a page no wider than this. */
@@ -75,9 +76,11 @@ export function registerWebHandlers(): void {
     }
   };
 
+  // From an entry, only ids cross IPC: the address is the entry's own, read from its vault here.
   ipcMain.handle('web_session_create', async (_e, args) => {
-    const { url, userAgent, ignoreCertErrors, vaultId, entryId, engine } = args ?? {};
+    const { userAgent, ignoreCertErrors, vaultId, entryId, engine } = args ?? {};
     const opening = openingManualSession(state, { vaultId, entryId });
+    const url = openingWebUrl(opening, args?.url);
     const sessionId = state.webManager.createSession(url, userAgent, ignoreCertErrors, entryId, engine);
 
     state.mcpConnections.register(webSessionRecord(sessionId, url, opening.origin, Date.now(), opening.entryName));
