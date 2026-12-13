@@ -1,13 +1,13 @@
 // UX review: pairing dialog and remotes, Free plan views, Team agent trust, scheduled chats, sign out.
 // Usage: node scripts/verify/ux-review/shell-more.mjs --mode dark|light --part pair|free|team|sched|signout|local
 import { signIn, createVault, waitForScreen, enterLocalMode } from '../lib/flows.mjs';
-import { clickText, mainEval, sleep, bodyText, invoke, waitFor, typeInto } from '../lib/ui.mjs';
+import { clickText, sleep, bodyText } from '../lib/ui.mjs';
 import { userJwt } from '../lib/backend.mjs';
 import { scanAndJoin } from '../lib/pairing-remote.mjs';
-import { showPairingCode, waitForPairPhase, answerAtHost, startScenarioRelay, closePairDialog } from '../lib/pairing-flows.mjs';
+import { showPairingCode, waitForPairPhase, answerAtHost, startScenarioRelay } from '../lib/pairing-flows.mjs';
 import { createTeamVault } from '../lib/team.mjs';
 import { openTeamVaultInUi } from '../lib/team-flows.mjs';
-import { vaultPath, VAULT_PASSWORD, fillAcme, expandFolders } from '../lib/restyle-data.mjs';
+import { vaultPath, VAULT_PASSWORD } from '../lib/restyle-data.mjs';
 import { openSettings, cancelSettings } from '../lib/settings-flows.mjs';
 import { harness, parseArgs, recorder, setSize } from './lib.mjs';
 
@@ -16,7 +16,7 @@ const log = (...a) => console.log('[ux]', ...a);
 const section = async (label, fn) => { try { await fn(); } catch (err) { log(`SECTION FAILED ${label}: ${err.message}`); } };
 const text = async (d, n = 600) => (await bodyText(d)).slice(0, n).replace(/\n/g, ' | ');
 
-async function launch(ctx, name, user, { env = {}, settings = {}, vault = 'Acme Infrastructure', fill = false } = {}) {
+async function launch(ctx, name, user, { env = {}, settings = {}, vault = 'Acme Infrastructure' } = {}) {
   const d = await ctx.launchDevice(`${name}-${mode[0]}`, { colorScheme: mode, env: { CV_KEEP_POPUPS: '1', ...env }, settings: { theme: mode, ...settings } });
   await waitForScreen(d, 'auth');
   if (user) await signIn(d, user); else await enterLocalMode(d);

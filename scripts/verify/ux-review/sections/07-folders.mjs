@@ -1,8 +1,8 @@
 import { shot } from '../shotlib.mjs';
 import { chooseMenuItem } from '../tools.mjs';
-import { openMenu, closeMenus } from '../../lib/restyle-flows.mjs';
+import { openMenu } from '../../lib/restyle-flows.mjs';
 import { rightClick } from '../../lib/restyle-data.mjs';
-import { clickSelector, waitForText, bodyText, sleep, pressKey, typeInto } from '../../lib/ui.mjs';
+import { clickSelector, waitForText, sleep } from '../../lib/ui.mjs';
 
 export default async (h) => {
   const { d } = h;

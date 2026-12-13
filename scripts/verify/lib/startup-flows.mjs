@@ -142,7 +142,6 @@ export function lockedRowUnlock(file) {
 export function withStartupStore(device, fn, arg) {
   return device.page.evaluate(async ({ body, arg: a }) => {
     const mod = await import('/src/stores/startupVaultStore.ts');
-    // eslint-disable-next-line no-new-func
     return new Function('mod', 'arg', body)(mod, a);
   }, { body: fn, arg });
 }

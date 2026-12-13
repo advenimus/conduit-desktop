@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  CHAT, CARD, LIST, MESSAGE_BOX, MODE, PASSWORD, SEND, SIZES, answer, chatState, currentChatId, headerMetrics, injectChatEvent, launchReviewDevice, openChatTab,
+  CHAT, LIST, MESSAGE_BOX, MODE, PASSWORD, SIZES, answer, chatState, currentChatId, headerMetrics, injectChatEvent, launchReviewDevice, openChatTab,
   sendAndWaitForReply, sendOnly, waitForCard,
 } from './review-kit.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';

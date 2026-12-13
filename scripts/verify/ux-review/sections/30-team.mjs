@@ -4,7 +4,7 @@ import { openTeamVaultInUi } from '../../lib/team-flows.mjs';
 import { invoke, sleep, withTimeout } from '../../lib/ui.mjs';
 
 export default async (h) => {
-  const { d, ctx, team } = h;
+  const { d, team } = h;
   const out = {};
   await invoke(d, 'auth_refresh', undefined, { timeoutMs: 30_000 });
   const vault = await createTeamVault(d, team, 'Northwind Shared Operations');

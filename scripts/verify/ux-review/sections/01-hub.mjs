@@ -1,7 +1,6 @@
 import path from 'node:path';
-import fs from 'node:fs';
-import { vaultDir, createVaultShowing, VAULT_PASSWORD } from '../../lib/restyle-data.mjs';
-import { clickText, waitForText, sleep } from '../../lib/ui.mjs';
+import { vaultDir, createVaultShowing } from '../../lib/restyle-data.mjs';
+import { sleep } from '../../lib/ui.mjs';
 
 export default async (h) => {
   const { ctx, d } = h;

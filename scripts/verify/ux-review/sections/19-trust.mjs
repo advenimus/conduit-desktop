@@ -1,6 +1,5 @@
 import { shot } from '../shotlib.mjs';
-import { clickSelector, sleep } from '../../lib/ui.mjs';
-import { PASSWORD } from '../fixtures.mjs';
+import { sleep } from '../../lib/ui.mjs';
 import { VAULT_PASSWORD } from '../../lib/restyle-data.mjs';
 const dlg = (d) => d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText ?? null);
 export default async (h) => {

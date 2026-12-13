@@ -124,7 +124,6 @@ export async function teamMemories(ctx) {
   ctx.step("with the switch off, the editor's agent save went home with the message, and its forget was refused");
 }
 
-const REVIEW = '[data-cv-memory-review]';
 const REVIEW_ITEM = '[data-cv-review-item]';
 const REVIEWED_MEMORY = 'Page the Acme on-call before any restart';
 

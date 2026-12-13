@@ -189,7 +189,7 @@ async function documentTab(ctx, d, rec, env) {
   await rec.shot('document-runbook', 'Document tab (Runbook), no other session open');
 }
 
-async function menus(ctx, d, rec, env) {
+async function menus(ctx, d, rec) {
   const popup = () => childWindowRegion(d, 'menu');
   await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New Local Shell"]', { index: 1 }));
   await rec.shot('menu-plus-popup', 'Tab bar + popup menu');

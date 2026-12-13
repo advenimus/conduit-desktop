@@ -1,7 +1,7 @@
 // Approval modes and the Needs you view, the chat list (group, search, pin, rename, archive), rewind.
 
 import {
-  CHAT, CARD, LIST, MESSAGE_BOX, MODE, ROW, SEND, answer, chatList, chatState, focusStops, launchReviewDevice, openChatTab, rowByTitle, sendAndWaitForReply, sendOnly, waitForCard,
+  CHAT, CARD, LIST, MESSAGE_BOX, MODE, ROW, answer, chatList, chatState, focusStops, launchReviewDevice, openChatTab, rowByTitle, sendAndWaitForReply, sendOnly, waitForCard,
 } from './review-kit.mjs';
 import { selectOption } from '../lib/ui-forms.mjs';
 

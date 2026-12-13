@@ -14,7 +14,6 @@ function withState(device, fn, arg, label) {
       const { pathToFileURL } = await globalThis.__cvImport('node:url');
       const url = new URL('./services/state.js', pathToFileURL(process.env.CV_MAIN_JS)).href;
       const { AppState } = await globalThis.__cvImport(url);
-      // eslint-disable-next-line no-new-func
       return new Function('state', 'arg', `return (${source})(state, arg);`)(AppState.getInstance(), inner);
     },
     { source: fn.toString(), arg },
