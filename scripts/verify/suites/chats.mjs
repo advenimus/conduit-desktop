@@ -304,10 +304,12 @@ async function toolCallAsks(ctx) {
 /**
  * A new chat picks its model before the first message from the model button in the message box; a
  * started Claude chat offers the models its own Claude Code listed and changes model between replies
- * in the same process, and a Codex chat keeps its model.
+ * in the same process. A Codex model starts a Codex chat with a summary, each chat pointing at the
+ * other; the Codex chat offers the models Codex lists and sends a changed model with its next turn.
+ * Each change shows a note in the chat.
  */
 async function modelPerChat(ctx) {
-  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['stream-reply'] });
+  const standIns = ctx.providerStandIns({ claude: ['fork-rewind'], codex: ['resume-part1'], codexUserMcpServers: ['conduit'] });
   const device = await openChatTab(ctx, 'ch5', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
   ctx.checkEqual(await modelState(ctx, device), { value: '', options: ['', 'opus', 'sonnet', 'haiku'], disabled: false }, 'a new Claude chat offers Claude Code\'s model names before its first message');
@@ -328,27 +330,44 @@ async function modelPerChat(ctx) {
   await ctx.ui.waitFor(() => standIns.claude.state().log.some((l) => l.kind === 'control' && l.subtype === 'set_model'), { label: 'the model change reaching Claude Code' });
   await sendInChat(ctx, device, 'Remember the word BANANA. Reply ok.', 2);
   ctx.checkEqual((await modelState(ctx, device))?.value, 'claude-haiku-5-5', 'the chat shows the model it changed to');
+  const switched = (await chatState(device)).notes.filter((n) => n.startsWith('Switched to '));
+  ctx.checkEqual(switched.length, 1, `the chat noted the switch once: ${JSON.stringify(switched)}`);
   await ctx.shot(device, 'claude-model-changed');
   ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'the model changed in the same Claude process');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
 
+  const claudeChat = (await ctx.ui.invoke(device, 'chat_list')).chats.find((c) => c.provider === 'claude')?.chatId;
   const codexGroup = (await pickerMenu(ctx, device))?.codex;
-  ctx.checkEqual(codexGroup?.note, 'Starts a new Codex chat with a summary of this one.', 'the menu says a Codex model starts a new chat with a summary');
+  ctx.checkEqual(
+    codexGroup?.note,
+    "Codex can't pick up this chat as it is. Picking a Codex model starts a new Codex chat with a summary of this one.",
+    'the menu says plainly that a Codex model starts a new chat with a summary',
+  );
   await chooseModel(ctx, device, 'codex', 'gpt-6-luna');
   await ctx.ui.waitForText(device, 'Summary of the Claude chat');
   ctx.checkEqual(await modelState(ctx, device), { value: 'gpt-6-luna', options: ['', 'gpt-6-luna', 'gpt-6.1-sol'], disabled: false }, 'the new Codex chat is on the model picked, with the tested models offered');
-  await sendInChat(ctx, device, CODEX_PROMPT, 1);
-  await ctx.shot(device, 'codex-model-kept');
+  await sendInChat(ctx, device, 'SAY first answer', 1);
   const [start] = standIns.codex.state().log.filter((e) => e.method === 'thread/start');
   ctx.checkEqual(start?.params.model, 'gpt-6-luna', 'the Codex thread started on the chosen model');
-  const turn = standIns.codex.state().log.find((e) => e.method === 'turn/start');
-  const told = turn?.params.input?.[0]?.text ?? '';
-  ctx.check(told.includes('carries on from a chat with Claude') && told.includes('User: Remember the word APPLE. Reply ok.') && told.endsWith(CODEX_PROMPT), `the first Codex message carried the summary: ${JSON.stringify(told.slice(0, 160))}`);
-  const state = await chatState(device);
-  ctx.checkEqual(state.user, [CODEX_PROMPT], 'the chat shows the user their own words');
-  ctx.checkEqual(await modelState(ctx, device), { value: 'gpt-6-luna', options: ['gpt-6-luna'], disabled: false }, 'the Codex chat keeps its model: only that one once it started');
+  const turns = () => standIns.codex.state().log.filter((e) => e.method === 'turn/start');
+  const told = turns()[0]?.params.input?.[0]?.text ?? '';
+  ctx.check(told.includes('carries on from a chat with Claude') && told.includes('User: Remember the word APPLE. Reply ok.') && told.endsWith('SAY first answer'), `the first Codex message carried the summary: ${JSON.stringify(told.slice(0, 160))}`);
+  ctx.checkEqual((await chatState(device)).notes[0], 'Continued from Remember the word APPLE. Reply ok.', 'the Codex chat starts with where it came from');
+  const old = await ctx.ui.invoke(device, 'chat_saved_read', { chatId: claudeChat });
+  ctx.checkEqual(old.chat?.events.filter((e) => e.type === 'continued').map((e) => e.provider), ['codex'], 'the Claude chat ends pointing at the new Codex chat');
+
+  await ctx.ui.waitFor(async () => (await modelState(ctx, device))?.options.includes('gpt-6.1-sol') === true, { label: 'the models Codex listed' });
+  ctx.checkEqual(await modelState(ctx, device), { value: 'gpt-6-luna', options: ['gpt-6-luna', 'gpt-6.1-sol'], disabled: false }, 'the started Codex chat offers the models Codex lists, with no note that it keeps its model');
+  ctx.checkEqual((await pickerMenu(ctx, device))?.codex?.note ?? null, null, 'the Codex group has no keeps-its-model note');
+  await chooseModel(ctx, device, 'codex', 'gpt-6.1-sol');
+  await ctx.ui.waitFor(async () => (await chatState(device)).notes.includes('Switched to gpt-6.1-sol.'), { label: 'the switch note in the Codex chat' });
+  await sendInChat(ctx, device, 'SAY second answer', 2);
+  ctx.checkEqual(turns().map((e) => e.params.model ?? null), [null, 'gpt-6.1-sol'], 'the changed model went with the next turn, and none went before it');
+  ctx.checkEqual((await modelState(ctx, device))?.value, 'gpt-6.1-sol', 'the Codex chat shows the model it changed to');
+  await ctx.shot(device, 'codex-model-switched');
+  ctx.checkEqual(standIns.codex.state().log.filter((e) => e.method === 'model/list').length > 0, true, 'Codex was asked for its models');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
-  ctx.step('a Claude chat changed model mid-chat; a Codex model from its menu started a Codex chat on that model with the summary');
+  ctx.step('a Claude chat changed model mid-chat; a Codex model from its menu started a linked Codex chat with the summary, and the Codex chat changed model mid-chat');
 }
 
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
