@@ -38,12 +38,56 @@ describe("a vault section's header", () => {
     expect(controls().textContent).not.toContain("Open on another device");
   });
 
-  it("lets a long name wrap beside the tags, which stay on its first line and never wrap under it", () => {
-    const { q, tags } = draw(HOME, { startup: true, trusted: true });
-    expect(q("[data-cv-vault-title]")!.className).toContain("line-clamp-2");
+  it("keeps the name on one line, cut with an ellipsis and never broken mid-word, with the full name in the tooltip", () => {
+    const long = { ...HOME, name: "Northwind Production Infrastructure Credentials" };
+    const { q, tags } = draw(long, { startup: true, trusted: true });
+    const title = q("[data-cv-vault-title]")!;
+    expect(title.className).toContain("truncate");
+    expect(title.className).not.toMatch(/wrap-anywhere|break-all|line-clamp/);
+    expect(q("[data-cv-vault-toggle]")!.getAttribute("title")).toContain("Northwind Production Infrastructure Credentials");
     expect(tags()!.className).toContain("shrink-0");
     expect(tags()!.className).toContain("h-5");
     expect(tags()!.className).not.toContain("flex-wrap");
+  });
+
+  it("measures the name and tags as one container, and narrows the members button out of a tight header", () => {
+    const { q } = draw(TEAM, { onSettings: () => {} });
+    expect(q("[data-cv-vault-fit]")!.className).toContain("@container");
+    expect(q("[data-cv-vault-head]")!.className).toContain("@container/vault-head");
+    expect(q("[data-cv-vault-settings]")!.className).toMatch(/@max-\[[\d.]+rem\]\/vault-head:hidden/);
+  });
+
+  it("shows each word tag as its icon alone when space is tight, keeping the word for screen readers and the tooltip", () => {
+    draw(TEAM, { startup: true, trusted: true });
+    const cases = [
+      [screen.getByRole("button", { name: /^Trusted/ }), "Trusted"],
+      [screen.getByTitle(/^Team vault/), "Team"],
+      [screen.getByTitle(/^Startup: opens when Conduit starts/), "Startup"],
+    ] as const;
+    for (const [tag, word] of cases) {
+      expect(tag.querySelector("svg")).not.toBeNull();
+      const words = [...tag.querySelectorAll("span")].filter((s) => s.textContent === word);
+      expect(words).toHaveLength(1);
+      expect(words[0].className).toMatch(/^@max-\[[\d.]+rem\]:sr-only$/);
+      expect(tag.className).toMatch(/@max-\[[\d.]+rem\]:px-0\.5!/);
+    }
+  });
+
+  it("compacts sooner the more word tags there are, and never when there are none", () => {
+    const widthOf = (props: Props, vault = HOME) => {
+      const { q } = draw(vault, props);
+      const word = q('[data-cv-vault-tags] span[class*="]:sr-only"]');
+      const rem = word ? Number(/@max-\[([\d.]+)rem\]/.exec(word.className)![1]) : 0;
+      document.body.innerHTML = "";
+      return rem;
+    };
+    const one = widthOf({ startup: true });
+    const two = widthOf({ startup: true, trusted: true });
+    const three = widthOf({ startup: true, trusted: true }, TEAM);
+    expect(widthOf({ onTrust: () => {} })).toBe(0);
+    expect(one).toBeGreaterThan(0);
+    expect(two).toBeGreaterThan(one);
+    expect(three).toBeGreaterThan(two);
   });
 
   it("keeps Startup last, next to the controls, whatever the trust mark is", () => {
@@ -104,7 +148,7 @@ describe("a vault section's header", () => {
 
   it("draws the trust mark at the Startup badge's height and type size", () => {
     draw(HOME, { startup: true, trusted: true });
-    const startup = screen.getByText("Startup");
+    const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
     const trusted = screen.getByRole("button", { name: /^Trusted/ });
     expect(startup.className).toContain("min-h-4");
     expect(trusted.className).toContain("h-4");

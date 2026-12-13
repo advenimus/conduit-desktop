@@ -47,6 +47,31 @@ const NOTES_INDENT = "pl-[50px]";
 /** The tree hangs from a guide line under the chevron's middle: padding, button padding, half the 20px chevron box, less half the line. */
 const BODY_GUIDE = "ml-[15px] border-l border-control pb-1";
 
+interface Compact {
+  /** On each word tag's word: hidden to the eye, kept for screen readers. */
+  readonly word: string;
+  /** On each word tag's box: the narrower padding of an icon alone. */
+  readonly box: string;
+}
+
+/**
+ * Below these widths of the name-and-tags area the word tags show their icon alone, with the word in
+ * the tooltip and for screen readers, so the name keeps room for about ten letters. Keyed by how many
+ * word tags show; each width is the name's lead (52px and a gap), 80px of name, and the widest set of
+ * tags with words at that count.
+ */
+const COMPACT: Readonly<Record<number, Compact>> = {
+  0: { word: "", box: "" },
+  1: { word: "@max-[14.5rem]:sr-only", box: "@max-[14.5rem]:px-0.5!" },
+  2: { word: "@max-[18.5rem]:sr-only", box: "@max-[18.5rem]:px-0.5!" },
+  3: { word: "@max-[22rem]:sr-only", box: "@max-[22rem]:px-0.5!" },
+};
+
+/** Below this header width the members button gives its room to the name; the vault menu still has it. */
+const NARROW_HEAD_HIDDEN = "@max-[16rem]/vault-head:hidden";
+
+const TEAM_TITLE = "Team vault: shared with your team.";
+const STARTUP_TITLE = "Startup: opens when Conduit starts. Change it from this vault's menu.";
 const TRUSTED_TITLE = "Trusted: agents may use this vault without asking you to unlock it. Click to stop trusting it.";
 const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault, which is the safe default. Click to let agents use it without asking.";
 
@@ -61,11 +86,12 @@ function trustKind(vault: PanelVault, trusted: boolean, teamTrustAllowed: boolea
 
 interface TrustMarkProps {
   kind: TrustKind;
+  compact: Compact;
   onTrust?: () => void;
   onRemoveTrust?: () => void;
 }
 
-function TrustMark({ kind, onTrust, onRemoveTrust }: TrustMarkProps) {
+function TrustMark({ kind, compact, onTrust, onRemoveTrust }: TrustMarkProps) {
   if (kind === "trusted") {
     return (
       <span data-cv-vault-trust="trusted" className="contents">
@@ -74,10 +100,10 @@ function TrustMark({ kind, onTrust, onRemoveTrust }: TrustMarkProps) {
           title={TRUSTED_TITLE}
           aria-label="Trusted. Click to stop trusting this vault."
           onClick={onRemoveTrust}
-          className="inline-flex h-4 items-center gap-1 rounded border border-link px-1 text-badge font-semibold text-link hover:bg-hover"
+          className={cx("inline-flex h-4 items-center gap-1 rounded border border-link px-1 text-badge font-semibold text-link hover:bg-hover", compact.box)}
         >
           <IconSlot icon="shieldCheck" size={12} compact className="shrink-0" />
-          Trusted
+          <span className={compact.word}>Trusted</span>
         </button>
       </span>
     );
@@ -114,7 +140,9 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
   const kind = trustKind(vault, trusted, teamTrustAllowed, onTrust);
-  const trustMark = <TrustMark kind={kind} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
+  const team = vault.kind === "team";
+  const compact = COMPACT[Number(kind === "trusted") + Number(team) + Number(startup)];
+  const trustMark = <TrustMark kind={kind} compact={compact} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
   const softLockText = vault.state === "unavailable" && vault.lockedReason ? SOFT_LOCK_TEXT[vault.lockedReason] : null;
   const hasNotes = Boolean(sync?.attention) || softLockText !== null || Boolean(note);
   return (
@@ -140,12 +168,12 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             : undefined
         }
         className={cx(
-          "group flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
+          "group @container/vault-head flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
           vault.kind === "team" && open && "bg-team",
           !open && "text-ink-faint",
         )}
       >
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div data-cv-vault-fit="" className="@container flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-5 min-w-0 items-start gap-1">
             <button
               type="button"
@@ -171,7 +199,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               <span
                 data-cv-vault-title=""
                 className={cx(
-                  "min-w-0 line-clamp-2 wrap-anywhere text-body leading-5 font-semibold",
+                  "min-w-0 truncate text-body leading-5 font-semibold",
                   open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
                 )}
               >
@@ -180,10 +208,14 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             </button>
             <div data-cv-vault-tags="" className="flex h-5 shrink-0 items-center gap-1">
               {trustMark}
-              {vault.kind === "team" && <Badge tone="neutral" className="px-1!">Team</Badge>}
+              {team && (
+                <Badge tone="neutral" icon="users" className={cx("px-1!", compact.box)} title={TEAM_TITLE}>
+                  <span className={compact.word}>Team</span>
+                </Badge>
+              )}
               {startup && (
-                <Badge tone="neutral" className="px-1!" title="Opens when Conduit starts. Change it from this vault's menu.">
-                  Startup
+                <Badge tone="neutral" icon="rocket" className={cx("px-1!", compact.box)} title={STARTUP_TITLE}>
+                  <span className={compact.word}>Startup</span>
                 </Badge>
               )}
             </div>
@@ -202,6 +234,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               data-cv-vault-settings=""
               icon="settings"
               size="sm"
+              className={NARROW_HEAD_HIDDEN}
               label={`Members and access: ${vault.name}`}
               title={sync ? `Members and access. ${sync.text}` : "Members and access"}
               onClick={onSettings}
