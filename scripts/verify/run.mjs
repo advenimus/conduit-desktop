@@ -163,6 +163,9 @@ async function main() {
   const run = createRunContext({ keep: opts.keep });
   const reporter = createReporter(run, { strict: opts.strict });
   const finish = createFinisher(run, reporter);
+  // A rejected promise nobody awaited would end the process before cleanup; it fails the run instead.
+  process.on('unhandledRejection', (err) => reporter.runError(err));
+  process.on('uncaughtException', (err) => reporter.runError(err));
   let aborted = false;
   installSignalHandlers(run, async (signal) => {
     aborted = true;
@@ -191,8 +194,9 @@ async function main() {
     reporter.log(`   renderer served at ${vite.url}`);
     const options = { strict: opts.strict, before: opts.before };
     await runScenarios(suites, { run, env: { mainJs, devServerUrl: vite.url }, options, reporter, isAborted: () => aborted });
-  } catch {
-    // The failed phase is already in the report; cleanup still runs.
+  } catch (err) {
+    // A failed phase is already in the report; anything else is recorded here. Cleanup still runs.
+    if (!reporter.results.phases.some((p) => p.status === 'fail')) reporter.runError(err);
   }
   return finish(aborted ? 'interrupted' : null);
 }
