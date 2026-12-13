@@ -109,6 +109,17 @@ const CLICKHOUSE_QUIET = `<clickhouse>
 </clickhouse>
 `;
 
+/**
+ * Appwrite's installer publishes its ports on every network interface. The stack holds dev accounts,
+ * mail and an admin console, so it answers only this Mac unless CONDUIT_APPWRITE_LAN=1 (testing from
+ * a phone or tablet on the same network, docs/LOCAL_APPWRITE.md).
+ */
+export function traefikPorts(lan: boolean): string {
+  if (lan) return '';
+  const ports = ['${_APP_HTTP_PORT:-80}:80', '${_APP_HTTPS_PORT:-443}:443', '${_APP_MQTT_PORT:-8883}:8883', '${_APP_MQTT_WSS_PORT:-8084}:8084'];
+  return `  traefik:\n    ports: !override\n${ports.map((p) => `      - "127.0.0.1:${p}"\n`).join('')}`;
+}
+
 function configure(dir: string): void {
   const envPath = join(dir, '.env');
   let env = readFileSync(envPath, 'utf8');
@@ -124,6 +135,7 @@ function configure(dir: string): void {
   writeFileSync(
     join(dir, 'docker-compose.override.yml'),
     'services:\n  appwrite:\n    networks:\n      runtimes:\n        aliases: [appwrite-api]\n' +
+      traefikPorts(process.env.CONDUIT_APPWRITE_LAN === '1') +
       '  clickhouse:\n    volumes:\n      - ./clickhouse-quiet.xml:/etc/clickhouse-server/config.d/conduit-quiet.xml:ro\n' +
       // Postgres runs as PID 1 and treats any orphan that exits non-zero (a timed-out health check)
       // as a crashed backend, restarting every connection. An init process reaps those instead.
@@ -133,7 +145,7 @@ function configure(dir: string): void {
   if (!quiet('docker', ['network', 'ls', '-q', '-f', 'name=^runtimes$'])) sh('docker', ['network', 'create', 'runtimes']);
   sh('docker', ['compose', 'up', '-d'], dir);
   if (!quiet('docker', ['ps', '-aq', '-f', `name=^${MAILPIT}$`])) {
-    sh('docker', ['run', '-d', '--name', MAILPIT, '--restart', 'unless-stopped', '--network', 'appwrite', '-p', '8025:8025', 'axllent/mailpit:v1.27']);
+    sh('docker', ['run', '-d', '--name', MAILPIT, '--restart', 'unless-stopped', '--network', 'appwrite', '-p', '127.0.0.1:8025:8025', 'axllent/mailpit:v1.27']);
   } else {
     sh('docker', ['start', MAILPIT]);
   }

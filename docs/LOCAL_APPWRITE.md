@@ -26,7 +26,9 @@ This runs `appwrite/scripts/setup-local.ts`. It:
 
 1. Installs Appwrite 2.3.0 in Docker (PostgreSQL database, HTTP port 8085, HTTPS port 8445).
 2. Points Appwrite's mail at a Mailpit container (`conduit-appwrite-mailpit`, port 8025) and lets
-   functions reach the API on the internal address `http://appwrite-api/v1`.
+   functions reach the API on the internal address `http://appwrite-api/v1`. Appwrite and Mailpit
+   answer only this Mac (`127.0.0.1`); see "Testing with an iPad or iPhone" to open Appwrite to the
+   local network.
 3. Creates the console account, the `conduit-dev` project, its platforms (web `localhost`; Apple
    `com.conduitapp.ios`, `com.conduitapp.ios.tests`, `com.conduitapp.ios.uitests`) and an API key.
 4. Writes the env file `conduit-dev.env` in the stack folder.
@@ -179,6 +181,8 @@ It writes `<id>.env` in the same stack folder.
 
 ## Ports reference
 
+Appwrite and Mailpit listen on `127.0.0.1` only; Appwrite also listens on the local network when the stack was set up with `CONDUIT_APPWRITE_LAN=1`.
+
 | Service | Port |
 |---|---|
 | Appwrite HTTP (API and console) | 8085 |
@@ -214,6 +218,9 @@ event within a second or two.
 
 iOS Debug builds use this same local stack; Release builds always use production.
 
+- The stack answers only this Mac by default. To reach it from a device, rerun the setup with
+  `CONDUIT_APPWRITE_LAN=1 npm run appwrite:setup`, and rerun
+  it without the variable when you are done.
 - From a device on the same network the endpoint is `http://<mac-name>.local:8085/v1`, project `conduit-dev`.
 - The device and the Mac must be on the same network. The first connection may ask on the Mac to
   allow Docker incoming connections, and on the device to allow local network access.
