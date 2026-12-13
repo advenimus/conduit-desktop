@@ -1,5 +1,7 @@
 import type { Ctx } from '../context.ts';
 import { tableSpec } from '../../schema/tables.ts';
+import { ApiError } from '../errors.ts';
+import { planAllows } from './plan-feature.ts';
 
 export const PAIRING_FEATURE = 'pairing_enabled';
 const MAX_LINKS = 200;
@@ -9,12 +11,13 @@ export interface RelayAccess {
   links: { id: string; host_id: string }[];
 }
 
-export async function pairingAllowed(ctx: Ctx, uid: string): Promise<boolean> {
-  const profile = await ctx.profile(uid);
-  if (profile === null) return false;
-  if (profile.is_team_member === true) return true;
-  const features = (await ctx.tierOf(uid))?.features as Record<string, unknown> | undefined;
-  return features?.[PAIRING_FEATURE] === true;
+export function pairingAllowed(ctx: Ctx, uid: string): Promise<boolean> {
+  return planAllows(ctx, uid, PAIRING_FEATURE);
+}
+
+/** Refuses (42501) a caller whose plan does not include pairing. */
+export async function requirePairingPlan(ctx: Ctx, uid: string): Promise<void> {
+  if (!(await pairingAllowed(ctx, uid))) throw new ApiError('42501', 'Pairing a phone is part of Pro and Team.');
 }
 
 /** The host's own check, asked before it serves a paired phone: the same rule the relay applies. */

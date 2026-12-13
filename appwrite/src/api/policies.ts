@@ -59,6 +59,9 @@ export async function folderWritable(ctx: Ctx, vaultId: unknown, folderId: unkno
   return role === 'admin' || role === 'editor';
 }
 
+/** Team switch changes: only set_team_agent_trust and set_team_agent_memory write these, as the admin. */
+const SWITCH_AUDIT_ACTIONS: ReadonlySet<unknown> = new Set(['agent_trust_allowed', 'agent_trust_blocked', 'agent_memory_allowed', 'agent_memory_blocked']);
+
 const vaultEditor = async (vaultId: unknown, ctx: Ctx) => {
   const role = await ctx.rawVaultRole(vaultId, ctx.uid);
   return role === 'admin' || role === 'editor';
@@ -148,7 +151,7 @@ export const POLICIES: Record<string, TablePolicy> = {
   },
   vault_audit_log: {
     select: async (row, ctx) => ctx.isTeamAdmin(row.team_id, ctx.uid),
-    insert: async (row, ctx) => row.actor_id === ctx.uid && (await ctx.isTeamMember(row.team_id, ctx.uid)),
+    insert: async (row, ctx) => row.actor_id === ctx.uid && !SWITCH_AUDIT_ACTIONS.has(row.action) && (await ctx.isTeamMember(row.team_id, ctx.uid)),
   },
   vault_locks: {
     select: async (row, ctx) => (await ctx.rawVaultRole(row.vault_id, ctx.uid)) !== null,
@@ -189,5 +192,5 @@ export const POLICIES: Record<string, TablePolicy> = {
 };
 
 export function policyFor(table: string): TablePolicy {
-  return POLICIES[table] ?? {};
+  return Object.hasOwn(POLICIES, table) ? POLICIES[table]! : {};
 }

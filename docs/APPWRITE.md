@@ -65,6 +65,7 @@ Where the old rules live now:
 | `relay_access` (new, for the relay service) | `rpc/relay-access.ts` |
 | `pairing_allowed` (new, for the desktop host) | `rpc/relay-access.ts` |
 | `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove`, `pairing_touch` (new, for pairing a phone) | `rpc/pairing.ts` |
+| `pairing_push_register`, `push_send` (new, pushes to paired phones) | `rpc/push.ts`, with APNs and the lookup credential in `push/` |
 | Minimum app version helpers (`app_version_ok` and friends) | `rpc/versions.ts` |
 | `storage.objects` policies | `storage.ts` |
 | conduit-backend `POST /api/fingerprint` | `rpc/fingerprint.ts` (`submit_fingerprint` RPC) |
@@ -559,7 +560,7 @@ grants in a vault, every member has their vault role everywhere.
 | `id` | UUID | Key |
 | `team_id` | UUID | Points to `teams.id` (cascade delete) |
 | `team_vault_id` | UUID | Points to `team_vaults.id` (set null on delete), nullable |
-| `actor_id` | UUID | Must be the caller |
+| `actor_id` | UUID | Must be the caller. A member writes their own rows; the switch actions (`agent_trust_*`, `agent_memory_*`) are written only by `set_team_agent_trust` and `set_team_agent_memory` |
 | `actor_email` | text | Actor's email at the time |
 | `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined`, `agent_trust_allowed`, `agent_trust_blocked`, `vault_trust_granted`, `vault_trust_removed`, `agent_memory_allowed`, `agent_memory_blocked` |
 | `target_type`, `target_id`, `target_name` | text | Nullable |

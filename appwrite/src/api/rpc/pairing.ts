@@ -2,7 +2,7 @@ import { tableSpec } from '../../schema/tables.ts';
 import type { Ctx } from '../context.ts';
 import type { Engine } from '../engine.ts';
 import { ApiError } from '../errors.ts';
-import { pairingAllowed } from './relay-access.ts';
+import { requirePairingPlan } from './relay-access.ts';
 
 const PAIRINGS = tableSpec('pairings');
 const PAIRING_PUSH = tableSpec('pairing_push');
@@ -44,7 +44,7 @@ export async function pairingStart(ctx: Ctx, engine: Engine, args: Json): Promis
   const hostId = typeof args.p_host_id === 'string' ? args.p_host_id.toLowerCase() : '';
   if (!UUID_RE.test(hostId)) throw new ApiError('22023', 'p_host_id must be a UUID');
   const hostName = plainName(args.p_host_name, 'p_host_name', true);
-  if (!(await pairingAllowed(ctx, uid))) throw new ApiError('42501', 'Pairing a phone is part of Pro and Team.');
+  await requirePairingPlan(ctx, uid);
   await ctx.uow.guard(`pairings:${uid}`);
   const earlier = await ctx.uow.list(PAIRINGS, [
     { column: 'user_id', op: 'eq', value: uid },
@@ -88,6 +88,13 @@ async function ownPairing(ctx: Ctx, args: Json, uid: string) {
   return row;
 }
 
+/** The caller's own active pairing `id`, or P0002. */
+export async function ownActivePairing(ctx: Ctx, args: Json, uid: string) {
+  const row = await ownPairing(ctx, args, uid);
+  if (row.status !== 'active') throw new ApiError('P0002', 'no such pairing');
+  return row;
+}
+
 /**
  * The user removes a phone, from its host or any signed-in device of the account. The relay stops
  * routing it on its next look at the account's links. The row stays as the record of the removal:
@@ -113,8 +120,7 @@ export const LAST_USED_EVERY_MS = 60 * 60_000;
 /** The host served the paired phone: its last use is noted, at most once an hour. */
 export async function pairingTouch(ctx: Ctx, engine: Engine, args: Json): Promise<Json> {
   const uid = ctx.requireUid();
-  const row = await ownPairing(ctx, args, uid);
-  if (row.status !== 'active') throw new ApiError('P0002', 'no such pairing');
+  const row = await ownActivePairing(ctx, args, uid);
   const last = typeof row.last_used_at === 'string' ? Date.parse(row.last_used_at) : Number.NaN;
   if (!(ctx.uow.now - last < LAST_USED_EVERY_MS)) {
     const at = ctx.uow.nowIso();
