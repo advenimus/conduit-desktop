@@ -1,6 +1,6 @@
 ---
 name: verify-trust
-description: Run only the live trust suite (closing the window to the tray and opening it again from the tray menu, restarting the app, and moving the app's clock for time-based rules such as 30 days unused and sleep gaps) against the real Conduit app. Use after changing trusted vaults, granting or removing trust, start unlock, the trust-ending triggers, what locks on window close or screen lock, the tray, or running with no window, or when asked to verify trust live. Fully isolated; takes about 2 minutes.
+description: Run only the live trust suite (closing the window to the tray and opening it again from the tray menu, restarting the app, and moving the app's clock for time-based rules such as 30 days unused and sleep gaps) against the real Conduit app. Use after changing trusted vaults, granting or removing trust, start unlock, the trust-ending triggers, what locks on window close or screen lock, the tray, or running with no window, or when asked to verify trust live. Fully isolated; takes about 3 minutes.
 ---
 
 # /verify-trust: trust suite
@@ -68,8 +68,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 25 s with setup: build and Vite about 9 s, `close-to-tray` about 7 s, `restart` about 5 s,
-`move-the-clock` about 2 s.
+About 3 minutes with setup (build and Vite about 9 s); the trust-ending scenarios that need the local Appwrite take the longest.
 
 ## When something fails
 

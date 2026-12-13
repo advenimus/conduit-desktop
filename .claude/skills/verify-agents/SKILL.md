@@ -1,6 +1,6 @@
 ---
 name: verify-agents
-description: Run only the live approvals and external-agents suites (an outside program connects to Conduit over MCP, uses the vault tools, asks to see a secret, and the question is answered in the app's own dialog) against the real Conduit app and its MCP server. Use after changing agent approvals or the approval queue, the reveal dialog, the secret typing rule, the "Allow external agents" switch, the external agent approval mode, or how the IPC server tells outside programs apart, or when asked to verify approvals or external agents live. Fully isolated; takes under a minute.
+description: Run only the live approvals and external-agents suites (an outside program connects to Conduit over MCP, uses the vault tools, asks to see a secret, and the question is answered in the app's own dialog) against the real Conduit app and its MCP server. Use after changing agent approvals or the approval queue, the reveal dialog, the secret typing rule, the "Allow external agents" switch, the external agent approval mode, or how the IPC server tells outside programs apart, or when asked to verify approvals or external agents live. Fully isolated; takes about 90 seconds.
 ---
 
 # /verify-agents: approvals and external-agents suites
@@ -17,17 +17,18 @@ questions"). Every suite at once is the `verify` skill.
 | Suite | Scenario | State | In plain words |
 |---|---|---|---|
 | `approvals` | `question-answered` | runs | An outside program reads a credential without its value (no question asked), then asks to see the value: the app shows the question naming the program, the credential and the reason; Deny refuses with `APPROVAL_DENIED` and no value; asked again, Allow once returns the value; no question is left waiting. |
-| `approvals` | `secret-into-other-asset` | pending | Typing a secret into a different asset asks first; Deny leaves it untyped; typing into its own asset asks nothing. |
-| `approvals` | `external-first-answer` | pending | A question from an external agent pops up from Conduit and the first answer wins. |
+| `approvals` | `secret-into-other-asset` | runs | Typing a secret into a different asset asks first; Deny leaves it untyped; typing into its own asset asks nothing. |
+| `approvals` | `external-first-answer` | runs | A question from an external agent pops up from Conduit and the first answer wins. |
 | `approvals` | `agent-tab-login` | runs | The user opens a web asset; a tab an outside program opens on another site gets no login filled, and a tab it opens on the site saved in the asset does. |
-| `approvals` | `chat-modes` | pending | Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins. |
-| `approvals` | `answer-from-needs-you` | pending | A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view. |
+| `approvals` | `chat-modes` | runs | Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins. |
+| `approvals` | `answer-from-needs-you` | runs | A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view. |
 | `approvals` | `codex-chat-approvals` | runs | The same checks as `chat-modes` in a Codex chat on the Codex stand-in: each mode asks for exactly the right actions, "This asset" covers the next calls of that kind on that asset, an always-ask delete asks in Full auto with Once or Deny only, and Codex got accept or decline for each call, never an "always" choice. |
+| `approvals` | `answer-from-notification` | runs | With no window open, a question is answered from a desktop notification (a normal one with Allow once; an always-ask one only offers "Open to answer", which opens its chat on the question). |
 | `external-agents` | `outside-program-connects` | runs | An outside program (its MCP server started by the harness, not the app) lists the vault tools and reads the vault with `entry_list`; when it disconnects its MCP server exits. |
-| `external-agents` | `switch-off-refuses` | pending | With "Allow external agents" off the program is refused with the message; turned on in Settings it connects; turned off again it is refused. |
+| `external-agents` | `switch-off-refuses` | runs | With "Allow external agents" off the program is refused with the message; turned on in Settings it connects; turned off again it is refused. |
 | `external-agents` | `activity-names-the-agent` | runs | An outside program's `entry_info` call is in the agent activity log under the name it gave itself, marked self-declared, with the mode that let it run, and Settings > Agent activity shows it as "<name> (self-declared) in Vault, <entry>". |
-| `external-agents` | `one-mode-for-all` | pending | With the switch on, one approval mode covers every external agent and starts at Ask for changes. |
-| `external-agents` | `terminal-chat-gated` | pending | A terminal chat is gated like an external agent, and with "Allow external agents" off it behaves as the setting says. |
+| `external-agents` | `one-mode-for-all` | runs | With the switch on, one approval mode covers every external agent and starts at Ask for changes. |
+| `external-agents` | `terminal-chat-gated` | runs | A terminal chat is gated like an external agent, and with "Allow external agents" off it behaves as the setting says. |
 
 Chat scenarios run only on the provider stand-ins: their run is wrapped in `onProviderStandIns`
 (`scripts/verify/lib/chat-guard.mjs`, see `scripts/verify/README.md`).
@@ -63,7 +64,7 @@ run), 1 means a failure, 2 means bad arguments. Test windows run in quiet mode.
 
 ## How long
 
-Under a minute: setup about 8 s per run (build and Vite), `question-answered` about 16 s (it waits
+About 90 seconds: setup about 8 s per run (build and Vite), `question-answered` about 16 s (it waits
 6.5 s between two `credential_read` calls for the rate limiter), `outside-program-connects` about 6 s.
 
 ## Read the results

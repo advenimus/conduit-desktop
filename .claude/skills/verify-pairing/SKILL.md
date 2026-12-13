@@ -1,6 +1,6 @@
 ---
 name: verify-pairing
-description: Run only the live pairing suite (a stand-in phone talking to the real Conduit host through the real relay service on this computer) against the real Conduit app and a local Appwrite. Use after changing the relay service (relay/), the relay link, pairing, removing remotes, the host side of the remote chat link, approving or rewinding from the phone, host states, phone push, the pairing plan gate or scheduled chats from the phone, or when asked to verify pairing live. Fully isolated; takes about a minute plus the app build.
+description: Run only the live pairing suite (a stand-in phone talking to the real Conduit host through the real relay service on this computer) against the real Conduit app and a local Appwrite. Use after changing the relay service (relay/), the relay link, pairing, removing remotes, the host side of the remote chat link, approving or rewinding from the phone, host states, phone push, the pairing plan gate or scheduled chats from the phone, or when asked to verify pairing live. Fully isolated; takes about 2 minutes plus the app build.
 ---
 
 # /verify-pairing: pairing suite
@@ -36,7 +36,9 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 | `session-pictures-only-of-the-chat` | runs | With a local shell the user opened and one an outside program opened at the host, the chat lists no session, watching either (or one that is not there) is refused `not_found`, no session picture reaches the phone, another chat id has none, and asking for a picture the chat does not hold is refused; each refusal is logged under the phone. |
 | `host-needs-unlock-after-restart` | runs | With a trusted vault and a paired phone, the host needs no unlock; after a restart with the start unlock skipped, `host.info` and `host.summary` say it needs an unlock and name the vault, a new chat from the phone is refused with `needs_unlock`, and the chats still list; unlocking at the host sends `host.changed` and it needs no unlock. |
 | `host-off-shows-last-seen` | runs | The host quits: the phone on the link hears `peer` `down` with the time the relay last saw it, and a phone joining later hears the same, from the relay's memory. |
-| `push-says-nothing-about-the-work` | pending | Only the three fixed push messages, naming nothing. |
+| `always-ask-needs-pairing-again` | runs | A remote paired without an approval key must pair again to allow an always-ask question; its Deny and normal answers still work. |
+| `notification-lookup-beside-the-app` | runs | A notification's lookup joins with the pairing's credential, reads only the question, and never replaces the phone app's session. |
+| `host-pushes-through-the-server` | runs | A question waiting at the host makes the server push to the paired phone, and a token Apple refuses is dropped. |
 | `free-plan-cannot-pair` | runs | On Free, Pair a remote fails with "Pairing a phone is part of Pro and Team." and no link, price or buy wording; no pairing row and no link keys. |
 | `lapsed-plan-stops-and-resumes` | runs | With the relay re-checking every 2 s, setting the account to Free closes the phone's open link with 4403, a new connect gets 403 and the host leaves the relay; the pairing row and the host's link keys stay. Back on Pro the host joins again by itself and the same pairing reaches its chats. |
 | `scheduled-chats-from-the-remote` | runs | A scheduled chat set up at the host is listed on the phone with its setup and next run; the phone pauses it (the host shows it paused and the phone hears the change), resumes it, and runs it now: one run for a request sent twice, a chat of that scheduled chat in its own mode on the Claude stand-in; creating, changing and deleting are refused and the host keeps it unchanged; every request is logged under the phone. |
@@ -72,7 +74,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 100 s plus the app build: `stand-in-link` about 5 s, `relay-needs-a-session` about 3 s,
+About 110 s plus the app build: `stand-in-link` about 5 s, `relay-needs-a-session` about 3 s,
 `relay-rechecks-an-expired-session` about 12 s (it waits out an 8 s session and a re-check), each
 pairing or chat scenario 5 to 15 s.
 
