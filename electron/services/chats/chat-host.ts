@@ -163,6 +163,8 @@ export class ChatHost {
   private readonly idle = new Map<string, ReturnType<typeof setTimeout>>();
   /** How each chat records a change of its vault reach: with its first event while a new chat is quiet. */
   private readonly reachRecorders = new Map<string, (event: ChatEvent) => void>();
+  /** A started chat's own emit, which first publishes what it held back until the chat said something. */
+  private readonly providerEmits = new Map<string, (event: ChatEvent) => void>();
   /** Settles the wait of `firstEvent` for a chat that has not published anything yet. */
   private readonly firstEvents = new Map<string, { promise: Promise<void>; settle: () => void }>();
   /** The chats started with memory off; the choice is the chat's for as long as it is open. */
@@ -314,6 +316,7 @@ export class ChatHost {
     }
     if (options.effort) record({ type: 'effort', current: options.effort });
     if (options.run) record({ type: 'scheduled_run', schedule_id: options.run.scheduleId, due: options.run.due, ...(options.run.late ? { late: true } : {}) });
+    this.providerEmits.set(chatId, emit);
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null, effort: options.effort ?? null }));
     return chatId;
   }
@@ -324,6 +327,18 @@ export class ChatHost {
    */
   firstEvent(chatId: string): Promise<void> {
     return this.firstEvents.get(chatId)?.promise ?? Promise.resolve();
+  }
+
+  /**
+   * The chat could not take its first message (its provider did not start): it ends with the reason
+   * and closes, so it is saved and shown as a failed chat instead of vanishing. False when not open here.
+   */
+  fail(chatId: string, message: string): boolean {
+    const emit = this.providerEmits.get(chatId) ?? this.emitters.get(chatId);
+    if (!this.chats.has(chatId) || !emit) return false;
+    emit({ type: 'ended', message });
+    this.close(chatId);
+    return true;
   }
 
   /** Waiting questions stay waiting; the new mode decides the calls after it. */
@@ -584,6 +599,7 @@ export class ChatHost {
     this.stillBusy(chatId);
     this.rules?.end(chatId);
     this.reachRecorders.delete(chatId);
+    this.providerEmits.delete(chatId);
     this.memoryOffChats.delete(chatId);
     // In the same turn as the chat's close, so no request of its token runs between with no reach.
     this.options.reaches?.end(chatId);

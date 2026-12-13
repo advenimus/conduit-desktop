@@ -12,7 +12,7 @@ const NOW = Date.UTC(2026, 11, 3, 13);
 
 function setup() {
   const open: Record<string, string> = { 'v-home': 'Home', 'v-office': 'Office' };
-  const host = { start: vi.fn(() => '2a1b2c3d-1111-4222-8333-444455556666'), send: vi.fn(async () => {}), close: vi.fn(), isWorking: vi.fn(() => false), firstEvent: async () => {} };
+  const host = { start: vi.fn(() => '2a1b2c3d-1111-4222-8333-444455556666'), send: vi.fn(async () => {}), fail: vi.fn(() => true), isWorking: vi.fn(() => false), firstEvent: async () => {} };
   let saved: unknown[] = [];
   let ids = 0;
   const scheduler = new Scheduler({
