@@ -181,7 +181,8 @@ On the phone:
 `pairing_push_register(p_id, p_device_token, p_kinds)`: the phone's own session, for each of its
 active pairings, at sign-in, after pairing and when its notification settings change. `p_device_token`
 is the APNs device token in hex (null stops pushes for that pairing); `p_kinds` lists the wanted
-kinds of `needs`, `replied` and `done`. Answers `{"lookup":{"credential":"…","expires_at":"<iso>"}}`
+kinds of `needs`, `replied` and `done`. A device token belongs to one account: registering it ends the
+pushes other accounts had on it. Answers `{"lookup":{"credential":"…","expires_at":"<iso>"}}`
 (`lookup` null where the server signs none). `P0002` means the server no longer has that pairing.
 
 ## Requests

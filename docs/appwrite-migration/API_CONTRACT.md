@@ -105,6 +105,8 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
   `vault_access`, `permission_*`, `invitation_accepted`, `invitation_declined`, `vault_trust_*`);
   `vault_delete`, `invitation_sent` and the `agent_*` switch rows are the server's (`42501`). A row's
   `team_vault_id`, when set, is a vault of its `team_id`.
+  A `vault_trust_granted` row is taken only while its team has `agent_trust_allowed` true (`42501`
+  otherwise; null counts as off); `vault_trust_removed` is always taken.
 - A `vault_locks` row is written only by a member of the vault, as itself; `expires_at` is cut to
   at most 5 minutes from the server's clock.
 - `feedback_submissions.log_file_path` and `screenshot_paths` name files under the caller's own

@@ -3,6 +3,7 @@ import { type Caller, Ctx } from './context.ts';
 import { Engine } from './engine.ts';
 import { ConflictError } from './errors.ts';
 import type { Deps } from './handler.ts';
+import type { Filter } from './filters.ts';
 import { UnitOfWork } from './uow.ts';
 
 const SERVICE: Caller = { role: 'service', uid: null, email: null };
@@ -53,9 +54,9 @@ const DAY = 86_400_000;
 export async function nightly(deps: Deps): Promise<Record<string, number>> {
   const now = deps.now ? deps.now() : Date.now();
   const counts: Record<string, number> = {};
-  const purge = async (table: string, column: string, before: number) => {
+  const purge = async (table: string, column: string, before: number, only: readonly Filter[] = []) => {
     const spec = tableSpec(table);
-    const rows = await deps.store.list(spec, [{ column, op: 'lt', value: new Date(before).toISOString() }]);
+    const rows = await deps.store.list(spec, [...only, { column, op: 'lt', value: new Date(before).toISOString() }]);
     for (let i = 0; i < rows.length; i += 90) {
       await inUnit(deps, async (engine) => {
         for (const r of rows.slice(i, i + 90)) await engine.deleteRow(spec, r);
@@ -66,5 +67,6 @@ export async function nightly(deps: Deps): Promise<Record<string, number>> {
   await purge('vault_audit_log', 'created_at', now - 730 * DAY);
   await purge('personal_vault_sessions', 'heartbeat_at', now - 30 * DAY);
   await purge('rate_limits', 'updated_at', now - DAY);
+  await purge('pairings', 'expires_at', now, [{ column: 'status', op: 'eq', value: 'pending' }]);
   return counts;
 }

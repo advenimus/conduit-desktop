@@ -45,10 +45,17 @@ function kindsOf(raw: unknown): string {
   return KINDS.filter((k) => raw.includes(k)).join(',');
 }
 
+/** A device token belongs to one account: registering it drops every other account's rows for it. */
+async function releaseTokenFromOthers(ctx: Ctx, engine: Engine, token: string, uid: string): Promise<void> {
+  const rows = await ctx.uow.list(PAIRING_PUSH, [{ column: 'device_token', op: 'eq', value: token }]);
+  for (const row of rows) if (row.user_id !== uid) await engine.deleteRow(PAIRING_PUSH, row);
+}
+
 /**
  * A paired phone says where it takes pushes for one pairing (its APNs device token, null to stop)
  * and which of the three kinds it wants. It gets back the lookup credential its notification
- * extensions join that link with, so they never hold the account's session.
+ * extensions join that link with, so they never hold the account's session. A device token
+ * belongs to one account: registering it ends every other account's pushes to it.
  */
 export async function pairingPushRegister(ctx: Ctx, engine: Engine, args: Json, push: Push | undefined): Promise<Json> {
   const uid = ctx.requireUid();
@@ -56,6 +63,7 @@ export async function pairingPushRegister(ctx: Ctx, engine: Engine, args: Json, 
   const token = deviceToken(args.p_device_token);
   const kinds = kindsOf(args.p_kinds);
   const kept = await ctx.uow.get(PAIRING_PUSH, pairing.id as string);
+  if (token !== null) await releaseTokenFromOthers(ctx, engine, token, uid);
   if (token === null) {
     if (kept) await engine.deleteRow(PAIRING_PUSH, kept);
   } else if (kept) {
