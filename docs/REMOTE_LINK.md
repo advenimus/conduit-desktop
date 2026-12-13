@@ -254,7 +254,7 @@ No arguments. Result:
 {
   "chats": [
     {"chatId":"…","provider":"codex","title":"Check the backups","createdAt":<ms>,"updatedAt":<ms>,
-     "pinned":false,"archived":false,"activity":"needs_you","questions":1,"scheduleId":null,"scheduleName":null,"ranLate":false}
+     "pinned":false,"archived":false,"activity":"needs_you","questions":1,"scheduleId":null,"scheduleName":null,"ranLate":false,"failed":false}
   ],
   "needsYou": [
     {"requestId":"…","kind":"normal","choices":["once","asset_in_chat","deny"],"vault":{"id":"…","name":"Work"},
@@ -272,6 +272,8 @@ No arguments. Result:
   own time, then Archived. Scheduled is the chats with a `scheduleId` (runs of that scheduled chat).
   `scheduleName` is that scheduled chat's name, scrubbed, for the row's "From <name>" line; null for a
   chat the user started or a scheduled chat since deleted (absent from older hosts).
+  `failed` is true when the chat's last reply ended in an error; Scheduled shows such a run as Failed
+  (absent from older hosts: read it as false).
 - `needsYou` is every question waiting on the user, from this account's chats and from external
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal

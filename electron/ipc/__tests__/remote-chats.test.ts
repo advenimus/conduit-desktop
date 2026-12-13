@@ -797,6 +797,14 @@ describe('chat actions from a paired phone go through the desktop’s own functi
     expect(held?.scheduleName).toBeNull();
   });
 
+  it('says which chats ended in an error, for a scheduled run\'s result', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('run'), { type: 'turn_ended', outcome: 'error', message: 'The provider stopped.' }]);
+    await savedChat(s.saved, RUNNING, [said('mine'), replied]);
+    const rows = Object.fromEntries((await s.remote.list()).chats.map((c) => [c.chatId, c.failed]));
+    expect(rows).toEqual({ [MINE]: true, [RUNNING]: false });
+  });
+
   it("answers a chat's memory notes and offer card through the desktop's answers, for the account's chats only", async () => {
     const memory = { undo: vi.fn(async () => {}), keep: vi.fn(async () => {}), declineOffer: vi.fn() };
     const s = setup({ extra: { memory } });

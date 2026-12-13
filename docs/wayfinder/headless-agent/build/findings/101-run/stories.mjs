@@ -132,6 +132,28 @@ export const stories = {
     };
   },
 
+  async chatlist(t) {
+    const user = await t.ctx.createUser('pro');
+    const { device, standIns } = await standInHost(t, user, 'cl-host', { codex: ['resume-part1'], claude: ['fork-rewind'], codexUserMcpServers: ['conduit'] });
+    await hostChat(t.ctx, device, 'SAY first answer');
+    const at = new Date(Date.now() + 12 * 60 * 60 * 1000);
+    await t.ctx.ui.invoke(device, 'scheduled_create', {
+      name: 'Backup check',
+      instructions: 'Check the backups on nas-01.',
+      provider: 'claude',
+      model: null,
+      approvalMode: 'ask',
+      reach: 'all',
+      timing: { kind: 'daily', hour: at.getHours(), minute: at.getMinutes() },
+    });
+    t.log('a Codex chat ran at the host and a scheduled chat is set up twelve hours out');
+    return {
+      hosts: [device],
+      handoff: { email: user.email, password: user.password, hostChat: 'SAY first answer', searchWord: 'answer', scheduled: 'Backup check' },
+      onStop: () => diverged(t, standIns),
+    };
+  },
+
   async states(t) {
     const user = await t.ctx.createUser('pro');
     const free = await t.ctx.createUser('free');

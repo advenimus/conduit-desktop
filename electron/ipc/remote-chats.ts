@@ -302,6 +302,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
             scheduleId: c.scheduleId,
             scheduleName: scheduleNameOf(c.scheduleId),
             ranLate: c.ranLate,
+            failed: c.failed,
           };
         }),
         needsYou: pending.filter((q) => q.chat === null || seen.has(q.chat.id)).map((q) => shown(q, scrub)),
