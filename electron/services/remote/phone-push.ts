@@ -2,7 +2,8 @@
  * When this computer tells its paired phones something by push, through the server: an agent needs
  * you (each question as it starts waiting) and, once answered, that it was, so the phone takes the
  * notification away; the agent replied (when a turn ends after a message the phone sent); the agent
- * is done (when a scheduled run's turn ends). The server only ever shows its three fixed texts.
+ * is done (once, when a scheduled run's own reply ends; later turns in its chat push like any chat's).
+ * The server only ever shows its three fixed texts.
  */
 
 import type { ChatEvent } from '../chats/chat-events.js';
@@ -28,7 +29,7 @@ export interface PhonePushes {
 const REMEMBERED_MAX = 500;
 
 /** A set that forgets its oldest entries past the bound. */
-function boundedSet(): { add(v: string): void; has(v: string): boolean; take(v: string): boolean } {
+function boundedSet(): { add(v: string): void; take(v: string): boolean } {
   const items = new Set<string>();
   return {
     add(v) {
@@ -36,7 +37,6 @@ function boundedSet(): { add(v: string): void; has(v: string): boolean; take(v: 
       items.add(v);
       if (items.size > REMEMBERED_MAX) items.delete(items.values().next().value as string);
     },
-    has: (v) => items.has(v),
     take: (v) => items.delete(v),
   };
 }
@@ -63,7 +63,7 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
     chatEvent(chatId, event) {
       if (event.type === 'scheduled_run') runs.add(chatId);
       if (event.type !== 'turn_ended') return;
-      if (runs.has(chatId)) send((hostId) => ({ hostId, kind: 'done', chatId }));
+      if (runs.take(chatId)) send((hostId) => ({ hostId, kind: 'done', chatId }));
       else if (wrote.take(chatId)) send((hostId) => ({ hostId, kind: 'replied', chatId }));
     },
   };

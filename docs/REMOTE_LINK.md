@@ -140,7 +140,7 @@ When the phone is away the host cannot tell it anything over the link, so the se
 | `needs` | Your agent needs you | A question starts waiting at the host (any chat or an external agent) |
 | `answered` | Your agent needs you, quietly | A question it told is answered, anywhere |
 | `replied` | Your agent replied | A turn ends in a chat after a message the phone sent or a chat it started |
-| `done` | Your agent is done | A turn of a scheduled chat's run ends |
+| `done` | Your agent is done | A scheduled chat's run finishes its reply (once per run; later turns in that chat push like any chat's) |
 
 The host asks only while it serves paired phones of the signed-in account on a plan with pairing.
 The server sends to each phone paired to that host that registered a device token and wants that
