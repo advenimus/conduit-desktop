@@ -118,6 +118,18 @@ describe('listing memories', () => {
     });
     expect(listMemories(ports, { query: 'ubuntu' }).memories).toEqual([]);
   });
+
+  it('lists only the memories of the vault it names, by id or name, and refuses a vault the chat does not load from', () => {
+    const home = makeVault('Personal');
+    const lab = makeVault('Lab');
+    const ports = portsOf([home, lab]);
+    saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
+    const inLab = saveMemory(ports, { text: 'Our servers run Ubuntu', about: 'vault', vault: 'Lab' }, claude);
+
+    expect(listMemories(ports, { vault: 'Lab' }).memories.map((m) => m.id)).toEqual([inLab.id]);
+    expect(listMemories(ports, { vault: lab.id }).memories.map((m) => m.id)).toEqual([inLab.id]);
+    expect(() => listMemories(ports, { vault: 'Elsewhere' })).toThrow(/no memories from a vault "Elsewhere"/);
+  });
 });
 
 describe('Undo on a memory note', () => {

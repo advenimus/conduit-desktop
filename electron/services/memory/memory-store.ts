@@ -275,9 +275,24 @@ export interface MemoryList {
   unreadable: number;
 }
 
-/** Every memory the chat may load, optionally only those whose text holds `query`. Only a lookup with a query counts as a use, of the memories it returns. */
-export function listMemories(ports: MemoryPorts, args: { query?: string }): MemoryList {
+/** Whether a vault is the one `memory_list` was asked about; every vault when none was named. */
+function listedVaultFilter(ports: MemoryPorts, vault: string | undefined): (v: { readonly id: string | null; readonly name: string }) => boolean {
+  const wanted = vault?.trim() ?? '';
+  if (wanted === '') return () => true;
+  const named = (v: { readonly id: string | null; readonly name: string }) => v.id === wanted || v.name === wanted;
+  if (!sourcesOf(ports).some(({ ref }) => named(ref)) && !closedSources(ports).some(named)) {
+    throw new MemoryError('NOT_FOUND', `This chat loads no memories from a vault "${wanted}". memory_list with no vault lists every vault it loads from.`);
+  }
+  return named;
+}
+
+/**
+ * Every memory the chat may load, optionally only those whose text holds `query` and only those of
+ * `vault` (an id or name). Only a lookup with a query counts as a use, of the memories it returns.
+ */
+export function listMemories(ports: MemoryPorts, args: { query?: string; vault?: string }): MemoryList {
   const query = args.query?.trim().toLowerCase() ?? '';
+  const inVault = listedVaultFilter(ports, args.vault);
   const out: MemoryList = { memories: [], skipped_vaults: closedSources(ports).map(({ id, name }) => ({ id, name, reason: 'locked' })), unreadable: 0 };
   const read: Candidate[] = [];
   const heldBack: Candidate[] = [];
@@ -287,7 +302,7 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
       continue;
     }
     const found = candidatesOf(ref, only);
-    out.unreadable += found.unreadable;
+    if (inVault(ref)) out.unreadable += found.unreadable;
     read.push(...found.candidates);
     heldBack.push(...found.heldBack);
   }
@@ -296,14 +311,14 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
   const now = ports.now();
   for (const c of [...ranked, ...rankMemories(heldBack, ports.uses.of)]) {
     const shown = c.waiting?.text ?? c.text;
-    if (query && !shown.toLowerCase().includes(query)) continue;
+    if (!inVault(c.ref) || (query && !shown.toLowerCase().includes(query))) continue;
     out.memories.push({
       id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: shown, saved_by: c.meta.author, at: c.at,
       loaded: loaded.has(c.id), stale: isStale(c.at, ports.uses.of(c.id), now), waiting_for_review: c.waiting !== undefined,
     });
   }
   if (query) ports.uses.record(out.memories.map((m) => m.id), now);
-  return out;
+  return { ...out, skipped_vaults: out.skipped_vaults.filter(inVault) };
 }
 
 export interface FoundMemory {

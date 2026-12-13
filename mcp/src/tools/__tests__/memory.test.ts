@@ -56,18 +56,19 @@ describe('memory tools', () => {
     expect(list).toMatch(/180 days/);
     expect(list).toMatch(/query counts as a use/);
     expect(list).toMatch(/no query does not/);
+    expect(buildToolRegistry().get('memory_list')!.definition.inputSchema.properties).toHaveProperty('vault');
   });
 
   it('send their requests to the app as given', async () => {
     const { c, memoryRequest } = client();
     await memorySave(c, { text: 'I like short answers', about: 'you' });
     await memoryForget(c, { ids: ['m1'] });
-    await memoryList(c, { query: 'answers' });
+    await memoryList(c, { query: 'answers', vault: 'Acme Ops' });
     await memoryTidy(c, { merge: [{ ids: ['m1', 'm2'], text: 'One line' }], forget: ['m3'] });
     expect(memoryRequest.mock.calls).toEqual([
       ['MemorySave', { text: 'I like short answers', about: 'you' }],
       ['MemoryForget', { ids: ['m1'] }],
-      ['MemoryList', { query: 'answers' }],
+      ['MemoryList', { query: 'answers', vault: 'Acme Ops' }],
       ['MemoryTidy', { merge: [{ ids: ['m1', 'm2'], text: 'One line' }], forget: ['m3'] }],
     ]);
   });
