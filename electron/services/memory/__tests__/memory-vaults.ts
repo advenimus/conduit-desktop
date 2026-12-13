@@ -115,7 +115,7 @@ export function tickingClock(start = '2026-12-12T10:00:00.000Z'): { now: string;
 /** A team memory an agent wrote, as it reaches this device from another team member. */
 export function agentTeamMemory(v: TestVault, text: string, editor: MemoryEditor, at: string): string {
   const id = crypto.randomUUID();
-  v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: newMemoryConfig(v.vault, { text, about: 'vault', editor, at, kept: false }) });
+  v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: newMemoryConfig(v.vault, id, { text, about: 'vault', editor, at, kept: false }) });
   return id;
 }
 

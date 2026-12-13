@@ -74,7 +74,7 @@ describe('a kept text no key opens', () => {
     saveMemory(ports, { text: 'Deploys on Thursdays', about: 'vault', replaces: [saved.id] }, claude);
     const stranger = makeVault('Stranger');
     const config = lab.vault.getEntryMeta(saved.id).config;
-    const history = readMemoryHistory(config).map((r, i) => (i === 0 ? { ...r, text: stranger.vault.sealText('Deploys on Fridays') } : r));
+    const history = readMemoryHistory(config).map((r, i) => (i === 0 ? { ...r, text: stranger.vault.sealText('Deploys on Fridays', saved.id) } : r));
     lab.vault.updateEntry(saved.id, { config: { ...config, memory_history: history } });
     return { lab, ports, id: saved.id };
   }

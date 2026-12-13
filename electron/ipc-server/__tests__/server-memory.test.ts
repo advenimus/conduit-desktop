@@ -319,7 +319,7 @@ describe('a chat with no memory home', () => {
   const answer = (channel: string, raw: Record<string, unknown>) => Promise.resolve(channels.get(channel)!({}, raw));
   const offered = () => state.notes.filter((n) => (n.event as { type: string }).type === 'memory_home_offered');
   const offerId = () => (offered()[0]!.event as { id: string }).id;
-  const texts = (v: Vault) => v.listEntries().map((e) => v.openText(e.config.memory_text as string));
+  const texts = (v: Vault) => v.listEntries().map((e) => v.openText(e.config.memory_text as string, e.id));
   let team: Vault;
   let fresh: Vault;
 

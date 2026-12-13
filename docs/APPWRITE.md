@@ -448,7 +448,7 @@ Unique on `(user_id, device_id)`.
 | `user_id` | UUID | Key, cascade delete |
 | `encrypted_private_key_b64` | text | Recovery-passphrase-encrypted private key |
 | `kdf_salt_b64` | text | PBKDF2 salt |
-| `kdf_algorithm` | text | Default `pbkdf2-sha256-600k` |
+| `kdf_algorithm` | text | `pbkdf2-sha256-600k-code140`: the passphrase is a recovery code (7 groups of 4 Crockford base32 symbols joined by `-`, the stored form). `pbkdf2-sha256-600k` (the default): an older 6-word passphrase; apps offer a new one |
 | `created_at` | datetime | |
 
 #### `device_auth_requests`

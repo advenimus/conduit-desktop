@@ -7,10 +7,10 @@
 import { v4 as uuidv4 } from 'uuid';
 export type { MemoryChange } from './memory-model.js';
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
-import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
+import { convertSpans, forAgent, forChatIn, secretProblem } from './memory-secrets.js';
 import { isEntryNotFound, type EntryMeta } from '../vault/vault.js';
 import { DESKTOP_USER, isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
-import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
+import { newMemoryConfig, openMemoryText, revisedMemoryConfig, type MemoryEntryRef } from './memory-seal.js';
 import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 export { MemoryError };
 export type { ClosedVault, MemoryHome, MemoryPorts, MemoryVault, MemoryVaultRef, TeamMemoryAnswer, VaultRoles } from './memory-reach.js';
@@ -103,7 +103,7 @@ function created(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string,
   const stored = storedText(ports, target, memoryText);
   const at = ports.now();
   const id = uuidv4();
-  const config = newMemoryConfig(target.vault, { text: stored.text, about, editor: editorIn(ports, target, editor), at, kept: keptOn(target, editor) });
+  const config = newMemoryConfig(target.vault, id, { text: stored.text, about, editor: editorIn(ports, target, editor), at, kept: keptOn(target, editor) });
   target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
   createPlannedSecrets(target.vault, id, stored.planned);
   const vault = labelOf(target);
@@ -120,11 +120,11 @@ export function reviseMemory(ports: MemoryPorts, found: FoundMemory, memoryText:
   const { ref, entry, meta } = found;
   const { about } = meta;
   const vault = labelOf(ref);
-  const before = forAgent(openMemoryText(ref.vault, entry.config));
+  const before = forAgent(openMemoryText(ref.vault, entry));
   const stored = storedText(ports, ref, memoryText);
   const config = entry.config;
   const at = ports.now();
-  const next = revisedMemoryConfig(ref.vault, config, { text: stored.text, editor: editorIn(ports, ref, editor), at, kept: keptOn(ref, editor) });
+  const next = revisedMemoryConfig(ref.vault, entry, { text: stored.text, editor: editorIn(ports, ref, editor), at, kept: keptOn(ref, editor) });
   if (next === config) return { id: entry.id, vault, about, status: waitsForReview(ref.kind, meta) ? 'waiting_for_review' : 'saved', change: null };
   createPlannedSecrets(ref.vault, entry.id, stored.planned);
   ref.vault.updateEntry(entry.id, { config: next });
@@ -182,13 +182,14 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
   const candidates: Candidate[] = [];
   const heldBack: Candidate[] = [];
   let unreadable = 0;
+  const forChat = forChatIn(ref.vault);
   for (const { entry, meta } of memoryEntriesOf(ref, onlyAboutYou)) {
     const opened = openedOrNull(ref, entry);
     if (opened === null) {
       unreadable++;
       continue;
     }
-    const current = forAgent(opened);
+    const current = forChat(opened);
     const changedAt = meta.last_editor?.at ?? '';
     const base = { ref, meta, id: entry.id, about: meta.about, changedAt };
     if (!waitsForReview(ref.kind, meta)) {
@@ -197,13 +198,13 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
     }
     let kept: ReturnType<typeof keptTextOf>;
     try {
-      kept = keptTextOf(ref, entry.config, meta);
+      kept = keptTextOf(ref, entry, meta);
     } catch {
       unreadable++;
       continue;
     }
     if (kept === null) heldBack.push({ ...base, text: current, at: changedAt, waiting: { text: current } });
-    else candidates.push({ ...base, text: forAgent(kept.text), at: kept.at, waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
+    else candidates.push({ ...base, text: forChat(kept.text), at: kept.at, waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
   }
   return { candidates, heldBack, unreadable };
 }
@@ -211,7 +212,7 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
 /** The memory's text, or null when no key of the vault's ring opens it. */
 export function openedOrNull(ref: MemoryVaultRef, entry: EntryMeta): string | null {
   try {
-    return openMemoryText(ref.vault, entry.config);
+    return openMemoryText(ref.vault, entry);
   } catch {
     return null;
   }
@@ -385,24 +386,25 @@ function planUndo(ports: MemoryPorts, roles: VaultRoles, change: MemoryChange): 
     if (change.masked) throw new MemoryError('SECRET_GONE', 'This memory held a secret in plain text, which was not kept when it was forgotten, so it cannot come back. Save it again.');
     const gone = [...referencedSecretIds(change.text)].filter((id) => !hasEntry(ref, id));
     if (gone.length > 0) throw new MemoryError('SECRET_GONE', 'This memory held a secret that was deleted with it, so it cannot come back. Save it again.');
-    return () => ref.vault.createEntry({ id: uuidv4(), name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: restoredConfig(ref.vault, change, ports.now()) });
+    const id = uuidv4();
+    return () => ref.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: restoredConfig(ref.vault, id, change, ports.now()) });
   }
   const found = memoryIn(ref, change.memory_id);
   if (!found) throw new MemoryError('NOT_FOUND', GONE);
   if (found.meta.last_editor?.at !== change.at) throw new MemoryError('CHANGED_SINCE', CHANGED_SINCE);
   if (change.action === 'saved') return () => ref.vault.deleteEntry(found.entry.id);
-  const before = textBefore(ref, found.entry.config, change.at);
+  const before = textBefore(ref, found.entry, change.at);
   return () => {
-    const next = revisedMemoryConfig(ref.vault, found.entry.config, { text: before, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
+    const next = revisedMemoryConfig(ref.vault, found.entry, { text: before, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
     ref.vault.updateEntry(found.entry.id, { config: next });
     refreshOrphans(ref.vault, found.entry.id);
   };
 }
 
 /** A forgotten memory as it was: who saved it, who changed it last and when, and whether a person kept it. A note from before notes held that comes back kept, by its author, now. */
-function restoredConfig(cipher: MemoryVaultRef['vault'], change: ForgottenChange, now: string): Record<string, unknown> {
+function restoredConfig(cipher: MemoryVaultRef['vault'], id: string, change: ForgottenChange, now: string): Record<string, unknown> {
   const { at, ...editor } = change.last_editor ?? { ...change.author, at: now };
-  const config = newMemoryConfig(cipher, { text: change.text, about: change.about, editor, at, kept: change.last_editor === undefined });
+  const config = newMemoryConfig(cipher, id, { text: change.text, about: change.about, editor, at, kept: change.last_editor === undefined });
   const reviewed = change.reviewed_at !== undefined ? { reviewed_at: change.reviewed_at } : {};
   return { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: change.author, ...reviewed } };
 }
@@ -411,11 +413,11 @@ function restoredConfig(cipher: MemoryVaultRef['vault'], change: ForgottenChange
  * The memory's text just before the revision at `at`, opened from its own history: the note holds
  * only the masked text, so Undo of an edit takes the real one from the vault.
  */
-export function textBefore(ref: MemoryVaultRef, config: unknown, at: string): string {
-  const prior = readMemoryHistory(config).filter((r) => r.at < at).at(-1);
+export function textBefore(ref: MemoryVaultRef, entry: MemoryEntryRef, at: string): string {
+  const prior = readMemoryHistory(entry.config).filter((r) => r.at < at).at(-1);
   if (!prior) throw new MemoryError('NO_EARLIER_TEXT', 'The earlier text of this memory is no longer in its history, so Undo cannot give it back. Change it in Settings, Memory instead.');
   try {
-    return ref.vault.openText(prior.text);
+    return ref.vault.openText(prior.text, entry.id);
   } catch {
     throw new MemoryError('UNREADABLE', 'The earlier text of this memory cannot be opened, so Undo cannot give it back.');
   }

@@ -65,21 +65,28 @@ that breaks a rule is refused, never cut. The rule applies after `!!value!!` is 
 
 ## 3. Sealing [vectors: `seal.json`]
 
-`config.memory_text` and every revision's `text` are sealed with the vault's key, in personal and
-team vaults alike. Nothing else of the memory is sealed. The vault file and the team row never hold
-the text in plain form.
+`config.memory_text` and every revision's `text` are sealed with a key derived from the vault's key,
+bound to the memory's entry id, in personal and team vaults alike. Nothing else of the memory is
+sealed. The vault file and the team row never hold the text in plain form.
 
-- **Format.** The same format the vault uses for passwords: AES-256-GCM, a random 12-byte nonce, no
-  additional data, over the UTF-8 text. The sealed value is the base64 of `nonce (12) + ciphertext +
-  tag (16)`. A value shorter than 28 bytes, or one the key does not open, is unreadable.
-- **Which key.** The same key that opens `password_encrypted` in that vault. Personal vault: the
-  vault's current key (the key of its current sync epoch). Team vault: the team vault's encryption
-  key (the VEK). The phone already holds both to open passwords, so it opens memory text with those
-  keys through its existing decrypt function. No new key, wrapping or server call.
-- **Team rows.** A team vault's row stores `config_encrypted`: the same format over the JSON of the
-  entry's whole config, sealed with the VEK. Inside it `memory_text` and each revision's `text` are
-  sealed with the VEK again. A reader opens the row config first, then the texts. Name, notes and
-  the other columns stay as for any team entry.
+- **Which vault key.** The same key that opens `password_encrypted` in that vault. Personal vault:
+  the vault's current key (the key of its current sync epoch). Team vault: the team vault's
+  encryption key (the VEK). The phone already holds both to open passwords. No new stored key,
+  wrapping or server call.
+- **Memory text key.** HKDF-SHA256 with the vault key as input key material, an empty salt, info
+  `conduit-memory-text-v1` (UTF-8) and 32 bytes of output. The vault key itself never seals memory
+  text, so no other value of the vault (a password, a team row's config) opens as a memory.
+- **Format.** AES-256-GCM under the memory text key, a random 12-byte nonce, over the UTF-8 text,
+  with the associated data `conduit-memory-text-v1:` followed by the memory's entry id (UTF-8, the id
+  exactly as stored in `entries.id`). The sealed value is `m1:` followed by the base64 of
+  `nonce (12) + ciphertext + tag (16)`. A value without the `m1:` prefix, one shorter than 28 bytes
+  after it, or one the key does not open for this entry id, is unreadable. A text copied into another
+  memory does not open there.
+- **Team rows.** A team vault's row stores `config_encrypted`: base64 of `nonce + ciphertext + tag`
+  under the VEK itself, no prefix and no associated data, over the JSON of the entry's whole config.
+  Inside it `memory_text` and each revision's `text` are sealed as above with the VEK and the row's
+  entry id. A reader opens the row config first, then the texts. Name, notes and the other columns
+  stay as for any team entry.
 - **Seal once.** A text is sealed when it is written and the sealed value is copied from then on. An
   unchanged text, a read, a sync or a conflict resolution never makes a new sealed value, so two
   devices never write different bytes for the same text. A revision whose text equals the current
@@ -87,9 +94,12 @@ the text in plain form.
 - **Older keys.** A master password change moves a synced vault to a new key epoch. Only the device
   that changes the password seals its memories again (as ordinary edits that sync). Every other
   device keeps the old values and opens them with the vault's key ring: the current key first, then
-  each older epoch key it holds. A value no key of the ring opens is unreadable. An app skips an
-  unreadable memory, counts it, and never deletes it. An unsynced vault, and a team key rotation,
-  seal again inside their own re-encryption.
+  each older epoch key it holds (each one through its own memory text key). A value no key of the
+  ring opens is unreadable. An app skips an unreadable memory, counts it, and never deletes it. An
+  unsynced vault, and a team key rotation, seal again inside their own re-encryption; a memory the
+  old key does not open is left as it is and never stops the re-encryption.
+- **Moves.** A memory moved to another vault is a new entry: its text is opened and sealed again with
+  the target vault's key and the new entry id.
 - **Opening is never silent.** A value that cannot be opened is an error, never an empty text.
 
 Test keys in the vectors are public and protect nothing.
@@ -140,7 +150,8 @@ Only desktop loads memories into a chat. The rule is here so a later phone scree
 the same way.
 
 - **Which.** The kept memories, opened, of the vaults the chat reaches, plus the `about: 'you'`
-  memories of the memory home. Left out: team memories waiting for review (section 7), vaults that
+  memories of the memory home. A saved secret value of the memory's vault found in an opened text
+  is shown as that entry's ref or name, never the value. Left out: team memories waiting for review (section 7), vaults that
   are locked or cannot be read (counted), and memories no key opens (counted).
 - **Order.** Most used first, then newest change (`last_editor.at`, newest first), then id.
 - **Cap.** Memories are added in that order while their texts total at most 4000 characters (code

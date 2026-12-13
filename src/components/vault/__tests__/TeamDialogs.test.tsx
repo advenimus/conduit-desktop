@@ -157,12 +157,12 @@ describe("DeviceSetupDialog", () => {
     const options = within(dialog())
       .getAllByRole("button")
       .map((b) => b.textContent);
-    expect(options.indexOf("Enter Recovery PassphraseUse your 6-word recovery passphrase")).toBeLessThan(
+    expect(options.indexOf("Enter Recovery PassphraseUse the recovery passphrase you saved")).toBeLessThan(
       options.indexOf("Authorize From Existing DeviceApprove access from a device you already use"),
     );
     expect(footer()).toEqual(["Skip for now"]);
     fireEvent.click(screen.getByRole("button", { name: /Enter Recovery Passphrase/ }));
-    expect(screen.getByPlaceholderText("word1 word2 word3 word4 word5 word6")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")).toBeInTheDocument();
     expect(footer()).toEqual(["Back", "Recover"]);
     expect(screen.getByRole("button", { name: "Recover" })).toBeDisabled();
   });

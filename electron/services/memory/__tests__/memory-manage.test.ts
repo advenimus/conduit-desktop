@@ -14,7 +14,7 @@ const viewerOfTeams: VaultRoles = (v) => (v.kind === 'team' ? 'viewer' : null);
 afterEach(removeVaults);
 
 const memoriesIn = (v: TestVault) => v.vault.listEntries().filter((e) => readMemory(e.config) !== null);
-const textsIn = (v: TestVault) => memoriesIn(v).map((e) => v.vault.openText(readSealedText(e.config)!));
+const textsIn = (v: TestVault) => memoriesIn(v).map((e) => v.vault.openText(readSealedText(e.config)!, e.id));
 const refused = (fn: () => unknown): MemoryError => {
   try {
     fn();
@@ -36,9 +36,9 @@ describe('editing a memory in Settings', () => {
     editMemory(ports, editorEverywhere, { vaultId: personal.id, memoryId: saved.id, text: 'I like short answers' });
 
     const [entry] = memoriesIn(personal);
-    expect(personal.vault.openText(readSealedText(entry.config)!)).toBe('I like short answers');
+    expect(personal.vault.openText(readSealedText(entry.config)!, entry.id)).toBe('I like short answers');
     expect(readMemory(entry.config)!.last_editor).toEqual({ kind: 'user', device: 'desktop', at: '2026-12-12T10:00:01.000Z' });
-    expect(readMemoryHistory(entry.config).map((r) => [r.author.kind, personal.vault.openText(r.text)])).toEqual([
+    expect(readMemoryHistory(entry.config).map((r) => [r.author.kind, personal.vault.openText(r.text, entry.id)])).toEqual([
       ['agent', 'I like long answers'],
       ['user', 'I like short answers'],
     ]);
@@ -126,8 +126,8 @@ describe('moving a memory to another vault', () => {
     expect(entry.id).toBe(moved.id);
     expect(entry.id).not.toBe(saved.id);
     const sealed = readSealedText(entry.config)!;
-    expect(lab.vault.openText(sealed)).toBe('Deploys happen on Fridays');
-    expect(() => personal.vault.openText(sealed)).toThrow();
+    expect(lab.vault.openText(sealed, entry.id)).toBe('Deploys happen on Fridays');
+    expect(() => personal.vault.openText(sealed, entry.id)).toThrow();
     expect(JSON.stringify(entry.config)).not.toContain('Fridays');
     expect(readMemory(entry.config)!.author).toEqual(claude);
     expect(readMemory(entry.config)!.last_editor).toEqual({ ...claude, at: '2026-12-12T10:00:00.000Z' });

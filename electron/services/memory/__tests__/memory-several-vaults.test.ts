@@ -141,7 +141,7 @@ describe('an agent save meant for a team vault', () => {
     expect(saved.message).toMatch(/team vault "Acme Ops" did not get this memory/);
     expect(team.vault.listEntries()).toEqual([]);
     const [entry] = home.vault.listEntries();
-    expect(home.vault.openText(entry.config.memory_text as string)).toBe('About the team vault "Acme Ops": Restart servers only after 6 pm');
+    expect(home.vault.openText(entry.config.memory_text as string, entry.id)).toBe('About the team vault "Acme Ops": Restart servers only after 6 pm');
   });
 
   it('leaves a team memory as it is when the agent edits it, keeping the new text in the memory home', () => {
@@ -154,7 +154,7 @@ describe('an agent save meant for a team vault', () => {
 
     expect(saved).toMatchObject({ vault: { id: home.id }, about: 'you', status: 'saved_to_home_instead' });
     expect(saved.id).not.toBe(teamMemory.id);
-    expect(team.vault.openText(team.vault.getEntryMeta(teamMemory.id).config.memory_text as string)).toBe('Restart servers only after 6 pm');
+    expect(team.vault.openText(team.vault.getEntryMeta(teamMemory.id).config.memory_text as string, teamMemory.id)).toBe('Restart servers only after 6 pm');
   });
 
   it('is refused when the text with the team vault name before it would be too long, and saves nothing', () => {

@@ -263,7 +263,7 @@ export default function DeviceSetupDialog({
           <RecoveryOption
             icon={KeyIcon}
             title="Enter Recovery Passphrase"
-            description="Use your 6-word recovery passphrase"
+            description="Use the recovery passphrase you saved"
             onClick={() => setMode("passphrase")}
           />
           <RecoveryOption
@@ -279,13 +279,13 @@ export default function DeviceSetupDialog({
       {mode === "passphrase" && (
         <>
           <p className="text-body text-ink-secondary">
-            Enter the 6-word recovery passphrase you saved when setting up
-            your first device.
+            Enter the recovery passphrase you saved when setting up your
+            first device.
           </p>
           <TextInput
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
-            placeholder="word1 word2 word3 word4 word5 word6"
+            placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
             className="font-mono"
             autoFocus
             onKeyDown={(e) => {

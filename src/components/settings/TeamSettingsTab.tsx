@@ -12,6 +12,7 @@ import { useAuthStore } from '../../stores/authStore';
 import AuditLogViewer from '../vault/AuditLogViewer';
 import TeamAgentTrustSetting from './TeamAgentTrustSetting';
 import TeamAgentMemorySetting from './TeamAgentMemorySetting';
+import RecoveryPassphraseNotice from './RecoveryPassphraseNotice';
 import {
   CrownIcon, ExternalLinkIcon, HistoryIcon, LockIcon, PlusIcon, UserIcon, UsersIcon
 } from "../../lib/icons";
@@ -63,6 +64,8 @@ export default function TeamSettingsTab() {
 
   return (
     <div className="space-y-4">
+      <RecoveryPassphraseNotice />
+
       {/* Team info */}
       <div>
         <SectionHeader title="Team" />

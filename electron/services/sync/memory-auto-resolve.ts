@@ -8,7 +8,6 @@
 import { appendRevision } from '../knowledge/kb-revisions.js';
 import { MEMORY_HISTORY_KEY, MEMORY_META_KEY, MEMORY_TEXT_KEY, readMemoryHistory, type MemoryRevision } from '../memory/memory-model.js';
 import { cipherOfKey } from '../memory/memory-seal.js';
-import { decrypt, encrypt } from '../vault/crypto.js';
 import { conflictedRegisters } from './conflicts-shared.js';
 import { resolveField } from './conflicts-resolve.js';
 import { mergeKbMeta } from './kb-auto-resolve.js';
@@ -80,10 +79,11 @@ export function chooseMemoryText(texts: readonly string[], histories: readonly u
   return [...texts].sort((a, b) => (rank(a) !== rank(b) ? (rank(a) < rank(b) ? -1 : 1) : a < b ? -1 : a > b ? 1 : 0)).pop()!;
 }
 
-/** Opens sealed memory text with the replica's key ring; it stays in the main process. */
-function ringOpener(ctx: SyncContext): (sealed: string) => string {
+/** Opens the sealed text of the memory `entryId` with the replica's key ring; it stays in the main process. */
+function ringOpener(ctx: SyncContext, entryId: string): (sealed: string) => string {
   const older = [...ctx.keys.byEpoch.values()].map((k) => k.kEpoch);
-  return cipherOfKey(ctx.keys.current.kEpoch, { encrypt, decrypt }, () => older).openText;
+  const cipher = cipherOfKey(ctx.keys.current.kEpoch, () => older);
+  return (sealed) => cipher.openText(sealed, entryId);
 }
 
 function eligibleValues(sibs: readonly { flags: number; value: unknown }[]): unknown[] {
@@ -113,7 +113,7 @@ export function memoryAutoResolutions(state: SyncState, ctx: SyncContext): Local
       if (lists.length !== values.length) continue;
       const metas = eligibleValues(row.regs.get(MEMORY_META_REG)?.sibs ?? []).filter(isObject);
       const reviewed = metas.map((m) => str(m.reviewed_at)).filter(Boolean).sort().pop();
-      merged = mergeMemoryHistory(lists, reviewed, ringOpener(ctx));
+      merged = mergeMemoryHistory(lists, reviewed, ringOpener(ctx, row.key.rowId));
     }
     writes.push(...resolveField(state, reg.key, { kind: 'value', value: JSON.stringify(merged) }, ctx));
   }
