@@ -17,10 +17,12 @@ export function useChatQuestions(chatId: string | null): Question[] {
     const offAnswered = listenSync<{ request_id: string }>(QUESTION_ANSWERED_EVENT, ({ payload }) =>
       setQuestions((qs) => qs.filter((q) => q.request_id !== payload.request_id)),
     );
+    let stopped = false;
     invoke<Question[]>("approval_list_pending")
-      .then((pending) => (Array.isArray(pending) ? pending.forEach(add) : undefined))
+      .then((pending) => (!stopped && Array.isArray(pending) ? pending.forEach(add) : undefined))
       .catch((err) => console.warn("[chat] could not list waiting questions", err));
     return () => {
+      stopped = true;
       offAsked();
       offAnswered();
     };
