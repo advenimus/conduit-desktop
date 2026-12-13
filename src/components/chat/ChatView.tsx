@@ -321,6 +321,7 @@ export default function ChatView() {
       )}
       <ChatWaitingBar questions={questions} />
       <ChatComposer
+        draftKey={chatId ?? "new"}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}
         ended={transcript.ended && paused === null}

@@ -5,6 +5,8 @@ import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
 
 interface Props {
+  /** Names the chat the box belongs to; each key keeps its own draft while another shows. */
+  draftKey: string;
   placeholder: string;
   /** The box and Send are off: a reply is coming, the message is on its way, or the chat ended. */
   busy: boolean;
@@ -22,8 +24,17 @@ interface Props {
   controls?: (focusBox: () => void) => ReactNode;
 }
 
-export default function ChatComposer({ placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, refill, controls }: Props) {
+export default function ChatComposer({ draftKey, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, refill, controls }: Props) {
   const [text, setText] = useState("");
+  const [shownKey, setShownKey] = useState(draftKey);
+  const [drafts] = useState(() => new Map<string, string>());
+  const keyRef = useRef(draftKey);
+  keyRef.current = draftKey;
+  if (shownKey !== draftKey) {
+    drafts.set(shownKey, text);
+    setShownKey(draftKey);
+    setText(drafts.get(draftKey) ?? "");
+  }
   const input = useRef<HTMLTextAreaElement>(null);
   // Only a new key puts text back, so the same refill never overwrites what the user typed since.
   const applied = useRef(refill?.key);
@@ -37,11 +48,18 @@ export default function ChatComposer({ placeholder, busy, ended, endedText = "Th
   const failure = error ? splitDetails(error) : null;
   const canSend = text.trim() !== "" && !busy && !ended && blockedReason === null;
 
+  // A failed send puts the message back only where the box is still empty, so newer typing is never overwritten.
+  const restore = (from: string, message: string) => {
+    if (keyRef.current === from) setText((now) => (now === "" ? message : now));
+    else if ((drafts.get(from) ?? "") === "") drafts.set(from, message);
+  };
+
   const send = async () => {
     if (!canSend) return;
     const message = text.trim();
+    const from = draftKey;
     setText("");
-    if (!(await onSend(message))) setText(message);
+    if (!(await onSend(message))) restore(from, message);
   };
 
   return (
