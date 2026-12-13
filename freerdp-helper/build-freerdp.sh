@@ -6,7 +6,7 @@
 # Dependencies built:
 #   1. OpenSSL 3.x   (TLS/crypto for RDP)
 #   2. FFmpeg minimal (H.264 codec for GFX pipeline)
-#   3. FreeRDP 3.15   (with BUILTIN_CHANNELS=ON for RDPDR)
+#   3. FreeRDP 3.x    (with BUILTIN_CHANNELS=ON for RDPDR)
 #
 # Usage: bash build-freerdp.sh [--clean]
 #
@@ -17,9 +17,13 @@
 #
 set -e
 
-OPENSSL_VERSION="3.4.1"
-FFMPEG_VERSION="7.1"
-FREERDP_VERSION="3.15.0"
+OPENSSL_VERSION="3.5.10"
+FFMPEG_VERSION="7.1.6"
+FREERDP_VERSION="3.34.2"
+# Every source archive is checked against these before it is unpacked.
+OPENSSL_SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+FFMPEG_SHA256="1a7aae86579728e9516fd3736771f513d25643fd205beb0feda7672bd06be7d8"
+FREERDP_SHA256="190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94"
 # Bump when build flags below change, so shared caches rebuild.
 DEPS_CACHE_REVISION=1
 
@@ -145,9 +149,18 @@ mkdir -p "$DEPS_DIR" "$PREFIX"
 
 # ── Helper to download + extract ─────────────────────────────────────
 
+sha256_of() {
+    if command -v sha256sum &>/dev/null; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
 download_extract() {
     local url="$1"
     local dest="$2"
+    local expected="$3"
     local tarball="$DEPS_DIR/$(basename "$url")"
 
     if [ -d "$dest" ]; then
@@ -156,7 +169,14 @@ download_extract() {
     fi
 
     echo "  Downloading: $url"
-    curl -L "$url" -o "$tarball"
+    curl -fL "$url" -o "$tarball"
+    local actual
+    actual="$(sha256_of "$tarball")"
+    if [ "$actual" != "$expected" ]; then
+        rm -f "$tarball"
+        echo "Error: $(basename "$url") has SHA-256 $actual, expected $expected. Refusing to build from it."
+        exit 1
+    fi
     mkdir -p "$dest"
     tar xzf "$tarball" -C "$dest" --strip-components=1
     rm "$tarball"
@@ -176,7 +196,8 @@ build_openssl() {
     echo "[1/3] Building OpenSSL ${OPENSSL_VERSION}..."
     download_extract \
         "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz" \
-        "$SRC"
+        "$SRC" \
+        "$OPENSSL_SHA256"
 
     cd "$SRC"
 
@@ -231,7 +252,8 @@ build_ffmpeg() {
     echo "[2/3] Building FFmpeg ${FFMPEG_VERSION} (minimal)..."
     download_extract \
         "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.gz" \
-        "$SRC"
+        "$SRC" \
+        "$FFMPEG_SHA256"
 
     cd "$SRC"
 
@@ -310,7 +332,8 @@ build_freerdp() {
     echo "[3/3] Building FreeRDP ${FREERDP_VERSION} (BUILTIN_CHANNELS=ON)..."
     download_extract \
         "https://github.com/FreeRDP/FreeRDP/releases/download/${FREERDP_VERSION}/freerdp-${FREERDP_VERSION}.tar.gz" \
-        "$SRC"
+        "$SRC" \
+        "$FREERDP_SHA256"
 
     # Point cmake to our local deps ONLY — exclude system/Homebrew paths
     export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig"

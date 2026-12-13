@@ -7,9 +7,9 @@
 #   - Perl (Strawberry Perl) — for building OpenSSL from source
 #
 # Dependencies built:
-#   1. OpenSSL 3.4.1  (TLS/crypto — required by FreeRDP 3.15+)
-#   2. zlib 1.3.1     (compression)
-#   3. FreeRDP 3.15   (with Media Foundation for H.264)
+#   1. OpenSSL 3.5    (TLS/crypto, required by FreeRDP 3.15+)
+#   2. zlib 1.3       (compression)
+#   3. FreeRDP 3.x    (with Media Foundation for H.264)
 #
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1 [-Clean]
 #
@@ -19,9 +19,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$OPENSSL_VERSION = "3.4.1"
-$ZLIB_VERSION = "1.3.1"
-$FREERDP_VERSION = "3.15.0"
+$OPENSSL_VERSION = "3.5.10"
+$ZLIB_VERSION = "1.3.2"
+$FREERDP_VERSION = "3.34.2"
+# Every source archive is checked against these before it is unpacked.
+$OPENSSL_SHA256 = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+$ZLIB_SHA256 = "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
+$FREERDP_SHA256 = "190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectDir = Split-Path -Parent $ScriptDir
 $DepsDir = Join-Path $ProjectDir "deps"
@@ -49,6 +53,15 @@ function Assert-ExitCode($step) {
     if ($LASTEXITCODE -ne 0) {
         Write-Error "$step failed with exit code $LASTEXITCODE"
         exit $LASTEXITCODE
+    }
+}
+
+function Assert-Sha256($file, $expected) {
+    $actual = (Get-FileHash -Algorithm SHA256 -Path $file).Hash.ToLower()
+    if ($actual -ne $expected) {
+        Remove-Item -Force $file
+        Write-Host "Error: $(Split-Path -Leaf $file) has SHA-256 $actual, expected $expected. Refusing to build from it."
+        exit 1
     }
 }
 
@@ -142,6 +155,7 @@ if (Test-Path $OpenSSLMarker) {
         $url = "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz"
         Write-Host "  Downloading: $url"
         Invoke-WebRequest -Uri $url -OutFile $tarball
+        Assert-Sha256 $tarball $OPENSSL_SHA256
         New-Item -ItemType Directory -Force -Path $OpenSSLSrc | Out-Null
         tar -xzf $tarball -C $OpenSSLSrc --strip-components=1
         Remove-Item $tarball
@@ -179,6 +193,7 @@ if (Test-Path $ZlibMarker) {
         $url = "https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-${ZLIB_VERSION}.tar.gz"
         Write-Host "  Downloading: $url"
         Invoke-WebRequest -Uri $url -OutFile $tarball
+        Assert-Sha256 $tarball $ZLIB_SHA256
         New-Item -ItemType Directory -Force -Path $ZlibSrc | Out-Null
         tar -xzf $tarball -C $ZlibSrc --strip-components=1
         Remove-Item $tarball
@@ -215,6 +230,7 @@ if (Test-Path $FreerdpMarker) {
         $url = "https://github.com/FreeRDP/FreeRDP/releases/download/${FREERDP_VERSION}/freerdp-${FREERDP_VERSION}.tar.gz"
         Write-Host "  Downloading: $url"
         Invoke-WebRequest -Uri $url -OutFile $tarball
+        Assert-Sha256 $tarball $FREERDP_SHA256
         New-Item -ItemType Directory -Force -Path $FreerdpSrc | Out-Null
         tar -xzf $tarball -C $FreerdpSrc --strip-components=1
         Remove-Item $tarball
