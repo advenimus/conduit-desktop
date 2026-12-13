@@ -82,25 +82,25 @@ describe("VaultSwitcherMenu with several vaults open", () => {
   it("choosing an open team vault brings it to front without locking the personal vault or asking to unlock", async () => {
     setOpen();
     const activateVault = vi.fn(async () => {});
-    const lockVault = vi.fn(async () => {});
+    const lockAllVaults = vi.fn(async () => {});
     const onTeamVaultUnlock = listenFor("conduit:team-vault-unlock");
-    useVaultStore.setState({ activateVault, lockVault });
+    useVaultStore.setState({ activateVault, lockAllVaults });
     invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
     render(menu());
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /Ops/ }));
     });
     expect(activateVault).toHaveBeenCalledWith("t1");
-    expect(lockVault).not.toHaveBeenCalled();
+    expect(lockAllVaults).not.toHaveBeenCalled();
     expect(onTeamVaultUnlock).not.toHaveBeenCalled();
   });
 
   it("choosing a team vault that is not open asks to unlock it and locks nothing", async () => {
     useVaultStore.setState({ openVaults: [personalView("L-work", WORK)], activeVaultId: "L-work" });
-    const lockVault = vi.fn(async () => {});
+    const lockAllVaults = vi.fn(async () => {});
     const lockOneVault = vi.fn(async () => {});
     const onTeamVaultUnlock = listenFor("conduit:team-vault-unlock");
-    useVaultStore.setState({ lockVault, lockOneVault });
+    useVaultStore.setState({ lockAllVaults, lockOneVault });
     invoke.mockImplementation(async (channel) => (channel === "identity_key_exists" ? true : undefined));
     render(menu());
     await act(async () => {
@@ -108,22 +108,22 @@ describe("VaultSwitcherMenu with several vaults open", () => {
     });
     expect(onTeamVaultUnlock).toHaveBeenCalledWith(OPS);
     document.removeEventListener("conduit:team-vault-unlock", onTeamVaultUnlock.listener);
-    expect(lockVault).not.toHaveBeenCalled();
+    expect(lockAllVaults).not.toHaveBeenCalled();
     expect(lockOneVault).not.toHaveBeenCalled();
   });
 
   it("names the vault it locks, and locks only the vault in front", async () => {
     setOpen();
     const lockOneVault = vi.fn(async () => {});
-    const lockVault = vi.fn(async () => {});
-    useVaultStore.setState({ lockOneVault, lockVault });
+    const lockAllVaults = vi.fn(async () => {});
+    useVaultStore.setState({ lockOneVault, lockAllVaults });
     render(menu());
     expect(screen.queryByRole("menuitem", { name: /Switch Vault/ })).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Lock Work" }));
     });
     expect(lockOneVault).toHaveBeenCalledWith("L-work");
-    expect(lockVault).not.toHaveBeenCalled();
+    expect(lockAllVaults).not.toHaveBeenCalled();
   });
 });
 
