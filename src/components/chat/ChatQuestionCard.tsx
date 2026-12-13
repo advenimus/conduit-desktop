@@ -2,12 +2,11 @@ import { useId, useState, type ReactNode } from "react";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { Button, Callout, IconSlot, TextInput, cx } from "../ui";
-import { QUESTION_TITLES, QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
-import { toolQuestionTitle } from "./toolActions";
-import { ScheduleRows, scheduleQuestionTitle } from "../ai/ScheduleInQuestion";
+import { QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
+import { ScheduleRows } from "../ai/ScheduleInQuestion";
 import { ActionText } from "../ai/ActionText";
 import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
-import { questionWhy } from "../../../electron/services/chats/question-words";
+import { questionTitle, questionWhy } from "../../../electron/services/chats/question-words";
 
 const ALWAYS_ASKS = "Always asks, in every approval mode.";
 
@@ -37,9 +36,7 @@ function ToolCallRows({ question, detail }: { question: Question; detail: ToolCa
 }
 
 export function titleOf(question: Question): string {
-  const { detail } = question;
-  if (detail.type !== "tool_call") return QUESTION_TITLES[detail.type];
-  return detail.schedule ? scheduleQuestionTitle(detail.schedule) : toolQuestionTitle(detail.tool, detail.target);
+  return questionTitle(question.detail);
 }
 
 /** A question the chat's agent waits on, answered right in the chat. Nothing is decided by waiting. */
