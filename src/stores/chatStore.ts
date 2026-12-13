@@ -107,6 +107,8 @@ interface ChatState {
   switchBack: (part: string) => Promise<void>;
   /** Sends the message, starting a chat on the chosen provider first when none is open; false when it failed. */
   send: (text: string) => Promise<boolean>;
+  /** Stops the open chat's running reply; the chat says so in its transcript. */
+  stop: () => Promise<void>;
   /** Picks the provider of the next chat, on its default model and effort; a chat keeps its provider once it started. */
   chooseProvider: (provider: ChatProvider) => void;
   /** Picks the model of the next chat, or changes the open chat's model; null is the provider's default. */
@@ -248,6 +250,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return false;
     } finally {
       updateSlot(target, { pending: null });
+    }
+  },
+
+  stop: async () => {
+    const chatId = get().chatId;
+    if (chatId === null) return;
+    try {
+      await invoke("chat_interrupt", { chatId });
+    } catch (err) {
+      updateSlot(chatId, { sendError: errorText(err) });
     }
   },
 

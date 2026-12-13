@@ -138,6 +138,7 @@ export default function ChatView() {
   const pending = useChatStore((s) => s.pending);
   const sendError = useChatStore((s) => s.sendError);
   const send = useChatStore((s) => s.send);
+  const stop = useChatStore((s) => s.stop);
   const newChat = useChatStore((s) => s.newChat);
   const chooseProvider = useChatStore((s) => s.chooseProvider);
   const loadSaved = useChatStore((s) => s.loadSaved);
@@ -329,6 +330,7 @@ export default function ChatView() {
         error={sendError}
         blockedReason={blocked?.title ?? null}
         onSend={(text) => (paused ? carryOn(text) : send(text))}
+        onStop={chatId !== null && transcript.running && !transcript.ended ? () => void stop() : undefined}
         refill={refill}
         controls={(focusBox) => (
           <>
