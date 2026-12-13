@@ -50,7 +50,12 @@ for (const [id, type] of [['s', 'ssh'], ['c', 'rdp']]) {
 }
 const state = {
   mcpConnections: sessions,
-  webManager: { getUrl: (): string => { throw new Error('not a web session'); } },
+  webManager: {
+    getUrl: (): string => { throw new Error('not a web session'); },
+    getFocusedFrameUrl: (): string | null => { throw new Error('not a web session'); },
+  },
+  // Every destination is pinned on this device: these tests are about refs and scrubbing.
+  destinationPins: { matches: () => true, pin: () => {} },
   getActiveVault: () => vault,
   vault: SELECTED,
   currentVaultPath: '/data/Work.conduit',

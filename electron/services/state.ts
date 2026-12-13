@@ -58,6 +58,7 @@ import { McpGatekeeper } from './mcp-gatekeeper.js';
 import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
+import { DestinationPins, filePinStorage } from './secrets/destination-pin.js';
 import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } from './session-record.js';
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { SESSION_CLOSED_EVENT } from './session-closed-event.js';
@@ -140,6 +141,8 @@ export class AppState {
   readonly appSync: AppSyncManager;
   /** Every open vault, personal and team, by vault id, and the one in front. */
   readonly openVaults = new OpenVaultRegistry<ConduitVault>();
+  /** Where each entry's secrets may be typed without asking, as the user accepted it on this device. */
+  readonly destinationPins = new DestinationPins(filePinStorage(() => this.getDataDir()));
   private readonly personalOpenVault = new PersonalOpenVault(this.openVaults);
   /** Vaults brought to front, oldest first: when the one in front closes, the one before it comes back. */
   private frontHistory: string[] = [];

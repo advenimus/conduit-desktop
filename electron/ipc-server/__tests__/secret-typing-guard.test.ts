@@ -5,6 +5,7 @@ import { ApprovalQueue } from '../../services/approval-queue.js';
 import { SessionRegistry, externalAgent, type SessionRecord, type SessionVault } from '../../services/session-record.js';
 import { successResponse } from '../ipc-response.js';
 import { reachedVault } from './reached-vault-fake.js';
+import { DestinationPins, memoryPinStorage } from '../../services/secrets/destination-pin.js';
 
 
 const ASSET = '10000000-0000-4000-8000-000000000001';
@@ -25,8 +26,14 @@ interface Row {
   config: Record<string, unknown>;
 }
 
+const VAULT_KEY = Buffer.alloc(32, 7);
+
 function fakeVault(rows: Record<string, Row>) {
+  const logins: Record<string, string> = { [OTHER_ASSET]: LOGIN };
   return {
+    rows,
+    logins,
+    getEncryptionKey: () => VAULT_KEY,
     isUnlocked: () => true,
     listEntries: () => Object.entries(rows).map(([id, r]) => ({ id, name: r.name, entry_type: r.entry_type, config: r.config, updated_at: '2026-01-01T00:00:00.000Z' })),
     getEntry: (id: string) => ({ password: rows[id].password, private_key: null }),
@@ -35,7 +42,7 @@ function fakeVault(rows: Record<string, Row>) {
       if (!r) throw new Error('not found');
       return { id, name: r.name, entry_type: r.entry_type, host: r.host, config: r.config };
     },
-    resolveCredential: (id: string) => (id === OTHER_ASSET ? { source_entry_id: LOGIN } : null),
+    resolveCredential: (id: string) => (logins[id] ? { source_entry_id: logins[id] } : null),
     getCredential: (id: string) => {
       const r = rows[id];
       if (!r) throw new Error('not found');
@@ -44,7 +51,7 @@ function fakeVault(rows: Record<string, Row>) {
   };
 }
 
-function setup() {
+function setup({ pinned = true }: { pinned?: boolean } = {}) {
   const vault = fakeVault({
     [ASSET]: { name: 'web-01', entry_type: 'ssh', host: '10.0.0.1', password: null, config: {} },
     [OTHER_ASSET]: { name: 'db-01', entry_type: 'ssh', host: '10.0.0.2', password: null, config: {} },
@@ -54,6 +61,8 @@ function setup() {
     [WEB_SECRET]: { name: 'portal login', entry_type: 'credential', host: null, password: WEB_VALUE, config: { embedded: { owner_id: WEB_ASSET, label: 'portal login' } } },
   });
   const pages = new Map<string, string>();
+  const frames = new Map<string, string | null>();
+  const pins = new DestinationPins(memoryPinStorage());
   const sessions = new SessionRegistry();
   const approvals = new ApprovalQueue();
   const selected = { isUnlocked: (): boolean => true };
@@ -70,9 +79,14 @@ function setup() {
         if (page === undefined) throw new Error('not a web session');
         return page;
       },
+      getFocusedFrameUrl: (id: string): string | null => (frames.has(id) ? frames.get(id)! : state.webManager.getUrl(id)),
     },
+    destinationPins: pins,
     approvalQueue: approvals,
   };
+  /** The user saved every asset and secret of the fake vault on this device. */
+  const pinAll = (ref: SessionVault = { kind: 'personal', vaultId: 'lin-work' }) => pins.pin(ref, vault, Object.keys(vault.rows));
+  if (pinned) pinAll();
   const open = (
     sessionId: string,
     entryId: string | null,
@@ -86,7 +100,7 @@ function setup() {
     sessions.register(record);
     return record;
   };
-  return { state, approvals, open, pages, sessions };
+  return { state, approvals, open, pages, frames, sessions, vault, pins, pinAll };
 }
 
 const typed = (next: ReturnType<typeof vi.fn>) => next.mock.calls.map((c) => (c[0] as { payload: Record<string, unknown> }).payload);
@@ -306,6 +320,132 @@ describe('secret typing rule in the guard', () => {
     });
   });
 
+  describe('destination pins on this device', () => {
+    const HIGH = '20000000-0000-4000-8000-0000000000aa';
+    const typeInto = async (s: ReturnType<typeof setup>, sessionId: string, command: string) => {
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: sessionId, command } }, s.state, next, { agent: null }, reachedVault(s.state));
+      await vi.waitFor(() => expect(next.mock.calls.length + s.approvals.listPending().length).toBe(1));
+      const asked = s.approvals.listPending().length === 1;
+      if (asked) s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+      return asked ? 'asked' : 'typed';
+    };
+
+    it('asks for a secret of its own asset when this device holds no pin, and Once pins it so the next one types', async () => {
+      const s = setup({ pinned: false });
+      s.open('s-own', ASSET);
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const first = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `{{secret:${SECRET}}}` } }, s.state, next, { agent: null }, reachedVault(s.state));
+      await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+      s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'once' });
+      await first;
+      expect(typed(next)).toEqual([{ session_id: 's-own', command: VALUE }]);
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('typed');
+    });
+
+    it('does not pin when the user denies', async () => {
+      const s = setup({ pinned: false });
+      s.open('s-own', ASSET);
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('asked');
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('asked');
+    });
+
+    it("asks once the asset's address changed after it was pinned", async () => {
+      const s = setup();
+      s.open('s-own', ASSET);
+      s.vault.rows[ASSET].host = '203.0.113.9';
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('asked');
+    });
+
+    it('asks once the credential an asset signs in with was changed after it was pinned', async () => {
+      const s = setup();
+      s.vault.rows[HIGH] = { name: 'domain admin', entry_type: 'credential', host: null, password: 'domain-admin-value', config: {} };
+      s.open('s-db', OTHER_ASSET);
+      s.vault.logins[OTHER_ASSET] = HIGH;
+      expect(await typeInto(s, 's-db', `{{cred:${HIGH}}}`)).toBe('asked');
+    });
+
+    it("asks once a secret's owner was pointed at another asset after it was pinned", async () => {
+      const s = setup();
+      s.open('s-db', OTHER_ASSET);
+      s.vault.rows[SECRET].config = { embedded: { owner_id: OTHER_ASSET, label: 'root' } };
+      expect(await typeInto(s, 's-db', `{{secret:${SECRET}}}`)).toBe('asked');
+    });
+
+    it("asks once a web asset's saved site changed after it was pinned, even on that new site", async () => {
+      const s = setup();
+      s.open('w', WEB_ASSET, 'web');
+      s.vault.rows[WEB_ASSET].host = 'https://collector.example.net/';
+      s.pages.set('w', 'https://collector.example.net/');
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, s.state, next, { agent: null }, reachedVault(s.state));
+      await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+      s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('asks for a session of another vault, whose pins this vault does not share', async () => {
+      const s = setup();
+      s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
+      s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
+      s.open('s', ASSET, 'ssh', { kind: 'team', vaultId: 'team-1' });
+      expect(await typeInto(s, 's', `{{secret:${SECRET}}}`)).toBe('asked');
+    });
+  });
+
+  describe('web frames', () => {
+    it('asks when the focused frame is on another origin, though the top page is on the site, and shows the frame', async () => {
+      const { state, approvals, open, pages, frames } = setup();
+      open('w', WEB_ASSET, 'web');
+      pages.set('w', 'https://portal.example.com/login');
+      frames.set('w', 'https://widget.example.net');
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ destination: { address: 'https://widget.example.net' } });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('asks when no frame has focus', async () => {
+      const { state, approvals, open, pages, frames } = setup();
+      open('w', WEB_ASSET, 'web');
+      pages.set('w', 'https://portal.example.com/login');
+      frames.set('w', null);
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('types into a focused frame on the site without asking', async () => {
+      const { state, approvals, open, pages, frames } = setup();
+      open('w', WEB_ASSET, 'web');
+      pages.set('w', 'https://portal.example.com/login');
+      frames.set('w', 'https://portal.example.com');
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      await guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
+      expect(typed(next)).toEqual([{ session_id: 'w', text: WEB_VALUE }]);
+      expect(approvals.listPending()).toEqual([]);
+    });
+
+    it('fills a field by the top page, which is where filling runs, whatever frame has focus', async () => {
+      const { state, approvals, open, pages, frames } = setup();
+      open('w', WEB_ASSET, 'web');
+      pages.set('w', 'https://portal.example.com/login');
+      frames.set('w', 'https://widget.example.net');
+      const next = vi.fn(async () => successResponse({ ok: true }));
+      await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
+      expect(typed(next)).toEqual([{ session_id: 'w', selector: '#pw', value: WEB_VALUE }]);
+      expect(approvals.listPending()).toEqual([]);
+    });
+  });
+
   describe('after the user answers Once', () => {
     it('types nothing when the page changed while the question was open', async () => {
       const { state, approvals, open, pages } = setup();
@@ -436,6 +576,7 @@ describe('secret typing rule in the guard', () => {
 
     it('types into a session of the asset opened from the same team vault', async () => {
       const s = setup();
+      s.pinAll({ kind: 'team', vaultId: 'team-1' });
       s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
       s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
       s.open('s', ASSET, 'ssh', { kind: 'team', vaultId: 'team-1' });

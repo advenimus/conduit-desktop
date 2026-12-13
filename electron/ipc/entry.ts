@@ -13,6 +13,7 @@ import { buildRdpFileText, rdpFileGatewayConfig } from '../services/rdp/rdp-file
 import { listedVault, logVaultAudit, vaultFor, type TargetVault } from './named-vault.js';
 import { entryForWindow, metaForWindow, restoredWindowText } from '../services/window-secrets.js';
 import { isMemoryEntry } from '../services/memory/memory-model.js';
+import { pinSavedEntry } from '../services/secrets/saved-entry-pins.js';
 
 type Named<T> = T & { vaultId?: unknown };
 
@@ -97,6 +98,7 @@ export function registerEntryHandlers(): void {
       credential_type: args.credential_type,
       totp_secret: args.totp_secret,
     });
+    pinSavedEntry(state.destinationPins, { kind: target.kind, vaultId: target.id }, target.vault, entry.id, 'created');
 
     logVaultAudit(state, target, {
       action: 'entry_create', targetType: 'entry',
@@ -179,6 +181,7 @@ export function registerEntryHandlers(): void {
       id,
       input as Parameters<ConduitVault['updateEntry']>[1],
     );
+    pinSavedEntry(state.destinationPins, { kind: target.kind, vaultId: target.id }, vault, id, input);
 
     if (passwordChanging || usernameChanging) {
       logVaultAudit(state, target, {

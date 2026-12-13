@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import { OpenVaultRegistry } from '../../services/open-vaults.js';
+import { DestinationPins, memoryPinStorage } from '../../services/secrets/destination-pin.js';
 
 export const PERSONAL_ID = 'lin-A';
 export const TEAM_ID = 'tv-clinic';
@@ -65,6 +66,7 @@ export function twoOpenVaults() {
     team,
     recordAuditEvent,
     openVaults,
+    destinationPins: new DestinationPins(memoryPinStorage()),
     getMainWindow: () => null,
     teamVaultManager: { getActiveVaultId: () => TEAM_ID, getActiveTeamId: () => TEAM },
     teamService: { recordAuditEvent },

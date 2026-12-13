@@ -968,6 +968,20 @@ export class WebSessionManager implements EndsSessions {
     return session.url;
   }
 
+  /**
+   * The address of the frame typed text goes into: the top page's URL when it has focus, else the
+   * focused frame's origin; null when nothing has focus. WebView2 types into the top document only.
+   */
+  getFocusedFrameUrl(sessionId: string): string | null {
+    const wv2 = this.wv2Sessions.get(sessionId);
+    if (wv2) return wv2.currentUrl;
+    const contents = this.getSession(sessionId).getActiveTab()?.view?.webContents;
+    if (!contents || contents.isDestroyed()) return null;
+    const frame = contents.focusedFrame;
+    if (!frame || frame.detached) return null;
+    return frame.parent === null ? frame.url : frame.origin;
+  }
+
   /** Get the current title of the active tab. */
   getTitle(sessionId: string): string | null {
     // WebView2: title tracked via title events

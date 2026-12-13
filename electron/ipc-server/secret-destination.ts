@@ -5,6 +5,7 @@
  */
 
 import { readEmbedded } from '../services/knowledge/kb-model.js';
+import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import type { SessionRecord, SessionVault } from '../services/session-record.js';
 import { sameVault } from '../services/vault-lock-scope.js';
 import type { AssetFacts, Destination, SecretOwnership } from '../services/secrets/secret-typing-rule.js';
@@ -17,13 +18,19 @@ export interface SecretVaultScope {
 
 /** The slice of a vault the rule reads. */
 export interface DestinationVault {
-  getEntryMeta(id: string): { name: string; entry_type: string; host: string | null; config: unknown };
+  getEntryMeta(id: string): { name: string; entry_type: string; host: string | null; port?: number | null; config: unknown };
   resolveCredential(entryId: string): { source_entry_id: string | null } | null;
+  getEncryptionKey(): Buffer;
 }
 
 export interface DestinationState {
   readonly mcpConnections: { get(sessionId: string): SessionRecord | undefined };
-  readonly webManager: { getUrl(sessionId: string): string };
+  readonly webManager: {
+    getUrl(sessionId: string): string;
+    /** The address of the frame that typed text goes into; null when no frame has focus. */
+    getFocusedFrameUrl(sessionId: string): string | null;
+  };
+  readonly destinationPins: Pick<DestinationPins, 'matches'>;
 }
 
 /** The request field naming the session each typing request types into. */
@@ -34,6 +41,15 @@ export const TYPING_SESSION_FIELD: Readonly<Record<string, string>> = {
   VncType: 'connection_id',
   WebSessionType: 'session_id',
   WebSessionFillInput: 'session_id',
+};
+
+/**
+ * Which document of a web session the text goes into: typing goes to the focused frame, filling a
+ * field runs in the top page.
+ */
+const WEB_DOCUMENT: Readonly<Record<string, 'focused' | 'top'>> = {
+  WebSessionType: 'focused',
+  WebSessionFillInput: 'top',
 };
 
 /** How the question shows the destination to the user. */
@@ -53,7 +69,7 @@ export interface DestinationView {
 }
 
 /** The session's asset, read only when the secrets come from the vault the session was opened from. */
-function assetOf(record: SessionRecord, secrets: SecretVaultScope): AssetFacts | null {
+function assetOf(record: SessionRecord, secrets: SecretVaultScope, pins: DestinationState['destinationPins']): AssetFacts | null {
   const { entryId, vault: opened } = record.origin;
   if (!entryId || opened === null || !sameVault(opened, secrets.ref())) return null;
   const vault = secrets.unlocked() as DestinationVault | null;
@@ -67,6 +83,7 @@ function assetOf(record: SessionRecord, secrets: SecretVaultScope): AssetFacts |
       entryType: meta.entry_type,
       credentialId: login?.source_entry_id ?? null,
       site: meta.host,
+      pinned: pins.matches(opened, vault, entryId),
     };
   } catch {
     return null;
@@ -105,19 +122,24 @@ export function destinationOf(
   let page: string | null = null;
   if (web) {
     try {
-      page = state.webManager.getUrl(sessionId);
+      page = WEB_DOCUMENT[request.type] === 'top' ? state.webManager.getUrl(sessionId) : state.webManager.getFocusedFrameUrl(sessionId);
     } catch {
       return UNKNOWN;
     }
   }
   return view(
-    { kind: 'session', asset: assetOf(record, secrets), page, web },
+    { kind: 'session', asset: assetOf(record, secrets, state.destinationPins), page, web },
     { kind: 'session', name: record.name, connection_type: record.connection_type, address: page ?? record.host },
   );
 }
 
 /** Which entry a ref's secret belongs to, in the vault it was read from; null when that vault has no such entry. */
-export function ownershipOf(vault: DestinationVault, id: string, from: SessionVault | null): SecretOwnership | null {
+export function ownershipOf(
+  vault: DestinationVault,
+  id: string,
+  from: SessionVault | null,
+  pins: DestinationState['destinationPins'],
+): SecretOwnership | null {
   let config: unknown;
   try {
     config = vault.getEntryMeta(id).config;
@@ -125,5 +147,6 @@ export function ownershipOf(vault: DestinationVault, id: string, from: SessionVa
     return null;
   }
   const owner = readEmbedded(config)?.owner_id;
-  return { id, vault: from, ownerId: typeof owner === 'string' && owner ? owner : null };
+  const ownerId = typeof owner === 'string' && owner ? owner : null;
+  return { id, vault: from, ownerId, pinned: ownerId !== null && from !== null && pins.matches(from, vault, id) };
 }
