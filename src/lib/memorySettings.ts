@@ -19,7 +19,8 @@ export interface MemorySettings {
   edit(vaultId: string, memoryId: string, text: string): Promise<boolean>;
   remove(vaultId: string, memoryId: string): Promise<boolean>;
   move(vaultId: string, memoryId: string, targetVaultId: string, targetName: string): Promise<boolean>;
-  keep(vaultId: string, memoryId: string): Promise<boolean>;
+  /** `at`: the change the page showed; Keep refuses one made since. */
+  keep(vaultId: string, memoryId: string, at: string): Promise<boolean>;
   undoReview(vaultId: string, memoryId: string): Promise<boolean>;
   setUseMemory(on: boolean): Promise<void>;
   setHome(vaultId: string | null): Promise<void>;
@@ -92,7 +93,7 @@ export function useMemorySettings(): MemorySettings {
       failed,
       edit: (vaultId, memoryId, text) => attempt("save this memory", () => invoke("memory_edit", { vaultId, memoryId, text })),
       remove: (vaultId, memoryId) => attempt("delete this memory", () => invoke("memory_delete", { vaultId, memoryId }), { title: "Memory deleted", message: "No chat will use it." }),
-      keep: (vaultId, memoryId) => attempt("keep this memory", () => invoke("memory_keep", { vaultId, memoryId }), { title: "Memory kept", message: "Chats load it now." }),
+      keep: (vaultId, memoryId, at) => attempt("keep this memory", () => invoke("memory_keep", { vaultId, memoryId, at }), { title: "Memory kept", message: "Chats load it now." }),
       undoReview: (vaultId, memoryId) =>
         attempt("undo this change", () => invoke("memory_review_undo", { vaultId, memoryId }), { title: "Change undone", message: "The last kept text is back." }),
       move: (vaultId, memoryId, targetVaultId, targetName) =>

@@ -3,7 +3,7 @@ import { afterEach } from 'vitest';
 import { readConfig, type RelayConfig } from '../config.ts';
 import { silentLog } from '../log.ts';
 import { startRelay, type Relay } from '../server.ts';
-import { FakeAppwrite, PROJECT } from './fake-appwrite.ts';
+import { Issuer } from './token-issuer.ts';
 
 const running: { stop: () => Promise<void> }[] = [];
 
@@ -11,12 +11,11 @@ afterEach(async () => {
   for (const r of running.splice(0).reverse()) await r.stop();
 });
 
-/** A relay on a free local port in front of a fake Appwrite, both stopped after the test. */
+/** A relay on a free local port that takes the tokens of a test issuer, stopped after the test. */
 export async function setUp(overrides: Partial<RelayConfig> = {}) {
-  const appwrite = await new FakeAppwrite().start();
-  running.push(appwrite);
+  const issuer = new Issuer();
   const config = {
-    ...readConfig({ APPWRITE_ENDPOINT: appwrite.endpoint, APPWRITE_PROJECT_ID: PROJECT, RELAY_PORT: '0', RELAY_HOST: '127.0.0.1' }),
+    ...readConfig({ RELAY_TOKEN_PUBLIC_KEY: issuer.publicKey, RELAY_PORT: '0', RELAY_HOST: '127.0.0.1' }),
     ...overrides,
   };
   const relay: Relay = await startRelay(config, { log: silentLog });
@@ -27,11 +26,18 @@ export async function setUp(overrides: Partial<RelayConfig> = {}) {
     await relay.stop({ spreadMs });
   };
   running.push({ stop: () => stop() });
-  return { appwrite, relay, stop, base: `ws://127.0.0.1:${relay.port}/v1/relay`, http: `http://127.0.0.1:${relay.port}/v1/relay` };
+  return { issuer, relay, stop, base: `ws://127.0.0.1:${relay.port}/v1/relay`, http: `http://127.0.0.1:${relay.port}/v1/relay` };
 }
 
 export function ids() {
   return { user: randomUUID(), host: randomUUID(), link: randomUUID() };
+}
+
+/** A user with one link, and a token for it. */
+export function oneLink(issuer: Issuer) {
+  const l = ids();
+  issuer.user(l.user, { links: [{ id: l.link, host_id: l.host }] });
+  return { ...l, token: issuer.token(l.user, l.link) };
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

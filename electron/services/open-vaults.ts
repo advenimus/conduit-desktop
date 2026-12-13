@@ -1,8 +1,8 @@
 /**
  * Every open vault, personal and team, keyed by vault id: a personal vault's sync lineage id (the
  * vault key its device lease uses), a team vault's id. A vault stays here while soft-locked, with
- * the reason it was locked. One vault (or none) is in front: the one the window shows and the
- * single-vault accessors act on.
+ * the reason it was locked. One vault (or none) is in front: the one the window shows. Every call
+ * names the vault it acts on; none acts on the vault in front.
  */
 
 import type { LockedReason } from './vault-session/host.js';

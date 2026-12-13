@@ -8,6 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { requireAccountId } from './account-id.js';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
 import { readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
 import { teamKeyCopyStep, type KeyStoreVerdict, type SavedCopy } from '../secure-store/key-store-rule.js';
@@ -49,7 +50,7 @@ function plainKey(raw: Buffer): Buffer | null {
 
 export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
   const held = new Map<string, Buffer>();
-  const fileOf = (userId: string) => path.join(deps.dataDir(), `${PREFIX}${userId}${SUFFIX}`);
+  const fileOf = (userId: string) => path.join(deps.dataDir(), `${PREFIX}${requireAccountId(userId)}${SUFFIX}`);
   const verdict = (): Promise<KeyStoreVerdict> => {
     const { store, platform } = deps.source();
     return readKeyStore(store, platform);
@@ -95,6 +96,7 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
 
   return {
     async store(privateDer, userId) {
+      requireAccountId(userId);
       if (!(await verdict()).usable) {
         held.set(userId, Buffer.from(privateDer));
         return;
@@ -106,12 +108,14 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
     },
 
     async load(userId) {
+      requireAccountId(userId);
       const inMemory = held.get(userId);
       if (inMemory) return Buffer.from(inMemory);
       return fromDisk(userId, await verdict());
     },
 
     async has(userId) {
+      requireAccountId(userId);
       if (held.has(userId)) return true;
       return (await verdict()).usable && fs.existsSync(fileOf(userId));
     },

@@ -25,7 +25,7 @@ describe('saving a memory', () => {
       reviewed_at: '2026-12-12T10:00:00.000Z',
     });
     const sealed = entry.config.memory_text as string;
-    expect(home.vault.openText(sealed)).toBe('I like short answers');
+    expect(home.vault.openText(sealed, entry.id)).toBe('I like short answers');
     expect(entry.config.memory_history).toEqual([{ at: '2026-12-12T10:00:00.000Z', author: claude, text: sealed }]);
     expect(JSON.stringify(entry)).not.toContain('short answers');
   });
@@ -39,6 +39,19 @@ describe('what a memory may hold', () => {
     expect(() => saveMemory(ports, { text: 'I use a Mac\nand zsh', about: 'you' }, claude)).toThrow(/one line/);
     expect(saveMemory(ports, { text: 'é'.repeat(300), about: 'you' }, claude).status).toBe('saved');
     expect(home.vault.listEntries()).toHaveLength(1);
+  });
+
+  it('counts the length after a !!value!! becomes its ref, so a long secret value fits', () => {
+    const home = makeVault('Personal');
+    const ports = portsOf([home]);
+    const token = 't'.repeat(400);
+
+    const saved = saveMemory(ports, { text: `My lab API token is !!${token}!!`, about: 'you' }, claude);
+
+    expect(saved.status).toBe('saved');
+    const stored = home.vault.openText(home.vault.getEntryMeta(saved.id).config.memory_text as string, saved.id);
+    expect(stored).toMatch(/^My lab API token is \{\{secret:[0-9a-f-]+(\|[^}]*)?\}\}$/);
+    expect(stored).not.toContain(token);
   });
 });
 
@@ -104,6 +117,20 @@ describe('listing memories', () => {
       unreadable: 0,
     });
     expect(listMemories(ports, { query: 'ubuntu' }).memories).toEqual([]);
+    expect(listMemories(ports, { query: 'answers SHORT' }).memories.map((m) => m.id)).toEqual([saved.id]);
+    expect(listMemories(ports, { query: 'short replies' }).memories).toEqual([]);
+  });
+
+  it('lists only the memories of the vault it names, by id or name, and refuses a vault the chat does not load from', () => {
+    const home = makeVault('Personal');
+    const lab = makeVault('Lab');
+    const ports = portsOf([home, lab]);
+    saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
+    const inLab = saveMemory(ports, { text: 'Our servers run Ubuntu', about: 'vault', vault: 'Lab' }, claude);
+
+    expect(listMemories(ports, { vault: 'Lab' }).memories.map((m) => m.id)).toEqual([inLab.id]);
+    expect(listMemories(ports, { vault: lab.id }).memories.map((m) => m.id)).toEqual([inLab.id]);
+    expect(() => listMemories(ports, { vault: 'Elsewhere' })).toThrow(/no memories from a vault "Elsewhere"/);
   });
 });
 
@@ -217,7 +244,7 @@ describe('no secrets in a memory', () => {
     const ports = portsOf([home]);
     const saved = saveMemory(ports, { text: 'placeholder', about: 'you' }, claude);
     const entry = home.vault.getEntryMeta(saved.id);
-    home.vault.updateEntry(saved.id, { config: { ...entry.config, memory_text: home.vault.sealText('VPN code !!0000-vpn!! daily') } });
+    home.vault.updateEntry(saved.id, { config: { ...entry.config, memory_text: home.vault.sealText('VPN code !!0000-vpn!! daily', saved.id) } });
 
     expect(chatMemories(ports).vaults[0].memories[0].text).toBe('VPN code [SECRET_1] daily');
     expect(listMemories(ports, {}).memories[0].text).toBe('VPN code [SECRET_1] daily');

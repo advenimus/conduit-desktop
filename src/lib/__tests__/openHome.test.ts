@@ -185,12 +185,12 @@ describe("installPinnedTabGuard", () => {
     expect(firstPane().activeSessionId).toBe(CHAT_SESSION_ID);
   });
 
-  it("keeps only the chat after lockVault, which clears the sessions before it locks", async () => {
+  it("keeps only the chat after lockAllVaults, which clears the sessions before it locks", async () => {
     uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);
 
-    await useVaultStore.getState().lockVault();
+    await useVaultStore.getState().lockAllVaults();
     await flush();
 
     expect(useVaultStore.getState().isUnlocked).toBe(false);
@@ -202,7 +202,7 @@ describe("installPinnedTabGuard", () => {
     uninstall = installPinnedTabGuard();
     await flush();
     useSessionStore.getState().addSession(SHELL);
-    await useVaultStore.getState().lockVault();
+    await useVaultStore.getState().lockAllVaults();
     await flush();
 
     setUnlocked(true);

@@ -37,16 +37,23 @@ export default function ApprovalDialog() {
     const offAnswered = listenSync<{ request_id: string }>(QUESTION_ANSWERED_EVENT, ({ payload }) =>
       setQueue((qs) => qs.filter((r) => r.request_id !== payload.request_id)),
     );
+    let stopped = false;
     invoke<Question[]>("approval_list_pending")
-      .then((pending) => pending.forEach(add))
+      .then((pending) => (stopped ? undefined : pending.forEach(add)))
       .catch((err) => console.warn("[approval] could not list waiting questions", err));
     return () => {
+      stopped = true;
       offAsked();
       offAnswered();
     };
   }, []);
 
   const current = queue[0];
+  const currentId = current?.request_id;
+  useEffect(() => {
+    setNote("");
+    setError(null);
+  }, [currentId]);
   if (!current) return null;
 
   const respond = async (choice: Choice) => {
@@ -55,11 +62,10 @@ export default function ApprovalDialog() {
     try {
       const answer = choice === "deny" ? { choice, note } : { choice };
       await invoke("approval_respond", { request_id: current.request_id, ...answer });
+      setQueue((qs) => qs.filter((r) => r.request_id !== current.request_id));
     } catch (err) {
       setError(errorText(err, "Could not send your answer"));
     } finally {
-      setQueue((qs) => qs.filter((r) => r.request_id !== current.request_id));
-      setNote("");
       setBusy(false);
     }
   };

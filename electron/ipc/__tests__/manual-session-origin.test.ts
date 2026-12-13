@@ -79,6 +79,7 @@ function fakeState() {
     openVaults,
     mcpConnections: new SessionRegistry(),
     getMainWindow: () => null,
+    hostTrust: { forUser: (name: string | null) => Object.assign(async () => ({ trusted: true }), { connectionName: name }) },
     terminalManager: {
       createLocalShell: () => 'shell-1',
       createSshSession: async () => {

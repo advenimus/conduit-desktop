@@ -85,4 +85,30 @@ describe('quitting with chats running', () => {
     expect(err).toHaveBeenCalled();
     err.mockRestore();
   });
+
+  it('tells the app the quit did not go ahead when the user says no, so a relaunch asked for is dropped', async () => {
+    const declined = vi.fn();
+    const { guard, event } = setup({ confirm: vi.fn(async () => false), declined });
+    guard.hold(event());
+    await settle();
+    expect(declined).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not tell the app the quit was declined when the user says yes', async () => {
+    const declined = vi.fn();
+    const { guard, event } = setup({ declined });
+    guard.hold(event());
+    await settle();
+    expect(declined).not.toHaveBeenCalled();
+  });
+
+  it('tells the app the quit did not go ahead when the question cannot be shown', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const declined = vi.fn();
+    const { guard, event } = setup({ confirm: vi.fn(async () => { throw new Error('no window'); }), declined });
+    guard.hold(event());
+    await settle();
+    expect(declined).toHaveBeenCalledTimes(1);
+    err.mockRestore();
+  });
 });

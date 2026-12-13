@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import { Spinner, IconButton, IconSlot, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
@@ -7,6 +7,7 @@ import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
 import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
 import { MemoriesLine, MemoryNote, MemoryOfferCard, type MemoryOfferActions } from "./ChatMemoryNotes";
+import { useStickToBottom } from "../../hooks/useStickToBottom";
 import { toolDisplayName } from "../../lib/toolName";
 import { toolErrorLine } from "../../lib/toolErrorLine";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
@@ -167,6 +168,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
  * message on its way to the chat, shown until the chat takes it.
  */
 export default function ChatMessages({
+  chatKey = "",
   transcript,
   pending,
   footer,
@@ -175,6 +177,8 @@ export default function ChatMessages({
   onKeepMemory,
   memoryOffer,
 }: {
+  /** Names the chat shown; a different one starts at the bottom again. */
+  chatKey?: string;
   transcript: ChatTranscript;
   pending: string | null;
   footer?: ReactNode;
@@ -184,9 +188,7 @@ export default function ChatMessages({
   memoryOffer?: MemoryOfferActions;
 }) {
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [transcript, pending, footer]);
+  useStickToBottom(end, [transcript, pending, footer], chatKey);
   const last = transcript.messages[transcript.messages.length - 1];
   const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
   const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));

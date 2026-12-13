@@ -58,7 +58,7 @@ describe('a memory in a team vault', () => {
     expect(JSON.stringify(row)).not.toContain('6 pm');
     const config = JSON.parse(decrypt(Buffer.from(row.config_encrypted as string, 'base64'), vek).toString('utf-8'));
     expect(JSON.stringify(config)).not.toContain('6 pm');
-    expect(vault.openText(config.memory_text)).toBe('Acme restarts servers only after 6 pm');
+    expect(vault.openText(config.memory_text, saved.id)).toBe('Acme restarts servers only after 6 pm');
     // Who saved it travels only inside the sealed config.
     expect(config.memory.author.person).toBe('Chris');
     expect(JSON.stringify(row)).not.toContain('Chris');

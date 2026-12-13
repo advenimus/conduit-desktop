@@ -187,6 +187,18 @@ describe("the pictures of a chat's sessions on a paired phone", () => {
     expect((await w.ask('session.watch', { chatId: 'c1', sessionId: 'd' }))[0]).toMatchObject({ ok: true });
   });
 
+  it('keeps to three session pictures when the phone asks for more at once', async () => {
+    const w = await watching();
+    w.chats.sessions.mockResolvedValue(['a', 'b', 'c', 'd', 'e'].map((sessionId) => ({ sessionId, name: sessionId, kind: 'web' })));
+    const answers = (await w.askTogether(['a', 'b', 'c', 'd', 'e'].map((sessionId) => ['session.watch', { chatId: 'c1', sessionId }]))).filter((m) => 're' in m);
+    expect(answers.filter((m) => m.ok)).toHaveLength(3);
+    expect(answers.filter((m) => !m.ok)).toEqual(Array(2).fill(expect.objectContaining({ error: { code: 'refused', message: 'Watch at most 3 session pictures at once.' } })));
+    await vi.advanceTimersByTimeAsync(0);
+    w.chats.sessionPicture.mockClear();
+    await vi.advanceTimersByTimeAsync(PICTURE_EVERY_MS);
+    expect(w.chats.sessionPicture).toHaveBeenCalledTimes(3);
+  });
+
   it('stops every session picture when the session ends or the relay link drops', async () => {
     const w = await watching();
     w.chats.sessionPicture.mockResolvedValue(SHOT);

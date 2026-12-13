@@ -104,24 +104,23 @@ export async function passwordSession(user) {
 }
 
 /**
- * A JWT for a fresh password session of `user`, as the apps mint one for the relay. `durationSeconds`
- * is 1 to 3600 (Appwrite's default is 900). Returns { jwt, userId, sessionSecret }.
+ * A relay token for `linkId` minted with the session `sessionSecret`, as the apps mint one
+ * (`relay_token`). Throws, with the server's error code as `code`, when it gives none.
  */
-export async function userJwt(user, { durationSeconds } = {}) {
-  const { userId, sessionSecret } = await passwordSession(user);
-  return { userId, sessionSecret, jwt: await jwtForSession(sessionSecret, { durationSeconds }) };
+export async function relayTokenForSession(sessionSecret, linkId) {
+  const env = stackEnv();
+  const client = new Client().setEndpoint(env.APPWRITE_ENDPOINT).setProject(env.APPWRITE_PROJECT_ID).setSession(sessionSecret);
+  const { data, error } = await new ConduitDb(functionTransport(client), directFiles(client)).rpc('relay_token', { p_id: linkId });
+  if (error || typeof data?.token !== 'string') {
+    throw Object.assign(new Error(`the server gave no relay token (${error?.code ?? 'no token'})`), { code: error?.code ?? null });
+  }
+  return data.token;
 }
 
-/** Another JWT from an existing session secret. */
-export async function jwtForSession(sessionSecret, { durationSeconds } = {}) {
-  const env = stackEnv();
-  const res = await fetch(`${env.APPWRITE_ENDPOINT}/account/jwts`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-appwrite-project': env.APPWRITE_PROJECT_ID, 'x-appwrite-session': sessionSecret },
-    body: JSON.stringify(durationSeconds === undefined ? {} : { duration: durationSeconds }),
-  });
-  if (!res.ok) throw new Error(`Could not mint a JWT (HTTP ${res.status})`);
-  return (await res.json()).jwt;
+/** A relay token for `linkId` of `user`, minted with a fresh password session. */
+export async function relayToken(user, linkId) {
+  const { sessionSecret } = await passwordSession(user);
+  return relayTokenForSession(sessionSecret, linkId);
 }
 
 /** Ends every session of a user on the server, as "sign out everywhere" or an admin would. */

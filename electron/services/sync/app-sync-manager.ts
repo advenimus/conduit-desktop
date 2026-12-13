@@ -2,9 +2,8 @@
  * The app's facade over personal-vault sync (spec 5.11, 6.3, 6.4, 6.6, 7.x, 11.2):
  * owns the per-launch identity (device.json, session nonce, incarnation registry), the Electron
  * hosts, the dev device-limit override, and every open personal vault (app-sync-vaults.ts), each
- * with its PersonalVaultRuntime and engine. Opening a vault never closes another. The
- * single-vault methods act on the selected vault (AppState.vault), the one an unlock opens into.
- * The nine unlock paths call openPersonalVault; lock, quit and sign-out run the bounded release
+ * with its PersonalVaultRuntime and engine. Opening a vault never closes another, and every
+ * method names the vault it acts on by lineage id. The nine unlock paths call openPersonalVault; lock, quit and sign-out run the bounded release
  * points; IPC reaches review and file actions through engineVault() (app-sync-review.ts,
  * app-sync-actions.ts); password change, backup snapshot and rename are in app-sync-flows.ts.
  * Integration layer: it may import vault-session, the engine never does. Team vaults never come
@@ -64,11 +63,6 @@ export const OPEN_WAITING_EVENT = 'sync:open-waiting';
 export const SYNC_NOT_RUNNING_MESSAGE = 'Sync is not running for this vault. Unlock it and try again.';
 export { OPEN_IN_PROGRESS_MESSAGE, VAULT_ALREADY_OPEN_MESSAGE } from './app-sync-slot.js';
 export { WRONG_CURRENT_PASSWORD_MESSAGE } from './app-sync-flows.js';
-/**
- * before-quit, for every open vault together: final cycle cap + release timeout + a margin for
- * teardown. Releases queue one at a time, so with many vaults the last may not be sent in time;
- * those leases expire on the server after 90 s, as after a crash.
- */
 const NOT_OPENING_MESSAGE = 'No vault is being opened.';
 
 /** The session host's vault access outside an open: each call goes to the vault being opened. */
@@ -81,6 +75,11 @@ function openingAccess(of: () => VaultAccessHost): VaultAccessHost {
   };
 }
 
+/**
+ * before-quit, for every open vault together: final cycle cap + release timeout + a margin for
+ * teardown. Releases queue one at a time, so with many vaults the last may not be sent in time;
+ * those leases expire on the server after 90 s, as after a crash.
+ */
 export const QUIT_FLUSH_CAP_MS = FINAL_CYCLE_CAP_MS + QUIT_RELEASE_TIMEOUT_MS + 1000;
 
 export interface SettingsStore extends SettingsSource {
@@ -331,7 +330,6 @@ export class AppSyncManager {
   hasSession(): boolean {
     return this.vaults.isBusy();
   }
-
 
   isOpening(): boolean {
     return this.vaults.isOpening();

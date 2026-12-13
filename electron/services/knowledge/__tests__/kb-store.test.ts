@@ -114,6 +114,15 @@ describe('review and undo', () => {
 });
 
 describe('context, search and the entry_info block', () => {
+  it('masks a plain-text secret in a summary that came from elsewhere (another app or the vault file)', () => {
+    const host = asset('vpn-01');
+    const art = createArticle(vault, { scope: 'asset', entry_id: host.id, title: 'VPN', kind: 'facts', content: 'Tunnel up' }, me);
+    vault.updateEntry(art.id, { config: { ...art.config, kb: { ...readKb(art.config)!, summary: 'PSK is !!s3cret-psk-value!!' } } });
+    const [shown] = knowledgeContext(vault, { entry_id: host.id }).filter((a) => a.id === art.id);
+    expect(shown.summary).not.toContain('s3cret-psk-value');
+    expect(shown.summary).toContain('[SECRET_1]');
+  });
+
   it('inherits folder and vault knowledge, finds articles, and suggests migration', () => {
     const client = vault.createFolder({ name: 'Client X' });
     const host = asset('mail-01', { folder_id: client.id, tags: ['exchange'], notes: '## Setup\nstep one\n## Contacts\nBob' });

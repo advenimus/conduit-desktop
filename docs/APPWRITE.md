@@ -46,7 +46,9 @@ is `appwrite/src/runtime/main.ts`. It has three triggers:
 
 The function knows three kinds of caller:
 
-- **authenticated**: a signed-in user. Appwrite passes the user ID in `x-appwrite-user-id`.
+- **authenticated**: a signed-in user. Appwrite passes the user ID in `x-appwrite-user-id`. The
+  caller's email (`ctx.callerEmail()`, was `auth.email()`) is the account address only once it is
+  verified (`runtime/caller.ts`); an unverified account has no email to the rules.
 - **service**: server code with an API key that also sends `x-conduit-service: <CONDUIT_SERVICE_SECRET>`.
   Row rules are skipped; triggers still run. Used by the website, the verify harness and scripts.
 - **anon**: anything else. Anonymous callers cannot execute the function at all (`execute: ['users']`).
@@ -62,14 +64,22 @@ Where the old rules live now:
 | `set_team_agent_trust` | `rpc/team-agent-trust.ts` |
 | `set_team_agent_memory` | `rpc/team-agent-memory.ts` |
 | `scheduled_runs_allowed` | `rpc/scheduled-plan.ts` |
-| `relay_access` (new, for the relay service) | `rpc/relay-access.ts` |
+| `relay_token` (new, for devices joining the relay) | `rpc/relay-access.ts` |
 | `pairing_allowed` (new, for the desktop host) | `rpc/relay-access.ts` |
 | `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove`, `pairing_touch` (new, for pairing a phone) | `rpc/pairing.ts` |
+| `pairing_push_register`, `push_send` (new, pushes to paired phones) | `rpc/push.ts`, with APNs and the lookup credential in `push/` |
 | Minimum app version helpers (`app_version_ok` and friends) | `rpc/versions.ts` |
 | `storage.objects` policies | `storage.ts` |
 | conduit-backend `POST /api/fingerprint` | `rpc/fingerprint.ts` (`submit_fingerprint` RPC) |
 | `feedback-email-notify` edge function, `sync_email_to_resend` | `appwrite/src/runtime/effects.ts` |
 | pg_cron jobs | `jobs.ts` and `runtime/main.ts` |
+
+A signed-in caller's read, and the rows an update or delete looks at, are first narrowed in the
+database by the table's `scope` in `policies.ts`: the caller's own rows, rows of the caller's teams,
+or rows of team vaults the caller has a member row in (invitations: the teams the caller administers,
+or the caller's verified address). The row rules then decide each row; a scope only ever leaves out
+rows the rules would hide. One request loads at most 50,000 rows (`MAX_SCANNED_ROWS` in `engine.ts`)
+and fails with `54000` past that. Tables with no read rule answer an empty list without a read.
 
 `conduit-backend` (Vercel) is retired. The device fingerprint and abuse check is now the
 `submit_fingerprint` RPC, which the app calls in the background after each sign-in.
@@ -185,11 +195,22 @@ public; only the API key and the service secret are secret.
 
 The website signs the user in. The app never sees a password.
 
-1. The app opens the website's sign-in or sign-up page (`auth_open_login`, `auth_open_signup`).
+1. The app opens the website's sign-in or sign-up page (`auth_open_login`, `auth_open_signup`, and the
+   team trial page), adding `state=<random>` to the address and noting the time.
 2. The website runs the password step and the MFA step, then hands the verified Appwrite session to the
-   app: `conduit://auth/callback#user_id=<id>&session=<secret>`. The website forgets that session.
-3. `main.ts` parses the link and calls `AuthService.handleDeepLinkSession(userId, secret)`.
-4. The service checks the session belongs to that user, reads its expiry, and adopts it.
+   app: `conduit://auth/callback#user_id=<id>&session=<secret>[&state=<state>]`. The website forgets
+   that session. It should echo the `state` from step 1 in the fragment.
+3. `main.ts` parses the link and calls `AuthService.handleDeepLinkSession(userId, secret, state)`.
+4. The service checks the session belongs to that user and reads its expiry, without making it the
+   app's session yet (`sign-in-handoff.ts` decides the rest):
+   - a `state` the app never gave out: refused;
+   - within 10 minutes of step 1 (by that state, or any sign-in when the link has none) and no other
+     account signed in: adopted;
+   - otherwise the app asks "Sign in to Conduit as (email)?", naming the account it replaces, and
+     adopts only on Sign In.
+
+   Any web page can open a `conduit://` link, so a link the app did not ask for never switches the
+   account silently.
 5. In production an account without MFA (`user.mfa` false) is signed out with "Two-factor
    authentication is now required". A local stack skips this rule.
 6. The profile with its tier is fetched, the session is saved, and the fingerprint check runs in the background.
@@ -280,7 +301,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 | `vault_audit_log` | `id` | Team vault audit trail |
 | `vault_locks` | `vault_id` | Pro exclusive locks on team vaults |
 | `user_public_keys`, `user_key_backups`, `device_auth_requests` | `id` / `user_id` | Device keys, key backup, device approval |
-| `feedback_submissions` | `id` | Bug reports and feedback (emailed through Resend) |
+| `feedback_submissions` | `id` | Bug reports and feedback (emailed through Resend). `user_email` is the sender's verified email, set by the server; attached files must be in the sender's own `<user id>/` folder of `feedback-logs` |
 | `personal_vault_sessions` | `user_id, vault_key, device_id` | Personal vault device leases |
 | `personal_vault_owners` | `vault_key` | Who owns a personal vault, grace and release |
 | `personal_vault_guest_grace` | `account_lo, account_hi` | Grace start per pair of accounts |
@@ -347,7 +368,7 @@ Notes:
 - `-1` = unlimited for numeric limits
 - `mcp_daily_quota` is retired. It stays `-1` on every tier because MCP builds before the removal cap at 50/day when the key is missing
 - `scheduled_chats_enabled` gates scheduled chat runs through `scheduled_runs_allowed`; a tier without the key refuses, so production's tier rows need it (Free false, Pro and Team true) before a desktop release with scheduled chats
-- `pairing_enabled` gates phones paired to a desktop: the relay service asks `relay_access` on connect and on its re-checks, the desktop asks `pairing_allowed` before it serves them, and a tier without the key refuses, so production's tier rows need it (Free false, Pro and Team true) before the relay goes live
+- `pairing_enabled` gates phones paired to a desktop: each relay token (`relay_token`) carries it, the relay checks it on every join and fresh token, the desktop asks `pairing_allowed` before it serves them, and a tier without the key refuses, so production's tier rows need it (Free false, Pro and Team true) before the relay goes live
 - `cloud_sync_enabled` means whole-file **cloud backup**. The name is kept for older clients; it does not gate multi-device sync
 - `vault_max_open_devices`: how many devices may have one personal vault open (unlocked) at once. Free is `1`. Setting Free to `-1` turns enforcement off without a client release. Team members always get `-1` server-side (`is_team_member`)
 - `account_max_active_devices` (plan enforcement, `docs/PLAN_ENFORCEMENT.md` 2.4): devices with any personal vault open at once, per account. `-1` means no cap; a missing key uses `app_config.account_max_active_devices_fallback` (5). Team vaults do not count. The desktop reads it for display only
@@ -414,8 +435,8 @@ refuses new members. Removing a member drops their vault rights in that team and
 | `expires_at` | datetime | Default 7 days from creation |
 | `created_at`, `responded_at` | datetime | `responded_at` nullable |
 
-Team admins read and edit their team's invitations. The invitee (matched on the account email) reads
-theirs and may only move a pending invitation to `accepted` or `declined`, so they cannot raise the
+Team admins read and edit their team's invitations. Emails are stored in lower case. The invitee
+(matched on the account's verified email) reads theirs and may only move a pending invitation to `accepted` or `declined`, so they cannot raise the
 `role` the website's accept route then grants.
 
 #### `user_public_keys`
@@ -432,13 +453,24 @@ theirs and may only move a pending invitation to `accepted` or `declined`, so th
 
 Unique on `(user_id, device_id)`.
 
+The server only stores these keys; the desktop decides which key a vault key is wrapped to. It wraps
+your own copy to your own identity key, never to a key the server lists for you. Another person's key
+is pinned on the computer the first time it is used (sealed by the OS key store, per signed-in
+account, `identity-pins-<account hash>.sealed`), and a wrap to any other key for that person is
+refused with a notice naming them, until the user compares the new safety number with them and
+trusts it. Adding someone to a vault (or enrolling a promoted admin) uses a key seen for the first time
+only when its safety number is the one the user was shown. The safety number is
+`SHA-256("conduit-identity-fingerprint-v1" || public key DER)`, first 100 bits in Crockford base32,
+shown as five groups of four. Opening a vault wraps it to nobody: team admins not yet in it are added
+by a vault admin from the vault's Members.
+
 #### `user_key_backups`
 | Column | Type | Notes |
 |--------|------|-------|
 | `user_id` | UUID | Key, cascade delete |
 | `encrypted_private_key_b64` | text | Recovery-passphrase-encrypted private key |
 | `kdf_salt_b64` | text | PBKDF2 salt |
-| `kdf_algorithm` | text | Default `pbkdf2-sha256-600k` |
+| `kdf_algorithm` | text | `pbkdf2-sha256-600k-code140`: the passphrase is a recovery code (7 groups of 4 Crockford base32 symbols joined by `-`, the stored form). `pbkdf2-sha256-600k` (the default): an older 6-word passphrase; apps offer a new one |
 | `created_at` | datetime | |
 
 #### `device_auth_requests`
@@ -452,6 +484,12 @@ Unique on `(user_id, device_id)`.
 | `encrypted_private_key_b64`, `ephemeral_public_key_b64` | text | Nullable, set on approval |
 | `created_at` | datetime | |
 | `expires_at` | datetime | Default 15 minutes |
+
+Both devices show a code for the request:
+`SHA-256("conduit-device-auth-code-v1\n" || request id || "\n" || requesting_public_key_b64)`, first
+60 bits in Crockford base32, shown as three groups of four. The new device computes it from the key it
+made; the approving device computes it from the row it read and sends the identity key only when the
+user types the same code (case, spaces and dashes ignored; O, I and L read as 0, 1 and 1).
 
 #### `team_vaults`
 | Column | Type | Notes |
@@ -508,6 +546,7 @@ Unique on `(team_vault_id, user_id)`. Every change syncs the user's membership i
 | `created_at`, `updated_at` | datetime | |
 
 Writes go through `upsert_vault_entry_versioned` (version-checked insert or update, 23 arguments).
+`folder_id`, `parent_entry_id` and `credential_id` name rows of the same vault (`23503` otherwise).
 
 #### `vault_folders` (cloud-synced, Realtime)
 | Column | Type | Notes |
@@ -523,6 +562,11 @@ Writes go through `upsert_vault_entry_versioned` (version-checked insert or upda
 | `deleted_at` | datetime | Soft delete, nullable |
 | `created_at`, `updated_at` | datetime | |
 
+Rules: select = any vault member; insert = editor and admin, into a parent folder they may write;
+update = editor and admin who may write the folder itself (its grant or its nearest ancestor's), and
+a move only into a folder they may write; delete = admin only. `parent_id` names a folder of the same
+vault.
+
 #### `vault_password_history` (cloud-synced, Realtime)
 | Column | Type | Notes |
 |--------|------|-------|
@@ -532,11 +576,12 @@ Writes go through `upsert_vault_entry_versioned` (version-checked insert or upda
 | `username` | text | Username at the time of the change, nullable |
 | `password_encrypted` | text | VEK-encrypted old password, nullable |
 | `changed_at` | datetime | When the change happened |
-| `changed_by` | UUID | Nullable |
+| `changed_by` | UUID | The caller who wrote the row; set on insert, never changed after |
 | `deleted_at` | datetime | Soft delete, nullable |
 | `created_at` | datetime | |
 
-Rules: select = any vault member, insert and update = editor and admin, delete = admin only.
+Rules: select = any vault member; insert and update = editor and admin who may write the entry's
+folder; delete = admin only. `entry_id`, when that entry exists, is an entry of the same vault.
 
 #### `vault_folder_permissions` (Realtime)
 | Column | Type | Notes |
@@ -559,14 +604,14 @@ grants in a vault, every member has their vault role everywhere.
 | `id` | UUID | Key |
 | `team_id` | UUID | Points to `teams.id` (cascade delete) |
 | `team_vault_id` | UUID | Points to `team_vaults.id` (set null on delete), nullable |
-| `actor_id` | UUID | Must be the caller |
-| `actor_email` | text | Actor's email at the time |
+| `actor_id` | UUID | Must be the caller. A member writes their own rows, with only the actions the apps log themselves; `vault_delete`, `invitation_sent` and the switch actions (`agent_trust_*`, `agent_memory_*`, written by `set_team_agent_trust` and `set_team_agent_memory`) come only from the server |
+| `actor_email` | text | The actor's verified email at the time, set by the server (empty without one) |
 | `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined`, `agent_trust_allowed`, `agent_trust_blocked`, `vault_trust_granted`, `vault_trust_removed`, `agent_memory_allowed`, `agent_memory_blocked` |
 | `target_type`, `target_id`, `target_name` | text | Nullable |
 | `details` | json | Default `{}` |
 | `created_at` | datetime | |
 
-Readable only by team admins. Any team member may insert. Rows older than 2 years are deleted by the nightly job.
+Readable only by team admins. Any team member may insert; a `team_vault_id` must be a vault of the row's team. Rows older than 2 years are deleted by the nightly job.
 
 #### `vault_locks` (Realtime)
 | Column | Type | Notes |
@@ -576,10 +621,11 @@ Readable only by team admins. Any team member may insert. Rows older than 2 year
 | `locked_at` | datetime | |
 | `expires_at` | datetime | Lock time limit (60 s), extended by heartbeat |
 | `device_id` | text | Nullable |
-| `user_email` | text | Nullable, shown in the lock dialog |
+| `user_email` | text | The holder's verified email, set by the server; nullable, shown in the lock dialog |
 
-Pro users take exclusive locks (60 s limit, 30 s heartbeat). Team plan users skip locking. Anyone may
-delete an expired lock.
+Pro users take exclusive locks (60 s limit, 30 s heartbeat). Team plan users skip locking. Only a
+member of the vault takes or renews its lock, as itself; the server cuts `expires_at` to at most
+5 minutes ahead. Anyone may delete an expired lock.
 
 ### RPCs
 
@@ -592,8 +638,8 @@ delete an expired lock.
 | `set_team_agent_trust(p_team_id, p_allowed)` | A team admin allows or blocks agent trust for the team's vaults; each change goes to the team audit log |
 | `set_team_agent_memory(p_team_id, p_allowed)` | A team admin lets members' agents save team memories or stops them; each change goes to the team audit log |
 | `scheduled_runs_allowed()` | `{ allowed }`: whether the caller's plan runs scheduled chats (a team member, or a tier with `scheduled_chats_enabled`). The desktop asks before each run |
-| `relay_access()` | `{ pairing_allowed, links: [{ id, host_id }] }`: whether the caller's plan includes pairing (a team member, or a tier with `pairing_enabled`), and the links the relay may route (active pairings and pending ones whose code has not expired). Called by the relay with the user's own JWT (`docs/RELAY.md`) |
-| `pairing_allowed()` | `{ allowed }`: whether the caller's plan includes pairing, by the rule `relay_access` uses. The desktop asks before it serves its paired phones (at most once a minute), so a lapsed plan stops them there too |
+| `relay_token(p_id)` | `{ token, expires_at }`: a relay token for the caller's own pairing `p_id`, in any status, good for five minutes at the relay only (`docs/RELAY.md`, Relay tokens). It says whether the caller's plan includes pairing (a team member, or a tier with `pairing_enabled`) and lists the link with its host while it is live (active, or pending with its code not expired). Hosts and phones mint one to join or refresh a link and to ask the relay to cut a removed one; the relay is never shown the account's session. `P0002` for a pairing that was never the caller's, `22023` for a malformed id, `55000` (503) when the server has no relay signing key |
+| `pairing_allowed()` | `{ allowed }`: whether the caller's plan includes pairing, by the rule relay tokens carry. The desktop asks before it serves its paired phones (at most once a minute), so a lapsed plan stops them there too |
 | `pairing_start(p_host_id, p_host_name)` | `{ id, host_id, expires_at, server_now }`: a pending pairing for the caller, lapsing 5 minutes from the server's clock; ends that host's earlier pending pairing. Refused (`42501`) without pairing in the plan |
 | `pairing_confirm(p_id, p_remote_name)` | `{ id, status }`: the caller's own pending pairing becomes active; refused (`P0001`) once the code has expired |
 | `pairing_cancel(p_id)` | `{ id, status }`: the caller's own pending pairing ends |
@@ -707,6 +753,7 @@ the rest, marked "not secret", as plain variables):
 | `RESEND_API_KEY` | Sends feedback emails. Without it, feedback is saved but no email goes out |
 | `RESEND_CONTACTS_API_KEY`, `RESEND_SEGMENT_ID` | Adds new users to the "Conduit Desktop Users" segment. Without them, nothing is added |
 | `FEEDBACK_FROM`, `FEEDBACK_TO` | Feedback email sender and recipient (defaults: `bugs@` and `support@conduitdesktop.com`) |
+| `CONDUIT_RELAY_SIGNING_KEY` | Signs the relay tokens hosts and phones join the relay with: an Ed25519 private key, PKCS#8 DER as base64. The relay gets its public half as `RELAY_TOKEN_PUBLIC_KEY`. Without it `relay_token` answers `55000` and no device reaches the relay |
 | `CONDUIT_LOOKUP_SIGNING_KEY` | Signs the lookup credentials of paired phones' notification extensions: an Ed25519 private key, PKCS#8 DER as base64. The relay gets its public half as `RELAY_LOOKUP_PUBLIC_KEY`. Without it no credential is issued and press and hold fetches nothing |
 | `CONDUIT_APNS_KEY` | The team's APNs auth key (the `.p8` file, its text or that text as base64). Without it, or any of the four below, no push is sent |
 | `CONDUIT_APNS_KEY_ID`, `CONDUIT_APNS_TEAM_ID` | The key's id and the Apple team (not secret) |

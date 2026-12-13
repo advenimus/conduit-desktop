@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import type { Caller, Directory } from '../../src/api/context.ts';
 import type { Row } from '../../src/api/filters.ts';
 import { type ApiRequest, type ApiResponse, handle } from '../../src/api/handler.ts';
@@ -11,6 +11,7 @@ import { SEED_CONFIG, SEED_TIERS } from '../../src/schema/seed.ts';
 import type { Push } from '../../src/api/rpc/push.ts';
 import type { Delivery } from '../../src/api/push/apns-sender.ts';
 import type { ApnsNotification } from '../../src/api/push/notification.ts';
+import { userCaller } from '../../src/runtime/caller.ts';
 
 /** A stand-in for APNs: records each send and answers `deliveries` for a device token, else sent. */
 export class FakePush {
@@ -74,6 +75,8 @@ export class World {
   readonly users = new Map<string, string>();
   readonly effects: { kind: string; args: unknown[] }[] = [];
   readonly apns = new FakePush();
+  /** Signs relay tokens; a throwaway key per world. */
+  relayKey: KeyObject | null = generateKeyPairSync('ed25519').privateKey;
   clock = Date.parse('2026-10-14T12:00:00.000Z');
 
   readonly directory: Directory = {
@@ -106,14 +109,17 @@ export class World {
     return w;
   }
 
+  /** Accounts whose email address has not been confirmed. */
+  readonly unverified = new Set<string>();
+
   caller(who: string): Caller {
     if (who === 'service') return { role: 'service', uid: null, email: null };
     if (who === 'anon') return { role: 'anon', uid: null, email: null };
-    return { role: 'authenticated', uid: u(who), email: `${who}@plan.test` };
+    return userCaller(u(who), null, async () => ({ email: `${who}@plan.test`, emailVerification: !this.unverified.has(who) }));
   }
 
   async call(who: string, req: ApiRequest): Promise<ApiResponse> {
-    return handle(req, this.caller(who), { store: this.store, files: this.files, directory: this.directory, effects: this.fx, now: () => this.clock, push: this.apns.push });
+    return handle(req, this.caller(who), { store: this.store, files: this.files, directory: this.directory, effects: this.fx, now: () => this.clock, push: this.apns.push, relayKey: this.relayKey });
   }
 
   async ok(who: string, req: ApiRequest): Promise<unknown> {

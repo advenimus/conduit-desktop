@@ -5,6 +5,7 @@ import http from 'node:http';
 import { QUESTION_DIALOG, answerQuestion, askAndAnswer, pendingQuestions, waitForQuestion } from '../lib/approval-flows.mjs';
 import { EXTERNAL_AGENT_NAME, connectExternalAgent } from '../lib/external-agents.mjs';
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
+import { trustServer } from '../lib/known-hosts.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatModes, codexChatModes } from '../lib/chat-modes-scenario.mjs';
@@ -50,8 +51,8 @@ async function questionAnswered(ctx) {
 const TYPED_SECRET = 'verify-typed-secret-5527';
 const OUTPUT_WAIT_MS = 10_000;
 
-async function sshServer(ctx, label) {
-  const server = await startRecordingSsh();
+async function sshServer(ctx, label, opts = {}) {
+  const server = await startRecordingSsh(opts);
   const stop = ctx.run.onCleanup(`stop recording SSH server (${label})`, () => server.close());
   return { ...server, stop };
 }
@@ -63,6 +64,8 @@ async function secretIntoOtherAsset(ctx) {
   await flows.createVault(device, vaultAt(ctx, 'ap2'), PASSWORD);
   const own = await sshServer(ctx, 'own asset');
   const other = await sshServer(ctx, 'other asset');
+  own.trustOn(device);
+  other.trustOn(device);
   const login = await flows.addEntry(device, { name: 'ap2 db login', entry_type: 'credential', host: null, port: null, username: 'svc', password: TYPED_SECRET });
   const db = await flows.addEntry(device, { name: 'ap2 db-01', host: '127.0.0.1', port: own.port, credential_id: login.id });
   const web = await flows.addEntry(device, { name: 'ap2 web-01', host: '127.0.0.1', port: other.port, username: 'deploy', password: 'verify-web-01-own-login' });
@@ -99,6 +102,48 @@ async function secretIntoOtherAsset(ctx) {
   for (const id of [dbSession, webSession]) await agent.callToolRaw('connection_close', { connection_id: id });
   await own.stop();
   await other.stop();
+}
+
+const TRUST_PW = 'verify-trust-login-6614';
+
+/** An agent's SSH connection to a server not trusted yet asks the user; a changed host key is refused without asking. */
+async function serverTrust(ctx) {
+  const { flows } = ctx;
+  const device = await ctx.launchDevice('ap9');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, vaultAt(ctx, 'ap9'), PASSWORD);
+  const fresh = await sshServer(ctx, 'untrusted server', { passwordOnly: true });
+  const changed = await sshServer(ctx, 'changed server', { passwordOnly: true });
+  trustServer(device, { port: changed.port, fingerprint: 'SHA256:an-older-key-of-this-server', description: 'ecdsa-sha2-nistp256' });
+  const freshAsset = await flows.addEntry(device, { name: 'ap9 new-host', host: '127.0.0.1', port: fresh.port, username: 'svc', password: TRUST_PW });
+  const changedAsset = await flows.addEntry(device, { name: 'ap9 changed-host', host: '127.0.0.1', port: changed.port, username: 'svc', password: TRUST_PW });
+  const agent = await connectExternalAgent(ctx, device);
+  const open = (entry) => () => agent.callToolRaw('connection_open_entry', { entry_id: entry.id });
+
+  const denied = await askAndAnswer(device, open(freshAsset), 'Deny');
+  const request = denied.question?.request;
+  ctx.checkEqual([request?.kind, request?.choices, request?.detail?.tool, request?.detail?.target], ['always_ask', ['once', 'deny'], 'connection_open_entry', freshAsset.name], 'a server not trusted yet is an always-ask question naming the asset');
+  ctx.check(!!denied.question && denied.question.text.includes(fresh.fingerprint), `the dialog shows the host key fingerprint: ${denied.question?.text.slice(0, 300)}`);
+  ctx.check(denied.result.isError && /did not trust the host key/.test(denied.result.text), `Deny refuses the connection: ${denied.result.text.slice(0, 200)}`);
+  ctx.checkEqual(fresh.logins(), [], 'the untrusted server got no login');
+  ctx.step('an agent opening an SSH asset on a new server asked first; Deny sent no password');
+
+  const allowed = await askAndAnswer(device, open(freshAsset), 'Allow once');
+  ctx.check(allowed.question !== null && !allowed.result.isError, `Allow once connects: ${allowed.result.text.slice(0, 200)}`);
+  ctx.checkEqual(fresh.logins().map((l) => l.password === TRUST_PW), [true], 'the server got the login after the user allowed it');
+  const again = await askAndAnswer(device, open(freshAsset), 'Deny');
+  ctx.checkEqual(again.question, null, 'the allowed host key is trusted on this device: opening again asks nothing');
+  ctx.step('Allow once trusted the host key and connected; a second open asked nothing');
+
+  const refused = await askAndAnswer(device, open(changedAsset), 'Allow once');
+  ctx.checkEqual(refused.question, null, 'a changed host key is not asked about');
+  ctx.check(refused.result.isError && /not the one trusted on this device/.test(refused.result.text), `a changed host key is refused: ${refused.result.text.slice(0, 200)}`);
+  ctx.checkEqual(changed.logins(), [], 'the server with the changed key got no login');
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('an agent opening an SSH asset whose host key changed was refused without a question');
+
+  await fresh.stop();
+  await changed.stop();
 }
 
 const DENY_NOTE = 'not on this machine';
@@ -219,6 +264,7 @@ export default {
     { id: 'question-answered', title: 'An outside program asks to see a secret; Deny and Allow once are answered in the app', needsBackend: false, run: questionAnswered },
     { id: 'secret-into-other-asset', title: 'Typing a secret into another asset asks first; Deny leaves it untyped; its own asset asks nothing', needsBackend: false, run: secretIntoOtherAsset },
     { id: 'external-first-answer', title: 'A question from an external agent pops up from Conduit and the first answer wins', needsBackend: false, run: externalFirstAnswer },
+    { id: 'server-trust', title: "An agent's SSH connection to a new server asks first; a changed host key is refused", needsBackend: false, run: serverTrust },
     { id: 'agent-tab-login', title: 'A tab an agent opens gets the asset login only on the saved site', needsBackend: false, run: agentTabLogin },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'chat-modes', title: 'Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins', needsBackend: false, run: onProviderStandIns(chatModes) },

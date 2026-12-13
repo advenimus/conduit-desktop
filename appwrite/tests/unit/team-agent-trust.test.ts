@@ -92,4 +92,19 @@ describe('team admin control of agent trust', () => {
       ['agent_trust_blocked', u('owner'), 'owner@plan.test', 'team', u('team:acme'), null],
     ]);
   });
+
+  it('a switch change is logged only by the switch functions; members still log their own trust grants', async () => {
+    const w = await teamWorld();
+    const audit = (who: string, action: string): ApiRequest => ({
+      kind: 'query', op: 'insert', table: 'vault_audit_log',
+      rows: { team_id: u('team:acme'), actor_id: u(who), actor_email: `${who}@plan.test`, action, target_type: 'team', target_id: u('team:acme') },
+    });
+    for (const action of ['agent_trust_allowed', 'agent_trust_blocked', 'agent_memory_allowed', 'agent_memory_blocked']) {
+      for (const who of ['member', 'admin']) expect(await w.err(who, audit(who, action))).toMatch(/^42501/);
+    }
+    await w.ok('member', audit('member', 'vault_trust_granted'));
+    await w.ok('member', audit('member', 'vault_trust_removed'));
+    expect((await w.rows('vault_audit_log', [{ column: 'team_id', op: 'eq', value: u('team:acme') }])).map((r) => r.action))
+      .toEqual(['vault_trust_granted', 'vault_trust_removed']);
+  });
 });

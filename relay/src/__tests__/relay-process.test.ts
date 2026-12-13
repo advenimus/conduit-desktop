@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import vector from '../__vectors__/relay-token.json' with { type: 'json' };
 
 const RELAY_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const BUILD_DIR = path.join(RELAY_DIR, 'node_modules', '.cache', 'relay-process-test');
@@ -14,7 +15,7 @@ const PORT_PATTERN = /"port":(\d+)/;
 async function startsAndAnswersHealth(entry: string, execArgv: string[] = []): Promise<void> {
   const child = spawn(process.execPath, [...execArgv, entry], {
     cwd: RELAY_DIR,
-    env: { PATH: process.env.PATH, APPWRITE_ENDPOINT: 'http://127.0.0.1:1/v1', APPWRITE_PROJECT_ID: 'p', RELAY_HOST: '127.0.0.1', RELAY_PORT: '0' },
+    env: { PATH: process.env.PATH, RELAY_TOKEN_PUBLIC_KEY: vector.public_key, RELAY_HOST: '127.0.0.1', RELAY_PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

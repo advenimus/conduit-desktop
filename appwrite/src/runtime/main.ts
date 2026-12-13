@@ -8,9 +8,10 @@ import { BUCKETS, DATABASE_ID, GUARDS_TABLE, tableSpec } from '../schema/tables.
 import { appwriteEffects } from './effects.ts';
 import type { Push } from '../api/rpc/push.ts';
 import { apnsSender } from '../api/push/apns-sender.ts';
-import { lookupSigningKey, providerTokens } from '../api/push/keys.ts';
+import { ed25519SigningKey, providerTokens } from '../api/push/keys.ts';
 import { apnsSettings } from '../api/push/settings.ts';
 import { AppwriteDirectory, AppwriteFiles } from './services.ts';
+import { userCaller } from './caller.ts';
 
 // The single Appwrite function behind the apps: HTTP executions carry PostgREST-style requests,
 // user events replace the auth.users triggers, and the daily schedule replaces pg_cron.
@@ -27,7 +28,8 @@ const env = process.env;
 /** Read once per container, so a warm function reuses its APNs provider token as APNs asks. */
 const apns = apnsSettings(env);
 const apnsTokens = apns ? providerTokens(apns) : null;
-const lookupKey = lookupSigningKey(env.CONDUIT_LOOKUP_SIGNING_KEY);
+const lookupKey = ed25519SigningKey(env.CONDUIT_LOOKUP_SIGNING_KEY);
+const relayKey = ed25519SigningKey(env.CONDUIT_RELAY_SIGNING_KEY);
 const push: Push = {
   lookupKey: () => lookupKey,
   sender: () => (apns && apnsTokens ? apnsSender({ origin: apns.origin, topic: apns.topic, tokens: apnsTokens, now: Date.now }) : null),
@@ -49,16 +51,13 @@ function build(key: string): { client: Client; deps: Deps } {
   const files = new AppwriteFiles(client);
   return {
     client,
-    deps: { store, files, directory: new AppwriteDirectory(client), effects: appwriteEffects(env, client, store, files), abuseChecks: env.CONDUIT_ABUSE_CHECKS !== 'off', push },
+    deps: { store, files, directory: new AppwriteDirectory(client), effects: appwriteEffects(env, client, store, files), abuseChecks: env.CONDUIT_ABUSE_CHECKS !== 'off', push, relayKey },
   };
 }
 
 async function callerFor(client: Client, headers: Record<string, string>): Promise<Caller> {
   const uid = headers['x-appwrite-user-id'];
-  if (uid) {
-    const loadEmail = async () => (await new Users(client).get({ userId: uid })).email || null;
-    return { role: 'authenticated', uid, email: null, loadEmail, ip: headers['x-appwrite-client-ip'] || null };
-  }
+  if (uid) return userCaller(uid, headers['x-appwrite-client-ip'] || null, (userId) => new Users(client).get({ userId }));
   if (sameSecret(headers['x-conduit-service'], env.CONDUIT_SERVICE_SECRET)) return { role: 'service', uid: null, email: null };
   return { role: 'anon', uid: null, email: null };
 }

@@ -8,11 +8,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { createPlannedSecrets, ownedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { formatSecretRef, parseRefs } from '../secrets/secret-refs.js';
-import { DESKTOP_USER, MEMORY_META_KEY, MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryMeta } from './memory-model.js';
+import { DESKTOP_USER, MEMORY_META_KEY, MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
-import { canWriteVault, MemoryError, readOnlyRefusal, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
-import { memoryIn, saveMemory } from './memory-store.js';
+import { canWriteVault, editorIn, MemoryError, readOnlyRefusal, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
+import { checkedText, memoryIn, reviseMemory } from './memory-store.js';
 
 export interface MemoryTarget {
   vaultId: string;
@@ -36,8 +36,9 @@ function locate(ports: MemoryPorts, roles: VaultRoles, { vaultId, memoryId }: Me
 
 /** The user's edit: a new revision in the memory's own history, written as the user. */
 export function editMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget & { text: string }): void {
-  const { meta } = locate(ports, roles, input);
-  saveMemory(ports, { text: input.text, about: meta.about, replaces: [input.memoryId] }, DESKTOP_USER);
+  const found = locate(ports, roles, input);
+  reviseMemory(ports, found, checkedText(input.text), DESKTOP_USER);
+  ports.uses.record([found.entry.id], ports.now());
 }
 
 /** Deletes the memory; the secrets it owns go with it. */
@@ -74,9 +75,9 @@ export function keepMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
 export function undoToKept(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget): void {
   const { ref, entry, meta } = locate(ports, roles, input);
   if (!waitsForReview(ref.kind, meta)) throw NOT_WAITING();
-  const kept = keptTextOf(ref, entry.config, meta);
+  const kept = keptTextOf(ref, entry, meta);
   if (kept === null) throw new MemoryError('NO_KEPT_TEXT', 'This memory is new, so there is no kept text to go back to. Delete it instead.');
-  const next = revisedMemoryConfig(ref.vault, entry.config, { text: kept.text, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
+  const next = revisedMemoryConfig(ref.vault, entry, { text: kept.text, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
   if (next === entry.config) return markKept(ref, entry, meta);
   ref.vault.updateEntry(entry.id, { config: next });
   refreshOrphans(ref.vault, entry.id);
@@ -111,6 +112,11 @@ function aboutAfterMove(ports: MemoryPorts, meta: MemoryMeta, target: MemoryVaul
   return home?.kind === 'open' && home.ref.id === target.id ? 'you' : 'vault';
 }
 
+/** An editor holds the account's name only in a team vault (M4.6): a name it had there stays, and one it lacks is this account's. */
+function editorAfterMove(ports: MemoryPorts, target: MemoryVaultRef, editor: MemoryEditor): MemoryEditor {
+  return target.kind === 'team' && editor.person ? editor : editorIn(ports, target, editor);
+}
+
 /**
  * Moves a memory to a vault the user can write: the text is sealed again with the target's key, its
  * secrets move with it under new ids and its refs are rewritten. Who saved it and when stay as they were; a move starts a new history. The
@@ -122,11 +128,11 @@ export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   const target = openRef(ports, input.targetVaultId);
   if (!canWriteVault(target, roles)) throw readOnlyRefusal(target.name);
 
-  const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry.config));
+  const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry));
   const id = uuidv4();
   const { at, ...lastEditor } = meta.last_editor;
-  const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: lastEditor, at, kept: true });
-  const written = { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: meta.author } };
+  const config = newMemoryConfig(target.vault, id, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: editorAfterMove(ports, target, lastEditor), at, kept: true });
+  const written = { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: editorAfterMove(ports, target, meta.author) } };
   try {
     target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: written });
     createPlannedSecrets(target.vault, id, moved.secrets);

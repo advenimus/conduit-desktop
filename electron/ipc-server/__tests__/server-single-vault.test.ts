@@ -16,6 +16,7 @@ vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: as
 const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
+const { conduitChatToken } = await import('./conduit-chat-token.js');
 const { SessionRegistry } = await import('../../services/session-record.js');
 const { NOT_OWNER_MESSAGE, OPEN_ELSEWHERE_MESSAGE, UPDATE_REQUIRED_MESSAGE } = await import('../vault-guard.js');
 
@@ -91,7 +92,7 @@ function fakeState() {
 
 type State = Parameters<typeof handleRequest>[1];
 let state: ReturnType<typeof fakeState>;
-const issued: string[] = [];
+const issued: (() => void)[] = [];
 
 /** A call from a program outside Conduit. */
 const outside = (type: string, payload: Record<string, unknown> = {}) =>
@@ -99,9 +100,9 @@ const outside = (type: string, payload: Record<string, unknown> = {}) =>
 
 /** A call from an agent Conduit started itself (it carries a session token). */
 function own(type: string, payload: Record<string, unknown> = {}) {
-  const token = agentSessionTokens.issue();
-  issued.push(token);
-  return handleRequest({ type, payload, agent: AGENT, token }, state as unknown as State);
+  const chat = conduitChatToken();
+  issued.push(chat.end);
+  return handleRequest({ type, payload, agent: AGENT, token: chat.token }, state as unknown as State);
 }
 
 const LIST = { entry_type: null, folder_id: null, tags: null, limit: null };
@@ -112,7 +113,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const t of issued.splice(0)) agentSessionTokens.revoke(t);
+  for (const end of issued.splice(0)) end();
 });
 
 describe('MCP locked errors', () => {
@@ -133,14 +134,12 @@ describe('MCP locked errors', () => {
     expect(await outside('EntryList', LIST)).toEqual({ type: 'Error', payload: { code: 'VAULT_LOCKED', message, reason } });
   });
 
-  it('a Conduit agent reaches the handler, which gives its own locked message', async () => {
+  it("a Conduit chat is told no vault is open, before any handler runs", async () => {
     state.personal.unlocked = false;
-    expect((await own('EntryList', LIST)).payload).toEqual({ code: 'VAULT_LOCKED', message: 'Vault is locked' });
-    expect((await own('CredentialList')).payload).toEqual({ code: 'VAULT_LOCKED', message: 'Vault is locked' });
-    expect((await own('ConnectionOpenEntry', { entry_id: 'p1' })).payload).toEqual({
-      code: 'VAULT_LOCKED',
-      message: 'Vault is locked. Unlock it in the Conduit app first.',
-    });
+    const noVault = { code: 'VAULT_LOCKED', message: expect.stringContaining('No vault is open in Conduit.') };
+    expect((await own('EntryList', LIST)).payload).toEqual(noVault);
+    expect((await own('CredentialList')).payload).toEqual(noVault);
+    expect((await own('ConnectionOpenEntry', { entry_id: 'p1' })).payload).toEqual(noVault);
   });
 
   it('a Conduit agent also sees the soft-lock reason', async () => {

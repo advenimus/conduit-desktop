@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { groupChats, type ChatListEntry } from "../chatGroups";
+import { afterEach, describe, expect, it } from "vitest";
+import { groupChats, whenLabel, type ChatListEntry } from "../chatGroups";
 
 // Local time, so day boundaries follow the computer's clock as the list does.
 const NOW = new Date(2026, 11, 3, 15, 30).getTime();
@@ -76,5 +76,26 @@ describe("the chat list groups", () => {
       chat("x", at(1, 10), { archived: true }),
     ];
     expect(groupChats(entries, NOW).map((g) => g.label)).toEqual(["Working now", "Pinned", "Today", "Yesterday", "Earlier", "Archived"]);
+  });
+});
+
+describe("the day the clocks go forward", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it("puts a chat from the day before yesterday under Earlier, though yesterday had 23 hours", () => {
+    process.env.TZ = "America/Toronto";
+    const monday = new Date(2026, 2, 9, 12, 0).getTime();
+    const lateSaturday = new Date(2026, 2, 7, 23, 30).getTime();
+    const sunday = new Date(2026, 2, 8, 9, 0).getTime();
+    const groups = groupChats([chat("saturday", lateSaturday), chat("sunday", sunday)], monday).map((g) => [g.id, g.chats.map((c) => c.id)]);
+    expect(groups).toEqual([
+      ["yesterday", ["sunday"]],
+      ["earlier", ["saturday"]],
+    ]);
+    expect(whenLabel(lateSaturday, monday)).not.toBe("Yesterday");
   });
 });

@@ -2,7 +2,7 @@
 // on its link, is removed in Settings, Paired phones, at its host or on another signed-in computer of the
 // same account. It must lose access at once, well inside the time the relay reuses an answer.
 
-import { userJwt } from './backend.mjs';
+import { relayToken } from './backend.mjs';
 import { openLinkSession, relayAnswer } from './pairing-remote.mjs';
 import { launchHost, pairingFiles, pairingRow, relayHealth, startScenarioRelay } from './pairing-flows.mjs';
 import { pairPhone } from './pairing-chat-scenarios.mjs';
@@ -10,14 +10,14 @@ import { cancelSettings, openSettings } from './settings-flows.mjs';
 import { clickText, withTimeout } from './ui.mjs';
 
 const REMOVED = 4404;
-/** Far below the relay's 60 s answer reuse and 5 minute re-check: only the revoke can be this fast. */
+/** Far below a relay token's five minutes: only the revoke can be this fast. */
 const AT_ONCE_MS = 5_000;
 const HOST_BACK_MS = 45_000;
 const STAYS_OFF_MS = 3_000;
 
 async function openSession(ctx, relay, user, kept) {
-  const { jwt } = await userJwt(user);
-  const session = await openLinkSession(relay.url, { jwt, kept, peerTimeoutMs: HOST_BACK_MS });
+  const token = await relayToken(user, kept.link);
+  const session = await openLinkSession(relay.url, { token, kept, peerTimeoutMs: HOST_BACK_MS });
   ctx.onClose('stand-in phone session', () => session.close());
   return session;
 }
@@ -68,8 +68,8 @@ async function expectCutAtOnce(ctx, { relay, user, kept, session, removedAt }) {
   const closed = await Promise.race([session.remote.whenClosed(), ctx.sleep(AT_ONCE_MS).then(() => null)]);
   ctx.checkEqual(closed?.code, REMOVED, 'the relay closes the phone\'s open link with 4404 ("removed")');
   ctx.checkEqual(Date.now() - removedAt < AT_ONCE_MS, true, `the phone was cut within ${AT_ONCE_MS / 1000} s of the removal`);
-  const { jwt } = await userJwt(user);
-  ctx.checkEqual(await relayAnswer(relay.url, { jwt, host: kept.host, link: kept.link }), 404, 'the phone joining again is refused with 404 at once');
+  const token = await relayToken(user, kept.link);
+  ctx.checkEqual(await relayAnswer(relay.url, { token, host: kept.host, link: kept.link }), 404, 'the phone joining again is refused with 404 at once');
   ctx.step('the phone lost access at once: its link closed with 4404 and joining again gets 404');
 
   const row = await pairingRow(ctx, kept.link);

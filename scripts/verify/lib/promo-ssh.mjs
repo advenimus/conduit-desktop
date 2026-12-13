@@ -2,7 +2,8 @@
 // "web-01" tab connects for real and carries believable output without touching any real machine.
 
 import { createRequire } from 'node:module';
-import { newHostKey } from './ssh-host-key.mjs';
+import { hostKeyIdentity, newHostKey } from './ssh-host-key.mjs';
+import { trustServer } from './known-hosts.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -23,7 +24,7 @@ export function renderSession({ user, host, motd = '', history = [] }) {
 
 /**
  * Starts the server on 127.0.0.1 with a free port. `session` is {host, motd, history, typing}; the user name
- * comes from the login. Typed characters are echoed, Enter answers with a new prompt. Returns {port, close}.
+ * comes from the login. Typed characters are echoed, Enter answers with a new prompt. Returns {port, trustOn(device), close}.
  */
 export async function startMockSsh(run, { host, motd, history, typing = '' }) {
   const { Server } = require('ssh2');
@@ -66,5 +67,6 @@ export async function startMockSsh(run, { host, motd, history, typing = '' }) {
     server.listen(0, '127.0.0.1', resolve);
   });
   const close = run.onCleanup(`stop mock ssh ${host}`, () => new Promise((resolve) => server.close(() => resolve())));
-  return { port: server.address().port, close };
+  const port = server.address().port;
+  return { port, trustOn: (device) => trustServer(device, { port, ...hostKeyIdentity(hostKey) }), close };
 }

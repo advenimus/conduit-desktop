@@ -9,7 +9,7 @@ interface RecoveryPassphraseDialogProps {
 
 /**
  * Modal shown after identity key generation.
- * Displays the 6-word recovery passphrase for the user to save; it cannot be dismissed before that.
+ * Displays the recovery passphrase, a code in groups of four, for the user to save; it cannot be dismissed before that.
  */
 export default function RecoveryPassphraseDialog({
   passphrase,
@@ -18,7 +18,7 @@ export default function RecoveryPassphraseDialog({
   const [copied, setCopied] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
-  const words = passphrase.split(" ");
+  const groups = passphrase.split("-");
 
   const handleCopy = async () => {
     try {
@@ -55,12 +55,12 @@ export default function RecoveryPassphraseDialog({
     >
       <div className="p-4 rounded-md bg-well border border-card-border">
         <div className="flex flex-wrap justify-center gap-2">
-          {words.map((word, i) => (
+          {groups.map((group, i) => (
             <span
               key={i}
               className="px-3 py-1.5 rounded-md bg-overlay border border-card-border text-heading font-mono text-ink"
             >
-              {word}
+              {group}
             </span>
           ))}
         </div>

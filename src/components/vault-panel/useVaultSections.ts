@@ -7,6 +7,8 @@ import { confirmVaultLock } from "../../stores/lockWarningStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
 import { openVaultFile } from "../vault/open-vault-file";
 import { openTeamVault } from "../vault/open-team-vault";
+import { toast } from "../common/Toast";
+import { errorText } from "../../lib/errorText";
 import { panelVaults, type PanelVault } from "./panel-vaults";
 
 const COLLAPSED_KEY = "conduit:vault-sections-collapsed";
@@ -48,7 +50,11 @@ export function expandKeyOf(vault: PanelVault): string | null {
 export async function lockSection(vault: PanelVault): Promise<void> {
   if (vault.vaultId === null || isUnreportedId(vault.vaultId)) return;
   if (!(await confirmVaultLock(vault.vaultId, vault.name))) return;
-  await useVaultStore.getState().lockOneVault(vault.vaultId);
+  try {
+    await useVaultStore.getState().lockOneVault(vault.vaultId);
+  } catch (err) {
+    toast.error(`Could not lock ${vault.name}`, errorText(err, "Try again."));
+  }
 }
 
 /** Personal vaults ask for their password or Touch ID; team vaults for the device's team key. */

@@ -1,18 +1,12 @@
 // UX review: first run (auth, onboarding, engine picker) and the upgrade run (What's New, the external
 // agents notice). Usage: node scripts/verify/ux-review/shell-first.mjs --mode dark|light
-import { passwordSession } from '../lib/backend.mjs';
-import { createVault, waitForScreen } from '../lib/flows.mjs';
+import { createVault, handOverSignIn, waitForScreen } from '../lib/flows.mjs';
 import { bodyText, mainEval, sleep, waitFor, waitForText, clickText } from '../lib/ui.mjs';
 import { vaultPath, VAULT_PASSWORD } from '../lib/restyle-data.mjs';
 import { harness, parseArgs, recorder, setSize, SIZES, dragSummary } from './lib.mjs';
 
 const { mode } = parseArgs(process.argv.slice(2));
 
-async function deepLinkSignIn(d, user) {
-  const { userId, sessionSecret } = await passwordSession(user);
-  const url = `conduit://auth/callback#user_id=${userId}&session=${encodeURIComponent(sessionSecret)}`;
-  await mainEval(d, ({ app }, link) => app.emit('open-url', { preventDefault() {} }, link), url, { label: 'deep link' });
-}
 
 const FIRST = { onboarding_completed: false, last_seen_whats_new_version: undefined, allow_external_agents: false, external_agent_mode: undefined, external_agents_notice_seen: true };
 
@@ -26,7 +20,7 @@ async function firstRun(ctx, rec) {
     if (size === 'normal') console.log('[ux] drag auth:', JSON.stringify(await dragSummary(d)));
   }
   await setSize(d, 'normal');
-  await deepLinkSignIn(d, user);
+  await handOverSignIn(d, user);
   await sleep(6000);
   console.log('[ux] after sign-in:', (await bodyText(d)).slice(0, 300).replace(/\n/g, ' | '));
   await waitForText(d, 'Welcome to Conduit', { timeoutMs: 30_000 });
@@ -83,7 +77,7 @@ async function upgradeRun(ctx, rec) {
     settings: { theme: mode, last_seen_whats_new_version: '0.17.0', allow_external_agents: undefined, external_agent_mode: undefined, external_agents_notice_seen: false },
   });
   await waitForScreen(d, 'auth');
-  await deepLinkSignIn(d, user);
+  await handOverSignIn(d, user);
   await sleep(3500);
   await setSize(d, 'normal');
   await announceFocus(d);

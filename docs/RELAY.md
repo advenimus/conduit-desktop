@@ -4,8 +4,9 @@ The relay (`relay/`) carries the live link between a phone paired to a desktop (
 desktop (the host). Both sides connect out to it over a WebSocket; it forwards their frames to each
 other. The frames are end-to-end encrypted by the two devices (the handshake and frame format are in
 `docs/PAIRING.md`), so the relay cannot read them: it
-never parses, logs or keeps a frame body, and it holds no secret: only the public key that checks
-lookup credentials (Lookups, below).
+never parses, logs or keeps a frame body, and it holds no secret: only the public keys that check
+relay tokens (below) and lookup credentials (Lookups, below). It never sees an account session and
+never calls the backend.
 
 It is one small Node process (Node 22.18 or later, `ws` as its only dependency) that runs as one more
 container beside the backend, behind the same proxy. It keeps who is connected in memory only.
@@ -15,42 +16,61 @@ can show when the host was last seen. It is kept for the latest 10,000 links, in
 stored, never logged, and gone when the relay restarts (`lastSeenAt` is then `null` until the host
 comes and goes again).
 
+## Relay tokens
+
+Hosts and phones join with a **relay token**, never their account session. A device signed in to
+the account mints one per link from the server (`relay_token(p_id)`,
+`docs/appwrite-migration/API_CONTRACT.md`) right before it joins or refreshes. The server signs it
+with its relay signing key (`docs/APPWRITE.md`, Secrets); the relay checks it with the public half
+alone (`RELAY_TOKEN_PUBLIC_KEY`). A token is good at the relay only, for one link, for five minutes,
+so a relay that is broken into holds nothing that works anywhere else.
+
+The token is the base64url JSON claims, a dot, then the base64url Ed25519 signature over the ASCII
+bytes `conduit-relay-v1.` followed by the claims part:
+
+```
+{"u":"<user id>","l":"<link id>","scope":"relay","iat":<seconds>,"exp":<seconds>,"pairing_allowed":true|false,"links":[{"id":"<link id>","host_id":"<host id>"}]}
+```
+
+`links` holds the link `l` with its host while the pairing is live (active, or pending with its
+code not expired), and is empty once it is not. `pairing_allowed` is the plan rule (`pairing_enabled`
+on the tier, or a team member). The server signs a token only for a pairing of the caller's own, in
+any status, so a token never speaks for another user's link. The relay refuses a token without the
+relay scope, one that lives longer than 10 minutes, and any Appwrite JWT. Vectors:
+`relay/src/__vectors__/relay-token.json` (a throwaway key).
+
 ## What the relay checks
 
 | When | Check | Answer if it fails |
 |---|---|---|
-| Upgrade | The `Authorization: Bearer <jwt>` header carries an Appwrite JWT that has not expired and that `GET /account` accepts for the same user it names | `401` |
+| Upgrade | The `Authorization: Bearer <relay token>` header carries a relay token the relay key signed, with the relay scope, not expired, made for this link | `401` |
 | Upgrade | The user has fewer than `RELAY_MAX_SOCKETS_PER_USER` sockets open | `429` with `Retry-After` |
-| Upgrade | The user's plan includes pairing (`relay_access`, `pairing_enabled` on the tier or a team member) | `403` |
-| Upgrade | The link id is one of the user's live pairings (active, or pending and not expired) and belongs to the host id given | `404` |
-| Upgrade | The backend answered in time and the queue of backend calls is not full; the relay is not stopping; fewer than `RELAY_MAX_SOCKETS` sockets are open | `503` with `Retry-After` |
-| Open link | No fresh JWT arrived before the current one expired (plus a short grace) | close `4401` |
-| Open link, every `RELAY_RECHECK_MS` (spread) | The JWT is still accepted (sign-out and session removal end it), the plan still includes pairing, the link is still live | close `4401`, `4403`, `4404` |
+| Upgrade | The token says the plan includes pairing | `403` |
+| Upgrade | The token lists the link as live at the host id given, and was issued after any token that proved the link removed (below) | `404` |
+| Upgrade | The relay is not stopping; fewer than `RELAY_MAX_SOCKETS` sockets are open | `503` with `Retry-After` |
+| Open link | No fresh token arrived before the link's hold ran out (plus a short grace) | close `4401` |
+| Open link, each fresh token | The same checks as on the upgrade, for the same user, link and host | close `4401`, `4403`, `4404` |
 
-A link cut because it was removed is refused or closed at once (see "Cutting a removed link at once").
+An open link holds on one token until it expires, or for `RELAY_SESSION_MAX_MS` if that is sooner;
+the `session` message says when. Every fresh token is checked as on the upgrade, so a removed link, a
+lapsed plan or a signed-out device (which can mint no token) loses its link within one hold: five
+minutes plus the grace at most. A link cut because it was removed is refused or closed at once (see
+"Cutting a removed link at once").
 
-Links are keyed by the user the session proves, the host id and the link id. A frame goes only to the
+Links are keyed by the user the token names, the host id and the link id. A frame goes only to the
 other side of that same key, so it can never reach another user, another host or another link. Each
 side of a link has one socket; a newer one replaces the older with close `4409`. A lookup (below) is
 a third, separate place on the link and never replaces the remote's socket.
 
-The backend calls (`GET /account` and the `relay_access` RPC through the `api` function) use the
-caller's own JWT. At most `RELAY_APPWRITE_CONCURRENCY` run at once; the rest wait in a queue of
-`RELAY_APPWRITE_QUEUE`, and past that the relay answers `503`. This is what stops a reconnect storm
-(every link coming back after a relay restart) from overloading the backend. One user's plan and
-links answer is reused for `RELAY_ACCESS_CACHE_MS`, and concurrent lookups for one user share one
-call. A link id the kept answer does not know is refused only on an answer asked after the upgrade
-arrived, so a link paired a moment ago (a second computer, or one pairing right after another)
-connects at once. Asking afresh for unknown link ids is limited per user: `RELAY_ACCESS_MISS_BURST`
-asks, then one per `RELAY_ACCESS_MISS_REFRESH_MS`; lookups that wait together share one fresh ask.
-Past that limit the upgrade gets `503` with `Retry-After`, never a `404` from an answer that may
-predate the link, so a flood of made-up link ids costs the backend little.
+Admission asks no one: a reconnect storm (every link coming back after a relay restart) costs the
+relay one signature check per socket and the backend nothing, and a flood of made-up tokens costs
+the relay the same.
 
 ## Client contract
 
 Connect to `<relay>/link?host=<host id>&link=<link id>&role=host|remote` (ids are lowercase UUIDs) with
-`Authorization: Bearer <jwt>`. A notification lookup joins as `role=lookup` with its credential
-instead (Lookups, above). In production `<relay>` is the backend address with `/v1/relay`.
+`Authorization: Bearer <relay token>`, a token minted for that link. A notification lookup joins as
+`role=lookup` with its credential instead (Lookups, below). In production `<relay>` is the backend address with `/v1/relay`.
 
 Binary messages are frames: forwarded unchanged to the other side, at most 65,544 bytes (a larger one
 closes the link with `1009`). A frame with nobody on the other side is dropped; the relay keeps
@@ -61,17 +81,17 @@ Text messages are control messages, JSON:
 
 | From | Message | Meaning |
 |---|---|---|
-| Relay | `{"type":"session","expiresAt":<ms>}` | Sent on open and after each accepted refresh: when the current session runs out |
+| Relay | `{"type":"session","expiresAt":<ms>}` | Sent on open and after each accepted refresh: when the link's hold on its current token runs out |
 | Relay | `{"type":"peer","state":"up"\|"down"}` | The other side of the link joined or left |
 | Relay, to a remote | `{"type":"peer","state":"down","lastSeenAt":<ms>\|null}` | The host is not on the link: sent when the remote joins while the host is away, and when the host leaves. `lastSeenAt` is when the relay last saw that link's host leave (below) |
-| Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh could not be checked now (backend trouble, or one came less than `RELAY_REFRESH_INTERVAL_MS` after the last); send it again after that long |
-| Client | `{"type":"refresh","jwt":"<jwt>"}` | A fresh JWT for the same user; must arrive before the current one expires |
+| Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh came less than `RELAY_REFRESH_INTERVAL_MS` after the last, so it was not checked; send it again after that long |
+| Client | `{"type":"refresh","token":"<relay token>"}` | A fresh relay token for the same link; must arrive before `expiresAt` |
 
 Any other text message closes the link with `1008`.
 
-Close codes: `1000` a lookup's time is over or its host left, `4401` session expired or refused, `4403` plan without pairing, `4404` link removed,
+Close codes: `1000` a lookup's time is over or its host left, `4401` token ran out or refused, `4403` plan without pairing, `4404` link removed,
 `4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
-control message, `1009` frame too big.
+control message or too many pings, `1009` frame too big.
 
 `4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing was
 removed: the phone shows its "removed" screen once and drops that host (`docs/PAIRING.md`, "Removing a
@@ -81,12 +101,17 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
 
 - Reconnect after any drop with full-jitter backoff: a random wait up to a ceiling that doubles from
   0.5 s to 30 s. Wait out `Retry-After` first. Never retry at a fixed interval.
-- After a `401` or `4401`, mint a fresh JWT; never retry with the refused one.
-- Send a fresh JWT a couple of minutes before `expiresAt`.
+- Mint a relay token for each join; never retry with a refused one.
+- Send a fresh relay token over the open link two minutes before `expiresAt`, or halfway to it when
+  less than four minutes are left.
 - Stop on `404`, `4404` and `4409`. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,
   so a renewed plan brings the link back.
 - The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
   ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
+- The relay answers a client's own ping only while its send queue to that client is under
+  `RELAY_BACKPRESSURE_BYTES`; a client that sends more than 3 pings in a row while past it is closed
+  with `1008`. The desktop holds the relay to the same rule (1 MiB), so neither side can grow the
+  other's memory with pings it never reads the answers to.
 
 ## Lookups
 
@@ -109,13 +134,13 @@ each time it registers. The relay checks it with the public half alone. Vectors:
 | Check on the upgrade | Answer if it fails |
 |---|---|
 | The relay has a lookup key, the credential's signature checks out, it has not run out, and it names this host and link | `401` |
-| The link was not cut as removed in the last hour | `404` |
+| The link was not cut as removed in the last 15 minutes | `404` |
 | The host of that user's link is on the relay now | `409` |
 | The user has fewer than `RELAY_MAX_SOCKETS_PER_USER` sockets | `429` |
 
-A lookup needs no backend call: it joins only while the link's host is on, and the host's own socket
-was admitted, and is re-checked, with the host's session against the account's live links and plan.
-So a removed pairing, a lapsed plan or an ended session leaves nothing for a lookup to reach.
+A lookup joins only while the link's host is on, and the host's own socket was admitted, and keeps
+proving itself, with relay tokens that carry the account's live links and plan. So a removed
+pairing, a lapsed plan or an ended session leaves nothing for a lookup to reach.
 
 Once on the link:
 
@@ -137,56 +162,58 @@ A lookup never reconnects: it asks, takes its answer and leaves.
 
 ## Cutting a removed link at once
 
-A device that removed a pairing (`pairing_remove`, `docs/PAIRING.md`) asks the relay to cut it:
+A device that removed a pairing (`pairing_remove`, `docs/PAIRING.md`) mints a relay token for that
+link after the removal and asks the relay to cut it:
 
 ```
-POST <relay http>/revoke?link=<link id>        Authorization: Bearer <jwt>
+POST <relay http>/revoke?link=<link id>        Authorization: Bearer <relay token for that link>
 ```
 
 `<relay http>` is the relay address over HTTP: `https` where the link uses `wss`. The relay checks the
-session as on an upgrade, then asks the backend for the caller's links afresh, whatever it had cached.
-Only when that fresh answer no longer has the link does it cut: every socket of that user's link, on
-any host id, is taken off the link and closed with `4404`; the fresh answer replaces the cached one,
-so the phone joining again gets `404` at once; and the link is remembered as cut for an hour, so an
-upgrade decided on an older answer (one still in flight when the link was cut) is closed with `4404`
-as it opens.
+token as on an upgrade; it must be made for the link named. Only when the token no longer lists the
+link as live does it cut: every socket of that user's link, on any host id, that joined or last
+refreshed with a token issued no later than this one is taken off the link and closed with `4404`
+(a later token listed the link, so that socket's link is live). The link is remembered as cut for 15
+minutes, longer than any token lives, so an older token that still lists it (one minted before the
+removal) is refused with `404` on an upgrade and closes the link on a refresh. At most 100,000 cut
+links are remembered, the oldest going first.
 
 | Answer | Meaning |
 |---|---|
 | `204` | The link is not live for the caller; its sockets, if any, were cut |
-| `409` | The backend still has the link: nothing was cut |
-| `401` | No valid session |
+| `409` | The token lists the link as live: nothing was cut |
+| `401` | No valid relay token for that link |
 | `429` with `Retry-After` | More than 10 revokes by this user at once (then one every 3 s) |
-| `503` with `Retry-After` | The backend could not answer, or the relay is stopping |
+| `503` with `Retry-After` | The relay is stopping |
 | `404` | Not a revoke (another method, path, or a link id that is not a lowercase UUID) |
 
-Why this way: it needs no secret shared between the backend and the relay, and no new path from the
-backend to the relay. A caller can only ever cut its own user's links, and only links the backend has
-already ended, so the call is safe for any signed-in device to make. Two devices make it: the one that
-removed the pairing, right after the server accepted it, and the host, whose own socket on the link
-is closed with `4404` and which then checks the server and drops the link. If no device reaches the
-relay (both offline at that moment), the cached answer runs out within `RELAY_ACCESS_CACHE_MS` and an
-open link is closed at its next re-check (`RELAY_RECHECK_MS`), as before.
+Why this way: it needs no secret shared between the backend and the relay, and no path from the
+backend to the relay. The server signs tokens only for the caller's own pairings, so a caller can
+only ever cut its own user's links, and only links the server has already ended; the call is safe
+for any signed-in device to make. Two devices make it: the one that removed the pairing, right after
+the server accepted it, and the host, whose own socket on the link is closed with `4404` and which
+then checks the server and drops the link. If no device reaches the relay (both offline at that
+moment), an open link is closed at its next fresh token or when its hold runs out, within five
+minutes and the grace.
 
 ## Back-pressure
 
 When the reader's send buffer passes `RELAY_BACKPRESSURE_BYTES` (1 MiB) the relay stops reading from
-the sender until the reader drains, so one phone on a stalled network cannot grow the relay's memory.
-A reader still behind after `RELAY_STUCK_READER_MS` is taken off the link and closed with `1013`, and
-the sender goes on.
+every socket that sends to it (a host's remote and its lookup alike) until the reader drains, so one
+device on a stalled network cannot grow the relay's memory. A reader still behind
+`RELAY_STUCK_READER_MS` after its first sender was paused is taken off the link and closed with
+`1013`, and its senders go on.
 
 ## Health and stopping
 
-`GET /v1/relay/health` answers `200` with `{status, sockets, links, backendCallsActive,
-backendCallsWaiting, rssMiB, eventLoopP99Ms}`, and `503` while stopping or when the event loop lags
-past `RELAY_UNHEALTHY_LAG_MS`. It never asks the backend: a backend blip must not mark the relay
-unhealthy and restart it, which would start a reconnect storm.
+`GET /v1/relay/health` answers `200` with `{status, sockets, links, rssMiB, eventLoopP99Ms}`, and
+`503` while stopping or when the event loop lags past `RELAY_UNHEALTHY_LAG_MS`.
 
 On `SIGTERM` or `SIGINT` the relay stops accepting links, then closes the open ones with `1012`
 spread over `RELAY_SHUTDOWN_SPREAD_MS` so clients do not all come back in the same second.
 
-Logs are JSON lines with event names, counts and close codes only: never a frame, a JWT, a session or
-a user id.
+Logs are JSON lines with event names, counts and close codes only: never a frame, a token, a session
+or a user id.
 
 ## Settings
 
@@ -194,20 +221,12 @@ Everything comes from the environment; nothing about a real server is in this re
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `APPWRITE_ENDPOINT` | required | Backend API base, for example the internal address on the Docker network |
-| `APPWRITE_PROJECT_ID` | required | Backend project |
-| `APPWRITE_API_FUNCTION_ID` | `api` | The api function |
+| `RELAY_TOKEN_PUBLIC_KEY` | required | The public half of the server's relay signing key: 32 bytes as base64url |
 | `RELAY_HOST`, `RELAY_PORT` | `0.0.0.0`, `8080` | Where it listens |
 | `RELAY_BASE_PATH` | `/v1/relay` | Path prefix the proxy routes to it |
-| `RELAY_APPWRITE_CONCURRENCY` | `8` | Backend calls at once (1 to 64) |
-| `RELAY_APPWRITE_QUEUE` | `512` | Backend calls waiting before `503` |
-| `RELAY_APPWRITE_TIMEOUT_MS` | `5000` | One backend call |
-| `RELAY_ACCESS_CACHE_MS` | `60000` | How long a user's plan and links answer is reused |
-| `RELAY_ACCESS_MISS_REFRESH_MS` | `5000` | Once a user's burst is spent, least time between fresh asks about unknown link ids (`0`: no limit) |
-| `RELAY_ACCESS_MISS_BURST` | `3` | Fresh asks about unknown link ids a user gets at once (1 to 100) |
-| `RELAY_RECHECK_MS` | `300000` | Re-check of each open link (spread 75 to 125 percent) |
+| `RELAY_SESSION_MAX_MS` | `300000` | The longest an open link holds on one token (1 s to 10 minutes, at least twice `RELAY_REFRESH_INTERVAL_MS`); lower it to make links prove themselves more often |
 | `RELAY_REFRESH_INTERVAL_MS` | `10000` | Least time between two refreshes of one link that the relay checks; one sooner gets `busy` |
-| `RELAY_EXPIRY_GRACE_MS` | `30000` | Grace after a JWT's expiry |
+| `RELAY_EXPIRY_GRACE_MS` | `30000` | Grace after a link's hold runs out |
 | `RELAY_PING_MS` | `30000` | Heartbeat |
 | `RELAY_MAX_SOCKETS` | `4000` | Sockets in total |
 | `RELAY_MAX_SOCKETS_PER_USER` | `40` | Sockets per user |
@@ -228,7 +247,7 @@ costs about 120 KB per socket, so budget it too on a shared server.
 ```bash
 cd relay && npx vitest run        # tests (the root `npx vitest run` runs them too)
 cd relay && npx tsc --noEmit      # type check
-APPWRITE_ENDPOINT=http://localhost:8085/v1 APPWRITE_PROJECT_ID=conduit-dev RELAY_PORT=8090 node relay/src/main.ts
+RELAY_TOKEN_PUBLIC_KEY=<public half of the local CONDUIT_RELAY_SIGNING_KEY> RELAY_PORT=8090 node relay/src/main.ts
 cd relay && npm run build         # compiles to relay/dist, the JavaScript the image runs
 docker build -t conduit-relay relay/
 ```
@@ -240,11 +259,11 @@ the source and the build as their own Node process.
 
 ## Load script
 
-`relay/scripts/load.ts` runs the relay as its own Node process on a loopback port in front of the test fake of Appwrite (`relay/src/__tests__/fake-appwrite.ts`), then opens host and phone sockets in several load processes. It never contacts a real server or the local Appwrite stack. Each pair does the real frame shapes of `docs/PAIRING.md`: the phone sends a handshake start, the host answers, then both send transport frames at a set rate. Sessions refresh before they expire and the relay's own re-checks run, so the long run covers those paths too.
+`relay/scripts/load.ts` runs the relay as its own Node process on a loopback port, signs relay tokens for its links itself (as the server's `relay_token` does, with a throwaway key), then opens host and phone sockets in several load processes. It never contacts a real server or the local Appwrite stack. Each pair does the real frame shapes of `docs/PAIRING.md`: the phone sends a handshake start, the host answers, then both send transport frames at a set rate. Tokens are refreshed `--refresh-lead-seconds` before they run out, so the long run covers that path too.
 
 ```bash
 node relay/scripts/load.ts --pairs 1000 --duration 10m            # the 1,000 stream target, about 11,000 frames a second
-node relay/scripts/load.ts --pairs 500 --duration 2h --churn-pct-per-min 5 --jwt-seconds 300 --refresh-lead-seconds 60   # long run
+node relay/scripts/load.ts --pairs 500 --duration 2h --churn-pct-per-min 5 --token-seconds 300 --refresh-lead-seconds 60   # long run
 node relay/scripts/load.ts --help
 ```
 
@@ -257,18 +276,18 @@ It prints one row every `--sample` (sockets held, frames sent and received a sec
 - Settings of the relay under test come from `--relay-env KEY=VALUE`. The socket caps are raised to fit the run unless given.
 - The relay runs without a CPU limit here. The container figures in "Settings" (half a core) are checked against the relay CPU column: a run that stays under 50 percent fits.
 - By default the script starts its own relay from the `.ts` source, so its memory figures are about 29 MiB (macOS) above what the image holds. To measure what ships, aim it at the container with `--relay-url`.
-- It never calls a real backend, so session-check load on Appwrite is a separate check.
+- `--token-seconds N` is the life of each relay token (default 300, 60 to 600: the relay refuses tokens living over 10 minutes). The relay makes no backend calls, so there is no stand-in backend; the load of minting tokens on the server (`relay_token`, one per link every few minutes) is a separate check.
 
 ### Aiming at a relay that is already running
 
 `--relay-url wss://HOST/v1/relay` (or `ws://`) starts no relay and sends the load to that address: use it for a production-sized server behind its proxy and TLS. There is no default address and the script reads none from the environment; a run without the flag always uses its own loopback relay.
 
-The relay checks every session with its backend, so the relay under test needs a backend that knows the script's sessions. The script keeps the test fake of Appwrite for that, and `--fake-listen HOST:PORT` (default loopback, allowed only with `--relay-url`) opens it on an address the relay can reach. It only answers sessions it issued itself, so use it on a private network and stop it with the run. Start a second relay (same image and limits as production, never the production one) with:
+The relay under test must take the script's tokens, so `--token-key KEY` (an Ed25519 private key, PKCS#8 DER as base64, made for the test only) is required with `--relay-url`, and the script prints the `RELAY_TOKEN_PUBLIC_KEY` that relay must be started with. Start a second relay (same image and limits as production, never the production one, and never with production's key) with:
 
 ```bash
-APPWRITE_ENDPOINT=http://LOAD_MACHINE:9000/v1   APPWRITE_PROJECT_ID=relay-test
+RELAY_TOKEN_PUBLIC_KEY=<printed by the script>
 RELAY_MAX_SOCKETS=4000   RELAY_MAX_SOCKETS_PER_USER=40   # at least 2 x pairs + 200, and 2 x pairs-per-user + 4
-node relay/scripts/load.ts --relay-url wss://relay-under-test.example.test/v1/relay --fake-listen 0.0.0.0:9000 --pairs 1000 --duration 30m
+node relay/scripts/load.ts --relay-url wss://relay-under-test.example.test/v1/relay --token-key <test key> --pairs 1000 --duration 30m
 ```
 
 - The script checks the relay's health first and stops if it does not answer.
@@ -276,11 +295,12 @@ node relay/scripts/load.ts --relay-url wss://relay-under-test.example.test/v1/re
 - Relay memory comes from the health answer, so only RSS is read (whole MiB, once a second); relay CPU and live heap read as 0. Watch CPU with `docker stats` on the server.
 - `--relay-env`, `--port` and `--gc-probe-seconds` belong to a relay the script starts, so they are refused with `--relay-url`.
 
-The live `pairing` suite starts the relay as a Node process against the local Appwrite for each
-scenario (`scripts/verify/lib/relay-service.mjs`). Behind the local stack's proxy the container works
-with the labels `traefik.enable=true`, `traefik.constraint-label-stack=appwrite`,
-`traefik.docker.network=appwrite`, a router on entrypoint `appwrite_web` with rule
-``PathPrefix(`/v1/relay`)``, and service port `8080`, on the `appwrite` network with
-`APPWRITE_ENDPOINT=http://appwrite/v1`.
+The live `pairing` suite starts the relay as a Node process for each scenario
+(`scripts/verify/lib/relay-service.mjs`), with the public half of the local stack's
+`CONDUIT_RELAY_SIGNING_KEY` (added to the local env file when a stack from before relay tokens lacks
+it). Behind the local stack's proxy the container works with the labels `traefik.enable=true`,
+`traefik.constraint-label-stack=appwrite`, `traefik.docker.network=appwrite`, a router on entrypoint
+`appwrite_web` with rule ``PathPrefix(`/v1/relay`)``, and service port `8080`, on the `appwrite`
+network with `RELAY_TOKEN_PUBLIC_KEY` set.
 
 Production deployment, its address, proxy and monitoring configuration live outside this repo.

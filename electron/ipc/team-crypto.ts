@@ -16,13 +16,16 @@ import {
   loadPrivateKey,
   hasPrivateKey,
   derivePublicKey,
-  generateRecoveryPassphrase,
-  encryptPrivateKeyForRecovery,
-  decryptPrivateKeyFromRecovery,
   getOrCreateDeviceId,
   wrapVEK,
   unwrapVEK,
 } from '../services/vault/team-crypto.js';
+import { newRecoveryBackup, openRecoveryBackup, recoveryStatus, renewRecoveryBackup, type RecoveryBackupPorts } from '../services/vault/recovery-backup.js';
+import { deviceAuthCode, sameCode } from '../services/vault/identity-codes.js';
+
+export const DEVICE_AUTH_CODE_MISMATCH_MESSAGE =
+  "The code doesn't match the one on the new device, so nothing was sent. Deny the request if you didn't start it.";
+export const DEVICE_AUTH_CODE_REQUIRED_MESSAGE = 'Type the code shown on the new device.';
 
 /** Temp private keys for device auth, keyed by requestId. Never exposed to renderer. */
 const pendingDeviceAuthKeys = new Map<string, { key: string; timer: ReturnType<typeof setTimeout> }>();
@@ -65,6 +68,26 @@ function clearTempKey(requestId: string): void {
 export function registerTeamCryptoHandlers(): void {
   const state = AppState.getInstance();
 
+  /** The signed-in user's backup row on the server and this device's identity key. */
+  const backupPorts = (userId: string): RecoveryBackupPorts => ({
+    readBackup: async () => {
+      const { data, error } = await state.authService.getDb()
+        .from('user_key_backups')
+        .select('encrypted_private_key_b64, kdf_salt_b64, kdf_algorithm')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error) throw new Error(`Failed to read the recovery backup: ${error.message}`);
+      return data ?? null;
+    },
+    writeBackup: async (row) => {
+      const { error } = await state.authService.getDb()
+        .from('user_key_backups')
+        .upsert({ user_id: userId, ...row }, { onConflict: 'user_id' });
+      if (error) throw new Error(`Failed to store recovery backup: ${error.message}`);
+    },
+    loadPrivateKey: () => loadPrivateKey(userId),
+  });
+
   /**
    * Generate a new identity key pair, store locally, upload public key,
    * and create a recovery backup on the server.
@@ -106,25 +129,8 @@ export function registerTeamCryptoHandlers(): void {
       throw new Error(`Failed to upload public key: ${pubKeyError.message}`);
     }
 
-    // Generate recovery passphrase and encrypt private key for backup
-    const passphrase = generateRecoveryPassphrase();
-    const { encryptedB64, saltB64 } = encryptPrivateKeyForRecovery(privateDer, passphrase);
-
-    // Store recovery backup on the server
-    const { error: backupError } = await db
-      .from('user_key_backups')
-      .upsert({
-        user_id: userId,
-        encrypted_private_key_b64: encryptedB64,
-        kdf_salt_b64: saltB64,
-        kdf_algorithm: 'pbkdf2-sha256-600k',
-      }, {
-        onConflict: 'user_id',
-      });
-
-    if (backupError) {
-      throw new Error(`Failed to store recovery backup: ${backupError.message}`);
-    }
+    const { passphrase, row } = newRecoveryBackup(privateDer);
+    await backupPorts(userId).writeBackup(row);
 
     // Zero private key memory
     privateDer.fill(0);
@@ -170,6 +176,20 @@ export function registerTeamCryptoHandlers(): void {
     return (count ?? 0) > 0;
   });
 
+  /** Whether the user's recovery backup predates recovery codes, and whether this device can make a new one. */
+  ipcMain.handle('identity_key_recovery_status', async () => {
+    const authState = state.authService.getAuthState();
+    if (!authState.isAuthenticated || !authState.user) return { hasBackup: false, outdated: false, canRenew: false };
+    return recoveryStatus(backupPorts(authState.user.id));
+  });
+
+  /** A new recovery passphrase for the user to write down; the old one stops working. */
+  ipcMain.handle('identity_key_renew_recovery', async () => {
+    const authState = state.authService.getAuthState();
+    if (!authState.isAuthenticated || !authState.user) throw new Error('Not authenticated');
+    return { recoveryPassphrase: await renewRecoveryBackup(backupPorts(authState.user.id)) };
+  });
+
   /**
    * Get the local identity public key (derived from stored private key).
    */
@@ -201,28 +221,11 @@ export function registerTeamCryptoHandlers(): void {
     const deviceId = getOrCreateDeviceId(userId);
     const deviceName = os.hostname();
 
-    // Fetch recovery backup
-    const { data: backup, error: fetchError } = await db
-      .from('user_key_backups')
-      .select('encrypted_private_key_b64, kdf_salt_b64')
-      .eq('user_id', userId)
-      .single();
-
-    if (fetchError || !backup) {
+    const backup = await backupPorts(userId).readBackup();
+    if (!backup) {
       throw new Error('No recovery backup found. Generate a new identity key instead.');
     }
-
-    // Decrypt private key with passphrase
-    let privateDer: Buffer;
-    try {
-      privateDer = decryptPrivateKeyFromRecovery(
-        backup.encrypted_private_key_b64,
-        backup.kdf_salt_b64,
-        passphrase,
-      );
-    } catch {
-      throw new Error('Invalid recovery passphrase');
-    }
+    const privateDer = openRecoveryBackup(backup, passphrase);
 
     // Store private key locally (user-scoped)
     await storePrivateKey(privateDer, userId);
@@ -252,7 +255,9 @@ export function registerTeamCryptoHandlers(): void {
 
   /**
    * Create a device authorization request (new device requesting key transfer).
-   * The new device generates a temporary key pair and waits for approval.
+   * The new device generates a temporary key pair and waits for approval. Its code comes from the
+   * key it made and the request id, never from the server, so the approver's code matches it only
+   * for this device's key.
    */
   ipcMain.handle('device_auth_request', async () => {
     const authState = state.authService.getAuthState();
@@ -292,15 +297,19 @@ export function registerTeamCryptoHandlers(): void {
 
     return {
       requestId: request.id,
+      code: deviceAuthCode(request.id as string, publicDer.toString('base64')),
     };
   });
 
   /**
    * Approve a device authorization request (existing device approving new device).
-   * Wraps the identity private key for the requesting device's temporary public key.
+   * Wraps the identity private key for the requesting device's temporary public key, only when the
+   * code the user typed is the code of that key and request (the one the new device shows).
    */
   ipcMain.handle('device_auth_approve', async (_e, args) => {
-    const { requestId } = args as { requestId: string };
+    const { requestId, code } = (args ?? {}) as { requestId?: unknown; code?: unknown };
+    if (typeof requestId !== 'string' || requestId === '') throw new Error('Authorization request not found or already processed');
+    if (typeof code !== 'string' || code.trim() === '') throw new Error(DEVICE_AUTH_CODE_REQUIRED_MESSAGE);
 
     const authState = state.authService.getAuthState();
     if (!authState.isAuthenticated || !authState.user) {
@@ -327,6 +336,10 @@ export function registerTeamCryptoHandlers(): void {
 
       if (fetchError || !request) {
         throw new Error('Authorization request not found or already processed');
+      }
+
+      if (request.id !== requestId || !sameCode(code, deviceAuthCode(requestId, request.requesting_public_key_b64 as string))) {
+        throw new Error(DEVICE_AUTH_CODE_MISMATCH_MESSAGE);
       }
 
       // Wrap our private key for the requesting device

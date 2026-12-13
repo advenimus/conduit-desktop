@@ -86,11 +86,11 @@ export function ownedSecrets(vault: SecretVault, ownerId: string): EntryMeta[] {
 }
 
 /** The opened text and history of a memory; none when the vault cannot open them (3.3 also reads memories). */
-function memoryTexts(vault: SecretVault, config: unknown): string[] {
+function memoryTexts(vault: SecretVault, entry: { id: string; config: unknown }): string[] {
   const cipher = vault as Partial<MemoryCipher>;
-  if (readMemory(config) === null || typeof cipher.openText !== 'function') return [];
+  if (readMemory(entry.config) === null || typeof cipher.openText !== 'function') return [];
   try {
-    return openMemoryTexts(cipher as MemoryCipher, config);
+    return openMemoryTexts(cipher as MemoryCipher, entry);
   } catch {
     return [];
   }
@@ -108,7 +108,7 @@ function allReferencedIds(vault: SecretVault): Set<string> {
     // A revision can be restored, so a secret it links to is still in use.
     const history = e.config?.kb_history;
     if (Array.isArray(history)) for (const rev of history) add((rev as { content?: unknown })?.content);
-    for (const text of memoryTexts(vault, e.config)) add(text);
+    for (const text of memoryTexts(vault, e)) add(text);
   }
   return ids;
 }

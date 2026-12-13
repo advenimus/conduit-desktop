@@ -65,12 +65,12 @@ export function registerAuthHandlers(): void {
 
   ipcMain.handle('auth_open_login', () => {
     const config = getEnvConfig();
-    shell.openExternal(`${config.websiteUrl}/login?desktop=true`);
+    shell.openExternal(`${config.websiteUrl}/login?desktop=true&state=${state.authService.beginSignIn()}`);
   });
 
   ipcMain.handle('auth_open_signup', () => {
     const config = getEnvConfig();
-    shell.openExternal(`${config.websiteUrl}/signup?desktop=true`);
+    shell.openExternal(`${config.websiteUrl}/signup?desktop=true&state=${state.authService.beginSignIn()}`);
   });
 
   ipcMain.handle('auth_open_account', () => {
@@ -85,7 +85,7 @@ export function registerAuthHandlers(): void {
 
   ipcMain.handle('auth_open_team_trial', () => {
     const config = getEnvConfig();
-    shell.openExternal(`${config.websiteUrl}/account/team/setup?plan=monthly&trial=true`);
+    shell.openExternal(`${config.websiteUrl}/account/team/setup?plan=monthly&trial=true&state=${state.authService.beginSignIn()}`);
   });
 
   ipcMain.handle('auth_open_download', () => {

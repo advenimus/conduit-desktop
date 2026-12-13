@@ -38,7 +38,7 @@ function ReviewRow({ vault, memory, api }: RowProps) {
         </span>
         <span className="flex-1" />
         <span className="flex items-center gap-1">
-          <Button size="sm" variant="primary" icon="check" onClick={() => void api.keep(vault.id, memory.id)}>
+          <Button size="sm" variant="primary" icon="check" onClick={() => void api.keep(vault.id, memory.id, memory.at)}>
             Keep
           </Button>
           {changed ? (

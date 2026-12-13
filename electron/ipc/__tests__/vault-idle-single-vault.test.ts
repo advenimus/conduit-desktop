@@ -18,6 +18,7 @@ const state = {
     heldVaults: () => (state.personalUnlocked ? [{ lineageId: 'lineage-1', vault: {}, path: '/vaults/mine.conduit' }] : []),
   },
   teamVaultManager: {
+    cancelOpening: () => undefined,
     getActiveVault: () => (state.teamOpen ? {} : null),
     getActiveVaultId: () => (state.teamOpen ? 'tv-1' : null),
     openVaultIds: () => (state.teamOpen ? ['tv-1'] : []),

@@ -5,14 +5,14 @@
 
 import { ipcMain } from 'electron';
 import { hostIdIn } from '../services/pairing/host-id.js';
-import { createPairingService, type PairingService, type RpcResult } from '../services/pairing/pairing-service.js';
+import { createPairingService, type PairingService } from '../services/pairing/pairing-service.js';
 import { qrSvg } from '../services/pairing/qr-picture.js';
 import { relayLinkUrl } from '../services/pairing/relay-address.js';
 import { RelayLink } from '../services/relay/relay-link.js';
 import { openRelaySocket } from '../services/relay/relay-socket.js';
 import { AppState } from '../services/state.js';
 import { remotesChanged, syncRemoteLinks } from './remote-links.js';
-import { computerName, pairingDir, pairingLinks, pairingRelayBase } from './pairing-parts.js';
+import { accountRpc, computerName, pairingDir, pairingLinks, pairingRelayBase, relayToken } from './pairing-parts.js';
 
 export { DEV_RELAY_URL_ENV } from './pairing-parts.js';
 export const PAIRING_CHANGED_EVENT = 'pairing:changed';
@@ -24,17 +24,14 @@ function createService(state: AppState): PairingService {
   const base = pairingRelayBase();
   return createPairingService({
     account: () => auth.getAuthState().user?.id ?? null,
-    rpc: async (fn, args): Promise<RpcResult> => {
-      const { data, error } = await auth.getDb().rpc(fn, args);
-      return { data, error: error ? { code: error.code, message: error.message } : null };
-    },
+    rpc: accountRpc,
     hostId: async () => hostIdIn(pairingDir()),
     hostName: computerName,
     links: pairingLinks(),
     openLink: ({ hostId, linkId, onFrame, onState }) =>
       new RelayLink({
         url: relayLinkUrl(base, { host: hostId, link: linkId, role: 'host' }),
-        getJwt: ({ fresh }) => auth.getAccessToken({ fresh }),
+        getToken: () => relayToken(linkId),
         openSocket: openRelaySocket,
         onFrame,
         onState,

@@ -1,4 +1,5 @@
 import type { Ctx } from '../context.ts';
+import { planAllows } from './plan-feature.ts';
 
 export const SCHEDULED_CHATS_FEATURE = 'scheduled_chats_enabled';
 
@@ -8,10 +9,5 @@ export const SCHEDULED_CHATS_FEATURE = 'scheduled_chats_enabled';
  * computer, which asks before each run.
  */
 export async function scheduledRunsAllowed(ctx: Ctx): Promise<{ allowed: boolean }> {
-  const uid = ctx.requireUid();
-  const profile = await ctx.profile(uid);
-  if (profile === null) return { allowed: false };
-  if (profile.is_team_member === true) return { allowed: true };
-  const features = (await ctx.tierOf(uid))?.features as Record<string, unknown> | undefined;
-  return { allowed: features?.[SCHEDULED_CHATS_FEATURE] === true };
+  return { allowed: await planAllows(ctx, ctx.requireUid(), SCHEDULED_CHATS_FEATURE) };
 }

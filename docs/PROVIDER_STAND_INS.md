@@ -171,6 +171,7 @@ real provider.
 | `signed-out` | Constructed, with no sign-in: `claude auth status` answers loggedIn false, and a turn ends with Claude Code's refusal (an assistant message flagged `authentication_failed`, then an error result saying "Not logged in") |
 | `chat-modes` | Constructed from `mode-full-auto`: eight turns of one process, each calling one real Conduit tool (`entry_info`, `entry_update_notes`, `credential_delete`) on made-up asset ids, built from its allowed `echo` turn and its denied `delete_entry` turn; the host answers each by the chat's mode, a "This asset in this chat" answer or the user |
 | `api-key-sign-in` | Constructed from `mode-full-auto`: a chat on the user's own Anthropic API key (`apiKeySource` "/login managed key"), so `claude auth status` answers with an API key sign-in |
+| `vault-reach` | Constructed from `ask-allow-deny` for a chat limited to one of two open vaults: `entry_list` names the vault in reach and the user allows it once; `entry_list` names a vault outside the reach and the host refuses it without asking, so the reason reaches the agent as an error tool result |
 | `defer-and-resume`, `defer-resume-with-message`, `defer-resume-input-closed` | Reference only (the defer hook, which Conduit does not use) |
 | `resume-session-at-in-place` | Reference only (starts in a session recorded elsewhere) |
 

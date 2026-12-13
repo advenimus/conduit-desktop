@@ -584,7 +584,12 @@ export class TeamSyncService {
       Object.keys(handlers),
       { column: 'vault_id', value: vaultId },
       (change) => {
+        // Rows of another team vault open beside this one never reach this vault's file.
         const payload = asPostgresPayload(change);
+        if (change.row.vault_id !== vaultId || (change.kind !== 'DELETE' && payload.new.vault_id !== vaultId)) {
+          console.warn('[team-sync] Dropped a Realtime row that is not of this vault', { table: change.table, id: change.row.id });
+          return;
+        }
         handlers[change.table]!(payload).catch((err) => {
           if (change.table === 'vault_entries') {
             const entryId = payload.new.id as string | undefined;

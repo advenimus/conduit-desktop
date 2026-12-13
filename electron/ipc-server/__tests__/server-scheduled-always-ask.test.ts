@@ -39,7 +39,7 @@ function fakeState() {
   let ids = 0;
   const scheduler = new Scheduler({
     store: { load: async () => [], save: async () => {} },
-    host: { start: () => 'run-1', send: async () => {}, isWorking: () => false, firstEvent: async () => {} },
+    host: { start: () => 'run-1', send: async () => {}, close: () => {}, isWorking: () => false, firstEvent: async () => {} },
     now: () => NOW,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
     viewer: () => null,
@@ -169,6 +169,7 @@ describe('an agent setting up a scheduled chat on the socket', () => {
       tool_class: 'always-ask',
       target: null,
       summary: 'Backup check',
+      summary_cut: false,
       schedule: {
         action: 'create', current_name: null, name: 'Backup check', instructions: 'Check the backups on nas-01.', provider: 'claude', model: null, approval_mode: 'full_auto',
         vaults: { kind: 'chosen', vaults: [{ id: 'lin-work', name: 'work' }] }, timing: { kind: 'daily', hour: 9, minute: 0 }, paused: false, changes: [],

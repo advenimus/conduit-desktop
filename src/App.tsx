@@ -47,9 +47,11 @@ import { OPEN_FEEDBACK_EVENT } from "./components/common/BetaPill";
 import DeviceSetupDialog from "./components/vault/DeviceSetupDialog";
 import CreateTeamVaultDialog from "./components/vault/CreateTeamVaultDialog";
 import { newVaultCreated, newVaultDismissed, startNewVault } from "./lib/newVaultFlow";
+import { announceUnlockDismissed } from "./lib/unlockDismissed";
 import TeamVaultUnlock from "./components/vault/TeamVaultUnlock";
 import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialog";
 import ApprovalDialog from "./components/ai/ApprovalDialog";
+import HostTrustDialog from "./components/sessions/HostTrustDialog";
 import LockVaultWarning from "./components/vault/LockVaultWarning";
 import TrustVaultDialog from "./components/vault/TrustVaultDialog";
 import StartUnlockDialog from "./components/vault/StartUnlockDialog";
@@ -62,6 +64,7 @@ import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
 import SyncBanners from "./components/sync/SyncBanners";
 import TrustEndedNotices from "./components/vault/TrustEndedNotices";
+import TeamIdentityNotices from "./components/vault/TeamIdentityNotices";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
 import { useFreeze } from "./lib/native-freeze";
@@ -972,6 +975,7 @@ function App() {
             onCancel={() => {
               setShowUnlockDialog(false);
               newVaultDismissed();
+              announceUnlockDismissed();
             }}
           />
         )}
@@ -1065,11 +1069,13 @@ function App() {
         )}
 
         <ApprovalDialog />
+        <HostTrustDialog />
         <LockVaultWarning />
         <TrustVaultDialog />
         <StartUnlockDialog />
         <NeedsYouNotices />
         <TrustEndedNotices />
+        <TeamIdentityNotices />
         <TrayShows />
 
         <SyncLayer />

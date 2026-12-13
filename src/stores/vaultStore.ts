@@ -181,7 +181,6 @@ interface VaultState {
   checkVaultStatus: () => Promise<void>;
   initializeVault: (masterPassword: string) => Promise<void>;
   unlockVault: (masterPassword: string, opts?: UnlockOptions) => Promise<void>;
-  lockVault: () => Promise<void>;
   /** Mark vault as locked locally (backend already locked). */
   setLocked: () => void;
   /** Displaced: vault locked, but sessions, tabs and layout stay. */
@@ -426,19 +425,6 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
     } catch (err) {
       failUnlock(set, err, "Invalid master password");
       throw err;
-    }
-  },
-
-  lockVault: async () => {
-    try {
-      await invoke("vault_lock");
-      useSessionStore.getState().clearAll();
-      useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
-      useSyncStore.getState().resetForLock();
-      set({ ...updateActive(get(), false, null), credentials: [] });
-    } catch (err) {
-      console.error("Failed to lock vault:", err);
     }
   },
 
@@ -890,7 +876,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       set({ ...openTeam(get(), teamVaultId), isLoading: false, isNetworkVault: false });
       await get().refreshOpenVaults();
       await get().loadCredentials();
-      // Refresh team vault list (member counts may have changed via auto-enrollment)
+      // Refresh team vault list (member counts may have changed)
       await useTeamStore.getState().loadTeamVaults();
       // Load permission state for the active team vault
       await useTeamStore.getState().loadMyVaultRole(teamVaultId);

@@ -17,6 +17,7 @@ import type { SessionOrigin } from '../services/session-record.js';
 import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import { ensureFreeRdpReady } from '../services/rdp/engines/factory.js';
+import type { IdentityCheck } from '../services/host-trust/host-trust.js';
 
 // Pure RDP-entry → engine-config translation lives in its own electron-free
 // module so it can be unit-tested in isolation; re-exported here for callers.
@@ -82,12 +83,13 @@ function registerMcpConnection(
 /** Open an SSH terminal session and wire it into the MCP registry + UI. */
 export async function openSshSession(
   state: AppState,
-  opts: { host: string; port: number; auth: SshAuth; name: string; origin: SessionOrigin },
+  opts: { host: string; port: number; auth: SshAuth; name: string; origin: SessionOrigin; checkIdentity: IdentityCheck },
 ): Promise<OpenedSession> {
   const sessionId = await state.terminalManager.createSshSession({
     host: opts.host,
     port: opts.port,
     auth: opts.auth,
+    checkIdentity: opts.checkIdentity,
   });
   state.terminalManager.startReading(sessionId);
 
@@ -106,13 +108,13 @@ export async function openSshSession(
 /** Open an RDP session from a fully-built engine config and wire it into the MCP registry + UI. */
 export async function openRdpSession(
   state: AppState,
-  opts: { config: RdpEngineConfig; name: string; origin: SessionOrigin; gatewayId?: string },
+  opts: { config: RdpEngineConfig; name: string; origin: SessionOrigin; gatewayId?: string; checkIdentity: IdentityCheck },
 ): Promise<OpenedSession> {
   // Ensure FreeRDP helper binary is available (auto-builds if missing)
   await ensureFreeRdpReady();
 
   const sessionId = randomUUID();
-  const session = state.rdpManager.create(sessionId, opts.config);
+  const session = state.rdpManager.create(sessionId, { ...opts.config, checkIdentity: opts.checkIdentity });
   await session.connect();
 
   const host = opts.config.host;

@@ -17,7 +17,7 @@ export interface Refused {
 }
 
 export interface LinkTarget {
-  jwt?: string;
+  token?: string;
   host: string;
   link: string;
   role: 'host' | 'remote' | 'lookup';
@@ -43,7 +43,7 @@ export function openLink(base: string, target: LinkTarget, extraHeaders: Record<
   url.searchParams.set('link', target.link);
   url.searchParams.set('role', target.role);
   const headers: Record<string, string> = { ...extraHeaders };
-  if (target.jwt !== undefined) headers.authorization = `Bearer ${target.jwt}`;
+  if (target.token !== undefined) headers.authorization = `Bearer ${target.token}`;
   const socket = new WebSocket(url, { headers });
   const frames: Buffer[] = [];
   const controls: Record<string, unknown>[] = [];

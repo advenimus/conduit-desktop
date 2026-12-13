@@ -12,7 +12,7 @@
  */
 
 import type { ChatHost } from '../chats/chat-host.js';
-import { latestDue, nextRunAfter } from './schedule-timing.js';
+import { latestDue, nextRunAfter, sameTiming } from './schedule-timing.js';
 import { readScheduledChat } from './scheduled-chat.js';
 import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView, UnlockWaiting } from './scheduled-view.js';
 import { runGate, type RunGate } from './scheduled-run-gate.js';
@@ -31,7 +31,7 @@ export interface ScheduledChatsStore {
 
 export interface SchedulerDeps {
   readonly store: ScheduledChatsStore;
-  readonly host: Pick<ChatHost, 'start' | 'send' | 'isWorking' | 'firstEvent'>;
+  readonly host: Pick<ChatHost, 'start' | 'send' | 'close' | 'isWorking' | 'firstEvent'>;
   now(): number;
   newId(): string;
   /** The account signed in now; null in local mode. */
@@ -113,8 +113,8 @@ export class Scheduler {
   update(id: string, setup: ScheduledChatSetup): Promise<ScheduledChatView> {
     return this.change(async () => {
       const chat = this.own(id);
-      const retimed = JSON.stringify(setup.timing) !== JSON.stringify(chat.timing);
-      this.replace({ ...chat, ...setup, since: retimed ? this.deps.now() : chat.since });
+      const kept = sameTiming(setup.timing, chat.timing);
+      this.replace({ ...chat, ...setup, timing: kept ? chat.timing : setup.timing, since: kept ? chat.since : this.deps.now() });
       return id;
     });
   }
@@ -164,24 +164,35 @@ export class Scheduler {
     return this.serial(async () => {
       if (this.stopped) return;
       const now = this.deps.now();
-      if (this.mine().some((c) => this.dueNotRunning(c, now))) await this.askPlan();
-      let fired = false;
-      for (const chat of this.mine()) {
-        const due = chat.paused ? null : latestDue(chat.timing, chat.since, now);
-        if (due !== null && this.waitingOf(chat, now) === null) {
-          await this.fire(chat, due, due);
-          fired = true;
+      try {
+        if (this.mine().some((c) => this.dueNotRunning(c, now))) await this.askPlan();
+        let fired = false;
+        for (const chat of this.mine()) {
+          const due = chat.paused ? null : latestDue(chat.timing, chat.since, now);
+          if (due !== null && this.waitingOf(chat, now) === null) fired = (await this.fireDue(chat, due)) || fired;
         }
+        const waiting = JSON.stringify(this.mine().flatMap((c) => {
+          const w = this.waitingOf(c, now);
+          return w === null ? [] : [[c.id, w]];
+        }));
+        if (fired || waiting !== this.toldWaiting) this.deps.changed();
+        this.toldWaiting = waiting;
+        this.tellUnlockWaits(now);
+      } finally {
+        this.arm(now);
       }
-      const waiting = JSON.stringify(this.mine().flatMap((c) => {
-        const w = this.waitingOf(c, now);
-        return w === null ? [] : [[c.id, w]];
-      }));
-      if (fired || waiting !== this.toldWaiting) this.deps.changed();
-      this.toldWaiting = waiting;
-      this.tellUnlockWaits(now);
-      this.arm(now);
     });
+  }
+
+  /** Starts one due run; a run that cannot start is tried again at the next check, and the others go on. */
+  private async fireDue(chat: ScheduledChat, due: number): Promise<boolean> {
+    try {
+      await this.fire(chat, due, due);
+      return true;
+    } catch (err) {
+      console.warn(`${LOG} a due run could not start; it is tried again at the next check`, { name: err instanceof Error ? err.name : 'Error' });
+      return false;
+    }
   }
 
   private tellUnlockWaits(now: number): void {
@@ -223,6 +234,7 @@ export class Scheduler {
     const sent = this.deps.host.send(chatId, chat.instructions);
     sent.catch((err: unknown) => {
       console.warn(`${LOG} a run did not take its instructions`, { message: err instanceof Error ? err.message : String(err) });
+      this.deps.host.close(chatId);
     });
     return { chatId, sent };
   }

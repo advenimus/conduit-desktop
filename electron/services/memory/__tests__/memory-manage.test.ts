@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { deleteMemory, editMemory, moveMemory } from '../memory-manage.js';
 import { memoryOverview, type VaultRoles } from '../memory-overview.js';
 import { readMemory, readMemoryHistory, readSealedText } from '../memory-model.js';
+import { resealedMemoryConfig } from '../memory-seal.js';
 import { listMemories, MemoryError, saveMemory } from '../memory-store.js';
 import { agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
 
@@ -14,7 +15,7 @@ const viewerOfTeams: VaultRoles = (v) => (v.kind === 'team' ? 'viewer' : null);
 afterEach(removeVaults);
 
 const memoriesIn = (v: TestVault) => v.vault.listEntries().filter((e) => readMemory(e.config) !== null);
-const textsIn = (v: TestVault) => memoriesIn(v).map((e) => v.vault.openText(readSealedText(e.config)!));
+const textsIn = (v: TestVault) => memoriesIn(v).map((e) => v.vault.openText(readSealedText(e.config)!, e.id));
 const refused = (fn: () => unknown): MemoryError => {
   try {
     fn();
@@ -26,6 +27,20 @@ const refused = (fn: () => unknown): MemoryError => {
 };
 
 describe('editing a memory in Settings', () => {
+  it('changes the memory in the vault the page named, also when another open vault holds the same id', () => {
+    const personal = makeVault('Personal');
+    const copy = makeVault('Personal copy');
+    const ports = portsOf([personal, copy]);
+    const saved = saveMemory(ports, { text: 'I like long answers', about: 'you' }, claude);
+    const original = personal.vault.getEntryMeta(saved.id);
+    copy.vault.createEntry({ id: saved.id, name: original.name, entry_type: 'document', notes: null, tags: [], config: resealedMemoryConfig({ id: saved.id, config: original.config }, personal.vault, copy.vault)! });
+
+    editMemory(ports, editorEverywhere, { vaultId: copy.id, memoryId: saved.id, text: 'I like short answers' });
+
+    expect(textsIn(copy)).toEqual(['I like short answers']);
+    expect(textsIn(personal)).toEqual(['I like long answers']);
+  });
+
   it('writes the user\'s revision: the new text is current and the agent\'s text stays in the history', () => {
     const personal = makeVault('Personal');
     const clock = tickingClock();
@@ -36,9 +51,9 @@ describe('editing a memory in Settings', () => {
     editMemory(ports, editorEverywhere, { vaultId: personal.id, memoryId: saved.id, text: 'I like short answers' });
 
     const [entry] = memoriesIn(personal);
-    expect(personal.vault.openText(readSealedText(entry.config)!)).toBe('I like short answers');
+    expect(personal.vault.openText(readSealedText(entry.config)!, entry.id)).toBe('I like short answers');
     expect(readMemory(entry.config)!.last_editor).toEqual({ kind: 'user', device: 'desktop', at: '2026-12-12T10:00:01.000Z' });
-    expect(readMemoryHistory(entry.config).map((r) => [r.author.kind, personal.vault.openText(r.text)])).toEqual([
+    expect(readMemoryHistory(entry.config).map((r) => [r.author.kind, personal.vault.openText(r.text, entry.id)])).toEqual([
       ['agent', 'I like long answers'],
       ['user', 'I like short answers'],
     ]);
@@ -126,11 +141,26 @@ describe('moving a memory to another vault', () => {
     expect(entry.id).toBe(moved.id);
     expect(entry.id).not.toBe(saved.id);
     const sealed = readSealedText(entry.config)!;
-    expect(lab.vault.openText(sealed)).toBe('Deploys happen on Fridays');
-    expect(() => personal.vault.openText(sealed)).toThrow();
+    expect(lab.vault.openText(sealed, entry.id)).toBe('Deploys happen on Fridays');
+    expect(() => personal.vault.openText(sealed, entry.id)).toThrow();
     expect(JSON.stringify(entry.config)).not.toContain('Fridays');
     expect(readMemory(entry.config)!.author).toEqual(claude);
     expect(readMemory(entry.config)!.last_editor).toEqual({ ...claude, at: '2026-12-12T10:00:00.000Z' });
+  });
+
+  it('keeps the account\'s name on who saved it only in a team vault', () => {
+    const personal = makeVault('Personal');
+    const lab = makeVault('Lab', 'team');
+    const ports = portsOf([personal, lab], undefined, { team: { [lab.id]: 'allowed' }, person: 'Chris' });
+    const team = saveMemory(ports, { text: 'Deploys happen on Fridays', about: 'vault', vault: 'Lab' }, claude);
+    const mine = saveMemory(ports, { text: 'Tickets go to the ops queue', about: 'vault', vault: 'Personal' }, claude);
+
+    const home = moveMemory(ports, editorEverywhere, { vaultId: lab.id, memoryId: team.id, targetVaultId: personal.id });
+    const away = moveMemory(ports, editorEverywhere, { vaultId: personal.id, memoryId: mine.id, targetVaultId: lab.id });
+
+    const metaOf = (v: TestVault, id: string) => readMemory(v.vault.getEntryMeta(id).config)!;
+    expect([metaOf(personal, home.id).author, metaOf(personal, home.id).last_editor.person]).toEqual([claude, undefined]);
+    expect([metaOf(lab, away.id).author, metaOf(lab, away.id).last_editor.person]).toEqual([{ ...claude, person: 'Chris' }, 'Chris']);
   });
 
   it('moves the memory\'s secrets with it under new ids and rewrites the refs', () => {

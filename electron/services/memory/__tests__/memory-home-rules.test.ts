@@ -26,7 +26,7 @@ const refused = (fn: () => unknown): MemoryError => {
 
 function write(v: TestVault, text: string, editor: MemoryEditor, at: string): string {
   const id = crypto.randomUUID();
-  const config = newMemoryConfig(v.vault, { text, about: 'vault', editor, at, kept: true });
+  const config = newMemoryConfig(v.vault, id, { text, about: 'vault', editor, at, kept: true });
   v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
   return id;
 }
@@ -91,7 +91,7 @@ describe('Undo from the Home card', () => {
     const saved = saveMemory(ports, { text: 'I like short answers', about: 'you' }, claude);
     clock.tick();
     saveMemory(ports, { text: 'I like long answers', about: 'you', replaces: [saved.id] }, claude);
-    const sealedElsewhere = other.vault.sealText('I like short answers');
+    const sealedElsewhere = other.vault.sealText('I like short answers', saved.id);
     const entry = personal.vault.getEntryMeta(saved.id);
     const history = (entry.config.memory_history as { text: string }[]).map((r, i) => (i === 0 ? { ...r, text: sealedElsewhere } : r));
     personal.vault.updateEntry(saved.id, { config: { ...entry.config, memory_history: history } });

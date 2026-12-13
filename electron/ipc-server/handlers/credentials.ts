@@ -126,11 +126,12 @@ export async function handleCredentialRequest(
   state: AppState,
   agent: AgentIdentity | null,
   reached: Reached,
+  stopped?: AbortSignal,
 ): Promise<IpcResponse> {
   const payload = request.payload ?? {};
   switch (request.type) {
     case 'CredentialList': return list(reached);
-    case 'CredentialGet': return credentialGetResponse(payload, state, agent, reached);
+    case 'CredentialGet': return credentialGetResponse(payload, state, agent, reached, stopped);
     case 'CredentialCreate': return create(payload, reached);
     case 'CredentialDelete': return remove(payload, reached);
     case 'SshKeyGenerate': return generateSshKey(payload, reached);

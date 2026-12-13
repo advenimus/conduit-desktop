@@ -855,7 +855,7 @@ The desktop can hold several personal vaults open at once, beside any number of 
 
 ### 6.4 Release points
 
-- **Desktop:** `lockVaultFromMain` (`DESK/electron/ipc/vault.ts:133-140`) [V]: final sync (3 s cap), presence `session_open = 0` with a publish, `vault_session_release(lease_id, written_vv, pending)`. `before-quit` (`main.ts:1000-1034`) neither locks nor releases today [V]: add the same bounded flush and release. `powerMonitor` `suspend`: stop the heartbeat; the lease expires after 90 s.
+- **Desktop:** each lock of a personal vault (`lockPersonalVaultOf` and `lockPersonalVaults` in `electron/ipc/vault-lock-flow.ts`, reached from the Lock buttons, closing the window, the idle lock and sign-out through `electron/ipc/vault-locks.ts`): final sync (3 s cap), presence `session_open = 0` with a publish, `vault_session_release(lease_id, written_vv, pending)`, for that vault only. `before-quit` runs the same bounded flush and release for every open vault (`AppSyncManager.quit`, 6.1a). `powerMonitor` `suspend`: stop the heartbeat; the lease expires after 90 s.
 - **iOS:** `VaultManager.lock()` and `close()` (`VaultManager.swift:230-266`), `VaultTab.closeAllVaults`, `SwitchVaultModifier.performSwitch`, the Settings Lock/Close buttons, `EntryListView.closeOrLockVault`, `AuthService.signOut` (ios-app section 4a), and the scene going to the background (6.10).
 
 ### 6.5 Take-over

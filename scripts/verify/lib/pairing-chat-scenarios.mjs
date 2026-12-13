@@ -2,7 +2,7 @@
 // remote, opens sessions on its link and reaches the host's chats (docs/REMOTE_LINK.md). Chats run
 // on the provider stand-ins.
 
-import { userJwt } from './backend.mjs';
+import { relayToken } from './backend.mjs';
 import { agentActivity, agentActivityRows } from './agent-activity.mjs';
 import { keptLink, openLinkSession } from './pairing-remote.mjs';
 import { closePairDialog, launchHost, relayHealth, startScenarioRelay } from './pairing-flows.mjs';
@@ -30,8 +30,8 @@ export async function pairPhone(ctx, relay, user, device, opts = {}) {
 }
 
 export async function openSession(ctx, relay, user, kept) {
-  const { jwt } = await userJwt(user);
-  const session = await openLinkSession(relay.url, { jwt, kept, peerTimeoutMs: HOST_BACK_MS });
+  const token = await relayToken(user, kept.link);
+  const session = await openLinkSession(relay.url, { token, kept, peerTimeoutMs: HOST_BACK_MS });
   ctx.onClose('stand-in phone session', () => session.close());
   return session;
 }

@@ -5,6 +5,7 @@
 import { AppState } from '../services/state.js';
 import { registerAiHandlers } from './ai.js';
 import { registerApprovalHandlers } from './approval.js';
+import { registerHostTrustHandlers } from './host-trust.js';
 import { registerTrayHandlers, trayMayHaveChanged } from './tray.js';
 import { registerStartAtLoginHandlers } from './start-at-login.js';
 import { systemStartAtLogin } from './tray-system.js';
@@ -96,6 +97,7 @@ export function registerIpcHandlers(): void {
 
   // ── Approval commands ───────────────────────────────────────────────
   registerApprovalHandlers();
+  registerHostTrustHandlers();
   registerTrayHandlers();
   registerStartAtLoginHandlers(systemStartAtLogin(), trayMayHaveChanged);
   registerWindowActionHandlers();

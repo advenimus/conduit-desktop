@@ -13,6 +13,7 @@ const { handleRequest } = await import('../server.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
 const { SessionRegistry, MANUAL } = await import('../../services/session-record.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
+const { conduitChatToken } = await import('./conduit-chat-token.js');
 const { toolCallPasses } = await import('../../services/chats/tool-call-passes.js');
 const { chatReaches } = await import('../../services/chats/chat-reach.js');
 const { chatApprovals } = await import('../../services/chats/chat-approvals.js');
@@ -178,8 +179,8 @@ describe("a limited chat's requests on the socket", () => {
   });
 
   it('leave a request that is not from a chat to every open vault', async () => {
-    const other = agentSessionTokens.issue();
-    expect(idsOf(await call('EntryList', { vault: 'Clinic' }, other))).toEqual(['e-clinic']);
-    agentSessionTokens.revoke(other);
+    const other = conduitChatToken();
+    expect(idsOf(await call('EntryList', { vault: 'Clinic' }, other.token))).toEqual(['e-clinic']);
+    other.end();
   });
 });

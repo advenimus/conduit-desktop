@@ -23,7 +23,10 @@ import { WebView2Session } from './webview2-session.js';
 import { readSettings } from '../../ipc/settings.js';
 import * as autofill from './web-autofill-handler.js';
 import * as interaction from './web-interaction.js';
-import { mayFillLogin } from './autofill-rule.js';
+import { mayAutoFillLogin, mayFillLogin, type AutoFillRule } from './autofill-rule.js';
+import { assertWebPageAddress, isWebPageAddress, mayFrameNavigate } from './web-address.js';
+import { acceptedCertificate, certExceptionFor } from './cert-exceptions.js';
+import { openDownloadedFile } from '../open-target.js';
 import { currentCaller } from '../request-caller.js';
 import { capturePageReliably } from './capture.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
@@ -260,12 +263,7 @@ export class WebSessionManager implements EndsSessions {
 
   /** Create a session (data only, no view yet). */
   createSession(url: string, userAgent?: string, ignoreCertErrors?: boolean, entryId?: string, engine?: WebEngineType): string {
-    // Validate URL
-    try {
-      new URL(url);
-    } catch {
-      throw new Error(`Invalid URL: ${url}`);
-    }
+    assertWebPageAddress(url);
 
     // Resolve engine: per-entry override → global default → 'auto'
     const globalDefault = readSettings().default_web_engine ?? 'auto';
@@ -570,7 +568,8 @@ export class WebSessionManager implements EndsSessions {
     const tab = session.getActiveTab();
     if (!tab) return;
 
-    tab.certAccepted = true;
+    if (tab.certShown) tab.certExceptions.push(tab.certShown);
+    tab.certShown = null;
     tab.certErrorNotified = false;
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       tab.view.webContents.loadURL(tab.url);
@@ -593,11 +592,7 @@ export class WebSessionManager implements EndsSessions {
     url: string,
     waitUntil: 'load' | 'domcontentloaded' | 'networkidle' = 'load',
   ): Promise<void> {
-    try {
-      new URL(url);
-    } catch {
-      throw new Error(`Invalid URL: ${url}`);
-    }
+    assertWebPageAddress(url);
     this.noteDriver(sessionId);
 
     // WebView2: lifecycle events aren't forwarded over the helper pipe — best-effort delay.
@@ -645,6 +640,7 @@ export class WebSessionManager implements EndsSessions {
   /** Create a new sub-tab within a session. Returns the new tab ID. `opener` is the tab whose page asked for it. */
   createTab(sessionId: string, url?: string, opener?: WebTab): string {
     const session = this.getSession(sessionId);
+    if (url !== undefined && !isWebPageAddress(url, { blank: true })) assertWebPageAddress(url);
     const agentDriven = currentCaller() !== null || opener?.agentDriven === true;
 
     // WebView2: each tab gets its own helper process
@@ -968,6 +964,20 @@ export class WebSessionManager implements EndsSessions {
     return session.url;
   }
 
+  /**
+   * The address of the frame typed text goes into: the top page's URL when it has focus, else the
+   * focused frame's origin; null when nothing has focus. WebView2 types into the top document only.
+   */
+  getFocusedFrameUrl(sessionId: string): string | null {
+    const wv2 = this.wv2Sessions.get(sessionId);
+    if (wv2) return wv2.currentUrl;
+    const contents = this.getSession(sessionId).getActiveTab()?.view?.webContents;
+    if (!contents || contents.isDestroyed()) return null;
+    const frame = contents.focusedFrame;
+    if (!frame || frame.detached) return null;
+    return frame.parent === null ? frame.url : frame.origin;
+  }
+
   /** Get the current title of the active tab. */
   getTitle(sessionId: string): string | null {
     // WebView2: title tracked via title events
@@ -1045,14 +1055,14 @@ export class WebSessionManager implements EndsSessions {
     return autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, mayFill);
   }
 
-  /** Fill one Chromium tab (the one whose page loaded), whether or not it is the active tab. */
+  /** Fill one Chromium tab on page load (the one whose page loaded), whether or not it is the active tab. */
   async autofillTab(
     sessionId: string, tabId: string, username: string | null, password: string | null,
-    config: AutofillConfig, site: string | null,
+    config: AutofillConfig, rule: AutoFillRule,
   ): Promise<autofill.AutofillResult> {
     const tab = this.getSession(sessionId).getTab(tabId);
     if (!tab) return { success: false, phase: 'error', fieldsFilled: [], error: `Tab not found: ${tabId}` };
-    const mayFill = () => mayFillLogin({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }, site);
+    const mayFill = () => mayAutoFillLogin({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }, rule);
     return autofill.executeAutofill(undefined, tab, sessionId, username, password, config, mayFill);
   }
 
@@ -1247,6 +1257,7 @@ export class WebSessionManager implements EndsSessions {
 
     wv2.on('new-window', (url: string) => {
       // Open link-clicks that request a new window as a new tab in this session
+      if (!isWebPageAddress(url, { blank: true })) return;
       const newTabId = this.createTab(sessionId, url, tab);
       const session = this.sessions.get(sessionId);
       if (session) {
@@ -1356,10 +1367,18 @@ export class WebSessionManager implements EndsSessions {
       this.pageClosedItself(session, tab);
     });
 
+    // ── Pages stay on the web ──
+    view.webContents.on('will-frame-navigate', (event) => {
+      if (!mayFrameNavigate(event.url)) event.preventDefault();
+    });
+    view.webContents.on('will-redirect', (event) => {
+      if (!mayFrameNavigate(event.url)) event.preventDefault();
+    });
+
     // ── Certificate errors ──
     view.webContents.on('certificate-error', (event, url, error, certificate, callback) => {
       event.preventDefault();
-      if (session.ignoreCertErrors || tab.certAccepted) {
+      if (session.ignoreCertErrors || acceptedCertificate(tab.certExceptions, url, certificate.fingerprint)) {
         callback(true);
         return;
       }
@@ -1368,6 +1387,7 @@ export class WebSessionManager implements EndsSessions {
         return;
       }
       tab.certErrorNotified = true;
+      tab.certShown = certExceptionFor(url, certificate.fingerprint);
 
       console.warn(`[web] cert error for session ${sessionId}: ${error} (${url})`);
       callback(false);
@@ -1456,7 +1476,7 @@ export class WebSessionManager implements EndsSessions {
 
     // ── Handle window.open / target="_blank" → new sub-tab ──
     view.webContents.setWindowOpenHandler(({ url, disposition }) => {
-      if (['foreground-tab', 'background-tab', 'new-window'].includes(disposition)) {
+      if (['foreground-tab', 'background-tab', 'new-window'].includes(disposition) && isWebPageAddress(url, { blank: true })) {
         const newTabId = this.createTab(sessionId, url, tab);
         this.send('web:tab-created', {
           sessionId,
@@ -1576,8 +1596,8 @@ export class WebSessionManager implements EndsSessions {
 
       if (state === 'completed' && dl?.action === 'open') {
         // Open action: open with default app, then notify frontend
-        shell.openPath(tempPath).then((errMsg) => {
-          if (errMsg) console.error(`[WebMgr] Failed to open file: ${errMsg}`);
+        openDownloadedFile(tempPath, shell).catch((err: unknown) => {
+          console.error(`[WebMgr] Failed to open file: ${err instanceof Error ? err.message : String(err)}`);
         });
         this.send('web:download-done', {
           downloadId, state: 'completed', savePath: tempPath, action: 'open',
@@ -1640,8 +1660,8 @@ export class WebSessionManager implements EndsSessions {
     // If the file already completed (small file), open it immediately
     if (pending.completedPath) {
       this.pendingDownloads.delete(downloadId);
-      shell.openPath(pending.completedPath).then((errMsg) => {
-        if (errMsg) console.error(`[WebMgr] Failed to open file: ${errMsg}`);
+      openDownloadedFile(pending.completedPath, shell).catch((err: unknown) => {
+        console.error(`[WebMgr] Failed to open file: ${err instanceof Error ? err.message : String(err)}`);
       });
       this.send('web:download-done', {
         downloadId, state: 'completed', savePath: pending.completedPath, action: 'open',

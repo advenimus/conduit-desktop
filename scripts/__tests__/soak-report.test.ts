@@ -39,6 +39,11 @@ describe('soak report', () => {
     expect(sum.flags).toEqual([]);
   });
 
+  it('flags a run in which no task ran', () => {
+    const sum = run(hour.map((t) => sample(t, 300, 150)), { results: [] });
+    expect(sum.flags).toContain('no task ran, so nothing was checked');
+  });
+
   it('flags total memory that keeps growing after warm-up', () => {
     const sum = run(hour.map((t) => sample(t, 300 + t / 60, 150 + t / 60)));
     expect(sum.total.perHour).toBeCloseTo(120, 0);

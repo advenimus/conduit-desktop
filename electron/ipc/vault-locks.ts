@@ -33,8 +33,9 @@ export async function lockTeamVault(state: TeamLockState, vaultId: string): Prom
   return true;
 }
 
-/** Closes every open team vault, each with its sessions. True when any was open. */
+/** Closes every open team vault, each with its sessions, and stops every team vault still opening. True when any was open. */
 export async function lockTeamVaults(state: TeamLockState): Promise<boolean> {
+  state.teamVaultManager.cancelOpening();
   let locked = false;
   for (const id of state.teamVaultManager.openVaultIds()) locked = (await lockTeamVault(state, id)) || locked;
   return locked;
@@ -76,6 +77,7 @@ export interface AwayLockResult {
 
 async function lockEach(state: LockAllState, plan: AwayLockPlan, cause: LockCause): Promise<boolean> {
   // A vault still opening is not trusted yet: it stops, as the lock of every vault would stop it.
+  state.teamVaultManager.cancelOpening();
   const opening = state.appSync.isOpening();
   if (opening) await state.appSync.cancelOpening();
   let locked = opening;

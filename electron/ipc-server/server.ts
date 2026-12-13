@@ -50,6 +50,8 @@ import { currentChat, runAsCaller } from '../services/request-caller.js';
 import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
+import { lineMax, TOO_LARGE } from './line-limits.js';
+import { webUrlRefusal } from './web-urls.js';
 import { guardSecrets } from './secret-guard.js';
 import { logRequest } from './action-logging.js';
 import { actionLoggingFor } from './action-logging-state.js';
@@ -66,18 +68,17 @@ import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/cr
 import { handleVncRequest, VNC_REQUEST_TYPES } from './handlers/vnc.js';
 import { handleScheduledRequest, previewScheduledRequest, scheduledDeps, scheduleInQuestion, SCHEDULED_REQUEST_TYPES, withSchedule } from './handlers/scheduled.js';
 import { openEntrySession } from './handlers/open-entry.js';
+import { agentIdentityCheck, type TrustAsker } from './server-trust-question.js';
 import { namesVault } from './session-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
 import { chatReaches } from '../services/chats/chat-reach.js';
 import { chatVaultActs } from '../services/chats/chat-vault-acts.js';
 import { agentDisplayName } from './agent-names.js';
 import type { ConduitVault } from '../services/vault/vault.js';
-import { pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
+import { entryNameIn, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
 import { runWithAgentClaims } from './agent-sessions.js';
 import { anotherChatRefusal } from './chat-sessions.js';
-
-// ---------- IPC Protocol Types ----------
 
 function terminalErrorResponse(e: unknown): IpcResponse {
   if (e instanceof TerminalError) return errorResponse(e.code, e.message);
@@ -86,8 +87,6 @@ function terminalErrorResponse(e: unknown): IpcResponse {
 
 // Re-export getSocketPath for consumers that imported from this module
 export { getSocketPath };
-
-// ---------- Helpers ----------
 
 // ---------- Request handler ----------
 
@@ -106,14 +105,6 @@ function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
 
 function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
   return openedByAgent(state.mcpConnections.get(sessionId)?.origin.openedBy, agent);
-}
-
-function entryName(reached: Reached, entryId: string): string | null {
-  try {
-    return reached.unlocked()?.getEntryMeta(entryId).name || null;
-  } catch {
-    return null;
-  }
 }
 
 type Reached = RequestVault<ConduitVault>;
@@ -145,7 +136,7 @@ function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, rea
     describe: (request, toolClass) => withSchedule(
       describeRequest(request, toolClass, {
         sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
-        entryName: (id) => entryName(reached, id),
+        entryName: (id) => entryNameIn(reached, id),
       }),
       scheduleInQuestion(request, scheduledDeps(state, chatReaches.of(currentChat()?.id))),
     ),
@@ -217,7 +208,7 @@ async function answerRequest(
     chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
     // An agent acting in a trusted vault keeps its trust from ending for lack of use.
     noteAgentUse(reached.reached().map((v) => v.label.id));
-    return dispatchRequest(r, state, agent, reached);
+    return dispatchRequest(r, state, agent, reached, gate);
   };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.
   const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
@@ -238,11 +229,12 @@ async function dispatchRequest(
   state: AppState,
   agent: AgentIdentity | null,
   reached: Reached,
+  asker: TrustAsker,
 ): Promise<IpcResponse> {
   if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
   if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
   if (DOCUMENT_REQUEST_TYPES.has(request.type)) return handleDocumentRequest(request, state, agent, reached);
-  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
+  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached, asker.connection?.stopped);
   if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
   if (MEMORY_REQUEST_TYPES.has(request.type)) {
     const chat = currentChat();
@@ -386,12 +378,14 @@ async function dispatchRequest(
               auth = resolveSshAuthSystem();
             }
 
+            const name = `SSH ${host}`;
             const result = await openSshSession(state, {
               host,
               port: port ?? 22,
               auth,
-              name: `SSH ${host}`,
+              name,
               origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
+              checkIdentity: agentIdentityCheck(state, reached, asker, { tool: 'connection_open', target: name }),
             });
             return successResponse(result);
           } catch (e) {
@@ -429,10 +423,16 @@ async function dispatchRequest(
               width: 1920,
               height: 1080,
               enableNla: true,
-              skipCertVerification: true,
+              skipCertVerification: false,
             };
 
-            const result = await openRdpSession(state, { config, name: `RDP ${host}`, origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) } });
+            const name = `RDP ${host}`;
+            const result = await openRdpSession(state, {
+              config,
+              name,
+              origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
+              checkIdentity: agentIdentityCheck(state, reached, asker, { tool: 'connection_open', target: name }),
+            });
             return successResponse(result);
           } catch (e) {
             return errorResponse('RDP_ERROR', String(e));
@@ -482,7 +482,7 @@ async function dispatchRequest(
       }
 
       case 'ConnectionOpenEntry':
-        return openEntrySession(request.payload ?? {}, state, agent, reached);
+        return openEntrySession(request.payload ?? {}, state, agent, reached, asker);
 
       case 'ConnectionClose': {
         const { id } = request.payload as { id: string };
@@ -498,6 +498,8 @@ async function dispatchRequest(
 
       case 'WebSessionCreate': {
         const { url, user_agent } = request.payload as { url: string; user_agent: string | null };
+        const refusedUrl = webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
           // No tab shows it, so it opens in the hidden session host at a default size. The WebView2
           // helper draws inside the main window, so a page opened with no window always uses Chromium.
@@ -527,6 +529,8 @@ async function dispatchRequest(
           url: string;
           wait_until?: 'load' | 'domcontentloaded' | 'networkidle';
         };
+        const refusedUrl = webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
           await state.webManager.navigate(session_id, url, wait_until ?? 'load');
           return successResponse({ success: true });
@@ -725,8 +729,10 @@ async function dispatchRequest(
 
       case 'WebSessionCreateTab': {
         const { session_id, url } = request.payload as { session_id: string; url?: string };
+        const refusedUrl = url === undefined || url === null || url === '' ? null : webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
-          const tabId = state.webManager.createTab(session_id, url);
+          const tabId = state.webManager.createTab(session_id, url || undefined);
           return successResponse({ tab_id: tabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
@@ -1165,12 +1171,22 @@ function handleClient(socket: net.Socket, state: AppState, linkKey: string): voi
   // Decode as a stream so multi-byte characters split across chunks stay intact.
   socket.setEncoding('utf8');
 
+  let lines = 0;
+  const refuseTooLarge = () => {
+    handled = true;
+    data = '';
+    socket.end(JSON.stringify(TOO_LARGE) + '\n');
+  };
+
   socket.on('data', (chunk) => {
+    if (handled) return;
     data += chunk.toString();
     let newlineIdx: number;
     while (!handled && (newlineIdx = data.indexOf('\n')) !== -1) {
+      if (newlineIdx > lineMax(lines)) return refuseTooLarge();
       const line = data.slice(0, newlineIdx);
       data = data.slice(newlineIdx + 1);
+      lines += 1;
       const next = step(line);
       if (next.kind === 'answer') {
         socket.write(next.line);
@@ -1183,6 +1199,7 @@ function handleClient(socket: net.Socket, state: AppState, linkKey: string): voi
       }
       runRequest(socket, state, next.request as { type: string; payload?: Record<string, unknown> }, closed.signal);
     }
+    if (!handled && data.length > lineMax(lines)) refuseTooLarge();
   });
 
   socket.on('error', (err) => {

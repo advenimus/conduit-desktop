@@ -63,32 +63,37 @@ export function registerTerminalHandlers(): void {
       }
 
       const launch = await terminalChatLaunch({ findInstall: (program) => findInstall(program), tokens: agentSessionTokens }, engineType);
-      const settings = readSettings();
-      const { cwd, usedManagedAgentDir } = resolveAgentWorkingDir({
-        engineType,
-        explicitCwd,
-        defaultWorkingDirectory: settings.default_working_directory,
-        dataDir: getDataDir(),
-      });
-
-      if (usedManagedAgentDir) {
-        writeProjectMcpFiles(
-          cwd,
+      try {
+        const settings = readSettings();
+        const { cwd, usedManagedAgentDir } = resolveAgentWorkingDir({
           engineType,
-          conduitMcpLaunch(getAgentHelperPath()),
-          getSocketPath(),
-          getEnvConfig().environment,
-        );
-      }
+          explicitCwd,
+          defaultWorkingDirectory: settings.default_working_directory,
+          dataDir: getDataDir(),
+        });
 
-      const sessionId = state.terminalManager.createAgentTerminal({
-        command: launch.command,
-        args: launch.args,
-        cwd,
-        env: launch.env,
-        onExit: launch.release,
-      });
-      return sessionId;
+        if (usedManagedAgentDir) {
+          writeProjectMcpFiles(
+            cwd,
+            engineType,
+            conduitMcpLaunch(getAgentHelperPath()),
+            getSocketPath(),
+            getEnvConfig().environment,
+          );
+        }
+
+        return state.terminalManager.createAgentTerminal({
+          command: launch.command,
+          args: launch.args,
+          cwd,
+          env: launch.env,
+          onExit: launch.release,
+        });
+      } catch (err) {
+        // The program never started, so its exit will not end the token.
+        launch.release();
+        throw err;
+      }
     },
   );
 
@@ -129,7 +134,7 @@ export function registerTerminalHandlers(): void {
         }, args.sshAuthMethod ?? null)
         : resolveSshAuthSystem();
 
-      const sessionId = await state.terminalManager.createSshSession({ host, port, auth });
+      const sessionId = await state.terminalManager.createSshSession({ host, port, auth, checkIdentity: state.hostTrust.forUser(opening.entryName) });
 
       registerManualSession(state, opening, {
         sessionId,

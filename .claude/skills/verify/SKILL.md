@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 193 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 194 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -71,8 +71,8 @@ not fail the run (unless `--strict`).
 
 **pairing** (phones paired to a host, through the real relay service; `npm run verify:pairing`, about a minute)
 - `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through the relay with one user's session, and never to another user.
-- `relay-needs-a-session`: the relay refuses no session, a malformed, forged or signed-out one (401), a plan without pairing (403), and a removed, foreign or wrong-host link (404).
-- `relay-rechecks-an-expired-session`: a link whose session expired without a fresh one closes with 4401, a refreshed one stays, and signing out everywhere closes that user's open link at the next re-check.
+- `relay-needs-a-relay-token`: the relay refuses no token, a malformed or forged one, or the account's own JWT (401), a plan without pairing (403), a removed or wrong-host link (404), and another link's token (401); a signed-out session mints no token.
+- `relay-needs-fresh-tokens`: a link that sends no fresh relay token in time closes with 4401, a refreshed one stays, a fresh token after a removal closes the link with 4404, and a signed-out user's link closes within one hold.
 - Runs too: the app pairs the stand-in phone with a QR code and the same short code on both sides, an expired code pairs nothing, a frame sent again is refused, a paired phone holds no device slot, and a second computer can start pairing seconds after the first.
 - Pending: the host link's reconnect in the app, removing remotes, the remote chat link, approving and rewinding from the remote, host states, push, the paid gate, scheduled chats from the remote.
 
@@ -151,7 +151,7 @@ not fail the run (unless `--strict`).
 | Need | What the harness does |
 |---|---|
 | macOS or Linux, Node 20+ | Preflight fails fast with a clear message otherwise. |
-| Docker running | Preflight runs `docker info`; if it fails, start Docker Desktop and rerun. |
+| Docker running | Preflight runs `docker info`; if it fails, start OrbStack and rerun. |
 | Local Appwrite at localhost:8085 (project `conduit-dev`) | Made once with `npm run appwrite:setup` (`docs/LOCAL_APPWRITE.md`); the harness reads `conduit-dev.env` in the stack folder and refuses any endpoint that is not localhost. If the stack is down it runs `docker compose up -d` in the stack folder and waits up to 3 minutes. |
 | Current server code | When anything under `appwrite/` changed since the last deploy (stamp file `.deployed-conduit-dev` in the stack folder), it redeploys the schema, the seed rows (tiers, `app_config`) and the `api` function. There is no SQL, no dump and no schema check. |
 | Electron, playwright-core, MCP SDK | Preflight finds them or says what to install. |
@@ -182,7 +182,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-About 38 minutes for all 193 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
+About 38 minutes for all 194 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
 waits: the 30 s missing-file debounce, the idle lock's 30 s check, the 30 s heartbeat and 60 s
@@ -255,8 +255,8 @@ on macOS): `find /tmp/ -maxdepth 1 -name 'cv-*'` prints nothing and
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Docker is not running` at preflight | Docker Desktop is off | Start Docker Desktop, wait until `docker info` answers, rerun. |
-| appwrite phase fails, or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`. Run `npm run appwrite:stop` and rerun; the harness starts it again. Give Docker Desktop at least 4 GB of memory. |
+| `Docker is not running` at preflight | OrbStack is off | Start OrbStack, wait until `docker info` answers, rerun. |
+| appwrite phase fails, or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`. Run `npm run appwrite:stop` and rerun; the harness starts it again. Give OrbStack at least 4 GB of memory. |
 | `appwrite deploy` fails in the appwrite phase | Build or schema error in `appwrite/` | Run `npm run test:server`, then `npm run appwrite:deploy` to see the error; fix the code, not the check. The function's deployment and execution logs are in the console (http://localhost:8085). |
 | `No user_profiles row ... is the api function deployed with its users.*.create event?` | The function is not deployed or failed | `npm run appwrite:deploy`, then check the function's executions in the console. |
 | Port 8085 busy | Another Appwrite stack is running | `lsof -nP -iTCP:8085 -sTCP:LISTEN`. Ask the user before stopping another stack. Vite ports are picked automatically. |

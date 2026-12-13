@@ -38,7 +38,7 @@ export function codexToolApproval(approvals: CodexChatApprovals): NonNullable<Co
 /**
  * Codex chats on the user's own Codex, in Conduit's own folder, each with Conduit's MCP server. With
  * `approvals`, a chat's tool calls go through its approval mode and questions like a Claude chat's,
- * and its session token is the chat's in the main process; without, they are said no to.
+ * and its session token is the chat's in the main process; without, the main process refuses them.
  */
 export function appCodexChats(mcpServer: Pick<McpServerPath, 'get'>, approvals?: CodexChatApprovals): CodexChats {
   return new CodexChats({

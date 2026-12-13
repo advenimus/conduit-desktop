@@ -9,6 +9,7 @@ import AuditLogViewer from "./AuditLogViewer";
 import { ChevronDownIcon, ChevronRightIcon, CrownIcon, FolderIcon, UserIcon } from "../../lib/icons";
 import { Badge, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, Select, Spinner, type NavItem } from "../ui";
 import { errorText } from "../../lib/errorText";
+import { keyBlocker, useIdentityKeys, type IdentityKeyStatus } from "./identityKeys";
 
 // ---------- Types ----------
 
@@ -83,6 +84,24 @@ function rolesAtOrBelow(ceiling: VaultRole): VaultRole[] {
 
 // ---------- Members Tab ----------
 
+function SafetyNumberLine({ status, name, onTrust }: { status: IdentityKeyStatus | undefined; name: string; onTrust?: () => void }) {
+  if (!status) return null;
+  if (status.state === "none") return <p className="text-badge text-ink-faint">No team access yet</p>;
+  if (status.state === "several") return <p className="text-badge text-warning">{keyBlocker(status, name)}</p>;
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-badge text-ink-faint">
+      <span>Safety number</span>
+      <span className="select-all font-mono text-ink-muted" data-testid="safety-number">{status.fingerprint}</span>
+      {status.state === "changed" && <Badge tone="warning">Key changed</Badge>}
+      {status.state === "changed" && onTrust && status.fingerprint && (
+        <Button size="sm" variant="link" onClick={onTrust}>
+          Trust new key
+        </Button>
+      )}
+    </p>
+  );
+}
+
 function MembersTab({
   teamVaultId,
   vaultMembers,
@@ -103,30 +122,68 @@ function MembersTab({
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [showRotateConfirm, setShowRotateConfirm] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [trusting, setTrusting] = useState<{ userId: string; name: string; fingerprint: string } | null>(null);
+  const { team } = useTeamStore();
 
   useEffect(() => {
     loadMembers();
   }, []);
 
-  const handleAddMember = async () => {
-    if (!teamVaultId || !selectedUserId) return;
-    setActionLoading("add");
+  const keyUserIds = useMemo(
+    () => [...new Set([...vaultMembers.map((m) => m.user_id), ...teamMembers.map((m) => m.user_id)])].sort(),
+    [vaultMembers, teamMembers],
+  );
+  const { statuses, waiting, reload: reloadKeys } = useIdentityKeys(keyUserIds, teamVaultId, isTeamAdmin);
+
+  const addMember = async (userId: string, role: VaultRole, loadingKey: string) => {
+    if (!teamVaultId) return false;
+    setActionLoading(loadingKey);
     setError(null);
     try {
       await invoke("team_vault_add_member", {
         teamVaultId,
-        userId: selectedUserId,
-        role: selectedRole,
+        userId,
+        role,
+        fingerprint: statuses.get(userId)?.fingerprint ?? undefined,
       });
-      setAddingMember(false);
-      setSelectedUserId("");
-      setSelectedRole("editor");
       await loadVaultMembers();
+      await reloadKeys();
+      return true;
     } catch (err) {
       setError(errorText(err, "Failed to add member"));
+      return false;
     } finally {
       setActionLoading(null);
     }
+  };
+
+  const handleAddMember = async () => {
+    if (!selectedUserId) return;
+    if (await addMember(selectedUserId, selectedRole, "add")) {
+      setAddingMember(false);
+      setSelectedUserId("");
+      setSelectedRole("editor");
+    }
+  };
+
+  const handleTrustKey = async () => {
+    if (!trusting) return;
+    setActionLoading(`trust:${trusting.userId}`);
+    setError(null);
+    try {
+      await invoke("team_identity_trust_key", { teamId: team?.id, userId: trusting.userId, fingerprint: trusting.fingerprint });
+      setTrusting(null);
+      await reloadKeys();
+    } catch (err) {
+      setError(errorText(err, "Couldn't trust the new key"));
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const askTrust = (userId: string, name: string) => {
+    const fingerprint = statuses.get(userId)?.fingerprint;
+    if (fingerprint) setTrusting({ userId, name, fingerprint });
   };
 
   const handleRemoveMember = async (userId: string) => {
@@ -176,12 +233,33 @@ function MembersTab({
   const availableMembers = teamMembers.filter(
     (m) => !vaultMemberIds.has(m.user_id)
   );
+  const selectedMember = availableMembers.find((m) => m.user_id === selectedUserId);
+  const selectedName = selectedMember?.user_display_name ?? selectedMember?.user_email ?? "This teammate";
+  const selectedStatus = selectedUserId ? statuses.get(selectedUserId) : undefined;
+  const selectedBlocker = keyBlocker(selectedStatus, selectedName);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {error && (
         <Callout tone="danger" className="mx-4 mt-3">
           {error}
+        </Callout>
+      )}
+
+      {trusting && (
+        <Callout tone="warning" title={`Trust ${trusting.name}'s new key?`} className="mx-4 mt-3">
+          <p>
+            Ask {trusting.name} to read their safety number from Settings &gt; Team. Trust it only if it is{" "}
+            <span className="select-all font-mono">{trusting.fingerprint}</span>.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" variant="primary" onClick={handleTrustKey} loading={actionLoading === `trust:${trusting.userId}`}>
+              It matches, trust it
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setTrusting(null)}>
+              Cancel
+            </Button>
+          </div>
         </Callout>
       )}
 
@@ -213,6 +291,11 @@ function MembersTab({
                     {member.user_email && member.user_display_name && (
                       <p className="truncate text-badge text-ink-faint">{member.user_email}</p>
                     )}
+                    <SafetyNumberLine
+                      status={statuses.get(member.user_id)}
+                      name={member.user_display_name ?? member.user_email ?? "This member"}
+                      onTrust={isTeamAdmin && !isSelf ? () => askTrust(member.user_id, member.user_display_name ?? member.user_email ?? "This member") : undefined}
+                    />
                   </div>
 
                   {isRemoving ? (
@@ -257,39 +340,88 @@ function MembersTab({
         )}
       </div>
 
+      {isTeamAdmin && waiting.length > 0 && (
+        <div className="border-t border-divider px-4 py-3" data-testid="waiting-admins">
+          <p className="text-label font-semibold text-ink">Team admins not in this vault</p>
+          <p className="mb-2 text-badge text-ink-faint">
+            Ask each one to read their safety number from Settings &gt; Team. Add them only if it matches the number here.
+          </p>
+          <div className="divide-y divide-divider">
+            {waiting.map((admin) => {
+              const status = statuses.get(admin.user_id);
+              const blocker = keyBlocker(status, admin.name);
+              return (
+                <div key={admin.user_id} className="flex items-center gap-3 py-2">
+                  <CrownIcon size={16} className="shrink-0 text-warning" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body text-ink">{admin.name}</p>
+                    <SafetyNumberLine status={status} name={admin.name} onTrust={() => askTrust(admin.user_id, admin.name)} />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={blocker !== null || !status?.fingerprint}
+                    loading={actionLoading === `admin:${admin.user_id}`}
+                    onClick={() => void addMember(admin.user_id, "admin", `admin:${admin.user_id}`)}
+                  >
+                    Add as admin
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {isTeamAdmin && (
         <div className="border-t border-divider px-4 py-3">
           {addingMember ? (
-            <div className="flex items-center gap-2">
-              <Select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} wrapperClassName="flex-1">
-                <option value="">Select team member...</option>
-                {availableMembers.map((m) => (
-                  <option key={m.user_id} value={m.user_id}>
-                    {m.user_display_name ?? m.user_email ?? m.user_id}
-                  </option>
-                ))}
-              </Select>
-              <div className="w-24 shrink-0">
-                <Select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value as VaultRole)}>
-                  {ROLE_OPTIONS.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <Select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} wrapperClassName="flex-1">
+                  <option value="">Select team member...</option>
+                  {availableMembers.map((m) => (
+                    <option key={m.user_id} value={m.user_id}>
+                      {m.user_display_name ?? m.user_email ?? m.user_id}
                     </option>
                   ))}
                 </Select>
+                <div className="w-24 shrink-0">
+                  <Select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value as VaultRole)}>
+                    {ROLE_OPTIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <Button
+                  variant="primary"
+                  onClick={handleAddMember}
+                  disabled={!selectedUserId || selectedBlocker !== null || !selectedStatus?.fingerprint}
+                  loading={actionLoading === "add"}
+                >
+                  Add
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setAddingMember(false);
+                    setSelectedUserId("");
+                  }}
+                >
+                  Cancel
+                </Button>
               </div>
-              <Button variant="primary" onClick={handleAddMember} disabled={!selectedUserId} loading={actionLoading === "add"}>
-                Add
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setAddingMember(false);
-                  setSelectedUserId("");
-                }}
-              >
-                Cancel
-              </Button>
+              {selectedUserId && (
+                <div className="text-badge text-ink-faint" data-testid="add-member-key">
+                  <SafetyNumberLine status={selectedStatus} name={selectedName} onTrust={() => askTrust(selectedUserId, selectedName)} />
+                  {selectedBlocker === null && selectedStatus?.fingerprint && (
+                    <p>Ask {selectedName} to read their safety number from Settings &gt; Team. Add them only if it matches.</p>
+                  )}
+                  {selectedStatus?.state === "changed" && <p className="text-warning">{selectedBlocker}</p>}
+                </div>
+              )}
             </div>
           ) : (
             <Button variant="link" icon="plus" onClick={() => setAddingMember(true)}>

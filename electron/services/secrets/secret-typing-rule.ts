@@ -1,7 +1,8 @@
 /**
  * Where a stored secret may be typed without asking the user (docs/KNOWLEDGE_BASE.md 2.2): only into
- * a session of the asset it belongs to, and for a web asset only while the page is on the site saved
- * on the entry. Anywhere else counts as revealing it and is an always-ask action.
+ * a session of the asset it belongs to, while that asset's destination pin on this device matches
+ * (destination-pin.ts), and for a web asset only while the page is on the site saved on the entry.
+ * Anywhere else counts as revealing it and is an always-ask action.
  */
 
 import type { SessionVault } from '../session-record.js';
@@ -14,6 +15,8 @@ export interface SecretOwnership {
   readonly vault: SessionVault | null;
   /** For an embedded secret, the entry whose notes hold it. */
   readonly ownerId: string | null;
+  /** The secret's own entry matches its destination pin on this device (so `ownerId` is the one the user accepted). */
+  readonly pinned: boolean;
 }
 
 /** The asset a session was opened from, read from the vault the session was opened from. */
@@ -25,6 +28,8 @@ export interface AssetFacts {
   readonly credentialId: string | null;
   /** The address saved on the entry; for a web asset, the site its secrets may be typed into. */
   readonly site: string | null;
+  /** The asset's address, type and credential match its destination pin on this device. */
+  readonly pinned: boolean;
 }
 
 export type Destination =
@@ -36,7 +41,10 @@ export type Destination =
       readonly kind: 'session';
       /** null for a local shell, a server typed in by hand, or an asset whose vault is not open. */
       readonly asset: AssetFacts | null;
-      /** For a web session, the address of the page in view; null for every other session. */
+      /**
+       * For a web session, the address of the document the text goes into (the focused frame for
+       * typing, the top page for filling a field); null for every other session, or when it is not known.
+       */
       readonly page: string | null;
       readonly web: boolean;
     };
@@ -72,11 +80,16 @@ export function pageMatchesSite(page: string | null, site: string | null): boole
   return s.protocol === 'http:' || p.protocol === 'https:';
 }
 
+/** Both ends of the match are the ones the user accepted on this device. */
+function pinned(secret: SecretOwnership, asset: AssetFacts): boolean {
+  return asset.pinned && (secret.ownerId !== asset.id || secret.pinned);
+}
+
 export function typingVerdict(secret: SecretOwnership, destination: Destination): Verdict {
   if (destination.kind === 'new_connection') return 'ask';
   if (destination.kind !== 'session') return 'refuse';
   const { asset } = destination;
-  if (asset === null || !belongsTo(secret, asset)) return 'ask';
+  if (asset === null || !belongsTo(secret, asset) || !pinned(secret, asset)) return 'ask';
   if (!destination.web) return asset.entryType === 'web' ? 'ask' : 'type';
   if (asset.entryType !== 'web') return 'ask';
   return pageMatchesSite(destination.page, asset.site) ? 'type' : 'ask';

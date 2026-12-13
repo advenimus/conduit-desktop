@@ -8,7 +8,7 @@ vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.so
 vi.mock('../settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
 
 const { handleRequest } = await import('../../ipc-server/server.js');
-const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
+const { conduitChatToken } = await import('../../ipc-server/__tests__/conduit-chat-token.js');
 const { resetSessionClaimsForTest } = await import('../../ipc-server/agent-sessions.js');
 const { signOutOfApp, lockWhenAccountEnds } = await import('../sign-out-lock.js');
 const { registerApprovalHandlers } = await import('../approval.js');
@@ -45,9 +45,9 @@ describe('after the user signs out', () => {
   it('an agent Conduit started cannot list entries', async () => {
     const app = signedInApp();
     await userSignsOut(app);
-    const token = agentSessionTokens.issue();
-    const res = await ask(app, 'EntryList', {}, token);
-    agentSessionTokens.revoke(token);
+    const chat = conduitChatToken();
+    const res = await ask(app, 'EntryList', {}, chat.token);
+    chat.end();
     expect(res.payload).toMatchObject({ code: 'VAULT_LOCKED' });
   });
 

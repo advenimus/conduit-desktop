@@ -1,6 +1,7 @@
 // How a waiting question reads outside the window: in the tray menu and in a desktop notification.
 
 import type { Question } from '../approval-queue.js';
+import { visibleText } from '../visible-text.js';
 
 const SUMMARY_MAX = 80;
 
@@ -9,9 +10,20 @@ function toolWords(tool: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+function oneLine(text: string): string {
+  return visibleText(text.replace(/[\t\n\r ]+/g, ' ').trim());
+}
+
 function cut(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
+  const line = oneLine(text);
   return line.length > SUMMARY_MAX ? `${line.slice(0, SUMMARY_MAX).trimEnd()}…` : line;
+}
+
+/** The question's action doesn't fit the tray's few words, so only part of it shows there. */
+export function summaryShortened(question: Question): boolean {
+  const { detail } = question;
+  if (detail.type !== 'tool_call' || !detail.summary?.trim()) return false;
+  return detail.summary_cut === true || oneLine(detail.summary).length > SUMMARY_MAX;
 }
 
 /** Who asks: the chat by its name, or the agent outside any chat, its own name marked as its claim. */
@@ -34,7 +46,10 @@ export function wantOf(question: Question): string {
   return `${toolWords(detail.tool)}${target}${summary}`;
 }
 
-/** Allow once and Deny can be answered away from the chat; an always-ask question must be read in full first. */
+/**
+ * Allow once and Deny can be answered away from the chat; an always-ask question, or one whose action
+ * shows only in part, must be read in full first.
+ */
 export function quickAnswers(question: Question): boolean {
-  return question.kind === 'normal' && question.choices.includes('once') && question.choices.includes('deny');
+  return question.kind === 'normal' && !summaryShortened(question) && question.choices.includes('once') && question.choices.includes('deny');
 }

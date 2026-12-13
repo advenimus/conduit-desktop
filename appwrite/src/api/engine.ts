@@ -5,7 +5,7 @@ import { checkRow, coerce, defaultFor, rowIdFor, singleKey } from './codec.ts';
 import type { Ctx } from './context.ts';
 import { ApiError, denied } from './errors.ts';
 import { type Filter, type Order, type Row, sortRows, validateFilters, validateOrder } from './filters.ts';
-import { policyFor } from './policies.ts';
+import { type TablePolicy, policyFor } from './policies.ts';
 import { type Projection, parseSelect, project } from './select.ts';
 import { type Effects, hooksFor, insertScopes } from './triggers.ts';
 
@@ -34,6 +34,9 @@ export interface QueryResult {
   data: unknown;
   count: number | null;
 }
+
+/** Rows one request may load for a signed-in caller, after the scope narrowed the read. */
+export const MAX_SCANNED_ROWS = 50_000;
 
 /** Tables the apps may name in a query. The guard and file tables stay internal. */
 const CLIENT_TABLES = new Set(TABLES.map((t) => t.name).filter((n) => n !== 'cloud_files'));
@@ -121,10 +124,30 @@ export class Engine {
   }
 
   async visible(spec: TableSpec, filters: readonly Filter[], order: readonly Order[] = []): Promise<Row[]> {
-    const rows = await this.uow.list(spec, filters, { order });
+    if (this.ctx.isService) return this.uow.list(spec, filters, { order });
+    const policy = policyFor(spec.name);
+    const check = policy.select;
+    if (!check) return [];
     const out: Row[] = [];
-    for (const r of rows) if (await this.canSee(spec, r)) out.push(r);
+    for (const r of await this.scoped(spec, policy, filters, order)) if (await check(r, this.ctx)) out.push(r);
     return out;
+  }
+
+  /**
+   * The rows a signed-in caller's request may touch: the request's filters plus the table's scope,
+   * read in the database, capped at MAX_SCANNED_ROWS. The row rules still decide each row.
+   */
+  private async scoped(spec: TableSpec, policy: TablePolicy, filters: readonly Filter[], order: readonly Order[]): Promise<Row[]> {
+    const sets = policy.scope ? await policy.scope(this.ctx) : [[]];
+    if (sets.length === 1) return this.uow.list(spec, [...filters, ...sets[0]!], { order, max: MAX_SCANNED_ROWS });
+    const found = new Map<string, Row>();
+    let budget = MAX_SCANNED_ROWS;
+    for (const extra of sets) {
+      const rows = await this.uow.list(spec, [...filters, ...extra], { max: budget });
+      budget -= rows.length;
+      for (const r of rows) found.set(rowIdFor(spec, r), r);
+    }
+    return sortRows(spec, [...found.values()], order);
   }
 
   async shape(rows: Row[], p: Projection): Promise<Row[]> {
@@ -326,12 +349,17 @@ export class Engine {
 
   private async targets(spec: TableSpec, req: QueryRequest, using: 'update' | 'delete'): Promise<Row[]> {
     const filters = normalizeFilters(spec, validateFilters(spec, req.filters));
-    let rows = await this.uow.list(spec, filters);
-    if (!this.ctx.isService) {
-      const check = policyFor(spec.name)[using];
-      const kept: Row[] = [];
-      for (const r of rows) if (check && (await this.canSee(spec, r)) && (await check(r, this.ctx))) kept.push(r);
-      rows = kept;
+    let rows: Row[];
+    if (this.ctx.isService) {
+      rows = await this.uow.list(spec, filters);
+    } else {
+      const policy = policyFor(spec.name);
+      const check = policy[using];
+      if (!check || !policy.select) return [];
+      rows = [];
+      for (const r of await this.scoped(spec, policy, filters, [])) {
+        if ((await policy.select(r, this.ctx)) && (await check(r, this.ctx))) rows.push(r);
+      }
     }
     const order = validateOrder(spec, req.order);
     const sorted = sortRows(spec, rows, order);

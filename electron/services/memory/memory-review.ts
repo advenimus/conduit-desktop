@@ -6,6 +6,7 @@
 import { baselineRevision } from '../knowledge/kb-revisions.js';
 import { readMemoryHistory, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { MemoryError, type MemoryVaultRef } from './memory-reach.js';
+import type { MemoryEntryRef } from './memory-seal.js';
 
 /** A team memory an agent wrote or changed that no person kept since. Personal memories never wait. */
 export function waitsForReview(kind: 'personal' | 'team', meta: MemoryMeta): boolean {
@@ -20,12 +21,12 @@ export interface KeptText {
 }
 
 /** The last kept text of a memory that waits for review; null when it never had one (a new memory). Throws UNREADABLE when no key opens it. */
-export function keptTextOf(ref: Pick<MemoryVaultRef, 'vault'>, config: unknown, meta: MemoryMeta): KeptText | null {
-  const kept = baselineRevision(readMemoryHistory(config), meta.reviewed_at);
+export function keptTextOf(ref: Pick<MemoryVaultRef, 'vault'>, entry: MemoryEntryRef, meta: MemoryMeta): KeptText | null {
+  const kept = baselineRevision(readMemoryHistory(entry.config), meta.reviewed_at);
   if (kept === null) return null;
   let text: string;
   try {
-    text = ref.vault.openText(kept.text);
+    text = ref.vault.openText(kept.text, entry.id);
   } catch {
     throw new MemoryError('UNREADABLE', 'The last kept text of this memory cannot be opened with any key of its vault.');
   }

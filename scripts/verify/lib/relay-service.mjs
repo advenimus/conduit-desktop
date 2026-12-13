@@ -1,6 +1,6 @@
 // The real relay service (relay/) for the pairing suite, as a Node process on this computer that
-// checks sessions against the local Appwrite. Each scenario starts its own, so a scenario can set
-// short timers, and stops it when it ends.
+// checks the relay tokens the local Appwrite signs. Each scenario starts its own, so a scenario can
+// set short timers, and stops it when it ends.
 
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import fs from 'node:fs';
@@ -22,14 +22,13 @@ async function healthy(httpBase) {
 
 /**
  * Starts the relay on a free loopback port, or on `env.RELAY_PORT` to bring a stopped one back at
- * its address. `env` adds relay settings (RELAY_RECHECK_MS and the like, see docs/RELAY.md). Returns { url, http, port, logFile, stop }; `url` is the ws base the
+ * its address. `env` adds relay settings (RELAY_SESSION_MAX_MS and the like, see docs/RELAY.md). Returns { url, http, port, logFile, stop }; `url` is the ws base the
  * link path hangs off (`${url}/link?...`).
  */
-/** The relay's half of the local stack's lookup signing key, so notification lookups can join. */
-function lookupPublicKey(stack) {
-  if (!stack.CONDUIT_LOOKUP_SIGNING_KEY) return {};
-  const key = createPrivateKey({ key: Buffer.from(stack.CONDUIT_LOOKUP_SIGNING_KEY, 'base64'), format: 'der', type: 'pkcs8' });
-  return { RELAY_LOOKUP_PUBLIC_KEY: createPublicKey(key).export({ format: 'jwk' }).x };
+/** The public half of one of the local stack's signing keys, as the relay's setting reads it. */
+function publicHalf(signingKey) {
+  const key = createPrivateKey({ key: Buffer.from(signingKey, 'base64'), format: 'der', type: 'pkcs8' });
+  return createPublicKey(key).export({ format: 'jwk' }).x;
 }
 
 export async function startRelayService(run, env = {}) {
@@ -40,11 +39,10 @@ export async function startRelayService(run, env = {}) {
     cwd: path.join(REPO, 'relay'),
     env: {
       PATH: process.env.PATH,
-      APPWRITE_ENDPOINT: stack.APPWRITE_ENDPOINT,
-      APPWRITE_PROJECT_ID: stack.APPWRITE_PROJECT_ID,
+      RELAY_TOKEN_PUBLIC_KEY: publicHalf(stack.CONDUIT_RELAY_SIGNING_KEY),
       RELAY_HOST: '127.0.0.1',
       RELAY_PORT: String(port),
-      ...lookupPublicKey(stack),
+      ...(stack.CONDUIT_LOOKUP_SIGNING_KEY ? { RELAY_LOOKUP_PUBLIC_KEY: publicHalf(stack.CONDUIT_LOOKUP_SIGNING_KEY) } : {}),
       ...env,
     },
     logFile,

@@ -83,7 +83,7 @@ describe('Undo of a forget', () => {
     const home = makeVault('Personal');
     const ports = portsOf([home]);
     const id = crypto.randomUUID();
-    const config = newMemoryConfig(home.vault, { text: 'Old Wi-Fi: !!hunter22-lab!!', about: 'you', editor: { kind: 'user', device: 'ios' }, at: '2026-12-01T10:00:00.000Z', kept: true });
+    const config = newMemoryConfig(home.vault, id, { text: 'Old Wi-Fi: !!hunter22-lab!!', about: 'you', editor: { kind: 'user', device: 'ios' }, at: '2026-12-01T10:00:00.000Z', kept: true });
     home.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
     const [forgotten] = forgetMemories(ports, { ids: [id] }, claude);
 

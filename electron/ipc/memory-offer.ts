@@ -5,7 +5,7 @@
  */
 
 import { ipcMain } from 'electron';
-import type { MemoryVaultRegistry } from '../services/memory/app-memory.js';
+import { vaultFilePath, type MemoryVaultRegistry } from '../services/memory/app-memory.js';
 import type { HomeVault } from '../services/memory/default-home.js';
 import { chooseMemoryHome } from '../services/memory/memory-home-choice.js';
 import type { HomeOffers, WaitingSave } from '../services/memory/memory-home-offer.js';
@@ -24,9 +24,6 @@ export interface MemoryOfferDeps {
 
 const NOT_OPEN = 'That vault is not open.';
 
-
-const filePathOf = (vault: unknown): string => (vault as { getFilePath(): string }).getFilePath();
-
 export function registerMemoryOfferHandlers(deps: () => MemoryOfferDeps, ipc: IpcRegistrar = ipcMain): void {
   ipc.handle('memory_offer_decline', async (_e, raw) => {
     deps().offers.decline(textArg(raw, 'chatId'), textArg(raw, 'offerId'));
@@ -37,7 +34,7 @@ export function registerMemoryOfferHandlers(deps: () => MemoryOfferDeps, ipc: Ip
     const path = textArg(raw, 'path');
     d.offers.created(chatId, textArg(raw, 'offerId'), {
       home: () => {
-        const made = d.openVaults.list().find((v) => v.kind === 'personal' && filePathOf(v.vault) === path);
+        const made = d.openVaults.list().find((v) => v.kind === 'personal' && vaultFilePath(v.vault) === path);
         if (!made) throw new Error(NOT_OPEN);
         d.chosenHome.set(chooseMemoryHome(d.openVaults, made.id));
       },

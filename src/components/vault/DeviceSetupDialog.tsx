@@ -44,6 +44,7 @@ export default function DeviceSetupDialog({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [pollTimer, setPollTimer] = useState<ReturnType<typeof setInterval> | null>(null);
+  const [requestCode, setRequestCode] = useState<string | null>(null);
   // Tracks mode before error so "Back" returns to the right screen
   const [errorReturnMode, setErrorReturnMode] = useState<SetupMode>("first-time");
 
@@ -125,7 +126,8 @@ export default function DeviceSetupDialog({
     setLoading(true);
     setError(null);
     try {
-      const result = await invoke<{ requestId: string }>("device_auth_request");
+      const result = await invoke<{ requestId: string; code: string }>("device_auth_request");
+      setRequestCode(result.code);
       setMode("waiting");
 
       // Poll for approval
@@ -263,7 +265,7 @@ export default function DeviceSetupDialog({
           <RecoveryOption
             icon={KeyIcon}
             title="Enter Recovery Passphrase"
-            description="Use your 6-word recovery passphrase"
+            description="Use the recovery passphrase you saved"
             onClick={() => setMode("passphrase")}
           />
           <RecoveryOption
@@ -279,13 +281,13 @@ export default function DeviceSetupDialog({
       {mode === "passphrase" && (
         <>
           <p className="text-body text-ink-secondary">
-            Enter the 6-word recovery passphrase you saved when setting up
-            your first device.
+            Enter the recovery passphrase you saved when setting up your
+            first device.
           </p>
           <TextInput
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
-            placeholder="word1 word2 word3 word4 word5 word6"
+            placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
             className="font-mono"
             autoFocus
             onKeyDown={(e) => {
@@ -301,9 +303,14 @@ export default function DeviceSetupDialog({
           <div className="text-center">
             <p className="text-body text-ink">Waiting for approval...</p>
             <p className="mt-1 text-label text-ink-muted">
-              Open Conduit on your existing device and approve the request
+              Open Conduit on your existing device and type this code to approve
             </p>
           </div>
+          {requestCode && (
+            <p className="select-all font-mono text-title font-semibold tracking-widest text-ink" data-testid="device-auth-code">
+              {requestCode}
+            </p>
+          )}
           <Button onClick={handleCancel}>Cancel</Button>
         </div>
       )}

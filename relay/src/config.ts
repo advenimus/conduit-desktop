@@ -1,26 +1,17 @@
 // Everything about where the relay runs comes from the environment: no address is built in.
 
 import type { KeyObject } from 'node:crypto';
-import { lookupKey } from './lookup-credential.ts';
+import { ed25519PublicKey } from './signed-token.ts';
 
 export interface RelayConfig {
   host: string;
   port: number;
   basePath: string;
-  appwriteEndpoint: string;
-  appwriteProject: string;
-  apiFunctionId: string;
-  /** Appwrite calls the relay runs at once; the rest wait in a bounded queue. */
-  appwriteConcurrency: number;
-  appwriteQueue: number;
-  appwriteTimeoutMs: number;
-  /** How long one user's plan and links answer is reused. */
-  accessCacheMs: number;
-  /** Asking afresh about link ids a user's kept answer lacks: a burst per user, then one per interval. */
-  accessMissRefreshMs: number;
-  accessMissBurst: number;
-  recheckMs: number;
-  /** Least time between two refreshes of one link that the relay checks with the backend. */
+  /** Checks the relay tokens hosts and remotes join with. */
+  tokenKey: KeyObject;
+  /** The longest an open link stays on one token: the expiry it is told is never later than this from the token's arrival. */
+  sessionMaxMs: number;
+  /** Least time between two refreshes of one link that the relay checks. */
   refreshIntervalMs: number;
   expiryGraceMs: number;
   pingMs: number;
@@ -44,12 +35,6 @@ export interface RelayConfig {
 
 type Env = Record<string, string | undefined>;
 
-function required(env: Env, key: string): string {
-  const value = env[key]?.trim();
-  if (!value) throw new Error(`${key} is required`);
-  return value;
-}
-
 function int(env: Env, key: string, fallback: number, min: number, max: number): number {
   const raw = env[key]?.trim();
   if (raw === undefined || raw === '') return fallback;
@@ -58,46 +43,38 @@ function int(env: Env, key: string, fallback: number, min: number, max: number):
   return value;
 }
 
-function endpoint(env: Env): string {
-  const raw = required(env, 'APPWRITE_ENDPOINT');
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error('APPWRITE_ENDPOINT must be a URL');
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('APPWRITE_ENDPOINT must be http or https');
-  return raw.replace(/\/+$/, '');
-}
-
 const MINUTE = 60_000;
+const KEY_SHAPE = 'an Ed25519 public key: 32 bytes as base64url';
+
+function tokenSetting(env: Env): KeyObject {
+  const raw = env.RELAY_TOKEN_PUBLIC_KEY?.trim();
+  if (!raw) throw new Error('RELAY_TOKEN_PUBLIC_KEY is required');
+  const key = ed25519PublicKey(raw);
+  if (!key) throw new Error(`RELAY_TOKEN_PUBLIC_KEY must be ${KEY_SHAPE}`);
+  return key;
+}
 
 function lookupSetting(env: Env): KeyObject | null {
   const raw = env.RELAY_LOOKUP_PUBLIC_KEY?.trim();
   if (!raw) return null;
-  const key = lookupKey(raw);
-  if (!key) throw new Error('RELAY_LOOKUP_PUBLIC_KEY must be an Ed25519 public key: 32 bytes as base64url');
+  const key = ed25519PublicKey(raw);
+  if (!key) throw new Error(`RELAY_LOOKUP_PUBLIC_KEY must be ${KEY_SHAPE}`);
   return key;
 }
 
 export function readConfig(env: Env): RelayConfig {
   const basePath = (env.RELAY_BASE_PATH?.trim() || '/v1/relay').replace(/\/+$/, '');
   if (!basePath.startsWith('/')) throw new Error('RELAY_BASE_PATH must start with /');
+  const refreshIntervalMs = int(env, 'RELAY_REFRESH_INTERVAL_MS', 10_000, 0, 10 * MINUTE);
+  const sessionMaxMs = int(env, 'RELAY_SESSION_MAX_MS', 5 * MINUTE, 1_000, 10 * MINUTE);
+  if (sessionMaxMs < 2 * refreshIntervalMs) throw new Error('RELAY_SESSION_MAX_MS must be at least twice RELAY_REFRESH_INTERVAL_MS');
   return {
     host: env.RELAY_HOST?.trim() || '0.0.0.0',
     port: int(env, 'RELAY_PORT', 8080, 0, 65_535),
     basePath,
-    appwriteEndpoint: endpoint(env),
-    appwriteProject: required(env, 'APPWRITE_PROJECT_ID'),
-    apiFunctionId: env.APPWRITE_API_FUNCTION_ID?.trim() || 'api',
-    appwriteConcurrency: int(env, 'RELAY_APPWRITE_CONCURRENCY', 8, 1, 64),
-    appwriteQueue: int(env, 'RELAY_APPWRITE_QUEUE', 512, 0, 100_000),
-    appwriteTimeoutMs: int(env, 'RELAY_APPWRITE_TIMEOUT_MS', 5_000, 100, MINUTE),
-    accessCacheMs: int(env, 'RELAY_ACCESS_CACHE_MS', MINUTE, 0, 60 * MINUTE),
-    accessMissRefreshMs: int(env, 'RELAY_ACCESS_MISS_REFRESH_MS', 5_000, 0, MINUTE),
-    accessMissBurst: int(env, 'RELAY_ACCESS_MISS_BURST', 3, 1, 100),
-    recheckMs: int(env, 'RELAY_RECHECK_MS', 5 * MINUTE, 1_000, 60 * MINUTE),
-    refreshIntervalMs: int(env, 'RELAY_REFRESH_INTERVAL_MS', 10_000, 0, 10 * MINUTE),
+    tokenKey: tokenSetting(env),
+    sessionMaxMs,
+    refreshIntervalMs,
     expiryGraceMs: int(env, 'RELAY_EXPIRY_GRACE_MS', 30_000, 0, 10 * MINUTE),
     pingMs: int(env, 'RELAY_PING_MS', 30_000, 100, 10 * MINUTE),
     maxSockets: int(env, 'RELAY_MAX_SOCKETS', 4_000, 1, 1_000_000),

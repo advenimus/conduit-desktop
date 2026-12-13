@@ -89,6 +89,28 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 - `single: "one"` returns an object or `PGRST116`; `"maybe"` returns an object or null.
 - Rows come back with the original column names and types: UUIDs lowercase, timestamps ISO 8601
   UTC (`2026-10-14T12:00:00.000Z`), JSON columns as JSON values.
+- A signed-in caller's read, update or delete only ever looks at rows it could be shown: its own
+  rows, rows of its teams, or rows of team vaults it has a member row in. One request loads at most
+  50,000 such rows (after the request's own filters); past that it fails with `54000`, and the
+  request needs narrower filters. Tables a user cannot read answer an empty list.
+- The caller's email (invitations, audit rows, locks, feedback) is the account address only once
+  it is verified; an unverified account has none, so it sees no invitations sent to its address.
+- Writes that state who acted take the caller instead of the request: `vault_audit_log.actor_email`,
+  `vault_locks.user_email`, `feedback_submissions.user_email` (empty or null without a verified
+  address) and `vault_password_history.changed_by` (set on insert, never changed after).
+- Team vault links stay inside one vault: an entry's `folder_id`, `parent_entry_id` and
+  `credential_id`, a folder's `parent_id`, a folder grant's `folder_id` and a password history
+  row's `entry_id` name a row of the same `vault_id`, else `23503`.
+- `vault_audit_log` takes from apps only the actions they log themselves (`entry_create`,
+  `entry_update`, `entry_delete`, `entry_view`, `folder_*`, `member_*`, `vault_create`,
+  `vault_access`, `permission_*`, `invitation_accepted`, `invitation_declined`, `vault_trust_*`);
+  `vault_delete`, `invitation_sent` and the `agent_*` switch rows are the server's (`42501`). A row's
+  `team_vault_id`, when set, is a vault of its `team_id`.
+- A `vault_locks` row is written only by a member of the vault, as itself; `expires_at` is cut to
+  at most 5 minutes from the server's clock.
+- `feedback_submissions.log_file_path` and `screenshot_paths` name files under the caller's own
+  `<user id>/` folder of `feedback-logs`, else `42501`.
+- Invitation emails are stored in lower case.
 
 ### RPCs
 
@@ -108,8 +130,9 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `get_team_members_with_email` | `p_team_id` | rows with `user_email`, `user_display_name` |
 | `set_team_agent_trust` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_trust_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_trust_allowed` or `agent_trust_blocked` to `vault_audit_log` |
 | `set_team_agent_memory` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_memory_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_memory_allowed` or `agent_memory_blocked` to `vault_audit_log`; setting the value it has writes nothing |
-| `relay_access` | none | `{ pairing_allowed, links: [{ id, host_id }] }`: the caller's plan gate for pairing and the links the relay may route (active, or pending and not expired). Used by the relay service |
-| `pairing_allowed` | none | `{ allowed }`: whether the caller's plan includes pairing (the rule `relay_access` uses). Asked by the desktop before it serves its paired phones |
+| `scheduled_runs_allowed` | none | `{ allowed }`: whether the caller's plan runs scheduled chats (a team member, or a tier with `scheduled_chats_enabled`; a tier without the key refuses). Asked by the desktop before each run |
+| `relay_token` | `p_id` (the pairing id) | `{ token, expires_at }`: a relay token for one of the caller's own pairings, in any status, signed by the server's relay key and good for five minutes at the relay only. Its claims are `{u, l, scope: "relay", iat, exp, pairing_allowed, links}`, `links` holding `{ id, host_id }` of that pairing while it is live (active, or pending and not expired) and empty once it is not. Hosts and phones send it as `Authorization: Bearer <token>` to join or cut a link and as `{"type":"refresh","token":...}` on an open one; never the account's JWT (`docs/RELAY.md`, Relay tokens). `P0002` when the pairing was never the caller's, `22023` for an id that is not a UUID, `55000` (503) when the server has no relay key |
+| `pairing_allowed` | none | `{ allowed }`: whether the caller's plan includes pairing (the rule relay tokens carry). Asked by the desktop before it serves its paired phones |
 | `pairing_start` | `p_host_id` (UUID), `p_host_name` | `{ id, host_id, expires_at, server_now }`: a pending pairing for the caller on that host, lapsing 5 minutes from the server's clock; ends the host's earlier pending pairing. `42501` without pairing in the plan, `22023` for a bad id or name. See `docs/PAIRING.md` |
 | `pairing_confirm` | `p_id`, `p_remote_name` (or null) | `{ id, status: 'active' }`: the caller's pending pairing becomes active. `P0001` once its code has expired, `P0002` when it is not the caller's pending pairing |
 | `pairing_cancel` | `p_id` | `{ id, status: 'removed' }`: the caller's pending pairing ends. `P0002` when it is not the caller's pending pairing |

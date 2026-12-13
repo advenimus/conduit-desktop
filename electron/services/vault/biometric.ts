@@ -290,7 +290,8 @@ class GatedBiometricService implements BiometricService {
     try {
       const encrypted = fs.readFileSync(filePath);
       return await openSecret(safeStorage, encrypted, (sealed) => fs.writeFileSync(filePath, sealed));
-    } catch {
+    } catch (err) {
+      console.warn('[biometric] the OS secure store could not open a stored password; it is removed', { name: err instanceof Error ? err.name : 'Error' });
       this.removePassword(vaultKey);
       return null;
     }

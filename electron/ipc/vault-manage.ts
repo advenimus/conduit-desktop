@@ -13,9 +13,8 @@ import type { AppState } from '../services/state.js';
 import { readSettings, writeSettings } from './settings.js';
 import { resolveBiometricKeys, restoreBiometricAfterPasswordChange } from './biometric-lineage.js';
 import { wireBackupServices } from './vault-wiring.js';
-import { openPersonalAndFinish, requireMasterPassword } from './vault-unlock.js';
-import { withStartupPathMoved } from './startup-vault-core.js';
-import { withTrustPathMoved } from './vault-trust-rules.js';
+import { openPersonalAndFinish, requireMasterPassword, requireNewMasterPassword } from './vault-unlock.js';
+import { withVaultFileMoved } from './vault-file-moved.js';
 import { endTrustBy } from './vault-trust.js';
 import { resealAfterPasswordChange, savedUnlockAt } from './auto-unlock-lifecycle.js';
 import { lifecycleDeps } from './startup-vault.js';
@@ -26,10 +25,6 @@ const SIDE_FILE_SUFFIXES = ['-wal', '-shm'] as const;
 
 function record(args: unknown): Readonly<Record<string, unknown>> {
   return typeof args === 'object' && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
-}
-
-function errName(err: unknown): string {
-  return err instanceof Error ? err.name : 'Error';
 }
 
 /** Strip the .conduit suffix and path separators, and trim. */
@@ -50,13 +45,7 @@ function requirePersonalUnlocked(state: AppState, args: unknown, what: 'rename' 
 }
 
 function recordRenameInSettings(oldPath: string, newPath: string): void {
-  const settings = readSettings();
-  writeSettings(withStartupPathMoved({
-    ...settings,
-    last_vault_path: newPath,
-    recent_vaults: settings.recent_vaults.map((p) => (p === oldPath ? newPath : p)),
-    trusted_vaults: withTrustPathMoved(settings.trusted_vaults, oldPath, newPath),
-  }, oldPath, newPath));
+  writeSettings({ ...withVaultFileMoved(readSettings(), oldPath, newPath), last_vault_path: newPath });
 }
 
 async function renameShared(state: AppState, target: PersonalTarget, fileName: string, masterPassword: string): Promise<string> {
@@ -109,7 +98,7 @@ interface ChangePasswordArgs {
 function parseChangePassword(args: unknown): ChangePasswordArgs {
   return {
     currentPassword: requireMasterPassword(args, 'currentPassword'),
-    newPassword: requireMasterPassword(args, 'newPassword'),
+    newPassword: requireNewMasterPassword(args, 'newPassword'),
     eraseRecentlyDeleted: record(args).eraseRecentlyDeleted === true,
   };
 }

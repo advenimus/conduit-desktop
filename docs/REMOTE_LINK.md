@@ -226,7 +226,7 @@ No arguments. Result:
   "needsYou": [
     {"requestId":"…","kind":"normal","choices":["once","asset_in_chat","deny"],"vault":{"id":"…","name":"Work"},
      "agentName":"Claude","selfDeclared":false,"chat":{"id":"…","name":"Check the backups"},"mode":"ask_for_changes",
-     "detail":{"type":"tool_call","tool":"terminal_execute","tool_class":"act","target":"web-01","summary":"systemctl restart nginx"}}
+     "detail":{"type":"tool_call","tool":"terminal_execute","tool_class":"act","target":"web-01","summary":"systemctl restart nginx","summary_cut":false}}
   ]
 }
 ```
@@ -240,11 +240,16 @@ No arguments. Result:
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal
   names what would be revealed, never its value. The detail is the host's question detail as is: a
-  `tool_call` has `target` and `summary` (shown above); a `reveal` has `secret_kind` (`credential` or
+  `tool_call` has `target`, `summary` and `summary_cut` (shown above); a `reveal` has `secret_kind` (`credential` or
   `secret`), `target_name`, `owner_name` (the asset a secret is kept with, or null) and `purpose`; a
   `type_secret` has `secrets` (each with `target_name`, `owner_name` and `part`) and `destination`
-  (`name`, `kind`, `connection_type`, `address`). Each question also carries `call` and `offer`, which
-  bind an answer to it (Answering a question, below):
+  (`name`, `kind`, `connection_type`, `address`). `summary` is the whole command, text or address,
+  never cut. `summary_cut` is true when it is longer than 300 characters (absent from older hosts:
+  read it as false). A view that shows only part of `summary` (a list row, a notification) says the
+  rest is in the question, and Allow once is offered only where the whole summary can be read. Show
+  C0 control characters other than line break and tab, DEL, and the bidirectional controls U+202A to
+  U+202E and U+2066 to U+2069 as visible escapes (`\x1B`, `\u202E`), as the desktop does. Each
+  question also carries `call` and `offer`, which bind an answer to it (Answering a question, below):
 
 ```json
 {"requestId":"…","kind":"always_ask","choices":["once","deny"],"vault":{"id":"…","name":"Work"},"…":"…",
@@ -594,5 +599,5 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
   shows the picture. A picture can show anything that was on the screen it was taken of, secrets
   included: pictures are not scrubbed.
 - An event type the phone does not know is skipped, not an error: later hosts add types. The memory
-  events (`memories_loaded`, `memory_changed`, `memory_undone`, `docs/MEMORY_CONTRACT.md` section 8)
-  are skipped this way until the phone has memory screens.
+  events (the seven types in `docs/MEMORY_CONTRACT.md` section 8, which lists them) are skipped this
+  way until the phone has memory screens.

@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import { openVaultHere, vaultAt } from './scenario-helpers.mjs';
-import { createTeamVault, ensureIdentityKey } from './team.mjs';
+import { addVaultMember, createTeamVault, ensureIdentityKey } from './team.mjs';
 import { openTeamVaultInUi } from './team-flows.mjs';
 import { chatAgent, chatRecordings, newChat } from './memory-scenarios.mjs';
 
@@ -66,7 +66,7 @@ export async function rawData(ctx) {
   await ensureIdentityKey(e.device);
   const vault = await createTeamVault(a.device, team, `Memory raw ${ctx.run.shortId}`);
   await openTeamVaultInUi(a.device, vault);
-  await ui.invoke(a.device, 'team_vault_add_member', { teamVaultId: vault.id, userId: editor.id, role: 'editor' }, { timeoutMs: 60_000 });
+  await addVaultMember(a.device, vault.id, editor.id, 'editor');
   await ui.invoke(e.device, 'auth_refresh').catch(() => null);
   await openTeamVaultInUi(e.device, vault);
   await ui.invoke(e.device, 'team_trust_allowed_vaults');

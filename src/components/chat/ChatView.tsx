@@ -291,7 +291,7 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
+          <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
@@ -321,6 +321,7 @@ export default function ChatView() {
       )}
       <ChatWaitingBar questions={questions} />
       <ChatComposer
+        draftKey={chatId ?? "new"}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}
         ended={transcript.ended && paused === null}

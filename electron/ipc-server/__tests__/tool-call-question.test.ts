@@ -69,7 +69,7 @@ describe('what a question about a tool call names', () => {
       vault: { id: '/v/Work.conduit', name: 'Work' },
       targetId: 's-1',
       assetId: 'entry:entry-1',
-      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h' },
+      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h', summary_cut: false },
     });
   });
 
@@ -258,7 +258,7 @@ describe('a question in a chat about setting up a scheduled chat', () => {
     let ids = 0;
     const scheduler = new Scheduler({
       store: { load: async () => [], save: async () => {} },
-      host: { start: () => 'run-1', send: async () => {}, isWorking: () => false, firstEvent: async () => {} },
+      host: { start: () => 'run-1', send: async () => {}, close: () => {}, isWorking: () => false, firstEvent: async () => {} },
       now: () => 0,
       newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
       viewer: () => null,

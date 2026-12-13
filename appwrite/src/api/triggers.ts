@@ -33,6 +33,19 @@ const changed = (a: Row, b: Row, cols: readonly string[]) => cols.some((c) => JS
 const isUserRole = (ctx: Ctx) => ctx.caller.role === 'authenticated' || ctx.caller.role === 'anon';
 const VAULT_RANK: Record<string, number> = { admin: 3, editor: 2 };
 
+/** The longest a vault lock may run ahead; the desktop asks for 60 seconds and renews every 30. */
+export const MAX_LOCK_SECONDS = 300;
+
+/**
+ * Audit actions the apps write themselves. The rest (vault_delete, invitation_sent, the team switch
+ * changes) are written only by the server.
+ */
+const CLIENT_AUDIT_ACTIONS: ReadonlySet<unknown> = new Set([
+  'entry_create', 'entry_update', 'entry_delete', 'entry_view', 'folder_create', 'folder_update', 'folder_delete',
+  'member_add', 'member_remove', 'member_role_change', 'vault_create', 'vault_access', 'permission_grant', 'permission_revoke',
+  'invitation_accepted', 'invitation_declined', 'vault_trust_granted', 'vault_trust_removed',
+]);
+
 async function restrictOnly(row: Row, ctx: Ctx): Promise<Row> {
   const vaultRole = await ctx.rawVaultRole(row.vault_id, row.user_id);
   if ((VAULT_RANK[String(row.role)] ?? 1) > (VAULT_RANK[vaultRole ?? ''] ?? 1)) {
@@ -119,27 +132,8 @@ export const HOOKS: Record<string, Hooks> = {
     },
   },
   team_invitations: {
-    beforeUpdate: async (oldRow, newRow, ctx) => {
-      if (ctx.caller.role !== 'authenticated') return newRow;
-      if (changed(oldRow, newRow, ['team_id', 'id'])) throw new ApiError('42501', 'an invitation cannot move to another team');
-      if (await ctx.isTeamAdmin(oldRow.team_id, ctx.uid)) {
-        if (
-          Date.parse(String(newRow.expires_at)) > Date.parse(String(oldRow.expires_at)) ||
-          changed(oldRow, newRow, ['token']) ||
-          (oldRow.status !== 'pending' && newRow.status === 'pending')
-        ) {
-          throw new ApiError('42501', 'an invitation cannot be extended or reopened');
-        }
-        return newRow;
-      }
-      if (changed(oldRow, newRow, ['email', 'invited_by', 'role', 'token', 'expires_at', 'created_at'])) {
-        throw new ApiError('42501', 'only the invitation status can be changed');
-      }
-      if (oldRow.status !== 'pending' || !['accepted', 'declined'].includes(String(newRow.status))) {
-        throw new ApiError('42501', 'only a pending invitation can be accepted or declined');
-      }
-      return newRow;
-    },
+    beforeInsert: async (row) => lowerEmail(row),
+    beforeUpdate: async (oldRow, newRow, ctx) => lowerEmail(await invitationUpdate(oldRow, newRow, ctx)),
   },
   team_vault_members: {
     beforeUpdate: async (oldRow, newRow) => {
@@ -157,12 +151,40 @@ export const HOOKS: Record<string, Hooks> = {
     },
   },
   vault_entries: {
-    beforeInsert: async (row, ctx) => credentialInVault(row, null, ctx),
-    beforeUpdate: async (oldRow, newRow, ctx) => credentialInVault(newRow, oldRow, ctx),
+    beforeInsert: async (row, ctx) => linksInVault('vault_entries', ENTRY_LINKS, row, null, ctx),
+    beforeUpdate: async (oldRow, newRow, ctx) => linksInVault('vault_entries', ENTRY_LINKS, newRow, oldRow, ctx),
+  },
+  vault_folders: {
+    beforeInsert: async (row, ctx) => linksInVault('vault_folders', FOLDER_LINKS, row, null, ctx),
+    beforeUpdate: async (oldRow, newRow, ctx) => linksInVault('vault_folders', FOLDER_LINKS, newRow, oldRow, ctx),
   },
   vault_folder_permissions: {
-    beforeInsert: restrictOnly,
-    beforeUpdate: async (_oldRow, newRow, ctx) => restrictOnly(newRow, ctx),
+    beforeInsert: async (row, ctx) => restrictOnly(await linksInVault('vault_folder_permissions', FOLDER_LINKS_OF_GRANT, row, null, ctx), ctx),
+    beforeUpdate: async (oldRow, newRow, ctx) => restrictOnly(await linksInVault('vault_folder_permissions', FOLDER_LINKS_OF_GRANT, newRow, oldRow, ctx), ctx),
+  },
+  vault_password_history: {
+    beforeInsert: async (row, ctx) => {
+      const linked = await linksInVault('vault_password_history', HISTORY_LINKS, row, null, ctx);
+      return isUserRole(ctx) ? { ...linked, changed_by: ctx.uid } : linked;
+    },
+    beforeUpdate: async (oldRow, newRow, ctx) => {
+      const linked = await linksInVault('vault_password_history', HISTORY_LINKS, newRow, oldRow, ctx);
+      return isUserRole(ctx) ? { ...linked, changed_by: oldRow.changed_by } : linked;
+    },
+  },
+  vault_audit_log: {
+    beforeInsert: async (row, ctx) => {
+      if (!isUserRole(ctx)) return row;
+      if (!CLIENT_AUDIT_ACTIONS.has(row.action)) throw new ApiError('42501', `the server writes "${String(row.action)}" audit rows`);
+      if (row.team_vault_id !== null && row.team_vault_id !== undefined && (await ctx.teamVault(row.team_vault_id))?.team_id !== row.team_id) {
+        throw new ApiError('42501', 'an audit row names a vault of its own team');
+      }
+      return { ...row, actor_email: (await ctx.callerEmail()) ?? '' };
+    },
+  },
+  vault_locks: {
+    beforeInsert: async (row, ctx) => (isUserRole(ctx) ? lockAsCaller(row, ctx) : row),
+    beforeUpdate: async (_oldRow, newRow, ctx) => (isUserRole(ctx) ? lockAsCaller(newRow, ctx) : newRow),
   },
   personal_vault_owners: {
     beforeUpdate: async (oldRow, newRow, ctx) => {
@@ -181,23 +203,73 @@ export const HOOKS: Record<string, Hooks> = {
     },
   },
   feedback_submissions: {
+    beforeInsert: async (row, ctx) => (isUserRole(ctx) ? { ...row, user_email: (await ctx.callerEmail()) ?? '' } : row),
     afterInsert: async (row, ctx, fx) => {
       ctx.uow.afterCommit(() => fx.feedbackSubmitted(row));
     },
   },
 };
 
-/** An entry's linked credential is an entry of the same team vault (checked when it is set or changed). */
-async function credentialInVault(row: Row, oldRow: Row | null, ctx: Ctx): Promise<Row> {
-  const credentialId = row.credential_id;
-  if (credentialId === null || credentialId === undefined) return row;
-  if (oldRow && oldRow.credential_id === credentialId && oldRow.vault_id === row.vault_id) return row;
-  const target = await ctx.uow.get(tableSpec('vault_entries'), String(credentialId));
-  if (!target || target.vault_id !== row.vault_id) {
-    throw new ApiError('23503', 'insert or update on table "vault_entries" violates foreign key constraint "vault_entries_credential_id_fkey"');
+/** `orMissing`: the column has no foreign key, so it may name a row that does not exist. */
+type Link = { column: string; table: string; orMissing?: boolean };
+const ENTRY_LINKS: readonly Link[] = [
+  { column: 'credential_id', table: 'vault_entries' },
+  { column: 'folder_id', table: 'vault_folders' },
+  { column: 'parent_entry_id', table: 'vault_entries' },
+];
+const FOLDER_LINKS: readonly Link[] = [{ column: 'parent_id', table: 'vault_folders' }];
+const FOLDER_LINKS_OF_GRANT: readonly Link[] = [{ column: 'folder_id', table: 'vault_folders' }];
+const HISTORY_LINKS: readonly Link[] = [{ column: 'entry_id', table: 'vault_entries', orMissing: true }];
+
+/** Each link names a row of the same team vault (checked when it is set or changed). */
+async function linksInVault(table: string, links: readonly Link[], row: Row, oldRow: Row | null, ctx: Ctx): Promise<Row> {
+  for (const { column, table: target, orMissing } of links) {
+    const id = row[column];
+    if (id === null || id === undefined) continue;
+    if (oldRow && oldRow[column] === id && oldRow.vault_id === row.vault_id) continue;
+    const linked = await ctx.uow.get(tableSpec(target), String(id));
+    if (linked ? linked.vault_id !== row.vault_id : !orMissing) {
+      throw new ApiError('23503', `insert or update on table "${table}" violates foreign key constraint "${table}_${column}_fkey"`);
+    }
   }
   return row;
 }
+
+/** A lock names its holder's confirmed address and runs at most MAX_LOCK_SECONDS ahead. */
+async function lockAsCaller(row: Row, ctx: Ctx): Promise<Row> {
+  const latest = ctx.uow.nowIso(MAX_LOCK_SECONDS);
+  const expires = Date.parse(String(row.expires_at));
+  return {
+    ...row,
+    expires_at: Number.isNaN(expires) || expires > Date.parse(latest) ? latest : row.expires_at,
+    user_email: await ctx.callerEmail(),
+  };
+}
+
+/** An admin closes or edits an invitation; the invitee only accepts or declines a pending one. */
+async function invitationUpdate(oldRow: Row, newRow: Row, ctx: Ctx): Promise<Row> {
+  if (ctx.caller.role !== 'authenticated') return newRow;
+  if (changed(oldRow, newRow, ['team_id', 'id'])) throw new ApiError('42501', 'an invitation cannot move to another team');
+  if (await ctx.isTeamAdmin(oldRow.team_id, ctx.uid)) {
+    if (
+      Date.parse(String(newRow.expires_at)) > Date.parse(String(oldRow.expires_at)) ||
+      changed(oldRow, newRow, ['token']) ||
+      (oldRow.status !== 'pending' && newRow.status === 'pending')
+    ) {
+      throw new ApiError('42501', 'an invitation cannot be extended or reopened');
+    }
+    return newRow;
+  }
+  if (changed(oldRow, newRow, ['email', 'invited_by', 'role', 'token', 'expires_at', 'created_at'])) {
+    throw new ApiError('42501', 'only the invitation status can be changed');
+  }
+  if (oldRow.status !== 'pending' || !['accepted', 'declined'].includes(String(newRow.status))) {
+    throw new ApiError('42501', 'only a pending invitation can be accepted or declined');
+  }
+  return newRow;
+}
+
+const lowerEmail = (row: Row): Row => (typeof row.email === 'string' ? { ...row, email: row.email.toLowerCase() } : row);
 
 export function hooksFor(table: string): Hooks {
   return Object.hasOwn(HOOKS, table) ? HOOKS[table]! : {};

@@ -5,7 +5,8 @@
 // pending wait for the changes that build them.
 
 import crypto from 'node:crypto';
-import { endSessions, jwtForSession, userJwt } from '../lib/backend.mjs';
+import { endSessions, passwordSession, relayToken, relayTokenForSession } from '../lib/backend.mjs';
+import { stackEnv } from '../lib/appwrite-stack.mjs';
 import { connectStandInRemote, relayAnswer } from '../lib/pairing-remote.mjs';
 import {
   hostFrames,
@@ -27,6 +28,8 @@ import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, 
 
 const NOTHING_WITHIN_MS = 500;
 const SESSION_CLOSE = 4401;
+const LINK_CLOSE = 4404;
+const KEEP_FRESH_MS = 3_000;
 
 async function joinRemote(ctx, relay, target) {
   const remote = await connectStandInRemote(relay.url, target);
@@ -43,16 +46,16 @@ async function standInLink(ctx) {
   const host = crypto.randomUUID();
   const annLink = await pairedLink(ctx, ann, { host });
   const bobLink = await pairedLink(ctx, bob, { host });
-  const { jwt: annJwt } = await userJwt(ann);
-  const { jwt: bobJwt } = await userJwt(bob);
+  const annToken = await relayToken(ann, annLink.link);
+  const bobToken = await relayToken(bob, bobLink.link);
   const device = await ctx.launchDevice('pa1');
   await ctx.flows.waitForScreen(device, 'auth');
 
-  await joinRelayAsHost(device, relay.url, { jwt: annJwt, ...annLink });
-  const remote = await joinRemote(ctx, relay, { jwt: annJwt, ...annLink });
-  const stranger = await joinRemote(ctx, relay, { jwt: bobJwt, ...bobLink });
+  await joinRelayAsHost(device, relay.url, { token: annToken, ...annLink });
+  const remote = await joinRemote(ctx, relay, { token: annToken, ...annLink });
+  const stranger = await joinRemote(ctx, relay, { token: bobToken, ...bobLink });
   ctx.checkEqual((await relayHealth(relay)).sockets, 3, "the host, its remote and another user's remote on the same host id are on the relay");
-  ctx.step("host probe, the user's remote and another user's remote joined the relay with their sessions");
+  ctx.step("host probe, the user's remote and another user's remote joined the relay with their relay tokens");
 
   const ask = new Uint8Array(crypto.randomBytes(48));
   remote.send(ask);
@@ -68,7 +71,9 @@ async function standInLink(ctx) {
   stranger.send(Uint8Array.from([3, 1, 2, 3]));
   await ctx.sleep(NOTHING_WITHIN_MS);
   ctx.checkEqual((await hostFrames(device)).length, 1, "the host never gets the other user's frame");
-  ctx.checkEqual(await relayAnswer(relay.url, { jwt: bobJwt, ...annLink }), 404, "another user cannot join this user's link");
+  ctx.checkEqual(await relayAnswer(relay.url, { token: bobToken, ...annLink }), 401, "another user's token for their own link does not open this user's link");
+  const bobAsksForAnns = await relayToken(bob, annLink.link).then(() => 'token', (err) => err.code);
+  ctx.checkEqual(bobAsksForAnns, 'P0002', "the server gives no user a token for another user's link");
   ctx.step('frames never cross users, and no user joins a link that is not theirs');
 
   await leaveRelay(device);
@@ -76,7 +81,19 @@ async function standInLink(ctx) {
   ctx.step('host probe left the relay');
 }
 
-async function relayNeedsASession(ctx) {
+/** A JWT for the account session: what the relay must never take, and never be shown. */
+async function accountJwt(sessionSecret) {
+  const env = stackEnv();
+  const res = await fetch(`${env.APPWRITE_ENDPOINT}/account/jwts`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-appwrite-project': env.APPWRITE_PROJECT_ID, 'x-appwrite-session': sessionSecret },
+    body: '{}',
+  });
+  if (!res.ok) throw new Error(`Could not mint a JWT (HTTP ${res.status})`);
+  return (await res.json()).jwt;
+}
+
+async function relayNeedsARelayToken(ctx) {
   const relay = await startScenarioRelay(ctx);
   const ann = await ctx.createUser('pro');
   const freeUser = await ctx.createUser('free');
@@ -84,67 +101,83 @@ async function relayNeedsASession(ctx) {
   const link = await pairedLink(ctx, ann);
   const removed = await pairedLink(ctx, ann, { status: 'removed' });
   const freeLink = await pairedLink(ctx, freeUser);
-  const { jwt } = await userJwt(ann);
-  const { jwt: freeJwt } = await userJwt(freeUser);
-  const { jwt: bobJwt } = await userJwt(bob);
+  const bobLink = await pairedLink(ctx, bob, { host: link.host });
+  const { sessionSecret } = await passwordSession(ann);
+  const token = await relayTokenForSession(sessionSecret, link.link);
 
   const answers = {
-    noSession: await relayAnswer(relay.url, { ...link }),
-    notAJwt: await relayAnswer(relay.url, { jwt: 'not-a-session', ...link }),
-    forged: await relayAnswer(relay.url, { jwt: `${jwt.slice(0, -4)}AAAA`, ...link }),
-    freePlan: await relayAnswer(relay.url, { jwt: freeJwt, ...freeLink }),
-    removedLink: await relayAnswer(relay.url, { jwt, ...removed }),
-    otherUsersLink: await relayAnswer(relay.url, { jwt: bobJwt, ...link }),
-    otherHost: await relayAnswer(relay.url, { jwt, link: link.link, host: crypto.randomUUID() }),
-    valid: await relayAnswer(relay.url, { jwt, ...link }),
+    noToken: await relayAnswer(relay.url, { ...link }),
+    notAToken: await relayAnswer(relay.url, { token: 'not-a-token', ...link }),
+    forged: await relayAnswer(relay.url, { token: `${token.slice(0, -4)}AAAA`, ...link }),
+    accountJwt: await relayAnswer(relay.url, { token: await accountJwt(sessionSecret), ...link }),
+    freePlan: await relayAnswer(relay.url, { token: await relayToken(freeUser, freeLink.link), ...freeLink }),
+    removedLink: await relayAnswer(relay.url, { token: await relayTokenForSession(sessionSecret, removed.link), ...removed }),
+    otherUsersLink: await relayAnswer(relay.url, { token: await relayToken(bob, bobLink.link), ...link }),
+    otherHost: await relayAnswer(relay.url, { token, link: link.link, host: crypto.randomUUID() }),
+    valid: await relayAnswer(relay.url, { token, ...link }),
   };
   ctx.checkEqual(
     answers,
-    { noSession: 401, notAJwt: 401, forged: 401, freePlan: 403, removedLink: 404, otherUsersLink: 404, otherHost: 404, valid: 'open' },
-    'the relay lets in only a valid session of a user with pairing on their own live link',
+    { noToken: 401, notAToken: 401, forged: 401, accountJwt: 401, freePlan: 403, removedLink: 404, otherUsersLink: 401, otherHost: 404, valid: 'open' },
+    'the relay lets in only a relay token the server signed for that live link of a user with pairing',
   );
-  ctx.step('no session, a malformed or forged one: 401; Free plan: 403; removed, foreign or wrong-host link: 404; valid: open');
+  ctx.step("no token, a malformed or forged one, or the account's own JWT: 401; Free plan: 403; removed or wrong-host link: 404; another link's token: 401; valid: open");
 
   await endSessions(ann.id);
-  ctx.checkEqual(await relayAnswer(relay.url, { jwt, ...link }), 401, 'a JWT of a signed-out session no longer opens a link');
-  ctx.step('after the user signs out everywhere, the same JWT is refused');
+  const minted = await relayTokenForSession(sessionSecret, link.link).then(() => 'token', () => 'refused');
+  ctx.checkEqual(minted, 'refused', 'a signed-out session can mint no relay token');
+  ctx.step('after the user signs out everywhere, the device can get no fresh relay token');
   const health = await relayHealth(relay);
   ctx.checkEqual([health.status, health.sockets], ['ok', 0], 'refused links leave nothing open on the relay');
 }
 
-async function relayRechecksAnExpiredSession(ctx) {
-  const relay = await startScenarioRelay(ctx, { RELAY_RECHECK_MS: '2000', RELAY_EXPIRY_GRACE_MS: '1000' });
+/** Sends `remote` a fresh relay token every few seconds while `mint` can make one; returns a stop. */
+function keepFresh(ctx, remote, mint) {
+  const timer = setInterval(() => void mint().then((token) => remote.refresh(token), () => {}), KEEP_FRESH_MS);
+  ctx.onClose('fresh relay tokens', () => clearInterval(timer));
+  return () => clearInterval(timer);
+}
+
+async function relayNeedsFreshTokens(ctx) {
+  // Links must prove themselves every 8 s here rather than every five minutes.
+  const relay = await startScenarioRelay(ctx, { RELAY_SESSION_MAX_MS: '8000', RELAY_REFRESH_INTERVAL_MS: '1000', RELAY_EXPIRY_GRACE_MS: '1000' });
   const ann = await ctx.createUser('pro');
   const bob = await ctx.createUser('pro');
   const stale = await pairedLink(ctx, ann);
   const kept = await pairedLink(ctx, ann);
+  const gone = await pairedLink(ctx, ann);
   const bobs = await pairedLink(ctx, bob);
-  const annSession = await userJwt(ann, { durationSeconds: 8 });
-  const { jwt: bobJwt } = await userJwt(bob);
+  const annSession = await passwordSession(ann);
+  const bobSession = await passwordSession(bob);
+  const tokenFor = (session, l) => () => relayTokenForSession(session.sessionSecret, l.link);
 
-  const unrefreshed = await joinRemote(ctx, relay, { jwt: annSession.jwt, ...stale });
-  const refreshed = await joinRemote(ctx, relay, { jwt: annSession.jwt, ...kept });
-  const bobRemote = await joinRemote(ctx, relay, { jwt: bobJwt, ...bobs });
-  ctx.step('two links of one user on an 8 s session, and a link of another user');
+  const unrefreshed = await joinRemote(ctx, relay, { token: await tokenFor(annSession, stale)(), ...stale });
+  const refreshed = await joinRemote(ctx, relay, { token: await tokenFor(annSession, kept)(), ...kept });
+  const removedLater = await joinRemote(ctx, relay, { token: await tokenFor(annSession, gone)(), ...gone });
+  const bobRemote = await joinRemote(ctx, relay, { token: await tokenFor(bobSession, bobs)(), ...bobs });
+  keepFresh(ctx, refreshed, tokenFor(annSession, kept));
+  keepFresh(ctx, bobRemote, tokenFor(bobSession, bobs));
+  ctx.step('four links, each held for 8 s on one token; one of ann\'s and bob\'s send a fresh token every few seconds');
 
-  refreshed.refresh(await jwtForSession(annSession.sessionSecret, { durationSeconds: 120 }));
-  await ctx.waitFor(() => refreshed.controls().filter((c) => c.type === 'session').length === 2, {
-    timeoutMs: 5_000,
-    label: 'the relay accepts the fresh session',
-  });
-  ctx.step('one link sent a fresh session over the link');
+  await ctx.waitFor(() => refreshed.controls().filter((c) => c.type === 'session').length >= 2, { timeoutMs: 10_000, label: 'the relay accepts a fresh token' });
+  await ctx.updateRows('pairings', { status: 'removed' }, { id: gone.link });
+  removedLater.refresh(await tokenFor(annSession, gone)());
+  const cut = await Promise.race([removedLater.whenClosed(), ctx.sleep(5_000).then(() => null)]);
+  ctx.checkEqual(cut?.code, LINK_CLOSE, 'a fresh token minted after the removal closes that open link with 4404');
+  ctx.step('a pairing removed on the server: the next fresh token closed its open link with 4404');
 
   const closed = await Promise.race([unrefreshed.whenClosed(), ctx.sleep(20_000).then(() => null)]);
-  ctx.checkEqual(closed?.code, SESSION_CLOSE, 'the link that sent no fresh session is closed with 4401 once its session expires');
-  ctx.checkEqual(refreshed.closedWith(), null, 'the link that sent a fresh session stays open past the old expiry');
-  ctx.step('the session expired: the link without a fresh one closed with 4401, the refreshed one stayed');
+  ctx.checkEqual(closed?.code, SESSION_CLOSE, 'the link that sent no fresh token is closed with 4401 once its hold ends');
+  ctx.checkEqual([refreshed.closedWith(), bobRemote.closedWith()], [null, null], 'the links that sent fresh tokens stay open past the first hold');
+  ctx.step('the hold ended: the link without a fresh token closed with 4401, the refreshed ones stayed');
 
   await endSessions(bob.id);
-  const revoked = await Promise.race([bobRemote.whenClosed(), ctx.sleep(10_000).then(() => null)]);
-  ctx.checkEqual(revoked?.code, SESSION_CLOSE, "a signed-out user's open link is closed with 4401 at the next re-check");
-  await ctx.sleep(2_500);
+  const minted = await tokenFor(bobSession, bobs)().then(() => 'token', () => 'refused');
+  ctx.checkEqual(minted, 'refused', 'a signed-out device can mint no fresh token');
+  const revoked = await Promise.race([bobRemote.whenClosed(), ctx.sleep(15_000).then(() => null)]);
+  ctx.checkEqual(revoked?.code, SESSION_CLOSE, "a signed-out user's open link is closed with 4401 once its hold ends");
   ctx.checkEqual(refreshed.closedWith(), null, "another user's link stays open");
-  ctx.step("signing out everywhere closed that user's open link at the re-check, and only theirs");
+  ctx.step("signing out everywhere closed that user's open link within one hold, and only theirs");
 }
 
 const PENDING = [];
@@ -160,16 +193,16 @@ export default {
       run: standInLink,
     },
     {
-      id: 'relay-needs-a-session',
-      title: 'The relay refuses a link with no valid signed-in session, a plan without pairing, or a link that is not the live link of that user and host',
+      id: 'relay-needs-a-relay-token',
+      title: "The relay refuses a link without a relay token the server signed for it (never the account's own JWT), a plan without pairing, or a link that is not the live link of that user and host",
       needsBackend: true,
-      run: relayNeedsASession,
+      run: relayNeedsARelayToken,
     },
     {
-      id: 'relay-rechecks-an-expired-session',
-      title: 'The relay closes a link whose session expired without a fresh one, keeps a refreshed one, and drops a signed-out user at the next re-check',
+      id: 'relay-needs-fresh-tokens',
+      title: 'The relay closes a link that sent no fresh relay token in time, keeps a refreshed one, cuts one whose fresh token shows it removed, and drops a signed-out user',
       needsBackend: true,
-      run: relayRechecksAnExpiredSession,
+      run: relayNeedsFreshTokens,
     },
     {
       id: 'pair-the-stand-in-remote',

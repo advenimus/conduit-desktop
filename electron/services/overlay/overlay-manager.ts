@@ -1,7 +1,9 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { devServerUrl } from '../env-config.js';
+import { isAppUrl } from '../app-url.js';
+import { installExternalLinkGuard } from '../external-link-guard.js';
 
 // Duplicated from src/types/toast.ts to avoid cross-rootDir imports.
 // Keep in sync with the frontend type definitions.
@@ -107,6 +109,11 @@ export class OverlayManager {
         nodeIntegration: false,
         sandbox: false,
       },
+    });
+
+    installExternalLinkGuard(this.overlayWindow.webContents, {
+      isOwnUrl: isAppUrl,
+      openExternal: (url) => shell.openExternal(url),
     });
 
     // Start as click-through

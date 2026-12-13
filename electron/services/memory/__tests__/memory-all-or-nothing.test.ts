@@ -26,7 +26,7 @@ function unreadableIn(v: TestVault, ports: ReturnType<typeof portsOf>): string {
   const id = saveMemory(ports, { text: 'Sealed elsewhere', about: 'you' }, claude).id;
   const stranger = makeVault('Stranger');
   const config = v.vault.getEntryMeta(id).config;
-  v.vault.updateEntry(id, { config: { ...config, memory_text: stranger.vault.sealText('Sealed elsewhere') } });
+  v.vault.updateEntry(id, { config: { ...config, memory_text: stranger.vault.sealText('Sealed elsewhere', id) } });
   return id;
 }
 

@@ -75,12 +75,15 @@ export function memoryListDefinition() {
       `skipped_vaults lists vaults whose memories were not read because they are locked. ${ONLY_CHATS}`,
     inputSchema: {
       type: 'object' as const,
-      properties: { query: { type: 'string', description: 'Only memories whose text holds these words' } },
+      properties: {
+        query: { type: 'string', description: 'Only memories whose text holds these words' },
+        vault: { type: 'string', description: 'Only the memories of this vault, by id or name' },
+      },
     },
   };
 }
 
-export async function memoryList(client: ConduitClient, args: { query?: string }): Promise<unknown> {
+export async function memoryList(client: ConduitClient, args: { query?: string; vault?: string }): Promise<unknown> {
   return client.memoryRequest('MemoryList', args);
 }
 

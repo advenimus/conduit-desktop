@@ -10,6 +10,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { getDataDir } from '../services/env-config.js';
 import { getLocalNetworkStatus, localNetworkWarningsEnabled } from '../services/local-network.js';
+import { setRelaunchOnQuit } from '../services/app-lifecycle.js';
 import { clearRecentVaults, removeRecentVault, type RecentVaultDeps } from './recent-vaults.js';
 import { encodeStartupVaults, parseStartupVaults, type StoredStartup } from './startup-plan.js';
 import { applyAppearanceMigration, migrateAppearance, type AppearanceSettings } from '../services/appearance-migration.js';
@@ -418,7 +419,7 @@ export function registerSettingsHandlers(): void {
 
   // ── app_relaunch ──────────────────────────────────────────────────
   ipcMain.handle('app_relaunch', () => {
-    app.relaunch();
+    setRelaunchOnQuit(true);
     app.quit();
   });
 

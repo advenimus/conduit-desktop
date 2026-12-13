@@ -4,16 +4,15 @@ import type { Socket } from 'node:net';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { LAG_RESOLUTION_MS, lagPastResolutionMs } from './event-loop-lag.ts';
 import { type WebSocket, WebSocketServer } from 'ws';
-import { createAccessCache } from './access-cache.ts';
-import { createGate, type Admission } from './admission.ts';
-import { appwriteBackend, type Backend } from './appwrite.ts';
-import { createCallLimiter } from './call-limiter.ts';
+import { createGate } from './admission.ts';
 import type { RelayConfig } from './config.ts';
 import { Hub, LOOKUP_LANE, type Member, type Port } from './hub.ts';
-import { CLOSE, closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
+import { CLOSE, closeForRenewal, expiryDelay, parseControl, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
 import { parseLinkRequest, parseRevokeRequest, type LinkRequest } from './link-request.ts';
+import { answerPings } from './pings.ts';
 import { jsonLog, type Log } from './log.ts';
 import { readLookupCredential } from './lookup-credential.ts';
+import type { RelayToken } from './relay-token.ts';
 import { createRevokedLinks } from './revoked-links.ts';
 import { keyedBuckets } from './token-bucket.ts';
 
@@ -21,6 +20,7 @@ export const MAX_FRAME_BYTES = 65_544;
 /** The host's frames for a lookup carry one more byte in front, the lane. */
 const MAX_HOST_FRAME_BYTES = MAX_FRAME_BYTES + 1;
 const CLOSE_TOO_BIG = 1009;
+const SWEEP_MS = 60_000;
 
 export interface Relay {
   port: number;
@@ -30,23 +30,19 @@ export interface Relay {
 }
 
 export interface RelayDeps {
-  backend?: Backend;
   log?: Log;
   now?: () => number;
-  random?: () => number;
 }
 
 interface Session {
   member: Member;
   ws: WebSocket;
-  jwt: string;
+  /** When the relay token the socket last proved itself with was issued (ms); 0 for a lookup. */
+  issuedAt: number;
   expiresAt: number;
   alive: boolean;
-  refreshing: boolean;
   lastRefreshAt: number;
-  closed: boolean;
   expiryTimer?: NodeJS.Timeout;
-  recheckTimer?: NodeJS.Timeout;
 }
 
 function wsPort(ws: WebSocket): Port {
@@ -80,18 +76,6 @@ function refuse(socket: Duplex, status: number, retryAfterSeconds?: number): voi
 export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Promise<Relay> {
   const log = deps.log ?? jsonLog;
   const now = deps.now ?? Date.now;
-  const random = deps.random ?? Math.random;
-  const backend =
-    deps.backend ??
-    appwriteBackend({ endpoint: config.appwriteEndpoint, project: config.appwriteProject, functionId: config.apiFunctionId, timeoutMs: config.appwriteTimeoutMs });
-  const limiter = createCallLimiter(config.appwriteConcurrency, config.appwriteQueue);
-  const cache = createAccessCache({
-    ttlMs: config.accessCacheMs,
-    missRefreshMs: config.accessMissRefreshMs,
-    missBurst: config.accessMissBurst,
-    now,
-    load: (jwt) => limiter.run(() => backend.access(jwt)),
-  });
   const hub = new Hub({
     backpressureBytes: config.backpressureBytes,
     stuckReaderMs: config.stuckReaderMs,
@@ -104,124 +88,99 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     },
   });
   const revokeBudget = keyedBuckets(REVOKE.burst, REVOKE.refillMs, now);
-  const revoked = createRevokedLinks({ keepMs: REVOKE.rememberMs, now });
+  const revoked = createRevokedLinks({ keepMs: REVOKE.rememberMs, max: REVOKE.max, now });
   const gate = createGate({
-    backend,
-    limiter,
-    cache,
+    key: config.tokenKey,
     now,
+    revoked,
     socketsOf: (u) => hub.socketsOf(u),
     maxSocketsPerUser: config.maxSocketsPerUser,
     takeRevoke: (u) => revokeBudget.take(u),
   });
-  const sessions = new Set<Session>();
+  const sessions = new Map<Member, Session>();
   const counters = { forwarded: 0, dropped: 0, limited: 0 };
-  let pendingUpgrades = 0;
   let draining = false;
   const lag = monitorEventLoopDelay({ resolution: LAG_RESOLUTION_MS });
   lag.enable();
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_HOST_FRAME_BYTES, perMessageDeflate: false, clientTracking: false });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_HOST_FRAME_BYTES, perMessageDeflate: false, clientTracking: false, autoPong: false });
+
+  const forward = (member: Member, bytes: Buffer) => {
+    const result = hub.forward(member, bytes);
+    if (result === 'sent') counters.forwarded += 1;
+    else if (result === 'limited') counters.limited += 1;
+    else counters.dropped += 1;
+  };
 
   const closeSession = (s: Session, code: number, reason: string) => {
     if (s.ws.readyState === s.ws.OPEN) s.ws.close(code, reason);
   };
+
+  /** A link holds on one token until it expires, or for `sessionMaxMs`, whichever is sooner. */
+  const sessionEnd = (token: RelayToken) => Math.min(token.expiresAt, now() + config.sessionMaxMs);
 
   const scheduleExpiry = (s: Session) => {
     clearTimeout(s.expiryTimer);
     s.expiryTimer = setTimeout(() => closeSession(s, CLOSE.session, 'session expired'), expiryDelay(s.expiresAt, config.expiryGraceMs, now()));
   };
 
-  const scheduleRecheck = (s: Session) => {
-    if (s.closed) return;
-    s.recheckTimer = setTimeout(() => {
-      void gate
-        .recheck(s.member.userId, s.jwt, s.member.hostId, s.member.linkId)
-        .then((verdict) => {
-          const close = closeForVerdict(verdict);
-          if (close === null) return scheduleRecheck(s);
-          log('recheck-refused', { code: close.code });
-          closeSession(s, close.code, close.reason);
-        })
-        .catch(() => scheduleRecheck(s));
-    }, recheckDelay(config.recheckMs, random));
-  };
-
-  const refresh = async (s: Session, jwt: string) => {
+  /** A fresh token, checked by the admission rules: it moves the expiry, and one the rules refuse ends the link. */
+  const refresh = (s: Session, raw: string) => {
     const wait = refreshWait(s.lastRefreshAt, config.refreshIntervalMs, now());
-    if (s.refreshing || wait > 0) {
-      s.ws.send(JSON.stringify({ type: 'busy', retryAfterMs: Math.max(1, wait) }));
-      return;
-    }
-    s.refreshing = true;
+    if (wait > 0) return s.ws.send(JSON.stringify({ type: 'busy', retryAfterMs: wait }));
     s.lastRefreshAt = now();
-    try {
-      const result = await gate.refresh(s.member.userId, jwt);
-      if (s.closed) return;
-      if (result.ok) {
-        s.jwt = jwt;
-        s.expiresAt = result.expiresAt;
-        scheduleExpiry(s);
-        s.ws.send(JSON.stringify({ type: 'session', expiresAt: s.expiresAt }));
-      } else if (result.status === 401) {
-        closeSession(s, CLOSE.session, 'session refused');
-      } else {
-        s.ws.send(JSON.stringify({ type: 'busy', retryAfterMs: config.retryAfterSeconds * 1000 }));
-      }
-    } finally {
-      s.refreshing = false;
+    const renewal = gate.refresh(s.member, raw);
+    if (!renewal.ok) {
+      const close = closeForRenewal(renewal);
+      log('refresh-refused', { code: close.code });
+      return closeSession(s, close.code, close.reason);
     }
+    s.issuedAt = renewal.token.issuedAt;
+    s.expiresAt = sessionEnd(renewal.token);
+    scheduleExpiry(s);
+    s.ws.send(JSON.stringify({ type: 'session', expiresAt: s.expiresAt }));
   };
 
   const onControl = (s: Session, data: Buffer) => {
     const msg = parseControl(data);
     if (msg === null) return closeSession(s, CLOSE.policy, 'unknown control message');
-    void refresh(s, msg.jwt).catch(() => {});
+    refresh(s, msg.token);
   };
 
-  const onOpen = (ws: WebSocket, req: LinkRequest, admitted: Extract<Admission, { ok: true }>) => {
-    if (revoked.has(admitted.userId, req.linkId)) {
-      log('link-refused', { status: CLOSE.link, reason: 'removed' });
-      return ws.close(CLOSE.link, 'link removed');
-    }
-    const member: Member = { userId: admitted.userId, hostId: req.hostId, linkId: req.linkId, role: req.role, port: wsPort(ws) };
-    const s: Session = { member, ws, jwt: admitted.jwt, expiresAt: admitted.expiresAt, alive: true, refreshing: false, lastRefreshAt: -Infinity, closed: false };
-    sessions.add(s);
+  const onOpen = (ws: WebSocket, req: LinkRequest, token: RelayToken) => {
+    const member: Member = { userId: token.userId, hostId: req.hostId, linkId: req.linkId, role: req.role, port: wsPort(ws) };
+    const s: Session = { member, ws, issuedAt: token.issuedAt, expiresAt: sessionEnd(token), alive: true, lastRefreshAt: -Infinity };
+    sessions.set(member, s);
     ws.on('pong', () => (s.alive = true));
+    answerPings(ws, config.backpressureBytes);
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       const bytes = data as Buffer;
       if (!isBinary) return onControl(s, bytes);
       const limit = member.role === 'host' && bytes[0] === LOOKUP_LANE ? MAX_HOST_FRAME_BYTES : MAX_FRAME_BYTES;
       if (bytes.length > limit) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
-      const result = hub.forward(member, bytes);
-      if (result === 'sent') counters.forwarded += 1;
-      else if (result === 'limited') counters.limited += 1;
-      else counters.dropped += 1;
+      forward(member, bytes);
     });
     ws.on('close', (code) => {
-      s.closed = true;
-      sessions.delete(s);
+      sessions.delete(member);
       clearTimeout(s.expiryTimer);
-      clearTimeout(s.recheckTimer);
       hub.leave(member);
       log('link-closed', { code, role: member.role });
     });
     ws.send(JSON.stringify({ type: 'session', expiresAt: s.expiresAt }));
     hub.join(member);
     scheduleExpiry(s);
-    scheduleRecheck(s);
   };
 
   /**
    * A notification extension's short look at its host: its credential names the user, host and link,
-   * and it joins only while that host is on the relay, whose own session the relay checks. So a
+   * and it joins only while that host is on the relay, whose own token the relay checks. So a
    * removed link, a lapsed plan or an ended session leaves nothing for a lookup to reach.
    */
   const admitLookup = (req: LinkRequest): { ok: true; userId: string } | { ok: false; status: 401 | 404 | 409 | 429 } => {
-    const claims = config.lookupKey && req.credential ? readLookupCredential(req.credential, config.lookupKey, now()) : null;
+    const claims = config.lookupKey && req.token ? readLookupCredential(req.token, config.lookupKey, now()) : null;
     if (claims === null || claims.hostId !== req.hostId || claims.linkId !== req.linkId) return { ok: false, status: 401 };
-    if (revoked.has(claims.userId, req.linkId)) return { ok: false, status: 404 };
+    if (revoked.cutAt(claims.userId, req.linkId) !== undefined) return { ok: false, status: 404 };
     if (!hub.hostOn({ userId: claims.userId, hostId: req.hostId, linkId: req.linkId })) return { ok: false, status: 409 };
     if (hub.socketsOf(claims.userId) >= config.maxSocketsPerUser) return { ok: false, status: 429 };
     return { ok: true, userId: claims.userId };
@@ -230,22 +189,19 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   const onLookup = (ws: WebSocket, req: LinkRequest, userId: string) => {
     const member: Member = { userId, hostId: req.hostId, linkId: req.linkId, role: 'lookup', port: wsPort(ws) };
     if (!hub.hostOn(member)) return ws.close(1000, 'host left');
-    const s: Session = { member, ws, jwt: '', expiresAt: now() + config.lookupMaxMs, alive: true, refreshing: false, lastRefreshAt: -Infinity, closed: false };
-    sessions.add(s);
+    const s: Session = { member, ws, issuedAt: 0, expiresAt: now() + config.lookupMaxMs, alive: true, lastRefreshAt: -Infinity };
+    sessions.set(member, s);
     ws.on('pong', () => (s.alive = true));
+    answerPings(ws, config.backpressureBytes);
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       const bytes = data as Buffer;
       if (!isBinary) return closeSession(s, CLOSE.policy, 'unknown control message');
       if (bytes.length > MAX_FRAME_BYTES) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
-      const result = hub.forward(member, bytes);
-      if (result === 'sent') counters.forwarded += 1;
-      else if (result === 'limited') counters.limited += 1;
-      else counters.dropped += 1;
+      forward(member, bytes);
     });
     ws.on('close', (code) => {
-      s.closed = true;
-      sessions.delete(s);
+      sessions.delete(member);
       clearTimeout(s.expiryTimer);
       hub.leave(member);
       log('link-closed', { code, role: member.role });
@@ -264,8 +220,6 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
         status: healthy ? 'ok' : draining ? 'draining' : 'lagging',
         sockets: hub.socketCount,
         links: hub.linkCount,
-        backendCallsActive: limiter.active,
-        backendCallsWaiting: limiter.waiting,
         rssMiB: Math.round(process.memoryUsage().rss / 1024 / 1024),
         eventLoopP99Ms: lagMs,
       }),
@@ -277,28 +231,30 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     res.writeHead(status, retryAfterSeconds === undefined ? {} : { 'retry-after': String(retryAfterSeconds) }).end();
   };
 
-  /** A device that removed a link asks to cut it now, with its own session; only links the backend no longer has are cut. */
-  const revoke = (req: http.IncomingMessage, res: http.ServerResponse, linkId: string, jwt: string | null) => {
+  /**
+   * A device that removed a link asks to cut it now, with a relay token for that link minted after
+   * the removal. Only a link the token no longer lists is cut, and of its sockets only those that
+   * proved themselves with a token issued no later: a newer one listed the link, so it is live.
+   */
+  const revoke = (req: http.IncomingMessage, res: http.ServerResponse, linkId: string, raw: string | null) => {
     req.resume();
     if (draining) return answer(res, 503, config.retryAfterSeconds);
-    void gate.revoke(jwt, linkId).then(
-      (r) => {
-        if (r.ok && r.removed) {
-          revoked.add(r.userId, linkId);
-          log('link-revoked', { cut: hub.cut(r.userId, linkId, CLOSE.link, 'link removed') });
-        }
-        const status = revokeStatus(r);
-        answer(res, status, refusalRetry(status, config.retryAfterSeconds));
-      },
-      () => answer(res, 500),
-    );
+    const r = gate.revoke(raw, linkId);
+    if (r.ok && r.removed) {
+      const { userId, issuedAt } = r.token;
+      revoked.add(userId, linkId, issuedAt);
+      const newer = (m: Member) => m.role !== 'lookup' && (sessions.get(m)?.issuedAt ?? 0) > issuedAt;
+      log('link-revoked', { cut: hub.cut(userId, linkId, CLOSE.link, 'link removed', newer) });
+    }
+    const status = revokeStatus(r);
+    answer(res, status, refusalRetry(status, config.retryAfterSeconds));
   };
 
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://relay.invalid').pathname;
     if (req.method === 'GET' && path === `${config.basePath}/health`) return health(res);
     const revokeReq = parseRevokeRequest(req.method, req.url ?? '/', req.headers.authorization, config.basePath);
-    if (revokeReq) return revoke(req, res, revokeReq.linkId, revokeReq.jwt);
+    if (revokeReq) return revoke(req, res, revokeReq.linkId, revokeReq.token);
     res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not found"}');
   });
 
@@ -306,7 +262,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     socket.on('error', () => socket.destroy());
     const parsed = parseLinkRequest(req.url ?? '', req.headers.authorization, config.basePath);
     if (parsed === null) return refuse(socket, 404);
-    if (draining || hub.socketCount + pendingUpgrades >= config.maxSockets) return refuse(socket, 503, config.retryAfterSeconds);
+    if (draining || hub.socketCount >= config.maxSockets) return refuse(socket, 503, config.retryAfterSeconds);
     if (parsed.role === 'lookup') {
       const lookup = admitLookup(parsed);
       if (!lookup.ok) {
@@ -315,29 +271,17 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       }
       return wss.handleUpgrade(req, socket, head, (ws) => onLookup(ws, parsed, lookup.userId));
     }
-    pendingUpgrades += 1;
-    void gate
-      .admit(parsed)
-      .finally(() => (pendingUpgrades -= 1))
-      .then(
-        (admission) => {
-          if (!admission.ok) {
-            log('link-refused', { status: admission.status, reason: admission.reason });
-            return refuse(socket, admission.status, refusalRetry(admission.status, config.retryAfterSeconds));
-          }
-          if (socket.destroyed) return;
-          if (draining) return refuse(socket, 503, config.retryAfterSeconds);
-          wss.handleUpgrade(req, socket, head, (ws) => onOpen(ws, parsed, admission));
-        },
-        () => {
-          log('link-refused', { status: 500, reason: 'error' });
-          refuse(socket, 500);
-        },
-      );
+    // Admission asks no one, so the caps it checks still hold when the socket joins the hub below.
+    const admission = gate.admit(parsed);
+    if (!admission.ok) {
+      log('link-refused', { status: admission.status, reason: admission.reason });
+      return refuse(socket, admission.status, refusalRetry(admission.status, config.retryAfterSeconds));
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => onOpen(ws, parsed, admission.token));
   });
 
   const heartbeat = setInterval(() => {
-    for (const s of sessions) {
+    for (const s of sessions.values()) {
       if (!s.alive) {
         s.ws.terminate();
         continue;
@@ -347,10 +291,9 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     }
   }, config.pingMs);
   const sweeper = setInterval(() => {
-    cache.sweep();
     revoked.sweep();
     revokeBudget.sweep();
-  }, Math.max(1_000, config.accessCacheMs));
+  }, SWEEP_MS);
   const statsTimer = setInterval(() => log('stats', { sockets: hub.socketCount, links: hub.linkCount, ...counters }), 60_000);
   statsTimer.unref();
 
@@ -369,7 +312,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       clearInterval(heartbeat);
       clearInterval(sweeper);
       clearInterval(statsTimer);
-      const open = [...sessions];
+      const open = [...sessions.values()];
       await Promise.all(
         open.map(
           (s, i) =>

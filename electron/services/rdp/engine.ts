@@ -3,6 +3,7 @@
  */
 
 import type { RdpGatewayEngineConfig } from './gateway-config.js';
+import type { IdentityCheck } from '../host-trust/host-trust.js';
 
 export interface SharedFolder {
   name: string;
@@ -32,6 +33,8 @@ export interface RdpEngineConfig {
   enableClipboard?: boolean;
   /** Set only when the connection goes through an RD Gateway. */
   gateway?: RdpGatewayEngineConfig;
+  /** Decides on a certificate the helper could not verify; without one, every such certificate is refused. */
+  checkIdentity?: IdentityCheck;
 }
 
 export interface RdpBitmapUpdate {

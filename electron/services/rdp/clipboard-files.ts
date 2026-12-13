@@ -5,7 +5,7 @@
  * and writes downloaded file paths back to the clipboard.
  */
 
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clipboard, ClipboardItem } from 'electron';
 
@@ -243,11 +243,15 @@ async function readClipboardFilesWindows(): Promise<string[] | null> {
   return null;
 }
 
+// File names come from the remote computer, so they reach PowerShell in an environment variable,
+// never in the script text. Windows file names cannot hold a line break.
+const WINDOWS_SET_FILES_SCRIPT = 'Set-Clipboard -LiteralPath ($env:CONDUIT_CLIPBOARD_PATHS -split "`n")';
+
 function writeClipboardFilesWindows(filePaths: string[]): boolean {
-  const pathsArg = filePaths.map(p => `'${p.replace(/'/g, "''")}'`).join(',');
-  execSync(
-    `powershell -NoProfile -Command "Set-Clipboard -Path @(${pathsArg})"`,
-    { timeout: 5000 }
+  execFileSync(
+    'powershell',
+    ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WINDOWS_SET_FILES_SCRIPT, 'utf16le').toString('base64')],
+    { timeout: 5000, env: { ...process.env, CONDUIT_CLIPBOARD_PATHS: filePaths.join('\n') } }
   );
   return true;
 }

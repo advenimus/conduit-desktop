@@ -21,8 +21,6 @@ export interface RelayHealth {
   status: string;
   sockets: number;
   links: number;
-  backendCallsActive: number;
-  backendCallsWaiting: number;
   rssMiB: number;
   eventLoopP99Ms: number;
 }
@@ -100,7 +98,7 @@ export async function startRelayProcess(env: Record<string, string>, port: numbe
   while ((await health()) === null) {
     if (exited || Date.now() - started > START_TIMEOUT_MS) {
       child.kill('SIGKILL');
-      throw new Error('the relay did not start (check the APPWRITE and RELAY settings)');
+      throw new Error('the relay did not start (check the RELAY settings, RELAY_TOKEN_PUBLIC_KEY first)');
     }
     await new Promise((r) => setTimeout(r, 100));
   }

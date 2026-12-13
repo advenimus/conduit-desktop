@@ -28,7 +28,7 @@ export interface MemoryMeta {
   reviewed_at?: string;
 }
 
-/** Base64 of the vault crypto's AES-256-GCM output of the UTF-8 text. */
+/** The UTF-8 text sealed for one memory: `m1:` and base64 of AES-256-GCM output (memory contract section 3). */
 export type Sealed = string;
 
 export interface MemoryRevision {
@@ -61,6 +61,15 @@ function configOf(config: unknown): Record<string, unknown> | null {
 export function readMemory(config: unknown): MemoryMeta | null {
   const memory = configOf(config)?.[MEMORY_META_KEY];
   return isPlainObject(memory) ? (memory as unknown as MemoryMeta) : null;
+}
+
+const isEditor = (value: unknown): boolean => isPlainObject(value) && (value.kind === 'agent' || value.kind === 'user');
+
+/** Metadata in the contract's shape. Another device's malformed memory stays hidden and untouched, and is never read. */
+export function isWellFormedMemory(meta: MemoryMeta): boolean {
+  const { about, author, last_editor: last, reviewed_at: reviewed } = meta as Partial<Record<keyof MemoryMeta, unknown>>;
+  return (about === 'you' || about === 'vault') && isEditor(author) && isEditor(last) && typeof (last as { at?: unknown }).at === 'string'
+    && (reviewed === undefined || typeof reviewed === 'string');
 }
 
 export function isMemoryEntry(entry: { entry_type: string; config: unknown }): boolean {
@@ -121,7 +130,6 @@ export interface TidyMerge {
 
 /** One tidy: every merge and every drop, undone together (spec M4.4, M4.5). */
 export type TidiedChange = { action: 'tidied'; merged: TidyMerge[]; dropped: ForgottenChange[] };
-
 
 /**
  * One change an agent made, as the chat's note shows it and its Undo reverses it (spec M4.5). It

@@ -115,12 +115,14 @@ jobs:
       # ── Verify bundle exists ───────────────────────────────────────
       - name: Verify FreeRDP bundle (Unix)
         if: matrix.platform != 'win32'
+        env:
+          CACHE_HIT: ${{ steps.freerdp-bundle-cache.outputs.cache-hit }}
         run: |
           BUNDLE_DIR="freerdp-helper/bundle/${{ matrix.platform }}"
           echo "=== FreeRDP bundle (${{ matrix.platform }}) ==="
           ls -lh "$BUNDLE_DIR/"
           file "$BUNDLE_DIR/conduit-freerdp"
-          if [ "${{ steps.freerdp-bundle-cache.outputs.cache-hit }}" = "true" ]; then
+          if [ "$CACHE_HIT" = "true" ]; then
             echo "(restored from cache -- no build needed)"
           else
             echo "(freshly built and cached for release builds)"
@@ -129,6 +131,8 @@ jobs:
       - name: Verify FreeRDP bundle (Windows)
         if: matrix.platform == 'win32'
         shell: powershell
+        env:
+          CACHE_HIT: ${{ steps.freerdp-bundle-cache.outputs.cache-hit }}
         run: |
           $bundleDir = "freerdp-helper\bundle\win32"
           Write-Host "=== FreeRDP bundle (win32) ==="
@@ -149,7 +153,7 @@ jobs:
             Write-Host "ERROR: Bundle dir not found at $bundleDir"
             exit 1
           }
-          if ("${{ steps.freerdp-bundle-cache.outputs.cache-hit }}" -eq "true") {
+          if ($env:CACHE_HIT -eq "true") {
             Write-Host "(restored from cache -- no build needed)"
           } else {
             Write-Host "(freshly built and cached for release builds)"

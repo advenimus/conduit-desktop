@@ -42,7 +42,7 @@ interface Pair {
 let cfg: WorkerConfig;
 let measuring = false;
 let stopping = false;
-const jwts = new Map<string, string>();
+const tokens = new Map<string, string>();
 const pairs: Pair[] = [];
 
 const delta = () => ({
@@ -116,7 +116,7 @@ function connect(pair: Pair, side: Side): Promise<void> {
     url.searchParams.set('host', pair.spec.hostId);
     url.searchParams.set('link', pair.spec.linkId);
     url.searchParams.set('role', side.role);
-    const ws = new WebSocket(url, { headers: { authorization: `Bearer ${jwts.get(pair.spec.userId)}` }, perMessageDeflate: false, handshakeTimeout: OPEN_TIMEOUT_MS });
+    const ws = new WebSocket(url, { headers: { authorization: `Bearer ${tokens.get(pair.spec.linkId)}` }, perMessageDeflate: false, handshakeTimeout: OPEN_TIMEOUT_MS });
     side.ws = ws;
     let settled = false;
     let refused = false;
@@ -251,7 +251,7 @@ function refreshAll(spreadMs: number): void {
     for (const side of [pair.host, pair.remote]) {
       setTimeout(() => {
         if (!side.open || stopping) return;
-        side.ws!.send(JSON.stringify({ type: 'refresh', jwt: jwts.get(pair.spec.userId) }));
+        side.ws!.send(JSON.stringify({ type: 'refresh', token: tokens.get(pair.spec.linkId) }));
         d.refreshesSent += 1;
       }, Math.random() * spreadMs);
     }
@@ -285,7 +285,7 @@ function report(): void {
 
 function start(config: WorkerConfig): void {
   cfg = config;
-  for (const [u, j] of Object.entries(config.jwts)) jwts.set(u, j);
+  for (const [l, t] of Object.entries(config.tokens)) tokens.set(l, t);
   lag.enable();
   for (const spec of config.pairs) {
     pairs.push({
@@ -318,8 +318,8 @@ function stop(): void {
 process.on('message', (m: ToWorker) => {
   if (m.type === 'start') start(m.config);
   else if (m.type === 'measure') measuring = m.on;
-  else if (m.type === 'jwts') {
-    for (const [u, j] of Object.entries(m.jwts)) jwts.set(u, j);
+  else if (m.type === 'tokens') {
+    for (const [l, t] of Object.entries(m.tokens)) tokens.set(l, t);
     refreshAll(m.spreadMs);
   } else if (m.type === 'stop') stop();
 });

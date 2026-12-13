@@ -18,6 +18,8 @@ import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../se
 
 export type { VncConfig } from './login.js';
 
+const CLOSED_WHILE_CONNECTING = 'The session was closed while it was connecting.';
+
 export type VncSessionState =
   | 'disconnected'
   | 'connecting'
@@ -90,7 +92,12 @@ export class VncSession {
     this._state = 'connecting';
 
     try {
-      this._connection = await VncConnection.open(this._config, (message) => this.serverEnded(message));
+      const connection = await VncConnection.open(this._config, (message) => this.serverEnded(message));
+      if (this._state !== 'connecting') {
+        void connection.close();
+        throw new Error(CLOSED_WHILE_CONNECTING);
+      }
+      this._connection = connection;
       this._connection.onScreenChange((areas) => this.sendAreas(areas));
       this._connection.client.on('clipboard', (text) => this.serverClipboard(text));
       this._state = 'connected';

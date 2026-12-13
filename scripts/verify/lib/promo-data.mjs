@@ -92,6 +92,7 @@ export async function openMockSsh(run, device, { ids, key }) {
   const [, name, , , host] = entry;
   const user = entry[5].username;
   const server = await startMockSsh(run, { host: name.split(' ')[0], ...SSH_HISTORY[key] });
+  server.trustOn(device);
   await invoke(device, 'entry_update', { id: ids[key], host: '127.0.0.1', port: server.port });
   await refreshEntries(device);
   await sleep(400);

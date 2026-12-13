@@ -53,7 +53,9 @@ pairing after the expiry by its clock, so a phone that ignores the expiry gets n
 
 ## The link through the relay
 
-Both sides join the relay with the same account's session (`docs/RELAY.md`):
+Both sides join the relay with a relay token for that pairing, minted from the same account's
+session right before (`relay_token`, `docs/RELAY.md`, Relay tokens); the relay never sees the
+session itself:
 
 ```
 <relay>/link?host=<host id>&link=<pairing id>&role=remote     (the phone)
@@ -61,10 +63,11 @@ Both sides join the relay with the same account's session (`docs/RELAY.md`):
 ```
 
 The relay lets a pending pairing through only until its expiry, and only for the account that
-started it, so a QR code scanned by a phone signed in to another account gets `404`.
+started it: the server gives a token for a pairing only to its own account, so a phone signed in to
+another account that scans the QR code gets no token for it (`P0002`) and cannot join.
 
 The phone's notification extensions open their own sessions on a paired link as a **lookup**, with
-the pairing's lookup credential instead of the account's session (`docs/RELAY.md`, Lookups). On the
+the pairing's lookup credential instead of a relay token (`docs/RELAY.md`, Lookups). On the
 host's socket their frames carry one byte in front, `0x80`; the host runs a lookup's session apart
 from the phone app's, so neither replaces the other. A lookup session follows Later sessions below
 exactly (same keys, same handshake); the host serves it only `question.get` (`docs/REMOTE_LINK.md`).
@@ -165,10 +168,10 @@ account. Removal is for good: to use the phone again it is paired again, with fr
 
 1. The device calls `pairing_remove(p_id, p_device_name)` with the link id and its own name. The
    server accepts it only for the caller's own pairing, on any plan, marks it `removed` and records
-   when and from which device. The relay's next look at the account no longer finds the link.
-2. Right after, the same device asks the relay to cut the link now:
-   `POST <relay http>/revoke?link=<link id>` with its own session (`docs/RELAY.md`, "Cutting a removed
-   link at once"). The relay asks the server afresh and closes both sides of the link with `4404`.
+   when and from which device. Relay tokens minted from then on no longer list the link.
+2. Right after, the same device mints a relay token for that link and asks the relay to cut it now:
+   `POST <relay http>/revoke?link=<link id>` with that token (`docs/RELAY.md`, "Cutting a removed
+   link at once"). The token no longer lists the link, so the relay closes both sides with `4404`.
 3. The host: its socket on the link is closed with `4404`, so it asks the server for the status of
    its kept links, and drops each one the server says is `removed` (or no longer has), with its sealed
    keys, before it opens any link. It does the same check whenever it brings its links up to date: at
@@ -183,11 +186,11 @@ account. Removal is for good: to use the phone again it is paired again, with fr
 
 The phone joins, lists and shows only the links kept for the account signed in on it; another
 account's links stay in the Keychain untouched (signed in to that account again, they work again).
-A relay `404` cannot tell a removed pairing from another account's link, so the phone never deletes
-a link of another account on it. A link kept before the phone recorded accounts (no account id) is
-joined while someone is signed in: once the relay takes it (it takes only the signed-in account's
-own live pairings), it is kept for that account from then on; a `404` for it deletes nothing and
-shows no "removed" screen, and the phone tries it again the next time the app starts or the account changes.
+The server gives no relay token for another account's link (`relay_token` answers `P0002`), and the
+phone never deletes a link of another account on it. A link kept before the phone recorded accounts (no account id) is
+joined while someone is signed in: once the relay takes it (the server gives tokens only for the
+signed-in account's own pairings), it is kept for that account from then on; a `P0002` or `404` for
+it deletes nothing and shows no "removed" screen, and the phone tries it again the next time the app starts or the account changes.
 
 The removed screen needs no message from the host: the relay's answer says it, so it also works when
 the host is off. The handshake gives no such signal: a host without the link answers nothing at all.

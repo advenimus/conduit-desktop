@@ -15,7 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import * as crypto from './crypto.js';
 import { ConduitDatabase, type EntryRow, type FolderRow } from './database.js';
 import { isHiddenConfig } from '../knowledge/kb-model.js';
-import { cipherOfKey, resealedMemoryConfig } from '../memory/memory-seal.js';
+import { cipherOfKey, resealedIfOpens } from '../memory/memory-seal.js';
 import type { VaultSyncHooks, WorkingCopyOpenInput } from '../sync/host.js';
 import type { RowKey } from '../sync/types.js';
 import type { LockedReason } from '../vault-session/host.js';
@@ -1324,7 +1324,8 @@ export class ConduitVault {
           changed = true;
         }
 
-        const resealed = resealedMemoryConfig(JSON.parse(entry.config) as Record<string, unknown>, cipherOfKey(oldKey, crypto), cipherOfKey(newKey, crypto));
+        const memory = { id: entry.id, config: JSON.parse(entry.config) as Record<string, unknown> };
+        const resealed = resealedIfOpens(memory, cipherOfKey(oldKey), cipherOfKey(newKey));
         if (resealed !== null) changed = true;
 
         // updated_at is kept: re-encryption is not an edit (other devices must not see one).
@@ -1478,9 +1479,9 @@ export class ConduitVault {
     return db;
   }
 
-  /** Seals text with the vault key in the format passwords use (nonce, ciphertext, tag), as base64. */
-  sealText(text: string): string {
-    return cipherOfKey(this.requireUnlocked().key, crypto).sealText(text);
+  /** Seals the text of the memory `entryId` with this vault's memory text key (spec M4.1). */
+  sealText(text: string, entryId: string): string {
+    return cipherOfKey(this.requireUnlocked().key).sealText(text, entryId);
   }
 
   /**
@@ -1491,10 +1492,10 @@ export class ConduitVault {
     this.keyRing = ring;
   }
 
-  /** Opens text sealed by sealText with this vault's key; throws when the key does not open it. */
-  openText(sealed: string): string {
+  /** Opens text sealed by sealText for the memory `entryId`; throws when no key of the vault's ring opens it. */
+  openText(sealed: string, entryId: string): string {
     const ring = this.keyRing;
-    return cipherOfKey(this.requireUnlocked().key, crypto, ring ?? undefined).openText(sealed);
+    return cipherOfKey(this.requireUnlocked().key, ring ?? undefined).openText(sealed, entryId);
   }
 
   /**

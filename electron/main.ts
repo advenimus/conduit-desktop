@@ -1,5 +1,5 @@
 import './app-identity.js';
-import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, shell, screen } from 'electron';
+import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, shell, screen, session as electronSession } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,7 @@ import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
 import { currentQuitLine, reapplyNeedsYouBadge, runFromTray } from './ipc/tray.js';
 import { startAppMenu, type AppMenu } from './ipc/app-menu.js';
+import { deliverMenuAction } from './services/menu/menu-delivery.js';
 import { createQuitGuard } from './services/quit-guard.js';
 import { systemCloseAction, systemStartAtLogin } from './ipc/tray-system.js';
 import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
@@ -33,6 +34,8 @@ import { startTrustEnding } from './ipc/vault-trust.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
 import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
+import { installPermissionPolicy } from './services/permission-policy.js';
+import { isAppUrl } from './services/app-url.js';
 import { describeDeepLink } from './services/deep-link-log.js';
 import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteSecondInstance } from './ipc/startup-vault.js';
 import { sweepUnprotectedSecrets } from './ipc/key-store.js';
@@ -44,15 +47,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const isDev = !app.isPackaged;
-
-function isAppUrl(url: string): boolean {
-  try {
-    if (isDev) return new URL(url).origin === new URL(devServerUrl()).origin;
-    return fileURLToPath(url).startsWith(path.join(__dirname, '../dist'));
-  } catch {
-    return false;
-  }
-}
 
 // Fix process.env.PATH for packaged apps on macOS/Linux.
 // Packaged Electron apps launched from Finder inherit a minimal PATH that
@@ -119,7 +113,7 @@ let pendingDeepLinkUrl: string | null = null;
 let pendingFilePath: string | null = null;
 let appReady = false;
 
-/** Handle incoming deep link URL (conduit://auth/callback#user_id=...&session=...) */
+/** Handle incoming deep link URL (conduit://auth/callback#user_id=...&session=...[&state=...]) */
 function handleDeepLink(url: string) {
   console.log('[main] Deep link received:', describeDeepLink(url));
 
@@ -143,12 +137,13 @@ function processDeepLink(url: string) {
   const params = new URLSearchParams(url.substring(hashIndex + 1));
   const userId = params.get('user_id');
   const session = params.get('session');
+  const signInState = params.get('state');
 
   console.log('[main] Parsed deep link — has user_id:', !!userId, 'has session:', !!session);
 
   if (userId && session) {
     const state = AppState.getInstance();
-    state.authService.handleDeepLinkSession(userId, session).catch((err) => {
+    state.authService.handleDeepLinkSession(userId, session, signInState).catch((err) => {
       console.error('[main] Failed to handle the session handoff:', err);
     });
   }
@@ -241,7 +236,7 @@ app.on('open-file', (event, filePath) => {
 });
 
 // Keep a reference to prevent GC
-import { isQuitting, setIsQuitting } from './services/app-lifecycle.js';
+import { isQuitting, relaunchOnQuit, setIsQuitting, setRelaunchOnQuit } from './services/app-lifecycle.js';
 let tray: Tray | null = null;
 const windowCloseAction = systemCloseAction();
 let pickerWindow: BrowserWindow | null = null;
@@ -357,6 +352,11 @@ function createPickerWindow() {
     pickerWindow?.show();
   });
 
+  installExternalLinkGuard(pickerWindow.webContents, {
+    isOwnUrl: isAppUrl,
+    openExternal: (url) => shell.openExternal(url),
+  });
+
   // The picker's toasts draw in an overlay of their own, over the picker.
   pickerOverlay = new OverlayManager(pickerWindow, { placement: 'cover' });
 
@@ -393,7 +393,10 @@ function createTray() {
 }
 
 function sendMenuAction(action: string) {
-  currentMainWindow()?.webContents.send('menu-action', action);
+  deliverMenuAction(action, currentMainWindow(), () => {
+    if (isMac) app.dock?.show().catch(() => {});
+    return showMainWindow();
+  });
 }
 
 /** Runs when the app really quits; a quit the user declined at the question leaves these running. */
@@ -425,6 +428,7 @@ const quitGuard = createQuitGuard({
   confirm: confirmQuit,
   isQuitting,
   quit: () => app.quit(),
+  declined: () => setRelaunchOnQuit(false),
 });
 
 // The current dev items, unchanged, after Home and a separator.
@@ -631,6 +635,8 @@ app.whenReady().then(async () => {
     console.log(`[main] Logging to: ${logFile}`);
   }
 
+  installPermissionPolicy(electronSession.defaultSession, isAppUrl);
+
   initStartupVault({ switchSet: app.commandLine.hasSwitch(SKIP_SWITCH) });
   sweepUnprotectedSecrets();
   if (process.argv.some((arg) => arg.startsWith('conduit://'))) noteLaunchUrl();
@@ -818,6 +824,10 @@ app.whenReady().then(async () => {
     if (isMac) app.dock?.show().catch(() => {});
     showMainWindow();
   });
+});
+
+app.on('will-quit', () => {
+  if (relaunchOnQuit()) app.relaunch();
 });
 
 app.on('window-all-closed', () => {

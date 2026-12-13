@@ -47,10 +47,10 @@ export interface HomeUndoRequest {
 function lastChange(found: NonNullable<ReturnType<typeof memoryIn>>, at: string): MemoryChange {
   const { ref, entry } = found;
   const vault = { id: ref.id, name: ref.name };
-  const text = openMemoryText(ref.vault, entry.config);
+  const text = openMemoryText(ref.vault, entry);
   const history = readMemoryHistory(entry.config);
   if (history.length < 2) return { action: 'saved', vault, memory_id: entry.id, text, at };
-  return { action: 'edited', vault, memory_id: entry.id, text, at, before: textBefore(ref, entry.config, at) };
+  return { action: 'edited', vault, memory_id: entry.id, text, at, before: textBefore(ref, entry, at) };
 }
 
 /** Undo for a row of the card: the user's own action, so it asks nothing (KB contract section 5). */

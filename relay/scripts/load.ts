@@ -4,12 +4,12 @@ import { mkdirSync, mkdtempSync, appendFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FakeAppwrite, PROJECT } from '../src/__tests__/fake-appwrite.ts';
 import { parseLoadArgs, USAGE, type LoadArgs } from './load/args.ts';
 import { Histogram } from './load/histogram.ts';
 import type { FromWorker, PairSpec, ToWorker, WorkerStats } from './load/messages.ts';
 import { startRelayProcess } from './load/relay-process.ts';
 import { attachRelay } from './load/relay-target.ts';
+import { mintTokens } from './load/tokens.ts';
 import { HEADER, formatRow, renderSummary, summarizeMemory, toMiB, type SampleRow, type Summary } from './load/report.ts';
 
 const WORKER = fileURLToPath(new URL('./load/worker.ts', import.meta.url));
@@ -34,23 +34,15 @@ const outDir = args.out ?? mkdtempSync(path.join(os.tmpdir(), 'relay-load-'));
 mkdirSync(outDir, { recursive: true });
 const log = (text: string) => console.log(text);
 
-const fake = await new FakeAppwrite().start(args.fakeHost, args.fakePort);
-const userCount = Math.ceil(args.pairs / args.pairsPerUser);
-const specs: PairSpec[] = [];
-const linksByUser = new Map<string, { id: string; host_id: string }[]>();
-for (let i = 0; i < args.pairs; i += 1) {
-  const userId = `user-${Math.floor(i / args.pairsPerUser)}`;
-  const spec = { index: i, userId, hostId: randomUUID(), linkId: randomUUID() };
-  specs.push(spec);
-  linksByUser.set(userId, [...(linksByUser.get(userId) ?? []), { id: spec.linkId, host_id: spec.hostId }]);
-}
-const jwts: Record<string, string> = {};
+const userIds = Array.from({ length: Math.ceil(args.pairs / args.pairsPerUser) }, () => randomUUID());
+const specs: PairSpec[] = Array.from({ length: args.pairs }, (_, i) => ({
+  index: i, userId: userIds[Math.floor(i / args.pairsPerUser)], hostId: randomUUID(), linkId: randomUUID(),
+}));
+const tokens = mintTokens(specs, args.tokenKey, args.tokenSeconds);
 const mintedAt = Date.now();
-for (const [userId, links] of linksByUser) jwts[userId] = fake.user(userId, { links, expiresInSeconds: args.jwtSeconds });
 
 const relayEnv: Record<string, string> = {
-  APPWRITE_ENDPOINT: fake.endpoint,
-  APPWRITE_PROJECT_ID: PROJECT,
+  RELAY_TOKEN_PUBLIC_KEY: args.tokenKey.publicKey,
   RELAY_MAX_SOCKETS: String(Math.max(4000, args.pairs * 2 + 200)),
   RELAY_MAX_SOCKETS_PER_USER: String(Math.max(40, args.pairsPerUser * 2 + 4)),
   ...args.relayEnv,
@@ -60,13 +52,12 @@ try {
   relay = args.relayUrl ? await attachRelay(args.relayUrl) : await startRelayProcess(relayEnv, args.port, args.gcProbeSeconds);
 } catch (err) {
   console.error((err as Error).message);
-  await fake.stop();
   process.exit(1);
 }
 if (args.relayUrl) {
   log(`aiming at the relay at ${args.relayUrl}; no relay is started here`);
-  log(`stand-in backend on ${args.fakeHost}:${fake.port}. The relay under test must use:`);
-  log(`  APPWRITE_ENDPOINT=http://<address of this machine>:${fake.port}/v1  APPWRITE_PROJECT_ID=${PROJECT}`);
+  log('The relay under test must use:');
+  log(`  RELAY_TOKEN_PUBLIC_KEY=${args.tokenKey.publicKey}`);
   log(`  RELAY_MAX_SOCKETS>=${relayEnv.RELAY_MAX_SOCKETS}  RELAY_MAX_SOCKETS_PER_USER>=${relayEnv.RELAY_MAX_SOCKETS_PER_USER}`);
   log('  relay CPU and heap are not read from a remote relay: watch docker stats for CPU, and the rss column here');
 }
@@ -87,7 +78,7 @@ const total = {
   refreshesSent: 0, refreshesAccepted: 0, churned: 0, skippedBehind: 0,
 };
 const hist = { hostToPhone: new Histogram(), phoneToHost: new Histogram(), handshake: new Histogram() };
-const peaks = { workerLagP99Ms: 0, relayLagP99Ms: 0, relayCpuPct: 0, relayRssMiB: 0, relaySockets: 0, backendCallsActive: 0, backendCallsWaiting: 0 };
+const peaks = { workerLagP99Ms: 0, relayLagP99Ms: 0, relayCpuPct: 0, relayRssMiB: 0, relaySockets: 0 };
 
 const sendTo = (w: ChildProcess, m: ToWorker) => w.connected && w.send(m);
 const addTo = (into: Record<string, number>, from: Record<string, number>) => {
@@ -123,7 +114,7 @@ for (const [i, shard] of shards.entries()) {
   sendTo(w, {
     type: 'start',
     config: {
-      base: relay.base, pairs: shard, jwts, rampPerSec: Math.max(0.2, args.rampPerSec / args.workers),
+      base: relay.base, pairs: shard, tokens, rampPerSec: Math.max(0.2, args.rampPerSec / args.workers),
       hostFps: args.hostFps, hostBytes: args.hostBytes, remoteFps: args.remoteFps, remoteBytes: args.remoteBytes,
       churnPctPerMin: args.churnPctPerMin,
     },
@@ -139,7 +130,6 @@ async function shutdown(): Promise<number | null> {
   ]);
   for (const w of workers) if (w.exitCode === null) w.kill('SIGKILL');
   const code = await relay.stop();
-  await fake.stop();
   return code;
 }
 
@@ -180,14 +170,14 @@ measuring = true;
 for (const w of workers) sendTo(w, { type: 'measure', on: true });
 const steadyStart = Date.now();
 
-const refreshEveryMs = (args.jwtSeconds - args.refreshLeadSeconds) * 1000;
+const refreshEveryMs = (args.tokenSeconds - args.refreshLeadSeconds) * 1000;
 const refreshSpreadMs = Math.min(REFRESH_SPREAD_MS, (args.refreshLeadSeconds * 1000) / 3);
 let refreshRound = 1;
 let refreshTimer: NodeJS.Timeout | undefined;
 const scheduleRefresh = () => {
   refreshTimer = setTimeout(() => {
-    for (const userId of linksByUser.keys()) jwts[userId] = fake.jwtFor(userId, args.jwtSeconds);
-    for (const w of workers) sendTo(w, { type: 'jwts', jwts, spreadMs: refreshSpreadMs });
+    Object.assign(tokens, mintTokens(specs, args.tokenKey, args.tokenSeconds));
+    for (const w of workers) sendTo(w, { type: 'tokens', tokens, spreadMs: refreshSpreadMs });
     refreshRound += 1;
     scheduleRefresh();
   }, Math.max(0, mintedAt + refreshRound * refreshEveryMs - Date.now()));
@@ -248,8 +238,6 @@ async function sample(): Promise<void> {
   peaks.relayCpuPct = Math.max(peaks.relayCpuPct, relayCpuPct);
   peaks.relayRssMiB = Math.max(peaks.relayRssMiB, row.rssMiB);
   peaks.relaySockets = Math.max(peaks.relaySockets, row.relaySockets);
-  peaks.backendCallsActive = Math.max(peaks.backendCallsActive, health?.backendCallsActive ?? 0);
-  peaks.backendCallsWaiting = Math.max(peaks.backendCallsWaiting, health?.backendCallsWaiting ?? 0);
 }
 
 errorBase = Object.values(allRefusals).reduce((a, b) => a + b, 0);
@@ -261,12 +249,11 @@ clearTimeout(refreshTimer);
 const steadySeconds = (Date.now() - steadyStart) / 1000;
 await sleep(1500);
 measuring = false;
-const backend = { accountCalls: fake.accountCalls, accessCalls: fake.accessCalls, peakInFlight: fake.peakInFlight, users: userCount };
 const relayLog = relay.logCounts();
 const relayExitCode = await shutdown();
 
 const pct = (h: Histogram) => ({ count: h.count, p50: h.percentile(50), p95: h.percentile(95), p99: h.percentile(99), max: h.max });
-const { out: _out, ...argsOut } = args;
+const { out: _out, tokenKey: _tokenKey, ...argsOut } = args;
 const summary: Summary = {
   args: argsOut,
   setup: {
@@ -286,7 +273,6 @@ const summary: Summary = {
   closes,
   refusals: allRefusals,
   relayLog,
-  backend,
   memory: summarizeMemory(rows),
   peaks,
   relayExitCode,

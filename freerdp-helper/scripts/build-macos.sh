@@ -25,11 +25,9 @@ if ! command -v ninja &>/dev/null; then
     exit 1
 fi
 
-# Build all deps from source if not already built
-if [ ! -d "$DEPS_PREFIX/lib" ]; then
-    echo "Dependencies not found at $DEPS_PREFIX, building from source..."
-    bash "$PROJECT_DIR/build-freerdp.sh"
-fi
+# A no-op when the deps match the pinned versions. Otherwise it rebuilds them
+# and re-points deps/ at the right cache folder.
+bash "$PROJECT_DIR/build-freerdp.sh"
 
 # Detect architecture (handle Rosetta — use native arch on Apple Silicon)
 ARCH=$(uname -m)

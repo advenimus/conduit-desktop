@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { getRegister } from '../state-view.js';
 import { memoryAutoResolutions, mergeMemoryHistory } from '../memory-auto-resolve.js';
 import { cipherOfKey } from '../../memory/memory-seal.js';
-import { encrypt, decrypt } from '../../vault/crypto.js';
 import { listConflicts } from '../conflicts.js';
 import { app, applyResolution, entryKey, implicitFor, keysFor, makeCtx, ringOf, stateOf } from './conflicts-fixtures.js';
 
@@ -76,8 +75,8 @@ describe('versions of one memory that differ only in sealing', () => {
   const older = keysFor('old', 'salt-0');
   const ringCtx = makeCtx(ringOf(keysFor('pw', 'salt'), older));
   const ring = ringCtx.keys;
-  const sealWith = (k: Buffer, text: string) => cipherOfKey(k, { encrypt, decrypt }).sealText(text);
-  const opener = (sealed: string) => cipherOfKey(ring.current.kEpoch, { encrypt, decrypt }, () => [older.kEpoch]).openText(sealed);
+  const sealWith = (k: Buffer, text: string) => cipherOfKey(k).sealText(text, 'm1');
+  const opener = (sealed: string) => cipherOfKey(ring.current.kEpoch, () => [older.kEpoch]).openText(sealed, 'm1');
 
   it('keep one revision for the same time and text, whichever key sealed it, the same on every device', () => {
     const underOld = { at: '2026-12-12T10:00:00.000Z', author: { kind: 'agent' as const, name: 'Claude' }, text: sealWith(older.kEpoch, 'I use zsh') };

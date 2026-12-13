@@ -13,6 +13,16 @@ import { teamTrust } from './team-trust-ipc.js';
 import { lockTeamVault } from './vault-locks.js';
 
 const TEAM_VAULT_ID_REQUIRED_MESSAGE = 'Choose a team vault to open.';
+export const TEAM_IDENTITY_NOTICE_EVENT = 'team-identity:notice';
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+function requiredString(value: unknown, what: string): string {
+  if (typeof value !== 'string' || value === '') throw new Error(`Missing ${what}.`);
+  return value;
+}
 
 function requireTeamVaultId(args: unknown): string {
   const id = (args as { teamVaultId?: unknown } | null | undefined)?.teamVaultId;
@@ -28,6 +38,7 @@ function optionalTeamVaultId(args: unknown): string | null {
 export function registerTeamVaultHandlers(): void {
   const state = AppState.getInstance();
   const mgr = state.teamVaultManager;
+  mgr.onIdentityNotice((notice) => state.getMainWindow()?.webContents.send(TEAM_IDENTITY_NOTICE_EVENT, notice));
 
   // ---------- Vault lifecycle ----------
 
@@ -84,8 +95,9 @@ export function registerTeamVaultHandlers(): void {
     teamVaultId: string;
     userId: string;
     role?: 'admin' | 'editor' | 'viewer';
+    fingerprint?: string;
   }) => {
-    await mgr.addMember(args.teamVaultId, args.userId, args.role);
+    await mgr.addMember(args.teamVaultId, args.userId, args.role, optionalString(args.fingerprint));
 
     logAudit(state, {
       action: 'member_add', targetType: 'user', targetId: args.userId,
@@ -127,10 +139,27 @@ export function registerTeamVaultHandlers(): void {
   ipcMain.handle('team_vault_enroll_admin_all_vaults', async (_e, args: {
     teamId: string;
     userId: string;
+    fingerprint?: string;
   }) => {
-    await mgr.enrollAdminInAllVaults(args.teamId, args.userId);
+    await mgr.enrollAdminInAllVaults(args.teamId, args.userId, optionalString(args.fingerprint));
     return { success: true };
   });
+
+  // ---------- Teammates' identity keys ----------
+
+  ipcMain.handle('team_identity_key_statuses', async (_e, args: { userIds?: unknown }) => {
+    const ids = Array.isArray(args?.userIds) ? args.userIds.filter((id): id is string => typeof id === 'string' && id !== '') : [];
+    return mgr.identityKeyStatuses(ids);
+  });
+
+  ipcMain.handle('team_identity_trust_key', async (_e, args: { teamId?: unknown; userId?: unknown; fingerprint?: unknown }) => {
+    await mgr.trustIdentityKey(optionalString(args?.teamId) ?? null, requiredString(args?.userId, 'teammate'), requiredString(args?.fingerprint, 'safety number'));
+    return { success: true };
+  });
+
+  ipcMain.handle('identity_key_fingerprint', async () => mgr.ownFingerprint());
+
+  ipcMain.handle('team_vault_waiting_admins', async (_e, args: unknown) => mgr.waitingAdmins(requireTeamVaultId(args)));
 
   ipcMain.handle('team_vault_list_members', async (_e, args: { teamVaultId: string }) => {
     return mgr.listMembers(args.teamVaultId);

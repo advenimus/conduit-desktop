@@ -23,8 +23,7 @@ import { readSettings, writeSettings, type AppSettings } from '../ipc/settings.j
 import { AuthService } from './auth/auth-service.js';
 import { AppSyncManager } from './sync/app-sync-manager.js';
 import { VAULT_PATH_CHANGED_EVENT, type SharedPathChange } from './sync/app-sync-binding.js';
-import { withMovedRecentVault } from '../ipc/recent-vaults.js';
-import { withStartupPathMoved } from '../ipc/startup-vault-core.js';
+import { withVaultFileMoved } from '../ipc/vault-file-moved.js';
 import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { McpServerPath } from './ai/mcp-server-path.js';
@@ -58,6 +57,10 @@ import { McpGatekeeper } from './mcp-gatekeeper.js';
 import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
+import { DestinationPins, filePinStorage } from './secrets/destination-pin.js';
+import { HostTrust } from './host-trust/host-trust.js';
+import { KnownHostsStore } from './host-trust/known-hosts.js';
+import { TrustPromptManager } from './host-trust/trust-prompts.js';
 import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } from './session-record.js';
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { SESSION_CLOSED_EVENT } from './session-closed-event.js';
@@ -127,6 +130,9 @@ export class AppState {
   /** The app's scheduled chats, for agents on the socket; null until the scheduler is made. */
   scheduledChats: ScheduledRequestDeps['scheduler'] = null;
   approvalQueue: ApprovalQueue;
+  /** The user's questions about SSH host keys and RDP certificates this device has not trusted yet. */
+  hostTrustPrompts: TrustPromptManager;
+  hostTrust: HostTrust;
   authService: AuthService;
   teamService: TeamService;
   teamVaultManager: TeamVaultManager;
@@ -140,6 +146,8 @@ export class AppState {
   readonly appSync: AppSyncManager;
   /** Every open vault, personal and team, by vault id, and the one in front. */
   readonly openVaults = new OpenVaultRegistry<ConduitVault>();
+  /** Where each entry's secrets may be typed without asking, as the user accepted it on this device. */
+  readonly destinationPins = new DestinationPins(filePinStorage(() => this.getDataDir()));
   private readonly personalOpenVault = new PersonalOpenVault(this.openVaults);
   /** Vaults brought to front, oldest first: when the one in front closes, the one before it comes back. */
   private frontHistory: string[] = [];
@@ -219,6 +227,8 @@ export class AppState {
     this.vncManager = new VncSessionManager(getMainWindow);
     this.mcpServerPath = new McpServerPath();
     this.approvalQueue = new ApprovalQueue();
+    this.hostTrustPrompts = new TrustPromptManager();
+    this.hostTrust = new HostTrust(new KnownHostsStore(() => path.join(this.getDataDir(), 'known-hosts.json')), this.hostTrustPrompts);
     this.authService = new AuthService();
     this.teamService = new TeamService(this.authService);
     this.teamVaultManager = new TeamVaultManager(this.authService, this.openVaults);
@@ -345,7 +355,7 @@ export class AppState {
   private followSharedFile({ from, to }: SharedPathChange, vault: ConduitVault): void {
     vault.rebindSharedPath(to);
     try {
-      writeSettings(withStartupPathMoved(withMovedRecentVault(readSettings(), from, to), from, to));
+      writeSettings(withVaultFileMoved(readSettings(), from, to));
     } catch (err) {
       console.error('[vault] could not record the moved vault file in settings', { name: err instanceof Error ? err.name : 'Error' });
     }

@@ -9,10 +9,10 @@ import { isEmbeddedSecret, isHiddenConfig, isKbArticle } from '../../knowledge/k
 import { appendRevision, baselineRevision, hasUnseenAgentEdit } from '../../knowledge/kb-revisions.js';
 import { chooseMemoryText, mergeMemoryHistory, mergeMemoryMeta } from '../../sync/memory-auto-resolve.js';
 import { applyChatEvent, newTranscript, type ChatEvent } from '../../chats/chat-events.js';
-import { decrypt, encrypt } from '../../vault/crypto.js';
+import { decrypt } from '../../vault/crypto.js';
 import { isMemoryEntry, memoryTextProblem, readMemory, readMemoryHistory, readSealedText, type MemoryEditor, type MemoryRevision } from '../memory-model.js';
 import { cutAtCap, isStale, rankMemories, type Rankable } from '../memory-rank.js';
-import { cipherOfKey, UNREADABLE_MESSAGE } from '../memory-seal.js';
+import { cipherOfKey, MEMORY_SEAL_PREFIX, memoryTextKey, UNREADABLE_MESSAGE } from '../memory-seal.js';
 import type { MemoryUse } from '../memory-uses.js';
 
 const VECTORS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '__vectors__');
@@ -89,35 +89,36 @@ run('autoresolve.json', (c) => {
   return mergeMemoryHistory(versions, reviewed_at ?? undefined);
 });
 
-const crypto = { encrypt, decrypt };
 const keyOf = (hex: string) => Buffer.from(hex, 'hex');
 
-type OpenInput = { key: string; ring?: string[]; sealed: string };
-type SealInput = { key: string; text: string };
-type TeamRowInput = { key: string; config_encrypted: string };
+type OpenInput = { key: string; ring?: string[]; entry_id: string; sealed: string };
+type SealInput = { key: string; entry_id: string; text: string };
+type TeamRowInput = { key: string; entry_id: string; config_encrypted: string };
 
 run('seal.json', (c) => {
+  if (c.fn === 'key') return { memory_key: memoryTextKey(keyOf((c.input as { key: string }).key)).toString('hex') };
   if (c.fn === 'seal') {
-    const { key, text } = c.input as SealInput;
-    const cipher = cipherOfKey(keyOf(key), crypto);
-    const a = cipher.sealText(text);
-    const b = cipher.sealText(text);
-    return { bytes: Buffer.from(a, 'base64').length, opens: cipher.openText(a) === text, distinct: a !== b };
+    const { key, entry_id, text } = c.input as SealInput;
+    const cipher = cipherOfKey(keyOf(key));
+    const a = cipher.sealText(text, entry_id);
+    const b = cipher.sealText(text, entry_id);
+    const bytes = Buffer.from(a.slice(MEMORY_SEAL_PREFIX.length), 'base64').length;
+    return { prefix: a.startsWith(MEMORY_SEAL_PREFIX), bytes, opens: cipher.openText(a, entry_id) === text, distinct: a !== b };
   }
   if (c.fn === 'teamRow') {
-    const { key, config_encrypted } = c.input as TeamRowInput;
+    const { key, entry_id, config_encrypted } = c.input as TeamRowInput;
     const config = JSON.parse(decrypt(Buffer.from(config_encrypted, 'base64'), keyOf(key)).toString('utf-8')) as Record<string, unknown>;
-    const cipher = cipherOfKey(keyOf(key), crypto);
+    const cipher = cipherOfKey(keyOf(key));
     return {
-      text: cipher.openText(readSealedText(config)!),
-      history_texts: readMemoryHistory(config).map((r) => cipher.openText(r.text)),
+      text: cipher.openText(readSealedText(config)!, entry_id),
+      history_texts: readMemoryHistory(config).map((r) => cipher.openText(r.text, entry_id)),
       hidden: isHiddenConfig(config) && readMemory(config) !== null,
     };
   }
-  const { key, ring, sealed } = c.input as OpenInput;
-  const cipher = cipherOfKey(keyOf(key), crypto, ring ? () => ring.map(keyOf) : undefined);
+  const { key, ring, entry_id, sealed } = c.input as OpenInput;
+  const cipher = cipherOfKey(keyOf(key), ring ? () => ring.map(keyOf) : undefined);
   try {
-    return { text: cipher.openText(sealed) };
+    return { text: cipher.openText(sealed, entry_id) };
   } catch (err) {
     return { error: (err as Error).message === UNREADABLE_MESSAGE ? 'unreadable' : (err as Error).message };
   }
@@ -143,16 +144,23 @@ run('text.json', (c) => {
 
 describe('events.json', () => {
   const { cases } = JSON.parse(fs.readFileSync(path.join(VECTORS, 'events.json'), 'utf-8')) as {
-    cases: { name: string; event: ChatEvent; desktop: { role?: string | null; undoes?: string } }[];
+    cases: { name: string; event: ChatEvent; desktop: { role?: string | null; undoes?: string; keeps?: string; answers?: string; memoryOff?: true } }[];
   };
   for (const c of cases) {
     it(c.name, () => {
-      const noted = applyChatEvent(newTranscript('claude'), { type: 'memory_changed', id: 'n1', change: { action: 'saved', vault: { id: 'v', name: 'V' }, memory_id: 'm', text: 't', at: '2026-12-12T10:00:00.000Z' } });
+      const saved = applyChatEvent(newTranscript('claude'), { type: 'memory_changed', id: 'n1', change: { action: 'saved', vault: { id: 'v', name: 'V' }, memory_id: 'm', text: 't', at: '2026-12-12T10:00:00.000Z', waiting: true } });
+      const noted = c.desktop.answers ? applyChatEvent(saved, { type: 'memory_home_offered', id: c.desktop.answers }) : saved;
       const before = noted.messages.length;
       const after = applyChatEvent(noted, c.event);
-      if (c.desktop.undoes) {
+      if (c.desktop.undoes || c.desktop.keeps) {
         expect(after.messages).toHaveLength(before);
-        expect(after.messages.find((m) => m.role === 'memory' && m.note === c.desktop.undoes)).toMatchObject({ undone: true });
+        const marked = c.desktop.undoes ? { note: c.desktop.undoes, mark: { undone: true } } : { note: c.desktop.keeps, mark: { kept: true } };
+        expect(after.messages.find((m) => m.role === 'memory' && m.note === marked.note)).toMatchObject(marked.mark);
+      } else if (c.desktop.answers) {
+        expect(after.messages).toHaveLength(before);
+        expect(after.messages.find((m) => m.role === 'memory_offer' && m.offer === c.desktop.answers)).toMatchObject({ status: (c.event as { answer: string }).answer });
+      } else if (c.desktop.memoryOff) {
+        expect([after.messages.length, after.memoryOff]).toEqual([before, true]);
       } else {
         expect(after.messages).toHaveLength(before + 1);
         expect(after.messages[before]?.role).toBe(c.desktop.role);
