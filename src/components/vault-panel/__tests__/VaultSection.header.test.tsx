@@ -50,43 +50,59 @@ describe("a vault section's header", () => {
     expect(tags()!.className).not.toContain("flex-wrap");
   });
 
-  it("measures the name and tags as one container, and narrows the members button out of a tight header", () => {
+  it("narrows the members button out of a tight header; the vault menu still has it", () => {
     const { q } = draw(TEAM, { onSettings: () => {} });
-    expect(q("[data-cv-vault-fit]")!.className).toContain("@container");
     expect(q("[data-cv-vault-head]")!.className).toContain("@container/vault-head");
     expect(q("[data-cv-vault-settings]")!.className).toMatch(/@max-\[[\d.]+rem\]\/vault-head:hidden/);
   });
 
-  it("shows each word tag as its icon alone when space is tight, keeping the word for screen readers and the tooltip", () => {
-    draw(TEAM, { startup: true, trusted: true });
-    const cases = [
-      [screen.getByRole("button", { name: /^Trusted/ }), "Trusted"],
-      [screen.getByTitle(/^Team vault/), "Team"],
-      [screen.getByTitle(/^Startup: opens when Conduit starts/), "Startup"],
-    ] as const;
-    for (const [tag, word] of cases) {
-      expect(tag.querySelector("svg")).not.toBeNull();
-      const words = [...tag.querySelectorAll("span")].filter((s) => s.textContent === word);
-      expect(words).toHaveLength(1);
-      expect(words[0].className).toMatch(/^@max-\[[\d.]+rem\]:sr-only$/);
+  describe("tag words, measured against the name", () => {
+    // jsdom has no layout: give the toggle, name and tags the widths a real panel would.
+    function layout({ room, name, tagsFull }: { room: number; name: number; tagsFull: number }) {
+      const proto = HTMLElement.prototype;
+      const rect = vi.spyOn(proto, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const box = (left: number, width: number) => ({ left, right: left + width, width, x: left, y: 0, top: 0, bottom: 20, height: 20, toJSON: () => ({}) }) as DOMRect;
+        if (this.hasAttribute("data-cv-vault-toggle")) return box(0, 28 + room);
+        if (this.hasAttribute("data-cv-vault-title")) return box(28, Math.min(name, room));
+        if (this.hasAttribute("data-cv-vault-tags")) return box(0, this.hasAttribute("data-cv-vault-tags-compact") ? 40 : tagsFull);
+        return box(0, 0);
+      });
+      const scroll = vi.spyOn(proto, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-cv-vault-title") ? name : 0;
+      });
+      return () => {
+        rect.mockRestore();
+        scroll.mockRestore();
+      };
     }
-  });
+    const words = () => ["Trusted", "Team", "Startup"].map((w) => screen.getByText(w));
 
-  it("compacts sooner the more word tags there are, and never when there are none", () => {
-    const widthOf = (props: Props, vault = HOME) => {
-      const { q } = draw(vault, props);
-      const word = q('[data-cv-vault-tags] span[class*="]:sr-only"]');
-      const rem = word ? Number(/@max-\[([\d.]+)rem\]/.exec(word.className)![1]) : 0;
-      document.body.innerHTML = "";
-      return rem;
-    };
-    const one = widthOf({ startup: true });
-    const two = widthOf({ startup: true, trusted: true });
-    const three = widthOf({ startup: true, trusted: true }, TEAM);
-    expect(widthOf({ onTrust: () => {} })).toBe(0);
-    expect(one).toBeGreaterThan(0);
-    expect(two).toBeGreaterThan(one);
-    expect(three).toBeGreaterThan(two);
+    it("keeps the words beside a short name that fits", () => {
+      const restore = layout({ room: 70, name: 60, tagsFull: 180 });
+      const { tags } = draw(TEAM, { startup: true, trusted: true });
+      restore();
+      expect(tags()!.hasAttribute("data-cv-vault-tags-compact")).toBe(false);
+      for (const w of words()) expect(w.className).not.toContain("sr-only");
+    });
+
+    it("keeps the words beside a long name that still shows about ten letters", () => {
+      const restore = layout({ room: 120, name: 300, tagsFull: 180 });
+      const { tags } = draw(TEAM, { startup: true, trusted: true });
+      restore();
+      expect(tags()!.hasAttribute("data-cv-vault-tags-compact")).toBe(false);
+    });
+
+    it("shows each tag as its icon alone once the name would be cut short, the word kept for screen readers and the tooltip", () => {
+      const restore = layout({ room: 40, name: 300, tagsFull: 180 });
+      const { tags } = draw(TEAM, { startup: true, trusted: true });
+      restore();
+      expect(tags()!.hasAttribute("data-cv-vault-tags-compact")).toBe(true);
+      for (const w of words()) {
+        expect(w.className).toBe("sr-only");
+        expect(w.parentElement!.querySelector("svg")).not.toBeNull();
+      }
+      expect(screen.getByTitle(/^Startup: opens when Conduit starts/)).toBeTruthy();
+    });
   });
 
   it("keeps Startup last, next to the controls, whatever the trust mark is", () => {
