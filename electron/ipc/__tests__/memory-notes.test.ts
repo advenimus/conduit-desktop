@@ -6,7 +6,7 @@ import { keepMemory } from '../../services/memory/memory-manage.js';
 import { chatMemories, forgetMemories, saveMemory } from '../../services/memory/memory-store.js';
 import { isMemoryEntry } from '../../services/memory/memory-model.js';
 import { makeVault, portsOf, removeVaults } from '../../services/memory/__tests__/memory-vaults.js';
-import { keepMemoryNote, undoMemoryNote, type MemoryNoteDeps } from '../memory-notes.js';
+import { keepMemoryNote, registerMemoryNoteHandlers, undoMemoryNote, type MemoryNoteDeps } from '../memory-notes.js';
 
 afterEach(removeVaults);
 
@@ -62,6 +62,30 @@ describe('Undo on a memory note', () => {
 
     const results = await Promise.allSettled([undoMemoryNote(slow, { chatId: CHAT, noteId: 'note-3' }, claims), undoMemoryNote(slow, { chatId: CHAT, noteId: 'note-3' }, claims)]);
 
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(home.vault.listEntries().filter(isMemoryEntry)).toHaveLength(1);
+  });
+
+  it('brings a forgotten memory back once when the window and a paired phone click Undo together, sharing one set of claims', async () => {
+    const home = makeVault('Personal');
+    const ports = portsOf([home]);
+    saveMemory(ports, { text: 'I like short answers', about: 'you' }, { kind: 'agent', name: 'Claude' });
+    const [forgotten] = forgetMemories(ports, { ids: [home.vault.listEntries()[0]!.id] }, { kind: 'agent', name: 'Claude' });
+    const { deps } = setUp();
+    const events: ChatEvent[] = [{ type: 'memory_changed', id: 'note-4', change: forgotten! }];
+    const both: MemoryNoteDeps = {
+      ...deps,
+      saved: { read: async () => ({ header: { chatId: CHAT, provider: 'claude', ownerId: 'me', createdAt: 0 }, events, skipped: 0 }) },
+      ports: () => ports,
+      note: () => undefined,
+    };
+    const claims = new Set<string>();
+    const handlers = new Map<string, (event: unknown, raw: unknown) => unknown>();
+    registerMemoryNoteHandlers(() => both, { handle: (channel, listener) => void handlers.set(channel, listener) }, claims);
+    const results = await Promise.allSettled([
+      handlers.get('memory_undo')!(null, { chatId: CHAT, noteId: 'note-4' }) as Promise<void>,
+      undoMemoryNote(both, { chatId: CHAT, noteId: 'note-4' }, claims),
+    ]);
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(home.vault.listEntries().filter(isMemoryEntry)).toHaveLength(1);
   });

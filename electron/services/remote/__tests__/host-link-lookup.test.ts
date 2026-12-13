@@ -15,6 +15,8 @@ const QUESTION = {
   mode: 'ask_for_changes',
   detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-1', summary: 'uptime' },
   call: 'tag-1',
+  title: 'Run a command on web-1?',
+  why: 'This chat is in Ask for changes, so changes need your OK.',
 };
 
 function lookupWorld(opts: { plan?: boolean } = {}) {

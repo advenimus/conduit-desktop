@@ -2,7 +2,9 @@
  * IPC handler registration for Electron main process.
  */
 
+import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
+import type { ChatEvent } from '../services/chats/chat-events.js';
 import { registerAiHandlers } from './ai.js';
 import { registerApprovalHandlers } from './approval.js';
 import { registerHostTrustHandlers } from './host-trust.js';
@@ -41,7 +43,7 @@ import { registerEngineHandlers } from './engine.js';
 import { registerChatHandlers } from './chats.js';
 import { registerMemoryHomeHandlers } from './memory-home.js';
 import { registerMemorySettingsHandlers } from './memory-settings.js';
-import { registerMemoryNoteHandlers } from './memory-notes.js';
+import { keepMemoryNote, registerMemoryNoteHandlers, undoMemoryNote, type NoteClaims } from './memory-notes.js';
 import { registerMemoryOfferHandlers } from './memory-offer.js';
 import { appMemoryOfferDeps } from '../ipc-server/handlers/memory.js';
 import { appSavedChats } from '../services/chats/app-saved-chats.js';
@@ -154,13 +156,16 @@ export function registerIpcHandlers(): void {
   registerChatHandlers();
   const everyVaultMemory = () => appMemoryPorts(state.openVaults, null, settingsMemoryHome, appMemoryUses(), appTeamMemory());
   const memoryRoles = () => vaultRolesOf(state.openVaults, (id) => state.teamVaultManager.listMembers(id), state.authService.getAuthState().user?.id ?? null);
-  registerMemoryNoteHandlers(() => ({
+  const memoryNoteDeps = () => ({
     saved: appSavedChats(),
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
     ports: everyVaultMemory,
     roles: memoryRoles,
-    note: (chatId, event) => state.chatHost.note(chatId, event),
-  }));
+    note: (chatId: string, event: ChatEvent) => state.chatHost.note(chatId, event),
+  });
+  // One set of claims for the window and the paired phones, so an Undo from both runs once.
+  const noteClaims: NoteClaims = new Set();
+  registerMemoryNoteHandlers(memoryNoteDeps, ipcMain, noteClaims);
   registerMemoryOfferHandlers(() => appMemoryOfferDeps(state));
   registerMemoryHomeHandlers(() => ({
     ports: everyVaultMemory,
@@ -174,7 +179,13 @@ export function registerIpcHandlers(): void {
     chosenHome: { get: () => readSettings().memory_home, set: (home) => writeSettings({ ...readSettings(), memory_home: home }) },
   }));
   registerScheduledHandlers();
-  registerRemoteLinks();
+  registerRemoteLinks({
+    memory: {
+      undo: (chatId, noteId) => undoMemoryNote(memoryNoteDeps(), { chatId, noteId }, noteClaims),
+      keep: (chatId, noteId) => keepMemoryNote(memoryNoteDeps(), { chatId, noteId }, noteClaims),
+      declineOffer: (chatId, offerId) => appMemoryOfferDeps(state).offers.decline(chatId, offerId),
+    },
+  });
   registerRemotesHandlers();
 
   // ── Team crypto / identity key commands ──────────────────────────

@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { invoke } from "../lib/electron";
+import { invoke, listenSync, type UnlistenFn } from "../lib/electron";
+import { CHAT_LIST_CHANGED_EVENT } from "../../electron/services/chats/chat-list-event";
 import type { ChatProvider } from "../lib/chatEvents";
 
 /** One saved chat as chat_list answers it. */
@@ -106,3 +107,8 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
     await get().refresh();
   },
 }));
+
+/** Lists the chats again when the main process says the list changed outside the window (a paired phone marked a chat). */
+export function listenForChatListChanges(): UnlistenFn {
+  return listenSync<void>(CHAT_LIST_CHANGED_EVENT, () => void useChatListStore.getState().refresh());
+}
