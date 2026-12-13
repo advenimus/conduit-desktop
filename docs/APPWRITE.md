@@ -432,6 +432,17 @@ theirs and may only move a pending invitation to `accepted` or `declined`, so th
 
 Unique on `(user_id, device_id)`.
 
+The server only stores these keys; the desktop decides which key a vault key is wrapped to. It wraps
+your own copy to your own identity key, never to a key the server lists for you. Another person's key
+is pinned on the computer the first time it is used (sealed by the OS key store, per signed-in
+account, `identity-pins-<account hash>.sealed`), and a wrap to any other key for that person is
+refused with a notice naming them, until the user compares the new safety number with them and
+trusts it. Adding someone to a vault (or enrolling a promoted admin) uses a key seen for the first time
+only when its safety number is the one the user was shown. The safety number is
+`SHA-256("conduit-identity-fingerprint-v1" || public key DER)`, first 100 bits in Crockford base32,
+shown as five groups of four. Opening a vault wraps it to nobody: team admins not yet in it are added
+by a vault admin from the vault's Members.
+
 #### `user_key_backups`
 | Column | Type | Notes |
 |--------|------|-------|
@@ -452,6 +463,12 @@ Unique on `(user_id, device_id)`.
 | `encrypted_private_key_b64`, `ephemeral_public_key_b64` | text | Nullable, set on approval |
 | `created_at` | datetime | |
 | `expires_at` | datetime | Default 15 minutes |
+
+Both devices show a code for the request:
+`SHA-256("conduit-device-auth-code-v1\n" || request id || "\n" || requesting_public_key_b64)`, first
+60 bits in Crockford base32, shown as three groups of four. The new device computes it from the key it
+made; the approving device computes it from the row it read and sends the identity key only when the
+user types the same code (case, spaces and dashes ignored; O, I and L read as 0, 1 and 1).
 
 #### `team_vaults`
 | Column | Type | Notes |

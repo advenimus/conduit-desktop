@@ -406,7 +406,8 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Zero-knowledge encryption**: X25519 identity key pairs per user-device, ECIES VEK wrapping
 - **Vault Encryption Key (VEK)**: Per-vault 256-bit AES key, wrapped individually for each authorized user
 - **Recovery passphrase**: 6-word BIP39-style passphrase for cross-device key backup
-- **Device authorization**: Approve new devices from existing ones via device-to-device key transfer
+- **Device authorization**: Approve new devices from existing ones via device-to-device key transfer. The new device shows a 12-letter code; the approving device sends the key only after the user types that code
+- **Safety numbers**: Each team identity key has a safety number (Settings > Team shows yours; a vault's Members shows each member's). The first key used for a teammate is pinned on the computer; a vault key is never wrapped to a different key for them, and a notice names them until you compare the new number with them and trust it. Adding someone to a vault uses only the key whose number was shown
 - **Team entity management**: Teams with admin/member roles, invitation system with accept/decline
 - **Team vaults**: Create and share encrypted vaults within a team (no shared password)
 - **Entry-level cloud sync**: Appwrite Realtime for live entry/folder updates across devices (rows reach only members of that team vault). Edits from the same account's other computers and phones arrive live too; a device's own writes coming back change nothing, and a row never replaces a local change still waiting to upload
@@ -427,11 +428,11 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Identity key onboarding**: Auto-detect new devices that need identity key setup, with recovery passphrase entry or device-to-device authorization
 - **Team vault context bar**: Theme-aware accent bar shown when a team vault is active, displaying sync status, member count, and quick-access buttons for members/audit/settings
 - **Theme-aware team indicators**: Team vault accent colors derived from the active color scheme (Modern, Ocean, Ember, Forest, Amethyst, Rose, Midnight) via CSS custom properties
-- **Device authorization approval**: Auto-polls for pending device auth requests every 30s, shows approval dialog with approve/deny actions on existing devices
+- **Device authorization approval**: Auto-polls for pending device auth requests every 30s, shows approval dialog on existing devices where the user types the code shown on the new device to approve, or denies
 - **Folder permission editor**: Right-click folders in team vaults to manage per-member permissions (admin only) — add, change role (filtered by vault role ceiling), or remove access
 - **No vault open**: the window keeps the chat app (Chats list, Chat tab, account footer). The Vaults pane comes forward and says "No vault is open. Select a vault to get started" with New Vault and Open Vault File, the startup team vault's error with Retry, and below it the recent vault files and team vaults as locked rows with Unlock; the vault menu at the top of the pane lists every recent vault and team vault. First run, Lock, Lock All, Close of the last vault and a skipped startup vault all land here. Auto-connects to the last team vault for team-plan users when online
 - **Vault settings dialog**: Centralized tabbed dialog (Members + Folder Permissions) accessible from context bar, replaces separate member/permission dialogs
-- **Auto-enrollment of team admins**: Team admins are automatically enrolled in new vaults at creation time; promoted members are enrolled in all existing vaults; late-joining admins (who set up identity keys after vault creation) are auto-enrolled when any existing admin opens the vault
+- **Team admins join vaults by hand**: A vault's Members lists the team admins not in it, with their safety numbers and Add as admin. When a vault admin opens a vault that team admins wait to join, a notice names them with Review. Opening or creating a vault never shares its key on its own
 - **Client-side permission enforcement**: Viewers see disabled create buttons, filtered context menus (no edit/delete), read-only warning banners in dialogs, and lock icons on restricted folders
 - **Effective role computation**: `min(vault_role, folder_override)` with restrict-only semantics: folder permissions can only downgrade access, enforced both client-side and by the server (`api` function trigger)
 - **Cascading role downgrade**: When a vault member's role is reduced, folder permissions exceeding the new ceiling are automatically pruned

@@ -62,6 +62,7 @@ import FeedbackDialog from "./components/feedback/FeedbackDialog";
 import SyncLayer from "./components/sync/SyncLayer";
 import SyncBanners from "./components/sync/SyncBanners";
 import TrustEndedNotices from "./components/vault/TrustEndedNotices";
+import TeamIdentityNotices from "./components/vault/TeamIdentityNotices";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
 import { useFreeze } from "./lib/native-freeze";
@@ -1070,6 +1071,7 @@ function App() {
         <StartUnlockDialog />
         <NeedsYouNotices />
         <TrustEndedNotices />
+        <TeamIdentityNotices />
         <TrayShows />
 
         <SyncLayer />

@@ -7,7 +7,7 @@ import { askAndAnswer } from '../lib/approval-flows.mjs';
 import { activityFilesHold, activitySavedOnDisk, agentActivity } from '../lib/agent-activity.mjs';
 import { evaluateIn } from '../lib/selectors.mjs';
 import { setSidebar } from '../lib/restyle-data.mjs';
-import { createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
+import { addVaultMember, createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
 import { storedEntry } from '../lib/stored-secrets.mjs';
 
@@ -824,7 +824,7 @@ async function knowledgeTeam(ctx) {
   const [ref] = secretRefsIn(notes);
   ctx.check(!!ref, `the team asset's notes hold a secret ref: ${notes}`);
   await ui.invoke(a, 'team_vault_sync_now');
-  await ui.invoke(a, 'team_vault_add_member', { teamVaultId: vault.id, userId: member.id, role: 'editor' }, { timeoutMs: 60_000 });
+  await addVaultMember(a, vault.id, member.id, 'editor');
   ctx.step('k2a created an asset with a secret chip and an article in the team vault, then added k2b');
 
   const serverRows = async () => {

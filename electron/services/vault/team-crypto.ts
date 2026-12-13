@@ -18,6 +18,7 @@ import { safeStorage } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
 import { getDataDir } from '../env-config.js';
 import { createTeamKeyStore } from './team-key-store.js';
+import { createIdentityPinStore, type IdentityPinStore } from './identity-pin-store.js';
 
 // ---------- Constants ----------
 
@@ -102,6 +103,12 @@ export function loadPrivateKey(userId: string): Promise<Buffer | null> {
 export function hasPrivateKey(userId: string): Promise<boolean> {
   return teamKeys.has(userId);
 }
+
+/** The teammates' identity public keys this computer trusts, sealed beside the team key. */
+export const identityPins: IdentityPinStore = createIdentityPinStore({
+  source: () => ({ store: safeStorage, platform: process.platform }),
+  dir: getDataDir,
+});
 
 /** At start: no unsealed or weakly sealed team key stays on disk. */
 export function sweepTeamKeyCopies(): Promise<void> {

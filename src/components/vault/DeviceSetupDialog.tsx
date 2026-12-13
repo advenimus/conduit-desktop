@@ -44,6 +44,7 @@ export default function DeviceSetupDialog({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [pollTimer, setPollTimer] = useState<ReturnType<typeof setInterval> | null>(null);
+  const [requestCode, setRequestCode] = useState<string | null>(null);
   // Tracks mode before error so "Back" returns to the right screen
   const [errorReturnMode, setErrorReturnMode] = useState<SetupMode>("first-time");
 
@@ -125,7 +126,8 @@ export default function DeviceSetupDialog({
     setLoading(true);
     setError(null);
     try {
-      const result = await invoke<{ requestId: string }>("device_auth_request");
+      const result = await invoke<{ requestId: string; code: string }>("device_auth_request");
+      setRequestCode(result.code);
       setMode("waiting");
 
       // Poll for approval
@@ -301,9 +303,14 @@ export default function DeviceSetupDialog({
           <div className="text-center">
             <p className="text-body text-ink">Waiting for approval...</p>
             <p className="mt-1 text-label text-ink-muted">
-              Open Conduit on your existing device and approve the request
+              Open Conduit on your existing device and type this code to approve
             </p>
           </div>
+          {requestCode && (
+            <p className="select-all font-mono text-title font-semibold tracking-widest text-ink" data-testid="device-auth-code">
+              {requestCode}
+            </p>
+          )}
           <Button onClick={handleCancel}>Cancel</Button>
         </div>
       )}

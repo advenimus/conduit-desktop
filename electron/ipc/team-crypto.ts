@@ -23,6 +23,11 @@ import {
   wrapVEK,
   unwrapVEK,
 } from '../services/vault/team-crypto.js';
+import { deviceAuthCode, sameCode } from '../services/vault/identity-codes.js';
+
+export const DEVICE_AUTH_CODE_MISMATCH_MESSAGE =
+  "The code doesn't match the one on the new device, so nothing was sent. Deny the request if you didn't start it.";
+export const DEVICE_AUTH_CODE_REQUIRED_MESSAGE = 'Type the code shown on the new device.';
 
 /** Temp private keys for device auth, keyed by requestId. Never exposed to renderer. */
 const pendingDeviceAuthKeys = new Map<string, { key: string; timer: ReturnType<typeof setTimeout> }>();
@@ -252,7 +257,9 @@ export function registerTeamCryptoHandlers(): void {
 
   /**
    * Create a device authorization request (new device requesting key transfer).
-   * The new device generates a temporary key pair and waits for approval.
+   * The new device generates a temporary key pair and waits for approval. Its code comes from the
+   * key it made and the request id, never from the server, so the approver's code matches it only
+   * for this device's key.
    */
   ipcMain.handle('device_auth_request', async () => {
     const authState = state.authService.getAuthState();
@@ -292,15 +299,19 @@ export function registerTeamCryptoHandlers(): void {
 
     return {
       requestId: request.id,
+      code: deviceAuthCode(request.id as string, publicDer.toString('base64')),
     };
   });
 
   /**
    * Approve a device authorization request (existing device approving new device).
-   * Wraps the identity private key for the requesting device's temporary public key.
+   * Wraps the identity private key for the requesting device's temporary public key, only when the
+   * code the user typed is the code of that key and request (the one the new device shows).
    */
   ipcMain.handle('device_auth_approve', async (_e, args) => {
-    const { requestId } = args as { requestId: string };
+    const { requestId, code } = (args ?? {}) as { requestId?: unknown; code?: unknown };
+    if (typeof requestId !== 'string' || requestId === '') throw new Error('Authorization request not found or already processed');
+    if (typeof code !== 'string' || code.trim() === '') throw new Error(DEVICE_AUTH_CODE_REQUIRED_MESSAGE);
 
     const authState = state.authService.getAuthState();
     if (!authState.isAuthenticated || !authState.user) {
@@ -327,6 +338,10 @@ export function registerTeamCryptoHandlers(): void {
 
       if (fetchError || !request) {
         throw new Error('Authorization request not found or already processed');
+      }
+
+      if (request.id !== requestId || !sameCode(code, deviceAuthCode(requestId, request.requesting_public_key_b64 as string))) {
+        throw new Error(DEVICE_AUTH_CODE_MISMATCH_MESSAGE);
       }
 
       // Wrap our private key for the requesting device
