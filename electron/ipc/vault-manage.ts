@@ -27,10 +27,6 @@ function record(args: unknown): Readonly<Record<string, unknown>> {
   return typeof args === 'object' && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
 }
 
-function errName(err: unknown): string {
-  return err instanceof Error ? err.name : 'Error';
-}
-
 /** Strip the .conduit suffix and path separators, and trim. */
 export function sanitizeVaultName(newName: unknown): string {
   const raw = typeof newName === 'string' ? newName : '';
