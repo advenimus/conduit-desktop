@@ -10,7 +10,7 @@ import { cancelSettings, openSettings } from './settings-flows.mjs';
 import { clickText, withTimeout } from './ui.mjs';
 
 const REMOVED = 4404;
-/** Far below the relay's 60 s answer reuse and 5 minute re-check: only the revoke can be this fast. */
+/** Far below a relay token's five minutes: only the revoke can be this fast. */
 const AT_ONCE_MS = 5_000;
 const HOST_BACK_MS = 45_000;
 const STAYS_OFF_MS = 3_000;
