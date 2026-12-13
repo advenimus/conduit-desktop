@@ -109,14 +109,14 @@ const TRUST_PW = 'verify-trust-login-6614';
 /** An agent's SSH connection to a server not trusted yet asks the user; a changed host key is refused without asking. */
 async function serverTrust(ctx) {
   const { flows } = ctx;
-  const device = await ctx.launchDevice('ap5');
+  const device = await ctx.launchDevice('ap9');
   await flows.enterLocalMode(device);
-  await flows.createVault(device, vaultAt(ctx, 'ap5'), PASSWORD);
+  await flows.createVault(device, vaultAt(ctx, 'ap9'), PASSWORD);
   const fresh = await sshServer(ctx, 'untrusted server', { passwordOnly: true });
   const changed = await sshServer(ctx, 'changed server', { passwordOnly: true });
   trustServer(device, { port: changed.port, fingerprint: 'SHA256:an-older-key-of-this-server', description: 'ecdsa-sha2-nistp256' });
-  const freshAsset = await flows.addEntry(device, { name: 'ap5 new-host', host: '127.0.0.1', port: fresh.port, username: 'svc', password: TRUST_PW });
-  const changedAsset = await flows.addEntry(device, { name: 'ap5 changed-host', host: '127.0.0.1', port: changed.port, username: 'svc', password: TRUST_PW });
+  const freshAsset = await flows.addEntry(device, { name: 'ap9 new-host', host: '127.0.0.1', port: fresh.port, username: 'svc', password: TRUST_PW });
+  const changedAsset = await flows.addEntry(device, { name: 'ap9 changed-host', host: '127.0.0.1', port: changed.port, username: 'svc', password: TRUST_PW });
   const agent = await connectExternalAgent(ctx, device);
   const open = (entry) => () => agent.callToolRaw('connection_open_entry', { entry_id: entry.id });
 
