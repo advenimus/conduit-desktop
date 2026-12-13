@@ -3,13 +3,12 @@ import { invoke } from "../../../lib/electron";
 import { errorText } from "../../../lib/errorText";
 import { toast } from "../../common/Toast";
 import { SectionHeader, SettingsRow, Switch } from "../../ui";
-import type { TabProps } from "../SettingsHelpers";
 
 /**
  * Settings > General > Desktop. Start at login acts at once (it is the system's own entry, the same one
- * the tray menu switches); Desktop notifications is saved with Save like the other settings.
+ * the tray menu switches). The notification choices are in Chats and agents.
  */
-export default function DesktopSettings({ settings, setSettings }: Pick<TabProps, "settings" | "setSettings">) {
+export default function DesktopSettings() {
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>(null);
   const [switching, setSwitching] = useState(false);
 
@@ -43,11 +42,6 @@ export default function DesktopSettings({ settings, setSettings }: Pick<TabProps
         title="Start at login"
         description="Open Conduit in the background when you sign in to this computer, so chats and trusted vaults are ready."
         toggle={<Switch checked={startAtLogin ?? false} onChange={(on) => void changeStartAtLogin(on)} disabled={startAtLogin === null || switching} />}
-      />
-      <SettingsRow
-        title="Desktop notifications"
-        description="Tell me when an agent needs me while the window is closed or behind other apps. The tray icon still counts what is waiting."
-        toggle={<Switch checked={settings.desktop_notifications !== false} onChange={(on) => setSettings((s) => ({ ...s, desktop_notifications: on }))} />}
       />
     </div>
   );

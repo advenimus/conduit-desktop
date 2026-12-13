@@ -19,6 +19,10 @@ import { needsYouBadge, type BadgeTarget } from '../services/tray/needs-you-badg
 import { WindowIntent, type WindowShows } from '../services/tray/window-intent.js';
 import { unlockNotices } from '../services/tray/unlock-notices.js';
 import { switchable } from '../services/tray/notice-switch.js';
+import { replyNotices, type ReplyNotices } from '../services/tray/reply-notices.js';
+import { appSavedChats, appSavedChatsTap, openVaultsScrub } from '../services/chats/app-saved-chats.js';
+import { chatName } from '../services/chats/chat-name.js';
+import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import { readSettings } from './settings.js';
 import type { UnlockWait, UnlockWaits } from '../services/scheduled/scheduler.js';
 
@@ -26,6 +30,7 @@ export const TRAY_SHOW_EVENT = 'tray:show';
 
 const intent = new WindowIntent();
 let notices: QuestionNotifier | null = null;
+let replies: ReplyNotices | null = null;
 let questionsChanged: (() => void) | null = null;
 
 const waitingListeners = new Set<(waiting: number) => void>();
@@ -73,6 +78,11 @@ export const outsideWindowNotices: QuestionNotifier = {
     notices?.answered(requestId, answer);
     questionsChanged?.();
   },
+};
+
+/** Told by the chat IPC when the user writes to a chat from this computer; quiet until the tray runs. */
+export const outsideWindowReplies = {
+  sentFromHere: (chatId: string): (() => void) => replies?.sentFromHere(chatId) ?? (() => {}),
 };
 
 let unlockWaits: UnlockWaits | null = null;
@@ -200,6 +210,24 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
       },
     });
     for (const wait of waitingOnUnlock.values()) unlockWaits.waits(wait);
+    const saved = appSavedChats();
+    replies = replyNotices({
+      show: showNoticeNow,
+      windowInFront,
+      wants: (kind) => (kind === 'replied' ? readSettings().notify_agent_replied : readSettings().notify_agent_done),
+      chatName: async (chatId) => {
+        const { chats } = await saved.list(state.authService.getAuthState().user?.id ?? null);
+        const chat = chats.find((c) => c.header.chatId === chatId);
+        return chat ? chat.title ?? chatName(chat.header.provider, null) : 'A chat';
+      },
+      scheduleName: (scheduleId) => state.scheduledChats?.list().find((c) => c.id === scheduleId)?.name ?? null,
+      clean: (text) => {
+        const scrub = openVaultsScrub(state.openVaults);
+        return scrub ? scrub(maskSecrets(text)) : maskSecrets(text);
+      },
+      open,
+    });
+    appSavedChatsTap().onSaved((chatId, event) => replies?.chatEvent(chatId, event));
     notices = questionNotices({
       show: showNotice,
       windowInFront,
