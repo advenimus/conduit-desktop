@@ -175,6 +175,7 @@ Local builds keep the compiled dependencies in one shared cache, reused by every
 - Concurrent builds from several worktrees wait on a lock instead of corrupting the cache.
 - GitHub Actions keeps the deps in-tree (`freerdp-helper/deps/install`) for `actions/cache`.
 - Set `CONDUIT_FREERDP_DEPS_DIR` to use a different location (it must not contain spaces).
+- Every source archive (OpenSSL, FFmpeg, FreeRDP; on Windows OpenSSL, zlib, FreeRDP) is checked against a SHA-256 pinned next to its version in `build-freerdp.sh` and `scripts/build-windows.ps1`, and the build stops on a mismatch. When you raise a version, take the new hash from the project's published checksum where there is one (FreeRDP and OpenSSL publish `.sha256` files) and update both scripts together. FreeRDP stays at 3.21.0 or newer. `scripts/__tests__/freerdp-build-pins.test.ts` checks all of this.
 - Changing versions or `DEPS_CACHE_REVISION` in `build-freerdp.sh` starts a fresh cache folder. Old folders can be deleted by hand.
 - `bash build-freerdp.sh --clean` deletes the shared cache for every worktree.
 - Orca worktrees build the helper during setup: `orca.yaml` at the repo root runs `npm install` plus the FreeRDP scripts, so RDP works on the first launch.
