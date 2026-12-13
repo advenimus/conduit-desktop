@@ -388,3 +388,13 @@ Six packages. WP1, WP2 and WP6 start at once. File owners are listed so no two p
 - Depends on: WP1; edits `HostChatsScreen.swift` after WP3 merges (or WP3 first moves `HostChatsContent` to its own file).
 
 Each package appends its own rows to `docs/FEATURES.md` and `UI_PASS.md`. The owner's one UI pass comes after WP3 to WP5.
+
+## Addendum: iPad (owner, 2026-12-13)
+
+On iPad at regular width the chat looks closest to the desktop:
+- Chat list in a sidebar on the left, the open chat on the right (split view). With no chat open, the right side shows the start view.
+- The transcript and composer keep a max reading width like the desktop chat column; user bubbles cap at 80%; wide code and tables scroll inside it.
+- Picker pills in the composer open popovers anchored to the pill, not full sheets.
+- Keyboard: Return sends, Shift+Return adds a line, Cmd+N starts a chat, Esc stops a running reply where the desktop does. Message "..." menus also open on right-click with a trackpad or mouse.
+- Portrait, landscape, Split View and Stage Manager widths are checked; compact widths use the phone layout.
+- WP3 owns the split view and composer, WP4 the transcript widths and context menus, WP5 the sidebar list.
