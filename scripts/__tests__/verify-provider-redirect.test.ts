@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const { installProviderRedirect, providerOf } = (await import('../verify/lib/provider-redirect.mjs' as string)) as {
-  installProviderRedirect(cp: Record<string, any>, binDir: string | undefined, record?: unknown[], pty?: Record<string, any>): boolean;
+  installProviderRedirect(cp: typeof childProcess, binDir: string | undefined, record?: unknown[], pty?: { spawn(file: string, args: string[], opts: unknown): unknown }): boolean;
   providerOf(command: string): string | null;
 };
 const { createClaudeStandIn, createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 /** A copy of node:child_process to patch, so the test process's own module stays as it is. */
-const freshChildProcess = () => ({ ...childProcess }) as Record<string, any>;
+const freshChildProcess = () => ({ ...childProcess }) as typeof childProcess;
 
 describe('the launcher provider switch', () => {
   it('knows the provider programs by name, whatever their folder or extension', () => {

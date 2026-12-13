@@ -5,10 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+interface LogEntry {
+  kind: string;
+  tool?: string;
+  isError?: boolean;
+  text?: string;
+}
 interface StandIn {
   executable: string;
   dir: string;
-  state(): { log: Array<Record<string, any>> };
+  state(): { log: LogEntry[] };
   close(): void;
 }
 const { createClaudeStandIn, createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
@@ -61,7 +67,7 @@ async function runInTerminal(standIn: StandIn, cwd: string, env: Record<string, 
   return out;
 }
 
-const calls = (s: StandIn) => s.state().log.filter((e) => e.kind === 'tool-call').map((e) => ({ tool: e.tool, isError: e.isError, text: JSON.parse(e.text) }));
+const calls = (s: StandIn) => s.state().log.filter((e) => e.kind === 'tool-call').map((e) => ({ tool: e.tool, isError: e.isError, text: JSON.parse(e.text as string) }));
 
 describe('the provider stand-ins in a terminal pane', () => {
   it('Claude starts the server in its folder\'s .mcp.json with its own environment and that server\'s, and calls a tool on request', async () => {

@@ -14,6 +14,8 @@ const { createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs
   createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[]; holdReply?: boolean; exposeMcpConfig?: boolean }): CodexStandIn;
 };
 
+// Provider wire messages are untyped JSON that the tests read several levels deep.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Msg = Record<string, any>;
 const standIns: CodexStandIn[] = [];
 const children: Array<{ kill(): void }> = [];

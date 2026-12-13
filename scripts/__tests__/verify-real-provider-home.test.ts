@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const { installRealProviderHome } = (await import('../verify/lib/real-provider-home.mjs' as string)) as {
-  installRealProviderHome(cp: Record<string, any>, home: string | undefined, record?: unknown[]): boolean;
+  installRealProviderHome(cp: typeof childProcess, home: string | undefined, record?: unknown[]): boolean;
 };
 
 const cleanups: Array<() => void> = [];
@@ -15,7 +15,7 @@ afterEach(() => {
   for (const c of cleanups.splice(0)) c();
 });
 
-const freshChildProcess = () => ({ ...childProcess }) as Record<string, any>;
+const freshChildProcess = () => ({ ...childProcess }) as typeof childProcess;
 
 /** A folder holding a `claude` and a `codex` that print the HOME they were started with. */
 function fakeProviders(): string {
