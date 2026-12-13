@@ -147,6 +147,7 @@ Runs daily at 03:00 UTC:
 - Deletes `vault_audit_log` rows older than 2 years (was `purge_old_audit_logs()`).
 - Deletes `personal_vault_sessions` rows whose last heartbeat is older than 30 days (was
   `purge-personal-vault-sessions`).
+- Deletes `pairings` rows that are still `pending` after their code expired. Active and removed pairings stay.
 - Prunes old guard revisions.
 - Deletes bucket files with no `cloud_files` row that are older than an hour (an upload that lost a
   race or crashed between its two steps).
@@ -306,7 +307,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 | `personal_vault_guest_grace` | `account_lo, account_hi` | Grace start per pair of accounts |
 | `device_fingerprints`, `abuse_flags` | `id` | Fingerprint and abuse check |
 | `cloud_files` | `bucket, path` | Path to file ID map for the storage buckets |
-| `pairings` | `id` | Phones paired to a host: the link id the relay routes by, its host, the host and phone names (labels only) and status (`pending` until the code is confirmed, then `active`, or `removed`), when it was last used (written at most once an hour), and for a removed one when and from which device. Owners read their own rows; writes go only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
+| `pairings` | `id` | Phones paired to a host: the link id the relay routes by, its host, the host and phone names (labels only) and status (`pending` until the code is confirmed, then `active`, or `removed`; a pending row whose code lapsed is deleted by the nightly job), when it was last used (written at most once an hour), and for a removed one when and from which device. Owners read their own rows; writes go only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
 | `pairing_push` | `pairing_id` | Where a paired phone takes pushes for one pairing: its APNs device token and the kinds it wants. No client reads or writes it; written only by `pairing_push_register`, read by `push_send`, dropped with the pairing and when APNs no longer takes the token |
 | `guards` | internal | Guard revisions; never exposed to clients |
 

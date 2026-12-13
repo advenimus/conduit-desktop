@@ -579,7 +579,7 @@ export const TABLES: readonly TableSpec[] = [
       removed_from: varchar(100),
       ...stamps,
     },
-    indexes: [['user_id', 'status'], ['host_id']],
+    indexes: [['user_id', 'status'], ['host_id'], ['status', 'expires_at']],
     foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
   },
   {
