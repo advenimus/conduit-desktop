@@ -20,13 +20,13 @@ describe("AiTab", () => {
     order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   });
 
-  it("names the approval mode for what it governs, lists the three modes, and says it applies to terminal chats only while outside programs are off", () => {
+  it("names the approval mode for what it governs, lists the three modes, and says it applies to terminal chats only while external agents are off", () => {
     const { rerender } = render(<AiTab settings={{ cli_font_size: 14, allow_external_agents: false } as never} setSettings={() => {}} onClose={() => {}} />);
-    expect(screen.getByText("Approval mode for terminal chats and outside programs")).toBeTruthy();
+    expect(screen.getByText("Approval mode for terminal chats and external agents")).toBeTruthy();
     expect(screen.getByText("Ask for changes: looking is free, changes need your OK.")).toBeTruthy();
-    expect(screen.getByText("Outside programs are turned off, so this mode applies to terminal chats only.")).toBeTruthy();
+    expect(screen.getByText("External agents are turned off, so this mode applies to terminal chats only.")).toBeTruthy();
     rerender(<AiTab settings={{ cli_font_size: 14, allow_external_agents: true } as never} setSettings={() => {}} onClose={() => {}} />);
-    expect(screen.queryByText(/Outside programs are turned off/)).toBeNull();
+    expect(screen.queryByText(/External agents are turned off/)).toBeNull();
   });
 
   it("shows no MCP tool call counter or limit", () => {

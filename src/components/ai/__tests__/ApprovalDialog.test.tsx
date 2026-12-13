@@ -91,6 +91,24 @@ describe("ApprovalDialog", () => {
     expect(screen.queryByText(/minute|counts as Deny/i)).not.toBeInTheDocument();
   });
 
+  it("keeps the question and says why when the answer could not be sent", async () => {
+    render(<ApprovalDialog />);
+    ask();
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("The connection dropped"));
+    fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+    await waitFor(() => expect(screen.getByText("The connection dropped")).toBeInTheDocument());
+    expect(screen.getByText("Local admin on web-01")).toBeInTheDocument();
+  });
+
+  it("starts the next question with an empty note and no error", async () => {
+    render(<ApprovalDialog />);
+    ask();
+    ask({ ...REVEAL, request_id: "r2" });
+    fireEvent.change(screen.getByLabelText("Note for the agent (optional)"), { target: { value: "Not this one" } });
+    act(() => listeners.get(QUESTION_ANSWERED_EVENT)!({ payload: { request_id: "r1" } }));
+    await waitFor(() => expect(screen.getByLabelText("Note for the agent (optional)")).toHaveValue(""));
+  });
+
   it("closes when the question is answered elsewhere", () => {
     render(<ApprovalDialog />);
     ask();
