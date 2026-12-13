@@ -327,6 +327,11 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
           }
           if (socket.destroyed) return;
           if (draining) return refuse(socket, 503, config.retryAfterSeconds);
+          // Again here, where joining the hub is synchronous: the gate's check came before its backend calls.
+          if (hub.socketsOf(admission.userId) >= config.maxSocketsPerUser) {
+            log('link-refused', { status: 429, reason: 'user-limit' });
+            return refuse(socket, 429, config.retryAfterSeconds);
+          }
           wss.handleUpgrade(req, socket, head, (ws) => onOpen(ws, parsed, admission));
         },
         () => {
