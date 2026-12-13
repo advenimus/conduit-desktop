@@ -217,7 +217,7 @@ async function answerRequest(
     chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
     // An agent acting in a trusted vault keeps its trust from ending for lack of use.
     noteAgentUse(reached.reached().map((v) => v.label.id));
-    return dispatchRequest(r, state, agent, reached);
+    return dispatchRequest(r, state, agent, reached, signal);
   };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.
   const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
@@ -238,11 +238,12 @@ async function dispatchRequest(
   state: AppState,
   agent: AgentIdentity | null,
   reached: Reached,
+  stopped?: AbortSignal,
 ): Promise<IpcResponse> {
   if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
   if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
   if (DOCUMENT_REQUEST_TYPES.has(request.type)) return handleDocumentRequest(request, state, agent, reached);
-  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached);
+  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached, stopped);
   if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
   if (MEMORY_REQUEST_TYPES.has(request.type)) {
     const chat = currentChat();

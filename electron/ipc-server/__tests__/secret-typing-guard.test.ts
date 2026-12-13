@@ -332,7 +332,7 @@ describe('secret typing rule in the guard', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it('types nothing when the agent that asked has disconnected', async () => {
+    it('takes the question down and types nothing when the agent that asked disconnects while it waits', async () => {
       const { state, approvals, open } = setup();
       open('shell', null, 'local_shell');
       const gone = new AbortController();
@@ -346,8 +346,29 @@ describe('secret typing rule in the guard', () => {
       );
       await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       gone.abort();
+      expect(approvals.listPending()).toEqual([]);
+      expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('types nothing when the agent disconnects right after the user answered Once', async () => {
+      const { state, approvals, open } = setup();
+      open('shell', null, 'local_shell');
+      const gone = new AbortController();
+      const next = vi.fn();
+      const pending = guardSecrets(
+        { type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } },
+        state,
+        next,
+        { agent: null, signal: gone.signal },
+        reachedVault(state),
+      );
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
-      expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'CALLER_GONE' } });
+      gone.abort();
+      const res = await pending;
+      expect(res).toMatchObject({ type: 'Error', payload: { code: 'CALLER_GONE' } });
+      expect((res.payload as { message: string }).message).toMatch(/connection closed.*Nothing was typed/);
       expect(next).not.toHaveBeenCalled();
     });
 
@@ -565,19 +586,16 @@ describe('secret typing rule in the guard', () => {
 
     it('says nothing was typed when refusing after Once', async () => {
       const { state, approvals, open, sessions } = setup();
-      const ask = async (caller = { agent: null } as { agent: null; signal?: AbortSignal }, change: () => void = () => {}) => {
+      const ask = async (change: () => void) => {
         open('shell', null, 'local_shell');
-        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), caller, reachedVault(state));
+        const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 'shell', command: `{{secret:${SECRET}}}` } }, state, vi.fn(), { agent: null }, reachedVault(state));
         await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
         change();
         approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
         return ((await pending).payload as { message: string }).message;
       };
-      const gone = new AbortController();
-      gone.abort();
-      expect(await ask({ agent: null, signal: gone.signal })).toMatch(/connection closed.*Nothing was typed/);
-      expect(await ask(undefined, () => sessions.delete('shell'))).toMatch(/changed while waiting.*Nothing was typed/);
-      expect(await ask(undefined, () => { state.currentVaultPath = '/data/Home.conduit'; })).toMatch(/vault locked or changed.*Nothing was typed/);
+      expect(await ask(() => sessions.delete('shell'))).toMatch(/changed while waiting.*Nothing was typed/);
+      expect(await ask(() => { state.currentVaultPath = '/data/Home.conduit'; })).toMatch(/vault locked or changed.*Nothing was typed/);
     });
 
     it('fails clearly when no vault is open to name the question, and asks nothing', async () => {
