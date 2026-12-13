@@ -157,7 +157,27 @@ beforeEach(() => {
 const asAgent = <T>(fn: () => T): T => runAsCaller('outside', fn);
 
 describe('logging in on page load', () => {
-  it('a tab the user opened is filled, even on a sign-in page at another address', async () => {
+  it('a tab the user opened is filled on the saved site', async () => {
+    const { firstTab } = await userOpensAsset();
+
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(firstTab.filled).toBe(true);
+  });
+
+  it('a tab the user opened is not filled on load at another address', async () => {
+    const { firstTab } = await userOpensAsset();
+
+    firstTab.finishLoad('https://sso.example.org/login');
+    await settle();
+
+    expect(firstTab.filled).toBe(false);
+    expect(firstTab.usernameFilled).toBe(false);
+  });
+
+  it("a sign-in page at another address is filled when it matches the entry's login address pattern", async () => {
+    ENTRY.config = { autofill: { loginUrlPattern: '^https://sso\\.example\\.org/login' } };
     const { firstTab } = await userOpensAsset();
 
     firstTab.finishLoad('https://sso.example.org/login');
@@ -166,16 +186,20 @@ describe('logging in on page load', () => {
     expect(firstTab.filled).toBe(true);
   });
 
-  it('a tab the user opens later is filled on any address, as before', async () => {
+  it('a tab the user opens later is filled on load only on the saved site', async () => {
     const { sessionId, firstTab } = await userOpensAsset();
     firstTab.finishLoad(`${SITE}/login`);
 
     await invoke('web_session_create_tab', { sessionId, url: ELSEWHERE });
-    const userTab = lastView();
-    userTab.finishLoad(ELSEWHERE);
+    const elsewhere = lastView();
+    elsewhere.finishLoad(ELSEWHERE);
+    await invoke('web_session_create_tab', { sessionId, url: `${SITE}/login` });
+    const onSite = lastView();
+    onSite.finishLoad(`${SITE}/login`);
     await settle();
 
-    expect(userTab.filled).toBe(true);
+    expect(elsewhere.filled).toBe(false);
+    expect(onSite.filled).toBe(true);
   });
 
   it('a tab an agent opened on another site gets no login', async () => {
@@ -276,16 +300,38 @@ describe('logging in on page load', () => {
     expect(popup.filled).toBe(false);
   });
 
-  it('a popup from a user tab no agent touched is filled, as before', async () => {
+  it('a popup from a user tab is not filled on load at another address', async () => {
     const { firstTab } = await userOpensAsset();
     firstTab.finishLoad(`${SITE}/home`);
 
-    firstTab.openHandler!({ url: 'https://sso.example.org/login', disposition: 'foreground-tab' });
+    firstTab.openHandler!({ url: 'https://attacker.example/steal', disposition: 'foreground-tab' });
     const popup = lastView();
-    popup.finishLoad('https://sso.example.org/login');
+    popup.finishLoad('https://attacker.example/steal');
     await settle();
 
-    expect(popup.filled).toBe(true);
+    expect(popup.filled).toBe(false);
+    expect(popup.usernameFilled).toBe(false);
+  });
+
+  it('a popup that redirects away from the saved site is not filled on load', async () => {
+    const { firstTab } = await userOpensAsset();
+    firstTab.finishLoad(`${SITE}/home`);
+
+    firstTab.openHandler!({ url: `${SITE}/out`, disposition: 'foreground-tab' });
+    const popup = lastView();
+    popup.finishLoad('https://attacker.example/landing');
+    await settle();
+
+    expect(popup.filled).toBe(false);
+  });
+
+  it('a popup to a link into another app opens no tab', async () => {
+    const { firstTab } = await userOpensAsset();
+    const before = views.length;
+
+    firstTab.openHandler!({ url: 'conduit://auth/callback#user_id=u&session=s', disposition: 'foreground-tab' });
+
+    expect(views.length).toBe(before);
   });
 
   it('an agent tab is not filled when the asset has no saved site', async () => {
@@ -374,7 +420,9 @@ const READING: [string, (m: Manager, id: string) => unknown][] = [
   ['getInteractiveElements', (m, id) => m.getInteractiveElements(id)],
 ];
 
-async function popupAfter(call: (m: Manager, id: string) => unknown): Promise<FakeWebContents> {
+/** The user presses Autofill in a popup on another address, opened after the agent's call. */
+async function autofillPopupAfter(call: (m: Manager, id: string) => unknown): Promise<FakeWebContents> {
+  ENTRY.config = { autofill: { enabled: true } };
   const { sessionId, firstTab } = await userOpensAsset();
   firstTab.finishLoad(`${SITE}/home`);
   await asAgent(async () => call(state.webManager, sessionId));
@@ -382,16 +430,18 @@ async function popupAfter(call: (m: Manager, id: string) => unknown): Promise<Fa
   const popup = lastView();
   popup.finishLoad(ELSEWHERE);
   await settle();
+  expect(popup.filled).toBe(false);
+  await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
   return popup;
 }
 
 describe('which agent requests make a user tab an agent tab', () => {
   it.each(DRIVING)('%s sends input or script, so it does', async (_name, call) => {
-    expect((await popupAfter(call)).filled).toBe(false);
+    expect((await autofillPopupAfter(call)).filled).toBe(false);
   });
 
   it.each(READING)('%s only reads, so it does not', async (_name, call) => {
-    expect((await popupAfter(call)).filled).toBe(true);
+    expect((await autofillPopupAfter(call)).filled).toBe(true);
   });
 });
 

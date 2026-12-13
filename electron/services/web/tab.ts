@@ -7,6 +7,7 @@
  */
 
 import { WebContentsView } from 'electron';
+import type { CertException } from './cert-exceptions.js';
 
 export interface WebTabInfo {
   id: string;
@@ -34,8 +35,11 @@ export class WebTab {
   /** Stored bounds for hide/show restore */
   bounds: { x: number; y: number; width: number; height: number } | null = null;
 
-  /** Set to true after user clicks "Proceed Anyway" on a cert warning */
-  certAccepted = false;
+  /** Certificates the user accepted on a warning, each for the host it was shown for. */
+  certExceptions: CertException[] = [];
+
+  /** The certificate the last warning showed, accepted if the user proceeds. */
+  certShown: CertException | null = null;
 
   /** Whether a cert error notification has already been sent for this tab */
   certErrorNotified = false;

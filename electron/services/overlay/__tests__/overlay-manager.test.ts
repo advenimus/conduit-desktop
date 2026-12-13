@@ -18,7 +18,11 @@ const electron = vi.hoisted(() => {
     send(channel: string, data: unknown) {
       this.sent.push([channel, data]);
     }
+    windowOpenHandler: ((details: { url: string }) => unknown) | null = null;
     on() {}
+    setWindowOpenHandler(handler: (details: { url: string }) => unknown) {
+      this.windowOpenHandler = handler;
+    }
     once(event: string, cb: Listener) {
       this.onceHandlers.set(event, cb);
     }
@@ -111,10 +115,11 @@ const electron = vi.hoisted(() => {
     },
   };
 
-  return { ipcMain, overlays, FakeHost, FakeOverlay, app: { isPackaged: false, getPath: () => '/tmp' } };
+  const shell = { openExternal: vi.fn(async () => undefined) };
+  return { ipcMain, overlays, FakeHost, FakeOverlay, shell, app: { isPackaged: false, getPath: () => '/tmp' } };
 });
 
-vi.mock('electron', () => ({ app: electron.app, ipcMain: electron.ipcMain, BrowserWindow: electron.FakeOverlay }));
+vi.mock('electron', () => ({ app: electron.app, ipcMain: electron.ipcMain, BrowserWindow: electron.FakeOverlay, shell: electron.shell }));
 vi.mock('../../env-config.js', () => ({ devServerUrl: (page: string) => `http://localhost:0/${page}` }));
 
 import { OverlayManager } from '../overlay-manager.js';
@@ -159,6 +164,17 @@ afterEach(() => {
 });
 
 describe('OverlayManager', () => {
+  it('its page opens no window: web links go to the system browser, anything else is dropped', () => {
+    manage(main);
+    electron.ipcMain.emit('overlay:push-state', { sender: main.webContents }, toastState('t1'));
+    const page = overlayFor(main).webContents;
+
+    expect(page.windowOpenHandler?.({ url: 'https://example.com/' })).toEqual({ action: 'deny' });
+    expect(page.windowOpenHandler?.({ url: 'conduit://auth/callback' })).toEqual({ action: 'deny' });
+    expect(electron.shell.openExternal).toHaveBeenCalledTimes(1);
+    expect(electron.shell.openExternal).toHaveBeenCalledWith('https://example.com/');
+  });
+
   it("keeps the main window's overlay in its bottom-right corner", () => {
     manage(main);
     electron.ipcMain.emit('overlay:push-state', { sender: main.webContents }, toastState('t1'));

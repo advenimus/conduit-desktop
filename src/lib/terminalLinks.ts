@@ -1,4 +1,4 @@
-import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
+import type { IBufferRange, ILink, ILinkProvider, Terminal } from "@xterm/xterm";
 import { toast } from "../components/common/Toast";
 import { invoke } from "./electron";
 
@@ -22,9 +22,23 @@ export function findPathLinks(lineText: string): PathLinkMatch[] {
   return matches;
 }
 
-export async function openTerminalLink(target: string): Promise<void> {
+/** The visible text of a link drawn over `range` (1-based, end inclusive). */
+export function linkText(term: Pick<Terminal, "buffer">, range: IBufferRange): string {
+  const parts: string[] = [];
+  for (let y = range.start.y; y <= range.end.y; y++) {
+    const line = term.buffer.active.getLine(y - 1);
+    if (!line) continue;
+    const from = y === range.start.y ? range.start.x - 1 : 0;
+    const to = y === range.end.y ? range.end.x : undefined;
+    parts.push(line.translateToString(true, from, to));
+  }
+  return parts.join("");
+}
+
+/** `label` is the link's visible text when it can differ from the target (OSC 8 links); main asks before a mismatch. */
+export async function openTerminalLink(target: string, label?: string): Promise<void> {
   try {
-    await invoke("open_target", { target });
+    await invoke("open_target", label === undefined ? { target } : { target, label });
   } catch (err) {
     toast.error("Couldn't open link", err instanceof Error ? err.message : String(err));
   }
