@@ -122,7 +122,13 @@ reconnect: "conduit-link-v1" (15 ASCII bytes) || link id (16 bytes)
 7. Once both confirmed before the expiry, the host keeps the link (sealed, below), confirms the pairing
    on the server (`pairing_confirm`; refused after the expiry), and only then sends
    `{"t":"linked","linkId":"<32 hex>","linkSecret":"<64 hex>"}`. The phone keeps the link on that
-   message and not before, with the id of the account it is signed in to.
+   message and not before, with the id of the account it is signed in to. The relay drops a frame
+   with nobody on the other side, so the host sends `linked` (one frame, made once) only while the
+   relay says the phone is on the link; after a relay drop it waits for the phone to join again. A
+   phone that confirmed waits for `linked` until 30 seconds past the expiry. If the host has not
+   sent it by then, or the relay removes the link, the host ends the pairing on the server
+   (`pairing_remove`) and drops the keys it kept (it keeps them while the server cannot be reached,
+   so the phone stays listed, and removable, on both).
 8. If the host ends the pairing (codes differ, the code expired, the server refused) it sends
    `{"t":"cancel"}` when it can. The phone keeps nothing.
 

@@ -39,6 +39,8 @@ export interface PairingServiceDeps {
     linkId: string;
     onFrame(frame: Buffer): void;
     onState(state: 'connecting' | 'open' | 'waiting' | 'stopped', detail?: string): void;
+    /** The phone joined or left the link, as the relay says. */
+    onPeer?(up: boolean): void;
   }): HostLinkHandle;
   renderQr(text: string): string;
   now(): number;
@@ -92,10 +94,22 @@ interface Run {
   readonly machine: HostPairing;
   readonly link: HostLinkHandle;
   readonly timer: unknown;
+  /** When the code lapses, on the local clock. */
+  readonly expiresAt: number;
   done: boolean;
   /** From both confirms until the link is kept and confirmed: the server's answer decides, nothing else moves it. */
   saving: boolean;
+  /** The phone is on the link now, as far as the relay last said (a frame from it says so too). */
+  peerUp: boolean;
+  /** Once the server confirmed: the one `linked` frame, kept until the phone is on the link to take it. */
+  handOver: { readonly frame: Buffer; readonly link: LinkRecord; readonly deadline: unknown } | null;
 }
+
+/**
+ * How long past the code's expiry a phone that confirmed still waits for `linked` (its pairing's
+ * own time limit; the phone app uses the same). Past it the phone kept nothing.
+ */
+export const PHONE_WAIT_GRACE_MS = 30_000;
 
 const settled = (r: Run): boolean => r.done || r.saving;
 
@@ -132,6 +146,8 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
     if (r.done) return;
     r.done = true;
     deps.clearTimer(r.timer);
+    if (r.handOver) deps.clearTimer(r.handOver.deadline);
+    r.handOver = null;
     r.link.stop();
     if (run === r) run = null;
     show(outcome);
@@ -173,10 +189,42 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       send(r, r.machine.end(error.code === 'P0001' ? 'expired' : 'failed'));
       return close(r, failed(error.code === 'P0001' ? 'expired' : 'offline'), false);
     }
-    send(r, [r.machine.finishLink()]);
+    // The phone keeps the link only on `linked`, and the relay drops a frame with nobody on the other
+    // side: it goes out only while the phone is on the link, else waits for it until the phone stops waiting.
+    const wait = Math.max(0, r.expiresAt + PHONE_WAIT_GRACE_MS - deps.now());
+    r.handOver = { frame: r.machine.finishLink(), link, deadline: deps.setTimer(() => void giveUp(r), wait) };
+    await handOver(r);
+  }
+
+  /** Hands the phone its `linked` frame if it is on the link now; the pairing is done once it went out. */
+  async function handOver(r: Run): Promise<void> {
+    const h = r.handOver;
+    if (r.done || h === null || !r.peerUp || !r.link.send(h.frame)) return;
     console.info('[pairing] a phone was paired');
-    await close(r, { phase: 'paired', remoteName: link.remoteName }, false);
+    await close(r, { phase: 'paired', remoteName: h.link.remoteName }, false);
     deps.onPaired?.(r.account);
+  }
+
+  /**
+   * The phone was not back on the link before it stopped waiting, or the link is gone: it kept nothing,
+   * so the pairing ends on the server and its keys go here. While the server cannot be reached the keys
+   * stay, so the phone stays listed here (and removable) as it does on the server.
+   */
+  async function giveUp(r: Run): Promise<void> {
+    const h = r.handOver;
+    if (r.done || h === null) return;
+    r.handOver = null;
+    deps.clearTimer(h.deadline);
+    console.warn('[pairing] the phone was not on the link to finish pairing; the pairing ends');
+    const { error } = await call('pairing_remove', { p_id: r.id, p_device_name: deps.hostName() });
+    if (error) {
+      console.warn('[pairing] ending an unfinished pairing on the server failed; it stays listed', { code: error.code });
+    } else {
+      await deps.links.remove(r.account, h.link.linkId).catch((err: unknown) => {
+        console.warn('[pairing] dropping the keys of an unfinished pairing failed', { name: err instanceof Error ? err.name : 'Error' });
+      });
+    }
+    await close(r, failed('link-broken'), false);
   }
 
   async function stopCurrent(): Promise<void> {
@@ -205,13 +253,23 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       linkId: started.id,
       onFrame: (frame) => {
         const r = holder.run;
+        if (r) r.peerUp = true;
         if (!r || settled(r)) return;
         send(r, r.machine.receive(frame));
         void react(r);
       },
+      onPeer: (up) => {
+        const r = holder.run;
+        if (!r) return;
+        r.peerUp = up;
+        if (up) void handOver(r);
+      },
       onState: (state, detail) => {
         const r = holder.run;
-        if (!r || settled(r)) return;
+        if (!r) return;
+        if (state !== 'open') r.peerUp = false;
+        if (r.handOver && state === 'stopped') void giveUp(r);
+        if (settled(r)) return;
         if (state === 'stopped') void close(r, failed('offline'), true);
         else if (state === 'waiting' && detail === 'plan') void close(r, failed('plan'), true);
       },
@@ -222,7 +280,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       send(r, r.machine.end('expired'));
       void react(r);
     }, lifetime + 1);
-    const r: Run = { id: started.id, account, machine, link, timer, done: false, saving: false };
+    const r: Run = { id: started.id, account, machine, link, timer, expiresAt, done: false, saving: false, peerUp: false, handOver: null };
     holder.run = r;
     run = r;
     link.start();
