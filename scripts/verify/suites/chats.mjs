@@ -1278,7 +1278,7 @@ export default {
     },
     {
       id: 'model-per-chat',
-      title: 'The model button of a new chat lists both providers; a Claude chat changes model mid-chat; a Codex model starts a new chat on it that carries a summary',
+      title: 'The model button of a new chat lists both providers; a Claude chat changes model mid-chat; a Codex model starts a linked new chat on it that carries a summary; the Codex chat changes model mid-chat',
       needsBackend: false,
       run: onProviderStandIns(modelPerChat),
     },
