@@ -95,6 +95,7 @@ export function signedInApp(signedIn = true) {
       signedOut: async () => undefined,
     },
     teamVaultManager: {
+      cancelOpening: () => undefined,
       openVaultIds: () => [...teamOpen],
       closeTeamVault: (id: string) => {
         if (!teamOpen.delete(id)) return;

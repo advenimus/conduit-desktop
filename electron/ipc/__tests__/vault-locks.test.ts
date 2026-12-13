@@ -38,6 +38,7 @@ function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: 
   none.unlocked = false;
   const s = {
     calls,
+    teamOpensStopped: 0,
     personal,
     stopBackupsOf: (v: unknown) => void calls.push(`backups.stop:${personal.find((p) => p.vault === v)?.lineageId ?? '?'}`),
     setPersonalLockReasonOf: () => undefined,
@@ -72,6 +73,7 @@ function fakeState(opts: { personal?: string[]; team?: string[]; publishFails?: 
       },
     },
     teamVaultManager: {
+      cancelOpening: () => void (s.teamOpensStopped += 1),
       openVaultIds: () => [...team],
       closeTeamVault: (id: string) => {
         if (!team.includes(id)) return;
@@ -100,6 +102,12 @@ describe('locking every open vault', () => {
       'team.close:tv-2',
     ]);
     expect(s.personal.map((p) => p.unlocked)).toEqual([false, false]);
+  });
+
+  it('stops every team vault still opening', async () => {
+    const s = fakeState({ personal: [], team: [] });
+    await lockOpenVaults(s as never);
+    expect(s.teamOpensStopped).toBe(1);
   });
 
   it('reports a lock when only personal vaults were open', async () => {
@@ -255,6 +263,13 @@ describe('locking when the user steps away', () => {
     expect(await lockWhenAway(s as never, trusting('A'), 'window-close')).toEqual({ locked: true, keptOpen: 1 });
     expect(s.calls).toEqual(['personal.cancelOpening']);
     expect(s.personal[0].unlocked).toBe(true);
+  });
+
+  it('a team vault still opening is stopped while the trusted vaults stay open', async () => {
+    const s = fakeState({ personal: ['A'], team: ['tv-1'] });
+    await lockWhenAway(s as never, trusting('A', 'tv-1'), 'window-close');
+    expect(s.teamOpensStopped).toBe(1);
+    expect(s.teamVaultManager.openVaultIds()).toEqual(['tv-1']);
   });
 
   it('a vault that fails to lock does not stop the others from locking, and the failure is reported', async () => {
