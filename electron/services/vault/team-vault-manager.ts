@@ -18,7 +18,7 @@ import {
   derivePublicKey,
   identityPins,
 } from './team-crypto.js';
-import { createIdentityKeys, IdentityKeyRefusedError, type IdentityKeys, type IdentityKeyStatus } from './identity-keys.js';
+import { createIdentityKeys, IdentityKeyRefusedError, type IdentityKeys, type IdentityKeyStatus, type ListedIdentityKey } from './identity-keys.js';
 import type { IdentityPinStore } from './identity-pin-store.js';
 import type { AuthService } from '../auth/auth-service.js';
 import type { VaultLockService } from './vault-lock.js';
@@ -109,16 +109,21 @@ export class TeamVaultManager {
     }
   }
 
-  private async activeKeysOf(userId: string): Promise<string[]> {
+  private async activeKeysOf(userId: string): Promise<ListedIdentityKey[]> {
     const { data, error } = await this.authService.getDb()
       .from('user_public_keys')
-      .select('public_key_b64')
+      .select('id, public_key_b64, created_at')
       .eq('user_id', userId)
       .eq('is_active', true);
     if (error) throw new Error(`Couldn't read a teammate's identity key: ${error.message}`);
-    return ((data ?? []) as Record<string, unknown>[])
-      .map((r) => r.public_key_b64)
-      .filter((k): k is string => typeof k === 'string' && k !== '');
+    return ((data ?? []) as Record<string, unknown>[]).flatMap((r) =>
+      typeof r.public_key_b64 === 'string' && r.public_key_b64 !== ''
+        ? [{
+          id: String(r.id ?? ''),
+          publicKey: r.public_key_b64,
+          createdAt: typeof r.created_at === 'string' ? r.created_at : null,
+        }]
+        : []);
   }
 
   /** Display names of a team's members by user id (email when there is no name). */

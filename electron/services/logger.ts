@@ -12,6 +12,7 @@ const MAX_LOG_AGE_MS = 3 * 24 * 60 * 60 * 1000; // Delete logs older than 3 days
 const LOG_FILE_PREFIX = 'conduit-';
 // Logs can name hosts, accounts and paths: only the user may read them.
 const LOG_FILE_MODE = 0o600;
+const LOG_DIR_MODE = 0o700;
 
 interface LogEntry {
   timestamp: string;
@@ -50,7 +51,9 @@ class Logger {
 
       // Ensure log directory exists
       if (!fs.existsSync(this.logPath)) {
-        fs.mkdirSync(this.logPath, { recursive: true, mode: 0o700 });
+        fs.mkdirSync(this.logPath, { recursive: true, mode: LOG_DIR_MODE });
+      } else {
+        fs.chmodSync(this.logPath, LOG_DIR_MODE);
       }
 
       // Rotate old logs
@@ -105,6 +108,13 @@ class Logger {
             fs.unlinkSync(file.path);
           } catch (err) {
             this.originalConsole.error(`[Logger] Failed to delete old log: ${file.name}`, err);
+          }
+        } else {
+          // Kept logs get the owner-only mode too, whichever build wrote them.
+          try {
+            fs.chmodSync(file.path, LOG_FILE_MODE);
+          } catch (err) {
+            this.originalConsole.error(`[Logger] Failed to make a log private: ${file.name}`, err);
           }
         }
       }

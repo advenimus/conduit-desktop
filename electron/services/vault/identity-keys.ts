@@ -18,6 +18,14 @@ export interface IdentityKeyStatus {
   readonly fingerprint: string | null;
 }
 
+/** One active identity public key the server lists for a person. */
+export interface ListedIdentityKey {
+  readonly id: string;
+  /** Base64 DER. */
+  readonly publicKey: string;
+  readonly createdAt: string | null;
+}
+
 /** First use of a key: allowed for someone already in the vault, or only for the safety number that was shown. */
 export type FirstUse = { readonly kind: 'member' } | { readonly kind: 'shown'; readonly fingerprint: string | undefined };
 
@@ -32,8 +40,8 @@ export interface IdentityKeysDeps {
   readonly pins: IdentityPinStore;
   account(): string;
   ownPublic(): Promise<Buffer>;
-  /** The active identity public keys (base64 DER) the server lists for a person. */
-  activeKeys(userId: string): Promise<string[]>;
+  /** The active identity public keys the server lists for a person, in any order. */
+  activeKeys(userId: string): Promise<ListedIdentityKey[]>;
   /** Told each refusal, for a notice. */
   refused?(message: string): void;
 }
@@ -46,6 +54,17 @@ export interface IdentityKeys {
 }
 
 const fpOf = (b64: string) => identityFingerprint(Buffer.from(b64, 'base64'));
+
+const timeOf = (k: ListedIdentityKey) => {
+  const t = k.createdAt ? Date.parse(k.createdAt) : NaN;
+  return Number.isNaN(t) ? -Infinity : t;
+};
+
+/** Newest first by creation time, ties by id, so a person with several keys always offers the same one. */
+export function newestFirst(listed: readonly ListedIdentityKey[]): string[] {
+  const sorted = [...listed].sort((a, b) => timeOf(b) - timeOf(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  return [...new Set(sorted.map((k) => k.publicKey))];
+}
 
 export function createIdentityKeys(deps: IdentityKeysDeps): IdentityKeys {
   const refuse = (message: string): never => {
@@ -61,7 +80,7 @@ export function createIdentityKeys(deps: IdentityKeysDeps): IdentityKeys {
   };
 
   const look = async (userId: string) => {
-    const keys = [...new Set(await deps.activeKeys(userId))];
+    const keys = newestFirst(await deps.activeKeys(userId));
     const pinned = await deps.pins.get(deps.account(), userId);
     return { keys, pinned };
   };
@@ -81,7 +100,7 @@ export function createIdentityKeys(deps: IdentityKeysDeps): IdentityKeys {
         refuse(`${who}'s identity key changed. Compare safety numbers with ${who}, then trust the new key in the vault's Members.`);
       }
       if (keys.length === 0) throw new Error(`${who} has not set up team access yet.`);
-      // A person listing several keys gets the first, the one apps before key pinning wrap to.
+      // A person listing several keys gets the newest, and it is the safety number shown for them.
       if (firstUse.kind === 'shown' && (firstUse.fingerprint === undefined || !sameCode(firstUse.fingerprint, fpOf(keys[0])))) {
         refuse(`Compare ${who}'s safety number before adding them.`);
       }

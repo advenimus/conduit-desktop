@@ -21,4 +21,18 @@ describe.skipIf(process.platform === 'win32')('log files', () => {
     expect(fs.statSync(file!).mode & 0o777).toBe(0o600);
     expect(fs.statSync(path.join(dir, 'logs')).mode & 0o777).toBe(0o700);
   });
+
+  it('logs and the folder already on disk become owner-only too', async () => {
+    const logs = path.join(dir, 'logs');
+    fs.mkdirSync(logs, { recursive: true, mode: 0o755 });
+    fs.chmodSync(logs, 0o755);
+    const kept = path.join(logs, 'conduit-earlier.log');
+    fs.writeFileSync(kept, 'earlier session\n', { mode: 0o644 });
+    fs.chmodSync(kept, 0o644);
+
+    await logger.init();
+
+    expect(fs.statSync(kept).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(logs).mode & 0o777).toBe(0o700);
+  });
 });
