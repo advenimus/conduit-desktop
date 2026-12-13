@@ -1,7 +1,7 @@
 // The website hands its verified session over a conduit:// link; the secret is kept in the OS secure store.
 
 import { Account, AppwriteException, Client, type Models } from 'node-appwrite';
-import { net, safeStorage } from 'electron';
+import { dialog, net, safeStorage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSettings } from '../../ipc/settings.js';
@@ -14,6 +14,7 @@ import { AppState } from '../state.js';
 import { EndedLoginWatch, SESSION_ENDED_REASON } from './ended-login.js';
 import { checkCachedTier } from './tier-cache.js';
 import { readSessionFile, writeSessionFile } from './session-file.js';
+import { SignInRequests } from './sign-in-handoff.js';
 
 export interface AuthUser {
   id: string;
@@ -76,6 +77,11 @@ const JWT_REUSE_MS = 10 * 60 * 1000;
 const isMoreFactorsRequired = (e: unknown) => e instanceof AppwriteException && e.type === 'user_more_factors_required';
 const isUnauthorized = (e: unknown) => e instanceof AppwriteException && (e.code === 401 || e.code === 403) && !isMoreFactorsRequired(e);
 
+function clientFor(secret: string): Client {
+  const config = getEnvConfig();
+  return new Client().setEndpoint(config.appwriteEndpoint).setProject(config.appwriteProjectId).setSession(secret);
+}
+
 function authUserFrom(user: Models.User<Models.Preferences>): AuthUser {
   return {
     id: user.$id,
@@ -102,6 +108,7 @@ export class AuthService {
   private transport: Transport | null = null;
   private jwt: { value: string; at: number } | null = null;
   private readonly db: ConduitDb;
+  private readonly signInRequests = new SignInRequests();
   private readonly endedLogin = new EndedLoginWatch({
     checkAccount: () => this.account().get(),
     currentLogin: () => this.sessionSecret,
@@ -132,8 +139,7 @@ export class AuthService {
       this.transport = null;
       return;
     }
-    const config = getEnvConfig();
-    this.client = new Client().setEndpoint(config.appwriteEndpoint).setProject(config.appwriteProjectId).setSession(secret);
+    this.client = clientFor(secret);
     this.transport = functionTransport(this.client);
   }
 
@@ -440,30 +446,80 @@ export class AuthService {
     }
   }
 
-  /** Session handed over by the website (conduit://auth/callback#user_id=...&session=...). */
-  async handleDeepLinkSession(userId: string, sessionSecret: string): Promise<void> {
+  /** Notes that the app opened the website's sign-in page; returns the state to put on its address. */
+  beginSignIn(): string {
+    return this.signInRequests.begin();
+  }
+
+  /**
+   * Session handed over by the website (conduit://auth/callback#user_id=...&session=...[&state=...]).
+   * Taken without asking only right after this app opened the sign-in page and when no other account
+   * is signed in; otherwise the user is asked first. A state the app never gave out is refused.
+   */
+  async handleDeepLinkSession(userId: string, sessionSecret: string, state: string | null = null): Promise<void> {
     console.log('[auth] Session handoff received, secret length:', sessionSecret.length);
-    const previous = { secret: this.sessionSecret, expire: this.sessionExpire };
-    this.useSession(sessionSecret, null);
+    let handed: { user: Models.User<Models.Preferences>; expire: string | null };
     try {
-      const user = await this.account().get();
-      if (user.$id !== userId) throw new Error('session belongs to another user');
-      try {
-        const session = await this.account().getSession({ sessionId: 'current' });
-        this.sessionExpire = session.expire;
-      } catch {
-        // The expiry only helps offline start-up; the server stays the judge.
-      }
-      // The website handoff is what the old backend scored as a registration.
-      await this.adoptUser(user, 'registration');
+      handed = await this.readHandedOverSession(sessionSecret);
+      if (handed.user.$id !== userId) throw new Error('session belongs to another user');
     } catch (err) {
       if (isMoreFactorsRequired(err)) {
         console.warn('[auth] Handed-over session still needs its second step');
       } else {
         console.error('[auth] Failed to adopt the handed-over session:', err instanceof Error ? err.message : err);
       }
+      return;
+    }
+
+    const signedIn = this.currentState.user;
+    const verdict = this.signInRequests.judge({ state, handoffUser: handed.user.$id, signedInUser: signedIn?.id ?? null });
+    if (verdict === 'refuse') {
+      console.warn('[auth] Session handoff refused: its state does not match a sign-in this app opened');
+      return;
+    }
+    if (verdict === 'ask' && !(await this.confirmHandoff(handed.user.email, signedIn?.id !== handed.user.$id ? signedIn?.email ?? null : null))) {
+      console.log('[auth] Session handoff declined by the user');
+      return;
+    }
+
+    this.signInRequests.finish();
+    const previous = { secret: this.sessionSecret, expire: this.sessionExpire };
+    this.useSession(sessionSecret, handed.expire);
+    try {
+      // The website handoff is what the old backend scored as a registration.
+      await this.adoptUser(handed.user, 'registration');
+    } catch (err) {
+      console.error('[auth] Failed to adopt the handed-over session:', err instanceof Error ? err.message : err);
       this.useSession(previous.secret, previous.expire);
     }
+  }
+
+  /** Reads a handed-over session's account without making it the app's session. */
+  private async readHandedOverSession(secret: string): Promise<{ user: Models.User<Models.Preferences>; expire: string | null }> {
+    const account = new Account(clientFor(secret));
+    const user = await account.get();
+    let expire: string | null = null;
+    try {
+      expire = (await account.getSession({ sessionId: 'current' })).expire;
+    } catch {
+      // The expiry only helps offline start-up; the server stays the judge.
+    }
+    return { user, expire };
+  }
+
+  private async confirmHandoff(email: string, replacing: string | null): Promise<boolean> {
+    const switching = replacing ? `You are signed in as ${replacing}. This signs you out of that account.\n\n` : '';
+    const options = {
+      type: 'question' as const,
+      message: `Sign in to Conduit as ${email}?`,
+      detail: `${switching}A sign-in link opened Conduit, but Conduit did not start a sign-in just now. Sign in only if you just signed in on the Conduit website yourself.`,
+      buttons: ['Sign In', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+    };
+    const win = AppState.getInstance().getMainWindow();
+    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+    return response === 0;
   }
 
   // ── Private helpers ──────────────────────────────────────────────

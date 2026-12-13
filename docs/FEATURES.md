@@ -816,7 +816,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 - Browser-based authentication via conduitdesktop.com
   - Sign-in and registration open system browser (no in-app auth forms)
-  - Deep link callback (`conduit://auth/callback#user_id=...&session=...`) receives the verified Appwrite session after browser auth
+  - Deep link callback (`conduit://auth/callback#user_id=...&session=...`) receives the verified Appwrite session after browser auth. It is taken without asking only within 10 minutes of the app opening the sign-in or sign-up page and when no other account is signed in; otherwise Conduit asks "Sign in to Conduit as (email)?" first. The page address carries a `state` the website can echo on the link; a link with a state the app never gave out is refused
   - MFA verification and enrollment handled on website
   - Interstitial "Opening Conduit..." page with fallback manual button
 - Email confirmation flow via website

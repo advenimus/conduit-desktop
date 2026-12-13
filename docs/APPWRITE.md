@@ -185,11 +185,22 @@ public; only the API key and the service secret are secret.
 
 The website signs the user in. The app never sees a password.
 
-1. The app opens the website's sign-in or sign-up page (`auth_open_login`, `auth_open_signup`).
+1. The app opens the website's sign-in or sign-up page (`auth_open_login`, `auth_open_signup`, and the
+   team trial page), adding `state=<random>` to the address and noting the time.
 2. The website runs the password step and the MFA step, then hands the verified Appwrite session to the
-   app: `conduit://auth/callback#user_id=<id>&session=<secret>`. The website forgets that session.
-3. `main.ts` parses the link and calls `AuthService.handleDeepLinkSession(userId, secret)`.
-4. The service checks the session belongs to that user, reads its expiry, and adopts it.
+   app: `conduit://auth/callback#user_id=<id>&session=<secret>[&state=<state>]`. The website forgets
+   that session. It should echo the `state` from step 1 in the fragment.
+3. `main.ts` parses the link and calls `AuthService.handleDeepLinkSession(userId, secret, state)`.
+4. The service checks the session belongs to that user and reads its expiry, without making it the
+   app's session yet (`sign-in-handoff.ts` decides the rest):
+   - a `state` the app never gave out: refused;
+   - within 10 minutes of step 1 (by that state, or any sign-in when the link has none) and no other
+     account signed in: adopted;
+   - otherwise the app asks "Sign in to Conduit as (email)?", naming the account it replaces, and
+     adopts only on Sign In.
+
+   Any web page can open a `conduit://` link, so a link the app did not ask for never switches the
+   account silently.
 5. In production an account without MFA (`user.mfa` false) is signed out with "Two-factor
    authentication is now required". A local stack skips this rule.
 6. The profile with its tier is fetched, the session is saved, and the fingerprint check runs in the background.

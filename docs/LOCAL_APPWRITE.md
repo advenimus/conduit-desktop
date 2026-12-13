@@ -101,7 +101,8 @@ npm run dev:account -- --email you@example.com --plan pro --password '<choose on
 
 - `--plan` is `free`, `pro` or `team` (default `pro`).
 - Without `--password` a new account gets a random password, printed once.
-- `--signin` sends the dev app a real `conduit://auth/callback` link with a fresh session.
+- `--signin` sends the dev app a real `conduit://auth/callback` link with a fresh session. The app did
+  not open the sign-in page itself, so it asks "Sign in to Conduit as (email)?" first; click Sign In.
 - It refuses anything but a local stack.
 
 For an account with MFA turned on (to test the second step), load the env file and run:

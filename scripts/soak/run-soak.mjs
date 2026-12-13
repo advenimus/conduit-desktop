@@ -208,6 +208,8 @@ async function main() {
     const link = `conduit://auth/callback#user_id=${userId}&session=${encodeURIComponent(sessionSecret)}`;
     const second = spawn(exe, [link], { env, stdio: ['ignore', logFd, logFd] });
     await new Promise((resolve) => second.on('exit', resolve));
+    // The copy did not open the sign-in page itself, so it asks before taking the hand-off.
+    say('click Sign In in the question the copy shows');
     await waitFor('signed in', async () => {
       const s = await page.invoke('auth_get_state');
       return s?.isAuthenticated && s.profile;
