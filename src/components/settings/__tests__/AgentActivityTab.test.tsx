@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityRecord, AgentActivityResponse } from "../../../types/agentActivity";
 
@@ -75,6 +75,19 @@ describe("Agent activity in Settings", () => {
     await waitFor(() => expect(ipc.invoke).toHaveBeenLastCalledWith("agent_activity_list", { vault_id: "/v/work.conduit", offset: 0, limit: ACTIVITY_PAGE }));
     fireEvent.change(screen.getByLabelText("Filter by agent"), { target: { value: "Codex" } });
     await waitFor(() => expect(ipc.invoke).toHaveBeenLastCalledWith("agent_activity_list", { vault_id: "/v/work.conduit", agent: "Codex", offset: 0, limit: ACTIVITY_PAGE }));
+  });
+
+  it("shows the result of the latest filter even when an earlier load finishes last", async () => {
+    let finishFirst: (r: AgentActivityResponse) => void = () => undefined;
+    ipc.invoke.mockResolvedValue(response());
+    ipc.invoke.mockImplementationOnce(() => new Promise<AgentActivityResponse>((resolve) => (finishFirst = resolve)));
+    render(<AgentActivityTab />);
+    ipc.invoke.mockResolvedValueOnce(response({}, { items: [rec({ id: "new", tool: "entry_list" })] }));
+    fireEvent.change(screen.getByLabelText("Filter by agent"), { target: { value: "Codex" } });
+    expect(await screen.findByText("entry_list")).toBeInTheDocument();
+    await act(async () => finishFirst(response({}, { items: [rec({ id: "stale", tool: "terminal_execute" })] })));
+    expect(screen.getByText("entry_list")).toBeInTheDocument();
+    expect(screen.queryByText("terminal_execute")).toBeNull();
   });
 
   it("pages a long log", async () => {
