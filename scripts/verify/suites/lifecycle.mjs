@@ -398,7 +398,7 @@ async function syncTab(ctx) {
   await ctx.flows.createVault(f, vaultIn(ctx, 'l6', 'Free.conduit'), PW);
   await ctx.waitFor(async () => (await ctx.ui.readSyncState(f)).status?.kind === 'up-to-date', { timeoutMs: CONVERGE_MS, label: 'free device up to date' });
   const ft = await readSyncTab(f);
-  ctx.checkEqual(ft.plan, `Your plan: a vault can be open on one device at a time. Team vaults sync through your team. ${DEVICE_CAP_LINE}`, 'Free plan line');
+  ctx.checkEqual(ft.plan, `Your plan: a vault can be open on one device at a time. Team vaults sync through your team. ${DEVICE_CAP_LINE} See plans`, 'Free plan line');
   ctx.checkEqual((await ctx.ui.readSyncState(f)).deviceLimit?.limit, 1, 'the Free device limit is 1');
   ctx.checkEqual([ft.status, ft.devices.length], ['Up to date', 1], `Free: status and one device (${JSON.stringify(ft.devices)})`);
   ctx.check(ft.devices[0].name.endsWith('(this device)') && ft.devices[0].line.startsWith('Open now'), `Free: this device is open (${JSON.stringify(ft.devices[0])})`);
