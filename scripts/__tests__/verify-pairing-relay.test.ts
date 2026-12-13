@@ -64,6 +64,7 @@ describe('the pairing suite', () => {
       ['host-reconnects-after-a-drop', true],
       ['read-a-chat-and-send', true],
       ['start-a-chat-with-mode-and-reach', true],
+      ['pick-model-effort-mode-and-reach', true],
       ['no-hand-takeover', true],
       ['remove-from-the-host', true],
       ['remove-from-another-device', true],
