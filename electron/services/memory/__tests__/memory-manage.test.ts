@@ -148,6 +148,21 @@ describe('moving a memory to another vault', () => {
     expect(readMemory(entry.config)!.last_editor).toEqual({ ...claude, at: '2026-12-12T10:00:00.000Z' });
   });
 
+  it('keeps the account\'s name on who saved it only in a team vault', () => {
+    const personal = makeVault('Personal');
+    const lab = makeVault('Lab', 'team');
+    const ports = portsOf([personal, lab], undefined, { team: { [lab.id]: 'allowed' }, person: 'Chris' });
+    const team = saveMemory(ports, { text: 'Deploys happen on Fridays', about: 'vault', vault: 'Lab' }, claude);
+    const mine = saveMemory(ports, { text: 'Tickets go to the ops queue', about: 'vault', vault: 'Personal' }, claude);
+
+    const home = moveMemory(ports, editorEverywhere, { vaultId: lab.id, memoryId: team.id, targetVaultId: personal.id });
+    const away = moveMemory(ports, editorEverywhere, { vaultId: personal.id, memoryId: mine.id, targetVaultId: lab.id });
+
+    const metaOf = (v: TestVault, id: string) => readMemory(v.vault.getEntryMeta(id).config)!;
+    expect([metaOf(personal, home.id).author, metaOf(personal, home.id).last_editor.person]).toEqual([claude, undefined]);
+    expect([metaOf(lab, away.id).author, metaOf(lab, away.id).last_editor.person]).toEqual([{ ...claude, person: 'Chris' }, 'Chris']);
+  });
+
   it('moves the memory\'s secrets with it under new ids and rewrites the refs', () => {
     const personal = makeVault('Personal');
     const second = makeVault('Second');

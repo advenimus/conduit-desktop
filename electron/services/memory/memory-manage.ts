@@ -8,10 +8,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { UNDO_REASON } from '../knowledge/kb-revisions.js';
 import { createPlannedSecrets, ownedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { formatSecretRef, parseRefs } from '../secrets/secret-refs.js';
-import { DESKTOP_USER, MEMORY_META_KEY, MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryMeta } from './memory-model.js';
+import { DESKTOP_USER, MEMORY_META_KEY, MEMORY_NAME, readMemoryHistory, type MemoryAbout, type MemoryEditor, type MemoryMeta } from './memory-model.js';
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
-import { canWriteVault, MemoryError, readOnlyRefusal, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
+import { canWriteVault, editorIn, MemoryError, readOnlyRefusal, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 import { checkedText, memoryIn, reviseMemory } from './memory-store.js';
 
 export interface MemoryTarget {
@@ -112,6 +112,11 @@ function aboutAfterMove(ports: MemoryPorts, meta: MemoryMeta, target: MemoryVaul
   return home?.kind === 'open' && home.ref.id === target.id ? 'you' : 'vault';
 }
 
+/** An editor holds the account's name only in a team vault (M4.6): a name it had there stays, and one it lacks is this account's. */
+function editorAfterMove(ports: MemoryPorts, target: MemoryVaultRef, editor: MemoryEditor): MemoryEditor {
+  return target.kind === 'team' && editor.person ? editor : editorIn(ports, target, editor);
+}
+
 /**
  * Moves a memory to a vault the user can write: the text is sealed again with the target's key, its
  * secrets move with it under new ids and its refs are rewritten. Who saved it and when stay as they were; a move starts a new history. The
@@ -126,8 +131,8 @@ export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry.config));
   const id = uuidv4();
   const { at, ...lastEditor } = meta.last_editor;
-  const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: lastEditor, at, kept: true });
-  const written = { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: meta.author } };
+  const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: editorAfterMove(ports, target, lastEditor), at, kept: true });
+  const written = { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: editorAfterMove(ports, target, meta.author) } };
   try {
     target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: written });
     createPlannedSecrets(target.vault, id, moved.secrets);
