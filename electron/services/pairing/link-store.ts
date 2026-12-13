@@ -101,16 +101,26 @@ export function createLinkStore(deps: LinkStoreDeps): LinkStore {
     writeAtomic(fileOf(account), sealed);
   }
 
-  async function add(account: string, link: LinkRecord): Promise<void> {
-    if (!(await canKeep())) throw new KeyStoreUnusableError();
-    await write(account, [...(await list(account)).filter((l) => l.linkId !== link.linkId), link]);
+  /** Changes run one at a time: each reads the file and writes it back, so two at once would lose one. */
+  let changes: Promise<unknown> = Promise.resolve();
+  function change(run: () => Promise<void>): Promise<void> {
+    const next = changes.then(run);
+    changes = next.catch(() => undefined);
+    return next;
   }
 
-  async function remove(account: string, linkId: string): Promise<void> {
-    const links = await list(account);
-    const kept = links.filter((l) => l.linkId !== linkId);
-    if (kept.length !== links.length) await write(account, kept);
-  }
+  const add = (account: string, link: LinkRecord): Promise<void> =>
+    change(async () => {
+      if (!(await canKeep())) throw new KeyStoreUnusableError();
+      await write(account, [...(await list(account)).filter((l) => l.linkId !== link.linkId), link]);
+    });
+
+  const remove = (account: string, linkId: string): Promise<void> =>
+    change(async () => {
+      const links = await list(account);
+      const kept = links.filter((l) => l.linkId !== linkId);
+      if (kept.length !== links.length) await write(account, kept);
+    });
 
   return { canKeep, add, list, remove };
 }

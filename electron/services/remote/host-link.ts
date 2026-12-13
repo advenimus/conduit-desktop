@@ -100,6 +100,16 @@ function errorOf(err: unknown): RemoteError {
   return { code: 'failed', message: plain ? err.message : SOMETHING_WENT_WRONG };
 }
 
+const SESSION_ENDED: RemoteError = { code: 'refused', message: 'The session ended.' };
+const PICTURES_FULL: RemoteError = { code: 'refused', message: `Watch at most ${PICTURE_WATCH_MAX} session pictures at once.` };
+
+/** Why a watch cannot start at `from` in a chat of `total` events, or null. */
+function fromRefusal(from: number, total: number): RemoteError | null {
+  if (from > total) return { code: 'bad_request', message: 'The chat has fewer events than that.' };
+  if (total - from > READ_LIMIT_MAX) return { code: 'bad_request', message: 'Read the chat first, then watch it from its end.' };
+  return null;
+}
+
 const resultOf = (reply: Reply): RemoteActionEntry['result'] =>
   reply.ok ? 'ran' : reply.error.code === 'not_found' || reply.error.code === 'failed' ? 'failed' : 'refused';
 
@@ -269,7 +279,7 @@ export class HostLink {
       case 'chat.sessions':
       case 'session.watch':
       case 'session.unwatch':
-        return this.rewindOrPicture(request);
+        return this.rewindOrPicture(request, generation);
       case 'scheduled.list':
       case 'scheduled.set_paused':
       case 'scheduled.run_now':
@@ -277,7 +287,7 @@ export class HostLink {
     }
   }
 
-  private async rewindOrPicture(request: RewindAndPictureRequest): Promise<Outcome> {
+  private async rewindOrPicture(request: RewindAndPictureRequest, generation: number): Promise<Outcome> {
     const { chats } = this.deps;
     switch (request.t) {
       case 'chat.rewind_plan':
@@ -291,10 +301,14 @@ export class HostLink {
         return { reply: ok(request.id, { sessions: await chats.sessions(request.chatId) }), chatId: request.chatId };
       case 'session.watch': {
         const { chatId, sessionId, maxWidth } = request;
-        if (!this.pictures.roomFor(sessionId)) throw new Refused({ code: 'refused', message: `Watch at most ${PICTURE_WATCH_MAX} session pictures at once.` });
+        if (!this.pictures.roomFor(sessionId)) throw new Refused(PICTURES_FULL);
         const owned = await chats.sessions(chatId);
         if (!owned.some((s) => s.sessionId === sessionId)) throw new Refused({ code: 'not_found', message: 'This session is not one of this chat’s.' });
-        return { reply: ok(request.id, {}), chatId, after: () => this.pictures.watch(chatId, sessionId, maxWidth) };
+        if (generation !== this.generation) throw new Refused(SESSION_ENDED);
+        // The slot is taken now, not once the reply is sent, so requests that came together keep to the cap.
+        const start = this.pictures.hold(chatId, sessionId, maxWidth);
+        if (!start) throw new Refused(PICTURES_FULL);
+        return { reply: ok(request.id, {}), chatId, after: start };
       }
       case 'session.unwatch':
         this.pictures.unwatch(request.sessionId);
@@ -339,16 +353,20 @@ export class HostLink {
     return { reply: failed(id, error), chatId: checked.chatId };
   }
 
+  private watchRefusal(chatId: string): RemoteError | null {
+    return !this.watches.has(chatId) && this.watches.size >= WATCH_MAX ? { code: 'refused', message: `Watch at most ${WATCH_MAX} chats at once.` } : null;
+  }
+
   private async watch(id: string, chatId: string, from: number, generation: number): Promise<Outcome> {
-    if (!this.watches.has(chatId) && this.watches.size >= WATCH_MAX) {
-      throw new Refused({ code: 'refused', message: `Watch at most ${WATCH_MAX} chats at once.` });
-    }
+    const full = this.watchRefusal(chatId);
+    if (full) throw new Refused(full);
     const watch = await this.deps.chats.watch(chatId);
     const total = watch.events.length;
-    if (generation !== this.generation || from > total || total - from > READ_LIMIT_MAX) {
+    // The cap is checked again now: other watches may have been kept while this one opened.
+    const refusal = generation !== this.generation ? SESSION_ENDED : (this.watchRefusal(chatId) ?? fromRefusal(from, total));
+    if (refusal) {
       watch.stop();
-      if (generation !== this.generation) throw new Refused({ code: 'refused', message: 'The session ended.' });
-      throw new Refused({ code: 'bad_request', message: from > total ? 'The chat has fewer events than that.' : 'Read the chat first, then watch it from its end.' });
+      throw new Refused(refusal);
     }
     this.watches.get(chatId)?.stop();
     this.watches.set(chatId, watch);

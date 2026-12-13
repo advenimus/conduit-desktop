@@ -4,7 +4,9 @@ import { app, safeStorage } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
 import { getDataDir, getEnvConfig } from '../services/env-config.js';
+import { AppState } from '../services/state.js';
 import { createLinkStore, type LinkStore } from '../services/pairing/link-store.js';
+import type { RpcResult } from '../services/pairing/pairing-service.js';
 import { relayBase } from '../services/pairing/relay-address.js';
 
 export const DEV_RELAY_URL_ENV = 'CONDUIT_DEV_RELAY_URL';
@@ -34,4 +36,10 @@ export function pairingRelayBase(): string {
     packaged: app.isPackaged,
     override: process.env[DEV_RELAY_URL_ENV],
   });
+}
+
+/** A backend call as the signed-in account, its error reduced to code and message. */
+export async function accountRpc(fn: string, args: Record<string, unknown>): Promise<RpcResult> {
+  const { data, error } = await AppState.getInstance().authService.getDb().rpc(fn, args);
+  return { data, error: error ? { code: error.code, message: error.message } : null };
 }

@@ -66,6 +66,20 @@ describe('the relay protects the backend in a reconnect storm', () => {
     expect(status(await openLink(base, { jwt: otherJwt, host: other.host, link: other.link, role: 'remote' }))).toBe(503);
     for (const o of kept) o.socket.close();
   });
+
+  it('keeps one user to the per-user cap when their upgrades arrive together', async () => {
+    const { appwrite, relay, base } = await setUp({ maxSocketsPerUser: 2 });
+    appwrite.delayMs = 20;
+    const user = randomUUID();
+    const host = randomUUID();
+    const linkIds = Array.from({ length: 6 }, () => randomUUID());
+    const jwt = appwrite.user(user, { links: linkIds.map((id) => ({ id, host_id: host })) });
+    const opened = await Promise.all(linkIds.map((link) => openLink(base, { jwt, host, link, role: 'host' })));
+    expect(opened.map(status).filter((s) => s === 'open')).toHaveLength(2);
+    expect(opened.map(status).filter((s) => s === 429)).toHaveLength(4);
+    expect(relay.stats().sockets).toBe(2);
+    for (const o of opened) if (isOpen(o)) o.socket.close();
+  });
 });
 
 describe('the relay keeps one stuck reader from hurting anyone else', () => {
