@@ -52,6 +52,11 @@ agent's display name (`Claude`, `Codex`). `person` is the account's name, set on
 (inside the sealed team row config). Timestamps are UTC ISO 8601 with milliseconds and a `Z` suffix,
 as in the knowledge base contract, and compare as strings.
 
+An app reads a memory only when `config.memory` has this shape: `about` is `you` or `vault`, `author`
+and `last_editor` are editors, `last_editor.at` is a string, and `reviewed_at` is a string when
+present. A memory in any other shape stays hidden (section 4) and untouched: it is not loaded, listed
+or changed.
+
 A memory that holds a secret keeps a ref, never the value: `!!value!!` becomes an embedded secret
 nested under the memory (`parent_entry_id` = the memory's id), and the text keeps the ref, by the
 knowledge base rules (sections 1.2, 2 and 3 there). Deleting a memory deletes its secrets (KB 1.4).
