@@ -130,7 +130,7 @@ acquire_lock() {
         echo "Another build (pid ${holder:-unknown}) is using $DEPS_DIR; waiting..."
         sleep 10
     done
-    echo $ > "$LOCK_DIR/pid"
+    echo $$ > "$LOCK_DIR/pid"
     trap 'rm -rf "$LOCK_DIR"' EXIT
 }
 
