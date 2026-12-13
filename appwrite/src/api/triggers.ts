@@ -184,5 +184,5 @@ export const HOOKS: Record<string, Hooks> = {
 };
 
 export function hooksFor(table: string): Hooks {
-  return HOOKS[table] ?? {};
+  return Object.hasOwn(HOOKS, table) ? HOOKS[table]! : {};
 }

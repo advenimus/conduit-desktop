@@ -56,7 +56,7 @@ async function once(req: ApiRequest, caller: Caller, deps: Deps): Promise<{ data
   if (req.kind === 'query') {
     result = await new Engine(ctx, deps.effects).query(req);
   } else if (req.kind === 'rpc') {
-    const fn = RPCS[req.fn];
+    const fn = typeof req.fn === 'string' && Object.hasOwn(RPCS, req.fn) ? RPCS[req.fn] : undefined;
     if (!fn) throw new ApiError('PGRST202', `Could not find the function public.${String(req.fn)} in the schema cache`, 404);
     if (caller.role === 'anon' && req.fn !== 'vault_session_peek') throw new ApiError('28000', 'not authenticated');
     result = { data: (await fn(ctx, req.args ?? {}, deps.effects, deps)) ?? null, count: null };

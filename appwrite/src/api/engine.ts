@@ -295,7 +295,7 @@ export class Engine {
       return this.returning(spec, req, out);
     }
     const target = req.onConflict ? req.onConflict.split(',').map((c) => c.trim()).filter(Boolean) : [...spec.primaryKey];
-    for (const c of target) if (!(c in spec.columns)) throw new ApiError('42703', `column ${spec.name}.${c} does not exist`);
+    for (const c of target) if (!Object.hasOwn(spec.columns, c)) throw new ApiError('42703', `column ${spec.name}.${c} does not exist`);
     for (const input of inputs) {
       const proposed: Row = { ...input };
       for (const [name, col] of Object.entries(spec.columns)) if (!(name in proposed)) proposed[name] = defaultFor(col, this.uow.now);

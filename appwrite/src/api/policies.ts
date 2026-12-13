@@ -186,5 +186,5 @@ export const POLICIES: Record<string, TablePolicy> = {
 };
 
 export function policyFor(table: string): TablePolicy {
-  return POLICIES[table] ?? {};
+  return Object.hasOwn(POLICIES, table) ? POLICIES[table]! : {};
 }
