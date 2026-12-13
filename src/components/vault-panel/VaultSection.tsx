@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "../../lib/icons";
 import { Button, IconButton, IconSlot, cx } from "../ui";
 import type { PanelVault } from "./panel-vaults";
 import type { VaultLockReason } from "../../stores/open-vault-list";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
+import { useCompactTags } from "./useCompactTags";
 
 const SOFT_LOCK_TEXT: Readonly<Record<VaultLockReason, string>> = {
   open_elsewhere: "Open on another device",
@@ -49,19 +50,6 @@ const BODY_GUIDE = "ml-[15px] border-l border-control pb-1";
 
 /** Every tag on the name line: one quiet style, 11px medium, the icon and word 4px apart, no box. */
 const TAG = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-0.5 text-meta leading-5 font-medium";
-
-/**
- * Below these widths of the name-and-tags area a word tag shows its icon alone, with the word in the
- * tooltip and for screen readers, so the name keeps room for about ten letters. Keyed by how many word
- * tags show; each width is the name's lead (28px and a 4px gap), 80px of name, and the widest set of
- * word tags at that count.
- */
-const COMPACT_WORD: Readonly<Record<number, string>> = {
-  0: "",
-  1: "@max-[12.5rem]:sr-only",
-  2: "@max-[15.5rem]:sr-only",
-  3: "@max-[18.5rem]:sr-only",
-};
 
 /** Below this header width the members button gives its room to the name; the vault menu still has it. */
 const NARROW_HEAD_HIDDEN = "@max-[16rem]/vault-head:hidden";
@@ -137,7 +125,12 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
   const lockLabel = open ? "Open" : "Locked";
   const kind = trustKind(vault, trusted, teamTrustAllowed, onTrust);
   const team = vault.kind === "team";
-  const compactWord = COMPACT_WORD[Number(kind === "trusted") + Number(team) + Number(startup)];
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const tagsRef = useRef<HTMLDivElement>(null);
+  const compact = useCompactTags({ toggle: toggleRef, title: titleRef, tags: tagsRef }, `${kind}|${team}|${startup}`, vault.name);
+  // Icons alone only when the name would otherwise lose its room; the word stays for screen readers and the tooltip.
+  const compactWord = compact ? "sr-only" : "";
   const trustMark = <TrustMark kind={kind} compactWord={compactWord} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
   const stateText = autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel;
   const softLockText = vault.state === "unavailable" && vault.lockedReason ? SOFT_LOCK_TEXT[vault.lockedReason] : null;
@@ -168,9 +161,10 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           !open && "text-ink-faint",
         )}
       >
-        <div data-cv-vault-fit="" className="@container flex min-w-0 flex-1 flex-col">
+        <div data-cv-vault-fit="" className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-5 min-w-0 items-start gap-1">
             <button
+              ref={toggleRef}
               type="button"
               data-cv-vault-toggle=""
               disabled={!expandable}
@@ -186,6 +180,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
                 {stateText}
               </span>
               <span
+                ref={titleRef}
                 data-cv-vault-title=""
                 className={cx(
                   "min-w-0 truncate text-body leading-5 font-semibold",
@@ -195,7 +190,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
                 {vault.name}
               </span>
             </button>
-            <div data-cv-vault-tags="" className="flex h-5 shrink-0 items-center gap-1">
+            <div ref={tagsRef} data-cv-vault-tags="" data-cv-vault-tags-compact={compact ? "" : undefined} className="flex h-5 shrink-0 items-center gap-1">
               {trustMark}
               {team && (
                 <span className={cx(TAG, "text-ink-muted")} title={TEAM_TITLE}>
