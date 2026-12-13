@@ -35,8 +35,10 @@ function checkConnectionLimit(state: AppState, target: TargetVault<ConduitVault>
 const MEMORY_REFUSAL = 'This entry is a memory. Memories are opened and changed only through Settings, Memory and the chat notes.';
 
 /** The entry `id`, refused when it is a memory: the window never gets or changes one as an entry (spec M4.1). */
-function entryNotMemory(vault: ConduitVault, id: string): void {
-  if (isMemoryEntry(vault.getEntryMeta(id))) throw new Error(MEMORY_REFUSAL);
+function entryNotMemory(vault: ConduitVault, id: string): ReturnType<ConduitVault['getEntryMeta']> {
+  const meta = vault.getEntryMeta(id);
+  if (isMemoryEntry(meta)) throw new Error(MEMORY_REFUSAL);
+  return meta;
 }
 
 export function registerEntryHandlers(): void {
@@ -156,11 +158,9 @@ export function registerEntryHandlers(): void {
     const target = vaultFor(state, args);
     const vault = target.vault;
     const { id, vaultId: _vaultId, ...sent } = args;
-    entryNotMemory(vault, id);
-    const input = restoredWindowText(vault.getEntryMeta(id), sent);
-
-    let previousName: string | undefined;
-    try { previousName = vault.getEntryMeta(id)?.name; } catch {}
+    const before = entryNotMemory(vault, id);
+    const input = restoredWindowText(before, sent);
+    const previousName = before.name;
 
     // Record password history if password or username is changing
     let passwordChanging = false;
@@ -174,7 +174,10 @@ export function registerEntryHandlers(): void {
         const changedBy = authState?.user?.email ?? null;
         vault.recordPasswordHistory(id, existing.username, existing.password, changedBy);
       }
-    } catch {}
+    } catch (err) {
+      // The change itself still saves: a history that cannot be written must not block a new password.
+      console.warn('[entry] the old password could not be kept in the history', { name: err instanceof Error ? err.name : 'Error' });
+    }
 
     const { entry: result, converted } = updateWithSecrets(
       vault,
@@ -214,14 +217,7 @@ export function registerEntryHandlers(): void {
   // ── entry_delete ──────────────────────────────────────────────
   ipcMain.handle('entry_delete', async (_e, args: Named<{ id: string }>) => {
     const target = vaultFor(state, args);
-    entryNotMemory(target.vault, args.id);
-    let entryName: string | undefined;
-    let entryType: string | undefined;
-    try {
-      const m = target.vault.getEntryMeta(args.id);
-      entryName = m?.name;
-      entryType = m?.entry_type;
-    } catch {}
+    const { name: entryName, entry_type: entryType } = entryNotMemory(target.vault, args.id);
 
     target.vault.deleteEntry(args.id);
 
@@ -241,12 +237,7 @@ export function registerEntryHandlers(): void {
   ) => {
     const target = vaultFor(state, args);
     const vault = target.vault;
-    entryNotMemory(vault, args.id);
-    let meta: { name?: string; folder_id?: string | null; parent_entry_id?: string | null } = {};
-    try {
-      const m = vault.getEntryMeta(args.id);
-      if (m) meta = { name: m.name, folder_id: m.folder_id, parent_entry_id: m.parent_entry_id };
-    } catch {}
+    const meta = entryNotMemory(vault, args.id);
 
     let result;
     const changedFields: string[] = [];

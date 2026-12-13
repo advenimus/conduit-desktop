@@ -22,8 +22,8 @@ const ENTRY = {
 };
 const FOLDER = { id: 'f1', name: 'Servers', parent_id: null };
 
-/** Records every method call as `<vault>.<method>`; reads answer with one entry and one folder. */
-export function recordingVault(name: string, log: string[]) {
+/** Records every method call as `<vault>.<method>`; reads answer with one entry and one folder; a `failing` method throws. */
+export function recordingVault(name: string, log: string[], failing: readonly string[] = []) {
   const answers: Record<string, unknown> = {
     isUnlocked: true,
     listEntries: [ENTRY],
@@ -42,6 +42,7 @@ export function recordingVault(name: string, log: string[]) {
       return (...args: unknown[]) => {
         log.push(`${name}.${prop}`);
         if (prop === 'runNonInteractive') return (args[0] as () => unknown)();
+        if (failing.includes(prop)) throw new Error(`${prop} failed`);
         return prop in answers ? answers[prop] : { ...ENTRY };
       };
     },
@@ -52,9 +53,9 @@ export function recordingVault(name: string, log: string[]) {
  * A personal vault (lin-A) and a team vault (tv-clinic) open, the team vault in front. A call that
  * names lin-A must reach only `A.*`.
  */
-export function twoOpenVaults() {
+export function twoOpenVaults({ personalFailing = [] as readonly string[] } = {}) {
   const log: string[] = [];
-  const personal = recordingVault('A', log);
+  const personal = recordingVault('A', log, personalFailing);
   const team = recordingVault('T', log);
   const openVaults = new OpenVaultRegistry<ReturnType<typeof recordingVault>>();
   openVaults.open({ id: PERSONAL_ID, kind: 'personal', vault: personal });

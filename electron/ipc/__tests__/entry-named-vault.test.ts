@@ -131,3 +131,15 @@ describe('a caller that names no vault', () => {
     expect(touched(state.log)).toEqual([]);
   });
 });
+
+describe('a password change whose history cannot be kept', () => {
+  it('still saves the entry, and says so in the log', async () => {
+    state = twoOpenVaults({ personalFailing: ['recordPasswordHistory'] });
+    registerEntryHandlers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await invoke('entry_update', { id: 'e1', password: 'new', vaultId: PERSONAL_ID });
+    expect(state.log).toContain('A.updateEntry');
+    expect(warn).toHaveBeenCalledWith('[entry] the old password could not be kept in the history', { name: 'Error' });
+    warn.mockRestore();
+  });
+});
