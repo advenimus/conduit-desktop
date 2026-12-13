@@ -33,7 +33,7 @@ vi.mock('../../services/state.js', () => ({
 }));
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
 const teamRows = vi.hoisted(() => ({ allowed: true as boolean, fail: false }));
-const audit = vi.hoisted(() => ({ logAudit: vi.fn() }));
+const audit = vi.hoisted(() => ({ logAudit: vi.fn(), recordAudit: vi.fn(async () => undefined) }));
 vi.mock('../../services/audit.js', () => audit);
 vi.mock('../team-trust-ipc.js', async () => {
   const { createTeamTrust } = await import('../team-trust.js');
@@ -85,6 +85,8 @@ beforeEach(() => {
   teamRows.allowed = true;
   teamRows.fail = false;
   audit.logAudit.mockReset();
+  audit.recordAudit.mockReset();
+  audit.recordAudit.mockResolvedValue(undefined);
   writeSettings({ ...readSettings(), theme: 'dark' });
   personal('lin-1', path.join(dataDir.current, 'home.conduit'));
 });
@@ -162,7 +164,24 @@ describe('a team vault', () => {
     teamRows.allowed = true;
     const listed = await call('vault_trust_grant', { vaultId: 'tv-1' });
     expect(listed).toEqual([{ vaultId: 'tv-1', kind: 'team', path: null, grantedAt: expect.any(Number), accountId: 'user-a', usedAt: null }]);
-    expect(audit.logAudit).toHaveBeenCalledWith(expect.anything(), { action: 'vault_trust_granted', targetType: 'vault', targetId: 'tv-1', teamVaultId: 'tv-1', teamId: 'acme' });
+    expect(audit.recordAudit).toHaveBeenCalledWith(expect.anything(), { action: 'vault_trust_granted', targetType: 'vault', targetId: 'tv-1', teamVaultId: 'tv-1', teamId: 'acme' });
+  });
+
+  it("is not trusted when the server refuses the grant's audit row, and the window is told nothing", async () => {
+    team('tv-1');
+    audit.recordAudit.mockRejectedValueOnce(Object.assign(new Error('the team does not allow agent trust'), { code: '42501' }));
+    await expect(call('vault_trust_grant', { vaultId: 'tv-1' })).rejects.toThrow('A team vault can be trusted only when a team admin allows it.');
+    expect(isVaultTrusted('tv-1')).toBe(false);
+    expect(readSettings().trusted_vaults).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(audit.logAudit).not.toHaveBeenCalled();
+  });
+
+  it("is not trusted when the grant's audit row cannot reach the server", async () => {
+    team('tv-1');
+    audit.recordAudit.mockRejectedValueOnce(new Error('offline'));
+    await expect(call('vault_trust_grant', { vaultId: 'tv-1' })).rejects.toThrow("Conduit couldn't check your team's agent trust setting. Check your connection and try again.");
+    expect(isVaultTrusted('tv-1')).toBe(false);
   });
 
   it("is refused while its team admin blocks agent trust, even if this computer last read that it was allowed", async () => {
@@ -171,7 +190,7 @@ describe('a team vault', () => {
     teamRows.allowed = false;
     await expect(call('vault_trust_grant', { vaultId: 'tv-1' })).rejects.toThrow('A team vault can be trusted only when a team admin allows it.');
     expect(isVaultTrusted('tv-1')).toBe(false);
-    expect(audit.logAudit).not.toHaveBeenCalled();
+    expect(audit.recordAudit).not.toHaveBeenCalled();
   });
 
   it("is refused when Conduit cannot read the team's setting now", async () => {
@@ -208,10 +227,14 @@ describe('a team vault', () => {
     team('tv-1');
     await call('vault_trust_grant', { vaultId: 'tv-1' });
     audit.logAudit.mockReset();
+  audit.recordAudit.mockReset();
+  audit.recordAudit.mockResolvedValue(undefined);
     await call('vault_trust_remove', { vaultId: 'tv-1' });
     expect(isVaultTrusted('tv-1')).toBe(false);
     expect(audit.logAudit).toHaveBeenCalledWith(expect.anything(), { action: 'vault_trust_removed', targetType: 'vault', targetId: 'tv-1', teamVaultId: 'tv-1', teamId: 'acme' });
     audit.logAudit.mockReset();
+  audit.recordAudit.mockReset();
+  audit.recordAudit.mockResolvedValue(undefined);
     await call('vault_trust_remove', { vaultId: 'lin-1' });
     expect(audit.logAudit).not.toHaveBeenCalled();
   });

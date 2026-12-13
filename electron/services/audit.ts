@@ -1,8 +1,8 @@
 /**
- * Fire-and-forget audit logging for team vault operations.
+ * Audit logging for team vault operations: `logAudit` fires and forgets (errors are logged),
+ * `recordAudit` is awaited where the server's answer decides what happens next.
  *
  * Skips silently for personal vaults and events of no open team vault (no team).
- * Never awaits — errors are logged to console.
  */
 
 import type { AppState } from './state.js';
@@ -20,12 +20,19 @@ export interface AuditEvent {
 }
 
 export function logAudit(state: Pick<AppState, 'teamService' | 'teamVaultManager'>, event: AuditEvent): void {
+  recordAudit(state, event).catch((err: unknown) => {
+    console.warn('[audit] Failed to log event:', event.action, err);
+  });
+}
+
+/** Writes the event to its team's audit log; resolves at once with no team, rejects when the server refuses or cannot be reached. */
+export async function recordAudit(state: Pick<AppState, 'teamService' | 'teamVaultManager'>, event: AuditEvent): Promise<void> {
   const teamVaultId = event.teamVaultId ?? null;
   const teamId = event.teamId ?? (teamVaultId === null ? null : state.teamVaultManager.teamIdOf(teamVaultId));
 
   if (!teamId) return; // personal vault — skip
 
-  state.teamService.recordAuditEvent({
+  await state.teamService.recordAuditEvent({
     teamId,
     teamVaultId: teamVaultId ?? undefined,
     action: event.action,
@@ -33,7 +40,5 @@ export function logAudit(state: Pick<AppState, 'teamService' | 'teamVaultManager
     targetId: event.targetId,
     targetName: event.targetName,
     details: event.details,
-  }).catch((err: unknown) => {
-    console.warn('[audit] Failed to log event:', event.action, err);
   });
 }
