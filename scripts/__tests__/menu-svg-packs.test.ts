@@ -24,9 +24,9 @@ beforeAll(() => preloadAllIconPacks(), PRELOAD_TIMEOUT_MS);
 
 afterAll(() => setIconPack(DEFAULT_ICON_PACK));
 
-it('covers the six packs and all 121 semantic names', () => {
+it('covers the six packs and all 128 semantic names', () => {
   expect(ICON_PACKS.map((pack) => pack.id)).toEqual(PACK_IDS);
-  expect(SEMANTIC_ICON_NAMES).toHaveLength(121);
+  expect(SEMANTIC_ICON_NAMES).toHaveLength(128);
 });
 
 describe.each(PACK_IDS)('the %s pack in the popup menu', (id) => {
