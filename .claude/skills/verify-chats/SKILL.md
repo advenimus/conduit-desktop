@@ -1,6 +1,6 @@
 ---
 name: verify-chats
-description: Run only the live chats suite (native Claude and Codex chats, always on the provider stand-ins, never the real Claude Code or Codex) against the real Conduit app. Use after changing chats, the Claude or Codex engines, the provider install and sign-in checks, chat saving, restart recovery, rewind, locking a vault a chat uses, or the provider stand-ins, or when asked to verify chats live. Fully isolated; takes under 15 seconds.
+description: Run only the live chats suite (native Claude and Codex chats, always on the provider stand-ins, never the real Claude Code or Codex) against the real Conduit app. Use after changing chats, the Claude or Codex engines, the provider install and sign-in checks, chat saving, restart recovery, rewind, locking a vault a chat uses, or the provider stand-ins, or when asked to verify chats live. Fully isolated; takes about 2 minutes.
 ---
 
 # /verify-chats: chats suite
@@ -18,17 +18,27 @@ is the `verify` skill.
 | `provider-check-on-stand-ins` | runs | The app's own check for Claude and Codex starts both from the PATH; each start reaches a stand-in and is recorded, and neither stand-in sees anything unexpected. |
 | `refuses-device-without-stand-ins` | runs | A chat scenario cannot start a device without the stand-ins env, or with a hand-made one; nothing starts. |
 | `send-and-reply` | runs | Two messages in the Chat tab (the first tab) each get their reply, in order, from one Claude process started with only Conduit's tools; the chat shows the sign-in method. |
-| `tool-call-asks` | pending | A Claude chat's tool call asks the user, and the answer is applied. |
+| `tool-call-asks` | runs | A Claude chat's tool call asks the user in the chat, and the answer is applied. |
 | `model-per-chat` | runs | The model button of a new chat lists both providers; a Claude chat changes model mid-chat in the same process; a Codex model from its menu starts a new Codex chat on that model that carries a summary. |
 | `new-chat-defaults` | runs | The model and effort set under Settings, AI, New chats survive a quit and restart; a new chat shows them and Claude Code starts on them. |
 | `saved-across-restart` | runs | Send, quit and reopen: the chat is back in the Chat tab with every message in order, read with no password; on disk it is one encrypted chat file and its sealed key, with no word of the chat in the clear. |
 | `two-chats-at-once` | runs | A Codex chat's reply (held by its stand-in) keeps running while the user opens a Claude chat from the chat list; the reply finishes out of sight, switching back shows it whole, the Claude chat keeps its one process, and the list pins a chat and finds it by a word in it. |
-| `restart-shows-paused` | pending | After a restart a running chat shows as paused with a note; nothing resumes until Continue. |
+| `restart-shows-paused` | runs | After a restart a chat that was running shows as paused with a note; nothing resumes until Continue. |
 | `codex-reply` | runs | A Codex chat started in the Chat tab replies in parts into the same pane as a Claude reply, on one app-server with Conduit's settings and tools and the user's own `conduit` server off. |
-| `codex-saved-across-restart` | pending | A Codex chat survives quit and reopen on the same conversation. |
+| `codex-saved-across-restart` | runs | A Codex chat survives quit and reopen, and Continue carries it on on the same conversation. |
 | `rewind-branch` | runs | Rewind on the second of three messages: the confirm step says what goes back and what stays done, the old text is back in the box, a marker keeps the hidden part, the next reply comes from a fork of the session (the agent remembers only APPLE), and switching back resumes the original session. The saved chat keeps both marker lines. |
 | `codex-rewind-branch` | runs | Rewind in a Codex chat on the same screens: the next reply comes from a fork of the Codex thread made at the turn before the message (full settings sent again), and switching back resumes the original thread. The saved chat names each thread after its marker. |
 | `lock-vault-in-use` | runs | Two vaults open, a chat limited to Work waits on a question about Work. Locking Work from the Vaults panel warns and names the chat (Cancel keeps it open); going ahead pauses the chat, takes the question down and stops its Claude process, and the chat offers Unlock. Unlocking from the chat offers Continue, which tells the agent the vault was locked; the agent asks again and the call runs. |
+| `claude-signed-out` | runs | A Claude Code that is not signed in is named in the empty chat before anything is sent, with Send off and a terminal to sign in; Codex, which is signed in, shows no warning. |
+| `effort-per-chat` | runs | A chat picks its effort before the first message and changes it between replies, for Claude and Codex, and a saved chat shows its last effort. |
+| `screenshots-in-settings` | runs | Settings, AI says saved screenshots are kept encrypted for 30 days and can show secrets, and offers "Delete screenshots now". |
+| `vault-reach` | runs | A chat limited to one of two open vaults is asked about that vault only and refused the other; its header chips show and change its reach. |
+| `lock-all-vaults-in-use` | runs | File > Lock All Vaults warns once naming the chats it pauses, then locks every vault and stays in the app with locked rows; Quit asks with the tray words. |
+| `header-fits-narrow-pane` | runs | The chat header and the message box keep every control inside the pane at any width, the box wrapping its controls when it is narrow. |
+| `list-dialog-survives-resize` | runs | A dialog opened from the chat list and its typed text survive the window crossing the width where the side panes fold into one rail. |
+| `window-never-slides` | runs | With a chat open beside a live session, a box that outgrows the shell does not make the window scroll by wheel, script or focus. |
+| `agent-session-stays-in-chat` | runs | A session an outside agent opens gets a tab and a place in the Outside agents group of the Chats list, and the open tab stays the chat, or the session the user is in. |
+| `chat-sessions-in-chat-tab` | runs | A session a chat's own agent opens is a sub-tab of the Chat tab with a row under its chat, shown beside the chat or one at a time when narrow; Pop out makes it a pane tab and Back to chat puts it back. |
 
 The chat checks of the `approvals` and `external-agents` suites (`verify-agents`) follow the same rule.
 
@@ -63,7 +73,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 11 s with setup: build and Vite about 7 s, `provider-check-on-stand-ins` about 4 s.
+About 2 minutes with setup (about 8 s of build and Vite, then 24 scenarios of a few seconds each).
 
 ## When something fails
 

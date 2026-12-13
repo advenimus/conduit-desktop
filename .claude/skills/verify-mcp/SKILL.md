@@ -1,6 +1,6 @@
 ---
 name: verify-mcp
-description: Run only the live MCP suite (tool list, no daily quota, MCP writes that sync to a second device, has_conflict, locked and open_elsewhere errors, two agents side by side, agent activity log) against the real Conduit app, its MCP server and a local Appwrite. Use after changing mcp/src/, electron/ipc-server/, the MCP gatekeeper, agent session ownership, tier or quota handling, or vault lock errors, or when asked to verify MCP live. Fully isolated; takes about 1 minute.
+description: Run only the live MCP suite (tool list, no daily quota, MCP writes that sync to a second device, has_conflict, locked and open_elsewhere errors, two agents side by side, agent activity log) against the real Conduit app, its MCP server and a local Appwrite. Use after changing mcp/src/, electron/ipc-server/, the MCP gatekeeper, agent session ownership, tier or quota handling, or vault lock errors, or when asked to verify MCP live. Fully isolated; takes about 2 minutes.
 ---
 
 # /verify-mcp: MCP suite
@@ -24,6 +24,8 @@ device's own socket. The harness reference is `scripts/verify/README.md`. Every 
 | `knowledge` | `entry_info` suggests moving heading-structured notes; `kb_import_notes` makes articles and keeps the notes; folder and tag-matched vault articles reach the asset in contract order; `kb_write` edits flag the article for review with reasons in its history; `kb_log`, `kb_verify` and `kb_search` work; articles stay out of `entry_list` and the renderer's lists and are deleted with their asset. |
 | `knowledge-sync` | On Pro, an article and its encrypted secret reach a second device; the same article edited on both at once shows one conflict (the text) in the review panel, the metadata and history settle themselves, and both devices end with the same article and a merged history. |
 | `knowledge-team` | In a team vault, an asset with a secret chip and an article upload to the server with no value in plain text; a second team member added as editor opens the vault, finds the article under its asset, decrypts the chip and lists only the asset. |
+| `two-vaults` | Two vaults open on one device: an agent names each vault, opens a session from each, and a missing or wrong vault is refused. |
+| `take-over` | The user only watches an agent's shell, then drives it while the agent is refused (`SESSION_TAKEN_OVER`); Hand back gives it to the agent again. |
 | `session-ends` | An agent opens an SSH asset on a local recording server; the server drops the connection; the session leaves the app's Open sessions list and `connection_list`, which lists the asset as a saved connection again; the agent opens it again and closes it. |
 | `audit` | Three MCP calls (a search, a failed `entry_info`, an `entry_list` on the locked vault) are in the app's agent activity log (read through `agent_activity_list`) in order with results ran, failed and refused; while the vault is locked its two records are hidden; the `api_key` value never reaches the log, and the files under `<appData>/agent-activity/` hold nothing readable. It also passes alone (`--only audit`). |
 
@@ -57,7 +59,7 @@ windows appear on screen: leave them alone.
 
 ## How long
 
-About 1 minute (setup about 8 s, scenarios about 47 s; `no-daily-quota` alone is about 17 s because
+About 2 minutes (setup about 8 s; `no-daily-quota` alone is about 17 s because
 its calls are spaced for the rate limiter). Use a 10 minute timeout. A cold Appwrite start, or a redeploy
 after `appwrite/` changed, can add a few minutes.
 
