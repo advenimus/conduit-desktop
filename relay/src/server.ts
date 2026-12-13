@@ -123,6 +123,13 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_HOST_FRAME_BYTES, perMessageDeflate: false, clientTracking: false });
 
+  const forward = (member: Member, bytes: Buffer) => {
+    const result = hub.forward(member, bytes);
+    if (result === 'sent') counters.forwarded += 1;
+    else if (result === 'limited') counters.limited += 1;
+    else counters.dropped += 1;
+  };
+
   const closeSession = (s: Session, code: number, reason: string) => {
     if (s.ws.readyState === s.ws.OPEN) s.ws.close(code, reason);
   };
@@ -194,10 +201,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       if (!isBinary) return onControl(s, bytes);
       const limit = member.role === 'host' && bytes[0] === LOOKUP_LANE ? MAX_HOST_FRAME_BYTES : MAX_FRAME_BYTES;
       if (bytes.length > limit) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
-      const result = hub.forward(member, bytes);
-      if (result === 'sent') counters.forwarded += 1;
-      else if (result === 'limited') counters.limited += 1;
-      else counters.dropped += 1;
+      forward(member, bytes);
     });
     ws.on('close', (code) => {
       s.closed = true;
@@ -238,10 +242,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       const bytes = data as Buffer;
       if (!isBinary) return closeSession(s, CLOSE.policy, 'unknown control message');
       if (bytes.length > MAX_FRAME_BYTES) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
-      const result = hub.forward(member, bytes);
-      if (result === 'sent') counters.forwarded += 1;
-      else if (result === 'limited') counters.limited += 1;
-      else counters.dropped += 1;
+      forward(member, bytes);
     });
     ws.on('close', (code) => {
       s.closed = true;
