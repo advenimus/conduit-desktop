@@ -453,8 +453,9 @@ export class AuthService {
 
   /**
    * Session handed over by the website (conduit://auth/callback#user_id=...&session=...[&state=...]).
-   * Taken without asking only right after this app opened the sign-in page and when no other account
-   * is signed in; otherwise the user is asked first. A state the app never gave out is refused.
+   * Taken without asking only when it echoes the state of a sign-in this app opened in the last 10
+   * minutes and no other account is signed in; otherwise the user is asked first. A state the app
+   * never gave out is refused.
    */
   async handleDeepLinkSession(userId: string, sessionSecret: string, state: string | null = null): Promise<void> {
     console.log('[auth] Session handoff received, secret length:', sessionSecret.length);
@@ -512,7 +513,7 @@ export class AuthService {
     const options = {
       type: 'question' as const,
       message: `Sign in to Conduit as ${email}?`,
-      detail: `${switching}A sign-in link opened Conduit, but Conduit did not start a sign-in just now. Sign in only if you just signed in on the Conduit website yourself.`,
+      detail: `${switching}A sign-in link opened Conduit, and Conduit cannot tell that it finishes a sign-in you started in this app. Sign in only if you just signed in on the Conduit website yourself.`,
       buttons: ['Sign In', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
