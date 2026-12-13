@@ -4,7 +4,8 @@
   "notes": [
     "Spec M4.3, M4.5 and the memory contract section 8. Chat events as the host saves and sends them. `desktop` is the transcript message the desktop adds for the event; `phone` is 'skipped': an app that does not know the type adds nothing and raises no error (remote link contract, What events carry).",
     "`note` on a saved memory change is the id of the event that carries it, as the memory_undone event names it.",
-    "`undoes` names the earlier memory_changed note the event marks as undone; it adds no message."
+    "`undoes` names the earlier memory_changed note the event marks as undone; it adds no message.",
+    "`keeps` names the earlier memory_changed note the event marks as kept, `answers` the memory_home_offered card the event answers; neither adds a message. `memoryOff` marks the whole chat as started with memory off."
   ],
   "cases": [
     {
@@ -153,6 +154,50 @@
       },
       "desktop": {
         "undoes": "n1"
+      },
+      "phone": "skipped"
+    },
+    {
+      "name": "a person kept a team memory from its note",
+      "event": {
+        "type": "memory_kept",
+        "id": "n1"
+      },
+      "desktop": {
+        "keeps": "n1"
+      },
+      "phone": "skipped"
+    },
+    {
+      "name": "a chat started with memory off",
+      "event": {
+        "type": "memory_off"
+      },
+      "desktop": {
+        "memoryOff": true
+      },
+      "phone": "skipped"
+    },
+    {
+      "name": "the chat offered a personal vault for memories about the user",
+      "event": {
+        "type": "memory_home_offered",
+        "id": "o1"
+      },
+      "desktop": {
+        "role": "memory_offer"
+      },
+      "phone": "skipped"
+    },
+    {
+      "name": "the user answered the offer",
+      "event": {
+        "type": "memory_home_answered",
+        "id": "o1",
+        "answer": "declined"
+      },
+      "desktop": {
+        "answers": "o1"
       },
       "phone": "skipped"
     }
