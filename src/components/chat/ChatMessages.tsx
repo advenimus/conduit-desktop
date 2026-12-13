@@ -4,6 +4,7 @@ import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
 import ErrorDetails from "./ErrorDetails";
+import ThinkingRow from "./ThinkingRow";
 import WithCode from "./WithCode";
 import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
 import { MemoriesLine, MemoryNote, MemoryOfferCard, type MemoryOfferActions } from "./ChatMemoryNotes";
@@ -77,9 +78,7 @@ function AgentMessage({ blocks, working, cards, noticeTool }: { blocks: AgentBlo
             </Fragment>
           );
         }
-        return working && i === blocks.length - 1 ? (
-          <p key={i} className="text-label italic text-ink-faint">Thinking</p>
-        ) : null;
+        return <ThinkingRow key={i} block={block} live={working && i === blocks.length - 1} />;
       })}
     </div>
   );

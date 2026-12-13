@@ -45,8 +45,10 @@ export type ChatEvent =
   | { type: 'user_message'; text: string; context?: string; id?: string }
   /** More of the agent's reply text, in order. */
   | { type: 'text_delta'; text: string }
-  /** The agent started thinking. Providers do not always share the text, so none is carried. */
+  /** The agent started thinking. */
   | { type: 'thinking' }
+  /** More of the thinking's text, in order, when the provider shares it (often it does not). */
+  | { type: 'thinking_delta'; text: string }
   | { type: 'tool_call'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; output: string; isError: boolean; images?: ChatImage[] }
   | { type: 'turn_ended'; outcome: 'done' }
@@ -146,7 +148,8 @@ export interface ChatEventEnvelope {
 
 export type AgentBlock =
   | { kind: 'text'; text: string }
-  | { kind: 'thinking' }
+  /** `text`: what the provider shared of the thinking; absent when it shared none. */
+  | { kind: 'thinking'; text?: string }
   | {
       kind: 'tool';
       id: string;
@@ -239,6 +242,13 @@ function appendText(blocks: AgentBlock[], text: string): AgentBlock[] {
   return [...blocks, { kind: 'text', text }];
 }
 
+/** Thinking text belongs to the thinking block it follows; text with none before it starts one. */
+function appendThinking(blocks: AgentBlock[], text: string): AgentBlock[] {
+  const last = blocks[blocks.length - 1];
+  if (last?.kind === 'thinking') return [...blocks.slice(0, -1), { kind: 'thinking', text: (last.text ?? '') + text }];
+  return [...blocks, { kind: 'thinking', text }];
+}
+
 function finishTool(blocks: AgentBlock[], { id, output, isError, images }: Extract<ChatEvent, { type: 'tool_result' }>): AgentBlock[] {
   const pictures = images && images.length > 0 ? { images } : {};
   return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output, ...pictures } : b));
@@ -296,6 +306,8 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return withAgentBlocks(t, (blocks) => appendText(blocks, event.text));
     case 'thinking':
       return withAgentBlocks(t, (blocks) => [...blocks, { kind: 'thinking' }]);
+    case 'thinking_delta':
+      return withAgentBlocks(t, (blocks) => appendThinking(blocks, event.text));
     case 'tool_call':
       return withAgentBlocks(t, (blocks) => [...blocks, { kind: 'tool', id: event.id, name: event.name, input: event.input, status: 'running' }]);
     case 'tool_result':

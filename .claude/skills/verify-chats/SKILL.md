@@ -39,6 +39,7 @@ is the `verify` skill.
 | `window-never-slides` | runs | With a chat open beside a live session, a box that outgrows the shell does not make the window scroll by wheel, script or focus. |
 | `agent-session-stays-in-chat` | runs | A session an outside agent opens gets a tab and a place in the Outside agents group of the Chats list, and the open tab stays the chat, or the session the user is in. |
 | `chat-sessions-in-chat-tab` | runs | A session a chat's own agent opens is a sub-tab of the Chat tab with a row under its chat, shown beside the chat or one at a time when narrow; Pop out makes it a pane tab and Back to chat puts it back. |
+| `thinking-inline` | runs | A Codex chat (`codex-thinking`) and a Claude chat (`thinking-text`) each start their reply with a folded Thinking row that opens to the thinking text, Markdown read; the reply text is the reply alone; after a restart the saved Claude chat holds the thinking text whole and shows the same row. |
 
 The chat checks of the `approvals` and `external-agents` suites (`verify-agents`) follow the same rule.
 
@@ -73,7 +74,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 2 minutes with setup (about 8 s of build and Vite, then 24 scenarios of a few seconds each).
+About 2 minutes with setup (about 8 s of build and Vite, then 25 scenarios of a few seconds each).
 
 ## When something fails
 

@@ -21,6 +21,7 @@ describe('a chat that was working when the record ends', () => {
     expect(workingAtEnd([said('hi')])).toBe(true);
     expect(workingAtEnd([said('hi'), { type: 'text_delta', text: 'wor' }])).toBe(true);
     expect(workingAtEnd([said('hi'), { type: 'thinking' }])).toBe(true);
+    expect(workingAtEnd([{ type: 'thinking_delta', text: 'hm' }])).toBe(true);
     expect(workingAtEnd([said('hi'), call('t1')])).toBe(true);
     expect(workingAtEnd([said('hi'), call('t1'), { type: 'tool_result', id: 't1', output: 'ok', isError: false }])).toBe(true);
     expect(workingAtEnd([said('hi'), call('t1'), asked('t1')])).toBe(true);

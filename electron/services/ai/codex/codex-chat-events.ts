@@ -48,6 +48,13 @@ export function chatEventsFor(method: string, params: Params): ChatEvent[] {
       const delta = text(params.delta);
       return delta === '' ? [] : [{ type: 'text_delta', text: delta }];
     }
+    // The reasoning summary is the thinking Codex shares; its raw reasoning text is left out.
+    case 'item/reasoning/summaryTextDelta': {
+      const delta = text(params.delta);
+      return delta === '' ? [] : [{ type: 'thinking_delta', text: delta }];
+    }
+    case 'item/reasoning/summaryPartAdded':
+      return typeof params.summaryIndex === 'number' && params.summaryIndex > 0 ? [{ type: 'thinking_delta', text: '\n\n' }] : [];
     case 'item/started':
     case 'item/completed':
       return itemEvents(method, record(params.item));

@@ -319,6 +319,19 @@
     "threadId",
     "turnId"
   ],
+  "codex in notification item/reasoning/summaryPartAdded": [
+    "itemId",
+    "summaryIndex",
+    "threadId",
+    "turnId"
+  ],
+  "codex in notification item/reasoning/summaryTextDelta": [
+    "delta",
+    "itemId",
+    "summaryIndex",
+    "threadId",
+    "turnId"
+  ],
   "codex in notification item/started": [
     "item",
     "startedAtMs",
@@ -535,6 +548,12 @@
     "startedAtMs",
     "status",
     "tool",
+    "type"
+  ],
+  "codex item reasoning": [
+    "content",
+    "id",
+    "summary",
     "type"
   ],
   "codex item userMessage": [

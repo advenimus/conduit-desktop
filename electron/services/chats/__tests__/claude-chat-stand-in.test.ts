@@ -192,6 +192,16 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     expect(standIn.state().diverged).toBeNull();
   });
 
+  it('carries the thinking text Claude Code shares into the transcript, ahead of the reply', async () => {
+    const { standIn, events, turn } = startChat(['thinking-text']);
+    await turn('Remember the word APPLE. Reply ok.');
+    const transcript = applyChatEvents(newTranscript('claude'), events);
+    expect(transcript.messages.find((m) => m.role === 'agent')).toMatchObject({
+      blocks: [{ kind: 'thinking', text: 'The user asks me to remember a word. I will keep APPLE in mind and reply ok.' }, { kind: 'text', text: 'ok' }],
+    });
+    expect(standIn.state().diverged).toBeNull();
+  });
+
   it('rewinds by forking the conversation at the chosen message and resumes the new branch, the original kept whole', async () => {
     const { chat, standIn, events, seen, turn } = startChat(['fork-rewind']);
     for (const word of ['APPLE', 'BANANA', 'CHERRY']) await turn(`Remember the word ${word}. Reply ok.`);

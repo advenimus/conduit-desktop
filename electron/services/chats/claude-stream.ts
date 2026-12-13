@@ -1,13 +1,16 @@
 // Turns the Agent SDK's messages for one Claude process into ChatEvents. With partial messages on,
 // text and thinking arrive twice: as stream deltas, then inside the whole assistant message. The
 // deltas win; a whole message only adds what was not streamed (a provider that sent no deltas).
+// Thinking text is often left out by the provider: the block then streams empty deltas only.
 
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatEvent } from './chat-events.js';
 import { withImages } from './chat-images.js';
 import { isSignInFailure, signedOutChatMessage } from '../ai/providers/provider-help.js';
 
-type Block = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; is_error?: boolean; content?: unknown };
+type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; is_error?: boolean; content?: unknown };
+
+type StreamEvent = { type: string; message?: { id?: string }; content_block?: Block; delta?: { type: string; text?: string; thinking?: string } };
 
 function toolOutput(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -33,7 +36,7 @@ export class ClaudeStream {
   events(msg: SDKMessage): ChatEvent[] {
     switch (msg.type) {
       case 'stream_event':
-        return this.streamEvent(msg.event as { type: string; message?: { id?: string }; content_block?: Block; delta?: { type: string; text?: string } });
+        return this.streamEvent(msg.event as StreamEvent);
       case 'assistant':
         return this.assistant(msg.message as { id?: string; content?: Block[] }, msg.error);
       case 'user':
@@ -51,7 +54,7 @@ export class ClaudeStream {
     }
   }
 
-  private streamEvent(event: { type: string; message?: { id?: string }; content_block?: Block; delta?: { type: string; text?: string } }): ChatEvent[] {
+  private streamEvent(event: StreamEvent): ChatEvent[] {
     if (event.type === 'message_start') {
       this.messageId = event.message?.id ?? null;
       return [];
@@ -63,6 +66,9 @@ export class ClaudeStream {
     if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) {
       this.streamed.add(`${this.messageId}:text`);
       return [{ type: 'text_delta', text: event.delta.text }];
+    }
+    if (event.type === 'content_block_delta' && event.delta?.type === 'thinking_delta' && event.delta.thinking) {
+      return [{ type: 'thinking_delta', text: event.delta.thinking }];
     }
     return [];
   }
@@ -77,7 +83,7 @@ export class ClaudeStream {
     for (const block of message.content ?? []) {
       const streamed = this.streamed.has(`${message.id}:${block.type}`);
       if (block.type === 'text' && block.text && !streamed) events.push({ type: 'text_delta', text: block.text });
-      else if (block.type === 'thinking' && !streamed) events.push({ type: 'thinking' });
+      else if (block.type === 'thinking' && !streamed) events.push({ type: 'thinking' }, ...(block.thinking ? [{ type: 'thinking_delta' as const, text: block.thinking }] : []));
       else if (block.type === 'tool_use' && block.id) events.push({ type: 'tool_call', id: block.id, name: block.name ?? '', input: block.input });
     }
     return events;

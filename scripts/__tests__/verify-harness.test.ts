@@ -385,6 +385,7 @@ describe('the chats suite', () => {
       ['window-never-slides', false],
       ['agent-session-stays-in-chat', false],
       ['chat-sessions-in-chat-tab', false],
+      ['thinking-inline', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

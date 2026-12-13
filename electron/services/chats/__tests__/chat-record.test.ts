@@ -17,6 +17,7 @@ describe('a saved chat line', () => {
     expect(parseChatLine(line({ k: 'h', header }))).toEqual({ k: 'h', header });
     expect(parseChatLine(line({ k: 'h', header: { ...header, ownerId: null } }))).toEqual({ k: 'h', header: { ...header, ownerId: null } });
     expect(parseChatLine(line({ k: 'e', at: 7, event: { type: 'thinking' } }))).toEqual({ k: 'e', at: 7, event: { type: 'thinking' } });
+    expect(parseChatLine(line({ k: 'e', at: 8, event: { type: 'thinking_delta', text: 'hm' } }))).toEqual({ k: 'e', at: 8, event: { type: 'thinking_delta', text: 'hm' } });
     const model = { type: 'model', current: 'claude-haiku-5-5', choices: [{ value: 'claude-haiku-5-5', label: 'Haiku' }] };
     expect(parseChatLine(line({ k: 'e', at: 8, event: model }))).toEqual({ k: 'e', at: 8, event: model });
     const first = { type: 'user_message', text: 'check it', context: 'About nas-01 in Personal' };
