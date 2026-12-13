@@ -48,7 +48,7 @@ function Status({ transcript, open, busy, needsYou, paused }: { transcript: Chat
   if (paused) {
     return (
       <span data-cv-chat-status="paused" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
-        <IconSlot icon="history" size={12} />
+        <IconSlot icon="playerPause" size={12} />
         Paused
       </span>
     );
@@ -56,7 +56,7 @@ function Status({ transcript, open, busy, needsYou, paused }: { transcript: Chat
   if (needsYou) {
     return (
       <span data-cv-chat-status="needs-you" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning-bg px-2 text-meta text-warning">
-        <IconSlot icon="lock" size={12} />
+        <IconSlot icon="hand" size={12} />
         Needs you
       </span>
     );

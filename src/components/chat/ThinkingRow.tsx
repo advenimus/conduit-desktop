@@ -6,7 +6,7 @@ import type { AgentBlock } from "../../lib/chatEvents";
 export default function ThinkingRow({ block, live }: { block: Extract<AgentBlock, { kind: "thinking" }>; live: boolean }) {
   const label = (
     <>
-      <IconSlot icon="sparkles" size={12} className={cx("text-ink-faint", live && "animate-pulse")} />
+      <IconSlot icon="brain" size={12} className={cx("text-ink-faint", live && "animate-pulse")} />
       <span className={cx("italic", live && "animate-pulse")}>Thinking</span>
     </>
   );

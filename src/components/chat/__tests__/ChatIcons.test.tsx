@@ -1,0 +1,38 @@
+/** The transcript draws each concept with the shape both apps share (docs/REMOTE_LINK.md, Chat icons); Lucide is the default pack. */
+import { render } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import ChatMessages from "../ChatMessages";
+import { newTranscript, applyChatEvents, type ChatEvent } from "../../../lib/chatEvents";
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+function show(events: ChatEvent[]) {
+  return render(<ChatMessages transcript={applyChatEvents(newTranscript("claude"), events)} pending={null} />).container;
+}
+
+const shapes = (el: Element | null) =>
+  [...(el?.querySelectorAll("svg") ?? [])].map((svg) => [...svg.classList].find((c) => c.startsWith("lucide-")));
+
+describe("chat icons", () => {
+  it("marks thinking with the brain", () => {
+    const container = show([{ type: "user_message", text: "hi" }, { type: "thinking" }, { type: "text_delta", text: "Hello." }, { type: "turn_ended", outcome: "done" }]);
+    expect(shapes(container.querySelector("[data-cv-chat-thinking]"))).toContain("lucide-brain");
+  });
+
+  it("marks a tool call with the wrench and its outcome with a circled check or cross", () => {
+    const container = show([
+      { type: "user_message", text: "hi" },
+      { type: "tool_call", id: "t1", name: "mcp__conduit__terminal_execute", input: { command: "uptime", session_id: "s1" } },
+      { type: "tool_result", id: "t1", output: "ok", isError: false },
+      { type: "tool_call", id: "t2", name: "mcp__conduit__terminal_execute", input: { command: "reboot", session_id: "s1" } },
+      { type: "tool_result", id: "t2", output: "no", isError: true },
+      { type: "turn_ended", outcome: "done" },
+    ]);
+    const done = shapes(container.querySelector('[data-cv-chat-tool="done"] summary'));
+    expect(done).toContain("lucide-wrench");
+    expect(done).toContain("lucide-circle-check");
+    expect(shapes(container.querySelector('[data-cv-chat-tool="error"] summary'))).toContain("lucide-circle-x");
+  });
+});

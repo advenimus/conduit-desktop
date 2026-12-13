@@ -85,6 +85,9 @@ import {
   Lightning,
   Rocket,
   Play,
+  Pause,
+  Brain,
+  HandPalm,
   Stop,
   SkipForward,
   Keyboard,
@@ -175,6 +178,7 @@ export const mapping: IconMapping = {
   circleCheck: wrap(CheckCircle),
   circleX: wrap(XCircle),
   ban: wrap(Prohibit),
+  hand: wrap(HandPalm),
   loader: wrap(SpinnerGap),
   wifiOff: wrap(WifiSlash),
 
@@ -246,6 +250,7 @@ export const mapping: IconMapping = {
   // ── AI / Automation ──
   robot: wrap(Robot),
   sparkles: wrap(Sparkle),
+  brain: wrap(Brain),
   tool: wrap(Wrench),
   stack: wrap(Stack),
   bolt: wrap(Lightning),
@@ -253,6 +258,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(Play),
+  playerPause: wrap(Pause),
   playerStop: wrap(Stop),
   playerStopFilled: wrap(Stop, "fill"),
   playerSkipForward: wrap(SkipForward),

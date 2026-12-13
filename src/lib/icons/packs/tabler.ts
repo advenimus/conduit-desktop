@@ -79,6 +79,9 @@ import {
   IconArchive,
   IconPinFilled,
   IconPlayerPlay,
+  IconPlayerPause,
+  IconBrain,
+  IconHandStop,
   IconPlayerSkipForward,
   IconPlayerStop,
   IconPlayerStopFilled,
@@ -181,6 +184,7 @@ export const mapping: IconMapping = {
   circleCheck: wrap(IconCircleCheck),
   circleX: wrap(IconCircleX),
   ban: wrap(IconBan),
+  hand: wrap(IconHandStop),
   loader: wrap(IconLoader2),
   wifiOff: wrap(IconWifiOff),
 
@@ -252,6 +256,7 @@ export const mapping: IconMapping = {
   // ── AI / Automation ──
   robot: wrap(IconRobot),
   sparkles: wrap(IconSparkles),
+  brain: wrap(IconBrain),
   tool: wrap(IconTool),
   stack: wrap(IconStack2),
   bolt: wrap(IconBolt),
@@ -259,6 +264,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(IconPlayerPlay),
+  playerPause: wrap(IconPlayerPause),
   playerStop: wrap(IconPlayerStop),
   playerStopFilled: wrap(IconPlayerStopFilled),
   playerSkipForward: wrap(IconPlayerSkipForward),

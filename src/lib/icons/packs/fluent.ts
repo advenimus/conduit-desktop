@@ -85,6 +85,9 @@ import {
   FlashRegular,
   RocketRegular,
   PlayRegular,
+  PauseRegular,
+  BrainRegular,
+  HandRightRegular,
   StopRegular,
   StopFilled,
   NextRegular,
@@ -174,6 +177,7 @@ export const mapping: IconMapping = {
   circleCheck: wrap(CheckmarkCircleRegular),
   circleX: wrap(DismissCircleRegular),
   ban: wrap(ProhibitedRegular),
+  hand: wrap(HandRightRegular),
   loader: wrap(SpinnerIosRegular),
   wifiOff: wrap(WifiOffRegular),
 
@@ -245,6 +249,7 @@ export const mapping: IconMapping = {
   // ── AI / Automation ──
   robot: wrap(BotRegular),
   sparkles: wrap(SparkleRegular),
+  brain: wrap(BrainRegular),
   tool: wrap(WrenchRegular),
   stack: wrap(StackRegular),
   bolt: wrap(FlashRegular),
@@ -252,6 +257,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(PlayRegular),
+  playerPause: wrap(PauseRegular),
   playerStop: wrap(StopRegular),
   playerStopFilled: wrap(StopFilled),
   playerSkipForward: wrap(NextRegular),

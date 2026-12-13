@@ -71,7 +71,7 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
       className="flex flex-col gap-2.5 rounded-lg border border-warning-border bg-warning-bg px-3.5 py-3 text-body"
     >
       <h3 className="flex items-center gap-1.5 font-semibold text-ink">
-        <IconSlot icon={always ? "shieldLock" : "lock"} size={16} className="shrink-0 text-warning" />
+        <IconSlot icon={question.detail.type === "reveal" ? "eye" : always ? "shieldLock" : "hand"} size={16} className="shrink-0 text-warning" />
         {titleOf(question)}
       </h3>
       {question.detail.type === "tool_call" ? (

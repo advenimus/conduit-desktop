@@ -25,8 +25,10 @@ function Leading({ entry }: { entry: ChatListEntry }) {
 
 function Activity({ entry, now }: { entry: ChatListEntry; now: number }) {
   if (entry.activity === "running") return <Spinner size={12} label="Running" className="text-ink-muted" />;
-  if (entry.activity === "needs_you") return <span className="font-semibold text-warning">Needs you</span>;
-  if (entry.activity === "paused") return <span>Paused</span>;
+  if (entry.activity === "needs_you") {
+    return <span className="inline-flex items-center gap-1 font-semibold text-warning"><IconSlot icon="hand" size={12} />Needs you</span>;
+  }
+  if (entry.activity === "paused") return <span className="inline-flex items-center gap-1"><IconSlot icon="playerPause" size={12} />Paused</span>;
   return <span className="tabular-nums">{whenLabel(entry.updatedAt, now)}</span>;
 }
 
@@ -89,7 +91,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
       >
         {entry.scheduled && (
           <span data-cv-chat-scheduled="" title={entry.scheduleName ? `Scheduled run of ${entry.scheduleName}` : "Scheduled run"} className="mr-1 inline-flex align-[-2px] text-ink-faint">
-            <IconSlot icon="clock" size={12} />
+            <IconSlot icon="calendar" size={12} />
           </span>
         )}
         {entry.ranLate && (
