@@ -6,7 +6,8 @@ import { QUESTION_TITLES, QuestionBody, type Question, type ToolCallDetail } fro
 import { toolQuestionTitle } from "./toolActions";
 import { ScheduleRows, scheduleQuestionTitle } from "../ai/ScheduleInQuestion";
 import { ActionText } from "../ai/ActionText";
-import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants, whyItAsked } from "../../lib/approvalModes";
+import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
+import { questionWhy } from "../../../electron/services/chats/question-words";
 
 const ALWAYS_ASKS = "Always asks, in every approval mode.";
 
@@ -30,7 +31,7 @@ function ToolCallRows({ question, detail }: { question: Question; detail: ToolCa
       )}
       {detail.target && !detail.schedule && <Row label="Asset">{detail.target}</Row>}
       <Row label="Vault">{question.vault.name}</Row>
-      <Row label="Why">{question.kind === "always_ask" ? "This action always asks." : (whyItAsked(question.mode) ?? "This chat asks before this action.")}</Row>
+      <Row label="Why">{questionWhy(question.kind === "always_ask" ? "always_ask" : "normal", question.mode)}</Row>
     </dl>
   );
 }
