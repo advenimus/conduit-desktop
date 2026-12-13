@@ -7,12 +7,11 @@ import { openVaultHere, vaultAt, waitShared } from './scenario-helpers.mjs';
 import { waitForEntry } from './sync-flows.mjs';
 import { changeMasterPassword } from './settings-flows.mjs';
 import { connectChatServer } from './mcp.mjs';
-import { selectOption } from './ui-forms.mjs';
+import { selectChatMode } from './ui-forms.mjs';
 
 const CHAT = '[data-cv-chat]';
 const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
-const MODE = `${CHAT} select[aria-label="Approval mode"]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
 const MEMORY_CHOICE = `${CHAT} [data-cv-chat-memory-choice]`;
 const MEMORY_OFF_TAG = `${CHAT} [data-cv-chat-memory-off]`;
@@ -51,7 +50,7 @@ export async function newChat(ctx, device, text, { first = false, provider = nul
     await ctx.ui.clickText(device, PROVIDER_NAMES[provider], { exact: true, selector: '[data-cv-chat-provider-choice] button' });
     await ctx.ui.waitForText(device, `Chat with ${PROVIDER_NAMES[provider]}`);
   }
-  await selectOption(device, MODE, 'full_auto');
+  await selectChatMode(device, 'full_auto');
   if (memoryOff) await ctx.ui.clickSelector(device, MEMORY_CHOICE);
   await sendAndWait(ctx, device, text);
   const [latest] = (await ctx.ui.invoke(device, 'chat_list')).chats;

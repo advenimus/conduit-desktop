@@ -3,11 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  CHAT, LIST, MESSAGE_BOX, MODE, PASSWORD, SIZES, answer, chatState, currentChatId, headerMetrics, injectChatEvent, launchReviewDevice, openChatTab,
+  CHAT, LIST, MESSAGE_BOX, PASSWORD, SIZES, answer, chatState, currentChatId, headerMetrics, injectChatEvent, launchReviewDevice, openChatTab,
   sendAndWaitForReply, sendOnly, waitForCard,
 } from './review-kit.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
-import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
+import { setCheckbox, selectOption, selectChatMode } from '../lib/ui-forms.mjs';
 import { openSettings } from '../lib/settings-flows.mjs';
 import { answerQuestion, waitForQuestion } from '../lib/approval-flows.mjs';
 import { lookSettings } from '../lib/restyle-flows.mjs';
@@ -68,7 +68,7 @@ export const reach = {
     await rec.shot(d, 'reach-new-chat-all', 'New chat, two vaults open, reaching all open vaults');
     await setCheckbox(d, 'All open vaults', false, { scope: REACH_PICKER });
     await setCheckbox(d, 'Clinic', false, { scope: REACH_PICKER });
-    await selectOption(d, MODE, 'ask');
+    await selectChatMode(d, 'ask');
     await rec.shot(d, 'reach-new-chat-one', 'New chat limited to one vault');
     await sendOnly(ctx, d, 'List the entries in Work.');
     await waitForCard(ctx, d);
@@ -136,7 +136,7 @@ export const pausedLock = {
     await openChatTab(ctx, d);
     await setCheckbox(d, 'All open vaults', false, { scope: REACH_PICKER });
     await setCheckbox(d, 'Clinic', false, { scope: REACH_PICKER });
-    await selectOption(d, MODE, 'ask');
+    await selectChatMode(d, 'ask');
     await sendOnly(ctx, d, 'Call echo with survives?');
     await waitForCard(ctx, d);
     const lockButton = '[data-cv-vault-section][data-cv-vault-name="Work"] [data-cv-vault-lock]';

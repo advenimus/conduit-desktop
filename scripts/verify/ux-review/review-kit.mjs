@@ -16,7 +16,7 @@ export const CHAT = '[data-cv-chat]';
 export const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 export const SEND = `${CHAT} button[aria-label="Send"]`;
 export const CARD = `${CHAT} [data-cv-chat-question]`;
-export const MODE = `${CHAT} select[aria-label="Approval mode"]`;
+export const MODE = `${CHAT} button[data-cv-chat-mode-button]`;
 export const LIST = '[data-cv-chat-list]';
 export const ROW = (id) => `${LIST} [data-cv-chat-entry="${id}"]`;
 export const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';

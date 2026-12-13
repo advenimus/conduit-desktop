@@ -11,7 +11,7 @@ import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings, saveSettings } from '../lib/settings-flows.mjs';
 import { restartDevice } from '../lib/trust-flows.mjs';
 import { deviceAgentHelper, startServerWithoutNode } from '../lib/mcp.mjs';
-import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
+import { setCheckbox, selectChatMode } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
 import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
 import { chooseEffort, chooseModel, effortState, modelState, pickerButton, pickerMenu } from '../lib/chat-picker.mjs';
@@ -873,7 +873,7 @@ async function vaultReach(ctx) {
   ctx.checkEqual(await reachChips(device), ['Work'], 'the message box names the one vault the chat can reach');
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
   await ctx.shot(device, 'chat-reach-new-chat');
 
   const card = await sendAndWaitForQuestion(ctx, device, 'List the entries in Work.');
@@ -1037,7 +1037,7 @@ async function lockVaultInUse(ctx) {
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
 
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
   ctx.check(/Vault\s+Work/.test(first.text), `the question names Work: ${JSON.stringify(first.text)}`);
@@ -1162,7 +1162,7 @@ async function lockAllVaultsInUse(ctx) {
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
   await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
 
   ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults'), true, 'Lock All Vaults is on while vaults are open');

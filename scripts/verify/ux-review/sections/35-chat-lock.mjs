@@ -1,5 +1,5 @@
 import { shot } from '../shotlib.mjs';
-import { selectOption, setCheckbox } from '../../lib/ui-forms.mjs';
+import { setCheckbox, selectChatMode } from '../../lib/ui-forms.mjs';
 import { clickSelector, typeInto, sleep, waitFor } from '../../lib/ui.mjs';
 const CHAT = '[data-cv-chat]';
 const REACH = '[data-cv-chat-reach-picker]';
@@ -10,7 +10,7 @@ export default async (h) => {
   await d.page.keyboard.press('Escape');
   await setCheckbox(d, 'All open vaults', false, { scope: REACH });
   await setCheckbox(d, 'Northwind Shared Operations', false, { scope: REACH });
-  await selectOption(d, `${CHAT} select[aria-label="Approval mode"]`, 'ask').catch((e) => { out.modeErr = e.message.slice(0, 120); });
+  await selectChatMode(d, 'ask').catch((e) => { out.modeErr = e.message.slice(0, 120); });
   await shot(h, 'chat-reach-one-vault');
   await typeInto(d, `${CHAT} textarea[aria-label="Message"]`, 'Call echo with survives?');
   await clickSelector(d, `${CHAT} button[aria-label="Send"]`);
