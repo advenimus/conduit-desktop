@@ -18,6 +18,7 @@ import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEven
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 
 const TOOL_ICONS = { running: "loader", done: "circleCheck", error: "circleX", cut_off: "playerStop" } as const;
+const TOOL_TONES = { running: "text-ink-faint", done: "text-success", error: "text-danger", cut_off: "text-warning" } as const;
 
 function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
   const refused = block.refused === true;
@@ -46,7 +47,7 @@ function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
         <IconSlot
           icon={refused ? "ban" : TOOL_ICONS[block.status]}
           size={12}
-          className={cx(block.status === "error" && !refused ? "text-danger" : "text-ink-faint", block.status === "running" && !refused && "animate-spin")}
+          className={cx(refused ? "text-ink-faint" : TOOL_TONES[block.status], block.status === "running" && !refused && "animate-spin")}
         />
       </summary>
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
@@ -122,7 +123,7 @@ function UserMessage({ text, context, rewind, copyable = false }: { text: string
       )}
       {rewind && (
         <IconButton
-          icon="restore"
+          icon="rewind"
           label="Rewind to here"
           size="sm"
           className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-0! group-hover:disabled:opacity-40!"

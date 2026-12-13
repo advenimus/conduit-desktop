@@ -85,8 +85,11 @@ import {
   FlashRegular,
   RocketRegular,
   PlayRegular,
-  PauseRegular,
   BrainRegular,
+  PauseCircleRegular,
+  ArrowUndoRegular,
+  ComposeRegular,
+  ArchiveArrowBackRegular,
   HandRightRegular,
   StopRegular,
   StopFilled,
@@ -156,6 +159,9 @@ export const mapping: IconMapping = {
   login: wrap(PersonArrowRightRegular),
   logout: wrap(PersonArrowLeftRegular),
   restore: wrap(HistoryRegular),
+  rewind: wrap(HistoryRegular),
+  undo: wrap(ArrowUndoRegular),
+  compose: wrap(ComposeRegular),
   settings: wrap(SettingsRegular),
   eye: wrap(EyeRegular),
   eyeOff: wrap(EyeOffRegular),
@@ -226,6 +232,7 @@ export const mapping: IconMapping = {
   pin: wrap(PinRegular),
   pinFilled: wrap(PinFilled),
   archive: wrap(ArchiveRegular),
+  archiveRestore: wrap(ArchiveArrowBackRegular),
 
   // ── Data ──
   database: wrap(DatabaseRegular),
@@ -257,7 +264,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(PlayRegular),
-  playerPause: wrap(PauseRegular),
+  pauseCircle: wrap(PauseCircleRegular),
   playerStop: wrap(StopRegular),
   playerStopFilled: wrap(StopFilled),
   playerSkipForward: wrap(NextRegular),

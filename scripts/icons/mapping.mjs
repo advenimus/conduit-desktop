@@ -20,6 +20,9 @@ export const ICON_MAPPING = Object.freeze([
   row("login", "login-outline-rounded"),
   row("logout", "logout-outline-rounded"),
   row("restore", "settings-backup-restore-outline-rounded"),
+  row("rewind", "history-outline-rounded"),
+  row("undo", "undo-outline-rounded"),
+  row("compose", "edit-square-outline-rounded"),
   row("settings", "settings-outline-rounded"),
   row("eye", "visibility-outline-rounded"),
   row("eyeOff", "visibility-off-outline-rounded"),
@@ -89,6 +92,7 @@ export const ICON_MAPPING = Object.freeze([
   row("pin", "keep-outline-rounded"),
   row("pinFilled", "keep-rounded", true),
   row("archive", "archive-outline-rounded"),
+  row("archiveRestore", "unarchive-outline-rounded"),
 
   // Data
   row("database", "database-outline-rounded"),
@@ -120,7 +124,7 @@ export const ICON_MAPPING = Object.freeze([
 
   // Media and controls
   row("playerPlay", "play-arrow-outline-rounded"),
-  row("playerPause", "pause-outline-rounded"),
+  row("pauseCircle", "pause-circle-outline-rounded"),
   row("playerStop", "stop-outline-rounded"),
   row("playerStopFilled", "stop-rounded", true),
   row("playerSkipForward", "skip-next-outline-rounded"),

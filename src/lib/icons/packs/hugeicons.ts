@@ -75,7 +75,10 @@ import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import PinIcon from "@hugeicons/core-free-icons/PinIcon";
 import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
-import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PauseCircleIcon from "@hugeicons/core-free-icons/PauseCircleIcon";
+import UndoIcon from "@hugeicons/core-free-icons/UndoIcon";
+import NoteEditIcon from "@hugeicons/core-free-icons/NoteEditIcon";
+import ArchiveRestoreIcon from "@hugeicons/core-free-icons/ArchiveRestoreIcon";
 import BrainIcon from "@hugeicons/core-free-icons/BrainIcon";
 import HandIcon from "@hugeicons/core-free-icons/HandIcon";
 import Plug01Icon from "@hugeicons/core-free-icons/Plug01Icon";
@@ -144,6 +147,9 @@ export const mapping: IconMapping = {
   login: wrapHugeicon(Login03Icon, "Login03Icon"),
   logout: wrapHugeicon(Logout03Icon, "Logout03Icon"),
   restore: wrapHugeicon(RotateLeft01Icon, "RotateLeft01Icon"),
+  rewind: wrapHugeicon(HistoryIcon, "HistoryIcon"),
+  undo: wrapHugeicon(UndoIcon, "UndoIcon"),
+  compose: wrapHugeicon(NoteEditIcon, "NoteEditIcon"),
   settings: wrapHugeicon(Settings02Icon, "Settings02Icon"),
   eye: wrapHugeicon(ViewIcon, "ViewIcon"),
   eyeOff: wrapHugeicon(ViewOffSlashIcon, "ViewOffSlashIcon"),
@@ -213,6 +219,7 @@ export const mapping: IconMapping = {
   pin: wrapHugeicon(PinIcon, "PinIcon"),
   pinFilled: wrapHugeicon(PinIcon, "PinIcon", filled),
   archive: wrapHugeicon(Archive02Icon, "Archive02Icon"),
+  archiveRestore: wrapHugeicon(ArchiveRestoreIcon, "ArchiveRestoreIcon"),
 
   // ── Data ──
   database: wrapHugeicon(Database01Icon, "Database01Icon"),
@@ -244,7 +251,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrapHugeicon(PlayIcon, "PlayIcon"),
-  playerPause: wrapHugeicon(PauseIcon, "PauseIcon"),
+  pauseCircle: wrapHugeicon(PauseCircleIcon, "PauseCircleIcon"),
   playerStop: wrapHugeicon(StopIcon, "StopIcon"),
   playerStopFilled: wrapHugeicon(StopIcon, "StopIcon", filled),
   playerSkipForward: wrapHugeicon(NextIcon, "NextIcon"),

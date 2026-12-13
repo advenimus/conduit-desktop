@@ -28,7 +28,7 @@ function Activity({ entry, now }: { entry: ChatListEntry; now: number }) {
   if (entry.activity === "needs_you") {
     return <span className="inline-flex items-center gap-1 font-semibold text-warning"><IconSlot icon="hand" size={12} />Needs you</span>;
   }
-  if (entry.activity === "paused") return <span className="inline-flex items-center gap-1"><IconSlot icon="playerPause" size={12} />Paused</span>;
+  if (entry.activity === "paused") return <span className="inline-flex items-center gap-1"><IconSlot icon="pauseCircle" size={12} />Paused</span>;
   return <span className="tabular-nums">{whenLabel(entry.updatedAt, now)}</span>;
 }
 
@@ -41,7 +41,7 @@ function MoreMenu({ entry, actions }: { entry: ChatListEntry; actions: ChatRowAc
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)} placement="bottom-end" padding={false}>
         <Menu aria-label={`${entry.title} actions`} onClose={() => setOpen(false)}>
           <MenuItem icon={entry.pinned ? "pinFilled" : "pin"} onSelect={() => actions.pin(entry, !entry.pinned)}>{entry.pinned ? "Unpin" : "Pin"}</MenuItem>
-          <MenuItem icon={entry.archived ? "restore" : "archive"} onSelect={() => actions.archive(entry, !entry.archived)}>{entry.archived ? "Unarchive" : "Archive"}</MenuItem>
+          <MenuItem icon={entry.archived ? "archiveRestore" : "archive"} onSelect={() => actions.archive(entry, !entry.archived)}>{entry.archived ? "Unarchive" : "Archive"}</MenuItem>
           <MenuItem icon="pencil" onSelect={() => actions.rename(entry)}>Rename</MenuItem>
           <MenuSeparator />
           <MenuItem icon="trash" danger onSelect={() => actions.remove(entry)}>Delete</MenuItem>
@@ -65,7 +65,7 @@ function Trailing({ entry, actions }: { entry: ChatListEntry; actions: ChatRowAc
       />
       <IconButton
         size="sm"
-        icon={entry.archived ? "restore" : "archive"}
+        icon={entry.archived ? "archiveRestore" : "archive"}
         label={entry.archived ? "Unarchive" : "Archive"}
         onClick={() => actions.archive(entry, !entry.archived)}
       />
@@ -91,7 +91,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
       >
         {entry.scheduled && (
           <span data-cv-chat-scheduled="" title={entry.scheduleName ? `Scheduled run of ${entry.scheduleName}` : "Scheduled run"} className="mr-1 inline-flex align-[-2px] text-ink-faint">
-            <IconSlot icon="calendar" size={12} />
+            <IconSlot icon="clock" size={12} />
           </span>
         )}
         {entry.ranLate && (

@@ -28,7 +28,7 @@ const PILL = "flex h-6 min-w-0 shrink-[4] items-center gap-1 rounded-full border
 function Label() {
   return (
     <>
-      <IconSlot icon="database" size={12} className="shrink-0 text-ink-faint" />
+      <IconSlot icon="shieldLock" size={12} className="shrink-0 text-ink-faint" />
       <span className="shrink-0 whitespace-nowrap text-meta text-ink-faint @max-[32rem]:sr-only">Can reach</span>
     </>
   );

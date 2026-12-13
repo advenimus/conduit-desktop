@@ -202,7 +202,7 @@ export default function ChatList() {
           <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
             <Button
               variant="primary"
-              icon="plus"
+              icon="compose"
               className="w-full justify-center"
               onClick={() => {
                 void useChatStore.getState().newChat();

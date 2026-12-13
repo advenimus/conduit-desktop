@@ -48,7 +48,7 @@ function Status({ transcript, open, busy, needsYou, paused }: { transcript: Chat
   if (paused) {
     return (
       <span data-cv-chat-status="paused" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
-        <IconSlot icon="playerPause" size={12} />
+        <IconSlot icon="pauseCircle" size={12} />
         Paused
       </span>
     );
@@ -124,7 +124,7 @@ function Header({ transcript, open, title, busy, needsYou, paused, onNewChat, on
               disabledReason="Wait for the reply to finish"
             />
           )}
-          <IconButton icon="plus" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
+          <IconButton icon="compose" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
         </div>
       </div>
     </div>

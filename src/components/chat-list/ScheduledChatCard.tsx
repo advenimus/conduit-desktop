@@ -25,7 +25,7 @@ function ResultIcon({ result }: { result: RunResult }) {
   if (result === "running") return <Spinner size={12} className="text-ink-muted" />;
   if (result === "failed") return <IconSlot icon="circleX" size={12} className="text-danger" />;
   if (result === "needs_you") return <IconSlot icon="alertCircle" size={12} className="text-warning" />;
-  if (result === "paused") return <IconSlot icon="playerPause" size={12} className="text-ink-faint" />;
+  if (result === "paused") return <IconSlot icon="pauseCircle" size={12} className="text-ink-faint" />;
   return <IconSlot icon="circleCheck" size={12} className="text-success" />;
 }
 

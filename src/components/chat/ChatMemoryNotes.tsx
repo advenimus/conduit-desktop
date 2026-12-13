@@ -26,7 +26,7 @@ function UndoSlot({ message, onUndo }: { message: MemoryMessage; onUndo?: (note:
   if (message.undone) return <span className="shrink-0 text-ink-faint">Undone</span>;
   if (!onUndo) return null;
   return (
-    <Button size="sm" variant="ghost" icon="restore" onClick={() => onUndo(message.note)}>
+    <Button size="sm" variant="ghost" icon="undo" onClick={() => onUndo(message.note)}>
       Undo
     </Button>
   );
