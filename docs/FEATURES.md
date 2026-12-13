@@ -418,9 +418,9 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Network share advisory locking**: .lock file with stale detection for shared-drive vaults
 - **Network file watcher**: mtime polling (3s) for network paths, fs.watch() for local paths
 - **Folder-level permissions**: Admin/editor/viewer roles per folder with restrict-only inheritance (folder overrides can only downgrade, never escalate beyond vault role)
-- **Audit trail**: Fire-and-forget logging of all team vault mutations (entry/folder CRUD, member add/remove/role change, vault create/access/key rotation, folder permission grant/revoke, invitation accept/decline), filterable log viewable by admins, 2-year retention policy with automatic server-side purge
+- **Audit trail**: Fire-and-forget logging of all team vault mutations (entry/folder CRUD, member add/remove/role change, vault create/access/key rotation, folder permission grant/revoke, invitation accept/decline), filterable log viewable by admins, 2-year retention policy with automatic server-side purge. The server writes each row's actor email from the signed-in account, so a row cannot name someone else
 - **Sync status indicator**: Real-time sync state in sidebar (synced/syncing/offline/error)
-- **Team invitation banner**: Amber notification in sidebar for pending team invitations
+- **Team invitation banner**: Amber notification in sidebar for pending team invitations (shown once the account's email address is verified; the server matches invitations only to a verified address)
 - **Unified vault switcher**: Combined personal and team vault dropdown with active indicator, member counts, and quick-switch between vault types
 - **Team vault creation from desktop**: Create team vaults directly from the vault switcher or Team settings tab (admin only), with automatic identity key generation if needed
 - **Team vault member management**: Full CRUD dialog for vault members — add from team roster, change roles (admin/editor/viewer) via dedicated update IPC, remove members, rotate vault encryption key, and last-admin protection
@@ -433,7 +433,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Vault settings dialog**: Centralized tabbed dialog (Members + Folder Permissions) accessible from context bar, replaces separate member/permission dialogs
 - **Auto-enrollment of team admins**: Team admins are automatically enrolled in new vaults at creation time; promoted members are enrolled in all existing vaults; late-joining admins (who set up identity keys after vault creation) are auto-enrolled when any existing admin opens the vault
 - **Client-side permission enforcement**: Viewers see disabled create buttons, filtered context menus (no edit/delete), read-only warning banners in dialogs, and lock icons on restricted folders
-- **Effective role computation**: `min(vault_role, folder_override)` with restrict-only semantics: folder permissions can only downgrade access, enforced both client-side and by the server (`api` function trigger)
+- **Effective role computation**: `min(vault_role, folder_override)` with restrict-only semantics: folder permissions can only downgrade access, enforced both client-side and by the server (`api` function trigger). A folder held to viewer also keeps its own place: the server refuses moving, renaming or deleting it, or filing a folder or password history under it
 - **Cascading role downgrade**: When a vault member's role is reduced, folder permissions exceeding the new ceiling are automatically pruned
 - **Pro vault lock dialog**: When a Pro-tier user tries to open a vault locked by another user, shows lock holder info with a Try Again button and a See plans link
 - **Admin onboarding card**: Dismissible sidebar prompt for team admins with no vaults, guiding first vault creation

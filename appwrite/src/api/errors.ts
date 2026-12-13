@@ -42,6 +42,10 @@ function statusFor(code: string): number {
 export const denied = (table: string): ApiError =>
   new ApiError('42501', `new row violates row-level security policy for table "${table}"`);
 
+/** A read past the per-request cap stops loading and fails, rather than filling the function's memory. */
+export const tooManyRows = (max: number): ApiError =>
+  new ApiError('54000', `the request reads more than ${max} rows; narrow it with filters`);
+
 export const raise = (code: string, message: string): never => {
   throw new ApiError(code, message);
 };

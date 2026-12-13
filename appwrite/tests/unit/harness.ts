@@ -11,6 +11,7 @@ import { SEED_CONFIG, SEED_TIERS } from '../../src/schema/seed.ts';
 import type { Push } from '../../src/api/rpc/push.ts';
 import type { Delivery } from '../../src/api/push/apns-sender.ts';
 import type { ApnsNotification } from '../../src/api/push/notification.ts';
+import { userCaller } from '../../src/runtime/caller.ts';
 
 /** A stand-in for APNs: records each send and answers `deliveries` for a device token, else sent. */
 export class FakePush {
@@ -106,10 +107,13 @@ export class World {
     return w;
   }
 
+  /** Accounts whose email address has not been confirmed. */
+  readonly unverified = new Set<string>();
+
   caller(who: string): Caller {
     if (who === 'service') return { role: 'service', uid: null, email: null };
     if (who === 'anon') return { role: 'anon', uid: null, email: null };
-    return { role: 'authenticated', uid: u(who), email: `${who}@plan.test` };
+    return userCaller(u(who), null, async () => ({ email: `${who}@plan.test`, emailVerification: !this.unverified.has(who) }));
   }
 
   async call(who: string, req: ApiRequest): Promise<ApiResponse> {

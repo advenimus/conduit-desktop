@@ -11,6 +11,7 @@ import { apnsSender } from '../api/push/apns-sender.ts';
 import { lookupSigningKey, providerTokens } from '../api/push/keys.ts';
 import { apnsSettings } from '../api/push/settings.ts';
 import { AppwriteDirectory, AppwriteFiles } from './services.ts';
+import { userCaller } from './caller.ts';
 
 // The single Appwrite function behind the apps: HTTP executions carry PostgREST-style requests,
 // user events replace the auth.users triggers, and the daily schedule replaces pg_cron.
@@ -55,10 +56,7 @@ function build(key: string): { client: Client; deps: Deps } {
 
 async function callerFor(client: Client, headers: Record<string, string>): Promise<Caller> {
   const uid = headers['x-appwrite-user-id'];
-  if (uid) {
-    const loadEmail = async () => (await new Users(client).get({ userId: uid })).email || null;
-    return { role: 'authenticated', uid, email: null, loadEmail, ip: headers['x-appwrite-client-ip'] || null };
-  }
+  if (uid) return userCaller(uid, headers['x-appwrite-client-ip'] || null, (userId) => new Users(client).get({ userId }));
   if (sameSecret(headers['x-conduit-service'], env.CONDUIT_SERVICE_SECRET)) return { role: 'service', uid: null, email: null };
   return { role: 'anon', uid: null, email: null };
 }

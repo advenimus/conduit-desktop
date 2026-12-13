@@ -89,6 +89,28 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 - `single: "one"` returns an object or `PGRST116`; `"maybe"` returns an object or null.
 - Rows come back with the original column names and types: UUIDs lowercase, timestamps ISO 8601
   UTC (`2026-10-14T12:00:00.000Z`), JSON columns as JSON values.
+- A signed-in caller's read, update or delete only ever looks at rows it could be shown: its own
+  rows, rows of its teams, or rows of team vaults it has a member row in. One request loads at most
+  50,000 such rows (after the request's own filters); past that it fails with `54000`, and the
+  request needs narrower filters. Tables a user cannot read answer an empty list.
+- The caller's email (invitations, audit rows, locks, feedback) is the account address only once
+  it is verified; an unverified account has none, so it sees no invitations sent to its address.
+- Writes that state who acted take the caller instead of the request: `vault_audit_log.actor_email`,
+  `vault_locks.user_email`, `feedback_submissions.user_email` (empty or null without a verified
+  address) and `vault_password_history.changed_by` (set on insert, never changed after).
+- Team vault links stay inside one vault: an entry's `folder_id`, `parent_entry_id` and
+  `credential_id`, a folder's `parent_id`, a folder grant's `folder_id` and a password history
+  row's `entry_id` name a row of the same `vault_id`, else `23503`.
+- `vault_audit_log` takes from apps only the actions they log themselves (`entry_create`,
+  `entry_update`, `entry_delete`, `entry_view`, `folder_*`, `member_*`, `vault_create`,
+  `vault_access`, `permission_*`, `invitation_accepted`, `invitation_declined`, `vault_trust_*`);
+  `vault_delete`, `invitation_sent` and the `agent_*` switch rows are the server's (`42501`). A row's
+  `team_vault_id`, when set, is a vault of its `team_id`.
+- A `vault_locks` row is written only by a member of the vault, as itself; `expires_at` is cut to
+  at most 5 minutes from the server's clock.
+- `feedback_submissions.log_file_path` and `screenshot_paths` name files under the caller's own
+  `<user id>/` folder of `feedback-logs`, else `42501`.
+- Invitation emails are stored in lower case.
 
 ### RPCs
 

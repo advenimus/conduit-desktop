@@ -46,7 +46,9 @@ is `appwrite/src/runtime/main.ts`. It has three triggers:
 
 The function knows three kinds of caller:
 
-- **authenticated**: a signed-in user. Appwrite passes the user ID in `x-appwrite-user-id`.
+- **authenticated**: a signed-in user. Appwrite passes the user ID in `x-appwrite-user-id`. The
+  caller's email (`ctx.callerEmail()`, was `auth.email()`) is the account address only once it is
+  verified (`runtime/caller.ts`); an unverified account has no email to the rules.
 - **service**: server code with an API key that also sends `x-conduit-service: <CONDUIT_SERVICE_SECRET>`.
   Row rules are skipped; triggers still run. Used by the website, the verify harness and scripts.
 - **anon**: anything else. Anonymous callers cannot execute the function at all (`execute: ['users']`).
@@ -71,6 +73,13 @@ Where the old rules live now:
 | conduit-backend `POST /api/fingerprint` | `rpc/fingerprint.ts` (`submit_fingerprint` RPC) |
 | `feedback-email-notify` edge function, `sync_email_to_resend` | `appwrite/src/runtime/effects.ts` |
 | pg_cron jobs | `jobs.ts` and `runtime/main.ts` |
+
+A signed-in caller's read, and the rows an update or delete looks at, are first narrowed in the
+database by the table's `scope` in `policies.ts`: the caller's own rows, rows of the caller's teams,
+or rows of team vaults the caller has a member row in (invitations: the teams the caller administers,
+or the caller's verified address). The row rules then decide each row; a scope only ever leaves out
+rows the rules would hide. One request loads at most 50,000 rows (`MAX_SCANNED_ROWS` in `engine.ts`)
+and fails with `54000` past that. Tables with no read rule answer an empty list without a read.
 
 `conduit-backend` (Vercel) is retired. The device fingerprint and abuse check is now the
 `submit_fingerprint` RPC, which the app calls in the background after each sign-in.
@@ -281,7 +290,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 | `vault_audit_log` | `id` | Team vault audit trail |
 | `vault_locks` | `vault_id` | Pro exclusive locks on team vaults |
 | `user_public_keys`, `user_key_backups`, `device_auth_requests` | `id` / `user_id` | Device keys, key backup, device approval |
-| `feedback_submissions` | `id` | Bug reports and feedback (emailed through Resend) |
+| `feedback_submissions` | `id` | Bug reports and feedback (emailed through Resend). `user_email` is the sender's verified email, set by the server; attached files must be in the sender's own `<user id>/` folder of `feedback-logs` |
 | `personal_vault_sessions` | `user_id, vault_key, device_id` | Personal vault device leases |
 | `personal_vault_owners` | `vault_key` | Who owns a personal vault, grace and release |
 | `personal_vault_guest_grace` | `account_lo, account_hi` | Grace start per pair of accounts |
@@ -415,8 +424,8 @@ refuses new members. Removing a member drops their vault rights in that team and
 | `expires_at` | datetime | Default 7 days from creation |
 | `created_at`, `responded_at` | datetime | `responded_at` nullable |
 
-Team admins read and edit their team's invitations. The invitee (matched on the account email) reads
-theirs and may only move a pending invitation to `accepted` or `declined`, so they cannot raise the
+Team admins read and edit their team's invitations. Emails are stored in lower case. The invitee
+(matched on the account's verified email) reads theirs and may only move a pending invitation to `accepted` or `declined`, so they cannot raise the
 `role` the website's accept route then grants.
 
 #### `user_public_keys`
@@ -509,6 +518,7 @@ Unique on `(team_vault_id, user_id)`. Every change syncs the user's membership i
 | `created_at`, `updated_at` | datetime | |
 
 Writes go through `upsert_vault_entry_versioned` (version-checked insert or update, 23 arguments).
+`folder_id`, `parent_entry_id` and `credential_id` name rows of the same vault (`23503` otherwise).
 
 #### `vault_folders` (cloud-synced, Realtime)
 | Column | Type | Notes |
@@ -524,6 +534,11 @@ Writes go through `upsert_vault_entry_versioned` (version-checked insert or upda
 | `deleted_at` | datetime | Soft delete, nullable |
 | `created_at`, `updated_at` | datetime | |
 
+Rules: select = any vault member; insert = editor and admin, into a parent folder they may write;
+update = editor and admin who may write the folder itself (its grant or its nearest ancestor's), and
+a move only into a folder they may write; delete = admin only. `parent_id` names a folder of the same
+vault.
+
 #### `vault_password_history` (cloud-synced, Realtime)
 | Column | Type | Notes |
 |--------|------|-------|
@@ -533,11 +548,12 @@ Writes go through `upsert_vault_entry_versioned` (version-checked insert or upda
 | `username` | text | Username at the time of the change, nullable |
 | `password_encrypted` | text | VEK-encrypted old password, nullable |
 | `changed_at` | datetime | When the change happened |
-| `changed_by` | UUID | Nullable |
+| `changed_by` | UUID | The caller who wrote the row; set on insert, never changed after |
 | `deleted_at` | datetime | Soft delete, nullable |
 | `created_at` | datetime | |
 
-Rules: select = any vault member, insert and update = editor and admin, delete = admin only.
+Rules: select = any vault member; insert and update = editor and admin who may write the entry's
+folder; delete = admin only. `entry_id`, when that entry exists, is an entry of the same vault.
 
 #### `vault_folder_permissions` (Realtime)
 | Column | Type | Notes |
@@ -560,14 +576,14 @@ grants in a vault, every member has their vault role everywhere.
 | `id` | UUID | Key |
 | `team_id` | UUID | Points to `teams.id` (cascade delete) |
 | `team_vault_id` | UUID | Points to `team_vaults.id` (set null on delete), nullable |
-| `actor_id` | UUID | Must be the caller. A member writes their own rows; the switch actions (`agent_trust_*`, `agent_memory_*`) are written only by `set_team_agent_trust` and `set_team_agent_memory` |
-| `actor_email` | text | Actor's email at the time |
+| `actor_id` | UUID | Must be the caller. A member writes their own rows, with only the actions the apps log themselves; `vault_delete`, `invitation_sent` and the switch actions (`agent_trust_*`, `agent_memory_*`, written by `set_team_agent_trust` and `set_team_agent_memory`) come only from the server |
+| `actor_email` | text | The actor's verified email at the time, set by the server (empty without one) |
 | `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined`, `agent_trust_allowed`, `agent_trust_blocked`, `vault_trust_granted`, `vault_trust_removed`, `agent_memory_allowed`, `agent_memory_blocked` |
 | `target_type`, `target_id`, `target_name` | text | Nullable |
 | `details` | json | Default `{}` |
 | `created_at` | datetime | |
 
-Readable only by team admins. Any team member may insert. Rows older than 2 years are deleted by the nightly job.
+Readable only by team admins. Any team member may insert; a `team_vault_id` must be a vault of the row's team. Rows older than 2 years are deleted by the nightly job.
 
 #### `vault_locks` (Realtime)
 | Column | Type | Notes |
@@ -577,10 +593,11 @@ Readable only by team admins. Any team member may insert. Rows older than 2 year
 | `locked_at` | datetime | |
 | `expires_at` | datetime | Lock time limit (60 s), extended by heartbeat |
 | `device_id` | text | Nullable |
-| `user_email` | text | Nullable, shown in the lock dialog |
+| `user_email` | text | The holder's verified email, set by the server; nullable, shown in the lock dialog |
 
-Pro users take exclusive locks (60 s limit, 30 s heartbeat). Team plan users skip locking. Anyone may
-delete an expired lock.
+Pro users take exclusive locks (60 s limit, 30 s heartbeat). Team plan users skip locking. Only a
+member of the vault takes or renews its lock, as itself; the server cuts `expires_at` to at most
+5 minutes ahead. Anyone may delete an expired lock.
 
 ### RPCs
 
