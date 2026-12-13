@@ -21,6 +21,7 @@ import {
 } from '../../../electron/services/pairing/pairing-protocol.ts';
 import { encodeMessage, MessageJoiner } from '../../../electron/services/remote/remote-wire.ts';
 import { signApproval } from '../../../electron/services/remote/approval-signature.ts';
+import { relayToken } from './backend.mjs';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
@@ -42,11 +43,12 @@ export function linkUrl(relayUrl, { host, link, role }) {
 }
 
 /**
- * Joins the relay as `role` (a remote unless told otherwise) on `link` of `host`, with `jwt` as the
- * session. Rejects with RelayRefused (its `status`) when the relay answers the upgrade with an error.
+ * Joins the relay as `role` (a remote unless told otherwise) on `link` of `host`, with `token` (a
+ * relay token, or a lookup's credential) as the bearer. Rejects with RelayRefused (its `status`) when
+ * the relay answers the upgrade with an error.
  */
-export async function connectStandInRemote(relayUrl, { jwt, host, link, role = 'remote' }) {
-  const headers = jwt ? { authorization: `Bearer ${jwt}` } : {};
+export async function connectStandInRemote(relayUrl, { token, host, link, role = 'remote' }) {
+  const headers = token ? { authorization: `Bearer ${token}` } : {};
   const socket = new WebSocket(linkUrl(relayUrl, { host, link, role }), { headers });
   const queued = [];
   const waiting = [];
@@ -86,9 +88,9 @@ export async function connectStandInRemote(relayUrl, { jwt, host, link, role = '
     send(bytes) {
       socket.send(bytes, { binary: true });
     },
-    /** Sends a fresh session over the open link. */
-    refresh(freshJwt) {
-      socket.send(JSON.stringify({ type: 'refresh', jwt: freshJwt }));
+    /** Sends a fresh relay token over the open link. */
+    refresh(freshToken) {
+      socket.send(JSON.stringify({ type: 'refresh', token: freshToken }));
     },
     /** The next frame from the other side; rejects after `timeoutMs` with nothing received. */
     nextFrame({ timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
@@ -135,16 +137,17 @@ const rawApprovalKey = (publicKey) => publicKey.export({ format: 'der', type: 's
 
 /**
  * A phone that scanned `qr` (the text of the host's QR code) and joined the relay on that pairing as
- * `jwt`'s user. `hello()` sends the first handshake message and returns the code the phone shows;
+ * `user`, with a relay token it minted for that pairing. `hello()` sends the first handshake message and returns the code the phone shows;
  * `confirm()` and `cancel()` answer it; `nextMessage()` reads what the host sends after. Where the
  * real phone makes its approval key in the Secure Enclave, the stand-in makes a software P-256 key;
  * `withApprovalKey: false` stands in for a phone from before approval keys.
  */
-export async function scanAndJoin(relayUrl, { jwt, qr, name = 'Stand-in iPhone', withApprovalKey = true }) {
+export async function scanAndJoin(relayUrl, { user, qr, name = 'Stand-in iPhone', withApprovalKey = true }) {
   const offer = decodeOffer(qr);
   const key = generateKeyPair();
   const approval = withApprovalKey ? crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }) : null;
-  const remote = await connectStandInRemote(relayUrl, { jwt, host: offer.hostId, link: offer.pairingId });
+  const token = await relayToken(user, offer.pairingId);
+  const remote = await connectStandInRemote(relayUrl, { token, host: offer.hostId, link: offer.pairingId });
   let transport = null;
   let helloFrame = null;
   let lastSent = null;
@@ -229,12 +232,12 @@ async function untilPeerUp(remote, timeoutMs, seen) {
 }
 
 /**
- * A paired phone opening a session on its link (`kept` from keptLink) as `jwt`'s user (or, as a
- * `lookup`, with the pairing's lookup credential in place of `jwt`): it joins the relay, waits for the host, says hello with the link secret and, once the host answers, sends
+ * A paired phone opening a session on its link (`kept` from keptLink) with a relay token for it (or,
+ * as a `lookup`, with the pairing's lookup credential as `token`): it joins the relay, waits for the host, says hello with the link secret and, once the host answers, sends
  * requests and hears pushes. `request(t, args)` resolves with the host's answer to it.
  */
-export async function openLinkSession(relayUrl, { jwt, kept, peerTimeoutMs = PEER_UP_TIMEOUT_MS, role = 'remote' }) {
-  const remote = await connectStandInRemote(relayUrl, { jwt, host: kept.host, link: kept.link, role });
+export async function openLinkSession(relayUrl, { token, kept, peerTimeoutMs = PEER_UP_TIMEOUT_MS, role = 'remote' }) {
+  const remote = await connectStandInRemote(relayUrl, { token, host: kept.host, link: kept.link, role });
   await untilPeerUp(remote, peerTimeoutMs, 0);
   const hs = new HandshakeState({
     pattern: PAIRING_PATTERN,

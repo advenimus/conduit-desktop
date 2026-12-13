@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import type { Caller, Directory } from '../../src/api/context.ts';
 import type { Row } from '../../src/api/filters.ts';
 import { type ApiRequest, type ApiResponse, handle } from '../../src/api/handler.ts';
@@ -74,6 +74,8 @@ export class World {
   readonly users = new Map<string, string>();
   readonly effects: { kind: string; args: unknown[] }[] = [];
   readonly apns = new FakePush();
+  /** Signs relay tokens; a throwaway key per world. */
+  relayKey: KeyObject | null = generateKeyPairSync('ed25519').privateKey;
   clock = Date.parse('2026-10-14T12:00:00.000Z');
 
   readonly directory: Directory = {
@@ -113,7 +115,7 @@ export class World {
   }
 
   async call(who: string, req: ApiRequest): Promise<ApiResponse> {
-    return handle(req, this.caller(who), { store: this.store, files: this.files, directory: this.directory, effects: this.fx, now: () => this.clock, push: this.apns.push });
+    return handle(req, this.caller(who), { store: this.store, files: this.files, directory: this.directory, effects: this.fx, now: () => this.clock, push: this.apns.push, relayKey: this.relayKey });
   }
 
   async ok(who: string, req: ApiRequest): Promise<unknown> {

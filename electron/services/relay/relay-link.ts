@@ -23,19 +23,20 @@ export type RelayLinkState = 'connecting' | 'open' | 'waiting' | 'stopped';
 export interface RelayLinkOptions {
   /** The full link URL: `<relay>/link?host=…&link=…&role=…`. */
   url: string;
-  /** A JWT for the signed-in user, minted anew when `fresh`; null when signed out. */
-  getJwt(opts: { fresh: boolean }): Promise<string | null>;
+  /** A relay token for this link, minted anew on each call (`relay_token`); null when signed out or the server cannot give one. */
+  getToken(): Promise<string | null>;
   openSocket: OpenRelaySocket;
   onFrame(frame: Buffer): void;
   onPeer?(up: boolean): void;
   onState?(state: RelayLinkState, detail?: string): void;
   random?: () => number;
-  /** How long before the session expires a fresh one is sent. */
+  /** How long before the relay token expires a fresh one is sent. */
   refreshLeadMs?: number;
   /** With no ping from the relay for this long the link is taken as dead and dialled again. */
   silenceMs?: number;
 }
 
+/** Relay tokens live five minutes; a fresh one goes out with two to spare, or halfway when the relay holds a link for less. */
 const REFRESH_LEAD_MS = 2 * 60_000;
 const SILENCE_MS = 75_000;
 
@@ -46,8 +47,8 @@ const CLOSE_REPLACED = 4409;
 
 /**
  * One side of a link through the relay. Reconnects with full-jitter backoff after any drop, honours
- * Retry-After, mints a fresh session after the relay refuses one and before the current one expires,
- * and stops for good when the link is removed or another connection of this link replaced it.
+ * Retry-After, joins and refreshes with a relay token minted for that moment, and stops for good when
+ * the link is removed or another connection of this link replaced it.
  */
 export class RelayLink {
   private readonly opts: RelayLinkOptions;
@@ -55,7 +56,6 @@ export class RelayLink {
   private socket: RelaySocket | null = null;
   private current = 0;
   private attempt = 0;
-  private needFresh = false;
   private stopped = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -105,14 +105,12 @@ export class RelayLink {
   private async connect(): Promise<void> {
     this.retryTimer = null;
     this.setState('connecting');
-    const fresh = this.needFresh;
-    const jwt = await this.opts.getJwt({ fresh });
+    const token = await this.opts.getToken();
     if (this.stopped) return;
-    if (jwt === null) return this.retryLater({ detail: 'signed-out' });
-    this.needFresh = false;
+    if (token === null) return this.retryLater({ detail: 'no-token' });
     const id = ++this.current;
     const mine = () => id === this.current && !this.stopped;
-    this.socket = this.opts.openSocket(this.opts.url, { authorization: `Bearer ${jwt}` }, {
+    this.socket = this.opts.openSocket(this.opts.url, { authorization: `Bearer ${token}` }, {
       onOpen: () => {
         if (!mine()) return;
         this.attempt = 0;
@@ -137,14 +135,14 @@ export class RelayLink {
   }
 
   private refusedPlan(status: number, retryAfterSeconds: number | null): Ending {
-    if (status === 401) return { fresh: true, detail: 'session' };
+    if (status === 401) return { detail: 'session' };
     if (status === 403) return { atCap: true, detail: 'plan' };
     if (status === 404) return { stop: true, detail: 'link' };
     return { retryAfterMs: (retryAfterSeconds ?? 0) * 1000, detail: `refused ${status}` };
   }
 
   private closedPlan(code: number): Ending {
-    if (code === CLOSE_SESSION) return { fresh: true, detail: 'session' };
+    if (code === CLOSE_SESSION) return { detail: 'session' };
     if (code === CLOSE_PLAN) return { atCap: true, detail: 'plan' };
     if (code === CLOSE_LINK) return { stop: true, detail: 'link' };
     if (code === CLOSE_REPLACED) return { stop: true, detail: 'replaced' };
@@ -160,7 +158,6 @@ export class RelayLink {
       this.setState('stopped', plan.detail);
       return;
     }
-    if (plan.fresh) this.needFresh = true;
     this.retryLater(plan);
   }
 
@@ -186,7 +183,8 @@ export class RelayLink {
     }
     if (msg.type === 'peer') this.opts.onPeer?.(msg.state === 'up');
     else if (msg.type === 'session' && typeof msg.expiresAt === 'number') {
-      this.scheduleRefresh(msg.expiresAt - (this.opts.refreshLeadMs ?? REFRESH_LEAD_MS) - Date.now());
+      const left = msg.expiresAt - Date.now();
+      this.scheduleRefresh(Math.max(left - (this.opts.refreshLeadMs ?? REFRESH_LEAD_MS), left / 2));
     } else if (msg.type === 'busy') {
       this.scheduleRefresh(typeof msg.retryAfterMs === 'number' ? msg.retryAfterMs : RECONNECT_CAP_MS);
     }
@@ -197,8 +195,8 @@ export class RelayLink {
     const id = this.current;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
-      void this.opts.getJwt({ fresh: true }).then((jwt) => {
-        if (jwt && id === this.current && this.status === 'open') this.socket?.send(JSON.stringify({ type: 'refresh', jwt }));
+      void this.opts.getToken().then((token) => {
+        if (token && id === this.current && this.status === 'open') this.socket?.send(JSON.stringify({ type: 'refresh', token }));
       });
     }, Math.max(0, inMs));
   }
@@ -206,7 +204,6 @@ export class RelayLink {
 
 interface Ending {
   detail: string;
-  fresh?: boolean;
   stop?: boolean;
   atCap?: boolean;
   retryAfterMs?: number;

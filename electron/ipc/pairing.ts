@@ -12,7 +12,7 @@ import { RelayLink } from '../services/relay/relay-link.js';
 import { openRelaySocket } from '../services/relay/relay-socket.js';
 import { AppState } from '../services/state.js';
 import { remotesChanged, syncRemoteLinks } from './remote-links.js';
-import { accountRpc, computerName, pairingDir, pairingLinks, pairingRelayBase } from './pairing-parts.js';
+import { accountRpc, computerName, pairingDir, pairingLinks, pairingRelayBase, relayToken } from './pairing-parts.js';
 
 export { DEV_RELAY_URL_ENV } from './pairing-parts.js';
 export const PAIRING_CHANGED_EVENT = 'pairing:changed';
@@ -31,7 +31,7 @@ function createService(state: AppState): PairingService {
     openLink: ({ hostId, linkId, onFrame, onState }) =>
       new RelayLink({
         url: relayLinkUrl(base, { host: hostId, link: linkId, role: 'host' }),
-        getJwt: ({ fresh }) => auth.getAccessToken({ fresh }),
+        getToken: () => relayToken(linkId),
         openSocket: openRelaySocket,
         onFrame,
         onState,

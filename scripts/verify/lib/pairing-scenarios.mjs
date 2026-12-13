@@ -2,7 +2,6 @@
 // relay, the stand-in scanning the QR code off the app's screen.
 
 import { advanceClock } from './trust-flows.mjs';
-import { userJwt } from './backend.mjs';
 import { openSettings } from './settings-flows.mjs';
 import { scanAndJoin } from './pairing-remote.mjs';
 import {
@@ -26,8 +25,7 @@ const QR_LIFETIME_MS = 5 * 60_000;
 const OLD_MISS_WINDOW_MS = 60_000;
 
 async function joinFromPhone(ctx, relay, user, qr, name, opts = {}) {
-  const { jwt } = await userJwt(user);
-  const phone = await scanAndJoin(relay.url, { jwt, qr, name, ...opts });
+  const phone = await scanAndJoin(relay.url, { user, qr, name, ...opts });
   ctx.onClose('stand-in phone', () => phone.close());
   return phone;
 }

@@ -38,8 +38,8 @@ export async function pairedLink(ctx, user, { host = crypto.randomUUID(), status
   return { link, host };
 }
 
-/** Opens the probe's link from the device's main process as the host of `link`, with `jwt`. */
-export async function joinRelayAsHost(device, relayUrl, { jwt, host, link }) {
+/** Opens the probe's link from the device's main process as the host of `link`, with the relay token `token`. */
+export async function joinRelayAsHost(device, relayUrl, { token, host, link }) {
   await mainEval(
     device,
     (_electron, { href, auth }) =>
@@ -56,7 +56,7 @@ export async function joinRelayAsHost(device, relayUrl, { jwt, host, link }) {
         });
         socket.addEventListener('error', () => reject(new Error('the host probe could not join the relay')));
       }),
-    { href: linkUrl(relayUrl, { host, link, role: 'host' }), auth: `Bearer ${jwt}` },
+    { href: linkUrl(relayUrl, { host, link, role: 'host' }), auth: `Bearer ${token}` },
     { label: 'host probe joins the relay' },
   );
 }

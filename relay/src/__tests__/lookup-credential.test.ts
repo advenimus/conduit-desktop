@@ -2,9 +2,10 @@
 import { createPrivateKey, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import vector from '../__vectors__/lookup-credential.json' with { type: 'json' };
-import { lookupKey, readLookupCredential } from '../lookup-credential.ts';
+import { readLookupCredential } from '../lookup-credential.ts';
+import { ed25519PublicKey } from '../signed-token.ts';
 
-const KEY = lookupKey(vector.public_key)!;
+const KEY = ed25519PublicKey(vector.public_key)!;
 const BEFORE_EXPIRY = vector.claims.exp * 1000 - 1;
 const PRIVATE = createPrivateKey({ key: Buffer.from(vector.private_key_pkcs8_base64, 'base64'), format: 'der', type: 'pkcs8' });
 
@@ -74,10 +75,10 @@ describe('a lookup credential', () => {
   });
 
   it('reads a public key only as 32 bytes of base64url', () => {
-    expect(lookupKey(undefined)).toBeNull();
-    expect(lookupKey('')).toBeNull();
-    expect(lookupKey('abc')).toBeNull();
-    expect(lookupKey(`${vector.public_key}AA`)).toBeNull();
-    expect(lookupKey(` ${vector.public_key} `)).not.toBeNull();
+    expect(ed25519PublicKey(undefined)).toBeNull();
+    expect(ed25519PublicKey('')).toBeNull();
+    expect(ed25519PublicKey('abc')).toBeNull();
+    expect(ed25519PublicKey(`${vector.public_key}AA`)).toBeNull();
+    expect(ed25519PublicKey(` ${vector.public_key} `)).not.toBeNull();
   });
 });

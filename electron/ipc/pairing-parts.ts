@@ -8,6 +8,7 @@ import { AppState } from '../services/state.js';
 import { createLinkStore, type LinkStore } from '../services/pairing/link-store.js';
 import type { RpcResult } from '../services/pairing/pairing-service.js';
 import { relayBase } from '../services/pairing/relay-address.js';
+import { relayTokens } from '../services/relay/relay-token.js';
 
 export const DEV_RELAY_URL_ENV = 'CONDUIT_DEV_RELAY_URL';
 
@@ -43,3 +44,9 @@ export async function accountRpc(fn: string, args: Record<string, unknown>): Pro
   const { data, error } = await AppState.getInstance().authService.getDb().rpc(fn, args);
   return { data, error: error ? { code: error.code, message: error.message } : null };
 }
+
+/** A relay token for one of the signed-in account's links, or null. */
+export const relayToken = relayTokens({
+  signedIn: () => AppState.getInstance().authService.getAuthState().user !== null,
+  rpc: accountRpc,
+});

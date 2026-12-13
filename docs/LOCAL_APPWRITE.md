@@ -74,6 +74,13 @@ npm run appwrite:stop    # stops the stack and Mailpit; data is kept
 `appwrite/` changed since the last deploy. A stamp file, `.deployed-conduit-dev` in the stack folder,
 holds the fingerprint of the last deploy.
 
+### Relay tokens (local only)
+
+`npm run appwrite:setup` makes the relay signing key (`CONDUIT_RELAY_SIGNING_KEY`) in the env file;
+a stack set up before it gets one the next time a live suite or `npm run appwrite:start` reads the
+file, and the function is deployed again with it. A relay run by hand needs its public half as
+`RELAY_TOKEN_PUBLIC_KEY` (`docs/RELAY.md`); the live `pairing` suite hands it to its relay by itself.
+
 ### Push to a phone (local only)
 
 `node appwrite/scripts/local-push.ts` adds the lookup signing key to the env file (made once), and with

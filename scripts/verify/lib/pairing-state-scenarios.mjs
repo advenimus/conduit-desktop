@@ -7,7 +7,7 @@ import { HOST_VAULT_PASSWORD, launchHost, pairingFiles, pairingRow, relayHealth,
 import { openSession, pairPhone } from './pairing-chat-scenarios.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
 import { openSettings } from './settings-flows.mjs';
-import { userJwt } from './backend.mjs';
+import { relayToken } from './backend.mjs';
 
 const START_UNLOCK = '[data-cv-start-unlock]';
 const HOST_BACK_MS = 45_000;
@@ -72,8 +72,7 @@ export async function hostOffShowsLastSeen(ctx) {
   ctx.check(typeof down.lastSeenAt === 'number' && down.lastSeenAt >= upTo - 1_000 && down.lastSeenAt <= left + 1_000, `the relay says when it last saw the host (${down.lastSeenAt})`);
   ctx.step('the host went off: the phone heard it leave, with the time');
 
-  const { jwt } = await userJwt(user);
-  const later = await connectStandInRemote(relay.url, { jwt, host: kept.host, link: kept.link });
+  const later = await connectStandInRemote(relay.url, { token: await relayToken(user, kept.link), host: kept.host, link: kept.link });
   ctx.onClose('a later phone connection', () => later.close());
   const told = await ctx.waitFor(() => later.controls().find((c) => c.type === 'peer') ?? null, { timeoutMs: 5_000, label: 'the relay tells a later join the host is away' });
   ctx.checkEqual(told, { type: 'peer', state: 'down', lastSeenAt: down.lastSeenAt }, 'a phone that joins later hears the host is away and when it was last seen');
@@ -81,7 +80,8 @@ export async function hostOffShowsLastSeen(ctx) {
 }
 
 export async function lapsedPlanStopsAndResumes(ctx) {
-  const relay = await startScenarioRelay(ctx, { RELAY_ACCESS_CACHE_MS: '1000', RELAY_RECHECK_MS: '2000' });
+  // Links prove themselves every few seconds here, so the lapse shows at once; the stand-in phone sends its own fresh token.
+  const relay = await startScenarioRelay(ctx, { RELAY_SESSION_MAX_MS: '4000', RELAY_REFRESH_INTERVAL_MS: '1000', RELAY_EXPIRY_GRACE_MS: '120000' });
   const user = await ctx.createUser('pro');
   const device = await launchHost(ctx, 'pa42', relay, user);
   const kept = await pairPhone(ctx, relay, user, device);
@@ -90,10 +90,10 @@ export async function lapsedPlanStopsAndResumes(ctx) {
   const files = pairingFiles(device).map((f) => f.name).sort();
 
   await ctx.setTier(user.id, 'free');
+  session.remote.refresh(await relayToken(user, kept.link));
   const closed = await Promise.race([session.remote.whenClosed(), ctx.sleep(15_000).then(() => null)]);
-  ctx.checkEqual(closed?.code, PLAN_CLOSE, 'the open link is closed for the plan once it lapsed');
-  const { jwt } = await userJwt(user);
-  ctx.checkEqual(await relayAnswer(relay.url, { jwt, host: kept.host, link: kept.link }), 403, 'the phone is refused for the plan on the next connect');
+  ctx.checkEqual(closed?.code, PLAN_CLOSE, "the open link is closed for the plan at the phone's next fresh token");
+  ctx.checkEqual(await relayAnswer(relay.url, { token: await relayToken(user, kept.link), host: kept.host, link: kept.link }), 403, 'the phone is refused for the plan on the next connect');
   await ctx.waitFor(async () => (await relayHealth(relay)).sockets === 0, { timeoutMs: 15_000, label: 'the host is off the relay too' });
   ctx.checkEqual((await pairingRow(ctx, kept.link))?.status, 'active', 'the pairing is kept on the server');
   ctx.checkEqual(pairingFiles(device).map((f) => f.name).sort(), files, 'the host keeps the link keys');

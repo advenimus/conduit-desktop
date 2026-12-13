@@ -9,7 +9,11 @@ const LIFETIME_MS = 5 * 60_000;
 const start = (host = HOST, name: unknown = 'Studio Mac'): ApiRequest => ({ kind: 'rpc', fn: 'pairing_start', args: { p_host_id: host, p_host_name: name } });
 const confirm = (id: string, remote: unknown = "Sam's iPhone"): ApiRequest => ({ kind: 'rpc', fn: 'pairing_confirm', args: { p_id: id, p_remote_name: remote } });
 const cancel = (id: string): ApiRequest => ({ kind: 'rpc', fn: 'pairing_cancel', args: { p_id: id } });
-const ACCESS: ApiRequest = { kind: 'rpc', fn: 'relay_access', args: {} };
+/** The links a relay token for `id` lists as live: that pairing with its host, or none. */
+async function routed(w: World, who: string, id: string): Promise<unknown> {
+  const { token } = (await w.ok(who, { kind: 'rpc', fn: 'relay_token', args: { p_id: id } })) as { token: string };
+  return (JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString('utf8')) as { links: unknown }).links;
+}
 
 interface Started {
   id: string;
@@ -28,7 +32,7 @@ describe('starting a pairing at a host', () => {
     expect(Date.parse(started.expires_at) - w.clock).toBe(LIFETIME_MS);
     const row = await w.row('pairings', { id: started.id });
     expect(row).toMatchObject({ user_id: u('ann'), host_id: HOST, host_name: 'Studio Mac', status: 'pending', remote_name: null });
-    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [{ id: started.id, host_id: HOST }] });
+    expect(await routed(w, 'ann', started.id)).toEqual([{ id: started.id, host_id: HOST }]);
   });
 
   it('takes no user id, expiry or status from the caller', async () => {
@@ -109,7 +113,7 @@ describe('confirming a pairing once both sides showed the same code', () => {
     w.clock += LIFETIME_MS + 1;
     expect(await w.err('ann', confirm(started.id))).toMatch(/^P0001.*expired/);
     expect((await w.row('pairings', { id: started.id }))?.status).toBe('pending');
-    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [] });
+    expect(await routed(w, 'ann', started.id)).toEqual([]);
   });
 
   it('works up to the moment the code lapses', async () => {
@@ -195,7 +199,8 @@ describe('removing a paired phone', () => {
     const kept = await paired(w, 'ann', OTHER_HOST);
     expect(await w.ok('ann', remove(id, 'Work Laptop'))).toEqual({ id, status: 'removed' });
     expect(await w.row('pairings', { id })).toMatchObject({ status: 'removed', removed_at: w.nowIso, removed_from: 'Work Laptop' });
-    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [{ id: kept, host_id: OTHER_HOST }] });
+    expect(await routed(w, 'ann', id)).toEqual([]);
+    expect(await routed(w, 'ann', kept)).toEqual([{ id: kept, host_id: OTHER_HOST }]);
   });
 
   it("refuses another account's pairing and leaves it routable", async () => {
@@ -207,7 +212,7 @@ describe('removing a paired phone', () => {
     expect(await w.err('anon', remove(id))).toMatch(/^28000/);
     expect(await w.err('ann', remove('nope'))).toMatch(/^P0002/);
     expect((await w.row('pairings', { id }))?.status).toBe('active');
-    expect(await w.ok('ann', ACCESS)).toMatchObject({ links: [{ id }] });
+    expect(await routed(w, 'ann', id)).toMatchObject([{ id }]);
   });
 
   it('works after the plan lapsed, ends a code still showing, and a second removal keeps the first record', async () => {

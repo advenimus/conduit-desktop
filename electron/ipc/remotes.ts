@@ -1,7 +1,7 @@
 /**
  * Settings, Remotes: the account's paired phones with when each was last used, and removing one from
  * here for any host of the account. Removal is checked and recorded by the server; the relay is asked
- * to cut the link at once with this device's own session.
+ * to cut the link at once with a relay token minted after the removal, which no longer lists it.
  */
 
 import { ipcMain } from 'electron';
@@ -9,7 +9,7 @@ import { hostIdIn } from '../services/pairing/host-id.js';
 import { relayRevokeUrl } from '../services/pairing/relay-address.js';
 import { createRemotes } from '../services/remote/remotes.js';
 import { AppState } from '../services/state.js';
-import { accountRpc, computerName, pairingDir, pairingRelayBase } from './pairing-parts.js';
+import { accountRpc, computerName, pairingDir, pairingRelayBase, relayToken } from './pairing-parts.js';
 import { remotesChanged, syncRemoteLinks } from './remote-links.js';
 
 const REVOKE_TIMEOUT_MS = 5_000;
@@ -28,11 +28,11 @@ export function registerRemotesHandlers(): void {
     },
     rpc: accountRpc,
     revoke: async (linkId) => {
-      const jwt = await auth.getAccessToken();
-      if (jwt === null) throw Object.assign(new Error('signed out'), { name: 'SignedOut' });
+      const token = await relayToken(linkId);
+      if (token === null) throw Object.assign(new Error('no relay token'), { name: 'NoRelayToken' });
       const res = await fetch(relayRevokeUrl(base, linkId), {
         method: 'POST',
-        headers: { authorization: `Bearer ${jwt}` },
+        headers: { authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
       });
       return res.status;

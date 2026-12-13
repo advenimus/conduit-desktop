@@ -23,7 +23,7 @@ import { phonePushes, type PhonePush } from '../services/remote/phone-push.js';
 import { AppState } from '../services/state.js';
 import { vaultNameOf } from '../services/vault-name.js';
 import { appChatDeps } from './chats.js';
-import { computerName, pairingLinks, pairingRelayBase } from './pairing-parts.js';
+import { computerName, pairingLinks, pairingRelayBase, relayToken } from './pairing-parts.js';
 import { createRemoteChats } from './remote-chats.js';
 import { createRemoteScheduled } from './remote-scheduled.js';
 import { createSessionPictures } from './remote-session-pictures.js';
@@ -168,7 +168,7 @@ export function registerRemoteLinks(): void {
     openRelay: ({ hostId, linkId, events }) =>
       new RelayLink({
         url: relayLinkUrl(base, { host: hostId, link: linkId, role: 'host' }),
-        getJwt: ({ fresh }) => auth.getAccessToken({ fresh }),
+        getToken: () => relayToken(linkId),
         openSocket: openRelaySocket,
         onFrame: events.onFrame,
         onState: events.onState,

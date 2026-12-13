@@ -84,7 +84,7 @@ export function summarizeMemory(rows: SampleRow[]): MemorySummary {
 export const toMiB = (bytes: number) => bytes / MIB;
 
 export interface Summary {
-  args: Omit<LoadArgs, 'out'>;
+  args: Omit<LoadArgs, 'out' | 'tokenKey'>;
   setup: Record<string, string | number>;
   ramp: { seconds: number; complete: boolean; socketsOpen: number; refusals: Record<string, number> };
   steadySeconds: number;
@@ -93,7 +93,6 @@ export interface Summary {
   closes: Record<string, number>;
   refusals: Record<string, number>;
   relayLog: Record<string, number>;
-  backend: Record<string, number>;
   memory: MemorySummary;
   peaks: Record<string, number>;
   relayExitCode: number | null;
@@ -122,7 +121,6 @@ export function renderSummary(s: Summary): string {
     '',
     `Unexpected closes by code: ${JSON.stringify(s.closes)}. Refusals by status (whole run): ${JSON.stringify(s.refusals)}.`,
     `Relay log events: ${JSON.stringify(s.relayLog)}.`,
-    `Backend calls (fake Appwrite): ${JSON.stringify(s.backend)}.`,
     '',
     `Relay memory (MiB): RSS start ${m.rssStartMiB.toFixed(1)}, end ${m.rssEndMiB.toFixed(1)}, min ${m.rssMinMiB.toFixed(1)}, median ${m.rssMedianMiB.toFixed(1)}, max ${m.rssMaxMiB.toFixed(1)}.`,
     `RSS first quarter median ${m.rssFirstQuarterMedianMiB.toFixed(1)}, last quarter median ${m.rssLastQuarterMedianMiB.toFixed(1)}. Growth after the first 10 percent: RSS ${m.rssSlopeMiBPerHour.toFixed(2)} MiB/h, heap ${m.heapSlopeMiBPerHour.toFixed(2)} MiB/h${m.gcHeapSlopeMiBPerHour === null ? '' : `, heap after forced GC ${m.gcHeapSlopeMiBPerHour.toFixed(2)} MiB/h (first quarter ${m.gcHeapFirstQuarterMiB?.toFixed(1)}, last quarter ${m.gcHeapLastQuarterMiB?.toFixed(1)})`}.`,

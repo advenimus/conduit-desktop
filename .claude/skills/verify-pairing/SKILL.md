@@ -15,9 +15,9 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 
 | Scenario | State | In plain words |
 |---|---|---|
-| `stand-in-link` | runs | The stand-in remote and the host device's main process pass random bytes both ways through the relay with one user's session, unchanged; another user's remote on the same host id hears nothing, its frame never reaches the host, and it cannot join the first user's link. |
-| `relay-needs-a-session` | runs | The relay refuses no session, a malformed, forged or signed-out one (401), a Free plan (403), and a removed, foreign or wrong-host link (404); a valid one opens. |
-| `relay-rechecks-an-expired-session` | runs | With an 8 s session, the link that sends no fresh one closes with 4401 at expiry, the refreshed one stays; signing a user out everywhere closes their open link at the next re-check, and only theirs. |
+| `stand-in-link` | runs | The stand-in remote and the host device's main process pass random bytes both ways through the relay with one user's relay token, unchanged; another user's remote on the same host id hears nothing, its frame never reaches the host, its token does not open the first user's link, and the server gives it no token for that link. |
+| `relay-needs-a-relay-token` | runs | The relay refuses no token, a malformed or forged one, or the account's own Appwrite JWT (401), a Free plan (403), a removed or wrong-host link (404), and another link's token (401); a valid one opens. A signed-out session can mint no token. |
+| `relay-needs-fresh-tokens` | runs | With links held 8 s on one token, the link that sends no fresh one closes with 4401, the refreshed ones stay; a fresh token minted after a removal closes that link with 4404; a signed-out user can mint no fresh token and their link closes within one hold, and only theirs. |
 | `host-reconnects-after-a-drop` | runs | After pairing, the phone opens a session on its link; the relay is stopped and started again at the same address, the host joins it again by itself, the phone opens a new session and is answered, and a frame from the earlier session ends that session. |
 | `pair-the-stand-in-remote` | runs | Settings, Remotes, Pair a remote shows a QR code; the stand-in phone scans it off the screen, both sides show the same 6-digit code, both confirm, and the phone gets a fresh link secret; the server row is active and the link keys are on disk only sealed. |
 | `pair-two-computers-at-once` | runs | Two computers of one account: the second starts pairing seconds after the first, the relay lets it onto its new pairing at once (no "Couldn't reach Conduit"), and each pairs its own stand-in phone. |
@@ -64,7 +64,7 @@ provider stand-ins. Nothing leaves this computer.
 
 ```bash
 npm run verify:pairing
-node scripts/verify/run.mjs pairing --only relay-needs-a-session
+node scripts/verify/run.mjs pairing --only relay-needs-a-relay-token
 node scripts/verify/run.mjs pairing --strict               # pending scenarios fail
 ```
 
@@ -72,8 +72,8 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 100 s plus the app build: `stand-in-link` about 5 s, `relay-needs-a-session` about 3 s,
-`relay-rechecks-an-expired-session` about 12 s (it waits out an 8 s session and a re-check), each
+About 100 s plus the app build: `stand-in-link` about 5 s, `relay-needs-a-relay-token` about 3 s,
+`relay-needs-fresh-tokens` about 20 s (it waits out two 8 s holds), each
 pairing or chat scenario 5 to 15 s.
 
 ## When something fails

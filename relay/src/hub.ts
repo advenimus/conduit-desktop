@@ -235,11 +235,11 @@ export class Hub {
   }
 
   /**
-   * Takes every socket of `userId`'s link `linkId` off the hub, on any host, and closes it with
-   * `code`, so no frame of the link moves after this. Returns how many were cut.
+   * Takes every socket of `userId`'s link `linkId` off the hub, on any host, but those `spare` keeps,
+   * and closes it with `code`, so no frame of it moves after this. Returns how many were cut.
    */
-  cut(userId: string, linkId: string, code: number, reason: string): number {
-    const doomed = [...this.members()].filter((m) => m.userId === userId && m.linkId === linkId);
+  cut(userId: string, linkId: string, code: number, reason: string, spare: (m: Member) => boolean = () => false): number {
+    const doomed = [...this.members()].filter((m) => m.userId === userId && m.linkId === linkId && !spare(m));
     // Lookups first: a host leaving would otherwise end them as though it had only gone away.
     const lookups = doomed.filter((m) => m.role === 'lookup');
     for (const m of [...lookups, ...doomed.filter((m) => !lookups.includes(m))]) {
