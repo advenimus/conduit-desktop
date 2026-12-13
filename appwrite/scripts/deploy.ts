@@ -10,7 +10,7 @@ import { buildFunctionTarball } from './lib/build.ts';
 
 // Applies the schema, buckets and the api function to an Appwrite project. Safe to run again: it
 // only creates what is missing. Env: APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY.
-// Function variables come from CONDUIT_SERVICE_SECRET, CONDUIT_API_ENDPOINT, RESEND_*, CONDUIT_LOOKUP_SIGNING_KEY and CONDUIT_APNS_* when set.
+// Function variables come from CONDUIT_SERVICE_SECRET, CONDUIT_API_ENDPOINT, RESEND_*, CONDUIT_LOOKUP_SIGNING_KEY, CONDUIT_RELAY_SIGNING_KEY and CONDUIT_APNS_* when set.
 
 const { values: flags } = parseArgs({
   options: {
@@ -144,7 +144,7 @@ async function ensureBuckets(): Promise<void> {
 /** Function variables stored as secrets, set from the shell environment when present. */
 const FUNCTION_VARIABLES = [
   'CONDUIT_SERVICE_SECRET', 'RESEND_API_KEY', 'RESEND_CONTACTS_API_KEY', 'RESEND_SEGMENT_ID', 'FEEDBACK_FROM', 'FEEDBACK_TO',
-  'CONDUIT_LOOKUP_SIGNING_KEY', 'CONDUIT_APNS_KEY',
+  'CONDUIT_LOOKUP_SIGNING_KEY', 'CONDUIT_RELAY_SIGNING_KEY', 'CONDUIT_APNS_KEY',
 ];
 /** Function variables that hold nothing secret. */
 const PLAIN_VARIABLES = ['CONDUIT_API_ENDPOINT', 'CONDUIT_ABUSE_CHECKS', 'CONDUIT_APNS_KEY_ID', 'CONDUIT_APNS_TEAM_ID', 'CONDUIT_APNS_TOPIC', 'CONDUIT_APNS_ENVIRONMENT'];

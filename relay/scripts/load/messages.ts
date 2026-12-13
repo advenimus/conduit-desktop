@@ -10,7 +10,7 @@ export interface PairSpec {
 export interface WorkerConfig {
   base: string;
   pairs: PairSpec[];
-  jwts: Record<string, string>;
+  tokens: Record<string, string>;
   rampPerSec: number;
   hostFps: number;
   hostBytes: number;
@@ -22,7 +22,7 @@ export interface WorkerConfig {
 export type ToWorker =
   | { type: 'start'; config: WorkerConfig }
   | { type: 'measure'; on: boolean }
-  | { type: 'jwts'; jwts: Record<string, string>; spreadMs: number }
+  | { type: 'tokens'; tokens: Record<string, string>; spreadMs: number }
   | { type: 'stop' };
 
 /** What one worker saw in the last second. Counters are deltas; `open` is a level. */

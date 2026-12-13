@@ -425,6 +425,43 @@ describe('a lookup beside the remote', () => {
     expect(lookup.port.resumed).toBe(1);
   });
 
+  it('pauses every sender to a host past the limit, the lookup and the remote alike, and resumes them all when it drains', () => {
+    const { h, advance, host, remote, lookup } = lookupLink();
+    host.port.buffered = 1_000;
+    h.forward(lookup, Buffer.from([3]));
+    h.forward(remote, Buffer.from([3]));
+    h.forward(remote, Buffer.from([3]));
+    expect([lookup.port.paused, remote.port.paused]).toEqual([1, 1]);
+    expect(host.port.drains).toHaveLength(1);
+    host.port.drain();
+    expect([lookup.port.resumed, remote.port.resumed]).toEqual([1, 1]);
+    advance(5_000);
+    expect(host.port.closed).toBeNull();
+  });
+
+  it('closes a host still stuck with every sender paused, once, and resumes them all', () => {
+    const { h, advance, host, remote, lookup } = lookupLink();
+    host.port.buffered = 1_000;
+    h.forward(lookup, Buffer.from([3]));
+    advance(500);
+    h.forward(remote, Buffer.from([3]));
+    advance(500);
+    expect(host.port.closed).toEqual([1013, 'reader too slow']);
+    expect(remote.port.resumed).toBe(1);
+  });
+
+  it('keeps the other senders paused when one paused sender leaves', () => {
+    const { h, advance, host, remote, lookup } = lookupLink();
+    host.port.buffered = 1_000;
+    h.forward(lookup, Buffer.from([3]));
+    h.forward(remote, Buffer.from([3]));
+    h.leave(lookup);
+    expect(remote.port.resumed).toBe(0);
+    advance(1_000);
+    expect(host.port.closed).toEqual([1013, 'reader too slow']);
+    expect([remote.port.resumed, lookup.port.resumed]).toEqual([1, 0]);
+  });
+
   it('drops an empty frame from any side', () => {
     const { h, host, remote, lookup } = lookupLink();
     expect([h.forward(host, Buffer.alloc(0)), h.forward(remote, Buffer.alloc(0)), h.forward(lookup, Buffer.alloc(0))]).toEqual(['no-peer', 'no-peer', 'no-peer']);

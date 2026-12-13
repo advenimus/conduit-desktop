@@ -102,6 +102,13 @@ describe('the link keys a host keeps', () => {
     expect((await links.list('user-a')).map((l) => l.linkId)).toEqual([link(2).linkId]);
   });
 
+  it('keeps every change when a link is added while another is removed', async () => {
+    const links = createLinkStore({ store: fakeStore(), platform: 'darwin', dir });
+    await links.add('user-a', link(1));
+    await Promise.all([links.remove('user-a', link(1).linkId), links.add('user-a', link(2)), links.add('user-a', link(3))]);
+    expect((await links.list('user-a')).map((l) => l.linkId)).toEqual([link(2).linkId, link(3).linkId]);
+  });
+
   it('skips an entry with any key not its size, an id not a UUID, or no pairing time, keeps a name only as text, and reads a link paired before approval keys as having none', async () => {
     const store = fakeStore();
     const links = createLinkStore({ store, platform: 'darwin', dir });

@@ -1,32 +1,39 @@
 export interface RevokedLinks {
-  add(userId: string, linkId: string): void;
-  has(userId: string, linkId: string): boolean;
+  /** Notes that a token issued at `issuedAt` (ms) proved `linkId` of `userId` removed. */
+  add(userId: string, linkId: string, issuedAt: number): void;
+  /** When the newest token that proved the link removed was issued, if one did lately. */
+  cutAt(userId: string, linkId: string): number | undefined;
   /** Forgets links cut more than `keepMs` ago. */
   sweep(): void;
   readonly size: number;
 }
 
 /**
- * The links the backend said were removed, per user, kept for a while. A link socket whose upgrade
- * was decided on an answer from before the removal is closed when it opens, however slow that answer
- * was. Link ids are never reused, so remembering one longer only costs memory.
+ * The links a fresh token proved removed, per user, kept until every token issued before that one
+ * has run out (`keepMs`, longer than a token lives), and at most `max` of them, the oldest going
+ * first. A token issued no later than the one that proved the removal may have listed the link, so
+ * it is not taken for that link. Link ids are never reused.
  */
-export function createRevokedLinks(opts: { keepMs: number; now: () => number }): RevokedLinks {
-  const cut = new Map<string, number>();
+export function createRevokedLinks(opts: { keepMs: number; max: number; now: () => number }): RevokedLinks {
+  const cut = new Map<string, { at: number; issuedAt: number }>();
   const key = (userId: string, linkId: string) => JSON.stringify([userId, linkId]);
   return {
     get size() {
       return cut.size;
     },
-    add(userId, linkId) {
-      cut.set(key(userId, linkId), opts.now());
+    add(userId, linkId, issuedAt) {
+      const k = key(userId, linkId);
+      const kept = cut.get(k);
+      cut.delete(k);
+      cut.set(k, { at: opts.now(), issuedAt: Math.max(issuedAt, kept?.issuedAt ?? issuedAt) });
+      if (cut.size > opts.max) cut.delete(cut.keys().next().value as string);
     },
-    has(userId, linkId) {
-      return cut.has(key(userId, linkId));
+    cutAt(userId, linkId) {
+      return cut.get(key(userId, linkId))?.issuedAt;
     },
     sweep() {
       const t = opts.now();
-      for (const [k, at] of cut) if (t - at >= opts.keepMs) cut.delete(k);
+      for (const [k, entry] of cut) if (t - entry.at >= opts.keepMs) cut.delete(k);
     },
   };
 }

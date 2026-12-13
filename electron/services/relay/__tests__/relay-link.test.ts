@@ -10,21 +10,21 @@ interface FakeSocket {
   closedWith: number | null;
 }
 
-function harness(opts: { jwts?: (string | null)[]; random?: () => number; silenceMs?: number } = {}) {
+function harness(opts: { tokens?: (string | null)[]; random?: () => number; silenceMs?: number } = {}) {
   const sockets: FakeSocket[] = [];
-  const jwtAsks: boolean[] = [];
-  const jwts = [...(opts.jwts ?? [])];
+  let tokenAsks = 0;
+  const tokens = [...(opts.tokens ?? [])];
   let minted = 0;
   const frames: Buffer[] = [];
   const peers: boolean[] = [];
   const states: RelayLinkState[] = [];
   const link = new RelayLink({
     url: 'ws://relay.test/v1/relay/link?host=h&link=l&role=host',
-    getJwt: async ({ fresh }) => {
-      jwtAsks.push(fresh);
-      if (jwts.length > 0) return jwts.shift()!;
+    getToken: async () => {
+      tokenAsks += 1;
+      if (tokens.length > 0) return tokens.shift()!;
       minted += 1;
-      return `jwt-${minted}`;
+      return `token-${minted}`;
     },
     openSocket: (url, headers, events) => {
       const s: FakeSocket = { url, headers, events, sent: [], closedWith: null };
@@ -42,7 +42,7 @@ function harness(opts: { jwts?: (string | null)[]; random?: () => number; silenc
     ...(opts.silenceMs === undefined ? {} : { silenceMs: opts.silenceMs }),
   });
   const latest = () => sockets[sockets.length - 1]!;
-  return { link, sockets, jwtAsks, frames, peers, states, latest };
+  return { link, sockets, asks: () => tokenAsks, frames, peers, states, latest };
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -57,12 +57,12 @@ afterEach(() => {
 });
 
 describe('the desktop side of a relay link', () => {
-  it('opens the link with the session as a bearer header and passes frames both ways', async () => {
+  it('opens the link with a relay token as a bearer header and passes frames both ways', async () => {
     const h = harness();
     h.link.start();
     await flush();
     expect(h.sockets).toHaveLength(1);
-    expect(h.latest().headers).toEqual({ authorization: 'Bearer jwt-1' });
+    expect(h.latest().headers).toEqual({ authorization: 'Bearer token-1' });
     expect(h.link.send(Uint8Array.from([3, 1]))).toBe(false);
     h.latest().events.onOpen();
     expect(h.link.send(Uint8Array.from([3, 1]))).toBe(true);
@@ -117,22 +117,22 @@ describe('the desktop side of a relay link', () => {
     expect(h.sockets).toHaveLength(before + 1);
   });
 
-  it('asks for a fresh session after the relay refuses one, and never reuses the refused one', async () => {
+  it('mints a new relay token for every join, so a refused one is never sent again', async () => {
     const h = harness();
     h.link.start();
     await flush();
     h.latest().events.onRefused(401, null);
     await vi.advanceTimersByTimeAsync(500);
-    expect(h.jwtAsks).toEqual([false, true]);
-    expect(h.latest().headers.authorization).toBe('Bearer jwt-2');
+    expect(h.asks()).toBe(2);
+    expect(h.latest().headers.authorization).toBe('Bearer token-2');
     h.latest().events.onOpen();
     h.latest().events.onClose(4401);
     await vi.advanceTimersByTimeAsync(500);
-    expect(h.jwtAsks).toEqual([false, true, true]);
+    expect(h.latest().headers.authorization).toBe('Bearer token-3');
     h.latest().events.onOpen();
     h.latest().events.onClose(1006);
     await vi.advanceTimersByTimeAsync(500);
-    expect(h.jwtAsks).toEqual([false, true, true, false]);
+    expect(h.latest().headers.authorization).toBe('Bearer token-4');
   });
 
   it('waits at least as long as Retry-After when the relay is busy', async () => {
@@ -146,18 +146,30 @@ describe('the desktop side of a relay link', () => {
     expect(h.sockets).toHaveLength(2);
   });
 
-  it('sends a fresh session over the link before the current one expires', async () => {
+  it('sends a fresh relay token over the link two minutes before the current one expires', async () => {
     const h = harness({ silenceMs: 3_600_000 });
     h.link.start();
     await flush();
     h.latest().events.onOpen();
-    const expiresAt = Date.now() + 15 * 60_000;
+    const expiresAt = Date.now() + 5 * 60_000;
     h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'session', expiresAt })), false);
-    await vi.advanceTimersByTimeAsync(13 * 60_000 - 1);
+    await vi.advanceTimersByTimeAsync(3 * 60_000 - 1);
     expect(h.latest().sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', jwt: 'jwt-2' })]);
-    expect(h.jwtAsks).toEqual([false, true]);
+    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
+    expect(h.asks()).toBe(2);
+  });
+
+  it('sends it halfway to the expiry when the relay holds the link for less than the lead', async () => {
+    const h = harness({ silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'session', expiresAt: Date.now() + 6_000 })), false);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(h.latest().sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
   });
 
   it('tries the refresh again later when the relay is busy', async () => {
@@ -167,11 +179,11 @@ describe('the desktop side of a relay link', () => {
     h.latest().events.onOpen();
     h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'busy', retryAfterMs: 5_000 })), false);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', jwt: 'jwt-2' })]);
+    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
   });
 
-  it('waits while signed out and tries again later', async () => {
-    const h = harness({ jwts: [null] });
+  it('waits while it has no relay token (signed out, or the server could not give one) and tries again later', async () => {
+    const h = harness({ tokens: [null] });
     h.link.start();
     await flush();
     expect(h.sockets).toHaveLength(0);

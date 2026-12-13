@@ -36,7 +36,8 @@ const quiet = (cmd: string, args: string[]) => {
   }
 };
 
-export function newLookupSigningKey(): string {
+/** A fresh Ed25519 signing key as the function reads it: PKCS#8 DER as base64. */
+export function newSigningKey(): string {
   return generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
 }
 
@@ -235,7 +236,9 @@ async function provision(dir: string): Promise<void> {
     CONSOLE_EMAIL,
     CONSOLE_PASSWORD: consolePassword,
     // Signs the credentials paired phones' notification extensions join the relay with (local only).
-    CONDUIT_LOOKUP_SIGNING_KEY: saved.CONDUIT_LOOKUP_SIGNING_KEY || newLookupSigningKey(),
+    CONDUIT_LOOKUP_SIGNING_KEY: saved.CONDUIT_LOOKUP_SIGNING_KEY || newSigningKey(),
+    // Signs the relay tokens hosts and phones join the relay with (local only).
+    CONDUIT_RELAY_SIGNING_KEY: saved.CONDUIT_RELAY_SIGNING_KEY || newSigningKey(),
     // APNs for the phone Debug build, kept when `scripts/local-push.ts` set them.
     ...Object.fromEntries(Object.entries(saved).filter(([k]) => k.startsWith('CONDUIT_APNS_'))),
   };

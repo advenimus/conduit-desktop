@@ -1,3 +1,4 @@
+import type { KeyObject } from 'node:crypto';
 import { type Caller, Ctx, type Directory } from './context.ts';
 import { Engine, type QueryRequest } from './engine.ts';
 import { ApiError, ConflictError } from './errors.ts';
@@ -8,7 +9,7 @@ import { teamMembersWithEmail, upsertVaultEntryVersioned } from './rpc/team.ts';
 import { setTeamAgentTrust } from './rpc/team-agent-trust.ts';
 import { setTeamAgentMemory } from './rpc/team-agent-memory.ts';
 import { scheduledRunsAllowed } from './rpc/scheduled-plan.ts';
-import { pairingAllowedRpc, relayAccess } from './rpc/relay-access.ts';
+import { pairingAllowedRpc, relayToken } from './rpc/relay-access.ts';
 import { pairingCancel, pairingConfirm, pairingRemove, pairingStart, pairingTouch } from './rpc/pairing.ts';
 import { type Push, pairingPushRegister, pushSend } from './rpc/push.ts';
 import { type FileStore, Storage, type StorageRequest } from './storage.ts';
@@ -36,6 +37,8 @@ export interface Deps {
   abuseChecks?: boolean;
   /** Pushes to paired phones and their lookup credentials; absent where the server is not set up for them. */
   push?: Push;
+  /** Signs relay tokens; null or absent where the server is not set up for the relay. */
+  relayKey?: KeyObject | null;
 }
 
 const MAX_ATTEMPTS = 8;
@@ -56,7 +59,7 @@ const RPCS: Record<string, Rpc> = {
   set_team_agent_trust: (ctx, a, fx) => setTeamAgentTrust(ctx, new Engine(ctx.definer(), fx), a),
   set_team_agent_memory: (ctx, a, fx) => setTeamAgentMemory(ctx, new Engine(ctx.definer(), fx), a),
   scheduled_runs_allowed: (ctx) => scheduledRunsAllowed(ctx),
-  relay_access: (ctx) => relayAccess(ctx),
+  relay_token: (ctx, a, _fx, deps) => relayToken(ctx, a, deps.relayKey ?? null),
   pairing_allowed: (ctx) => pairingAllowedRpc(ctx),
   pairing_start: (ctx, a, fx) => pairingStart(ctx, new Engine(ctx.definer(), fx), a),
   pairing_confirm: (ctx, a, fx) => pairingConfirm(ctx, new Engine(ctx.definer(), fx), a),

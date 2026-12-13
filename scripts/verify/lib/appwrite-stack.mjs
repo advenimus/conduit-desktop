@@ -36,7 +36,16 @@ export function stackEnv() {
   }
   const host = new URL(env.APPWRITE_ENDPOINT).hostname;
   if (host !== 'localhost' && host !== '127.0.0.1') throw new Error(`Refusing: ${env.APPWRITE_ENDPOINT} is not a local stack`);
+  if (!env.CONDUIT_RELAY_SIGNING_KEY) env.CONDUIT_RELAY_SIGNING_KEY = addRelaySigningKey();
   return (cachedEnv = env);
+}
+
+/** A stack set up before relay tokens gets its local signing key, as npm run appwrite:setup now makes one. */
+function addRelaySigningKey() {
+  const key = crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+  const text = fs.readFileSync(ENV_FILE, 'utf8');
+  fs.appendFileSync(ENV_FILE, `${text.endsWith('\n') ? '' : '\n'}CONDUIT_RELAY_SIGNING_KEY=${key}\n`);
+  return key;
 }
 
 async function healthy(endpoint) {
@@ -56,8 +65,10 @@ function hashTree(dir, hash) {
   }
 }
 
-function deployFingerprint() {
+/** The function's code and which of its variables the env file sets, so a new variable deploys too. */
+function deployFingerprint(env) {
   const hash = crypto.createHash('sha256');
+  hash.update(Object.keys(env).filter((k) => k.startsWith('CONDUIT_')).sort().join(','));
   for (const input of DEPLOY_INPUTS) {
     const full = path.join(APPWRITE_DIR, input);
     if (!fs.existsSync(full)) continue;
@@ -87,7 +98,7 @@ export async function ensureLocalAppwrite(log = () => {}) {
     await runCommand('npm', ['ci', '--no-audit', '--no-fund'], { cwd: APPWRITE_DIR, timeoutMs: 300_000, label: 'npm ci (appwrite)' });
   }
   const stamp = path.join(stackDir(), `.deployed-${env.APPWRITE_PROJECT_ID}`);
-  const fingerprint = deployFingerprint();
+  const fingerprint = deployFingerprint(env);
   if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== fingerprint) {
     log('deploying schema and the api function');
     await runCommand(process.execPath, [path.join(APPWRITE_DIR, 'scripts', 'deploy.ts'), '--seed'], {

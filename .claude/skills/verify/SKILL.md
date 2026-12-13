@@ -71,8 +71,8 @@ not fail the run (unless `--strict`).
 
 **pairing** (phones paired to a host, through the real relay service; `npm run verify:pairing`, about a minute)
 - `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through the relay with one user's session, and never to another user.
-- `relay-needs-a-session`: the relay refuses no session, a malformed, forged or signed-out one (401), a plan without pairing (403), and a removed, foreign or wrong-host link (404).
-- `relay-rechecks-an-expired-session`: a link whose session expired without a fresh one closes with 4401, a refreshed one stays, and signing out everywhere closes that user's open link at the next re-check.
+- `relay-needs-a-relay-token`: the relay refuses no token, a malformed or forged one, or the account's own JWT (401), a plan without pairing (403), a removed or wrong-host link (404), and another link's token (401); a signed-out session mints no token.
+- `relay-needs-fresh-tokens`: a link that sends no fresh relay token in time closes with 4401, a refreshed one stays, a fresh token after a removal closes the link with 4404, and a signed-out user's link closes within one hold.
 - Runs too: the app pairs the stand-in phone with a QR code and the same short code on both sides, an expired code pairs nothing, a frame sent again is refused, a paired phone holds no device slot, and a second computer can start pairing seconds after the first.
 - Pending: the host link's reconnect in the app, removing remotes, the remote chat link, approving and rewinding from the remote, host states, push, the paid gate, scheduled chats from the remote.
 

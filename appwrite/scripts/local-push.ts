@@ -2,7 +2,7 @@ import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
-import { envFile, newLookupSigningKey, readEnv, setEnvLine } from './setup-local.ts';
+import { envFile, newSigningKey, readEnv, setEnvLine } from './setup-local.ts';
 
 // Sets up push on the local stack only: the lookup signing key (made here if missing) and, with
 // --apns, the team's APNs key for the phone Debug build. Writes the local env file; run
@@ -18,7 +18,7 @@ if (!existsSync(file)) throw new Error(`${file} not found; run npm run appwrite:
 const env = readEnv(file);
 if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(env.APPWRITE_ENDPOINT ?? '')) throw new Error('refusing: not a local stack');
 let text = readFileSync(file, 'utf8');
-const signing = env.CONDUIT_LOOKUP_SIGNING_KEY || newLookupSigningKey();
+const signing = env.CONDUIT_LOOKUP_SIGNING_KEY || newSigningKey();
 text = setEnvLine(text, 'CONDUIT_LOOKUP_SIGNING_KEY', signing);
 if (values.apns) {
   const keyId = /^AuthKey_([A-Z0-9]{10})\.p8$/.exec(basename(values.apns))?.[1];

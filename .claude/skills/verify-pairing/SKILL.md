@@ -15,16 +15,16 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 
 | Scenario | State | In plain words |
 |---|---|---|
-| `stand-in-link` | runs | The stand-in remote and the host device's main process pass random bytes both ways through the relay with one user's session, unchanged; another user's remote on the same host id hears nothing, its frame never reaches the host, and it cannot join the first user's link. |
-| `relay-needs-a-session` | runs | The relay refuses no session, a malformed, forged or signed-out one (401), a Free plan (403), and a removed, foreign or wrong-host link (404); a valid one opens. |
-| `relay-rechecks-an-expired-session` | runs | With an 8 s session, the link that sends no fresh one closes with 4401 at expiry, the refreshed one stays; signing a user out everywhere closes their open link at the next re-check, and only theirs. |
+| `stand-in-link` | runs | The stand-in remote and the host device's main process pass random bytes both ways through the relay with one user's relay token, unchanged; another user's remote on the same host id hears nothing, its frame never reaches the host, its token does not open the first user's link, and the server gives it no token for that link. |
+| `relay-needs-a-relay-token` | runs | The relay refuses no token, a malformed or forged one, or the account's own Appwrite JWT (401), a Free plan (403), a removed or wrong-host link (404), and another link's token (401); a valid one opens. A signed-out session can mint no token. |
+| `relay-needs-fresh-tokens` | runs | With links held 8 s on one token, the link that sends no fresh one closes with 4401, the refreshed ones stay; a fresh token minted after a removal closes that link with 4404; a signed-out user can mint no fresh token and their link closes within one hold, and only theirs. |
 | `host-reconnects-after-a-drop` | runs | After pairing, the phone opens a session on its link; the relay is stopped and started again at the same address, the host joins it again by itself, the phone opens a new session and is answered, and a frame from the earlier session ends that session. |
 | `pair-the-stand-in-remote` | runs | Settings, Remotes, Pair a remote shows a QR code; the stand-in phone scans it off the screen, both sides show the same 6-digit code, both confirm, and the phone gets a fresh link secret; the server row is active and the link keys are on disk only sealed. |
 | `pair-two-computers-at-once` | runs | Two computers of one account: the second starts pairing seconds after the first, the relay lets it onto its new pairing at once (no "Couldn't reach Conduit"), and each pairs its own stand-in phone. |
 | `qr-code-expires` | runs | With the host's clock moved past five minutes, a phone scanning the code gets no answer, the host says the code expired, and nothing is paired. |
 | `replayed-frame-refused` | runs | A first handshake message sent again gets no answer and the code stays; a confirm frame sent again ends the pairing and nothing is kept. |
 | `paired-phone-takes-no-device-slot` | runs | With the host's vault open, pairing a phone adds no device to the account's vault leases. |
-| `remove-from-the-host` | runs | Settings, Remotes lists the paired phone with when it was paired and last used; Remove there closes the phone's open link with 4404 within seconds (far inside the relay's 60 s answer reuse), joining again gets 404, the server row records the removal, the host leaves the link for good, drops its sealed keys and its list. |
+| `remove-from-the-host` | runs | Settings, Remotes lists the paired phone with when it was paired and last used; Remove there closes the phone's open link with 4404 within seconds (far inside a token's five minutes), joining again gets 404, the server row records the removal, the host leaves the link for good, drops its sealed keys and its list. |
 | `remove-from-another-device` | runs | A second computer of the account lists the phone under "On your other computers"; Remove there cuts the phone at once the same way, and the host, told by the relay, checks the server, drops the link and its keys, and its open list updates by itself. |
 | `read-a-chat-and-send` | runs | On the Codex stand-in, a chat runs at the host; the phone lists it, reads its message and reply, watches it, sends a message, and gets the new events once each, in order; the host shows the message and its action log names the phone for each request. |
 | `start-a-chat-with-mode-and-reach` | runs | The phone is offered the open vault; a new chat on a vault not open, an unknown mode or provider is refused and nothing starts; a chat started in Ask limited to the open vault runs at the host with that mode and reach, and Ask becomes the mode used last. |
@@ -38,7 +38,7 @@ harness reference is `scripts/verify/README.md` (section "Pairing plumbing"). Ev
 | `host-off-shows-last-seen` | runs | The host quits: the phone on the link hears `peer` `down` with the time the relay last saw it, and a phone joining later hears the same, from the relay's memory. |
 | `push-says-nothing-about-the-work` | pending | Only the three fixed push messages, naming nothing. |
 | `free-plan-cannot-pair` | runs | On Free, Pair a remote fails with "Pairing a phone is part of Pro and Team." and no link, price or buy wording; no pairing row and no link keys. |
-| `lapsed-plan-stops-and-resumes` | runs | With the relay re-checking every 2 s, setting the account to Free closes the phone's open link with 4403, a new connect gets 403 and the host leaves the relay; the pairing row and the host's link keys stay. Back on Pro the host joins again by itself and the same pairing reaches its chats. |
+| `lapsed-plan-stops-and-resumes` | runs | With links held 4 s on one token, setting the account to Free closes the phone's open link with 4403 at its next fresh token, a new connect gets 403 and the host leaves the relay; the pairing row and the host's link keys stay. Back on Pro the host joins again by itself and the same pairing reaches its chats. |
 | `scheduled-chats-from-the-remote` | runs | A scheduled chat set up at the host is listed on the phone with its setup and next run; the phone pauses it (the host shows it paused and the phone hears the change), resumes it, and runs it now: one run for a request sent twice, a chat of that scheduled chat in its own mode on the Claude stand-in; creating, changing and deleting are refused and the host keeps it unchanged; every request is logged under the phone. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
@@ -64,7 +64,7 @@ provider stand-ins. Nothing leaves this computer.
 
 ```bash
 npm run verify:pairing
-node scripts/verify/run.mjs pairing --only relay-needs-a-session
+node scripts/verify/run.mjs pairing --only relay-needs-a-relay-token
 node scripts/verify/run.mjs pairing --strict               # pending scenarios fail
 ```
 
@@ -72,8 +72,8 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 100 s plus the app build: `stand-in-link` about 5 s, `relay-needs-a-session` about 3 s,
-`relay-rechecks-an-expired-session` about 12 s (it waits out an 8 s session and a re-check), each
+About 100 s plus the app build: `stand-in-link` about 5 s, `relay-needs-a-relay-token` about 3 s,
+`relay-needs-fresh-tokens` about 20 s (it waits out two 8 s holds), each
 pairing or chat scenario 5 to 15 s.
 
 ## When something fails

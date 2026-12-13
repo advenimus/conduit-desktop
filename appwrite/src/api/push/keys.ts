@@ -20,8 +20,8 @@ function privateKey(read: () => KeyObject): KeyObject | null {
   }
 }
 
-/** The lookup signing key from its function secret: an Ed25519 PKCS#8 key as base64. Null when unset or not one. */
-export function lookupSigningKey(raw: string | undefined): KeyObject | null {
+/** A signing key from its function secret (lookup credentials, relay tokens): an Ed25519 PKCS#8 key as base64. Null when unset or not one. */
+export function ed25519SigningKey(raw: string | undefined): KeyObject | null {
   const text = raw?.trim();
   if (!text) return null;
   const key = privateKey(() => createPrivateKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'pkcs8' }));

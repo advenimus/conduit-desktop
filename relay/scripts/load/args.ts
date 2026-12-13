@@ -1,9 +1,12 @@
 import { parseArgs } from 'node:util';
+import { makeTokenKey, readTokenKey, type TokenKey } from './tokens.ts';
 
 const MIN_FRAME_BYTES = 17;
 const MAX_FRAME_BYTES = 65_544;
 const PAIRS_PER_WORKER = 250;
 const MAX_AUTO_WORKERS = 6;
+const MIN_TOKEN_SECONDS = 60;
+const MAX_TOKEN_SECONDS = 600;
 
 export interface LoadArgs {
   pairs: number;
@@ -17,14 +20,14 @@ export interface LoadArgs {
   workers: number;
   sampleMs: number;
   churnPctPerMin: number;
-  jwtSeconds: number;
+  tokenSeconds: number;
   refreshLeadSeconds: number;
   gcProbeSeconds: number;
   port: number;
   /** An already running relay to aim at, instead of starting one. Never has a default. */
   relayUrl: string | null;
-  fakeHost: string;
-  fakePort: number;
+  /** Signs the relay tokens; a throwaway one unless given. Never written to the summary. */
+  tokenKey: TokenKey;
   out: string | null;
   relayEnv: Record<string, string>;
 }
@@ -42,12 +45,12 @@ export const USAGE = `node relay/scripts/load.ts [flags]
   --workers N               load processes (default: one per 250 pairs, up to 6)
   --sample 10s              how often a row is printed and saved               10s
   --churn-pct-per-min N     percent of pairs dropped and reconnected a minute  0
-  --jwt-seconds N           life of each session token                         900
+  --token-seconds N         life of each relay token (60 to 600)               300
   --refresh-lead-seconds N  how long before expiry clients refresh             120
   --gc-probe-seconds N      relay forces a GC this often to read live heap (0 off)  60
   --port N                  relay port (0: a free one)                         0
   --relay-url URL           aim at a relay that is already running (ws:// or wss://, ending in its base path) and start none
-  --fake-listen HOST:PORT   where the stand-in backend listens when using --relay-url   127.0.0.1:0
+  --token-key KEY           Ed25519 private key (PKCS#8 DER, base64) that signs the tokens; required with --relay-url
   --out DIR                 where samples.jsonl and summary.json go            a new temp folder
   --relay-env KEY=VALUE     set a relay setting (repeatable)
 `;
@@ -77,14 +80,6 @@ function relayUrlOf(text: string): string {
   return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
 }
 
-function listenOf(text: string): { host: string; port: number } {
-  const colon = text.lastIndexOf(':');
-  const host = text.slice(0, colon);
-  const port = Number(text.slice(colon + 1));
-  if (colon < 1 || !Number.isInteger(port) || port < 0 || port > 65_535) throw new Error(`--fake-listen wants HOST:PORT, got "${text}"`);
-  return { host, port };
-}
-
 export function parseLoadArgs(argv: string[]): LoadArgs {
   const { values } = parseArgs({
     args: argv,
@@ -100,12 +95,12 @@ export function parseLoadArgs(argv: string[]): LoadArgs {
       workers: { type: 'string' },
       sample: { type: 'string' },
       'churn-pct-per-min': { type: 'string' },
-      'jwt-seconds': { type: 'string' },
+      'token-seconds': { type: 'string' },
       'refresh-lead-seconds': { type: 'string' },
       'gc-probe-seconds': { type: 'string' },
       port: { type: 'string' },
       'relay-url': { type: 'string' },
-      'fake-listen': { type: 'string' },
+      'token-key': { type: 'string' },
       out: { type: 'string' },
       'relay-env': { type: 'string', multiple: true },
       help: { type: 'boolean' },
@@ -123,13 +118,13 @@ export function parseLoadArgs(argv: string[]): LoadArgs {
     for (const flag of ['relay-env', 'port', 'gc-probe-seconds'] as const) {
       if (values[flag] !== undefined) throw new Error(`--${flag} applies to a relay this script starts, so it cannot be used with --relay-url`);
     }
-  } else if (values['fake-listen'] !== undefined) {
-    throw new Error('--fake-listen is only for --relay-url; without it the stand-in backend stays on loopback');
+    if (values['token-key'] === undefined) throw new Error('--token-key is required with --relay-url: the relay under test checks tokens with the matching RELAY_TOKEN_PUBLIC_KEY');
   }
-  const fake = listenOf(values['fake-listen'] ?? '127.0.0.1:0');
-  const jwtSeconds = whole('--jwt-seconds', values['jwt-seconds'] ?? '900', 60, 3600);
-  const refreshLeadSeconds = whole('--refresh-lead-seconds', values['refresh-lead-seconds'] ?? '120', 10, 3600);
-  if (jwtSeconds - refreshLeadSeconds < 40) throw new Error('--refresh-lead-seconds must leave at least 40 seconds of the token life');
+  const tokenKey = values['token-key'] === undefined ? makeTokenKey() : readTokenKey(values['token-key']);
+  if (!tokenKey) throw new Error('--token-key must be an Ed25519 private key as PKCS#8 DER in base64');
+  const tokenSeconds = whole('--token-seconds', values['token-seconds'] ?? '300', MIN_TOKEN_SECONDS, MAX_TOKEN_SECONDS);
+  const refreshLeadSeconds = whole('--refresh-lead-seconds', values['refresh-lead-seconds'] ?? '120', 10, MAX_TOKEN_SECONDS);
+  if (tokenSeconds - refreshLeadSeconds < 40) throw new Error('--refresh-lead-seconds must leave at least 40 seconds of the token life');
   return {
     pairs,
     pairsPerUser: whole('--pairs-per-user', values['pairs-per-user'] ?? '2', 1, 1000),
@@ -142,13 +137,12 @@ export function parseLoadArgs(argv: string[]): LoadArgs {
     workers: values.workers ? whole('--workers', values.workers, 1, 32) : Math.min(MAX_AUTO_WORKERS, Math.max(1, Math.ceil(pairs / PAIRS_PER_WORKER))),
     sampleMs: parseDuration(values.sample ?? '10s'),
     churnPctPerMin: whole('--churn-pct-per-min', values['churn-pct-per-min'] ?? '0', 0, 100),
-    jwtSeconds,
+    tokenSeconds,
     refreshLeadSeconds,
     gcProbeSeconds: whole('--gc-probe-seconds', values['gc-probe-seconds'] ?? '60', 0, 3600),
     port: whole('--port', values.port ?? '0', 0, 65_535),
     relayUrl,
-    fakeHost: fake.host,
-    fakePort: fake.port,
+    tokenKey,
     out: values.out ?? null,
     relayEnv,
   };

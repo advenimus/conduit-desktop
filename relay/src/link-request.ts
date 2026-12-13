@@ -4,27 +4,24 @@ export interface LinkRequest {
   hostId: string;
   linkId: string;
   role: Role;
-  jwt: string | null;
-  /** A lookup's credential (lookup-credential.ts); only on a lookup, which never carries a session. */
-  credential?: string | null;
+  /** A host's or remote's relay token (relay-token.ts), or a lookup's credential (lookup-credential.ts); null when missing or malformed. */
+  token: string | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const BEARER_JWT = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
-const MAX_JWT_LENGTH = 4096;
-const BEARER_CREDENTIAL = /^Bearer ([A-Za-z0-9_-]{1,1100}\.[A-Za-z0-9_-]{1,100})$/;
+/** Both kinds of token: base64url claims and an Ed25519 signature. An Appwrite JWT has three parts and never matches. */
+const BEARER_TOKEN = /^Bearer ([A-Za-z0-9_-]{1,1024}\.[A-Za-z0-9_-]{86})$/;
 
 /** Node's HTTP parser already trims header values. */
 function bearer(authorization: string | string[] | undefined): string | null {
   if (typeof authorization !== 'string') return null;
-  const token = BEARER_JWT.exec(authorization)?.[1];
-  return token !== undefined && token.length <= MAX_JWT_LENGTH ? token : null;
+  return BEARER_TOKEN.exec(authorization)?.[1] ?? null;
 }
 
 /**
  * Reads a link upgrade: `<base>/link?host=<uuid>&link=<uuid>&role=host|remote|lookup` with the
- * session as `Authorization: Bearer <jwt>`, or for a lookup its credential in its place. Null when the path or the ids are not a link request; `jwt` is null
- * when the session is missing or malformed. Ids are lowercase uuids, as the backend stores them.
+ * relay token, or for a lookup its credential, as `Authorization: Bearer <token>`. Null when the path
+ * or the ids are not a link request. Ids are lowercase uuids, as the backend stores them.
  */
 export function parseLinkRequest(rawUrl: string, authorization: string | string[] | undefined, basePath: string): LinkRequest | null {
   let url: URL;
@@ -38,22 +35,18 @@ export function parseLinkRequest(rawUrl: string, authorization: string | string[
   const linkId = String(url.searchParams.get('link'));
   const role = url.searchParams.get('role');
   if (!UUID.test(hostId) || !UUID.test(linkId)) return null;
-  if (role === 'lookup') {
-    const credential = typeof authorization === 'string' ? (BEARER_CREDENTIAL.exec(authorization)?.[1] ?? null) : null;
-    return { hostId, linkId, role, jwt: null, credential };
-  }
-  if (role !== 'host' && role !== 'remote') return null;
-  return { hostId, linkId, role, jwt: bearer(authorization) };
+  if (role !== 'host' && role !== 'remote' && role !== 'lookup') return null;
+  return { hostId, linkId, role, token: bearer(authorization) };
 }
 
 export interface RevokeRequest {
   linkId: string;
-  jwt: string | null;
+  token: string | null;
 }
 
 /**
- * Reads a request to cut a removed link: `POST <base>/revoke?link=<uuid>` with the session as
- * `Authorization: Bearer <jwt>`. Null when it is not one.
+ * Reads a request to cut a removed link: `POST <base>/revoke?link=<uuid>` with a relay token for that
+ * link as `Authorization: Bearer <token>`. Null when it is not one.
  */
 export function parseRevokeRequest(method: string | undefined, rawUrl: string, authorization: string | string[] | undefined, basePath: string): RevokeRequest | null {
   if (method !== 'POST') return null;
@@ -66,5 +59,5 @@ export function parseRevokeRequest(method: string | undefined, rawUrl: string, a
   if (url.pathname !== `${basePath}/revoke`) return null;
   const linkId = String(url.searchParams.get('link'));
   if (!UUID.test(linkId)) return null;
-  return { linkId, jwt: bearer(authorization) };
+  return { linkId, token: bearer(authorization) };
 }

@@ -1,7 +1,7 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { apnsKey, lookupSigningKey, providerTokens, signLookupCredential } from '../../src/api/push/keys.ts';
+import { apnsKey, ed25519SigningKey, providerTokens, signLookupCredential } from '../../src/api/push/keys.ts';
 
 const vector = JSON.parse(readFileSync(new URL('../../../relay/src/__vectors__/lookup-credential.json', import.meta.url), 'utf8')) as {
   private_key_pkcs8_base64: string;
@@ -20,21 +20,21 @@ const part = (token: string, i: number) => JSON.parse(Buffer.from(token.split('.
 
 describe('the lookup credential the server signs', () => {
   it('is exactly the pinned vector the relay checks', () => {
-    const key = lookupSigningKey(vector.private_key_pkcs8_base64)!;
+    const key = ed25519SigningKey(vector.private_key_pkcs8_base64)!;
     const { u, h, l, exp } = vector.claims;
     expect(signLookupCredential({ userId: u, hostId: h, linkId: l, expiresAt: exp * 1000 }, key)).toBe(vector.credential);
   });
 
   it('reads its key around stray spaces', () => {
-    expect(lookupSigningKey(`  ${vector.private_key_pkcs8_base64}\n`)?.asymmetricKeyType).toBe('ed25519');
+    expect(ed25519SigningKey(`  ${vector.private_key_pkcs8_base64}\n`)?.asymmetricKeyType).toBe('ed25519');
   });
 
   it('is signed only with a key set as one Ed25519 key', () => {
-    expect(lookupSigningKey(undefined)).toBeNull();
-    expect(lookupSigningKey('')).toBeNull();
-    expect(lookupSigningKey('bm90IGEga2V5')).toBeNull();
+    expect(ed25519SigningKey(undefined)).toBeNull();
+    expect(ed25519SigningKey('')).toBeNull();
+    expect(ed25519SigningKey('bm90IGEga2V5')).toBeNull();
     const ec = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
-    expect(lookupSigningKey(ec)).toBeNull();
+    expect(ed25519SigningKey(ec)).toBeNull();
   });
 });
 

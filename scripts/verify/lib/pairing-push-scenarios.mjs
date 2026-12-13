@@ -48,7 +48,7 @@ export async function lookupBesideTheApp(ctx) {
   ctx.step('the phone said where it takes pushes and got its lookup credential back');
 
   const { question } = await asking(ctx, device, agent);
-  const lookup = await openLinkSession(relay.url, { jwt: registered.lookup.credential, kept, role: 'lookup' });
+  const lookup = await openLinkSession(relay.url, { token: registered.lookup.credential, kept, role: 'lookup' });
   ctx.onClose('lookup session', () => lookup.close());
   const looked = await lookup.request('question.get', { requestId: question.request_id });
   ctx.checkEqual(
