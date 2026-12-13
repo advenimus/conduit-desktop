@@ -40,10 +40,15 @@ export interface SavedMemory {
   change: SavedChange | EditedChange | null;
 }
 
+/** Why `text` cannot be a memory, judged as it is stored: after each `!!value!!` becomes its ref (contract section 2). */
+export function storedTextProblem(text: string): string | null {
+  return memoryTextProblem(convertSpans(text).text);
+}
+
 /** The text trimmed, or a refusal when it breaks the memory text rules. */
 export function checkedText(raw: string): string {
   const clean = raw.trim();
-  const problem = memoryTextProblem(clean);
+  const problem = storedTextProblem(clean);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', problem);
   return clean;
 }
@@ -93,7 +98,7 @@ const ABOUT_KEPT = (about: MemoryAbout) =>
 function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor, why: string): SavedMemory {
   const home = homeOf(ports);
   const named = `About the team vault "${team.name}": ${memoryText}`;
-  const problem = memoryTextProblem(named);
+  const problem = storedTextProblem(named);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', `${problem} This memory goes to the vault "${home.name}" with the team vault's name before it.`);
   const saved = created(ports, home, named, 'you', editor, 'saved_to_home_instead');
   const message = `The team vault "${team.name}" did not get this memory: ${why} It was saved in "${home.name}" as a memory about the user. Tell the user the team did not get it.`;

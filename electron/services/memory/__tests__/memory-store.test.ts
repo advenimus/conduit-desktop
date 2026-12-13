@@ -40,6 +40,19 @@ describe('what a memory may hold', () => {
     expect(saveMemory(ports, { text: 'é'.repeat(300), about: 'you' }, claude).status).toBe('saved');
     expect(home.vault.listEntries()).toHaveLength(1);
   });
+
+  it('counts the length after a !!value!! becomes its ref, so a long secret value fits', () => {
+    const home = makeVault('Personal');
+    const ports = portsOf([home]);
+    const token = 't'.repeat(400);
+
+    const saved = saveMemory(ports, { text: `My lab API token is !!${token}!!`, about: 'you' }, claude);
+
+    expect(saved.status).toBe('saved');
+    const stored = home.vault.openText(home.vault.getEntryMeta(saved.id).config.memory_text as string);
+    expect(stored).toMatch(/^My lab API token is \{\{secret:[0-9a-f-]+(\|[^}]*)?\}\}$/);
+    expect(stored).not.toContain(token);
+  });
 });
 
 describe('what a chat loads', () => {

@@ -4,9 +4,9 @@
  */
 
 import { ownedSecrets } from '../secrets/embedded-secrets.js';
-import { memoryTextProblem, type MemoryEditor, type TidiedChange, type TidyMerge } from './memory-model.js';
+import { type MemoryEditor, type TidiedChange, type TidyMerge } from './memory-model.js';
 import { agentRefusal, MemoryError, type MemoryPorts } from './memory-reach.js';
-import { findMemory, forgetMemories, openedOrRefuse, reviseMemory, storedText, type FoundMemory } from './memory-store.js';
+import { checkedText, findMemory, forgetMemories, openedOrRefuse, reviseMemory, storedText, type FoundMemory } from './memory-store.js';
 
 export interface TidyInput {
   merge?: { ids: readonly string[]; text: string }[];
@@ -46,9 +46,7 @@ function planMerge(ports: MemoryPorts, merge: { ids: readonly string[]; text: st
   if (new Set(all.map((f) => f.meta.about)).size > 1) {
     throw new MemoryError('MERGE_ABOUT_DIFFERS', 'A memory about the user and a memory about a vault cannot merge: they reach different chats. Merge each kind on its own.');
   }
-  const text = merge.text.trim();
-  const problem = memoryTextProblem(text);
-  if (problem) throw new MemoryError('INVALID_ARGUMENT', problem);
+  const text = checkedText(merge.text);
   all.forEach((found) => refuseUnlessAllowed(ports, found, editor));
   rest.forEach(refuseIfHoldsSecret);
   all.forEach(openedOrRefuse);
