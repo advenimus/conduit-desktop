@@ -78,6 +78,10 @@ if (!process.env.SHELL) {
 // Level 3 = FATAL only.  Our own console.log/warn output is unaffected.
 app.commandLine.appendSwitch('log-level', '3');
 
+// Every renderer runs in Chromium's sandbox, whatever its webPreferences say: the app's pages reach the
+// main process only through the preload's IPC bridge, and web sessions get nothing.
+app.enableSandbox();
+
 // Prevent uncaught errors from crashing the app
 process.on('uncaughtException', (err) => {
   console.error('[main] Uncaught exception:', err.message);
@@ -324,7 +328,7 @@ function createPickerWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -520,7 +524,7 @@ function createWindow(): BrowserWindow {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 

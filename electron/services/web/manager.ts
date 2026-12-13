@@ -1200,7 +1200,7 @@ export class WebSessionManager implements EndsSessions {
 
   /** Initialize a tab's WebContentsView at DIP `bounds`: on screen when `shown`, else in the host. */
   private initTabView(session: WebSession, tab: WebTab, bounds: Bounds, shown: boolean): void {
-    const view = new WebContentsView({ webPreferences: { backgroundThrottling: false } });
+    const view = new WebContentsView({ webPreferences: { sandbox: true, backgroundThrottling: false } });
 
     // Set user agent if specified
     if (session.userAgent) {
