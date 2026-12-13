@@ -5,41 +5,21 @@ import EngineLogo from "../ai/EngineLogo";
 import { flyoutPlace } from "./flyoutPlace";
 import { useFreeze } from "../../lib/native-freeze";
 import type { ChatProvider } from "../../lib/chatEvents";
-import { defaultEffort, effortLabel, type ChatEffort } from "../../lib/chatContext";
+import { effortLabel, type ChatEffort } from "../../lib/chatContext";
+import {
+  EFFORT_HINT,
+  MAX_EFFORT_TAG,
+  NO_EFFORT,
+  PROVIDER_NAMES,
+  effortOptions,
+  type EffortPart,
+  type ModelGroup,
+  type ModelRow,
+} from "../../../electron/services/chats/chat-model-menu";
 
-export const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
+export { EFFORT_HINT, PROVIDER_NAMES };
+export type { EffortPart, ModelGroup, ModelRow };
 export const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
-
-/** One model in the menu; `value` null is the provider's own default. */
-export interface ModelRow {
-  value: string | null;
-  label: string;
-  description?: string;
-  disabled?: boolean;
-  /** An older model, listed under "More models". */
-  more?: boolean;
-}
-
-export interface ModelGroup {
-  provider: ChatProvider;
-  rows: readonly ModelRow[];
-  /** The row ticked; undefined: none in this group. */
-  checked?: string | null;
-  /** A line under the group, for example why its models do not change. */
-  note?: string | null;
-  signIn?: string | null;
-}
-
-export interface EffortPart {
-  levels: readonly ChatEffort[];
-  /** A "Default" entry for the provider's own default, when the provider has one. */
-  offersDefault: boolean;
-  value: ChatEffort | null;
-  disabled?: boolean;
-}
-
-export const EFFORT_HINT = "Higher effort means more thorough answers, but takes longer and uses your limits faster.";
-const NO_EFFORT = "This model has no effort setting.";
 
 type FlyoutId = "effort" | "more" | ChatProvider;
 
@@ -199,14 +179,9 @@ function Flyout({ id, label, rootRef, focusInside, onClose, onPointerIn, childre
 
 function EffortItems({ effort, provider, onPick }: { effort: EffortPart | null; provider: ChatProvider; onPick: (level: ChatEffort | null) => void }) {
   if (!effort) return <Note data-cv-chat-effort-note="">{NO_EFFORT}</Note>;
-  const recommended = defaultEffort(provider);
-  const entries: Array<{ value: ChatEffort | null; label: string }> = [
-    ...(effort.offersDefault ? [{ value: null, label: "Default" }] : []),
-    ...effort.levels.map((level) => ({ value: level, label: effortLabel(level) })),
-  ];
   return (
     <>
-      {entries.map((entry) => (
+      {effortOptions(provider, effort.levels).map((entry) => (
         <button
           key={entry.value ?? "default"}
           type="button"
@@ -223,11 +198,12 @@ function EffortItems({ effort, provider, onPick }: { effort: EffortPart | null; 
         >
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <span className="truncate text-body text-ink">{entry.label}</span>
-            {entry.value === recommended && <Badge data-cv-chat-effort-tag="recommended">Recommended</Badge>}
-            {entry.value === "max" && (
+            {entry.tag === MAX_EFFORT_TAG ? (
               <Badge tone="warning" icon="alertTriangle" data-cv-chat-effort-tag="max">
-                Uses limits fastest
+                {entry.tag}
               </Badge>
+            ) : (
+              entry.tag && <Badge data-cv-chat-effort-tag="recommended">{entry.tag}</Badge>
             )}
           </span>
           <Check on={entry.value === effort.value} />

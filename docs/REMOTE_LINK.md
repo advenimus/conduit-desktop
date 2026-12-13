@@ -1,7 +1,8 @@
 # The chat link between a phone and its host
 
 Once a phone is paired (`docs/PAIRING.md`), it reaches the host's chats over the same link: it lists
-and reads them, sends messages, starts new chats, answers the questions agents ask, rewinds a chat,
+and reads them, sends messages, starts new chats, picks and changes a chat's model, effort, approval
+mode and vault reach, answers the questions agents ask, rewinds a chat,
 sees a chat's pictures and its sessions' pictures, sees its scheduled chats, pauses or resumes one and
 runs one now, and hears what changes. This page is the contract
 for the phone side. The host side lives in `electron/services/remote/` (the session, the messages,
@@ -103,7 +104,8 @@ Answers can come in a different order from the requests.
 
 ### Sent again after a drop
 
-`chat.send`, `chat.start`, `question.answer`, `chat.rewind`, `scheduled.set_paused` and `scheduled.run_now` act once per id. Sent again under the same id, in the same session or a
+`chat.send`, `chat.start`, `question.answer`, `chat.rewind`, `scheduled.set_paused`, `scheduled.run_now` and the four
+`chat.set_*` requests act once per id. Sent again under the same id, in the same session or a
 later one, they are not acted on twice: the host answers with the first answer (the host remembers
 the last 200 such ids per link while it runs). A retry after a refusal needs a new id. Reads are read
 again.
@@ -193,7 +195,8 @@ No arguments. Result:
 
 ```json
 {"hostName":"Studio Mac","needsUnlock":false,"lockedVaults":[],
- "newChat":{"providers":["claude","codex"],"approvalMode":"ask_for_changes","vaults":[{"id":"<open vault id>","name":"Work"}]}}
+ "newChat":{"providers":["claude","codex"],"approvalMode":"ask_for_changes","vaults":[{"id":"<open vault id>","name":"Work"}],
+            "provider":null,"models":{"claude":{…},"codex":{…}},"effortHint":"Higher effort means …","noEffort":"This model has no effort setting."}}
 ```
 
 `needsUnlock` and `lockedVaults` are the host's state (Host states, below).
@@ -201,6 +204,10 @@ No arguments. Result:
 `approvalMode` is the mode a new chat starts in unless the phone picks one: the mode used last on the
 host. `vaults` are the vaults open now (trusted, or unlocked by the user) that a new chat can be
 limited to.
+
+`provider`, `models`, `effortHint` and `noEffort` are what New chat's model button offers, built by the
+desktop's own menu code (Model, effort, mode and reach, below). Older hosts leave them out: the phone
+then offers no model or effort and the chat starts on the host's defaults.
 
 ### `host.summary`
 
@@ -301,135 +308,45 @@ button on that answer. Stopping is safe to send again, so it is not remembered p
 
 Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `ask_for_changes`,
 `full_auto`; default `host.info`'s), optional `reach` (`"all"`, or a list of open vault ids from
-`host.info`; default every open vault, including vaults opened later), and `text`, the first message.
-These are checked as the desktop's New chat checks them; any other argument is ignored. The chat
-runs on the model and effort the host sets for new chats on that provider (Settings, AI, New chats;
-the provider's own defaults when none are set). The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the first message was taken; when it
-could not be sent the new chat is closed and the answer says why.
+`host.info`; default every open vault, including vaults opened later), optional `model` (a row's
+`value` from `host.info` `models`; `null` is the provider's Default), optional `effort` (a level the
+model takes, or `null` for the default), optional `continueFrom` (a chat id of the account), and
+`text`, the first message. These are checked as the desktop's New chat checks them; any other argument
+is ignored. Without `model` (and `effort`) the chat runs on the model and effort the host sets for new
+chats on that provider (Settings, AI, New chats; the provider's own defaults when none are set).
+With `continueFrom` the new chat starts with a summary of that chat and with memory off if that chat
+had it off, as the desktop's Continue in does: the host builds the summary from its own saved chat,
+the phone never sends one. The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the
+first message was taken; when it could not be sent the new chat is closed and the answer says why.
 
-### `question.get`
+### `chat.settings`
 
-Arguments: `requestId`. Result: that one question, as in `needsYou`, with a fresh `offer`. The phone
-fetches it when it opens a question from a notification, and right before it asks for Face ID or Touch ID on an
-always-ask question. A question no longer waiting, or one the account cannot see, is answered
-`already_answered`.
-
-### `question.answer`
-
-Arguments:
-
-```json
-{"requestId":"…","call":"<as shown>","offer":"<offer.id>","choice":"once","note":"…","sig":"<86 characters>"}
-```
-
-- `choice` is one of the question's `choices`: `once`, `asset_in_chat` (normal questions of a chat) or
-  `deny`. `note` goes with `deny` only, as at the desktop (trimmed, at most 500 characters).
-- `sig` is the phone's approval key's signature over the offer and the choice (The signature, below),
-  at most 128 characters. It is required to allow an always-ask question (`kind` `always_ask`, any
-  choice but `deny`) and ignored otherwise. An older `verified` field is ignored.
-- Answers `{}` once the answer reached the question. The agent goes on; the phone hears `chats.changed`.
-
-See Answering a question below for what the host checks.
-
-### `chat.rewind_plan` and `chat.rewind`
-
-The phone rewinds a chat to before one of the user's own messages, as the desktop does: the chat
-goes back, the agent forgets everything after that point, and the part rewound past stays in the chat
-as a hidden part (`rewound` event). Nothing the agent did is undone, and the sessions it opened stay
-open. The message is named by the `id` of its `user_message` event; a provider that cannot rewind
-leaves it out. A chat can be rewound while it is open at the host (`live`) and no reply is in flight
-(`running` false); otherwise the answer is `failed` with the desktop's words.
-
-`chat.rewind_plan` takes `chatId` and `messageId` and answers what the desktop's confirm step shows,
-every text scrubbed of the open vaults' secret values:
+Arguments: `chatId`. What the chat's model button, approval mode and "Can reach" show now, built by the
+desktop's own message box code (Model, effort, mode and reach, below):
 
 ```json
-{"text":"<the message, which the phone puts back in its box>","messages":2,
- "staysDone":[{"id":"…","tool":"terminal_execute","target":"web-01","summary":"systemctl restart nginx","outcome":"done"}],
- "sessions":[{"id":"…","name":"web-01"}]}
+{"chatId":"…","provider":"claude","ended":false,"busy":false,
+ "button":{"provider":"Claude","model":"Sonnet","effort":"High"},
+ "groups":[{"provider":"claude","label":"Claude","rows":[{"value":"sonnet","label":"Sonnet","description":"…","disabled":false,"more":false,"checked":true}],"note":null,"signIn":"Claude Max"},
+           {"provider":"codex","label":"Codex","rows":[…],"note":"Starts a new Codex chat with a summary of this one.","signIn":null}],
+ "effort":{"value":"high","disabled":false,"options":[{"value":null,"label":"Default","tag":"Recommended"},{"value":"low","label":"Low"},…]},
+ "effortHint":"…","noEffort":"…",
+ "approvalMode":"full_auto",
+ "reach":{"kind":"chosen","rows":[{"id":"…","name":"Work","open":true,"checked":true},{"id":"…","name":"Old","open":false,"checked":true}]}}
 ```
 
-`messages` is how many of the user's messages are hidden, this one included. `staysDone` lists every
-call after that point that may have changed something (`outcome` `running` or `cut_off`: it may not
-have finished). `sessions` are the sessions opened after that point that are still open.
+Older hosts answer `unknown_request`: the phone then shows the chat's model, mode and reach from its
+events, and changes none of them.
 
-`chat.rewind` takes `chatId`, `messageId` and optional `closeSessions` (default `false`: the sessions
-stay open, as at the desktop unless the user ticks "Also close the sessions opened after this
-point"). Answers `{}` once the chat went back; the phone hears the `rewound` event.
+### `chat.set_model`, `chat.set_effort`, `chat.set_approval_mode` and `chat.set_reach`
 
-### `chat.picture`
-
-Pictures a tool returned (screenshots an agent took) come in `tool_result` events without their data
-(What events carry, below). The phone asks for one while it shows it: arguments `chatId`, `index` (the
-event's place in the chat) and `image` (the picture's place in the event's `images`, default 0).
-Result: `{"kind":"image","mediaType":"image/png","data":"<base64>"}`, or
-`{"kind":"removed","reason":"expired"}` for one dropped after 30 days or `"gone"` for one deleted or
-unreadable. The host reads it from its encrypted file on each request and keeps no copy for the
-phone. A picture over 12 MiB of base64 is answered `failed`. The phone shows it only on screen: it
-never saves or shares it, and drops it when it leaves the screen.
-
-### `chat.sessions`, `session.watch` and `session.unwatch`
-
-A chat's session cards as pictures. `chat.sessions` takes `chatId` and answers the sessions the chat
-owns now:
-
-```json
-{"sessions":[{"sessionId":"…","name":"web-01","kind":"terminal"},{"sessionId":"…","name":"desk","kind":"screen"}]}
-```
-
-`kind` is `terminal` (SSH or a local shell), `screen` (RDP or VNC) or `web`. Only sessions the chat
-owns are listed or shown: never another chat's, the user's own, an outside agent's, or one the user
-took over at the host (it is the user's from then on).
-
-While a session card is on screen the phone watches it: `session.watch` takes `chatId`, `sessionId`
-and optional `maxWidth` (320 to 2048 pixels, default 1024) and answers `{}` (`not_found` for a session
-the chat does not own). The host then takes a picture from the session at once and every 2 seconds,
-one at a time, and pushes it only when it changed:
-
-```json
-{"kind":"image","mediaType":"image/jpeg","data":"<base64>","width":1024,"height":640}
-{"kind":"text","lines":["$ systemctl status nginx","…"]}
-```
-
-A screen or page comes as a JPEG no wider than `maxWidth`; a terminal comes as the last 24 lines of
-its screen as text, scrubbed of the open vaults' secret values with inline secrets masked. A session
-with no picture yet sends nothing until it has one. When the session leaves the chat (it closed, or
-the user took it over) the host pushes `ended` once and stops. `session.unwatch` takes `sessionId` and
-answers `{}`; the phone sends it as soon as the card leaves the screen. Up to 3 sessions are watched at
-once per session of the link; watching one again replaces its watch (and its width). Every watch ends
-with the link's session. The host keeps nothing of a picture but a digest of the last one sent. The
-phone never saves or shares a picture.
-
-### `scheduled.list`
-
-No arguments. The signed-in account's scheduled chats, oldest first:
-
-```json
-{"scheduled":[{"id":"…","name":"Nightly backup check","instructions":"Check the backups on nas-01.",
-  "provider":"claude","model":null,"approvalMode":"ask_for_changes",
-  "reach":{"kind":"chosen","vaults":[{"id":"…","name":"Work"}]},
-  "timing":{"kind":"daily","hour":9,"minute":0},"paused":false,"createdAt":<ms>,
-  "nextRunAt":<ms or null while paused>,"waiting":null,"lastRunChatId":"…"}]}
-```
-
-`name` and `instructions` are scrubbed of the open vaults' secret values. `timing` is as the desktop
-keeps it (`daily`, `weekly`, `monthly` with `hour` and `minute`, `weekday` or `day`; `hours` with
-`every` and `from`). `waiting` says what a due run waits on: `{"on":"vaults","vaults":[…]}`,
-`{"on":"any_vault"}`, `{"on":"previous_run","chatId":"…"}` or `{"on":"plan"}` (the plan does not run
-scheduled chats). A scheduled chat's runs are the chats in `chats.list` whose `scheduleId` is its `id`.
-
-### `scheduled.set_paused`
-
-Arguments `id`, `paused` (`true` to pause, `false` to resume). Answers `{"scheduled":{…}}` as listed.
-Resuming skips the run times it was paused for, as at the desktop. `not_found` for a scheduled chat
-that is not the account's.
-
-### `scheduled.run_now`
-
-Argument `id`. Starts a run at once, paused or not, as Run now does at the desktop, and answers
-`{"chatId":"…"}`, the run's chat. It is refused (`failed`, with the desktop's words) when the plan
-does not run scheduled chats (Pro and Team do), or when a vault it reaches is not open. The run then
-runs like any run: in the scheduled chat's own approval mode, waiting on the user when it needs them.
+Arguments: `chatId` and one of `model` (a row `value` of the chat's own group), `effort` (an option's
+`value`; `null` is Default), `mode` (`ask`, `ask_for_changes`, `full_auto`) or `reach` (`"all"`, or the
+ids of the vaults to reach: open ones, and chosen ones the chat already reaches while they are not
+open). Each goes through the same code as the desktop's message box: the chat must run on the host
+(`failed`, "This chat is not open.", otherwise), the provider and model must take the change, and a mode
+becomes the one used last. Answers `{}`; the chat then records the change as an event (`model`,
+`effort`, `approval_mode`, `vault_reach`), so every screen shows it.
 
 ### Done only at the host
 
@@ -442,6 +359,49 @@ the host, and an agent's suggestion to make one is always asked there.
 Taking over or handing back a session, typing into one, switching back to a hidden part, deleting or
 archiving a chat are not requests of this version; each is answered `unknown_request`. A remote never
 takes over a session by hand.
+
+## Model, effort, mode and reach
+
+The phone offers the same choices as the desktop's message box (`src/components/chat/ModelMenu.tsx`),
+under the same rules, and keeps no list of its own: the host sends every model, effort and vault, with
+their names, built by the shared menu code (`electron/services/chats/chat-model-menu.ts`,
+`electron/services/remote/remote-chat-settings.ts`). Vectors:
+`electron/services/remote/__vectors__/remote-chat-settings.json` has `host.info` `newChat` for given
+New chats settings and `chat.settings` for given chat events.
+
+The model button reads "<provider> · <model>", then " · <effort>" when `button.effort` (new chat: when
+an effort is picked and is not `defaultEffort`). Its menu is the chat's own provider's rows (those with
+`more` go under More models), then Effort, then each other provider as its own submenu.
+
+New chat, from `host.info` `newChat`:
+
+- The provider starts as `provider`, else the phone's own pick. Its `models[provider]` gives the
+  starting `model` and `effort`; switching provider takes that provider's.
+- Rows are the provider's Default (`value` null) and its models; one is ticked.
+- Effort lists `effortOptions` whose `value` is null or in the picked row's `efforts`; with no
+  `efforts` it shows `noEffort` instead. The ticked option is the picked effort, else `defaultEffort`.
+  `tag` is shown beside an option (`Uses limits fastest` as a warning).
+- Picking a model sets the effort to the row's `effort` when it has one, else keeps the effort when
+  the model takes it, else Default.
+- A row of the other provider switches New chat to that provider and model.
+- `chat.start` then carries `model` and `effort` as picked.
+
+An open chat, from `chat.settings`:
+
+- A row of the chat's own group that is not `disabled` and not ticked: `chat.set_model`. A row whose
+  `value` is null changes nothing.
+- An effort option, when `effort.disabled` is false: `chat.set_effort`. With `effort` null the menu
+  shows `noEffort`.
+- A row of another group that is not `disabled`: New chat on that provider and model with
+  `continueFrom` set to this chat; the group's `note` says what it does.
+- `note` is shown under its group, and `signIn` as "Signed in with <signIn>".
+- Approval mode and reach change only while `ended` is false. Approval mode is hidden when null.
+- Reach: "All open vaults" (includes vaults opened later) or the ticked `rows`; a row not `open` is
+  tagged "Not open". Unticking All ticks every open vault; the last ticked vault stays ticked ("A chat
+  needs at least one vault."). `chat.set_reach` sends `"all"` or the ticked ids.
+- The phone asks `chat.settings` again when the chat's events change what it shows (`model`,
+  `effort`, `approval_mode`, `vault_reach`, `sign_in`, `user_message`, `turn_ended`, `ended`,
+  `paused`), on `host.changed`, and when a session opens.
 
 ## Host states
 

@@ -20,6 +20,7 @@ const { createChatSearch } = await import('../../services/chats/chat-search.js')
 const { savedEventTap } = await import('../../services/chats/saved-event-tap.js');
 const { RemoteChatNotFound, RemoteNeedsUnlock } = await import('../../services/remote/remote-chats.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
+const { newChatModels } = await import('../../services/remote/remote-chat-settings.js');
 const { callTagOf } = await import('../../services/remote/remote-approvals.js');
 
 const CALL_KEY = Buffer.alloc(32, 3);
@@ -286,12 +287,84 @@ describe('the chats a paired phone reaches', () => {
 
   it('says which vaults a new chat can be limited to and the mode it starts in', async () => {
     const s = setup();
-    expect(await s.remote.info()).toEqual({
+    expect(await s.remote.info()).toMatchObject({
       hostName: 'Desk',
       needsUnlock: false,
       lockedVaults: [],
       newChat: { providers: ['claude', 'codex'], approvalMode: 'full_auto', vaults: [{ id: 'lin-work', name: 'Work' }, { id: 'tv-clinic', name: 'Clinic' }] },
     });
+  });
+
+  it('offers New chat the models and efforts the desktop offers, starting on those set for new chats', async () => {
+    const s = setup();
+    s.defaults.value = readChatDefaults({ provider: 'codex', models: { claude: 'opus', codex: null }, efforts: { claude: { opus: 'high' } } });
+    const { newChat } = await s.remote.info();
+    expect(newChat).toEqual({ ...newChat, ...newChatModels(s.defaults.value) });
+    expect(newChat.provider).toBe('codex');
+    expect(newChat.models.claude).toMatchObject({ model: 'opus', effort: 'high' });
+    expect(newChat.models.claude.rows.map((r) => r.value)).toEqual([null, 'opus', 'sonnet', 'haiku']);
+  });
+
+  it('starts a chat on the model and effort the phone picked, the provider’s Default included, over those set for new chats', async () => {
+    const s = setup();
+    s.defaults.value = readChatDefaults({ models: { claude: 'opus', codex: null }, efforts: { claude: { opus: 'high' } } });
+    await s.remote.start({ provider: 'claude', model: 'sonnet', effort: 'max' }, 'go');
+    expect(s.host.start).toHaveBeenLastCalledWith('claude', { approvalMode: 'full_auto', model: 'sonnet', effort: 'max' });
+    await s.remote.start({ provider: 'claude', model: null, effort: null }, 'go');
+    expect(s.host.start).toHaveBeenLastCalledWith('claude', { approvalMode: 'full_auto' });
+    await expect(s.remote.start({ provider: 'codex', model: 'gpt-6-luna', effort: 'loud' }, 'go')).rejects.toThrow('That effort is not offered.');
+  });
+
+  it('continues a chat of the account in a new one with its summary and its memory choice, as Continue in does', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [{ type: 'memory_off' }, said('Check the backups'), { type: 'text_delta', text: 'All fine.' }, replied]);
+    await s.remote.start({ provider: 'claude', continueFrom: MINE }, 'go on');
+    expect(s.host.start).toHaveBeenLastCalledWith('claude', {
+      approvalMode: 'full_auto',
+      memoryOff: true,
+      context: { kind: 'carry_over', from: 'codex', summary: 'User: Check the backups\nCodex: All fine.' },
+    });
+    expect(s.host.send).toHaveBeenLastCalledWith('new-chat', 'go on');
+  });
+
+  it('does not continue a chat of another account, and starts nothing', async () => {
+    const s = setup();
+    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
+    await expect(s.remote.start({ provider: 'claude', continueFrom: THEIRS }, 'go')).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(s.host.start).not.toHaveBeenCalled();
+  });
+
+  it("shows a chat's model, effort, mode and reach as the desktop's message box does, and none for another account's chat", async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [{ type: 'approval_mode', mode: 'ask' }, said('hi'), { type: 'conversation', id: 't', model: 'gpt-6-luna' }, { type: 'effort', current: 'high' }]);
+    await savedChat(s.saved, MINE, [said('hi'), { type: 'conversation', id: 't', model: 'gpt-6-luna' }, replied]);
+    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
+    const running = await s.remote.settings(RUNNING);
+    expect(running).toMatchObject({ chatId: RUNNING, provider: 'codex', ended: false, busy: true, approvalMode: 'ask', button: { provider: 'Codex', model: 'gpt-6-luna', effort: 'High' } });
+    expect(running.groups[1].note).toBe('Wait for the reply to finish to switch to Claude.');
+    expect(running.reach.rows.map((r) => r.id)).toEqual(['lin-work', 'tv-clinic']);
+    expect(await s.remote.settings(MINE)).toMatchObject({ ended: true, busy: false, effort: { disabled: true } });
+    await expect(s.remote.settings(THEIRS)).rejects.toBeInstanceOf(RemoteChatNotFound);
+  });
+
+  it("changes a chat's model, effort, mode and reach through the desktop's own checks, and nothing of another account's chat", async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [said('hi')]);
+    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
+    await s.remote.change(RUNNING, { kind: 'model', model: 'opus' });
+    expect(s.host.setModel).toHaveBeenCalledWith(RUNNING, 'opus');
+    await s.remote.change(RUNNING, { kind: 'effort', effort: null });
+    expect(s.host.setEffort).toHaveBeenCalledWith(RUNNING, null);
+    await s.remote.change(RUNNING, { kind: 'approval_mode', mode: 'ask' });
+    expect(s.host.setApprovalMode).toHaveBeenCalledWith(RUNNING, 'ask');
+    expect(s.lastMode.value).toBe('ask');
+    await s.remote.change(RUNNING, { kind: 'reach', reach: ['tv-clinic'] });
+    expect(s.host.setReach).toHaveBeenCalledWith(RUNNING, { kind: 'chosen', vaults: [{ id: 'tv-clinic', name: 'Clinic' }] });
+    await expect(s.remote.change(RUNNING, { kind: 'approval_mode', mode: 'yolo' })).rejects.toThrow('That is not an approval mode.');
+    await expect(s.remote.change(RUNNING, { kind: 'effort', effort: 'loud' })).rejects.toThrow('That effort is not offered.');
+    await expect(s.remote.change(RUNNING, { kind: 'reach', reach: ['locked-vault'] })).rejects.toThrow('That vault is not open.');
+    await expect(s.remote.change(THEIRS, { kind: 'model', model: 'opus' })).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(s.host.setModel).toHaveBeenCalledTimes(1);
   });
 
   it('watches a chat: the events saved so far, then each one saved after, with its index and each picture named without its data', async () => {

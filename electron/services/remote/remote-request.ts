@@ -41,7 +41,18 @@ export interface RemoteChatStart {
   readonly provider: unknown;
   readonly approvalMode?: unknown;
   readonly reach?: unknown;
+  readonly model?: unknown;
+  readonly effort?: unknown;
+  /** A chat of the account the new chat carries a summary of, as the desktop's Continue in does. */
+  readonly continueFrom?: string;
 }
+
+/** A change to an open chat's model, effort, approval mode or vault reach, passed on as the desktop's message box makes it. */
+export type ChatSettingChange =
+  | { readonly kind: 'model'; readonly model: unknown }
+  | { readonly kind: 'effort'; readonly effort: unknown }
+  | { readonly kind: 'approval_mode'; readonly mode: unknown }
+  | { readonly kind: 'reach'; readonly reach: unknown };
 
 export type RemoteRequest =
   | { readonly id: string; readonly t: 'host.info' }
@@ -56,7 +67,13 @@ export type RemoteRequest =
   | { readonly id: string; readonly t: 'question.answer'; readonly reply: RemoteAnswer }
   | RewindAndPictureRequest
   | ScheduledRequest
-  | HostStateRequest;
+  | HostStateRequest
+  | ChatSettingsRequest;
+
+/** An open chat's model, effort, approval mode and vault reach: read, and changed one at a time. */
+export type ChatSettingsRequest =
+  | { readonly id: string; readonly t: 'chat.settings'; readonly chatId: string }
+  | { readonly id: string; readonly t: 'chat.set_model' | 'chat.set_effort' | 'chat.set_approval_mode' | 'chat.set_reach'; readonly chatId: string; readonly change: ChatSettingChange };
 
 /** Rewinding a chat, and the pictures of a chat: its saved screenshots and its sessions while shown. */
 export type RewindAndPictureRequest =
@@ -137,13 +154,35 @@ function replyOf(args: Args): RemoteAnswer {
   return { requestId, call, offer, answer, sig: sigOf(args) };
 }
 
+function continueFromOf(args: Args): string | undefined {
+  if (args.continueFrom === undefined) return undefined;
+  return chatIdOf({ chatId: args.continueFrom });
+}
+
 function startOf(args: Args): RemoteChatStart {
+  const continueFrom = continueFromOf(args);
   return {
     provider: args.provider,
     ...(args.approvalMode === undefined ? {} : { approvalMode: args.approvalMode }),
     ...(args.reach === undefined ? {} : { reach: args.reach }),
+    ...(args.model === undefined ? {} : { model: args.model }),
+    ...(args.effort === undefined ? {} : { effort: args.effort }),
+    ...(continueFrom === undefined ? {} : { continueFrom }),
   };
 }
+
+function named(args: Args, name: string, missing: string): unknown {
+  if (args[name] === undefined) throw new BadRequest(missing);
+  return args[name];
+}
+
+const SETTINGS_READERS: Record<ChatSettingsRequest['t'], (id: string, args: Args) => RemoteRequest> = {
+  'chat.settings': (id, a) => ({ id, t: 'chat.settings', chatId: chatIdOf(a) }),
+  'chat.set_model': (id, a) => ({ id, t: 'chat.set_model', chatId: chatIdOf(a), change: { kind: 'model', model: named(a, 'model', 'No model was named.') } }),
+  'chat.set_effort': (id, a) => ({ id, t: 'chat.set_effort', chatId: chatIdOf(a), change: { kind: 'effort', effort: named(a, 'effort', 'Name an effort, or null for the default.') } }),
+  'chat.set_approval_mode': (id, a) => ({ id, t: 'chat.set_approval_mode', chatId: chatIdOf(a), change: { kind: 'approval_mode', mode: named(a, 'mode', 'That is not an approval mode.') } }),
+  'chat.set_reach': (id, a) => ({ id, t: 'chat.set_reach', chatId: chatIdOf(a), change: { kind: 'reach', reach: named(a, 'reach', 'Say which vaults the chat can reach.') } }),
+};
 
 // Rewind and pictures.
 const ITEM_ID_MAX = 100;
@@ -212,6 +251,7 @@ const AT_THE_HOST: Readonly<Record<string, string>> = {
 
 const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteRequest> = {
   ...REWIND_AND_PICTURE_READERS,
+  ...SETTINGS_READERS,
   ...SCHEDULED_READERS,
   'host.info': (id) => ({ id, t: 'host.info' }),
   'chats.list': (id) => ({ id, t: 'chats.list' }),

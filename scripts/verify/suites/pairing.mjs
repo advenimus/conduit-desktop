@@ -23,6 +23,7 @@ import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatW
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
 import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
 import { rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
+import { pickModelEffortModeAndReach } from '../lib/pairing-picker-scenarios.mjs';
 import { hostPushesThroughTheServer, lookupBesideTheApp } from '../lib/pairing-push-scenarios.mjs';
 import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
 
@@ -251,6 +252,12 @@ export default {
       title: 'The remote starts a chat with an approval mode and vault reach, checked as New chat checks them',
       needsBackend: true,
       run: startAChatWithModeAndReach,
+    },
+    {
+      id: 'pick-model-effort-mode-and-reach',
+      title: "The remote picks a new chat's model and effort, and changes a chat's effort, mode and reach, with the desktop's own choices and checks",
+      needsBackend: true,
+      run: pickModelEffortModeAndReach,
     },
     {
       id: 'no-hand-takeover',

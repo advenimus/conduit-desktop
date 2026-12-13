@@ -15,16 +15,60 @@ describe('requests from a paired phone', () => {
     expect(parseRemoteRequest(req('chat.send', { chatId: 'c1', text: 'hi' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.send', chatId: 'c1', text: 'hi' } });
   });
 
-  it('takes only the provider, approval mode and vault reach of a new chat, and its first message', () => {
+  it('takes the provider, approval mode, vault reach, model, effort and chat to continue of a new chat, and its first message, and nothing else', () => {
     const parsed = parseRemoteRequest(
-      req('chat.start', { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], text: 'go', model: 'x', context: { kind: 'entry' }, memoryOff: true }),
+      req('chat.start', {
+        provider: 'claude',
+        approvalMode: 'full_auto',
+        reach: ['v1'],
+        model: 'opus',
+        effort: null,
+        continueFrom: 'c0',
+        text: 'go',
+        context: { kind: 'carry_over', from: 'codex', summary: 'made up' },
+        memoryOff: true,
+      }),
     );
-    expect(parsed).toEqual({
+    expect(parsed).toStrictEqual({
       ok: true,
-      request: { id: 'r-1', t: 'chat.start', start: { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'] }, text: 'go' },
+      request: { id: 'r-1', t: 'chat.start', start: { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], model: 'opus', effort: null, continueFrom: 'c0' }, text: 'go' },
     });
     const plain = parseRemoteRequest(req('chat.start', { provider: 'codex', text: 'go' }));
     expect(plain).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.start', start: { provider: 'codex' }, text: 'go' } });
+  });
+
+  it('refuses a new chat that continues something other than a chat id', () => {
+    for (const continueFrom of ['', 7, null, 'x'.repeat(101)]) {
+      expect(parseRemoteRequest(req('chat.start', { provider: 'claude', text: 'go', continueFrom }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    }
+  });
+
+  it("reads a chat's settings and each change to one, passing the value on for the desktop's own checks", () => {
+    expect(parseRemoteRequest(req('chat.settings', { chatId: 'c1' }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.settings', chatId: 'c1' } });
+    expect(parseRemoteRequest(req('chat.set_model', { chatId: 'c1', model: 'opus' }))).toStrictEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'chat.set_model', chatId: 'c1', change: { kind: 'model', model: 'opus' } },
+    });
+    expect(parseRemoteRequest(req('chat.set_effort', { chatId: 'c1', effort: null }))).toStrictEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'chat.set_effort', chatId: 'c1', change: { kind: 'effort', effort: null } },
+    });
+    expect(parseRemoteRequest(req('chat.set_approval_mode', { chatId: 'c1', mode: 'ask' }))).toStrictEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'chat.set_approval_mode', chatId: 'c1', change: { kind: 'approval_mode', mode: 'ask' } },
+    });
+    expect(parseRemoteRequest(req('chat.set_reach', { chatId: 'c1', reach: ['v1'] }))).toStrictEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'chat.set_reach', chatId: 'c1', change: { kind: 'reach', reach: ['v1'] } },
+    });
+  });
+
+  it('refuses a change that does not name its chat or its value', () => {
+    expect(parseRemoteRequest(req('chat.settings', {}))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No chat was named.' } });
+    expect(parseRemoteRequest(req('chat.set_model', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No model was named.' } });
+    expect(parseRemoteRequest(req('chat.set_effort', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(parseRemoteRequest(req('chat.set_approval_mode', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(parseRemoteRequest(req('chat.set_reach', { model: 'x' }))).toMatchObject({ ok: false, error: { code: 'bad_request', message: 'No chat was named.' } });
   });
 
   it('refuses any request the link does not carry, naming it so the phone can tell', () => {

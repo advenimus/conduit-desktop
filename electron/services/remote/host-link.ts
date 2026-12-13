@@ -27,7 +27,18 @@ export const REMOTE_MESSAGE_MAX_BYTES = 1024 * 1024;
 export const WATCH_MAX = 4;
 /** How many acted-on request ids are remembered, so a request sent again after a drop is answered, not repeated. */
 const REMEMBERED_MAX = 200;
-const ACTS_ONCE: ReadonlySet<string> = new Set(['chat.send', 'chat.start', 'question.answer', 'chat.rewind', 'scheduled.set_paused', 'scheduled.run_now']);
+const ACTS_ONCE: ReadonlySet<string> = new Set([
+  'chat.send',
+  'chat.start',
+  'question.answer',
+  'chat.rewind',
+  'scheduled.set_paused',
+  'scheduled.run_now',
+  'chat.set_model',
+  'chat.set_effort',
+  'chat.set_approval_mode',
+  'chat.set_reach',
+]);
 const LOGGED_NAME_RE = /^[a-z._]{1,64}$/;
 const SOMETHING_WENT_WRONG = 'Something went wrong on this computer.';
 const OFFER_ID_BYTES = 16;
@@ -287,6 +298,14 @@ export class HostLink {
       case 'scheduled.set_paused':
       case 'scheduled.run_now':
         return this.scheduledChat(request);
+      case 'chat.settings':
+        return { reply: ok(request.id, await chats.settings(request.chatId)), chatId: request.chatId };
+      case 'chat.set_model':
+      case 'chat.set_effort':
+      case 'chat.set_approval_mode':
+      case 'chat.set_reach':
+        await chats.change(request.chatId, request.change);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
     }
   }
 

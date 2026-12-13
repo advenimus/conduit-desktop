@@ -2,16 +2,12 @@
 
 import type { VaultReach } from "./chatEvents";
 import type { OpenVaultView } from "../stores/open-vault-list";
+import { reachRows as sharedReachRows, type ReachRow } from "../../electron/services/chats/vault-reach";
+
+export type { ReachRow };
 
 export const ALL_OPEN_VAULTS_LABEL = "All open vaults";
 export const LATER_VAULTS_NOTE = "Includes vaults you open later";
-
-export interface ReachRow {
-  readonly id: string;
-  readonly name: string;
-  readonly open: boolean;
-  readonly checked: boolean;
-}
 
 const FALLBACK_NAME = "Vault";
 
@@ -21,10 +17,7 @@ function openName(v: OpenVaultView): string {
 
 /** Every open vault, then the chosen vaults that are not open now. */
 export function reachRows(reach: VaultReach, openVaults: readonly OpenVaultView[]): ReachRow[] {
-  const chosen = (id: string) => reach.kind === "all" || reach.vaults.some((v) => v.id === id);
-  const open = openVaults.map((v) => ({ id: v.id, name: openName(v), open: true, checked: chosen(v.id) }));
-  const closed = reach.kind === "chosen" ? reach.vaults.filter((v) => !openVaults.some((o) => o.id === v.id)) : [];
-  return [...open, ...closed.map((v) => ({ id: v.id, name: v.name, open: false, checked: true }))];
+  return sharedReachRows(reach, openVaults.map((v) => ({ id: v.id, name: openName(v) })));
 }
 
 /** The chips of the chat header: one for all open vaults, else one per chosen vault. */

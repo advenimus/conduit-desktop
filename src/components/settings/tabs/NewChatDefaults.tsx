@@ -32,7 +32,7 @@ function ProviderDefault({ provider, defaults, onChange }: { provider: ChatProvi
       menu={(close) => (
         <ModelMenu
           groups={[{ provider, rows: startingRows(provider), checked: model }]}
-          effort={levels.length === 0 ? null : { levels, offersDefault: defaultEffort(provider) === null, value: effort ?? defaultEffort(provider) }}
+          effort={levels.length === 0 ? null : { levels, value: effort ?? defaultEffort(provider) }}
           onPickModel={(_p, next) => {
             close();
             onChange(withDefaultModel(defaults, provider, next));

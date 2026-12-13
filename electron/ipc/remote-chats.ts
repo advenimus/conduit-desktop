@@ -9,7 +9,11 @@
  * file when asked for, and a session's picture is taken from a session the chat owns, never kept.
  */
 
-import type { ChatEvent } from '../services/chats/chat-events.js';
+import { applyChatEvent, applyChatEvents, newTranscript, type ChatEvent, type ChatTranscript } from '../services/chats/chat-events.js';
+import { carryOverSummary } from '../services/chats/chat-context.js';
+import { NO_CHAT_DEFAULTS } from '../services/chats/chat-defaults.js';
+import { chatSettings, newChatModels } from '../services/remote/remote-chat-settings.js';
+import type { ChatSettingChange, RemoteChatStart } from '../services/remote/remote-request.js';
 import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { keptImage } from '../services/chats/chat-images.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
@@ -31,7 +35,22 @@ import {
   type RemoteSessionRow,
 } from '../services/remote/remote-chats.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
-import { chatRewindPlan, continueChat, listChats, rewindChat, sendToChat, startChat, stopChat, withChatDefaults, type ChatIpcDeps, type ChatListItem } from './chats.js';
+import {
+  chatRewindPlan,
+  continueChat,
+  listChats,
+  rewindChat,
+  sendToChat,
+  setChatApprovalMode,
+  setChatEffort,
+  setChatModel,
+  setChatReach,
+  startChat,
+  stopChat,
+  withChatDefaults,
+  type ChatIpcDeps,
+  type ChatListItem,
+} from './chats.js';
 
 export interface RemoteChatsDeps {
   /** The desktop's own chat actions and saved chats. */
@@ -120,6 +139,26 @@ function activityOf(item: ChatListItem, questions: number): RemoteChatActivity {
   return item.paused ? 'paused' : 'idle';
 }
 
+/** A saved chat folded as the desktop folds one it opens: ended unless it runs here. */
+function foldedChat(provider: ChatTranscript['provider'], events: readonly ChatEvent[], live: boolean): ChatTranscript {
+  const folded = applyChatEvents(newTranscript(provider), events);
+  return live ? folded : applyChatEvent(folded, { type: 'ended' });
+}
+
+/** The desktop's own change for each setting, given the arguments its message box sends. */
+async function applyChange(chat: ChatIpcDeps, chatId: string, change: ChatSettingChange): Promise<void> {
+  switch (change.kind) {
+    case 'model':
+      return setChatModel(chat, { chatId, model: change.model });
+    case 'effort':
+      return setChatEffort(chat, { chatId, effort: change.effort });
+    case 'approval_mode':
+      return setChatApprovalMode(chat, { chatId, mode: change.mode });
+    case 'reach':
+      return setChatReach(chat, { chatId, reach: change.reach });
+  }
+}
+
 export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
   const { chat } = deps;
 
@@ -151,6 +190,19 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     return saved;
   }
 
+  /** The start as New chat gets it; one that continues a chat of the account carries its summary and its memory choice, as Continue in does. */
+  async function carriedOver({ continueFrom, ...start }: RemoteChatStart): Promise<Record<string, unknown>> {
+    if (continueFrom === undefined) return { ...start };
+    const saved = await visible(continueFrom);
+    const from = foldedChat(saved.header.provider, saved.events, true);
+    const summary = carryOverSummary(from);
+    return {
+      ...start,
+      ...(summary === '' ? {} : { context: { kind: 'carry_over', from: from.provider, summary } }),
+      ...(from.memoryOff ? { memoryOff: true } : {}),
+    };
+  }
+
   return {
     async info() {
       const { needsUnlock, lockedVaults } = deps.hostState();
@@ -158,7 +210,12 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
         hostName: deps.hostName(),
         needsUnlock,
         lockedVaults,
-        newChat: { providers: ['claude', 'codex'], approvalMode: savedChatMode(chat.lastApprovalMode()), vaults: deps.openVaults().map(({ id, name }) => ({ id, name })) },
+        newChat: {
+          ...newChatModels(chat.chatDefaults?.() ?? NO_CHAT_DEFAULTS),
+          providers: ['claude', 'codex'],
+          approvalMode: savedChatMode(chat.lastApprovalMode()),
+          vaults: deps.openVaults().map(({ id, name }) => ({ id, name })),
+        },
       };
     },
 
@@ -224,7 +281,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async start(start, text) {
       if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
-      const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
+      const { chatId } = startChat(chat, withChatDefaults(chat, await carriedOver(start)));
       try {
         await sendToChat(chat, { chatId, text });
       } catch (err) {
@@ -232,6 +289,17 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
         throw err;
       }
       return { chatId };
+    },
+
+    async settings(chatId) {
+      const saved = await visible(chatId);
+      const t = foldedChat(saved.header.provider, saved.events, chat.host.isOpen(chatId));
+      return chatSettings(chatId, t, chat.host.isRunning(chatId), deps.openVaults());
+    },
+
+    async change(chatId, change) {
+      await visible(chatId);
+      await applyChange(chat, chatId, change);
     },
 
     async question(requestId) {
