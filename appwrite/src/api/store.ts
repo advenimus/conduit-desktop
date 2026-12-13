@@ -2,7 +2,7 @@ import { AppwriteException, Query, type TablesDB } from 'node-appwrite';
 import { DATABASE_ID, GUARDS_TABLE } from '../schema/tables.ts';
 import type { TableSpec } from '../schema/types.ts';
 import { decode, encode, hashId, singleKey } from './codec.ts';
-import { ConflictError, tooManyRows } from './errors.ts';
+import { ConflictError } from './errors.ts';
 import { type Filter, type Order, type Row, matches, sortRows } from './filters.ts';
 
 export interface Write {
@@ -18,8 +18,6 @@ export interface Write {
 export interface ListOptions {
   order?: readonly Order[];
   limit?: number;
-  /** Fail with 54000 once more than this many rows match, before loading the rest. */
-  max?: number;
 }
 
 /** Committed state. All writes go through commit() so they land in one transaction. */
@@ -92,7 +90,6 @@ export class AppwriteStore implements Store {
       const queries = [...base, Query.limit(PAGE), Query.orderAsc('$id'), ...(cursor ? [Query.cursorAfter(cursor)] : [])];
       const page = await this.db.listRows({ databaseId: DATABASE_ID, tableId: spec.name, queries, total: false });
       for (const r of page.rows) out.push(decode(spec, r as unknown as Record<string, unknown>));
-      if (opts.max !== undefined && out.length > opts.max) throw tooManyRows(opts.max);
       if (page.rows.length < PAGE) break;
       cursor = page.rows[page.rows.length - 1]!.$id;
     }
@@ -168,7 +165,6 @@ export class MemoryStore implements Store {
 
   async list(spec: TableSpec, filters: readonly Filter[], opts: ListOptions = {}): Promise<Row[]> {
     const found = [...this.table(spec.name).values()].filter((r) => matches(spec, r, filters));
-    if (opts.max !== undefined && found.length > opts.max) throw tooManyRows(opts.max);
     const rows = found.map((r) => structuredClone(r));
     const sorted = sortRows(spec, rows, opts.order ?? []);
     return opts.limit === undefined ? sorted : sorted.slice(0, opts.limit);

@@ -90,9 +90,8 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 - Rows come back with the original column names and types: UUIDs lowercase, timestamps ISO 8601
   UTC (`2026-10-14T12:00:00.000Z`), JSON columns as JSON values.
 - A signed-in caller's read, update or delete only ever looks at rows it could be shown: its own
-  rows, rows of its teams, or rows of team vaults it has a member row in. One request loads at most
-  50,000 such rows (after the request's own filters); past that it fails with `54000`, and the
-  request needs narrower filters. Tables a user cannot read answer an empty list.
+  rows, rows of its teams, or rows of team vaults it has a member row in. Tables a user cannot read
+  answer an empty list.
 - The caller's email (invitations, audit rows, locks, feedback) is the account address only once
   it is verified; an unverified account has none, so it sees no invitations sent to its address.
 - Writes that state who acted take the caller instead of the request: `vault_audit_log.actor_email`,

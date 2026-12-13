@@ -84,10 +84,9 @@ function rolesAtOrBelow(ceiling: VaultRole): VaultRole[] {
 
 // ---------- Members Tab ----------
 
-function SafetyNumberLine({ status, name, onTrust }: { status: IdentityKeyStatus | undefined; name: string; onTrust?: () => void }) {
+function SafetyNumberLine({ status, onTrust }: { status: IdentityKeyStatus | undefined; onTrust?: () => void }) {
   if (!status) return null;
   if (status.state === "none") return <p className="text-badge text-ink-faint">No team access yet</p>;
-  if (status.state === "several") return <p className="text-badge text-warning">{keyBlocker(status, name)}</p>;
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-badge text-ink-faint">
       <span>Safety number</span>
@@ -293,7 +292,6 @@ function MembersTab({
                     )}
                     <SafetyNumberLine
                       status={statuses.get(member.user_id)}
-                      name={member.user_display_name ?? member.user_email ?? "This member"}
                       onTrust={isTeamAdmin && !isSelf ? () => askTrust(member.user_id, member.user_display_name ?? member.user_email ?? "This member") : undefined}
                     />
                   </div>
@@ -355,7 +353,7 @@ function MembersTab({
                   <CrownIcon size={16} className="shrink-0 text-warning" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-body text-ink">{admin.name}</p>
-                    <SafetyNumberLine status={status} name={admin.name} onTrust={() => askTrust(admin.user_id, admin.name)} />
+                    <SafetyNumberLine status={status} onTrust={() => askTrust(admin.user_id, admin.name)} />
                   </div>
                   <Button
                     size="sm"
@@ -415,7 +413,7 @@ function MembersTab({
               </div>
               {selectedUserId && (
                 <div className="text-badge text-ink-faint" data-testid="add-member-key">
-                  <SafetyNumberLine status={selectedStatus} name={selectedName} onTrust={() => askTrust(selectedUserId, selectedName)} />
+                  <SafetyNumberLine status={selectedStatus} onTrust={() => askTrust(selectedUserId, selectedName)} />
                   {selectedBlocker === null && selectedStatus?.fingerprint && (
                     <p>Ask {selectedName} to read their safety number from Settings &gt; Team. Add them only if it matches.</p>
                   )}

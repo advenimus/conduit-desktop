@@ -1,6 +1,5 @@
 import type { TableSpec } from '../schema/types.ts';
 import { hashId, rowIdFor } from './codec.ts';
-import { tooManyRows } from './errors.ts';
 import { type Filter, type Row, matches, sortRows } from './filters.ts';
 import type { ListOptions, Store, Write } from './store.ts';
 
@@ -52,8 +51,8 @@ export class UnitOfWork {
     return hit.then((v) => structuredClone(v));
   }
 
-  private committedList(spec: TableSpec, filters: readonly Filter[], max?: number): Promise<Row[]> {
-    return this.cached(spec.name, `l:${JSON.stringify(filters)}`, () => this.store.list(spec, filters, max === undefined ? {} : { max }));
+  private committedList(spec: TableSpec, filters: readonly Filter[]): Promise<Row[]> {
+    return this.cached(spec.name, `l:${JSON.stringify(filters)}`, () => this.store.list(spec, filters));
   }
 
   afterCommit(fn: () => Promise<void>): void {
@@ -68,8 +67,7 @@ export class UnitOfWork {
 
   async list(spec: TableSpec, filters: readonly Filter[], opts: ListOptions = {}): Promise<Row[]> {
     const overlay = this.pending.get(spec.name);
-    const committed = await this.committedList(spec, filters, opts.max);
-    if (opts.max !== undefined && committed.length > opts.max) throw tooManyRows(opts.max);
+    const committed = await this.committedList(spec, filters);
     if (!overlay || overlay.size === 0) {
       const sorted = sortRows(spec, committed, opts.order ?? []);
       return opts.limit === undefined ? sorted : sorted.slice(0, opts.limit);

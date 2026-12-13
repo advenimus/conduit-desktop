@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../../lib/electron";
 
-export type IdentityKeyState = "trusted" | "new" | "changed" | "several" | "none";
+export type IdentityKeyState = "trusted" | "new" | "changed" | "none";
 
 export interface IdentityKeyStatus {
   userId: string;
@@ -35,8 +35,6 @@ export function keyBlocker(status: IdentityKeyStatus | undefined, name: string):
   switch (status.state) {
     case "none":
       return `${name} hasn't set up team access yet.`;
-    case "several":
-      return `${name} has more than one identity key. Ask them to set up team access again.`;
     case "changed":
       return `${name}'s identity key changed. Compare the new safety number with them and trust it first.`;
     default:

@@ -35,9 +35,6 @@ export interface QueryResult {
   count: number | null;
 }
 
-/** Rows one request may load for a signed-in caller, after the scope narrowed the read. */
-export const MAX_SCANNED_ROWS = 50_000;
-
 /** Tables the apps may name in a query. The guard and file tables stay internal. */
 const CLIENT_TABLES = new Set(TABLES.map((t) => t.name).filter((n) => n !== 'cloud_files'));
 
@@ -135,16 +132,14 @@ export class Engine {
 
   /**
    * The rows a signed-in caller's request may touch: the request's filters plus the table's scope,
-   * read in the database, capped at MAX_SCANNED_ROWS. The row rules still decide each row.
+   * read in the database. The row rules still decide each row.
    */
   private async scoped(spec: TableSpec, policy: TablePolicy, filters: readonly Filter[], order: readonly Order[]): Promise<Row[]> {
     const sets = policy.scope ? await policy.scope(this.ctx) : [[]];
-    if (sets.length === 1) return this.uow.list(spec, [...filters, ...sets[0]!], { order, max: MAX_SCANNED_ROWS });
+    if (sets.length === 1) return this.uow.list(spec, [...filters, ...sets[0]!], { order });
     const found = new Map<string, Row>();
-    let budget = MAX_SCANNED_ROWS;
     for (const extra of sets) {
-      const rows = await this.uow.list(spec, [...filters, ...extra], { max: budget });
-      budget -= rows.length;
+      const rows = await this.uow.list(spec, [...filters, ...extra]);
       for (const r of rows) found.set(rowIdFor(spec, r), r);
     }
     return sortRows(spec, [...found.values()], order);

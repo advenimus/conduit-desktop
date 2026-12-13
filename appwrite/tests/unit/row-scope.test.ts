@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { rowIdFor } from '../../src/api/codec.ts';
 import { Ctx } from '../../src/api/context.ts';
-import { MAX_SCANNED_ROWS } from '../../src/api/engine.ts';
 import type { Filter, Row } from '../../src/api/filters.ts';
 import { POLICIES, policyFor } from '../../src/api/policies.ts';
 import { UnitOfWork } from '../../src/api/uow.ts';
@@ -10,7 +9,7 @@ import type { TableSpec } from '../../src/schema/types.ts';
 import { u, World } from './harness.ts';
 import { sel, upd } from './requests.ts';
 
-const PEOPLE = ['a1', 'm1', 'v1', 'x', 'former', 'outsider', 'invitee'] as const;
+const PEOPLE = ['a1', 'a2', 'm1', 'v1', 'x', 'former', 'outsider', 'invitee'] as const;
 
 /** Two teams, a vault in each, a former member left with a vault row, and rows of every table kind. */
 async function richWorld(): Promise<World> {
@@ -19,6 +18,7 @@ async function richWorld(): Promise<World> {
   await w.mkTeam('acme', 'a1');
   await w.mkTeam('other', 'x');
   await w.addMember('acme', 'a1', 'admin');
+  await w.addMember('acme', 'a2', 'admin');
   await w.addMember('acme', 'm1');
   await w.addMember('acme', 'v1');
   await w.addMember('other', 'x', 'admin');
@@ -117,18 +117,16 @@ describe('reads are narrowed in the database before the row rules run', () => {
     expect(loaded).toEqual([]);
   });
 
-  it('a read that would load more rows than the cap is refused with a clear error', async () => {
+  it("a team's long audit log still reads a page at a time, as every released app asks for it", async () => {
     const w = await richWorld();
-    const spec = tableSpec('vault_entries');
-    const table = w.store.tables.get('vault_entries')!;
-    const template = (await w.row('vault_entries', { id: u('entry:av:2') }))!;
-    for (let i = 0; i <= MAX_SCANNED_ROWS; i++) {
+    const spec = tableSpec('vault_audit_log');
+    const table = w.store.tables.get('vault_audit_log')!;
+    const template = (await w.rows('vault_audit_log', [{ column: 'team_id', op: 'eq', value: u('team:acme') }]))[0]!;
+    for (let i = 0; i < 60_000; i++) {
       const row = { ...template, id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` };
       table.set(rowIdFor(spec, row), row);
     }
-    expect(await w.err('m1', sel('vault_entries', [['vault_id', u('tv:av')]]))).toMatch(/^54000 .*narrow/);
-    expect(await w.err('m1', upd('vault_entries', { name: 'x' }, [['vault_id', u('tv:av')]]))).toMatch(/^54000/);
-    expect(await w.ok('m1', sel('vault_entries', [['id', u('entry:av:1')]]))).toHaveLength(1);
-    expect(((await w.ok('service', sel('vault_entries'))) as Row[]).length).toBeGreaterThan(MAX_SCANNED_ROWS);
+    const page = { ...sel('vault_audit_log', [['team_id', u('team:acme')]]), order: [{ column: 'created_at', ascending: false }], limit: 50, offset: 0 };
+    expect(await w.ok('a1', page)).toHaveLength(50);
   });
 });

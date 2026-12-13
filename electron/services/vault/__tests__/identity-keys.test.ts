@@ -35,12 +35,13 @@ describe('which key a vault key is wrapped to', () => {
     expect(await keys.status('me')).toEqual({ userId: 'me', state: 'trusted', fingerprint: identityFingerprint(own) });
   });
 
-  it('is refused when a person lists more than one key and none is trusted', async () => {
+  it('uses the first key listed when a person lists more than one and none is trusted, as older apps do, and pins it', async () => {
     const [k1, k2] = [generateIdentityKeyPair().publicDer, generateIdentityKeyPair().publicDer];
     const { keys, refused } = keysWith({ bob: [k1, k2] });
-    await expect(keys.keyFor('bob', 'Bob', { kind: 'member' })).rejects.toBeInstanceOf(IdentityKeyRefusedError);
-    expect(refused).toHaveBeenCalledWith(expect.stringContaining('Bob has more than one identity key'));
-    expect(await keys.status('bob')).toEqual({ userId: 'bob', state: 'several', fingerprint: null });
+    expect(await keys.status('bob')).toEqual({ userId: 'bob', state: 'new', fingerprint: identityFingerprint(k1) });
+    expect(await keys.keyFor('bob', 'Bob', { kind: 'member' })).toEqual(k1);
+    expect(refused).not.toHaveBeenCalled();
+    expect(await keys.status('bob')).toEqual({ userId: 'bob', state: 'trusted', fingerprint: identityFingerprint(k1) });
 
     await keys.trust('bob', 'Bob', identityFingerprint(k2));
     expect(await keys.keyFor('bob', 'Bob', { kind: 'member' })).toEqual(k2);

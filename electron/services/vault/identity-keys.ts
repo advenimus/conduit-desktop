@@ -9,12 +9,12 @@
 import { identityFingerprint, sameCode } from './identity-codes.js';
 import type { IdentityPinStore } from './identity-pin-store.js';
 
-export type IdentityKeyState = 'trusted' | 'new' | 'changed' | 'several' | 'none';
+export type IdentityKeyState = 'trusted' | 'new' | 'changed' | 'none';
 
 export interface IdentityKeyStatus {
   readonly userId: string;
   readonly state: IdentityKeyState;
-  /** The safety number of the key a wrap would use, or of the one new key; null when there is none or several. */
+  /** The safety number of the key a wrap would use; null when there is none. */
   readonly fingerprint: string | null;
 }
 
@@ -81,7 +81,7 @@ export function createIdentityKeys(deps: IdentityKeysDeps): IdentityKeys {
         refuse(`${who}'s identity key changed. Compare safety numbers with ${who}, then trust the new key in the vault's Members.`);
       }
       if (keys.length === 0) throw new Error(`${who} has not set up team access yet.`);
-      if (keys.length > 1) refuse(`${who} has more than one identity key, so Conduit can't tell which one is theirs. Ask ${who} to set up team access again.`);
+      // A person listing several keys gets the first, the one apps before key pinning wrap to.
       if (firstUse.kind === 'shown' && (firstUse.fingerprint === undefined || !sameCode(firstUse.fingerprint, fpOf(keys[0])))) {
         refuse(`Compare ${who}'s safety number before adding them.`);
       }
@@ -92,11 +92,11 @@ export function createIdentityKeys(deps: IdentityKeysDeps): IdentityKeys {
     async status(userId) {
       if (userId === deps.account()) return { userId, state: 'trusted', fingerprint: fpOf(await ownKey()) };
       const { keys, pinned } = await look(userId);
-      const single = keys.length === 1 ? fpOf(keys[0]) : null;
+      const first = keys.length > 0 ? fpOf(keys[0]) : null;
       if (pinned !== null && keys.includes(pinned)) return { userId, state: 'trusted', fingerprint: fpOf(pinned) };
       if (keys.length === 0) return { userId, state: 'none', fingerprint: null };
-      if (pinned !== null) return { userId, state: 'changed', fingerprint: single };
-      return { userId, state: keys.length > 1 ? 'several' : 'new', fingerprint: single };
+      if (pinned !== null) return { userId, state: 'changed', fingerprint: first };
+      return { userId, state: 'new', fingerprint: first };
     },
 
     async trust(userId, who, fingerprint) {

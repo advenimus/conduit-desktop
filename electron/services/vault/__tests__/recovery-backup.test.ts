@@ -21,17 +21,24 @@ function world(backup: RecoveryBackupRow | null, key: Buffer | null) {
 
 describe('a recovery code typed back', () => {
   it('forgives case, spaces, dashes and look-alike letters, and refuses what is no code', () => {
-    expect(canonicalRecoveryCode('abcd efgh jkmn pqrs tvwx yz01 2345')).toBe('ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345');
-    expect(canonicalRecoveryCode('ABCD-EFGH-JKMN-PQRS-TVWX-YZOI-2345')).toBe('ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345');
+    expect(canonicalRecoveryCode('ABCD EFGH JKMN PQRS TVWX YZ01 2345')).toBe('abcd-efgh-jkmn-pqrs-tvwx-yz01-2345');
+    expect(canonicalRecoveryCode('abcd-efgh-jkmn-pqrs-tvwx-yzoi-2345')).toBe('abcd-efgh-jkmn-pqrs-tvwx-yz01-2345');
     expect(canonicalRecoveryCode('ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-234')).toBeNull();
     expect(canonicalRecoveryCode('ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-234U')).toBeNull();
+  });
+
+  it('is made and shown in lowercase, so a phone keyboard that does not capitalize types it exactly as shown', () => {
+    const { privateDer } = generateIdentityKeyPair();
+    const { passphrase } = newRecoveryBackup(privateDer);
+    expect(passphrase).toMatch(/^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){6}$/);
+    expect(canonicalRecoveryCode(passphrase)).toBe(passphrase);
   });
 
   it('opens a new backup however the code is typed', () => {
     const { privateDer } = generateIdentityKeyPair();
     const { passphrase, row } = newRecoveryBackup(privateDer);
     expect(row.kdf_algorithm).toBe(RECOVERY_KDF_CODE);
-    expect(openRecoveryBackup(row, ` ${passphrase.toLowerCase().replaceAll('-', ' ')} `)).toEqual(privateDer);
+    expect(openRecoveryBackup(row, ` ${passphrase.toUpperCase().replaceAll('-', ' ')} `)).toEqual(privateDer);
     expect(() => openRecoveryBackup(row, 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345')).toThrow('Invalid recovery passphrase');
   });
 
