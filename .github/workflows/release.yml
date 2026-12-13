@@ -48,7 +48,7 @@ jobs:
           echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Check out release notes
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: docs/releases
           sparse-checkout-cone-mode: true
@@ -66,7 +66,7 @@ jobs:
           echo "Tag $TAG matches package.json version $VERSION"
 
       - name: Delete old artifacts
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const artifacts = await github.paginate(
@@ -84,7 +84,7 @@ jobs:
 
       - name: Create draft release
         id: create
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           TAG: ${{ steps.version.outputs.tag }}
         with:
@@ -191,7 +191,7 @@ jobs:
     name: Build (${{ matrix.platform }}-${{ matrix.arch }})
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # ── FreeRDP bundle cache (keyed by source hash) ──────────────────
       # GitHub Actions cache for the built FreeRDP bundle dir. Auto-saves
@@ -201,7 +201,7 @@ jobs:
       - name: Restore FreeRDP bundle (Unix)
         if: matrix.platform != 'win32'
         id: freerdp-bundle-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/bundle/${{ matrix.platform }}
           key: freerdp-bundle-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/src/**', 'freerdp-helper/CMakeLists.txt', 'freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/**') }}
@@ -209,7 +209,7 @@ jobs:
       - name: Restore FreeRDP bundle (Windows)
         if: matrix.platform == 'win32'
         id: freerdp-bundle-cache-win
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/bundle/${{ matrix.platform }}
           key: freerdp-bundle-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/src/**', 'freerdp-helper/CMakeLists.txt', 'freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/**') }}
@@ -221,7 +221,7 @@ jobs:
 
       - name: Set up MSVC (Windows)
         if: matrix.platform == 'win32'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Install build tools (Linux)
         if: matrix.platform == 'linux' && steps.freerdp-bundle-cache.outputs.cache-hit != 'true'
@@ -234,7 +234,7 @@ jobs:
       # ── Cache FreeRDP compiled deps (OpenSSL, FFmpeg, etc.) ──────────
       - name: Cache FreeRDP deps (Unix)
         if: matrix.platform != 'win32' && steps.freerdp-bundle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/deps/install
           key: freerdp-deps-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/build-freerdp.sh') }}
@@ -243,7 +243,7 @@ jobs:
 
       - name: Cache FreeRDP deps (Windows)
         if: matrix.platform == 'win32' && steps.freerdp-bundle-cache-win.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/deps/install
           key: freerdp-deps-win32-x64-${{ hashFiles('freerdp-helper/scripts/build-windows.ps1') }}
@@ -359,14 +359,14 @@ jobs:
 
       # ── Build Electron app ──────────────────────────────────────────
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
 
       # ── Cache Electron binary download ──────────────────────────────
       - name: Cache Electron binary
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/electron
@@ -378,7 +378,7 @@ jobs:
 
       # Python is needed for node-gyp (builds native modules like node-pty).
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
 
@@ -409,7 +409,7 @@ jobs:
 
       - name: Install .NET SDK (Windows)
         if: matrix.platform == 'win32'
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '8.0.x'
 
@@ -440,7 +440,7 @@ jobs:
 
       # ── Upload directly to release (no artifacts needed) ──────────────
       - name: Upload installers to release
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
         with:
@@ -506,7 +506,7 @@ jobs:
 
     steps:
       - name: Publish release
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
         with:
