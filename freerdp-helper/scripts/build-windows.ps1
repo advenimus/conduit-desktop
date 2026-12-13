@@ -7,25 +7,34 @@
 #   - Perl (Strawberry Perl) — for building OpenSSL from source
 #
 # Dependencies built:
-#   1. OpenSSL 3.5    (TLS/crypto, required by FreeRDP 3.15+)
-#   2. zlib 1.3       (compression)
-#   3. FreeRDP 3.x    (with Media Foundation for H.264)
+#   1. OpenSSL 3.4.8  (TLS/crypto)
+#   2. zlib 1.3.1     (compression)
+#   3. FreeRDP 3.34   (H.264 off: no FFmpeg or Media Foundation)
 #
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1 [-Clean]
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1 [-Clean | -PrintStamp]
 #
 param(
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$PrintStamp
 )
 
 $ErrorActionPreference = "Stop"
 
-$OPENSSL_VERSION = "3.5.10"
-$ZLIB_VERSION = "1.3.2"
+$OPENSSL_VERSION = "3.4.8"
+$ZLIB_VERSION = "1.3.1"
 $FREERDP_VERSION = "3.34.2"
 # Every source archive is checked against these before it is unpacked.
-$OPENSSL_SHA256 = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
-$ZLIB_SHA256 = "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
+$OPENSSL_SHA256 = "9de9ce2f29e584044ae07ab93fc601637be01fdc91d109c5a655ec7419e6022b"
+$ZLIB_SHA256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
 $FREERDP_SHA256 = "190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94"
+$DepsStamp = "openssl${OPENSSL_VERSION}-zlib${ZLIB_VERSION}-freerdp${FREERDP_VERSION}"
+
+# The app compares this without building.
+if ($PrintStamp) {
+    Write-Output $DepsStamp
+    exit 0
+}
+
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectDir = Split-Path -Parent $ScriptDir
 $DepsDir = Join-Path $ProjectDir "deps"
@@ -130,8 +139,21 @@ if (-not (Test-Command "cl")) {
     Write-Host "MSVC tools found in PATH."
 }
 
+# The per-library "already built" checks below look only for a file, so an
+# install from other versions (a CI cache restored by prefix) would be kept.
+# Start over unless it carries this stamp.
+$StampFile = Join-Path $Prefix ".conduit-deps-version"
+if ((Test-Path $Prefix) -and ((Get-Content $StampFile -ErrorAction SilentlyContinue) -ne $DepsStamp)) {
+    Write-Host "Dependencies in $DepsDir are not $DepsStamp; rebuilding them"
+    foreach ($dir in @($Prefix, "openssl-src", "zlib-src", "zlib-build", "freerdp-src", "freerdp-build")) {
+        $path = if ([System.IO.Path]::IsPathRooted($dir)) { $dir } else { Join-Path $DepsDir $dir }
+        if (Test-Path $path) { Remove-Item -Recurse -Force $path }
+    }
+}
+
 New-Item -ItemType Directory -Force -Path $DepsDir | Out-Null
 New-Item -ItemType Directory -Force -Path $Prefix | Out-Null
+Set-Content -Path $StampFile -Value $DepsStamp
 
 # -- 1. Build OpenSSL -----------------------------------------------------
 
@@ -316,6 +338,13 @@ New-Item -ItemType Directory -Force -Path $BundleDir | Out-Null
 
 # Copy binary
 Copy-Item $Binary $BundleDir
+
+# The dev app compares this stamp with -PrintStamp
+if (-not (Test-Path $StampFile)) {
+    Write-Error "$StampFile not found. The dependency build did not record its version."
+    exit 1
+}
+Copy-Item $StampFile (Join-Path $BundleDir ".conduit-deps-version")
 
 # Copy DLLs from install prefix bin/ (OpenSSL, FreeRDP DLLs)
 $DllDir = Join-Path $Prefix "bin"
