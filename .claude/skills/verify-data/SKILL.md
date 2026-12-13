@@ -196,8 +196,8 @@ another run is going.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Docker is not running` | Docker Desktop is off | Start it, wait for `docker info`, rerun. |
-| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give Docker Desktop at least 4 GB of memory. |
+| `Docker is not running` | OrbStack is off | Start OrbStack, wait for `docker info`, rerun. |
+| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give OrbStack at least 4 GB of memory. |
 | `appwrite deploy` fails in the appwrite phase | Build or schema error in `appwrite/` | `npm run test:server`, then `npm run appwrite:deploy` to see the error; fix the code, not the check. Deployment and execution logs are in the console (http://localhost:8085). |
 | Port 8085 busy | Another Appwrite stack | `lsof -nP -iTCP:8085 -sTCP:LISTEN`; ask the user before stopping it. |
 | Page call timeout or a macOS keychain prompt | A code path reached the real keychain | Never answer it. Let cleanup kill the device or SIGKILL only that device's pid; fix the isolation in `scripts/verify/lib/launcher.mjs`. |

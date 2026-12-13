@@ -9,7 +9,7 @@ Only the gateway is published, on `127.0.0.1:18443`.
 
 ## Prerequisites
 
-- Docker Desktop, running.
+- OrbStack, running (the scripts use its `orbstack` Docker context).
 - `openssl` (built into macOS).
 - For `check-reference.sh`: Homebrew FreeRDP 3.x (`brew install freerdp`). The script uses `sdl-freerdp` because `xfreerdp` needs XQuartz on macOS. Set `CLIENT=xfreerdp` if you have an X server.
 - For `helper-smoke.mjs`: Node, plus a built Conduit helper (`scripts/build-macos.sh`), or point `HELPER_BIN` at one.

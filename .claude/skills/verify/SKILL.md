@@ -151,7 +151,7 @@ not fail the run (unless `--strict`).
 | Need | What the harness does |
 |---|---|
 | macOS or Linux, Node 20+ | Preflight fails fast with a clear message otherwise. |
-| Docker running | Preflight runs `docker info`; if it fails, start Docker Desktop and rerun. |
+| Docker running | Preflight runs `docker info`; if it fails, start OrbStack and rerun. |
 | Local Appwrite at localhost:8085 (project `conduit-dev`) | Made once with `npm run appwrite:setup` (`docs/LOCAL_APPWRITE.md`); the harness reads `conduit-dev.env` in the stack folder and refuses any endpoint that is not localhost. If the stack is down it runs `docker compose up -d` in the stack folder and waits up to 3 minutes. |
 | Current server code | When anything under `appwrite/` changed since the last deploy (stamp file `.deployed-conduit-dev` in the stack folder), it redeploys the schema, the seed rows (tiers, `app_config`) and the `api` function. There is no SQL, no dump and no schema check. |
 | Electron, playwright-core, MCP SDK | Preflight finds them or says what to install. |
@@ -255,8 +255,8 @@ on macOS): `find /tmp/ -maxdepth 1 -name 'cv-*'` prints nothing and
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Docker is not running` at preflight | Docker Desktop is off | Start Docker Desktop, wait until `docker info` answers, rerun. |
-| appwrite phase fails, or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`. Run `npm run appwrite:stop` and rerun; the harness starts it again. Give Docker Desktop at least 4 GB of memory. |
+| `Docker is not running` at preflight | OrbStack is off | Start OrbStack, wait until `docker info` answers, rerun. |
+| appwrite phase fails, or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`. Run `npm run appwrite:stop` and rerun; the harness starts it again. Give OrbStack at least 4 GB of memory. |
 | `appwrite deploy` fails in the appwrite phase | Build or schema error in `appwrite/` | Run `npm run test:server`, then `npm run appwrite:deploy` to see the error; fix the code, not the check. The function's deployment and execution logs are in the console (http://localhost:8085). |
 | `No user_profiles row ... is the api function deployed with its users.*.create event?` | The function is not deployed or failed | `npm run appwrite:deploy`, then check the function's executions in the console. |
 | Port 8085 busy | Another Appwrite stack is running | `lsof -nP -iTCP:8085 -sTCP:LISTEN`. Ask the user before stopping another stack. Vite ports are picked automatically. |

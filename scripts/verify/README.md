@@ -72,7 +72,7 @@ full run it also covers the files the earlier suites left there.
 
 ## What a run does
 
-1. **preflight**: macOS or Linux, Node 20+, Docker running, Electron binary, playwright-core and the MCP
+1. **preflight**: macOS or Linux, Node 20+, Docker running (OrbStack; every docker call of the harness names its `orbstack` context), Electron binary, playwright-core and the MCP
    SDK resolvable. Docker is checked only when a selected scenario needs the backend.
 2. **appwrite**: `ensureLocalAppwrite()` (see below), then removes `verify-*` users older than 6 hours.
    Skipped when no selected scenario needs it: scenarios need the stack unless they declare
