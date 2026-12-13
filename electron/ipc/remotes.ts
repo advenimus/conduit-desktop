@@ -9,7 +9,7 @@ import { hostIdIn } from '../services/pairing/host-id.js';
 import { relayRevokeUrl } from '../services/pairing/relay-address.js';
 import { createRemotes } from '../services/remote/remotes.js';
 import { AppState } from '../services/state.js';
-import { computerName, pairingDir, pairingRelayBase } from './pairing-parts.js';
+import { accountRpc, computerName, pairingDir, pairingRelayBase } from './pairing-parts.js';
 import { remotesChanged, syncRemoteLinks } from './remote-links.js';
 
 const REVOKE_TIMEOUT_MS = 5_000;
@@ -26,10 +26,7 @@ export function registerRemotesHandlers(): void {
       const { data, error } = await auth.getDb().from('pairings').select(COLUMNS).eq('status', 'active');
       return { data, error: error ? { code: error.code, message: error.message } : null };
     },
-    rpc: async (fn, args) => {
-      const { data, error } = await auth.getDb().rpc(fn, args);
-      return { data, error: error ? { code: error.code, message: error.message } : null };
-    },
+    rpc: accountRpc,
     revoke: async (linkId) => {
       const jwt = await auth.getAccessToken();
       if (jwt === null) throw Object.assign(new Error('signed out'), { name: 'SignedOut' });
