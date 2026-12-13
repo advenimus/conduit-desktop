@@ -179,6 +179,9 @@ export const HOOKS: Record<string, Hooks> = {
       if (row.team_vault_id !== null && row.team_vault_id !== undefined && (await ctx.teamVault(row.team_vault_id))?.team_id !== row.team_id) {
         throw new ApiError('42501', 'an audit row names a vault of its own team');
       }
+      if (row.action === 'vault_trust_granted' && (await ctx.uow.get(tableSpec('teams'), row.team_id as string))?.agent_trust_allowed !== true) {
+        throw new ApiError('42501', 'the team does not allow agent trust');
+      }
       return { ...row, actor_email: (await ctx.callerEmail()) ?? '' };
     },
   },

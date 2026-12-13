@@ -612,7 +612,7 @@ grants in a vault, every member has their vault role everywhere.
 | `details` | json | Default `{}` |
 | `created_at` | datetime | |
 
-Readable only by team admins. Any team member may insert; a `team_vault_id` must be a vault of the row's team. Rows older than 2 years are deleted by the nightly job.
+Readable only by team admins. Any team member may insert; a `team_vault_id` must be a vault of the row's team. A `vault_trust_granted` row is refused (`42501`) unless the team's `agent_trust_allowed` is true; `vault_trust_removed` is always accepted. Rows older than 2 years are deleted by the nightly job.
 
 #### `vault_locks` (Realtime)
 | Column | Type | Notes |
