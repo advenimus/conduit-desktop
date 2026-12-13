@@ -28,6 +28,14 @@ export interface MemorySettingsDeps {
 
 const target = (raw: unknown) => ({ vaultId: textArg(raw, 'vaultId'), memoryId: textArg(raw, 'memoryId') });
 
+/** The change time the page showed, when it sent one: Keep then refuses a change made since. */
+function shownAt(raw: unknown): { at?: string } {
+  const at = fieldsOf(raw).at;
+  if (at === undefined) return {};
+  if (typeof at !== 'string' || at === '') throw new Error('at must be the time of the change the page showed.');
+  return { at };
+}
+
 function settingsView(deps: MemorySettingsDeps): MemorySettingsView {
   return { useMemory: deps.useMemory.get(), home: memoryHomeView(deps.ports(), deps.chosenHome.get() !== null) };
 }
@@ -47,7 +55,7 @@ export function registerMemorySettingsHandlers(deps: () => MemorySettingsDeps, i
   });
   ipc.handle('memory_keep', async (_e, raw) => {
     const d = deps();
-    keepMemory(d.ports(), await d.roles(), target(raw));
+    keepMemory(d.ports(), await d.roles(), { ...target(raw), ...shownAt(raw) });
   });
   ipc.handle('memory_review_undo', async (_e, raw) => {
     const d = deps();

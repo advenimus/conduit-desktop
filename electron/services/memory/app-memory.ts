@@ -25,12 +25,13 @@ function refOf(open: OpenVault<unknown>): MemoryVaultRef {
   return { id: open.id, name: vaultNameOf(open), kind: open.kind, vault, usable: isUsable({ lockReason: open.lockReason, vault }) };
 }
 
-const filePathOf = (open: OpenVault<unknown>): string => (open.vault as { getFilePath(): string }).getFilePath();
+/** The file of an open personal vault: how the settings name the memory home. */
+export const vaultFilePath = (vault: unknown): string => (vault as { getFilePath(): string }).getFilePath();
 
 function homeAmong(opened: readonly OpenVault<unknown>[], home: HomeVault | null): MemoryHome {
   if (home === null) return null;
   const personal = opened.filter((open) => open.kind === 'personal');
-  const open = personal.find((o) => o.id === home.lineageId) ?? personal.find((o) => filePathOf(o) === home.path);
+  const open = personal.find((o) => o.id === home.lineageId) ?? personal.find((o) => vaultFilePath(o.vault) === home.path);
   return open ? { kind: 'open', ref: refOf(open) } : { kind: 'closed', id: home.lineageId, name: vaultFileName(home.path) };
 }
 

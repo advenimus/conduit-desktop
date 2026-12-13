@@ -4,7 +4,7 @@
  */
 
 import type { HomeVault } from './default-home.js';
-import type { MemoryVaultRegistry } from './app-memory.js';
+import { vaultFilePath, type MemoryVaultRegistry } from './app-memory.js';
 import { MemoryError, type MemoryPorts } from './memory-store.js';
 import type { MemoryHomeView } from './memory-overview-model.js';
 
@@ -17,13 +17,11 @@ export function memoryHomeView(ports: MemoryPorts, chosen: boolean): MemoryHomeV
   };
 }
 
-const filePathOf = (vault: unknown): string => (vault as { getFilePath(): string }).getFilePath();
-
 /** The home to keep for a pick: null goes back to the default. Only an open personal vault can be picked. */
 export function chooseMemoryHome(openVaults: MemoryVaultRegistry, vaultId: string | null): HomeVault | null {
   if (vaultId === null) return null;
   const open = openVaults.list().find((v) => v.id === vaultId);
   if (!open) throw new MemoryError('VAULT_NOT_OPEN', 'That vault is not open. Open it to pick it.');
   if (open.kind !== 'personal') throw new MemoryError('NOT_PERSONAL', 'Memories about you stay in a personal vault, never a team vault.');
-  return { path: filePathOf(open.vault), lineageId: open.id };
+  return { path: vaultFilePath(open.vault), lineageId: open.id };
 }

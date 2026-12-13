@@ -9,7 +9,7 @@ export type { MemoryChange } from './memory-model.js';
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import { isEntryNotFound, type EntryMeta } from '../vault/vault.js';
-import { DESKTOP_USER, isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
+import { DESKTOP_USER, isMemoryEntry, isWellFormedMemory, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 export { MemoryError };
@@ -40,9 +40,15 @@ export interface SavedMemory {
   change: SavedChange | EditedChange | null;
 }
 
-function text(input: SaveInput): string {
-  const clean = input.text.trim();
-  const problem = memoryTextProblem(clean);
+/** Why `text` cannot be a memory, judged as it is stored: after each `!!value!!` becomes its ref (contract section 2). */
+export function storedTextProblem(text: string): string | null {
+  return memoryTextProblem(convertSpans(text).text);
+}
+
+/** The text trimmed, or a refusal when it breaks the memory text rules. */
+export function checkedText(raw: string): string {
+  const clean = raw.trim();
+  const problem = storedTextProblem(clean);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', problem);
   return clean;
 }
@@ -67,7 +73,7 @@ export function saveMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryE
 }
 
 function savedMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryEditor): SavedMemory {
-  const memoryText = text(input);
+  const memoryText = checkedText(input.text);
   if ((input.replaces?.length ?? 0) > 1) {
     throw new MemoryError('INVALID_ARGUMENT', 'replaces takes one memory id: the memory to edit. Forget the others with memory_forget.');
   }
@@ -92,7 +98,7 @@ const ABOUT_KEPT = (about: MemoryAbout) =>
 function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor, why: string): SavedMemory {
   const home = homeOf(ports);
   const named = `About the team vault "${team.name}": ${memoryText}`;
-  const problem = memoryTextProblem(named);
+  const problem = storedTextProblem(named);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', `${problem} This memory goes to the vault "${home.name}" with the team vault's name before it.`);
   const saved = created(ports, home, named, 'you', editor, 'saved_to_home_instead');
   const message = `The team vault "${team.name}" did not get this memory: ${why} It was saved in "${home.name}" as a memory about the user. Tell the user the team did not get it.`;
@@ -162,17 +168,15 @@ export function memoryEntriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { e
   return ref.vault.listEntries()
     .filter(isMemoryEntry)
     .map((entry) => ({ entry, meta: readMemory(entry.config)! }))
-    .filter(({ meta }) => !onlyAboutYou || meta.about === 'you')
+    .filter(({ meta }) => isWellFormedMemory(meta) && (!onlyAboutYou || meta.about === 'you'))
     .sort((a, b) => (at(a.meta) < at(b.meta) ? 1 : at(a.meta) > at(b.meta) ? -1 : 0));
 }
 
 interface Candidate extends LoadedMemory {
   ref: MemoryVaultRef;
   meta: MemoryMeta;
-  /** When the loaded text was written: the memory's last change, or the revision a person kept last. */
+  /** When the memory last changed (`last_editor.at`): what loads rank by (contract section 6). */
   at: string;
-  /** When the memory last changed. */
-  changedAt: string;
   /** Waiting for review: the text as it stands now; `text` is then the last kept text. */
   waiting?: { text: string };
 }
@@ -189,10 +193,10 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
       continue;
     }
     const current = forAgent(opened);
-    const changedAt = meta.last_editor?.at ?? '';
-    const base = { ref, meta, id: entry.id, about: meta.about, changedAt };
+    const at = meta.last_editor?.at ?? '';
+    const base = { ref, meta, id: entry.id, about: meta.about, at };
     if (!waitsForReview(ref.kind, meta)) {
-      candidates.push({ ...base, text: current, at: changedAt, ...(ref.kind === 'team' ? { saved_by: savedByLabel(meta.last_editor, changedAt) } : {}) });
+      candidates.push({ ...base, text: current, ...(ref.kind === 'team' ? { saved_by: savedByLabel(meta.last_editor, at) } : {}) });
       continue;
     }
     let kept: ReturnType<typeof keptTextOf>;
@@ -202,8 +206,8 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
       unreadable++;
       continue;
     }
-    if (kept === null) heldBack.push({ ...base, text: current, at: changedAt, waiting: { text: current } });
-    else candidates.push({ ...base, text: forAgent(kept.text), at: kept.at, waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
+    if (kept === null) heldBack.push({ ...base, text: current, waiting: { text: current } });
+    else candidates.push({ ...base, text: forAgent(kept.text), waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
   }
   return { candidates, heldBack, unreadable };
 }
@@ -271,9 +275,26 @@ export interface MemoryList {
   unreadable: number;
 }
 
-/** Every memory the chat may load, optionally only those whose text holds `query`. Only a lookup with a query counts as a use, of the memories it returns. */
-export function listMemories(ports: MemoryPorts, args: { query?: string }): MemoryList {
-  const query = args.query?.trim().toLowerCase() ?? '';
+/** Whether a vault is the one `memory_list` was asked about; every vault when none was named. */
+function listedVaultFilter(ports: MemoryPorts, vault: string | undefined): (v: { readonly id: string | null; readonly name: string }) => boolean {
+  const wanted = vault?.trim() ?? '';
+  if (wanted === '') return () => true;
+  const named = (v: { readonly id: string | null; readonly name: string }) => v.id === wanted || v.name === wanted;
+  if (!sourcesOf(ports).some(({ ref }) => named(ref)) && !closedSources(ports).some(named)) {
+    throw new MemoryError('NOT_FOUND', `This chat loads no memories from a vault "${wanted}". memory_list with no vault lists every vault it loads from.`);
+  }
+  return named;
+}
+
+/**
+ * Every memory the chat may load, optionally only those whose text holds each word of `query` and only those of
+ * `vault` (an id or name). Only a lookup with a query counts as a use, of the memories it returns.
+ */
+export function listMemories(ports: MemoryPorts, args: { query?: string; vault?: string }): MemoryList {
+  const words = (args.query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const query = words.length > 0;
+  const holdsWords = (text: string) => words.every((word) => text.toLowerCase().includes(word));
+  const inVault = listedVaultFilter(ports, args.vault);
   const out: MemoryList = { memories: [], skipped_vaults: closedSources(ports).map(({ id, name }) => ({ id, name, reason: 'locked' })), unreadable: 0 };
   const read: Candidate[] = [];
   const heldBack: Candidate[] = [];
@@ -283,7 +304,7 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
       continue;
     }
     const found = candidatesOf(ref, only);
-    out.unreadable += found.unreadable;
+    if (inVault(ref)) out.unreadable += found.unreadable;
     read.push(...found.candidates);
     heldBack.push(...found.heldBack);
   }
@@ -292,14 +313,14 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
   const now = ports.now();
   for (const c of [...ranked, ...rankMemories(heldBack, ports.uses.of)]) {
     const shown = c.waiting?.text ?? c.text;
-    if (query && !shown.toLowerCase().includes(query)) continue;
+    if (!inVault(c.ref) || !holdsWords(shown)) continue;
     out.memories.push({
-      id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: shown, saved_by: c.meta.author, at: c.changedAt,
-      loaded: loaded.has(c.id), stale: isStale(c.changedAt, ports.uses.of(c.id), now), waiting_for_review: c.waiting !== undefined,
+      id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: shown, saved_by: c.meta.author, at: c.at,
+      loaded: loaded.has(c.id), stale: isStale(c.at, ports.uses.of(c.id), now), waiting_for_review: c.waiting !== undefined,
     });
   }
   if (query) ports.uses.record(out.memories.map((m) => m.id), now);
-  return out;
+  return { ...out, skipped_vaults: out.skipped_vaults.filter(inVault) };
 }
 
 export interface FoundMemory {
@@ -318,7 +339,7 @@ export function memoryIn(ref: MemoryVaultRef, id: string): FoundMemory | null {
     throw err;
   }
   const meta = isMemoryEntry(entry) ? readMemory(entry.config) : null;
-  return meta ? { ref, entry, meta } : null;
+  return meta && isWellFormedMemory(meta) ? { ref, entry, meta } : null;
 }
 
 /** Memory `id` in a usable vault the chat may load it from: its reach, or the home for a memory about the user. */

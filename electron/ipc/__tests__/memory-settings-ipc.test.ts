@@ -6,7 +6,7 @@ import { appMemoryPorts } from '../../services/memory/app-memory.js';
 import { memoryHomeOf, type HomeVault } from '../../services/memory/default-home.js';
 import { inMemoryUses } from '../../services/memory/memory-uses.js';
 import { chatMemories, saveMemory } from '../../services/memory/memory-store.js';
-import { agentTeamMemory, makeVault, removeVaults, type TestVault } from '../../services/memory/__tests__/memory-vaults.js';
+import { agentTeamMemory, makeVault, removeVaults, tickingClock, type TestVault } from '../../services/memory/__tests__/memory-vaults.js';
 import { registerMemorySettingsHandlers, type MemorySettingsDeps } from '../memory-settings.js';
 import type { VaultRoles } from '../../services/memory/memory-overview.js';
 
@@ -23,9 +23,11 @@ function setUp(options: { roles?: VaultRoles; useMemory?: boolean; agentsMaySave
   const open = new OpenVaultRegistry<TestVault['vault']>();
   for (const v of [personal, second, lab]) open.open({ id: v.id, kind: v.kind, vault: v.vault, name: v.kind === 'team' ? v.name : null, teamId: v.kind === 'team' ? 't1' : null });
   const stored = { useMemory: options.useMemory ?? true, chosen: null as HomeVault | null };
+  // Each write gets its own time: two in one millisecond would make an agent's edit look kept already.
+  const clock = tickingClock();
   const deps: MemorySettingsDeps = {
     openVaults: open,
-    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] }), inMemoryUses(), options.agentsMaySaveTeamMemories ? { ...NO_TEAM, agentMemory: () => 'allowed' as const } : NO_TEAM),
+    ports: () => appMemoryPorts(open, null, () => memoryHomeOf({ chosen: stored.chosen, startup: null, recent: [personal.file] }), inMemoryUses(), options.agentsMaySaveTeamMemories ? { ...NO_TEAM, agentMemory: () => 'allowed' as const } : NO_TEAM, () => clock.tick()),
     roles: async () => options.roles ?? (() => 'editor'),
     useMemory: { get: () => stored.useMemory, set: (on) => void (stored.useMemory = on) },
     chosenHome: { get: () => stored.chosen, set: (home) => void (stored.chosen = home) },
@@ -124,6 +126,16 @@ describe('memory_keep and memory_review_undo', () => {
     await call('memory_keep', { vaultId: lab.id, memoryId: id });
 
     expect(chatMemories(ports()).vaults.flatMap((v) => v.memories.map((m) => m.text))).toEqual(['Restart servers only after 6 pm']);
+  });
+
+  it('keep refuses a change the page did not show: the memory changed again since', async () => {
+    const { lab, call, ports } = setUp();
+    const id = agentTeamMemory(lab, 'Restart servers only after 6 pm', { kind: 'agent', name: 'Claude', person: 'Sam' }, AT);
+
+    await expect(call('memory_keep', { vaultId: lab.id, memoryId: id, at: '2026-12-12T08:00:00.000Z' })).rejects.toThrow(/changed since/);
+    expect(chatMemories(ports()).count).toBe(0);
+    await call('memory_keep', { vaultId: lab.id, memoryId: id, at: AT });
+    expect(chatMemories(ports()).count).toBe(1);
   });
 
   it('refuse a team viewer, and a request that does not name what it needs', async () => {

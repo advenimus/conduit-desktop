@@ -3,7 +3,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChatEvent } from '../../services/chats/chat-events.js';
 import { keepMemory } from '../../services/memory/memory-manage.js';
-import { chatMemories, saveMemory } from '../../services/memory/memory-store.js';
+import { chatMemories, forgetMemories, saveMemory } from '../../services/memory/memory-store.js';
+import { isMemoryEntry } from '../../services/memory/memory-model.js';
 import { makeVault, portsOf, removeVaults } from '../../services/memory/__tests__/memory-vaults.js';
 import { keepMemoryNote, undoMemoryNote, type MemoryNoteDeps } from '../memory-notes.js';
 
@@ -41,6 +42,28 @@ describe('Undo on a memory note', () => {
     await expect(undoMemoryNote(deps, { chatId: CHAT, noteId: 'note-1' })).rejects.toThrow(/undone already/);
     await expect(undoMemoryNote(deps, { chatId: CHAT, noteId: 'note-9' })).rejects.toThrow(/not in this chat/);
     await expect(undoMemoryNote({ ...deps, viewerId: () => 'someone-else' }, { chatId: CHAT, noteId: 'note-1' })).rejects.toThrow(/not in this chat/);
+  });
+
+  it('brings a forgotten memory back once when Undo is clicked twice before the first finishes', async () => {
+    const home = makeVault('Personal');
+    const ports = portsOf([home]);
+    saveMemory(ports, { text: 'I like short answers', about: 'you' }, { kind: 'agent', name: 'Claude' });
+    const [forgotten] = forgetMemories(ports, { ids: [home.vault.listEntries()[0]!.id] }, { kind: 'agent', name: 'Claude' });
+    const { deps } = setUp();
+    const events: ChatEvent[] = [{ type: 'memory_changed', id: 'note-3', change: forgotten! }];
+    // The saved chat gets the undone mark only after both clicks have read it.
+    const slow: MemoryNoteDeps = {
+      ...deps,
+      saved: { read: async () => ({ header: { chatId: CHAT, provider: 'claude', ownerId: 'me', createdAt: 0 }, events, skipped: 0 }) },
+      ports: () => ports,
+      note: () => undefined,
+    };
+    const claims = new Set<string>();
+
+    const results = await Promise.allSettled([undoMemoryNote(slow, { chatId: CHAT, noteId: 'note-3' }, claims), undoMemoryNote(slow, { chatId: CHAT, noteId: 'note-3' }, claims)]);
+
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(home.vault.listEntries().filter(isMemoryEntry)).toHaveLength(1);
   });
 
   it('follows the vault role: a team viewer cannot undo, and the note stays as it was', async () => {

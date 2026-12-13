@@ -52,6 +52,11 @@ agent's display name (`Claude`, `Codex`). `person` is the account's name, set on
 (inside the sealed team row config). Timestamps are UTC ISO 8601 with milliseconds and a `Z` suffix,
 as in the knowledge base contract, and compare as strings.
 
+An app reads a memory only when `config.memory` has this shape: `about` is `you` or `vault`, `author`
+and `last_editor` are editors, `last_editor.at` is a string, and `reviewed_at` is a string when
+present. A memory in any other shape stays hidden (section 4) and untouched: it is not loaded, listed
+or changed.
+
 A memory that holds a secret keeps a ref, never the value: `!!value!!` becomes an embedded secret
 nested under the memory (`parent_entry_id` = the memory's id), and the text keeps the ref, by the
 knowledge base rules (sections 1.2, 2 and 3 there). Deleting a memory deletes its secrets (KB 1.4).
@@ -170,24 +175,31 @@ reason `Undo agent edits` and sets `reviewed_at` to its time.
 
 ## 8. Chat events [vectors: `events.json`]
 
-The desktop adds three event types to a chat's saved events. They reach a phone over the remote link
+The desktop adds these event types to a chat's saved events. They reach a phone over the remote link
 as every saved event does (`docs/REMOTE_LINK.md`, What events carry), scrubbed of secret values:
 
 ```
 { type: 'memories_loaded', count, locked, unreadable, leftOut?, unreadVaults?, failed? }
 { type: 'memory_changed', id, change }     change.action: 'saved' | 'edited' | 'forgotten' | 'tidied'
 { type: 'memory_undone', id }
+{ type: 'memory_kept', id }
+{ type: 'memory_off' }
+{ type: 'memory_home_offered', id }
+{ type: 'memory_home_answered', id, answer }   answer: 'declined' | 'created'
 ```
 
 `memories_loaded` is the line above the first message ("12 memories loaded"). `memory_changed` is a
-note with Undo; `memory_undone` marks the note with that `id` as undone. A change holds the vault's
+note with Undo; `memory_undone` marks the note with that `id` as undone, and `memory_kept` marks a
+team memory's note as kept (section 7). `memory_off` says the chat was started with memory off.
+`memory_home_offered` is the card that offers a small personal vault for memories about the user, and
+`memory_home_answered` answers the card with that `id`. A change holds the vault's
 id and name, the memory id, the text as the agent wrote it (opened, scrubbed of secret values, with
 plaintext `!!value!!` spans shown as `[SECRET_n]`) and what Undo needs: a forget also holds the
 memory's `last_editor` and `reviewed_at`, and `masked: true` when its text held a plaintext span (Undo
 then refuses). `unreadVaults` counts vaults in reach that could not be read at all, apart from locked ones.
 
 **The phone skips them.** An event type an app does not know adds nothing to its transcript and
-raises no error. The phone shows no memory screens yet, so it skips all three.
+raises no error. The phone shows no memory screens yet, so it skips them all.
 
 ## 9. Older apps
 
