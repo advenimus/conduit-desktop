@@ -288,6 +288,15 @@ Arguments: `chatId`, `text`. A chat open on the host gets the message as one typ
 saved chat that is not open (after a restart, or paused) continues with it, as Continue does at the
 desktop. Answers `{}` once the chat took it; the reply comes as events.
 
+### `chat.stop`
+
+Argument: `chatId`. Stops the reply running in the chat, as the desktop's Stop does. The chat ends
+the reply as done: the host saves a `turn_ended` event with outcome `done`, then a `notice` event
+with the text `Stopped.`, and the chat takes the next message as usual. Answers `{}` once the stop
+was asked, also when no reply was running or the chat is not open on the host (nothing happens
+then). A host that does not know `chat.stop` answers `unknown_request`; the phone hides its Stop
+button on that answer. Stopping is safe to send again, so it is not remembered per id.
+
 ### `chat.start`
 
 Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `ask_for_changes`,

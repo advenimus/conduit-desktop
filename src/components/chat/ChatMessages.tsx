@@ -7,9 +7,11 @@ import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
 import ChatScreenshots, { firstScreenshotTool } from "./ChatScreenshots";
 import { MemoriesLine, MemoryNote, MemoryOfferCard, type MemoryOfferActions } from "./ChatMemoryNotes";
+import { toast } from "../common/Toast";
 import { useStickToBottom } from "../../hooks/useStickToBottom";
 import { toolDisplayName } from "../../lib/toolName";
 import { toolErrorLine } from "../../lib/toolErrorLine";
+import { toolSummary } from "../../lib/toolSummary";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -17,19 +19,33 @@ const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const TOOL_ICONS = { running: "loader", done: "check", error: "circleX", cut_off: "playerStop" } as const;
 
 function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
-  const failure = block.status === "error" ? toolErrorLine(block.output) : "";
+  const refused = block.refused === true;
+  const failure = block.status === "error" && !refused ? toolErrorLine(block.output) : "";
+  const name = toolDisplayName(block.name);
+  const summary = toolSummary(block.input);
   return (
     <details data-cv-chat-tool={block.status} className="group rounded border border-card-border bg-well text-label">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
         <IconSlot icon="chevronRight" size={12} className="text-ink-faint transition-transform group-open:rotate-90" />
         <IconSlot icon="tool" size={12} className="text-ink-faint" />
-        <span className={cx("min-w-0 truncate font-mono", failure === "" ? "flex-1" : "shrink-0 max-w-[40%]")}>{toolDisplayName(block.name)}</span>
-        {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-danger">{failure}</span>}
-        {block.status === "cut_off" && <span className="shrink-0 text-ink-faint">Did not finish</span>}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span data-cv-chat-tool-label="" title={summary ?? undefined} className={cx("min-w-0 truncate font-mono", failure !== "" && "shrink-0 max-w-[40%]")}>
+              {summary ?? name}
+            </span>
+            {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-danger">{failure}</span>}
+          </span>
+          {summary !== null && <span data-cv-chat-tool-name="" className="truncate text-meta text-ink-faint">{name}</span>}
+        </span>
+        {refused ? (
+          <span className="shrink-0 text-ink-faint">Did not run</span>
+        ) : (
+          block.status === "cut_off" && <span className="shrink-0 text-ink-faint">Did not finish</span>
+        )}
         <IconSlot
-          icon={TOOL_ICONS[block.status]}
+          icon={refused ? "ban" : TOOL_ICONS[block.status]}
           size={12}
-          className={cx(block.status === "error" ? "text-danger" : "text-ink-faint", block.status === "running" && "animate-spin")}
+          className={cx(block.status === "error" && !refused ? "text-danger" : "text-ink-faint", block.status === "running" && !refused && "animate-spin")}
         />
       </summary>
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
@@ -83,14 +99,28 @@ function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) 
   );
 }
 
-function UserMessage({ text, context, rewind }: { text: string; context?: string; rewind?: { busy: boolean; onRewind: () => void } }) {
+function UserMessage({ text, context, rewind, copyable = false }: { text: string; context?: string; rewind?: { busy: boolean; onRewind: () => void }; copyable?: boolean }) {
   const said = (
     <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
       {text}
     </p>
   );
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => toast.success("Message copied"),
+      () => toast.error("Could not copy the message", "Conduit could not reach the clipboard."),
+    );
   const bubble = (
     <div className="group flex max-w-[80%] items-start justify-end gap-1 self-end">
+      {copyable && (
+        <IconButton
+          icon="copy"
+          label="Copy message"
+          size="sm"
+          className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={() => void copy()}
+        />
+      )}
       {rewind && (
         <IconButton
           icon="restore"
@@ -142,7 +172,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
         if (message.role === "user") {
           const { messageId } = message;
           const rewind = actions && messageId ? { busy: actions.busy, onRewind: () => actions.onRewind(messageId, message.text) } : undefined;
-          return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} />;
+          return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} copyable />;
         }
         if (message.role === "note") return <Note key={message.id} message={message} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;

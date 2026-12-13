@@ -23,6 +23,7 @@ function setup() {
   const host = {
     start: vi.fn((_provider: string, _options: unknown) => 'chat-1'),
     send: vi.fn(async () => {}),
+    interrupt: vi.fn(async () => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),

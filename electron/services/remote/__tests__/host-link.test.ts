@@ -17,6 +17,7 @@ function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeo
     list: vi.fn(async () => ({ chats: [], needsYou: [] })),
     read: vi.fn(async () => PAGE),
     send: vi.fn(async () => {}),
+    stop: vi.fn(async () => {}),
     start: vi.fn(async () => ({ chatId: 'new-chat' })),
     watch: vi.fn(),
     question: vi.fn(async () => null),
@@ -71,6 +72,15 @@ describe("the host's side of a paired phone's chat link", () => {
     const start = { provider: 'claude', approvalMode: 'ask_for_changes', reach: ['v1'] };
     expect(await w.ask('chat.start', { ...start, text: 'go' }, 'n')).toEqual([{ v: 1, re: 'n', ok: true, result: { chatId: 'new-chat' } }]);
     expect(w.chats.start).toHaveBeenCalledWith(start, 'go');
+  });
+
+  it('stops the reply of a chat on request, and says nothing was written to it', async () => {
+    const w = world();
+    await w.connect();
+    expect(await w.ask('chat.stop', { chatId: 'c1' }, 'x')).toEqual([{ v: 1, re: 'x', ok: true, result: {} }]);
+    expect(w.chats.stop).toHaveBeenCalledWith('c1');
+    expect(w.wrote).toEqual([]);
+    expect(w.logged.map((e) => [e.request, e.chatId, e.result])).toEqual([['chat.stop', 'c1', 'ran']]);
   });
 
   it('says which chats the phone wrote to, once the chat took the message', async () => {

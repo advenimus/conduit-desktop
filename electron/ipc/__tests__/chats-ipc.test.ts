@@ -28,6 +28,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
   const host = {
     start: vi.fn((_provider: string, _options: unknown) => 'chat-1'),
     send: vi.fn(async () => {}),
+    interrupt: vi.fn(async (_chatId: string) => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),
@@ -111,6 +112,14 @@ describe('chat IPC', () => {
     await ipc.invoke('chat_close', { chatId: 'chat-1' });
     expect(host.send).toHaveBeenCalledWith('chat-1', 'hello');
     expect(host.close).toHaveBeenCalledWith('chat-1');
+  });
+
+  it('stops the reply of a chat, naming the chat', async () => {
+    const { host, ipc } = setup();
+    await ipc.invoke('chat_interrupt', { chatId: 'chat-1' });
+    expect(host.interrupt).toHaveBeenCalledWith('chat-1');
+    await expect(ipc.invoke('chat_interrupt', {})).rejects.toThrow(/chat/);
+    expect(host.interrupt).toHaveBeenCalledTimes(1);
   });
 
   it('refuses requests that are not well formed', async () => {
