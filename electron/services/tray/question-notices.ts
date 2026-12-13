@@ -1,10 +1,10 @@
 // Desktop notifications for the questions agents raise while the window is closed or behind other
-// apps. A normal question can be answered right there with Allow once or Deny; an always-ask question only
-// opens its chat. A notification goes away once its question is answered anywhere.
+// apps. A normal question can be answered right there with Allow once or Deny; an always-ask question,
+// or one whose action is too long to show whole, only opens its chat. A notification goes away once its question is answered anywhere.
 
 import type { Answer, Question, QuestionNotifier } from '../approval-queue.js';
 import type { TrayOpen } from './tray-status.js';
-import { askerOf, quickAnswers, wantOf } from './question-text.js';
+import { askerOf, quickAnswers, summaryShortened, wantOf } from './question-text.js';
 
 export interface NoticeSpec {
   readonly title: string;
@@ -27,6 +27,7 @@ export interface QuestionNoticeDeps {
 }
 
 const ALWAYS_ASKS = 'This always asks, so answer it in Conduit.';
+const READ_IN_FULL = 'The rest of it is in Conduit, so read it and answer there.';
 
 function targetOf(question: Question): TrayOpen {
   return question.chat ? { kind: 'chat', chatId: question.chat.id } : { kind: 'needs_you' };
@@ -38,7 +39,8 @@ function noticeFor(question: Question, deps: QuestionNoticeDeps): { spec: Notice
   const what = `${wantOf(question)}, in ${question.vault.name}.`;
   const title = `${askerOf(question)} needs your OK`;
   if (!quickAnswers(question)) {
-    return { spec: { title, body: `${what} ${ALWAYS_ASKS}`, actions: ['Open to answer'] }, on: { action: open, click: open } };
+    const why = summaryShortened(question) ? READ_IN_FULL : ALWAYS_ASKS;
+    return { spec: { title, body: `${what} ${why}`, actions: ['Open to answer'] }, on: { action: open, click: open } };
   }
   const id = question.request_id;
   const byIndex = [

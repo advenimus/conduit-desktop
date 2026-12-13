@@ -14,6 +14,7 @@ vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => socketPath
 vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
 
 const { startIpcServer, stopIpcServer } = await import('../server.js');
+const { HELLO_LINE_MAX, REQUEST_LINE_MAX } = await import('../line-limits.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
 const { sendLinked } = await import('./linked-helper.js');
 const { LINK_FILE_NAME, parseLink } = await import('../../services/agent-link/link-file.js');
@@ -106,6 +107,20 @@ describe('the agent link the app keeps for its helper', () => {
     expect(replies[1]).toEqual({ type: 'Error', payload: { code: 'AGENT_LINK_REFUSED', message: expect.any(String) } });
     expect(listed).toBe(0);
   });
+
+  it('refuses a first line longer than a hello can be, before any newline arrives', async () => {
+    await startIpcServer();
+    const replies = await sendRaw(['x'.repeat(HELLO_LINE_MAX + 1)]);
+    expect(replies).toEqual([{ type: 'Error', payload: { code: 'REQUEST_TOO_LARGE', message: expect.any(String) } }]);
+  });
+
+  it('refuses a request line longer than the cap, and runs nothing', async () => {
+    await startIpcServer();
+    const replies = await sendRaw([helloLine(newChallenge()), 'y'.repeat(REQUEST_LINE_MAX + 1)]);
+    expect(replies[0]).toMatchObject({ type: 'LinkAnswer' });
+    expect(replies[1]).toEqual({ type: 'Error', payload: { code: 'REQUEST_TOO_LARGE', message: expect.any(String) } });
+    expect(listed).toBe(0);
+  }, 30_000);
 
   it('does not start, and writes no link, when the socket cannot be made private to this user', async () => {
     vi.spyOn(fs, 'chmodSync').mockImplementation(() => {

@@ -22,6 +22,7 @@ const { ConduitVault } = await import('../../services/vault/vault.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { SessionRegistry, MANUAL } = await import('../../services/session-record.js');
+const { DestinationPins, memoryPinStorage } = await import('../../services/secrets/destination-pin.js');
 type Vault = InstanceType<typeof ConduitVault>;
 type Question = import('../../services/approval-queue.js').Question;
 type SessionVault = import('../../services/session-record.js').SessionVault;
@@ -89,8 +90,13 @@ function makeState() {
   const pages = new Map<string, string>();
   const terminals = new Set<string>();
   let next = 0;
+  // The user saved these assets on this device.
+  const destinationPins = new DestinationPins(memoryPinStorage());
+  destinationPins.pin(WORK_REF, work, [ASSET, WEB, DESKTOP, WORK_ONLY]);
+  destinationPins.pin(CLINIC_REF, clinic, [ASSET, WEB, DESKTOP]);
   return {
     openVaults: registry,
+    destinationPins,
     vault: work,
     currentVaultPath: work.getFilePath(),
     personalLockReason: null,
@@ -146,6 +152,7 @@ function makeState() {
         if (page === undefined) throw new Error('not a web session');
         return page;
       },
+      getFocusedFrameUrl: (id: string) => state.webManager.getUrl(id),
       typeText: async (id: string, text: string) => { typed.push({ session: id, text }); },
       fillInput: async (id: string, _selector: string, value: string) => { typed.push({ session: id, text: value }); return true; },
     },

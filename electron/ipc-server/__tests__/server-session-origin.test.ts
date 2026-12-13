@@ -70,6 +70,8 @@ function fakeState() {
       listSessions: () => [],
       createSession: vi.fn((..._args: unknown[]) => 'web-1'),
       createWebview: vi.fn(async (..._args: unknown[]) => undefined),
+      navigate: vi.fn(async (..._args: unknown[]) => undefined),
+      createTab: vi.fn((..._args: unknown[]) => 'tab-1'),
       closeSession: (id: string) => pageEnds.report(id, {}),
       onSessionEnded: (listener: (id: string) => void) => pageEnds.on(listener),
     },
@@ -168,5 +170,33 @@ describe('agent-opened sessions record where they came from', () => {
       expect.objectContaining({ connection_type: 'command', name: 'Restart service', origin: { vault: PERSONAL, entryId: 'e-cmd', openedBy: BY_AGENT } }),
     ]);
     expect(state.mcpConnections.size).toBe(0);
+  });
+});
+
+describe('pages an agent opens', () => {
+  it.each(['file:///etc/passwd', 'javascript:alert(1)', 'conduit://auth/callback#x', 'data:text/html,hi', 'chrome://gpu', 'not a url'])(
+    'are web pages only: %s is refused everywhere a page opens',
+    async (url) => {
+      for (const [type, payload] of [
+        ['WebSessionCreate', { url, user_agent: null }],
+        ['WebSessionNavigate', { session_id: 'web-1', url }],
+        ['WebSessionCreateTab', { session_id: 'web-1', url }],
+      ] as const) {
+        const res = await call(type, payload, AGENT);
+        expect(res).toMatchObject({ type: 'Error', payload: { code: 'INVALID_ARGUMENT' } });
+      }
+      expect(state.webManager.createSession).not.toHaveBeenCalled();
+      expect(state.webManager.navigate).not.toHaveBeenCalled();
+      expect(state.webManager.createTab).not.toHaveBeenCalled();
+    },
+  );
+
+  it('opens http and https pages, and a new tab with no address', async () => {
+    await call('WebSessionCreate', { url: 'http://printer.lan/', user_agent: null }, AGENT);
+    await call('WebSessionNavigate', { session_id: 'web-1', url: 'https://example.com/a' }, AGENT);
+    await call('WebSessionCreateTab', { session_id: 'web-1' }, AGENT);
+    expect(state.webManager.createSession).toHaveBeenCalledTimes(1);
+    expect(state.webManager.navigate).toHaveBeenCalledTimes(1);
+    expect(state.webManager.createTab).toHaveBeenCalledTimes(1);
   });
 });

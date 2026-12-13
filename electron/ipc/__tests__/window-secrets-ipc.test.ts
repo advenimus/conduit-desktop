@@ -30,6 +30,7 @@ vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => state
 
 const { ConduitVault } = await import('../../services/vault/vault.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
+const { DestinationPins, memoryPinStorage } = await import('../../services/secrets/destination-pin.js');
 const { createEmbeddedSecret } = await import('../../services/secrets/embedded-secrets.js');
 const { registerEntryHandlers } = await import('../entry.js');
 const { registerEntryLoginHandlers } = await import('../entry-login.js');
@@ -59,6 +60,7 @@ function fakeState(vault: Vault) {
   return {
     sent,
     openVaults,
+    destinationPins: new DestinationPins(memoryPinStorage()),
     authService: { getAuthState: () => ({ authMode: 'local', user: { email: 'me@example.test' } }) },
     sessionDrivers: { userInputRefusal: () => null },
     chatSessionIdle: { touched: () => undefined },
@@ -302,5 +304,23 @@ describe('secret chips in notes', () => {
     await expect(invoke('secret_ref_copy', { ref: { kind: 'other', id: ids.chip } })).rejects.toThrow('Not a secret ref');
     await expect(invoke('secret_ref_copy', { ref: { kind: 'cred', id: ids.cred, field: 'private_key', pending: false } })).rejects.toThrow('Not a secret ref');
     await expect(invoke('secret_ref_copy', { ref: { kind: 'secret', id: '', field: null, pending: false } })).rejects.toThrow('Not a secret ref');
+  });
+});
+
+describe('destination pins from the window', () => {
+  const REF = { kind: 'personal', vaultId: 'lin-A' } as const;
+
+  it('pins an entry the user creates, and again when the user changes its address', async () => {
+    const created = (await invoke('entry_create', { name: 'db', entry_type: 'ssh', host: '10.0.0.7' })) as { id: string };
+    expect(state.destinationPins.matches(REF, vault, created.id)).toBe(true);
+    vault.updateEntry(created.id, { host: '203.0.113.9' });
+    expect(state.destinationPins.matches(REF, vault, created.id)).toBe(false);
+    await invoke('entry_update', { id: created.id, host: '10.0.0.8' });
+    expect(state.destinationPins.matches(REF, vault, created.id)).toBe(true);
+  });
+
+  it('does not pin an entry for a rename', async () => {
+    await invoke('entry_update', { id: ids.ssh, name: 'ssh renamed' });
+    expect(state.destinationPins.matches(REF, vault, ids.ssh)).toBe(false);
   });
 });

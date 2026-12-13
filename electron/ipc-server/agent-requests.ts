@@ -5,6 +5,7 @@
  */
 
 import type { AgentIdentity } from './session-claims.js';
+import { requestTarget } from './request-detail.js';
 
 const MAX_AGENT_ID_LENGTH = 128;
 const MAX_CLIENT_NAME_LENGTH = 64;
@@ -61,10 +62,6 @@ const ACTING_REQUESTS: Readonly<Record<string, string>> = {
   WebSessionReload: 'session_id',
 };
 
-const TERMINAL_REQUESTS = new Set([
-  'TerminalWrite', 'TerminalReadBuffer', 'TerminalExecute', 'TerminalSendKeys', 'TerminalReadScreen', 'ConnectionClose',
-]);
-
 const SESSION_OPENING_REQUESTS = new Set(['LocalShellCreate', 'ConnectionOpen', 'ConnectionOpenEntry', 'WebSessionCreate']);
 
 function idField(payload: Record<string, unknown> | undefined, field: string): string | null {
@@ -78,10 +75,13 @@ export function actingSessionId(type: string, payload: Record<string, unknown> |
   return field ? idField(payload, field) : null;
 }
 
-/** The terminal session a request reads or writes, used to keep MCP out of agents' own terminals. */
-export function terminalSessionId(type: string, payload: Record<string, unknown> | undefined): string | null {
-  if (!TERMINAL_REQUESTS.has(type)) return null;
-  return idField(payload, type === 'ConnectionClose' ? 'id' : 'session_id');
+/**
+ * The session a request names, whatever it does there: used to keep MCP out of agents' own
+ * terminals, so a new request that reads or writes a terminal is covered without being listed.
+ */
+export function namedSessionId(type: string, payload: Record<string, unknown> | undefined): string | null {
+  const target = requestTarget(type, payload ?? {});
+  return target?.kind === 'session' ? target.id : null;
 }
 
 export function opensSession(type: string): boolean {

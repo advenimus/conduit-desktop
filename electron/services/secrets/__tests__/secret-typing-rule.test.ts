@@ -15,16 +15,16 @@ const CRED = 'cred-1';
 const WORK = { kind: 'personal', vaultId: 'lin-work' } as const;
 const CLINIC = { kind: 'team', vaultId: 'tv-clinic' } as const;
 
-const ssh: AssetFacts = { id: ASSET, vault: WORK, entryType: 'ssh', credentialId: CRED, site: null };
-const web: AssetFacts = { id: ASSET, vault: WORK, entryType: 'web', credentialId: CRED, site: 'https://portal.example.com/login' };
+const ssh: AssetFacts = { id: ASSET, vault: WORK, entryType: 'ssh', credentialId: CRED, site: null, pinned: true };
+const web: AssetFacts = { id: ASSET, vault: WORK, entryType: 'web', credentialId: CRED, site: 'https://portal.example.com/login', pinned: true };
 
 const inSession = (asset: AssetFacts | null, page: string | null = null, isWeb = false): Destination => ({ kind: 'session', asset, page, web: isWeb });
 
-const embedded: SecretOwnership = { id: 'secret-1', vault: WORK, ownerId: ASSET };
-const linkedCred: SecretOwnership = { id: CRED, vault: WORK, ownerId: null };
-const ownLogin: SecretOwnership = { id: ASSET, vault: WORK, ownerId: null };
-const elsewhere: SecretOwnership = { id: 'secret-2', vault: WORK, ownerId: 'asset-2' };
-const otherCred: SecretOwnership = { id: 'cred-2', vault: WORK, ownerId: null };
+const embedded: SecretOwnership = { id: 'secret-1', vault: WORK, ownerId: ASSET, pinned: true };
+const linkedCred: SecretOwnership = { id: CRED, vault: WORK, ownerId: null, pinned: false };
+const ownLogin: SecretOwnership = { id: ASSET, vault: WORK, ownerId: null, pinned: false };
+const elsewhere: SecretOwnership = { id: 'secret-2', vault: WORK, ownerId: 'asset-2', pinned: true };
+const otherCred: SecretOwnership = { id: 'cred-2', vault: WORK, ownerId: null, pinned: false };
 
 describe('belongsTo', () => {
   it('holds for the asset itself, a secret in its notes, and the credential it signs in with', () => {
@@ -37,7 +37,7 @@ describe('belongsTo', () => {
 
   it('does not treat a missing credential as a match for a secret owned by nobody', () => {
     const noLogin: AssetFacts = { ...ssh, credentialId: null };
-    expect(belongsTo({ id: 'x', vault: WORK, ownerId: null }, noLogin)).toBe(false);
+    expect(belongsTo({ id: 'x', vault: WORK, ownerId: null, pinned: false }, noLogin)).toBe(false);
   });
 
   it('holds only for a secret read from the vault the asset is in: copies of a vault share ids', () => {
@@ -46,6 +46,21 @@ describe('belongsTo', () => {
       expect(belongsTo({ ...secret, vault: { kind: 'team', vaultId: WORK.vaultId } }, ssh)).toBe(false);
       expect(belongsTo({ ...secret, vault: null }, ssh)).toBe(false);
     }
+  });
+});
+
+describe('typingVerdict: destination pins', () => {
+  it("asks when the asset's destination does not match its pin on this device", () => {
+    const unpinned: AssetFacts = { ...ssh, pinned: false };
+    expect([ownLogin, embedded, linkedCred].map((s) => typingVerdict(s, inSession(unpinned)))).toEqual(['ask', 'ask', 'ask']);
+  });
+
+  it("asks when an embedded secret's owner does not match its pin, though the asset's does", () => {
+    expect(typingVerdict({ ...embedded, pinned: false }, inSession(ssh))).toBe('ask');
+  });
+
+  it("does not need a pin on a credential that is not embedded: the asset's pin holds the link", () => {
+    expect([ownLogin, linkedCred].map((s) => typingVerdict({ ...s, pinned: false }, inSession(ssh)))).toEqual(['type', 'type']);
   });
 });
 

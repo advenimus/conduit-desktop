@@ -1,4 +1,5 @@
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
+import { ActionText } from "./ActionText";
 
 export type Choice = "once" | "asset_in_chat" | "deny";
 
@@ -34,7 +35,10 @@ export interface ToolCallDetail {
   tool: string;
   tool_class: "look" | "act" | "always-ask";
   target: string | null;
+  /** What the call would do, whole. */
   summary: string | null;
+  /** True when the summary is longer than a short view (tray, phone) shows whole. */
+  summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   schedule?: ScheduleInQuestion;
 }
@@ -165,7 +169,7 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
       {detail.summary && (
         <div className="rounded-md border border-card-border bg-well px-3 py-2">
           <p className="text-label text-ink-secondary">What it would do</p>
-          <p className="text-body break-all whitespace-pre-wrap text-ink allow-select">{detail.summary}</p>
+          <ActionText summary={detail.summary} cut={detail.summary_cut} className="text-body text-ink" />
         </div>
       )}
       <p className="text-body text-ink-secondary">

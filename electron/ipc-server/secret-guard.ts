@@ -10,7 +10,8 @@ import type { ApprovalQueue, QuestionVault, SecretInQuestion, SecretPart } from 
 import { hasRefs, type ParsedRef } from '../services/secrets/secret-refs.js';
 import { SecretRefError, resolveRef, substituteRefs, type ResolverVault } from '../services/secrets/secret-resolver.js';
 import { SecretScrubber, type ScrubVault } from '../services/secrets/secret-scrubber.js';
-import { combinedVerdict, typingVerdict, type SecretOwnership } from '../services/secrets/secret-typing-rule.js';
+import { combinedVerdict, typingVerdict, type Destination, type SecretOwnership } from '../services/secrets/secret-typing-rule.js';
+import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import { agentDisplayName } from './agent-names.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
 import {
@@ -31,7 +32,8 @@ import type { SessionVault } from '../services/session-record.js';
 
 type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked(): boolean };
 
-export type GuardState = DestinationState & {
+export type GuardState = Omit<DestinationState, 'destinationPins'> & {
+  readonly destinationPins: Pick<DestinationPins, 'matches' | 'pin'>;
   readonly approvalQueue: ApprovalQueue;
   readonly openVaults: { list(): readonly { readonly vault: unknown; readonly lockReason?: unknown }[] };
 };
@@ -68,6 +70,8 @@ const SCRUBBED = new Set([
   'WebSessionExecuteJs',
   'WebSessionGetTitle',
   'WebSessionGetUrl',
+  'WebSessionGetTabs',
+  'ConnectionList',
 ]);
 
 const scrubber = new SecretScrubber();
@@ -92,17 +96,17 @@ interface Use {
 }
 
 /** Every stored secret the request would use. Throws SecretRefError for a ref that can't be typed. */
-function usesOf(vault: GuardVault, use: SecretUse, from: SessionVault | null): Use[] {
+function usesOf(vault: GuardVault, use: SecretUse, from: SessionVault | null, pins: GuardState['destinationPins']): Use[] {
   const out: Use[] = [];
   for (const ref of use.refs) {
     resolveRef(vault, ref);
-    const ownership = ownershipOf(vault, ref.id, from);
+    const ownership = ownershipOf(vault, ref.id, from, pins);
     if (!ownership) throw new SecretRefError(`No secret or credential with id ${ref.id} in this vault. Read the entry again for current refs.`);
     out.push({ ownership, part: partOf(ref) });
   }
   if (use.credentialId !== null) {
     // A credential id the vault doesn't have signs in with nothing; the request reports it as not found.
-    const ownership = ownershipOf(vault, use.credentialId, from);
+    const ownership = ownershipOf(vault, use.credentialId, from, pins);
     if (ownership) out.push({ ownership, part: 'login' });
   }
   return out;
@@ -174,7 +178,19 @@ async function askThenRun(
   if (destinationOf(state, request, reached).key !== before.key) {
     return errorResponse('DESTINATION_CHANGED', `Where this would be typed changed while waiting for the user. ${NOT_TYPED}`);
   }
+  pinAllowed(state, vault, before.destination, asked);
   return runSubstituted(request, vault, use, next);
+}
+
+/**
+ * The user saw the destination and allowed it: its asset, and each embedded secret of that asset the
+ * question named, are pinned on this device as they are now.
+ */
+function pinAllowed(state: GuardState, vault: GuardVault, destination: Destination, asked: readonly Use[]): void {
+  if (destination.kind !== 'session' || destination.asset === null) return;
+  const { asset } = destination;
+  const secrets = asked.filter((u) => u.ownership.ownerId === asset.id).map((u) => u.ownership.id);
+  state.destinationPins.pin(asset.vault, vault, [asset.id, ...secrets]);
 }
 
 function runSubstituted(request: GuardRequest, vault: GuardVault, use: SecretUse, next: Next): Promise<IpcResponse> {
@@ -200,7 +216,7 @@ function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: Guar
 
   let uses: Use[];
   try {
-    uses = usesOf(vault, use, reached.ref());
+    uses = usesOf(vault, use, reached.ref(), state.destinationPins);
   } catch (e) {
     if (e instanceof SecretRefError) return Promise.resolve(errorResponse(e.code, e.message));
     throw e;

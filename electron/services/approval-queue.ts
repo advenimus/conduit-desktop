@@ -67,8 +67,10 @@ export interface ToolCallDetail {
   readonly tool_class: 'look' | 'act' | 'always-ask';
   /** The session or entry the call acts on, by its name. */
   readonly target: string | null;
-  /** What the call does in its own words: the command, the text, the address. */
+  /** What the call does in its own words, whole: the command, the text, the address. */
   readonly summary: string | null;
+  /** True when the summary is longer than a short view shows whole (SUMMARY_MAX): such a view says the rest is in Conduit and offers no quick answer. Absent on older questions. */
+  readonly summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   readonly schedule?: ScheduleInQuestion;
 }

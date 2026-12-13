@@ -50,6 +50,8 @@ import { currentChat, runAsCaller } from '../services/request-caller.js';
 import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
+import { lineMax, TOO_LARGE } from './line-limits.js';
+import { webUrlRefusal } from './web-urls.js';
 import { guardSecrets } from './secret-guard.js';
 import { logRequest } from './action-logging.js';
 import { actionLoggingFor } from './action-logging-state.js';
@@ -498,6 +500,8 @@ async function dispatchRequest(
 
       case 'WebSessionCreate': {
         const { url, user_agent } = request.payload as { url: string; user_agent: string | null };
+        const refusedUrl = webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
           // No tab shows it, so it opens in the hidden session host at a default size. The WebView2
           // helper draws inside the main window, so a page opened with no window always uses Chromium.
@@ -527,6 +531,8 @@ async function dispatchRequest(
           url: string;
           wait_until?: 'load' | 'domcontentloaded' | 'networkidle';
         };
+        const refusedUrl = webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
           await state.webManager.navigate(session_id, url, wait_until ?? 'load');
           return successResponse({ success: true });
@@ -725,8 +731,10 @@ async function dispatchRequest(
 
       case 'WebSessionCreateTab': {
         const { session_id, url } = request.payload as { session_id: string; url?: string };
+        const refusedUrl = url === undefined || url === null || url === '' ? null : webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
-          const tabId = state.webManager.createTab(session_id, url);
+          const tabId = state.webManager.createTab(session_id, url || undefined);
           return successResponse({ tab_id: tabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
@@ -1165,12 +1173,22 @@ function handleClient(socket: net.Socket, state: AppState, linkKey: string): voi
   // Decode as a stream so multi-byte characters split across chunks stay intact.
   socket.setEncoding('utf8');
 
+  let lines = 0;
+  const refuseTooLarge = () => {
+    handled = true;
+    data = '';
+    socket.end(JSON.stringify(TOO_LARGE) + '\n');
+  };
+
   socket.on('data', (chunk) => {
+    if (handled) return;
     data += chunk.toString();
     let newlineIdx: number;
     while (!handled && (newlineIdx = data.indexOf('\n')) !== -1) {
+      if (newlineIdx > lineMax(lines)) return refuseTooLarge();
       const line = data.slice(0, newlineIdx);
       data = data.slice(newlineIdx + 1);
+      lines += 1;
       const next = step(line);
       if (next.kind === 'answer') {
         socket.write(next.line);
@@ -1183,6 +1201,7 @@ function handleClient(socket: net.Socket, state: AppState, linkKey: string): voi
       }
       runRequest(socket, state, next.request as { type: string; payload?: Record<string, unknown> }, closed.signal);
     }
+    if (!handled && data.length > lineMax(lines)) refuseTooLarge();
   });
 
   socket.on('error', (err) => {

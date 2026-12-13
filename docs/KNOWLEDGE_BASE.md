@@ -131,8 +131,19 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
   - A secret belongs to an asset when it is the asset's own login, a secret in the asset's notes, or
     the credential the asset signs in with (linked, or inherited from its folder or parent).
   - It is typed with no question only into a session opened from that asset, in the vault the
-    secret comes from. For a web asset, the page in view must also be on the site saved on the entry:
-    the same host name and port; a site saved with `https` matches only `https` pages.
+    secret comes from. For a web asset, the document the text goes into must also be on the site
+    saved on the entry: the same host name and port; a site saved with `https` matches only `https`
+    pages. Typing goes into the focused frame, so a frame from another origin (an embedded widget)
+    asks, as does a page where nothing has focus; filling a field runs in the top page.
+  - The asset must also match its destination pin on this device. A pin is an HMAC-SHA256, under a
+    key derived (HKDF) from the vault key, over the entry's type, address, port, the credential it
+    resolves to and that credential's address, and for an embedded secret the entry that owns it.
+    Pins are kept only on the device (`destination-pins.json` in the data folder), never in the vault
+    file or on the server, because entry rows that come from there carry no proof of who wrote
+    them. The desktop app writes a pin when the user creates an entry, saves a change to one of
+    those fields (or to notes, for the secrets the notes name), or answers Once to a typing question
+    for that asset. No pin, or one that no longer matches (the address changed on another device,
+    the vault key rotated), asks. Other apps keep no pins and ask.
   - Anywhere else counts as revealing it and asks the user, Once or Deny, in every approval mode:
     a local shell, a server the agent named in `connection_open` (also with a stored
     `credential_id`), another asset, a page off the saved site. A session Conduit has no record of

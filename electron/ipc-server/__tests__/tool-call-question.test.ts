@@ -69,7 +69,7 @@ describe('what a question about a tool call names', () => {
       vault: { id: '/v/Work.conduit', name: 'Work' },
       targetId: 's-1',
       assetId: 'entry:entry-1',
-      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h' },
+      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h', summary_cut: false },
     });
   });
 

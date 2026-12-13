@@ -159,6 +159,17 @@ describe('runWithAgentClaims', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['SecretCapture', { connection_id: 'agent-pty', pattern: 'token: (\\S+)' }],
+    ['ConnectionClose', { id: 'agent-pty' }],
+    ['TerminalWrite', { session_id: 'agent-pty', data: [0x6c] }],
+  ])('keeps %s, like every request naming a terminal, out of a CLI agent\'s own terminal', async (type, payload) => {
+    const dispatch = vi.fn(async () => OK);
+    const res = await runWithAgentClaims({ type, payload }, state, A, dispatch);
+    expect(res).toMatchObject({ type: 'Error', payload: { code: 'NOT_FOUND' } });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('tells an agent not to open a second RDP session', async () => {
     state.rdp.add('rdp-1');
     state.connections.set('rdp-1', { session_id: 'rdp-1', connection_type: 'rdp', host: 'win', port: 3389, created_at: 1 });

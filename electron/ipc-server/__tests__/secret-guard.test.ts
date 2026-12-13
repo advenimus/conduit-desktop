@@ -50,7 +50,12 @@ for (const [id, type] of [['s', 'ssh'], ['c', 'rdp']]) {
 }
 const state = {
   mcpConnections: sessions,
-  webManager: { getUrl: (): string => { throw new Error('not a web session'); } },
+  webManager: {
+    getUrl: (): string => { throw new Error('not a web session'); },
+    getFocusedFrameUrl: (): string | null => { throw new Error('not a web session'); },
+  },
+  // Every destination is pinned on this device: these tests are about refs and scrubbing.
+  destinationPins: { matches: () => true, pin: () => {} },
   getActiveVault: () => vault,
   vault: SELECTED,
   currentVaultPath: '/data/Work.conduit',
@@ -106,6 +111,12 @@ describe('guardSecrets', () => {
     const next = vi.fn(async () => successResponse({ content: 'DB_PASSWORD=hunter2-long' }));
     const res = await guardSecrets({ type: 'TerminalReadScreen', payload: { session_id: 's' } }, state, next, { agent: null }, reachedVault(state));
     expect(res.payload).toEqual({ content: `DB_PASSWORD={{secret:${SECRET}|Local admin}}` });
+  });
+
+  it.each(['WebSessionGetTabs', 'ConnectionList'])('scrubs page titles and addresses %s reads', async (type) => {
+    const next = vi.fn(async () => successResponse({ tabs: [{ title: 'Reset done: hunter2-long', url: 'https://a.example/?pw=hunter2-long' }] }));
+    const res = await guardSecrets({ type, payload: { session_id: 'w' } }, state, next, { agent: null }, reachedVault(state));
+    expect(JSON.stringify(res.payload)).not.toContain('hunter2-long');
   });
 
   it('scrubs other text with every vault given, and offers no scrubber with none', () => {

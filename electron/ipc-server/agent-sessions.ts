@@ -14,7 +14,7 @@ import {
   actingSessionId,
   opensSession,
   sessionInUseMessage,
-  terminalSessionId,
+  namedSessionId,
 } from './agent-requests.js';
 import { gatewayIdOf } from '../services/rdp/gateway-config.js';
 import { takenOverRefusal } from './taken-over.js';
@@ -134,7 +134,7 @@ export async function runWithAgentClaims(
   agent: AgentIdentity | null,
   dispatch: () => Promise<Response>,
 ): Promise<Response> {
-  const terminalId = terminalSessionId(request.type, request.payload);
+  const terminalId = namedSessionId(request.type, request.payload);
   if (terminalId && state.terminalManager.isAgentTerminal(terminalId)) {
     return {
       type: 'Error',
