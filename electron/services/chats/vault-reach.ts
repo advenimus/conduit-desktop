@@ -68,3 +68,19 @@ export function savedReach(events: readonly ChatEvent[]): VaultReach {
   }
   return ALL_OPEN_VAULTS;
 }
+
+/** One row of the "Can reach" picker: a vault open now, or a chosen vault that is not open. */
+export interface ReachRow {
+  readonly id: string;
+  readonly name: string;
+  readonly open: boolean;
+  readonly checked: boolean;
+}
+
+/** Every open vault, then the chosen vaults that are not open now. */
+export function reachRows(reach: VaultReach, openVaults: readonly ReachVault[]): ReachRow[] {
+  const chosen = (id: string) => reach.kind === 'all' || reach.vaults.some((v) => v.id === id);
+  const open = openVaults.map((v) => ({ id: v.id, name: v.name, open: true, checked: chosen(v.id) }));
+  const closed = reach.kind === 'chosen' ? reach.vaults.filter((v) => !openVaults.some((o) => o.id === v.id)) : [];
+  return [...open, ...closed.map((v) => ({ id: v.id, name: v.name, open: false, checked: true }))];
+}
