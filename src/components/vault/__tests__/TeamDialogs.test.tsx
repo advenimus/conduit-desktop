@@ -179,6 +179,19 @@ describe("DeviceSetupDialog", () => {
     await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={vi.fn()} />);
     expect(within(dialog()).queryByText(NOTE)).toBeNull();
   });
+
+  it("asking another device: shows the code to type there while it waits", async () => {
+    replies = { identity_key_has_backup: { value: true }, device_auth_request: { value: { requestId: "r1", code: "AB12 CD34 EF56" } }, device_auth_check: { value: { status: "pending" } } };
+    await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={vi.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Authorize From Existing Device/ }));
+    });
+    expect(screen.getByText("Waiting for approval...")).toBeInTheDocument();
+    expect(screen.getByTestId("device-auth-code")).toHaveTextContent("AB12 CD34 EF56");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    });
+  });
 });
 
 describe("DeviceAuthApprovalDialog", () => {
@@ -192,12 +205,14 @@ describe("DeviceAuthApprovalDialog", () => {
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: false });
   });
 
-  it("approves the request", async () => {
+  it("approves the request only with the code the new device shows", async () => {
     await show(<DeviceAuthApprovalDialog requestId="r1" deviceName="Laptop" onClose={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText("XXXX XXXX XXXX"), { target: { value: " ab12 cd34 ef56 " } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     });
-    expect(invoke).toHaveBeenCalledWith("device_auth_approve", { requestId: "r1" });
+    expect(invoke).toHaveBeenCalledWith("device_auth_approve", { requestId: "r1", code: "ab12 cd34 ef56" });
     expect(screen.getByText("Device authorized successfully")).toBeInTheDocument();
   });
 });
@@ -225,6 +240,56 @@ describe("VaultSettingsDialog", () => {
     expect(screen.getByRole("button", { name: "Rotate Key" })).toBeInTheDocument();
     expect(footer()).toEqual(["Done"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
+  });
+
+  it("shows each member's safety number, and adds a teammate only with the number that was shown", async () => {
+    replies = {
+      ...replies,
+      team_get_members: { value: [{ id: "m3", user_id: "u3", role: "member", user_display_name: "Nia New", user_email: "nia@acme.test", joined_at: "" }] },
+      team_identity_key_statuses: {
+        value: [
+          { userId: "u1", state: "trusted", fingerprint: "AAAA BBBB CCCC DDDD EEEE" },
+          { userId: "u2", state: "changed", fingerprint: "FFFF GGGG HHHH JJJJ KKKK" },
+          { userId: "u3", state: "new", fingerprint: "MMMM NNNN PPPP QQQQ RRRR" },
+        ],
+      },
+      team_vault_waiting_admins: { value: [] },
+    };
+    await show(<VaultSettingsDialog onClose={vi.fn()} />);
+    expect(screen.getAllByTestId("safety-number").map((n) => n.textContent)).toEqual(["AAAA BBBB CCCC DDDD EEEE", "FFFF GGGG HHHH JJJJ KKKK"]);
+    expect(screen.getByText("Key changed")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Trust new key" }));
+    expect(screen.getByText("Trust Ed Editor's new key?")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "It matches, trust it" }));
+    });
+    expect(invoke).toHaveBeenCalledWith("team_identity_trust_key", { teamId: "t1", userId: "u2", fingerprint: "FFFF GGGG HHHH JJJJ KKKK" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Team Member" }));
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    fireEvent.change(screen.getByDisplayValue("Select team member..."), { target: { value: "u3" } });
+    expect(within(screen.getByTestId("add-member-key")).getByText("MMMM NNNN PPPP QQQQ RRRR")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    });
+    expect(invoke).toHaveBeenCalledWith("team_vault_add_member", { teamVaultId: "tv1", userId: "u3", role: "editor", fingerprint: "MMMM NNNN PPPP QQQQ RRRR" });
+  });
+
+  it("lists team admins not in the vault, each added as admin by hand with their safety number", async () => {
+    replies = {
+      ...replies,
+      team_identity_key_statuses: { value: [{ userId: "u4", state: "new", fingerprint: "SSSS TTTT VVVV WWWW XXXX" }] },
+      team_vault_waiting_admins: { value: [{ user_id: "u4", name: "Alice Admin" }] },
+    };
+    await show(<VaultSettingsDialog onClose={vi.fn()} />);
+    const waiting = screen.getByTestId("waiting-admins");
+    expect(within(waiting).getByText("Alice Admin")).toBeInTheDocument();
+    expect(within(waiting).getByText("SSSS TTTT VVVV WWWW XXXX")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(waiting).getByRole("button", { name: "Add as admin" }));
+    });
+    expect(invoke).toHaveBeenCalledWith("team_vault_add_member", { teamVaultId: "tv1", userId: "u4", role: "admin", fingerprint: "SSSS TTTT VVVV WWWW XXXX" });
   });
 
   it("hides Activity from non-admins and switches tabs from the nav", async () => {

@@ -8,6 +8,7 @@ vi.mock('../team-crypto.js', () => ({
   generateVEK: () => Buffer.alloc(32),
   wrapVEK: () => ({}),
   unwrapVEK: () => Buffer.alloc(32),
+  identityPins: {},
 }));
 
 const { TeamVaultManager } = await import('../team-vault-manager.js');

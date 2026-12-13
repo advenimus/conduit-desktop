@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { invoke } from "../../lib/electron";
 import { CheckIcon, CloseIcon } from "../../lib/icons";
-import { Button, Callout, Card, Dialog } from "../ui";
+import { Button, Callout, Card, Dialog, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
 
 interface DeviceAuthApprovalDialogProps {
@@ -11,8 +11,8 @@ interface DeviceAuthApprovalDialogProps {
 }
 
 /**
- * Dialog shown on an existing device when another device requests authorization.
- * The user can approve or deny the request.
+ * Dialog shown on an existing device when another device requests authorization. Approving needs
+ * the code the new device shows: the key goes only to the device whose code was typed.
  */
 export default function DeviceAuthApprovalDialog({
   requestId,
@@ -22,12 +22,14 @@ export default function DeviceAuthApprovalDialog({
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<"approved" | "denied" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
 
   const handleApprove = async () => {
+    if (!code.trim()) return;
     setLoading(true);
     setError(null);
     try {
-      await invoke("device_auth_approve", { requestId });
+      await invoke("device_auth_approve", { requestId, code: code.trim() });
       setResult("approved");
       setTimeout(onClose, 2000);
     } catch (err) {
@@ -56,7 +58,7 @@ export default function DeviceAuthApprovalDialog({
       <Button icon="close" onClick={handleDeny} disabled={loading}>
         Deny
       </Button>
-      <Button variant="primary" icon="check" onClick={handleApprove} loading={loading}>
+      <Button variant="primary" icon="check" onClick={handleApprove} loading={loading} disabled={!code.trim()}>
         Approve
       </Button>
     </>
@@ -102,6 +104,20 @@ export default function DeviceAuthApprovalDialog({
             <span className="text-ink-muted">Device:</span>
             <span className="font-medium text-ink">{deviceName}</span>
           </Card>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label text-ink-secondary">Code shown on the new device</span>
+            <TextInput
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="XXXX XXXX XXXX"
+              className="font-mono uppercase"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleApprove();
+              }}
+            />
+          </label>
 
           {error && <Callout tone="danger">{error}</Callout>}
         </>

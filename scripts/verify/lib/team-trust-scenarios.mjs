@@ -5,7 +5,7 @@
 
 import { cancelSettings, openSettings } from './settings-flows.mjs';
 import { openTeamVaultInUi } from './team-flows.mjs';
-import { createTeamVault, ensureIdentityKey } from './team.mjs';
+import { addVaultMember, createTeamVault, ensureIdentityKey } from './team.mjs';
 import { closeToTray, reopenFromTray } from './trust-flows.mjs';
 
 const TEAM_NEEDS_ADMIN = 'A team vault can be trusted only when a team admin allows it.';
@@ -38,7 +38,7 @@ export async function teamVaultWorld(ctx, [adminName, memberName]) {
   await ensureIdentityKey(m);
   const vault = await createTeamVault(a, team, `Trust team ${ctx.run.shortId}`);
   await openTeamVaultInUi(a, vault);
-  await ui.invoke(a, 'team_vault_add_member', { teamVaultId: vault.id, userId: member.id, role: 'editor' }, { timeoutMs: 60_000 });
+  await addVaultMember(a, vault.id, member.id, 'editor');
   await ui.invoke(m, 'auth_refresh').catch(() => null);
   await openTeamVaultInUi(m, vault);
   ctx.step(`${adminName} (team admin) made team vault "${vault.name}" and gave it to ${memberName} (member), who opened it`);

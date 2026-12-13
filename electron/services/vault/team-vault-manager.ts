@@ -16,7 +16,10 @@ import {
   unwrapVEK,
   loadPrivateKey,
   derivePublicKey,
+  identityPins,
 } from './team-crypto.js';
+import { createIdentityKeys, IdentityKeyRefusedError, type IdentityKeys, type IdentityKeyStatus } from './identity-keys.js';
+import type { IdentityPinStore } from './identity-pin-store.js';
 import type { AuthService } from '../auth/auth-service.js';
 import type { VaultLockService } from './vault-lock.js';
 import { OpenVaultRegistry } from '../open-vaults.js';
@@ -42,6 +45,11 @@ export interface TeamVaultMemberInfo {
   created_at: string;
 }
 
+/** What the window tells the user about teammates' identity keys. */
+export type IdentityNotice =
+  | { readonly kind: 'refused'; readonly message: string }
+  | { readonly kind: 'admins-waiting'; readonly teamVaultId: string; readonly vaultName: string | null; readonly names: readonly string[] };
+
 // ---------- Manager ----------
 
 interface OpenTeamVault {
@@ -57,9 +65,73 @@ export class TeamVaultManager {
   /** Every open team vault by id, each with its own sync (and cloud lock in VaultLockService). */
   private readonly open = new Map<string, OpenTeamVault>();
   private readonly closedListeners: Array<(vaultId: string) => void> = [];
+  private readonly identityListeners: Array<(notice: IdentityNotice) => void> = [];
+  private readonly identityKeys: IdentityKeys;
 
-  constructor(authService: AuthService, private readonly openVaults = new OpenVaultRegistry<ConduitVault>()) {
+  constructor(
+    authService: AuthService,
+    private readonly openVaults = new OpenVaultRegistry<ConduitVault>(),
+    pins: IdentityPinStore = identityPins,
+  ) {
     this.authService = authService;
+    this.identityKeys = createIdentityKeys({
+      pins,
+      account: () => this.requireUserId(),
+      ownPublic: async () => {
+        const privateDer = await loadPrivateKey(this.requireUserId());
+        if (!privateDer) throw new Error('No identity key found. Set up your identity key first.');
+        try {
+          return derivePublicKey(privateDer);
+        } finally {
+          privateDer.fill(0);
+        }
+      },
+      activeKeys: (userId) => this.activeKeysOf(userId),
+      refused: (message) => this.notifyIdentity({ kind: 'refused', message }),
+    });
+  }
+
+  /** Called with each notice about a teammate's identity key. */
+  onIdentityNotice(listener: (notice: IdentityNotice) => void): void {
+    this.identityListeners.push(listener);
+  }
+
+  private notifyIdentity(notice: IdentityNotice): void {
+    for (const listener of this.identityListeners) {
+      try {
+        listener(notice);
+      } catch (err) {
+        console.error('[team-vault] an identity notice listener failed', { name: err instanceof Error ? err.name : 'Error' });
+      }
+    }
+  }
+
+  private async activeKeysOf(userId: string): Promise<string[]> {
+    const { data, error } = await this.authService.getDb()
+      .from('user_public_keys')
+      .select('public_key_b64')
+      .eq('user_id', userId)
+      .eq('is_active', true);
+    if (error) throw new Error(`Couldn't read a teammate's identity key: ${error.message}`);
+    return ((data ?? []) as Record<string, unknown>[])
+      .map((r) => r.public_key_b64)
+      .filter((k): k is string => typeof k === 'string' && k !== '');
+  }
+
+  /** Display names of a team's members by user id (email when there is no name). */
+  private async teamNames(teamId: string | null): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    if (!teamId) return names;
+    const { data } = await this.authService.getDb().rpc('get_team_members_with_email', { p_team_id: teamId });
+    for (const tm of (data ?? []) as Record<string, unknown>[]) {
+      const name = (tm.user_display_name as string | undefined) || (tm.user_email as string | undefined);
+      if (typeof tm.user_id === 'string' && name) names.set(tm.user_id, name);
+    }
+    return names;
+  }
+
+  private static who(names: Map<string, string>, userId: string): string {
+    return names.get(userId) ?? 'A teammate';
   }
 
   /** Set the vault lock service reference (called after construction). */
@@ -95,6 +167,8 @@ export class TeamVaultManager {
    * 3. Wrap VEK for creator
    * 4. Register on the server (team_vaults, vault_key_wraps, team_vault_members)
    * 5. Initial entry upload via TeamSyncService
+   *
+   * Other team admins are added from the vault's Members, where their safety numbers show.
    */
   async createTeamVault(name: string, teamId: string, description?: string): Promise<TeamVaultInfo> {
     const db = this.authService.getDb();
@@ -156,50 +230,7 @@ export class TeamVaultManager {
 
       if (wrapError) throw new Error(`Failed to store key wrap: ${wrapError.message}`);
 
-      // 5. Auto-enroll all other team admins (VEK is still in memory)
-      const { data: teamAdmins } = await db
-        .from('team_members')
-        .select('user_id')
-        .eq('team_id', teamId)
-        .eq('role', 'admin')
-        .neq('user_id', userId);
-
-      if (teamAdmins) {
-        for (const admin of teamAdmins) {
-          try {
-            const { data: adminKey } = await db
-              .from('user_public_keys')
-              .select('public_key_b64')
-              .eq('user_id', admin.user_id)
-              .eq('is_active', true)
-              .limit(1)
-              .single();
-
-            if (!adminKey) continue; // Skip admins without identity keys
-
-            const adminPubDer = Buffer.from(adminKey.public_key_b64 as string, 'base64');
-            const adminWrapped = wrapVEK(vek, adminPubDer);
-
-            await db.from('team_vault_members').insert({
-              team_vault_id: teamVaultId,
-              user_id: admin.user_id,
-              role: 'admin',
-              added_by: userId,
-            });
-            await db.from('vault_key_wraps').insert({
-              team_vault_id: teamVaultId,
-              user_id: admin.user_id,
-              ephemeral_public_key_b64: adminWrapped.ephemeralPublicKeyB64,
-              encrypted_vek_b64: adminWrapped.encryptedVekB64,
-              key_version: 1,
-            });
-          } catch (err) {
-            console.warn(`[team-vault] Auto-enroll admin ${admin.user_id} failed:`, err);
-          }
-        }
-      }
-
-      // 6. Create local vault file
+      // 5. Create local vault file
       const localPath = this.getTeamVaultLocalPath(teamVaultId);
       const vault = new ConduitVault(localPath);
       vault.initializeWithKey(vek);
@@ -314,9 +345,9 @@ export class TeamVaultManager {
         .single();
 
       if (!membership) {
-        throw new Error('You are not a member of this vault. Ask a vault admin to open it first so you can be auto-enrolled.');
+        throw new Error("You are not a member of this vault. Ask a vault admin to add you in the vault's Members.");
       }
-      throw new Error('Your key wrap is missing or outdated. Ask a vault admin to open the vault to trigger re-enrollment, or contact your team admin.');
+      throw new Error("Your key for this vault is missing or outdated. Ask a vault admin to rotate the vault key in the vault's Members.");
     }
 
     // 3. Unwrap VEK
@@ -341,66 +372,8 @@ export class TeamVaultManager {
         vault.setTeamVaultId(teamVaultId);
       }
 
-      // 4b. Auto-enroll unenrolled team admins (catch-up for late identity key setup)
-      try {
-        const teamId = vaultRow.team_id as string;
-        const keyVersion = vaultRow.key_version as number;
-
-        // Get all team admins except the current user
-        const { data: teamAdmins } = await db
-          .from('team_members')
-          .select('user_id')
-          .eq('team_id', teamId)
-          .eq('role', 'admin')
-          .neq('user_id', userId);
-
-        if (teamAdmins?.length) {
-          // Get existing vault members
-          const { data: existingMembers } = await db
-            .from('team_vault_members')
-            .select('user_id')
-            .eq('team_vault_id', teamVaultId);
-
-          const memberSet = new Set((existingMembers ?? []).map((m: Record<string, unknown>) => m.user_id));
-
-          for (const admin of teamAdmins) {
-            if (memberSet.has(admin.user_id)) continue;
-
-            // Check if they have an active public key
-            const { data: pubKey } = await db
-              .from('user_public_keys')
-              .select('public_key_b64')
-              .eq('user_id', admin.user_id)
-              .eq('is_active', true)
-              .limit(1)
-              .single();
-
-            if (!pubKey) continue;
-
-            const adminPubDer = Buffer.from(pubKey.public_key_b64 as string, 'base64');
-            const wrapped = wrapVEK(vek, adminPubDer);
-
-            await db.from('vault_key_wraps').insert({
-              team_vault_id: teamVaultId,
-              user_id: admin.user_id,
-              ephemeral_public_key_b64: wrapped.ephemeralPublicKeyB64,
-              encrypted_vek_b64: wrapped.encryptedVekB64,
-              key_version: keyVersion,
-            });
-
-            await db.from('team_vault_members').insert({
-              team_vault_id: teamVaultId,
-              user_id: admin.user_id,
-              role: 'admin',
-              added_by: userId,
-            });
-
-            console.log(`[team-vault] Auto-enrolled admin ${admin.user_id} in vault ${teamVaultId}`);
-          }
-        }
-      } catch (err) {
-        console.warn('[team-vault] Auto-enrollment of missing admins failed (non-blocking):', err);
-      }
+      // 4b. Team admins not yet in this vault are added by hand, after comparing safety numbers
+      void this.noticeWaitingAdmins(teamVaultId, vaultRow.team_id as string, typeof vaultRow.name === 'string' ? vaultRow.name : null, userId);
 
       // 5. Start sync service
       const syncService = new TeamSyncService(this.authService);
@@ -418,6 +391,56 @@ export class TeamVaultManager {
       // Zero the VEK copy (sync service has its own copy)
       vek.fill(0);
     }
+  }
+
+  /** Team admins with an identity key who are not in this vault: a vault admin who opens it is told. */
+  async waitingAdmins(teamVaultId: string): Promise<Array<{ user_id: string; name: string }>> {
+    const db = this.authService.getDb();
+    const { data: vault } = await db.from('team_vaults').select('team_id').eq('id', teamVaultId).single();
+    const teamId = (vault?.team_id as string | undefined) ?? null;
+    if (!teamId) return [];
+    const { data: admins } = await db.from('team_members').select('user_id').eq('team_id', teamId).eq('role', 'admin');
+    const { data: members } = await db.from('team_vault_members').select('user_id').eq('team_vault_id', teamVaultId);
+    const inVault = new Set(((members ?? []) as Record<string, unknown>[]).map((m) => m.user_id));
+    const names = await this.teamNames(teamId);
+    const waiting: Array<{ user_id: string; name: string }> = [];
+    for (const admin of (admins ?? []) as Record<string, unknown>[]) {
+      const id = admin.user_id as string;
+      if (inVault.has(id) || (await this.activeKeysOf(id)).length === 0) continue;
+      waiting.push({ user_id: id, name: TeamVaultManager.who(names, id) });
+    }
+    return waiting;
+  }
+
+  private async noticeWaitingAdmins(teamVaultId: string, teamId: string, vaultName: string | null, userId: string): Promise<void> {
+    try {
+      const { data: me } = await this.authService.getDb()
+        .from('team_vault_members').select('role').eq('team_vault_id', teamVaultId).eq('user_id', userId).single();
+      if (me?.role !== 'admin' || !teamId) return;
+      const waiting = await this.waitingAdmins(teamVaultId);
+      if (waiting.length > 0) this.notifyIdentity({ kind: 'admins-waiting', teamVaultId, vaultName, names: waiting.map((w) => w.name) });
+    } catch (err) {
+      console.warn('[team-vault] could not check for team admins waiting to join', { name: err instanceof Error ? err.name : 'Error' });
+    }
+  }
+
+  /** Each person's identity key as this computer sees it: trusted, new, changed, several or none, with its safety number. */
+  identityKeyStatuses(userIds: readonly string[]): Promise<IdentityKeyStatus[]> {
+    return Promise.all([...new Set(userIds)].map((id) => this.identityKeys.status(id)));
+  }
+
+  /** Trusts a teammate's current key after the user compared its safety number with them. */
+  async trustIdentityKey(teamId: string | null, userId: string, fingerprint: string): Promise<void> {
+    const names = await this.teamNames(teamId);
+    await this.identityKeys.trust(userId, TeamVaultManager.who(names, userId), fingerprint);
+  }
+
+  /** Your own safety number, or null before team access is set up on this computer. */
+  async ownFingerprint(): Promise<string | null> {
+    const privateDer = await loadPrivateKey(this.requireUserId());
+    if (!privateDer) return null;
+    privateDer.fill(0);
+    return (await this.identityKeys.status(this.requireUserId())).fingerprint;
   }
 
   /**
@@ -477,11 +500,15 @@ export class TeamVaultManager {
    * 2. Unwrap our copy of the VEK
    * 3. Re-wrap for the new member
    * 4. Insert vault_key_wraps + team_vault_members
+   *
+   * `fingerprint` is the safety number the user was shown for the new member: a key seen for the
+   * first time is used only when it matches, and a trusted key only when it is still that key.
    */
   async addMember(
     teamVaultId: string,
     targetUserId: string,
     role: 'admin' | 'editor' | 'viewer' = 'editor',
+    fingerprint?: string,
   ): Promise<void> {
     const db = this.authService.getDb();
     const userId = this.requireUserId();
@@ -499,12 +526,14 @@ export class TeamVaultManager {
     // Fetch the vault's current key version
     const { data: vaultRow } = await db
       .from('team_vaults')
-      .select('key_version')
+      .select('key_version, team_id')
       .eq('id', teamVaultId)
       .single();
 
     if (!vaultRow) throw new Error('Team vault not found');
     const keyVersion = vaultRow.key_version as number;
+    const names = await this.teamNames((vaultRow.team_id as string | undefined) ?? null);
+    const targetPubDer = await this.identityKeys.keyFor(targetUserId, TeamVaultManager.who(names, targetUserId), { kind: 'shown', fingerprint });
 
     // Fetch our wrapped VEK
     const { data: ourWrap } = await db
@@ -528,21 +557,6 @@ export class TeamVaultManager {
     );
 
     try {
-      // Fetch target user's public key
-      const { data: targetKey } = await db
-        .from('user_public_keys')
-        .select('public_key_b64')
-        .eq('user_id', targetUserId)
-        .eq('is_active', true)
-        .limit(1)
-        .single();
-
-      if (!targetKey) {
-        throw new Error('Target user has not set up their identity key yet.');
-      }
-
-      const targetPubDer = Buffer.from(targetKey.public_key_b64 as string, 'base64');
-
       // Wrap VEK for new member
       const wrapped = wrapVEK(vek, targetPubDer);
 
@@ -665,9 +679,10 @@ export class TeamVaultManager {
   /**
    * Enroll a user as admin in all team vaults they're not already a member of.
    * For vaults where they're already a member, upgrade their role to admin.
-   * Used when promoting a team member to team admin.
+   * Used when promoting a team member to team admin. A key seen for the first time is used only with
+   * the safety number the user was shown (`fingerprint`).
    */
-  async enrollAdminInAllVaults(teamId: string, targetUserId: string): Promise<void> {
+  async enrollAdminInAllVaults(teamId: string, targetUserId: string, fingerprint?: string): Promise<void> {
     const db = this.authService.getDb();
     this.requireUserId();
 
@@ -702,8 +717,9 @@ export class TeamVaultManager {
       } else {
         // Not a member — add them with VEK wrap
         try {
-          await this.addMember(vaultId, targetUserId, 'admin');
+          await this.addMember(vaultId, targetUserId, 'admin', fingerprint);
         } catch (err) {
+          if (err instanceof IdentityKeyRefusedError) return;
           console.warn(`[team-vault] Failed to enroll admin ${targetUserId} in vault ${vaultId}:`, err);
         }
       }
@@ -745,12 +761,13 @@ export class TeamVaultManager {
       // Get current key version
       const { data: vaultRow } = await db
         .from('team_vaults')
-        .select('key_version')
+        .select('key_version, team_id')
         .eq('id', teamVaultId)
         .single();
 
       if (!vaultRow) throw new Error('Vault not found');
       const newKeyVersion = (vaultRow.key_version as number) + 1;
+      const names = await this.teamNames((vaultRow.team_id as string | undefined) ?? held.teamId);
 
       // Fetch all current vault members
       const { data: members } = await db
@@ -760,26 +777,16 @@ export class TeamVaultManager {
 
       if (!members) throw new Error('Cannot fetch vault members');
 
-      // Fetch all member public keys upfront
+      // Every member's key upfront: a key that is not the one this computer trusts stops the rotation here
       const memberKeys: Array<{ userId: string; pubDer: Buffer }> = [];
       for (const member of members) {
-        const { data: memberKey } = await db
-          .from('user_public_keys')
-          .select('public_key_b64')
-          .eq('user_id', member.user_id)
-          .eq('is_active', true)
-          .limit(1)
-          .single();
-
-        if (!memberKey) {
-          console.warn(`[team-vault] Skipping key wrap for user ${member.user_id} — no public key`);
+        const memberId = member.user_id as string;
+        const who = TeamVaultManager.who(names, memberId);
+        if (memberId !== userId && (await this.activeKeysOf(memberId)).length === 0) {
+          console.warn('[team-vault] a member without an identity key gets no key wrap');
           continue;
         }
-
-        memberKeys.push({
-          userId: member.user_id as string,
-          pubDer: Buffer.from(memberKey.public_key_b64 as string, 'base64'),
-        });
+        memberKeys.push({ userId: memberId, pubDer: await this.identityKeys.keyFor(memberId, who, { kind: 'member' }) });
       }
 
       // All prerequisite data validated — now rekey the local vault

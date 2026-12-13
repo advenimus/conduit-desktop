@@ -5,7 +5,7 @@
 import { updateRows } from './backend.mjs';
 import { cancelSettings, openSettings } from './settings-flows.mjs';
 import { openTeamVaultInUi } from './team-flows.mjs';
-import { createTeamVault, ensureIdentityKey } from './team.mjs';
+import { addVaultMember, createTeamVault, ensureIdentityKey } from './team.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
 import { chatAgent, chatRecordings, firstLoad, memoryView, newChat } from './memory-scenarios.mjs';
 
@@ -55,8 +55,8 @@ export async function teamMemories(ctx) {
   await ensureIdentityKey(v.device);
   const vault = await createTeamVault(a, team, `Memory team ${ctx.run.shortId}`);
   await openTeamVaultInUi(a, vault);
-  await ui.invoke(a, 'team_vault_add_member', { teamVaultId: vault.id, userId: editor.id, role: 'editor' }, { timeoutMs: 60_000 });
-  await ui.invoke(a, 'team_vault_add_member', { teamVaultId: vault.id, userId: viewer.id, role: 'viewer' }, { timeoutMs: 60_000 });
+  await addVaultMember(a, vault.id, editor.id, 'editor');
+  await addVaultMember(a, vault.id, viewer.id, 'viewer');
   for (const d of [e.device, v.device]) {
     await ui.invoke(d, 'auth_refresh').catch(() => null);
     await openTeamVaultInUi(d, vault);
@@ -159,8 +159,8 @@ export async function teamReview(ctx) {
   }
   const vault = await createTeamVault(a.device, team, `Memory review ${ctx.run.shortId}`);
   await openTeamVaultInUi(a.device, vault);
-  await ui.invoke(a.device, 'team_vault_add_member', { teamVaultId: vault.id, userId: editor.id, role: 'editor' }, { timeoutMs: 60_000 });
-  await ui.invoke(a.device, 'team_vault_add_member', { teamVaultId: vault.id, userId: viewer.id, role: 'viewer' }, { timeoutMs: 60_000 });
+  await addVaultMember(a.device, vault.id, editor.id, 'editor');
+  await addVaultMember(a.device, vault.id, viewer.id, 'viewer');
   for (const d of [e.device, v.device]) {
     await ui.invoke(d, 'auth_refresh').catch(() => null);
     await openTeamVaultInUi(d, vault);

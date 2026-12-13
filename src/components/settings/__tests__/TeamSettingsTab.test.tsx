@@ -16,10 +16,23 @@ describe("Settings, Team", () => {
   it("puts the Agents section, with agent trust and team memory saves side by side, right after the team and before the members and vaults", () => {
     render(<TeamSettingsTab />);
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Team", "Agents", "Members", "Team Vaults"]);
+    expect(headings).toEqual(["Team", "Agents", "Members", "Your safety number", "Team Vaults"]);
     expect(screen.getAllByRole("switch")).toEqual([
       screen.getByRole("switch", { name: "Agent trust" }),
       screen.getByRole("switch", { name: "Agents can save team memories" }),
     ]);
+  });
+});
+
+describe("Settings, Team, your safety number", () => {
+  it("shows the number of your own identity key for teammates to compare", async () => {
+    window.electron.invoke = vi.fn(async (channel: string) => (channel === "identity_key_fingerprint" ? "ABCD EFGH JKMN PQRS TVWX" : null)) as never;
+    render(<TeamSettingsTab />);
+    expect(await screen.findByTestId("own-safety-number")).toHaveTextContent("ABCD EFGH JKMN PQRS TVWX");
+  });
+
+  it("says how to get one before team access is set up on this computer", async () => {
+    render(<TeamSettingsTab />);
+    expect(await screen.findByText("Set up team access on this computer to get your safety number.")).toBeInTheDocument();
   });
 });

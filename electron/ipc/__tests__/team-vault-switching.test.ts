@@ -78,6 +78,7 @@ function fakeState() {
         openVaults.close(id);
       },
       openVaultIds: () => [...teams.keys()],
+      onIdentityNotice: () => undefined,
     },
     closeAllSessions: async () => {
       calls.push('closeAllSessions');

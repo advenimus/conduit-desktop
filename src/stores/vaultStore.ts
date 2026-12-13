@@ -890,7 +890,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       set({ ...openTeam(get(), teamVaultId), isLoading: false, isNetworkVault: false });
       await get().refreshOpenVaults();
       await get().loadCredentials();
-      // Refresh team vault list (member counts may have changed via auto-enrollment)
+      // Refresh team vault list (member counts may have changed)
       await useTeamStore.getState().loadTeamVaults();
       // Load permission state for the active team vault
       await useTeamStore.getState().loadMyVaultRole(teamVaultId);

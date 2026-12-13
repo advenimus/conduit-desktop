@@ -19,6 +19,7 @@ import {
 import { Button, Card, EmptyState, SectionHeader } from "../ui";
 import { HINT } from "./settings-styles";
 import { formatDate } from "../../lib/format";
+import { invoke } from "../../lib/electron";
 
 const LIST = "divide-y divide-card-border rounded-md border border-card-border bg-well";
 
@@ -27,6 +28,7 @@ export default function TeamSettingsTab() {
   const { vaultType, teamVaultId } = useVaultStore();
   const { profile, isAuthenticated, authMode } = useAuthStore();
   const [showAuditLog, setShowAuditLog] = useState(false);
+  const [safetyNumber, setSafetyNumber] = useState<string | null>(null);
 
   useEffect(() => {
     if (isAuthenticated && authMode === 'authenticated') {
@@ -35,6 +37,19 @@ export default function TeamSettingsTab() {
       loadTeamVaults();
     }
   }, [isAuthenticated, authMode, loadTeam, loadMembers, loadTeamVaults]);
+
+  useEffect(() => {
+    if (!isAuthenticated || authMode !== 'authenticated') return;
+    let cancelled = false;
+    invoke<string | null>('identity_key_fingerprint')
+      .then((fp) => {
+        if (!cancelled) setSafetyNumber(fp ?? null);
+      })
+      .catch((err) => console.warn('Could not read your safety number:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, authMode]);
 
   if (authMode === 'local') {
     return <EmptyState icon={UsersIcon} title="Not signed in" description="Sign in to access team features" />;
@@ -122,6 +137,20 @@ export default function TeamSettingsTab() {
             </div>
           )}
         </div>
+      </div>
+
+      <div>
+        <SectionHeader title="Your safety number" />
+        <Card>
+          {safetyNumber ? (
+            <>
+              <p className="select-all font-mono text-body font-semibold tracking-wider text-ink" data-testid="own-safety-number">{safetyNumber}</p>
+              <p className={HINT}>Teammates see this number when they add you to a team vault. Read it to them so they can check it matches.</p>
+            </>
+          ) : (
+            <p className={HINT}>Set up team access on this computer to get your safety number.</p>
+          )}
+        </Card>
       </div>
 
       {/* Team Vaults */}
