@@ -23,19 +23,10 @@ export interface ScheduleInQuestion {
   changes: ScheduleField[];
 }
 
-const VERBS: Record<ScheduleInQuestion["action"], string> = {
-  create: "Set up",
-  change: "Change",
-  pause: "Pause",
-  resume: "Resume",
-  delete: "Delete",
-};
 
 const PROVIDERS: Record<ScheduleInQuestion["provider"], string> = { claude: "Claude", codex: "Codex" };
 
-export function scheduleQuestionTitle(schedule: ScheduleInQuestion): string {
-  return `${VERBS[schedule.action]} the scheduled chat "${schedule.current_name ?? schedule.name}"?`;
-}
+export { scheduleQuestionTitle } from "../../../electron/services/chats/question-words";
 
 function Row({ label, changed, children }: { label: string; changed: boolean; children: ReactNode }) {
   return (
