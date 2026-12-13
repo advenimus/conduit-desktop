@@ -3,20 +3,23 @@
 // too old, settings Codex did not accept) rejects that message with the reason. A rewind forks the
 // thread at the turn before the message (`thread/fork`, which keeps the original whole), and a
 // switch back resumes the thread the hidden part kept. Conduit never deletes a Codex thread: forks
-// stay in the user's own Codex history like every other Conduit chat.
+// stay in the user's own Codex history like every other Conduit chat. The model changes mid chat:
+// the open thread sends it with its next turn, and a thread opened later opens on it.
 
-import type { ChatEvent } from './chat-events.js';
+import type { ChatEvent, ModelChoice } from './chat-events.js';
 import type { ProviderChat, ProviderChatFactory, ProviderChatResumer } from './chat-host.js';
 import { applyLineEvent, NO_LINES, type AgentLine, type ChatLines } from './chat-lines.js';
 import { usableConversation } from './chat-record.js';
 import { chatName } from './chat-name.js';
 import type { ChatRef } from '../request-caller.js';
-import { readEffort, type ChatEffort } from './chat-effort.js';
+import { effortsFor, readEffort, type ChatEffort } from './chat-effort.js';
+import { startingModelChoices } from './chat-models.js';
 
 /** One Codex thread open for a chat; `turnIds` maps the id of each message it sent to its Codex turn. */
 export interface CodexThreadChat extends ProviderChat {
   readonly threadId: string;
   setEffort(effort: ChatEffort | null): Promise<void>;
+  setModel(model: string): Promise<void>;
   readonly turnIds: ReadonlyMap<string, string>;
 }
 
@@ -38,12 +41,15 @@ export interface CodexChatOpener {
   resume(options: OpenOptions & { threadId: string }): Promise<{ chat: CodexThreadChat; turns: CodexTurnInfo[] }>;
   fork(options: OpenOptions & { threadId: string; lastTurnId: string }): Promise<{ chat: CodexThreadChat; turns: CodexTurnInfo[] }>;
   listTurns(threadId: string): Promise<CodexTurnInfo[]>;
+  /** The models Codex offers; absent or failing: the chat offers the tested catalog. */
+  listModels?(): Promise<ModelChoice[]>;
 }
 
 const CLOSED = 'This chat was closed.';
 const BUSY = 'Wait for the reply to finish, then rewind.';
 const NOT_REWOUND = 'Codex could not go back to that message. The chat is as it was.';
 const NO_PART = 'That hidden part can no longer be switched back to.';
+const NOT_OFFERED = 'Codex does not offer that model in this chat.';
 
 /** The turn text Codex got for a message the chat shows as `text`: the same, or with context told ahead of it. */
 const sameMessage = (turnText: string | null, text: string) => turnText !== null && (turnText === text || turnText.endsWith(`\n\n${text}`));
@@ -56,11 +62,14 @@ class CodexLinesChat implements ProviderChat {
   private readonly turnIds = new Map<string, string>();
   /** The user's own words in the chat's first message, which name the chat in its questions. */
   private firstMessage: string | null = null;
+  /** The models Codex listed; empty until it did. */
+  private choices: ModelChoice[] = [];
+  private listing: Promise<void> | null = null;
 
   constructor(
     private readonly opener: CodexChatOpener,
     private readonly emit: (event: ChatEvent) => void,
-    private readonly model: string | null,
+    private model: string | null,
     private readonly chatId: string,
     private lines: ChatLines = NO_LINES,
     private effort: ChatEffort | null = null,
@@ -86,12 +95,53 @@ class CodexLinesChat implements ProviderChat {
   /** Changes the effort for the next replies: the open thread takes it with its next turn, and a thread opened later opens at it. */
   async setEffort(effort: ChatEffort | null): Promise<void> {
     if (this.closed) throw new Error(CLOSED);
-    readEffort('codex', effort, this.model);
+    readEffort('codex', effort, this.model, this.choices);
     this.effort = effort;
     await this.chat?.setEffort(effort);
     this.onEvent({ type: 'effort', current: effort });
+    this.recordConversation();
+  }
+
+  /**
+   * Changes the model from the next reply on, to one Codex offers: the open thread sends it with its
+   * next turn, and a thread opened later opens on it. An effort the new model does not take goes back
+   * to the default.
+   */
+  async setModel(model: string): Promise<void> {
+    if (this.closed) throw new Error(CLOSED);
+    const offered = this.choices.length > 0 ? this.choices : startingModelChoices('codex');
+    if (!offered.some((c) => c.value === model)) throw new Error(NOT_OFFERED);
+    if (model === this.model) return;
+    this.model = model;
+    await this.chat?.setModel(model);
+    const dropEffort = this.effort !== null && !effortsFor('codex', model, this.choices).includes(this.effort);
+    if (dropEffort) {
+      this.effort = null;
+      await this.chat?.setEffort(null);
+    }
+    this.onEvent({ type: 'model', current: model, choices: this.choices, switched: true });
+    if (dropEffort) this.onEvent({ type: 'effort', current: null });
+    this.recordConversation();
+  }
+
+  /** Names the thread with the model and effort the chat runs on now, so a saved chat continues on them. */
+  private recordConversation(): void {
     const id = this.chat?.threadId ?? usableConversation(this.lines.current)?.conversationId;
-    if (id) this.onEvent({ type: 'conversation', id, model: this.model, ...(effort ? { effort } : {}) });
+    if (id) this.onEvent({ type: 'conversation', id, model: this.model, ...(this.effort ? { effort: this.effort } : {}) });
+  }
+
+  /** Asks Codex once which models it offers, and names them to the chat. */
+  private listModels(): void {
+    const list = this.opener.listModels;
+    if (!list || this.listing) return;
+    this.listing = list.call(this.opener).then(
+      (choices) => {
+        if (this.closed || choices.length === 0) return;
+        this.choices = choices;
+        this.onEvent({ type: 'model', current: this.model, choices });
+      },
+      (err) => console.warn('[codex-chat] Codex did not list its models; the chat offers the tested ones:', err),
+    );
   }
 
   close(): void {
@@ -208,6 +258,7 @@ class CodexLinesChat implements ProviderChat {
         throw new Error(CLOSED);
       }
       this.chat = chat;
+      this.listModels();
       return chat;
     } finally {
       this.opening = null;

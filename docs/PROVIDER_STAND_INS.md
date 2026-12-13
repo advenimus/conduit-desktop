@@ -205,6 +205,11 @@ the recorder's whole config. The answer, `codex/config-read-decoy.json`, is Code
 from a decoy Codex home with an empty config (paths scrubbed), with one made-up entry per name in
 `userMcpServers` added under `mcp_servers`. It does not use up a recorded message.
 
+It also answers `model/list` outside the recordings, at any point, from `codex/model-list-decoy.json`.
+That answer is constructed, not recorded (a real one may come from OpenAI's catalog): the shape of
+Codex's generated app-server types (`codex app-server generate-ts`, `v2/ModelListResponse`), naming the
+tested catalog's models. Make it again when the pinned version moves, from that version's generated types.
+
 Not recorded yet: a real `item/commandExecution/requestApproval` or `item/permissions/requestApproval` (they do not occur
 with the shell removed; `other-requests-declined` builds them from the protocol source), and a real-provider Codex reply. The Claude stand-in does not replay
 `interrupt`; it answers that control request with an error.

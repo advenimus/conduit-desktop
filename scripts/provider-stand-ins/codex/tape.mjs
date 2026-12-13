@@ -64,3 +64,20 @@ export function configReadAnswer(userMcpServers, { versions = pinnedVersions().c
   const servers = Object.fromEntries(userMcpServers.map((name) => [name, { command: 'decoy-mcp-server', args: [], enabled: true }]));
   return { ...decoy.result, config: { ...decoy.result.config, mcp_servers: servers } };
 }
+
+const MODEL_LIST_DECOY = path.join(HERE, 'model-list-decoy.json');
+
+/**
+ * The answer to `model/list`: constructed in the shape of Codex's generated app-server types, naming
+ * the tested catalog's models. No recording holds a real one: a real answer may come from OpenAI.
+ */
+export function modelListAnswer({ versions = pinnedVersions().codex } = {}) {
+  const decoy = JSON.parse(fs.readFileSync(MODEL_LIST_DECOY, 'utf8'));
+  if (decoy.header?.codex !== versions.codexVersion) {
+    throw new StandInError(
+      `The model/list decoy was made for ${decoy.header?.codex}, but the stand-ins are pinned to ${versions.codexVersion}. ` +
+        'Make it again (docs/PROVIDER_STAND_INS.md).',
+    );
+  }
+  return decoy.result;
+}

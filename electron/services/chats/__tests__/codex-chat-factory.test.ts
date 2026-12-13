@@ -2,7 +2,7 @@
 // A Codex chat in the chat host: its thread on the shared app-server opens with the first message.
 import { describe, expect, it } from 'vitest';
 import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
-import type { ChatEvent } from '../chat-events.js';
+import type { ChatEvent, ModelChoice } from '../chat-events.js';
 import type { ChatEffort } from '../chat-effort.js';
 import { chatLines } from '../chat-lines.js';
 
@@ -14,8 +14,12 @@ class FakeCodexChat {
   readonly threadId = 'thread-1';
   readonly turnIds = new Map<string, string>();
   efforts: Array<string | null> = [];
+  models: string[] = [];
   async setEffort(effort: string | null) {
     this.efforts.push(effort);
+  }
+  async setModel(model: string) {
+    this.models.push(model);
   }
   async send(text: string) {
     this.sent.push(text);
@@ -28,7 +32,7 @@ class FakeCodexChat {
   }
 }
 
-function setup(fail: Error | null = null, model: string | null = null, effort: ChatEffort | null = null) {
+function setup(fail: Error | null = null, model: string | null = null, effort: ChatEffort | null = null, listed: ModelChoice[] | Error | null = null) {
   const opened: FakeCodexChat[] = [];
   const asked: Array<{ model: string | null; effort?: ChatEffort | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }> = [];
   let release!: () => void;
@@ -40,6 +44,14 @@ function setup(fail: Error | null = null, model: string | null = null, effort: C
     resume: unused,
     fork: unused,
     listTurns: unused,
+    ...(listed === null
+      ? {}
+      : {
+          listModels: async () => {
+            if (listed instanceof Error) throw listed;
+            return listed;
+          },
+        }),
     start: async (options: { model: string | null; effort?: ChatEffort | null; onEvent: (e: ChatEvent) => void; chat: () => { id: string; name: string } }) => {
       asked.push(options);
       if (gate) await gate;
@@ -123,6 +135,71 @@ describe('a Codex chat in the chat host', () => {
     const { chat, asked } = setup(null, 'gpt-6-luna');
     await chat.send('hello');
     expect(asked[0].model).toBe('gpt-6-luna');
+  });
+});
+
+describe('the model of a Codex chat', () => {
+  const LISTED: ModelChoice[] = [
+    { value: 'gpt-6-luna', label: 'GPT-6 Luna', efforts: ['low', 'medium', 'high'] },
+    { value: 'gpt-7', label: 'GPT-7', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+  ];
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('names the models Codex lists once its thread opens', async () => {
+    const { chat, events } = setup(null, 'gpt-6-luna', null, LISTED);
+    await chat.send('hello');
+    await settle();
+    expect(events).toContainEqual({ type: 'model', current: 'gpt-6-luna', choices: LISTED });
+  });
+
+  it('changes model from the next reply, and says so with the conversation so a saved chat continues on it', async () => {
+    const { chat, opened, events } = setup(null, 'gpt-6-luna');
+    await chat.send('hello');
+    await chat.setModel!('gpt-6.1-sol');
+    expect(opened[0].models).toEqual(['gpt-6.1-sol']);
+    expect(events).toEqual([
+      { type: 'model', current: 'gpt-6.1-sol', choices: [], switched: true },
+      { type: 'conversation', id: 'thread-1', model: 'gpt-6.1-sol' },
+    ]);
+  });
+
+  it('opens a thread that was not open yet on the changed model', async () => {
+    const { chat, asked } = setup(null, 'gpt-6-luna');
+    await chat.setModel!('gpt-6.1-sol');
+    await chat.send('hello');
+    expect(asked[0].model).toBe('gpt-6.1-sol');
+  });
+
+  it('takes only a model Codex offers, and changes nothing for the model it runs on', async () => {
+    const { chat, opened, events } = setup(null, 'gpt-7', null, LISTED);
+    await chat.send('hello');
+    await settle();
+    await expect(chat.setModel!('gpt-6.1-sol')).rejects.toThrow('Codex does not offer that model in this chat.');
+    await chat.setModel!('gpt-7');
+    expect(opened[0].models).toEqual([]);
+    expect(events.filter((e) => e.type === 'model' && e.switched)).toEqual([]);
+  });
+
+  it('goes back to the default effort when the new model does not take the one picked', async () => {
+    const { chat, opened, events } = setup(null, 'gpt-7', 'max', LISTED);
+    await chat.send('hello');
+    await settle();
+    await chat.setModel!('gpt-6-luna');
+    expect(opened[0].efforts).toEqual([null]);
+    expect(events.slice(-3)).toEqual([
+      { type: 'model', current: 'gpt-6-luna', choices: LISTED, switched: true },
+      { type: 'effort', current: null },
+      { type: 'conversation', id: 'thread-1', model: 'gpt-6-luna' },
+    ]);
+  });
+
+  it('offers the tested catalog when Codex does not list its models', async () => {
+    const { chat, opened, events } = setup(null, 'gpt-6-luna', null, new Error('no list'));
+    await chat.send('hello');
+    await settle();
+    expect(events.some((e) => e.type === 'model' && !e.switched)).toBe(false);
+    await chat.setModel!('gpt-6.1-sol');
+    expect(opened[0].models).toEqual(['gpt-6.1-sol']);
   });
 });
 

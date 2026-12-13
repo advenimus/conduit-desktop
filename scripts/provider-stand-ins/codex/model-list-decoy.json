@@ -1,0 +1,108 @@
+{
+  "header": {
+    "recording": "model-list-decoy",
+    "codex": "codex-cli 0.173.0",
+    "recorded": "2026-12-13",
+    "constructed": true,
+    "note": "Constructed, not recorded: model/list's answer in the shape of Codex's generated app-server types (v2/ModelListResponse, v2/Model, from codex-cli 0.177.4), naming the models of the tested catalog. The stand-in answers model/list from it outside the recordings, as it does config/read."
+  },
+  "request": {
+    "method": "model/list",
+    "params": {}
+  },
+  "result": {
+    "data": [
+      {
+        "id": "gpt-6-luna",
+        "model": "gpt-6-luna",
+        "upgrade": null,
+        "upgradeInfo": null,
+        "availabilityNux": null,
+        "displayName": "gpt-6-luna",
+        "description": "Fast and capable for everyday work.",
+        "modelSpecialty": null,
+        "hidden": false,
+        "supportedReasoningEfforts": [
+          {
+            "reasoningEffort": "low",
+            "description": "Fastest"
+          },
+          {
+            "reasoningEffort": "medium",
+            "description": "Balanced"
+          },
+          {
+            "reasoningEffort": "high",
+            "description": "Thorough"
+          },
+          {
+            "reasoningEffort": "xhigh",
+            "description": "More thorough"
+          },
+          {
+            "reasoningEffort": "max",
+            "description": "Most thorough"
+          }
+        ],
+        "defaultReasoningEffort": "medium",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "supportsPersonality": false,
+        "multiAgentVersion": null,
+        "additionalSpeedTiers": [],
+        "serviceTiers": [],
+        "defaultServiceTier": null,
+        "availableAccessPrograms": null,
+        "isDefault": true
+      },
+      {
+        "id": "gpt-6.1-sol",
+        "model": "gpt-6.1-sol",
+        "upgrade": null,
+        "upgradeInfo": null,
+        "availabilityNux": null,
+        "displayName": "gpt-6.1-sol",
+        "description": "Most capable, for complex work.",
+        "modelSpecialty": null,
+        "hidden": false,
+        "supportedReasoningEfforts": [
+          {
+            "reasoningEffort": "low",
+            "description": "Fastest"
+          },
+          {
+            "reasoningEffort": "medium",
+            "description": "Balanced"
+          },
+          {
+            "reasoningEffort": "high",
+            "description": "Thorough"
+          },
+          {
+            "reasoningEffort": "xhigh",
+            "description": "More thorough"
+          },
+          {
+            "reasoningEffort": "max",
+            "description": "Most thorough"
+          }
+        ],
+        "defaultReasoningEffort": "medium",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "supportsPersonality": false,
+        "multiAgentVersion": null,
+        "additionalSpeedTiers": [],
+        "serviceTiers": [],
+        "defaultServiceTier": null,
+        "availableAccessPrograms": null,
+        "isDefault": false
+      }
+    ],
+    "nextCursor": null
+  }
+}

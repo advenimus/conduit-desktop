@@ -9,7 +9,8 @@ export type ChatContext =
       asset: { id: string; name: string; type: string };
       vault: { id: string; name: string };
     }
-  | { kind: 'carry_over'; from: ChatProvider; summary: string }
+  /** `chatId`: the saved chat the summary is of, when the new chat links back to it. */
+  | { kind: 'carry_over'; from: ChatProvider; summary: string; chatId?: string }
   /** Only the main process's scheduler starts a chat with this; the window cannot send it. */
   | { kind: 'scheduled'; name: string };
 
@@ -85,6 +86,7 @@ const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !=
 const fieldsOf = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 const PROVIDERS: readonly ChatProvider[] = ['claude', 'codex'];
 const BAD = 'The chat context is not one Conduit knows.';
+const CHAT_ID_MAX = 100;
 
 /** A context sent from the window, checked and copied field by field. */
 export function parseChatContext(raw: unknown): ChatContext {
@@ -92,7 +94,8 @@ export function parseChatContext(raw: unknown): ChatContext {
   if (c.kind === 'carry_over') {
     if (!PROVIDERS.includes(c.from as ChatProvider) || typeof c.summary !== 'string') throw new Error(BAD);
     if (c.summary.length > SUMMARY_LIMIT) throw new Error('The summary to carry over is too long.');
-    return { kind: 'carry_over', from: c.from as ChatProvider, summary: c.summary };
+    if (c.chatId !== undefined && (!isText(c.chatId) || c.chatId.length > CHAT_ID_MAX)) throw new Error(BAD);
+    return { kind: 'carry_over', from: c.from as ChatProvider, summary: c.summary, ...(c.chatId === undefined ? {} : { chatId: c.chatId as string }) };
   }
   if (c.kind !== 'asset') throw new Error(BAD);
   const asset = fieldsOf(c.asset);

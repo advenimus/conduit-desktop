@@ -4,7 +4,6 @@
 import { randomUUID } from 'node:crypto';
 import { applyChatEvent, applyChatEvents, memoryOfferOf, newTranscript, type ChatEvent, type ChatEventEnvelope, type ChatProvider, type ChatTranscript } from './chat-events.js';
 import { contextLabel, withContext, type ChatContext } from './chat-context.js';
-import { keepsModel } from './chat-models.js';
 import { keepsEffort, type ChatEffort } from './chat-effort.js';
 import { rewindPlan, type RewindPlan } from './rewind-plan.js';
 import { shownMessageIndex } from './chat-rewind.js';
@@ -42,7 +41,7 @@ export interface ProviderChat {
   suspend?(): void;
   /** A reply is in flight. */
   readonly running: boolean;
-  /** Changes the model for the next replies; absent when the provider keeps a chat on the model it started with. */
+  /** Changes the model from the next message on; a reply that runs finishes on the model it started on. */
   setModel?(model: string): Promise<void>;
   /** Changes the effort for the next replies; null goes back to the provider's default. Absent when the provider keeps a chat at the effort it started with. */
   setEffort?(effort: ChatEffort | null): Promise<void>;
@@ -129,6 +128,15 @@ export interface ChatStartOptions {
   memoryOff?: boolean;
   /** The chat is a run of this scheduled chat, for this run time; recorded with its first event. `late`: it started well after that time. */
   run?: { scheduleId: string; due: number; late?: boolean };
+  /** The chat continues this saved chat of the viewer, with a summary of it; each chat points at the other once this one starts. */
+  continuedFrom?: ContinuedFrom;
+}
+
+/** The chat a new chat continues: its id, provider and name as the chat list shows it. */
+export interface ContinuedFrom {
+  chatId: string;
+  provider: ChatProvider;
+  name: string;
 }
 
 /** What waits for the chat's first message (a context, its memories), and that message as the provider got it once sent. */
@@ -142,6 +150,7 @@ interface FirstMessage {
 const UNREADABLE: BlockMemories = { vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0, failed: true };
 
 const STOPPED_NOTE = 'Stopped.';
+const NO_MODEL_CHANGE = 'This chat cannot change its model.';
 
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -306,6 +315,8 @@ export class ChatHost {
         waiting.splice(0).forEach(publish);
         this.firstEvents.delete(chatId);
         settle();
+        const from = options.continuedFrom;
+        if (from) this.note(from.chatId, { type: 'continued', to: chatId, provider });
       }
       publish(event);
     };
@@ -319,6 +330,7 @@ export class ChatHost {
       record({ type: 'memory_off' });
     }
     if (options.effort) record({ type: 'effort', current: options.effort });
+    if (options.continuedFrom) record({ type: 'continued', from: options.continuedFrom.chatId, provider: options.continuedFrom.provider, name: options.continuedFrom.name });
     if (options.run) record({ type: 'scheduled_run', schedule_id: options.run.scheduleId, due: options.run.due, ...(options.run.late ? { late: true } : {}) });
     this.providerEmits.set(chatId, emit);
     this.chats.set(chatId, factory(chatId, emit, { model: options.model ?? null, effort: options.effort ?? null }));
@@ -470,7 +482,7 @@ export class ChatHost {
 
   async setModel(chatId: string, model: string): Promise<void> {
     const chat = this.open(chatId);
-    if (!chat.setModel) throw new Error(keepsModel(this.providerOf(chatId)));
+    if (!chat.setModel) throw new Error(NO_MODEL_CHANGE);
     await chat.setModel(model);
   }
 

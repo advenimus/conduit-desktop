@@ -44,7 +44,7 @@ class FakeModelChat extends FakeChat {
   }
 }
 
-function host() {
+function host(codexChanges = false) {
   const made: FakeChat[] = [];
   const published: ChatEventEnvelope[] = [];
   const startedWith: Array<{ model: string | null; effort?: string | null }> = [];
@@ -52,7 +52,7 @@ function host() {
   const h = new ChatHost(
     {
       claude: (chatId, emit, options) => { startedWith.push(options); const c = new FakeModelChat(chatId, emit); made.push(c); return c; },
-      codex: (chatId, emit, options) => { startedWith.push(options); const c = new FakeChat(chatId, emit); made.push(c); return c; },
+      codex: (chatId, emit, options) => { startedWith.push(options); const c = codexChanges ? new FakeModelChat(chatId, emit) : new FakeChat(chatId, emit); made.push(c); return c; },
     },
     (envelope) => published.push(envelope),
     () => `chat-${++n}`,
@@ -208,10 +208,46 @@ describe('the provider and model of a chat', () => {
     expect((made[0] as FakeModelChat).models).toEqual(['opus']);
   });
 
-  it('says a Codex chat keeps the model it started with', async () => {
-    const { h } = host();
+  it('changes the model inside a Codex chat too', async () => {
+    const { h, made } = host(true);
     const id = h.start('codex');
-    await expect(h.setModel(id, 'gpt-6.1-sol')).rejects.toThrow('A Codex chat keeps the model it started with. Start a new chat to use another model.');
+    await h.setModel(id, 'gpt-6.1-sol');
+    expect((made[0] as FakeModelChat).models).toEqual(['gpt-6.1-sol']);
+  });
+});
+
+describe('a chat continued on the other provider', () => {
+  const from = { chatId: 'chat-old', provider: 'claude' as const, name: 'Check the backups' };
+
+  it('records where it came from with its first event, and points the old chat at it once it starts', async () => {
+    const { h, published } = host();
+    const id = h.start('codex', { continuedFrom: from });
+    expect(published).toEqual([]);
+    await h.send(id, 'go on');
+    expect(published).toEqual([
+      { chatId: id, event: { type: 'continued', from: 'chat-old', provider: 'claude', name: 'Check the backups' } },
+      { chatId: 'chat-old', event: { type: 'continued', to: id, provider: 'codex' } },
+      { chatId: id, event: { type: 'user_message', text: 'go on' } },
+    ]);
+  });
+
+  it('points an old chat still open here at the new one through its own transcript', async () => {
+    const { h, published } = host();
+    const old = h.start('claude');
+    await h.send(old, 'Check the backups');
+    const id = h.start('codex', { continuedFrom: { ...from, chatId: old } });
+    await h.send(id, 'go on');
+    expect(published.filter((p) => p.chatId === old).map((p) => p.event)).toEqual([
+      { type: 'user_message', text: 'Check the backups' },
+      { type: 'continued', to: id, provider: 'codex' },
+    ]);
+  });
+
+  it('leaves the old chat alone when the new one never starts', () => {
+    const { h, published } = host();
+    const id = h.start('codex', { continuedFrom: from });
+    h.close(id);
+    expect(published.filter((p) => p.chatId === 'chat-old')).toEqual([]);
   });
 });
 

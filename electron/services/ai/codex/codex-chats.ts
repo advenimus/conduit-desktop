@@ -13,7 +13,7 @@ import { answerServerRequest, type ServerRequestReply } from './codex-server-req
 import { TOOL_APPROVAL_METHOD } from './codex-tool-requests.js';
 import { CodexToolApproval, type ChatApprover } from './codex-tool-approval.js';
 import { chatEventsFor } from './codex-chat-events.js';
-import type { ChatEvent } from '../../chats/chat-events.js';
+import type { ChatEvent, ModelChoice } from '../../chats/chat-events.js';
 import type { ProviderChat } from '../../chats/chat-host.js';
 import type { ConduitServer } from './codex-chat-settings.js';
 import { defaultEffort, type ChatEffort } from '../../chats/chat-effort.js';
@@ -63,6 +63,8 @@ export class CodexChat implements ProviderChat {
   private ended = false;
   /** The effort picked after the thread opened, sent with each turn from then on; null while the thread's own stands. */
   private turnEffort: ChatEffort | null = null;
+  /** The model picked after the thread opened, sent with each turn from then on; null while the thread's own stands. */
+  private turnModel: string | null = null;
   /** The Codex turn of each message this chat sent, by the message's id; a fork keeps these turn ids. */
   readonly turnIds = new Map<string, string>();
   private readonly unlisten: () => void;
@@ -98,7 +100,7 @@ export class CodexChat implements ProviderChat {
     const id = randomUUID();
     this.emit({ type: 'user_message', text, id });
     try {
-      turn.id = await this.server.startTurn(this.threadId, text, this.turnEffort ?? undefined);
+      turn.id = await this.server.startTurn(this.threadId, text, { effort: this.turnEffort ?? undefined, model: this.turnModel ?? undefined });
       this.turnIds.set(id, turn.id);
       // Stopped before Codex named the turn: asked to, or the chat closed meanwhile.
       if (this.ended || (turn.stopAsked && this.turn === turn)) await this.server.interruptTurn(this.threadId, turn.id);
@@ -114,6 +116,11 @@ export class CodexChat implements ProviderChat {
   /** Changes the effort for the next replies; null is Codex's default for Conduit's chats, medium. */
   async setEffort(effort: ChatEffort | null): Promise<void> {
     this.turnEffort = effort ?? defaultEffort('codex');
+  }
+
+  /** Changes the model from the next reply on; a reply that runs finishes on the model it started on. */
+  async setModel(model: string): Promise<void> {
+    this.turnModel = model;
   }
 
   /** Stops the running reply, if any. */
@@ -198,6 +205,17 @@ export class CodexChats {
 
   async listTurns(threadId: string): Promise<CodexTurn[]> {
     return (await this.appServer()).listTurns(threadId);
+  }
+
+  /** The models Codex offers, for an open chat to change to; the app-server stays up only while a chat is open. */
+  async listModels(): Promise<ModelChoice[]> {
+    this.opening++;
+    try {
+      return await (await this.appServer()).listModels();
+    } finally {
+      this.opening--;
+      if (this.server) this.stopWhenIdle(this.server);
+    }
   }
 
   async dispose(): Promise<void> {

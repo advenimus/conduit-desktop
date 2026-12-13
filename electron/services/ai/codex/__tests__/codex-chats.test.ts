@@ -150,6 +150,29 @@ describe('a Codex chat', () => {
     expect(second.effort).toBe('max');
   });
 
+  it('sends a changed model with the next turns, and none until it changes', async () => {
+    const s = standIn(['resume-part1'], ['conduit']);
+    const { host } = chats(s);
+    const chat = await host.start({ model: 'gpt-6-luna', onEvent: () => {} });
+    await chat.send('SAY first answer');
+    await chat.setModel('gpt-6.1-sol');
+    await chat.send('SAY second answer');
+    const [first, second] = clientRequests(s, 'turn/start').map((e) => e.params);
+    expect('model' in first).toBe(false);
+    expect(second.model).toBe('gpt-6.1-sol');
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it("lists the models Codex names, with the efforts each takes, outside a chat's own requests", async () => {
+    const s = standIn(['stream-reply']);
+    const { host } = chats(s);
+    const models = await host.listModels();
+    expect(models.map((m) => m.value)).toEqual(['gpt-6-luna', 'gpt-6.1-sol']);
+    expect(models[0]).toMatchObject({ label: expect.any(String), efforts: ['low', 'medium', 'high', 'xhigh', 'max'] });
+    expect(clientRequests(s, 'model/list')).toHaveLength(1);
+    expect(s.state().diverged).toBeNull();
+  });
+
   it('resumes a thread at the effort the chat was saved at', async () => {
     const s = standIn(['resume-part1', 'resume-part2'], ['conduit']);
     const first = chats(s);

@@ -9,6 +9,7 @@ import { ALL_OPEN_VAULTS, readReach, type VaultReach } from './vault-reach.js';
 import { pausedLine } from './vault-pause-note.js';
 import { lateRunLine } from '../scheduled/run-notes.js';
 import type { MemoryChange } from '../memory/memory-model.js';
+import { changeNote, continuedNote } from './chat-change-notes.js';
 
 export type { MemoryChange };
 
@@ -56,8 +57,11 @@ export type ChatEvent =
   | { type: 'turn_ended'; outcome: 'error'; message: string; detail?: string }
   /** How the provider is signed in, for example "Claude subscription". */
   | { type: 'sign_in'; label: string }
-  /** The model the chat runs on (null: the provider's default) and the ones it can change to. */
-  | { type: 'model'; current: string | null; choices: ModelChoice[] }
+  /**
+   * The model the chat runs on (null: the provider's default) and the ones it can change to.
+   * `switched`: the user changed it; it takes effect from the next message.
+   */
+  | { type: 'model'; current: string | null; choices: ModelChoice[]; switched?: true }
   /** The effort the chat runs at (null: the provider's default), when it starts and whenever it changes. */
   | { type: 'effort'; current: ChatEffort | null }
   /** A note for the user, for example that the provider version is newer than tested. */
@@ -113,7 +117,11 @@ export type ChatEvent =
   /** Conduit offers a small personal vault for memories about the user (spec M4.9); `id` names the card. */
   | { type: 'memory_home_offered'; id: string }
   /** The user answered the card `id`: Not now, or the vault was made and is the memory home. */
-  | { type: 'memory_home_answered'; id: string; answer: 'declined' | 'created' };
+  | { type: 'memory_home_answered'; id: string; answer: 'declined' | 'created' }
+  /** This chat continues the chat `from` (on `provider`, named `name`), with a summary of it. Not secret. */
+  | { type: 'continued'; from: string; provider: ChatProvider; name: string }
+  /** The chat was continued in the new chat `to`, on `provider`. Not secret. */
+  | { type: 'continued'; to: string; provider: ChatProvider };
 
 /** The vault a chat paused for: enough to name it and to unlock it again from the chat. */
 export interface PausedVault {
@@ -168,7 +176,8 @@ export type AgentBlock =
 export type ChatMessage =
   | { role: 'user'; id: string; text: string; context?: string; messageId?: string }
   | { role: 'agent'; id: string; blocks: AgentBlock[] }
-  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string; detail?: string }
+  /** `chatId`: the chat the note opens, for the pointers between a chat and the one it continued in. */
+  | { role: 'note'; id: string; tone: 'info' | 'error'; text: string; detail?: string; chatId?: string }
   /** The line above the first message about the memories the chat got. */
   | { role: 'memories'; id: string; count: number; locked: number; unreadable: number; leftOut?: number; unreadVaults?: number; failed?: true }
   /** "Memory saved" or "Memory forgotten", with Undo; `note` is the memory_changed event's id. */
@@ -291,7 +300,9 @@ function errorNote(text: string, detail: string | undefined): Omit<Extract<ChatM
 
 /** The transcript after the event; once no reply runs, no call shows as running. */
 export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
-  const next = foldEvent(t, event);
+  const note = changeNote(t, event);
+  const folded = foldEvent(t, event);
+  const next = note === null ? folded : withMessage(folded, { role: 'note', tone: 'info', text: note });
   return next.running ? next : cutOff(next);
 }
 
@@ -366,6 +377,8 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       return withMessage(t, { role: 'memory_offer', offer: event.id, status: 'open' });
     case 'memory_home_answered':
       return mapMessages(t, (m) => (m.role === 'memory_offer' && m.offer === event.id ? { ...m, status: event.answer } : m));
+    case 'continued':
+      return withMessage(t, { role: 'note', tone: 'info', text: continuedNote(event), chatId: 'from' in event ? event.from : event.to });
   }
 }
 

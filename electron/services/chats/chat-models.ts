@@ -3,10 +3,10 @@
 // Claude: a new chat offers Claude Code's own model aliases, and the first message starts on the
 // one picked. The chat's own Claude Code then lists its models in its start-up answer (the Agent
 // SDK's supportedModels), so a started Claude chat offers that list and changes model mid-chat.
-// Codex: a chat keeps the model its thread started on, so the model is picked before the first
-// message. Codex lists models only through its app-server's model catalog, which the provider
-// stand-ins do not replay and which may refresh from OpenAI, so Conduit offers Codex's own default
-// plus the models of the tested Codex version's catalog.
+// Codex: a new chat offers Codex's own default plus the models of the tested Codex version's catalog.
+// Once its thread opens, the app-server's `model/list` names the models the chat can change to, and the
+// chat sends the one picked with its next turn (`turn/start` takes `model` for that turn and the ones
+// after it). When Codex does not answer the list, the chat offers the tested version's catalog.
 
 import type { ChatProvider, ModelChoice } from './chat-events.js';
 
@@ -24,16 +24,4 @@ export const CODEX_MODEL_CHOICES: readonly ModelChoice[] = [
 /** The models a new chat on this provider offers before its first message. */
 export function startingModelChoices(provider: ChatProvider): readonly ModelChoice[] {
   return provider === 'claude' ? CLAUDE_MODEL_CHOICES : CODEX_MODEL_CHOICES;
-}
-
-/** Whether a chat on this provider can change its model after it started. */
-export function modelChangesInChat(provider: ChatProvider): boolean {
-  return provider === 'claude';
-}
-
-const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
-
-/** Why the model of a chat on this provider does not change. */
-export function keepsModel(provider: ChatProvider): string {
-  return `A ${PROVIDER_NAMES[provider]} chat keeps the model it started with. Start a new chat to use another model.`;
 }

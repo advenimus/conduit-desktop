@@ -535,7 +535,7 @@
                 "checked": false
               }
             ],
-            "note": "Starts a new Codex chat with a summary of this one.",
+            "note": "Codex can't pick up this chat as it is. Picking a Codex model starts a new Codex chat with a summary of this one.",
             "signIn": null
           }
         ],
@@ -735,7 +735,7 @@
       }
     },
     {
-      "name": "a Codex chat running here keeps its model",
+      "name": "a Codex chat running here, offering the tested catalog",
       "provider": "codex",
       "live": true,
       "busy": false,
@@ -794,9 +794,17 @@
                 "disabled": false,
                 "more": false,
                 "checked": true
+              },
+              {
+                "value": "gpt-6.1-sol",
+                "label": "gpt-6.1-sol",
+                "description": null,
+                "disabled": false,
+                "more": false,
+                "checked": false
               }
             ],
-            "note": "A Codex chat keeps the model it started with. Start a new chat to use another model.",
+            "note": null,
             "signIn": null
           },
           {
@@ -836,7 +844,7 @@
                 "checked": false
               }
             ],
-            "note": "Starts a new Claude chat with a summary of this one.",
+            "note": "Claude can't pick up this chat as it is. Picking a Claude model starts a new Claude chat with a summary of this one.",
             "signIn": null
           }
         ],
@@ -947,12 +955,20 @@
                 "value": "gpt-6-luna",
                 "label": "gpt-6-luna",
                 "description": null,
-                "disabled": false,
+                "disabled": true,
                 "more": false,
                 "checked": true
+              },
+              {
+                "value": "gpt-6.1-sol",
+                "label": "gpt-6.1-sol",
+                "description": null,
+                "disabled": true,
+                "more": false,
+                "checked": false
               }
             ],
-            "note": "A Codex chat keeps the model it started with. Start a new chat to use another model.",
+            "note": "This chat no longer runs here, so its model and effort stay as they were.",
             "signIn": null
           },
           {
@@ -992,7 +1008,7 @@
                 "checked": false
               }
             ],
-            "note": "Starts a new Claude chat with a summary of this one.",
+            "note": "Claude can't pick up this chat as it is. Picking a Claude model starts a new Claude chat with a summary of this one.",
             "signIn": null
           }
         ],
