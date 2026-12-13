@@ -9,6 +9,7 @@ import type { PushSender } from '../push/apns-sender.ts';
 import { signLookupCredential } from '../push/keys.ts';
 import { apnsNotification, type PushEvent } from '../push/notification.ts';
 import { countHit } from './rate-limit.ts';
+import { ownActivePairing } from './pairing.ts';
 import { requirePairingPlan } from './relay-access.ts';
 
 /** How pushes leave the function; each part is null when the server is not set up for it. */
@@ -51,9 +52,7 @@ function kindsOf(raw: unknown): string {
  */
 export async function pairingPushRegister(ctx: Ctx, engine: Engine, args: Json, push: Push | undefined): Promise<Json> {
   const uid = ctx.requireUid();
-  const id = typeof args.p_id === 'string' ? args.p_id : null;
-  const pairing = id === null ? null : await ctx.uow.get(PAIRINGS, id);
-  if (pairing === null || pairing.user_id !== uid || pairing.status !== 'active') throw new ApiError('P0002', 'no such pairing');
+  const pairing = await ownActivePairing(ctx, args, uid);
   const token = deviceToken(args.p_device_token);
   const kinds = kindsOf(args.p_kinds);
   const kept = await ctx.uow.get(PAIRING_PUSH, pairing.id as string);
