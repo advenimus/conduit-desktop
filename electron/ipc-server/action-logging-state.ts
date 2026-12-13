@@ -10,25 +10,17 @@ import { parseAgentIdentity } from './agent-requests.js';
 import { requestClass } from './request-classes.js';
 import { requestTarget } from './request-detail.js';
 import { scrubberFor } from './secret-guard.js';
-import type { RequestVault } from './request-vault.js';
+import { entryNameIn, type RequestVault } from './request-vault.js';
 
 export type ActionLoggingState = {
   readonly authService?: { getAuthState(): { user: { id: string } | null } } | null;
   readonly mcpConnections: { get(sessionId: string): SessionRecord | undefined };
 };
 
-function entryName(reached: RequestVault | null, entryId: string): string | null {
-  try {
-    return (reached?.unlocked() as { getEntryMeta(id: string): { name: string } } | null)?.getEntryMeta(entryId).name || null;
-  } catch {
-    return null;
-  }
-}
-
 function assetOf(state: ActionLoggingState, reached: RequestVault | null, request: LoggedRequest): RecordAsset | null {
   const target = requestTarget(request.type, request.payload ?? {});
   if (target === null) return null;
-  if (target.kind === 'entry') return { id: target.id, name: entryName(reached, target.id), session_id: null };
+  if (target.kind === 'entry') return { id: target.id, name: entryNameIn(reached, target.id), session_id: null };
   const session = state.mcpConnections.get(target.id);
   return { id: session?.origin.entryId ?? null, name: session?.name ?? null, session_id: target.id };
 }

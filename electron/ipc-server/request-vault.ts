@@ -60,6 +60,15 @@ export interface RequestVaultState {
 
 export { vaultNameOf };
 
+/** The name of an entry in the one vault the request reaches; null when it reaches none or the vault has no such entry. */
+export function entryNameIn(reached: RequestVault | null, entryId: string): string | null {
+  try {
+    return (reached?.unlocked() as { getEntryMeta(id: string): { name?: string } } | null)?.getEntryMeta(entryId).name || null;
+  } catch {
+    return null;
+  }
+}
+
 export function optionOf(open: OpenVault<unknown>): VaultOption {
   return { id: open.id, name: vaultNameOf(open), lockReason: open.lockReason as LockedReasonCode | null, unlocked: (open.vault as ReachedVault).isUnlocked() };
 }
