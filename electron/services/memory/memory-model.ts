@@ -122,7 +122,6 @@ export interface TidyMerge {
 /** One tidy: every merge and every drop, undone together (spec M4.4, M4.5). */
 export type TidiedChange = { action: 'tidied'; merged: TidyMerge[]; dropped: ForgottenChange[] };
 
-
 /**
  * One change an agent made, as the chat's note shows it and its Undo reverses it (spec M4.5). It
  * holds all Undo needs, so Undo works after a restart. `at` is the change's time: Undo refuses
