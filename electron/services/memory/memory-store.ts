@@ -175,10 +175,8 @@ export function memoryEntriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { e
 interface Candidate extends LoadedMemory {
   ref: MemoryVaultRef;
   meta: MemoryMeta;
-  /** When the loaded text was written: the memory's last change, or the revision a person kept last. */
+  /** When the memory last changed (`last_editor.at`): what loads rank by (contract section 6). */
   at: string;
-  /** When the memory last changed. */
-  changedAt: string;
   /** Waiting for review: the text as it stands now; `text` is then the last kept text. */
   waiting?: { text: string };
 }
@@ -195,10 +193,10 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
       continue;
     }
     const current = forAgent(opened);
-    const changedAt = meta.last_editor?.at ?? '';
-    const base = { ref, meta, id: entry.id, about: meta.about, changedAt };
+    const at = meta.last_editor?.at ?? '';
+    const base = { ref, meta, id: entry.id, about: meta.about, at };
     if (!waitsForReview(ref.kind, meta)) {
-      candidates.push({ ...base, text: current, at: changedAt, ...(ref.kind === 'team' ? { saved_by: savedByLabel(meta.last_editor, changedAt) } : {}) });
+      candidates.push({ ...base, text: current, ...(ref.kind === 'team' ? { saved_by: savedByLabel(meta.last_editor, at) } : {}) });
       continue;
     }
     let kept: ReturnType<typeof keptTextOf>;
@@ -208,8 +206,8 @@ function candidatesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { candidates:
       unreadable++;
       continue;
     }
-    if (kept === null) heldBack.push({ ...base, text: current, at: changedAt, waiting: { text: current } });
-    else candidates.push({ ...base, text: forAgent(kept.text), at: kept.at, waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
+    if (kept === null) heldBack.push({ ...base, text: current, waiting: { text: current } });
+    else candidates.push({ ...base, text: forAgent(kept.text), waiting: { text: current }, saved_by: savedByLabel(kept.author, kept.at) });
   }
   return { candidates, heldBack, unreadable };
 }
@@ -300,8 +298,8 @@ export function listMemories(ports: MemoryPorts, args: { query?: string }): Memo
     const shown = c.waiting?.text ?? c.text;
     if (query && !shown.toLowerCase().includes(query)) continue;
     out.memories.push({
-      id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: shown, saved_by: c.meta.author, at: c.changedAt,
-      loaded: loaded.has(c.id), stale: isStale(c.changedAt, ports.uses.of(c.id), now), waiting_for_review: c.waiting !== undefined,
+      id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: shown, saved_by: c.meta.author, at: c.at,
+      loaded: loaded.has(c.id), stale: isStale(c.at, ports.uses.of(c.id), now), waiting_for_review: c.waiting !== undefined,
     });
   }
   if (query) ports.uses.record(out.memories.map((m) => m.id), now);

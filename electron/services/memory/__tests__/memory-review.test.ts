@@ -80,6 +80,17 @@ describe("an agent's change of a kept team memory", () => {
     expect(loadedTexts(w.ports)).toEqual(['Restart servers only after 8 pm']);
   });
 
+  it('ranks the kept text by the memory\'s newest change, as the contract orders loads', () => {
+    const w = kept();
+    w.clock.now = '2026-12-12T09:00:00.000Z';
+    const older = saveMemory(w.ports, { text: 'Deploys happen on Tuesdays', about: 'vault', vault: 'Acme Ops' }, person);
+    w.clock.now = '2026-12-12T10:00:00.500Z';
+    const between = saveMemory(w.ports, { text: 'Tickets go to the ops queue', about: 'vault', vault: 'Acme Ops' }, person);
+    w.ports.uses.record([older.id, between.id], w.clock.now);
+
+    expect(chatMemories(w.ports).vaults[0].memories.map((m) => m.id)).toEqual([w.id, between.id, older.id]);
+  });
+
   it('goes back to the last kept text with Undo, for every member', () => {
     const w = kept();
 
