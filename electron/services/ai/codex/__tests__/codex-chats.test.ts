@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgentSessionTokens, AGENT_TOKEN_ENV } from '../../../agent-session-tokens.js';
 import { findInstall } from '../../providers/provider-check.js';
-import type { ChatEvent } from '../../../chats/chat-events.js';
+import { applyChatEvents, newTranscript, type ChatEvent } from '../../../chats/chat-events.js';
 import { CodexChats, type CodexChat } from '../codex-chats.js';
 import { splitDetails } from '../../../chats/error-detail.js';
 import { NO_TOOLS_MESSAGE } from '../../../chats/conduit-tools.js';
@@ -98,6 +98,22 @@ describe('a Codex chat', () => {
     expect(events[1]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.', id: expect.any(String) });
     expect(reply(events)).toBe('Hello from the stand-in model, streamed in parts. ');
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('shows the reasoning summary Codex streams as thinking text, ahead of the reply', async () => {
+    const s = standIn(['codex-thinking']);
+    const { host } = chats(s);
+    const { events, onEvent } = recorder();
+    const chat = await host.start({ model: null, onEvent });
+    await chat.send('SAY slow150 Hello from the stand-in model, streamed in parts.');
+    const transcript = applyChatEvents(newTranscript('codex'), events);
+    expect(transcript.messages.find((m) => m.role === 'agent')).toMatchObject({
+      blocks: [
+        { kind: 'thinking', text: '**Greeting the user**\n\nThey asked for a hello in parts.\n\nI will stream it.' },
+        { kind: 'text', text: 'Hello from the stand-in model, streamed in parts. ' },
+      ],
+    });
     expect(s.state().diverged).toBeNull();
   });
 

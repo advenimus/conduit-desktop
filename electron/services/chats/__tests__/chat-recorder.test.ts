@@ -113,6 +113,26 @@ describe('chats saved as they go', () => {
     expect(allFiles()).not.toContain(SECRET.slice(0, 5));
   });
 
+  it('saves streamed thinking text whole and scrubbed, apart from the reply text around it', async () => {
+    const recorder = chatRecorder({ store: () => store, ownerId: () => owner, now: () => 1000, scrub: () => (text) => text.split(SECRET).join('[password: db]') });
+    recorder.started(IDS[0], 'claude');
+    const record = (event: ChatEvent) => recorder.record({ chatId: IDS[0], event });
+    record({ type: 'text_delta', text: 'Let me check.' });
+    record({ type: 'thinking' });
+    for (const part of ['It is ', SECRET.slice(0, 5), SECRET.slice(5)]) record({ type: 'thinking_delta', text: part });
+    record({ type: 'text_delta', text: 'Done' });
+    record({ type: 'text_delta', text: '.' });
+    record({ type: 'turn_ended', outcome: 'done' });
+    expect((await store.read(IDS[0], 'user-1'))?.events).toEqual([
+      { type: 'text_delta', text: 'Let me check.' },
+      { type: 'thinking' },
+      { type: 'thinking_delta', text: 'It is [password: db]' },
+      { type: 'text_delta', text: 'Done.' },
+      { type: 'turn_ended', outcome: 'done' },
+    ]);
+    expect(allFiles()).not.toContain(SECRET.slice(0, 5));
+  });
+
   it('keeps streamed text of each chat apart, and saves what is still streaming when the app quits', async () => {
     const recorder = chatRecorder({ store: () => store, ownerId: () => owner, now: () => 1000, scrub: () => null });
     recorder.started(IDS[0], 'claude');

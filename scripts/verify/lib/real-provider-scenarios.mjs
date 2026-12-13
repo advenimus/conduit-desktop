@@ -152,10 +152,19 @@ export function chatState(device) {
   return device.page.evaluate((chat) => {
     const root = document.querySelector(chat);
     if (!root) return null;
-    const texts = (sel) => [...root.querySelectorAll(sel)].filter((el) => !el.closest('[data-cv-chat-hidden]')).map((el) => el.innerText.trim());
+    const shown = (sel) => [...root.querySelectorAll(sel)].filter((el) => !el.closest('[data-cv-chat-hidden]'));
+    const texts = (sel) => shown(sel).map((el) => el.innerText.trim());
+    // The reply's own text: thinking rows show only a label, which is not part of the reply.
+    const replyText = (el) => {
+      const thinking = [...el.querySelectorAll('[data-cv-chat-thinking]')];
+      for (const row of thinking) row.style.display = 'none';
+      const text = el.innerText.trim();
+      for (const row of thinking) row.style.display = '';
+      return text;
+    };
     return {
       user: texts('[data-cv-chat-user]'),
-      agent: texts('[data-cv-chat-agent]'),
+      agent: shown('[data-cv-chat-agent]').map(replyText),
       notes: texts('[data-cv-chat-note]'),
       status: root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
       tools: [...root.querySelectorAll('[data-cv-chat-tool]')].map((el) => ({ status: el.getAttribute('data-cv-chat-tool'), name: el.querySelector('summary')?.innerText.trim() ?? '' })),

@@ -78,10 +78,19 @@ function chatState(device) {
     const root = document.querySelector(chat);
     if (!root) return null;
     // A hidden part shown at its marker is not part of the chat the agent remembers.
-    const texts = (sel) => [...root.querySelectorAll(sel)].filter((el) => !el.closest('[data-cv-chat-hidden]')).map((el) => el.innerText.trim());
+    const shown = (sel) => [...root.querySelectorAll(sel)].filter((el) => !el.closest('[data-cv-chat-hidden]'));
+    const texts = (sel) => shown(sel).map((el) => el.innerText.trim());
+    // The reply's own text: thinking rows show only a label, which is not part of the reply.
+    const replyText = (el) => {
+      const thinking = [...el.querySelectorAll('[data-cv-chat-thinking]')];
+      for (const row of thinking) row.style.display = 'none';
+      const text = el.innerText.trim();
+      for (const row of thinking) row.style.display = '';
+      return text;
+    };
     return {
       user: texts('[data-cv-chat-user]'),
-      agent: texts('[data-cv-chat-agent]'),
+      agent: shown('[data-cv-chat-agent]').map(replyText),
       notes: texts('[data-cv-chat-note]'),
       status: root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
       provider: root.querySelector('[data-cv-chat-provider]')?.innerText.trim() ?? null,
@@ -565,6 +574,73 @@ async function codexSavedAcrossRestart(ctx) {
   ctx.checkEqual(latest.chat?.events.filter((e) => e.type === 'user_message').map((e) => e.text), [...before.user, 'SAY third answer after resume'], 'the saved chat holds every message, before and after the restart');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
   ctx.step(`a Codex chat continued on its thread after a restart: ${JSON.stringify(after.agent)}`);
+}
+
+const CLAUDE_THOUGHT = 'The user asks me to remember a word. I will keep APPLE in mind and reply ok.';
+// The reasoning summary is markdown: its bold heading shows as bold, without the asterisks.
+const CODEX_THOUGHT = 'Greeting the user\nThey asked for a hello in parts.\nI will stream it.';
+
+/** The thinking rows of the chat the agent remembers: live or done, folded or open, their text, and whether each leads its reply. */
+function thinkingRows(device) {
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-agent] [data-cv-chat-thinking]`)]
+    .filter((el) => !el.closest('[data-cv-chat-hidden]'))
+    .map((el) => ({
+      state: el.getAttribute('data-cv-chat-thinking'),
+      label: el.querySelector('summary')?.innerText.trim() ?? el.innerText.trim(),
+      open: el.tagName === 'DETAILS' ? el.open : null,
+      text: el.querySelector('[data-cv-chat-thinking-text]')?.textContent ?? null,
+      bold: el.querySelector('[data-cv-chat-thinking-text] strong')?.textContent ?? null,
+      leads: el.parentElement?.firstElementChild === el,
+    })), CHAT);
+}
+
+async function openThinking(ctx, device) {
+  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-agent] details[data-cv-chat-thinking] summary`);
+  await ctx.ui.waitFor(async () => (await thinkingRows(device))[0]?.open === true, { label: 'the thinking row open' });
+}
+
+/**
+ * The agent's thinking shows in the chat where it happened, for Claude and Codex: a Thinking row ahead
+ * of the reply, folded, which opens to the text the provider shared; the saved chat shows it the same
+ * way after a restart.
+ */
+async function thinkingInline(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['thinking-text'], codex: ['codex-thinking'] });
+  const device = await openChatTab(ctx, 'ch60', standIns);
+  await recordChatEvents(ctx, device);
+
+  await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, 'Chat with Codex');
+  await sendInChat(ctx, device, CODEX_PROMPT, 1);
+  ctx.checkEqual(await thinkingRows(device), [{ state: 'done', label: 'Thinking', open: false, text: CODEX_THOUGHT, bold: 'Greeting the user', leads: true }], 'the Codex reply starts with a folded Thinking row holding its reasoning summary');
+  ctx.checkEqual((await chatState(device)).agent, [CODEX_REPLY.trim()], 'the reply text is the reply alone');
+  await openThinking(ctx, device);
+  await ctx.shot(device, 'chat-thinking-codex-open');
+
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
+  await ctx.ui.clickText(device, 'Claude', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
+  await ctx.ui.waitForText(device, 'Chat with Claude');
+  await sendInChat(ctx, device, 'Remember the word APPLE. Reply ok.', 1);
+  ctx.checkEqual(await thinkingRows(device), [{ state: 'done', label: 'Thinking', open: false, text: CLAUDE_THOUGHT, bold: null, leads: true }], 'the Claude reply starts with a folded Thinking row holding the thinking Claude Code shared');
+  ctx.checkEqual((await chatState(device)).agent, ['ok'], 'the reply text is the reply alone');
+  await ctx.shot(device, 'chat-thinking-claude-folded');
+
+  const events = (await ctx.ui.mainEval(device, () => globalThis.__cvChatEvents, undefined, { label: 'read the chat events' })).map((e) => e.event);
+  ctx.check(events.filter((e) => e.type === 'thinking_delta').length > 2, 'the thinking text reached the window in parts, as it streamed');
+
+  const restarted = await restartDevice(ctx, device, { env: standIns.env });
+  const latest = await ctx.ui.invoke(restarted, 'chat_saved_latest');
+  ctx.checkEqual(latest.chat?.events.filter((e) => e.type === 'thinking_delta').map((e) => e.text), [CLAUDE_THOUGHT], 'the saved chat holds the thinking text whole');
+  await ctx.flows.waitForScreen(restarted, 'hub');
+  await ctx.flows.openVault(restarted, vaultAt(ctx, 'ch60'), PASSWORD, { expect: 'unlocked' });
+  await ctx.ui.clickSelector(restarted, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.waitFor(async () => (await chatState(restarted))?.agent.length === 1, { label: 'the saved chat in the Chat tab' });
+  ctx.checkEqual(await thinkingRows(restarted), [{ state: 'done', label: 'Thinking', open: false, text: CLAUDE_THOUGHT, bold: null, leads: true }], 'after a restart the saved chat shows the same Thinking row');
+  await openThinking(ctx, restarted);
+  await ctx.shot(restarted, 'chat-thinking-after-restart');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude chat matched the recording');
+  ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex chat matched the recording');
+  ctx.step('Claude and Codex replies each start with a folded Thinking row that opens to the thinking text, live and after a restart');
 }
 
 const LIST = '[data-cv-chat-list]';
@@ -1294,6 +1370,12 @@ export default {
       title: 'A session a chat\'s own agent opens is a sub-tab of the Chat tab with a row under its chat, shown beside the chat or one at a time when narrow, Pop out makes it a pane tab and Back to chat puts it back',
       needsBackend: false,
       run: onProviderStandIns(chatOpenedSessionsStayInChat),
+    },
+    {
+      id: 'thinking-inline',
+      title: 'Claude and Codex replies show their thinking inline: a folded Thinking row ahead of the reply that opens to the thinking text, live and after a restart',
+      needsBackend: false,
+      run: onProviderStandIns(thinkingInline),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

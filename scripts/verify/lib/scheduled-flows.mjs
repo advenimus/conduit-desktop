@@ -29,8 +29,16 @@ export function chatReplies(device) {
   return device.page.evaluate((chat) => {
     const root = document.querySelector(chat);
     if (!root) return null;
+    // The reply's own text: thinking rows show only a label, which is not part of the reply.
+    const replyText = (el) => {
+      const thinking = [...el.querySelectorAll('[data-cv-chat-thinking]')];
+      for (const row of thinking) row.style.display = 'none';
+      const text = el.innerText.trim();
+      for (const row of thinking) row.style.display = '';
+      return text;
+    };
     return {
-      agent: [...root.querySelectorAll('[data-cv-chat-agent]')].filter((el) => !el.closest('[data-cv-chat-hidden]')).map((el) => el.innerText.trim()),
+      agent: [...root.querySelectorAll('[data-cv-chat-agent]')].filter((el) => !el.closest('[data-cv-chat-hidden]')).map(replyText),
       status: root.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
     };
   }, CHAT);
