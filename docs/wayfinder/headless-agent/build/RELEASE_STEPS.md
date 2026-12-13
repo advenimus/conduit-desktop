@@ -53,6 +53,8 @@ These are code or file changes, not owner work. Ask the lead to finish them befo
 | B3 | Raise the desktop version in `package.json` (now 0.18.4-beta.2) | Steps 21 and 25 | The release workflow stops if the tag and `package.json` differ. Source: `.github/workflows/release.yml`, "Check the tag matches package.json" |
 | B4 | Add the desktop in-app What's New entry for 0.19.0 and its `demo.gif` under `release-notes/` | Step 25 | `release-notes/manifest.json` stops at 0.18.3. The app reads it from the public repo's main branch. You have asked before that this step is never skipped |
 
+| B5 | iOS security changes of 2026-12-13 are merged into the iOS `advenimus/headless-remote` branch (relay passes, host and certificate trust for SSH and RDP, long approval actions, recovery codes). The memory seal change is on `build/116-memory-contract`, so it ships only if that branch does | Step 12 | Nothing to do unless step 12 builds from another branch. The RD Gateway branch gets the same certificate check before it merges |
+
 Also: a beta notes file `docs/releases/v0.19.0-beta.1.md` for step 21 (format in `docs/releases/README.md`, "Betas"). The 0.19.0 notes already exist.
 
 ---
@@ -241,8 +243,12 @@ Do these in order. Nothing here touches the public repo.
   1. Face ID: opening Chats asks for Face ID. Answer an always-ask question: it asks Face ID before it signs (093 and 094a).
   2. Cellular: turn Wi-Fi off. Pair a second time, or open the existing pairing, over cellular. Chats load and an answer reaches the host (084 and 085 real network).
   3. Switch from Wi-Fi to cellular while a chat is open. The link comes back on its own.
+  4. Relay passes (needs steps 7 and 11 with the relay keys): pair; scan a QR code made by another account (refused); keep Chats open more than 5 minutes (the link stays up); remove a pairing; sign out and back in.
+  5. A question with a long action: the card scrolls to show all of it, and its notification offers only Open chat.
+  6. Type a real team recovery code in capitals: it is accepted.
+  7. SSH and RDP: the first connect asks to trust the server; Always trust remembers it; a changed key is refused until you accept it; Cancel connects nothing.
 - Dropped on purpose (2026-12-09): the steps after enrolling another face. The access control is read in code and has unit tests.
-- Works when: all three pass.
+- Works when: all seven pass.
 - Source: [TESTING.md](TESTING.md) section 4 and "Testing approach"; `<iOS repo>/docs/MUTATION_TESTING.md` line 93.
 - Gap: section 4 of TESTING.md still lists "after enrolling another face" for this row, but the testing approach says to drop it. I followed the approach.
 
