@@ -8,6 +8,7 @@ import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { ToolCallDetail } from '../services/approval-queue.js';
 import { requestTool } from './request-classes.js';
 
+/** The longest summary a short view (the tray, a phone list) may show whole. */
 export const SUMMARY_MAX = 300;
 
 export interface DetailLookups {
@@ -77,8 +78,9 @@ export function requestSummary(type: string, payload: Payload): string | null {
   return firstOf(payload, TEXT_FIELDS);
 }
 
-function cut(text: string | null): string | null {
-  return text !== null && text.length > SUMMARY_MAX ? `${text.slice(0, SUMMARY_MAX)}…` : text;
+/** Whether a short view has to cut the summary. */
+export function summaryCut(summary: string | null): boolean {
+  return summary !== null && summary.length > SUMMARY_MAX;
 }
 
 export function describeRequest(
@@ -87,11 +89,13 @@ export function describeRequest(
   names: DetailLookups,
 ): ToolCallDetail {
   const payload = request.payload ?? {};
+  const summary = requestSummary(request.type, payload);
   return {
     type: 'tool_call',
     tool: requestTool(request.type) ?? request.type,
     tool_class: toolClass,
     target: targetOf(request.type, payload, names),
-    summary: cut(requestSummary(request.type, payload)),
+    summary,
+    summary_cut: summaryCut(summary),
   };
 }

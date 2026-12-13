@@ -1,8 +1,11 @@
 import { Button, IconSlot } from "../ui";
 import type { PausedChat, PausedQuestion, PausedSession, VaultPause } from "../../lib/chatPause";
 import type { VaultLockCause } from "../../lib/chatEvents";
+import { visibleText } from "../../../electron/services/visible-text";
 
 const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five"];
+/** The banner names each waiting call in a line; its question shows the whole action when asked again. */
+const ACTION_SHOWN = 120;
 
 function count(n: number): string {
   return NUMBER_WORDS[n] ?? String(n);
@@ -22,7 +25,9 @@ function sessionsLine(sessions: readonly PausedSession[]): string | null {
 
 /** The waiting call as its question put it: what the agent wanted to do, and on what. */
 function questionText(q: PausedQuestion): string {
-  const action = q.detail.summary ?? `Use ${q.tool}`;
+  const raw = q.detail.summary ?? null;
+  const summary = raw === null ? null : visibleText(raw.replace(/\s+/g, " ").trim());
+  const action = summary === null ? `Use ${q.tool}` : summary.length > ACTION_SHOWN ? `${summary.slice(0, ACTION_SHOWN)}…` : summary;
   return q.detail.target ? `${action} on ${q.detail.target}` : action;
 }
 

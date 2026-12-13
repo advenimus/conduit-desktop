@@ -11,6 +11,7 @@ import { scheduledInput, type ScheduledChatSetup } from '../../services/schedule
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import type { ScheduleAction, ScheduleField, ScheduleInQuestion, ToolCallDetail } from '../../services/approval-queue.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
+import { summaryCut } from '../request-detail.js';
 import { scheduleVaults, type ScheduleVaultOption } from '../schedule-vaults.js';
 import { vaultNameOf, type RequestVaultState } from '../request-vault.js';
 
@@ -209,7 +210,7 @@ export function previewScheduledRequest(request: { type: string; payload?: Paylo
 /** The question's detail for a scheduled chat call: the scheduled chat it acts on by name, and the schedule. */
 export function withSchedule(detail: ToolCallDetail, schedule: ScheduleInQuestion | null): ToolCallDetail {
   if (schedule === null) return detail;
-  return { ...detail, target: schedule.current_name, summary: schedule.name, schedule };
+  return { ...detail, target: schedule.current_name, summary: schedule.name, summary_cut: summaryCut(schedule.name), schedule };
 }
 
 async function run(plan: Plan, scheduler: Schedules): Promise<IpcResponse> {

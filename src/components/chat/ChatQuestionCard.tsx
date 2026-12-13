@@ -5,6 +5,7 @@ import { Button, Callout, IconSlot, TextInput } from "../ui";
 import { QUESTION_TITLES, QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
 import { toolQuestionTitle } from "./toolActions";
 import { ScheduleRows, scheduleQuestionTitle } from "../ai/ScheduleInQuestion";
+import { ActionText } from "../ai/ActionText";
 import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants, whyItAsked } from "../../lib/approvalModes";
 
 const ALWAYS_ASKS = "Always asks, in every approval mode.";
@@ -24,7 +25,7 @@ function ToolCallRows({ question, detail }: { question: Question; detail: ToolCa
       {detail.schedule && <ScheduleRows schedule={detail.schedule} />}
       {detail.summary && !detail.schedule && (
         <Row label="Action">
-          <span className="whitespace-pre-wrap font-mono">{detail.summary}</span>
+          <ActionText summary={detail.summary} cut={detail.summary_cut} />
         </Row>
       )}
       {detail.target && !detail.schedule && <Row label="Asset">{detail.target}</Row>}

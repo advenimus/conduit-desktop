@@ -169,6 +169,7 @@ describe('an agent setting up a scheduled chat on the socket', () => {
       tool_class: 'always-ask',
       target: null,
       summary: 'Backup check',
+      summary_cut: false,
       schedule: {
         action: 'create', current_name: null, name: 'Backup check', instructions: 'Check the backups on nas-01.', provider: 'claude', model: null, approval_mode: 'full_auto',
         vaults: { kind: 'chosen', vaults: [{ id: 'lin-work', name: 'work' }] }, timing: { kind: 'daily', hour: 9, minute: 0 }, paused: false, changes: [],
