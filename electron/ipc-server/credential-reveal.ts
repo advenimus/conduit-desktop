@@ -54,6 +54,8 @@ export async function credentialGetResponse(
   state: RevealState,
   agent: AgentIdentity | null,
   reached: RequestVault,
+  /** Fires when the agent stops waiting: the question is taken down and nothing is shown. */
+  stopped?: AbortSignal,
 ): Promise<IpcResponse> {
   const id = typeof payload.id === 'string' ? payload.id : '';
   const vault = reached.unlocked() as RevealVault | null;
@@ -122,7 +124,7 @@ export async function credentialGetResponse(
       owner_name: ownerName,
       purpose: purpose.slice(0, 500),
     },
-  });
+  }, stopped);
   if (answer.choice === 'deny') {
     const note = answer.note ? ` Their note: ${answer.note}` : '';
     return errorResponse(

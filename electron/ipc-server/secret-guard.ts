@@ -160,7 +160,7 @@ async function askThenRun(
     vault: questionVault,
     agent_name: agentDisplayName(caller.agent),
     detail: { type: 'type_secret', secrets: asked.map((u) => inQuestion(vault, u)), destination: before.label },
-  });
+  }, caller.signal);
   if (answer.choice === 'deny') {
     const note = answer.note ? ` Their note: ${answer.note}` : '';
     return errorResponse('APPROVAL_DENIED', `The user did not allow typing this secret here.${note} ${NOT_TYPED}`);
