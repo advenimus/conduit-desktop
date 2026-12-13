@@ -187,7 +187,7 @@ Zero-knowledge credential sharing. The server stores ciphertext; keys never leav
 - Folder-level roles (admin / editor / viewer)
 - VEK rotation when members are removed
 - 2-year audit retention, offline change queue
-- 6-word BIP39 recovery passphrase
+- 140-bit recovery code
 
 ---
 

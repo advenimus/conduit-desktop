@@ -405,7 +405,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 ### Team & Shared Vaults (Zero-Knowledge)
 - **Zero-knowledge encryption**: X25519 identity key pairs per user-device, ECIES VEK wrapping
 - **Vault Encryption Key (VEK)**: Per-vault 256-bit AES key, wrapped individually for each authorized user
-- **Recovery passphrase**: 6-word BIP39-style passphrase for cross-device key backup
+- **Recovery passphrase**: a random 28-character code (140 bits) in groups of four, for cross-device key backup; typed back in any case, with or without dashes or spaces. A user whose backup was made with an older 6-word passphrase sees "Make a new recovery passphrase" in Settings, Team on a device that holds their team key; the new code replaces the backup and the old passphrase stops working
 - **Device authorization**: Approve new devices from existing ones via device-to-device key transfer
 - **Team entity management**: Teams with admin/member roles, invitation system with accept/decline
 - **Team vaults**: Create and share encrypted vaults within a team (no shared password)
