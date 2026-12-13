@@ -29,7 +29,7 @@ reports `pending` (restyle suite), fail; `--before <dir>` names the restyle refe
 ## Suites
 
 Suites run in file-name order, whatever order the command names them in. Times are the sums of
-scenario times in a full `npm run verify` with nothing else running (193 scenarios, about 38 minutes
+scenario times in a full `npm run verify` with nothing else running (194 scenarios, about 38 minutes
 in all); each suite alone adds about 8 s of setup.
 
 | Suite | Scenarios | About | Skill | Covers |

@@ -19,6 +19,7 @@ questions"). Every suite at once is the `verify` skill.
 | `approvals` | `question-answered` | runs | An outside program reads a credential without its value (no question asked), then asks to see the value: the app shows the question naming the program, the credential and the reason; Deny refuses with `APPROVAL_DENIED` and no value; asked again, Allow once returns the value; no question is left waiting. |
 | `approvals` | `secret-into-other-asset` | runs | Typing a secret into a different asset asks first; Deny leaves it untyped; typing into its own asset asks nothing. |
 | `approvals` | `external-first-answer` | runs | A question from an external agent pops up from Conduit and the first answer wins. |
+| `approvals` | `server-trust` | runs | An agent opening an SSH asset on a server not trusted yet asks first with the host key fingerprint; Deny sends no password, Allow once trusts the key so the next open asks nothing, and a server whose host key changed is refused without a question. |
 | `approvals` | `agent-tab-login` | runs | The user opens a web asset; a tab an outside program opens on another site gets no login filled, and a tab it opens on the site saved in the asset does. |
 | `approvals` | `chat-modes` | runs | Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins. |
 | `approvals` | `answer-from-needs-you` | runs | A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view. |

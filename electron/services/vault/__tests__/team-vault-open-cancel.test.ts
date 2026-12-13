@@ -8,6 +8,7 @@ vi.mock('../team-crypto.js', () => ({
   generateVEK: () => Buffer.alloc(32),
   wrapVEK: () => ({}),
   unwrapVEK: () => Buffer.alloc(32, 7),
+  identityPins: {},
 }));
 
 vi.mock('../../env-config.js', async (original) => ({ ...(await original<object>()), getDataDir: () => '/nowhere' }));
@@ -40,16 +41,19 @@ vi.mock('../team-sync.js', () => ({
 const { TeamVaultManager } = await import('../team-vault-manager.js');
 const { OpenVaultRegistry } = await import('../../open-vaults.js');
 
-/** A server that answers every step of the open; the team admin lookup waits for `gate`. */
+const asked: string[] = [];
+
+/** A server that answers every step of the open; the lookup of the user's vault key waits for `gate`. */
 function serverWaitingAt(gate: Promise<void>) {
   const single = (table: string) => async () => {
+    asked.push(table);
     if (table === 'team_vaults') return { data: { id: 'tv-1', team_id: 'org-1', key_version: 1, name: 'Clinic' }, error: null };
-    if (table === 'vault_key_wraps') return { data: { ephemeral_public_key_b64: 'e', encrypted_vek_b64: 'v' }, error: null };
+    if (table === 'vault_key_wraps') return gate.then(() => ({ data: { ephemeral_public_key_b64: 'e', encrypted_vek_b64: 'v' }, error: null }));
     return { data: null, error: null };
   };
   return {
     from: (table: string) => {
-      const rows = table === 'team_members' ? gate.then(() => ({ data: [] })) : Promise.resolve({ data: [] });
+      const rows = Promise.resolve({ data: [] });
       const chain = {
         select: () => chain,
         eq: () => chain,
@@ -79,8 +83,9 @@ describe('a team vault still opening when every vault locks', () => {
     const { mgr, registry } = manager(new Promise<void>((resolve) => (release = resolve)));
     made.length = 0;
     syncsStarted.length = 0;
+    asked.length = 0;
     const opening = mgr.openTeamVault('tv-1');
-    await vi.waitFor(() => expect(made).toHaveLength(1));
+    await vi.waitFor(() => expect(asked).toContain('vault_key_wraps'));
     mgr.cancelOpening();
     release();
     await expect(opening).rejects.toThrow('The vault was locked before it finished opening.');
