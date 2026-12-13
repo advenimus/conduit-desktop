@@ -3,7 +3,7 @@
 # tests once (kept in $RUN_DIR/derived), starts the suite's desktop host driver, runs the test class
 # with the handoff, then stops the driver. Each run starts from a clean app: uninstalled, and the
 # simulator's keychain reset (pairings live there), so use a simulator made for this.
-# Suites: pairing, chats, approval, states, rewind, columns, push (push uses ../097-run's driver, with
+# Suites: pairing, chats, approval, states, rewind, columns, chatlist, push (push uses ../097-run's driver, with
 # the lock-screen test opted in).
 # Usage: run-suite.sh <suite> <simulator udid>
 # Env: CONDUIT_IOS_DIR (the iOS checkout), RUN_DIR (work folder), REBUILD=1 (build the tests again),
@@ -23,6 +23,7 @@ case "$SUITE" in
   states) CLASS=HostStatesLiveUITests; KEY=STATES ;;
   rewind) CLASS=ChatsRewindScheduledLiveUITests; KEY=REWIND ;;
   columns) CLASS=ChatsColumnsLiveUITests; KEY=COLUMNS ;;
+  chatlist) CLASS=ChatListLiveUITests; KEY=CHATLIST ;;
   push) CLASS=PushLiveUITests; KEY=PUSH ;;
   *) echo "unknown suite: $SUITE"; exit 2 ;;
 esac
