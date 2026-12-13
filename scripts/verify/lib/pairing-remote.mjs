@@ -137,16 +137,16 @@ const rawApprovalKey = (publicKey) => publicKey.export({ format: 'der', type: 's
 
 /**
  * A phone that scanned `qr` (the text of the host's QR code) and joined the relay on that pairing as
- * `user`, with a relay token it minted for that pairing. `hello()` sends the first handshake message and returns the code the phone shows;
+ * `user`, with a relay token it minted for that pairing (or the `token` it is given). `hello()` sends the first handshake message and returns the code the phone shows;
  * `confirm()` and `cancel()` answer it; `nextMessage()` reads what the host sends after. Where the
  * real phone makes its approval key in the Secure Enclave, the stand-in makes a software P-256 key;
  * `withApprovalKey: false` stands in for a phone from before approval keys.
  */
-export async function scanAndJoin(relayUrl, { user, qr, name = 'Stand-in iPhone', withApprovalKey = true }) {
+export async function scanAndJoin(relayUrl, { user, token: given, qr, name = 'Stand-in iPhone', withApprovalKey = true }) {
   const offer = decodeOffer(qr);
   const key = generateKeyPair();
   const approval = withApprovalKey ? crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }) : null;
-  const token = await relayToken(user, offer.pairingId);
+  const token = given ?? (await relayToken(user, offer.pairingId));
   const remote = await connectStandInRemote(relayUrl, { token, host: offer.hostId, link: offer.pairingId });
   let transport = null;
   let helloFrame = null;

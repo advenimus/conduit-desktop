@@ -3,7 +3,6 @@ import type { Ctx } from '../context.ts';
 import { ApiError } from '../errors.ts';
 import { signRelayToken } from '../relay-token.ts';
 import { tableSpec } from '../../schema/tables.ts';
-import { ApiError } from '../errors.ts';
 import { planAllows } from './plan-feature.ts';
 
 export const PAIRING_FEATURE = 'pairing_enabled';
