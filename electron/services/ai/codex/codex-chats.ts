@@ -17,6 +17,7 @@ import type { ChatEvent } from '../../chats/chat-events.js';
 import type { ProviderChat } from '../../chats/chat-host.js';
 import type { ConduitServer } from './codex-chat-settings.js';
 import { defaultEffort, type ChatEffort } from '../../chats/chat-effort.js';
+import { NO_TOOLS_MESSAGE } from '../../chats/conduit-tools.js';
 
 export interface CodexInstall {
   path: string | null;
@@ -31,7 +32,7 @@ export interface CodexChatsDeps {
   install: () => Promise<CodexInstall>;
   /** Conduit's own empty folder every Codex chat runs in; nothing is ever written there. */
   chatFolder: string;
-  /** Conduit's MCP server for one chat, given that chat's token variables; null when Conduit's tools are not available. */
+  /** Conduit's MCP server for one chat, given that chat's token variables; null when Conduit's tools are not available, and then no chat starts. */
   conduitServer: (tokenEnv: Readonly<Record<string, string>>) => ConduitServer | null;
   tokens: AgentSessionTokens;
   /** The tool approval of one chat's thread, keyed by its session token; absent: every tool call is said no to. */
@@ -224,7 +225,9 @@ export class CodexChats {
       const approver = chatRef && this.deps.toolApproval ? this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], chatRef, onEvent) : null;
       let opened: OpenedThread & { turns: CodexTurn[] };
       try {
-        opened = await open(running, { cwd: this.deps.chatFolder, model, effort, conduitServer: this.deps.conduitServer(launch.env) });
+        const conduitServer = this.deps.conduitServer(launch.env);
+        if (!conduitServer) throw new Error(NO_TOOLS_MESSAGE);
+        opened = await open(running, { cwd: this.deps.chatFolder, model, effort, conduitServer });
       } catch (err) {
         approver?.end('process_ended');
         launch.release();

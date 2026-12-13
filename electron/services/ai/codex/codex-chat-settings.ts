@@ -23,13 +23,13 @@ export interface ChatSettingsInput {
   effort?: ChatEffort | null;
   /** The names of the user's own MCP servers, from config/read. */
   userMcpServers: readonly string[];
-  /** Conduit's MCP server for this chat, or null when Conduit's tools are not available. */
-  conduitServer: ConduitServer | null;
+  /** Conduit's MCP server for this chat. */
+  conduitServer: ConduitServer;
 }
 
 export interface ChatSettings {
-  /** The name Conduit's server has in this chat, or null when none is attached. */
-  serverName: string | null;
+  /** The name Conduit's server has in this chat. */
+  serverName: string;
   params: {
     cwd: string;
     model: string | null;
@@ -104,18 +104,15 @@ export function chatSettings({ cwd, model, effort, userMcpServers, conduitServer
     }
     config[`mcp_servers.${name}.enabled`] = false;
   }
-  let serverName: string | null = null;
-  if (conduitServer) {
-    serverName = freeServerName(new Set(userMcpServers));
-    config[`mcp_servers.${serverName}`] = {
-      command: conduitServer.command,
-      args: conduitServer.args,
-      env: conduitServer.env,
-      default_tools_approval_mode: 'prompt',
-      tool_timeout_sec: TOOL_TIMEOUT_SEC,
-      tools: toolApprovals(),
-    };
-  }
+  const serverName = freeServerName(new Set(userMcpServers));
+  config[`mcp_servers.${serverName}`] = {
+    command: conduitServer.command,
+    args: conduitServer.args,
+    env: conduitServer.env,
+    default_tools_approval_mode: 'prompt',
+    tool_timeout_sec: TOOL_TIMEOUT_SEC,
+    tools: toolApprovals(),
+  };
   return {
     serverName,
     params: { cwd, model, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'read-only', config },

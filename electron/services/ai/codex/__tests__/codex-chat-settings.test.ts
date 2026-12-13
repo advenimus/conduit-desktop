@@ -102,12 +102,6 @@ describe('Codex chat settings', () => {
     expect(params.config['mcp_servers.conduit_app_3.enabled']).toBeUndefined();
   });
 
-  it('attach no server when Conduit\'s tools are not available', () => {
-    const { serverName, params } = settings({ conduitServer: null });
-    expect(serverName).toBeNull();
-    expect(Object.keys(params.config).filter((k) => k.startsWith('mcp_servers.'))).toEqual([]);
-  });
-
   it('refuse a user server name that cannot be turned off by name', () => {
     expect(() => settings({ userMcpServers: ['tmux', 'my.server'] })).toThrow(/"my\.server"/);
     expect(() => settings({ userMcpServers: ['a b'] })).toThrow(/cannot turn off/);
