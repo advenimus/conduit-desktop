@@ -462,6 +462,18 @@ describe('the scheduled chats', () => {
     second.stop();
   });
 
+  it('a change that keeps an every-so-many-hours timing keeps its run times, though the window sends it counted from now', async () => {
+    const w = world();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup({ timing: { kind: 'hours', every: 6, from: Date.now() } }));
+    await pass(3 * HOUR);
+    await scheduler.update(id, setup({ name: 'Renamed', timing: { kind: 'hours', every: 6, from: Date.now() } }));
+    await pass(3 * HOUR);
+    expect(w.started.map((s) => s.options.run?.due)).toEqual([at(2026, 12, 3, 14)]);
+    expect(scheduler.list()[0]).toMatchObject({ name: 'Renamed', nextRunAt: at(2026, 12, 3, 20) });
+    scheduler.stop();
+  });
+
   it('change: the new timing counts from now, so a time already passed today does not run', async () => {
     const w = world();
     const scheduler = await running(w);

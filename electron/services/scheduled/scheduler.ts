@@ -12,7 +12,7 @@
  */
 
 import type { ChatHost } from '../chats/chat-host.js';
-import { latestDue, nextRunAfter } from './schedule-timing.js';
+import { latestDue, nextRunAfter, sameTiming } from './schedule-timing.js';
 import { readScheduledChat } from './scheduled-chat.js';
 import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView, UnlockWaiting } from './scheduled-view.js';
 import { runGate, type RunGate } from './scheduled-run-gate.js';
@@ -113,8 +113,8 @@ export class Scheduler {
   update(id: string, setup: ScheduledChatSetup): Promise<ScheduledChatView> {
     return this.change(async () => {
       const chat = this.own(id);
-      const retimed = JSON.stringify(setup.timing) !== JSON.stringify(chat.timing);
-      this.replace({ ...chat, ...setup, since: retimed ? this.deps.now() : chat.since });
+      const kept = sameTiming(setup.timing, chat.timing);
+      this.replace({ ...chat, ...setup, timing: kept ? chat.timing : setup.timing, since: kept ? chat.since : this.deps.now() });
       return id;
     });
   }
